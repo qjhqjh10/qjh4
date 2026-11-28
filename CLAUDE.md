@@ -110,6 +110,17 @@ cd E:/warpforge/05_工具/server && python -I -X utf8 tools/mailbox_check.py --c
 
 ## 四、当前优先级（**以 `活状态表` 为准，这里只是指针**）
 
+> 🆕 **2026-11-28 第二百五十六会话（`OFF-225` Phase 4 完成 · Phase 5 两机通过 · 正式包 `20261128j`）**：
+> ① **Phase 4 完成**：Android 侧房主可编排 —— 新 `MiniHttpServer`（替 `com.sun.net.httpserver`）· `LanHostServer.Host`（start/stop）·
+> `LanHostControl`（开/关/查房 + 局域网 IP）· `WfBridge` 的 `wfq/lan_cmd.json → lan_status.json`；支持页「开房」按钮（四按钮同行 + 自建点击层）。
+> ② **Phase 5 通过**：A 房主 + B 第二台手机（均游客）→ `/__mm` 配对 **242 ms / 2.1 s**、同房 `players=2`、`verify/ready` OK、**回合双向同步**。
+> ③ **正式包 `20261128j`**（845,320,371 B · md5 `b0b061d1c7dc7a2ca52650d52be02f7b`）已装 A/B（release，热更失效，坑 709）；`g/h/i` 作废。
+> ④ 用户 UI 两条：账户页红字两态 **「已连接服务器 / 未连接服务器」**（已做）；模式卡「结束于」只在小冲突/经典显示——实现后判定不稳，
+>   用户「算了，别管了」⇒ **已回退原行为**（`eventdate.js` 保留 `HIDE_OTHER_CARDS=false`）。
+> ⑤ 新坑 **727–731**（按钮点击区 / Photon 双断开+JS 线程 / 非 tab 挡射线 / adb 路径 / push_js 旧 JS）；报告 → `报告/OFF225_Phase4_APK集成与两机联机_1128.md`。
+> ⑥ **本会话整条核销 0 条**（ACTIVE 10 不变：进行中 `OFF-220` · `OFF-225`）；`OFF-225` 剩 PC 客机回归 / 关房·重启·单机回归 / 用户验收。
+>   交接 → `Unity/资料/完全复刻/交接_第二百五十六会话.md`。
+
 > 🆕 **2026-11-28 第二百五十五会话（`OFF-223` 核销 · 用户三件落地并部署 · `OFF-225` Phase 0–3 完成）**：
 > ① 用户：「`OFF-223` 手机当房主，这个不使用 Termux 了，这个任务是不是应该核销了」⇒ **`OFF-223` 核销**
 >   （Termux 路线终止；「两台手机不用 PC 互连」转 `OFF-225` Phase 5）。
