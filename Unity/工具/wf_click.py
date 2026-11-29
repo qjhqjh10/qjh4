@@ -396,6 +396,16 @@ def main(argv):
             print("ok win [hwnd=0x%X] %s rect=(%d,%d %dx%d)" %
                   (w["hwnd"], w["title"], w["x"], w["y"], w["w"], w["h"]))
             return 0
+        if cmd == "box":
+            # 🆕 2026-11-29（OFF-229）：只输出**客户区**屏幕矩形（x y right bottom），给 agent 换算控标坐标。
+            w = resolve_target(argv[2] if len(argv) > 2 else None, None)
+            if not w:
+                print("FAIL 找不到窗口:", argv[2] if len(argv) > 2 else "*"); return 1
+            b = _client_box(w)
+            if not b:
+                print("FAIL 取不到客户区"); return 1
+            print("ok box %d %d %d %d" % b)
+            return 0
         if cmd == "pidlist":
             # 🔴 2026-11-13（坑 222）：双开时两个窗口标题一模一样，必须靠 PID 区分。
             ws = find_windows_all(argv[2] if len(argv) > 2 else "")

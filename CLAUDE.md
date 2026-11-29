@@ -110,6 +110,21 @@ cd E:/warpforge/05_工具/server && python -I -X utf8 tools/mailbox_check.py --c
 
 ## 四、当前优先级（**以 `活状态表` 为准，这里只是指针**）
 
+> 🆕 **2026-11-29 第二百六十会话（`OFF-227`/`OFF-228` 核销 · 伪重启崩溃修复 · `OFF-229` Agent 操控 PC P0+P1 · APK `20261129c`）**：
+> ① **`OFF-228` 根因+修复**：伪重启窗口里 1 Hz `cloudsave.mainMenuUp()` 对已销毁 `GeneralMenuController.Instance` 调 `get_gameObject`
+>   （真机栈 `Component.get_gameObject+80`，线程 `gum-js-loop`）⇒ 托管异常冲出桥 ⇒ abort / Frida `siglongjmp` 崩；
+>   修 = `WF.alive`（`op_Implicit`）+ 重启静默窗 15 s + dev `[SIG]` 信号追踪默认关（「卡 65%」元凶）。
+>   验证：A dev 账号切换 **20/20**（abort/terminate/JMP 全 0）· 冷启动 **5/5** · release `20261129c` 伪重启 **10/10**，无新崩溃报告。
+> ② **核销**：`OFF-227` + `OFF-228`（用户「直接核销掉任务，不必再验收」）⇒ ACTIVE 9 → 7；测试账号 `off228t` 已删（云端 purge + A 机 profile 清理）。
+> ③ **APK `20261129c`**（845,324,467 B · md5 `b752d4f0a9e347570799f17300b611bf` · release · 52 模块 · 断言 PASS）→ `安卓版/APK/` + `版本记录.md`；A 机已装。
+> ④ **`OFF-229` 新任务（Agent 操控）**：三路只读调查 + 方案 `方案/Agent可控_方案_1129.md`；用户拍板 **PC 先行 · HTTP+CLI · 含在线联机（只驱动本地玩家侧）**。
+>   PC **P0+P1 已落地并真机验证**：`AgentBridgeProbe`（`127.0.0.1:8767` HTTP/JSON）+ `wf_agent.py` CLI（tree/find/click/wait/shot）
+>   + `battle.state/act/end_turn/mulligan`（练习局：9 个合法动作 → 出牌 手牌 5→4/场上 0→1 → 结束回合 turn 1→2）；演示 `wf_agent_demo.py`。
+>   余项：安卓 P2（UI 通道）/ P3（战斗动作）· `battle.start` · 天赋/多选一 · 在线联机本地侧验证。
+> ⑤ 新坑 **740–744**（Frida 勿挂 `__cxa_throw` · JS `try/catch` 接不住托管异常 · Il2Cpp `GetWorldCorners` 恒 0 · 全树扫描三条性能红线 · 手写 HTTP 单线程 accept 卡死）。
+>   PC DLL **`3ad731f72f91ee3c04bb44484c889cb2`**（**下次出 PC 包 `LONG-01` 必须重打**）；交接 → `Unity/资料/完全复刻/交接_第二百六十会话.md`。
+> **ACTIVE 8 条**（进行中 1 = `OFF-229` · 挂起 7）。
+
 > 🆕 **2026-11-29 第二百五十九会话（`OFF-227` 用户 3+6 条 · 云端部署 · 许可不限制 · APK `20261129b`）**：
 > ① **登录窗按钮恒亮**（原版按「名字>4/密码>5」置灰 ⇒ 短名字合法账号点不动；安卓 `accounts.js` + PC `ServerLinkProbe` 三方法后置 + Open 后置强制）·
 >   **游客账户页恒「未连接服务器」**（不再按 `/__health`）· **账户页去掉外部连接图标**（`socialMediaLinks`+`twitchLink`，两侧）；
