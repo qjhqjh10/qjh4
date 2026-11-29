@@ -121,7 +121,10 @@ cd E:/warpforge/05_工具/server && python -I -X utf8 tools/mailbox_check.py --c
 > ⑦ **`OFF-226` 回退房真机复跑 PASS**（小冲突 → `lan-fixed-d30ea1b8`，draft 对照 `lan-draft-d30ea1b8`）·
 >   **`LONG-01` PC 便携包重出**：`打包专用文件夹/WarpforgeOffline_便携版_20261129/` + `Warpforge离线版1.2.zip`（2,737,041,983 B · md5 `a23518aa…`），prepack **PASS 37 / WARN 2 / FAIL 0**（S7 0 差异），包内冒烟进主菜单；
 > ⑧ 坑 **738/739** · 报告 `报告/OFF227_账号连接状态与登录按钮_1129.md` · 交接 `交接_第二百五十九会话.md`。
-> **ACTIVE 8 条**（进行中 1 = `OFF-227` 待用户验收 · 挂起 7）。
+> ⑨ 🆕 **`OFF-228`（伪重启崩溃）已出修复方案，⏭ 下会话执行**：崩溃 = `siglongjmp` 全 0 jmp_buf（Frida 17.27.4）；
+>   触发源 ≈ 重启窗口里 1 s 定时器对**已销毁** `GeneralMenuController.Instance` 调 `get_gameObject()`（桥裸调不捕获托管异常）。
+>   方案 → `方案/OFF-228_RestartSession崩溃_修复方案_1129.md`（P0 探针 → P1 `WF.alive` → P2 静默窗 → P3 验证 → P4 relaunch 兜底）。
+> **ACTIVE 9 条**（进行中 2 = `OFF-227` 待验收 · `OFF-228` 待执行 · 挂起 7）。
 
 > 🆕 **2026-11-29 第二百五十八会话（核销 5 条 · `OFF-220` 对拍 + `OFF-226` 选秀联机 · 许可文件 · APK `20261129a`）**：
 > ① **`OFF-220` 核销**：PC 内置 C# 与 `server.py` 对拍 S7 `DIFF(clean)=0`；**过半差异是 `server.py` 自身 bug**（`ranked_check_season` 错放进 `Handler`、线上同 md5 也带）→ 移回 `State`，云端已部署 **`bfafb4d5…`**（备份 `server.py.bak_20261129_off220`）；另修 `time`/`FriendsData`/`VictoryCounters`/`HighestEloSeason`/`MainCampaignData`。
