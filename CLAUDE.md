@@ -110,6 +110,19 @@ cd E:/warpforge/05_工具/server && python -I -X utf8 tools/mailbox_check.py --c
 
 ## 四、当前优先级（**以 `活状态表` 为准，这里只是指针**）
 
+> 🆕 **2026-11-29 第二百六十一会话（`OFF-229` PC 收口：P1 余项 · 联机本地侧动作同步 · 战斗帧率实测 · **核销 0 条**）**：
+> ① **P1 余项完成**：`battle.start`（原子练习局）· `decks.list` · `battle.state.choosing/choices` · `battle.choose` · `battle.result`；
+>   真机整局 E2E 3 局（换牌→最长 19 回合→PostBattle→胜负→点击回主菜单）。修 3 条：直开练习局必须设
+>   `GameModes.CurrentPlayingEvent`（否则结算链不跑）· `battle.mulligan` 走 `MulliganManager.ProcessMulliganDone()`（否则「替换」按钮残留）·
+>   结算后要等门关完（~11 s）再点击（`matchFinishedAndWaitingToLeave`）。
+> ② **联机本地侧（PC 双开）打通**：出牌/技能 = `AI.ExecuteAction` + 原版 `CommunicateBattleAction`；**攻击 = 原版 `AddAttackAction` 入队**；
+>   实测战将/小兵攻击 + 出牌 + 结束回合全同步、**0 弹窗**、回合连续推进。⛔ 不要手造 `PlayerAction` 手填 `num`（会 desync 弹「对手已离开」）。
+> ③ **帧率实测**（用户问）：单实例战斗 120–141 fps、菜单 167–170；探针开销 0.17–0.25 ms/帧；双开每端 71–87 fps ⇒ `报告/PC帧率实测_1129.md`。
+> ④ **安卓 P2/P3 用户定挂起**（「先别做，等我命令」）；**ACTIVE 仍 8 条**（进行中 1 = `OFF-229` · 挂起 7）；
+>   `OFF-229` 余项：主动技能/地石联机实测 · 选牌窗正向路径（1v1 引擎不弹窗）。
+> ⑤ 坑 **745–749**；DLL **`69566f47073941e555db4155b40aae4c`**（game/game_b 已同步）；交接 → `Unity/资料/完全复刻/交接_第二百六十一会话.md`。
+> ⏭ **新会话第一件事**：读 `活状态表` ACTIVE；`OFF-229` 按余项继续（或等用户口令/安卓口径）；`OFF-195` 记得提醒。
+
 > 🆕 **2026-11-29 第二百六十会话（`OFF-227`/`OFF-228` 核销 · 伪重启崩溃修复 · `OFF-229` Agent 操控 PC P0+P1 · APK `20261129c`）**：
 > ① **`OFF-228` 根因+修复**：伪重启窗口里 1 Hz `cloudsave.mainMenuUp()` 对已销毁 `GeneralMenuController.Instance` 调 `get_gameObject`
 >   （真机栈 `Component.get_gameObject+80`，线程 `gum-js-loop`）⇒ 托管异常冲出桥 ⇒ abort / Frida `siglongjmp` 崩；
