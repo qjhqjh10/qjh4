@@ -158,13 +158,29 @@ def main(argv=None):
         a.at = 0.6
 
     os.makedirs(a.outdir, exist_ok=True)
-    w = wf_click.find_window(a.win)
+    # 🔴 2026-11-29（双开）：`--win` 支持直接给 **PID**（两个窗口同名时按标题必选错，坑 222/230）。
+    #    数字 ⇒ find_window_by_pid(pid, prefer="Warpforge")（同 PID 还有 MelonLoader 控制台窗口，要挑游戏本体）。
+    _w = None
+    try:
+        if str(a.win).strip().isdigit():
+            _w = wf_click.find_window_by_pid(int(str(a.win).strip()), prefer="Warpforge")
+        else:
+            _w = wf_click.find_window(a.win)
+    except Exception:
+        _w = None
+    w = _w
     box = None
     capture = "screen"
     if w:
-        box = (w["x"], w["y"], w["x"] + w["w"], w["y"] + w["h"])
-        print("ok win %s rect=(%d,%d %dx%d) hwnd=%d"
-              % (w["title"], w["x"], w["y"], w["w"], w["h"], w["hwnd"]))
+        # 只录**客户区**（与 wf_click shot 同口径）：窗口矩形含 8–12 px 不可见边框，会透出后面的窗口（坑 289）
+        try:
+            box = wf_click._client_box(w)
+        except Exception:
+            box = None
+        if not box:
+            box = (w["x"], w["y"], w["x"] + w["w"], w["y"] + w["h"])
+        print("ok win %s rect=(%d,%d %dx%d) hwnd=%d box=%r"
+              % (w["title"], w["x"], w["y"], w["w"], w["h"], w["hwnd"], box))
     else:
         print("WARN 找不到窗口 %r ⇒ 整屏捕获" % a.win)
 
