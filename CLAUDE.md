@@ -110,6 +110,17 @@ cd E:/warpforge/05_工具/server && python -I -X utf8 tools/mailbox_check.py --c
 
 ## 四、当前优先级（**以 `活状态表` 为准，这里只是指针**）
 
+> 🆕 **2026-11-29 第二百五十九会话（`OFF-227` 用户 3+6 条 · 云端部署 · 许可不限制 · APK `20261129b`）**：
+> ① **登录窗按钮恒亮**（原版按「名字>4/密码>5」置灰 ⇒ 短名字合法账号点不动；安卓 `accounts.js` + PC `ServerLinkProbe` 三方法后置 + Open 后置强制）·
+>   **游客账户页恒「未连接服务器」**（不再按 `/__health`）· **账户页去掉外部连接图标**（`socialMediaLinks`+`twitchLink`，两侧）；
+> ② **管理网页「删除账号」**：`admin_delete_account`（任意状态 → 标记 deleted → 级联清存档/好友/联盟/players → 移除账号行）+ 页面两处按钮；
+> ③ **云端已部署** `server.py` **`5193ae91…`** / `admin_page.html` **`78e8b890…`**（备份 `*.bak_20261129_off227`）；
+> ④ **许可次数不限制**：`AGENT_DEFAULT_MAX_REQUESTS=0` + `op=setmax` + `agent_admin.py setmax`；两枚 active token 已设 0；
+> ⑤ **APK `20261129b`**（845,320,371 B · md5 `7badbee4…` · release 52 模块 · 断言 PASS）已装 A 并冒烟 PASS，已复制 `打包专用文件夹/`；
+> ⑥ 注册/登录/游客切换/再次登入真机验通、测试账号已删（数据层全对）；⚠️ 切换后的 `RestartSession` 仍有**既有**崩溃（坑 733，需手动重开 App）；
+> ⑦ 坑 **738/739** · 报告 `报告/OFF227_账号连接状态与登录按钮_1129.md` · 交接 `交接_第二百五十九会话.md`。
+> **ACTIVE 8 条**（进行中 1 = `OFF-227` 待用户验收 · 挂起 7）· 未做：`OFF-226` 回退房真机复跑 · `LONG-01` PC 包。
+
 > 🆕 **2026-11-29 第二百五十八会话（核销 5 条 · `OFF-220` 对拍 + `OFF-226` 选秀联机 · 许可文件 · APK `20261129a`）**：
 > ① **`OFF-220` 核销**：PC 内置 C# 与 `server.py` 对拍 S7 `DIFF(clean)=0`；**过半差异是 `server.py` 自身 bug**（`ranked_check_season` 错放进 `Handler`、线上同 md5 也带）→ 移回 `State`，云端已部署 **`bfafb4d5…`**（备份 `server.py.bak_20261129_off220`）；另修 `time`/`FriendsData`/`VictoryCounters`/`HighestEloSeason`/`MainCampaignData`。
 > ② **`OFF-226` 核销**（用户「可以核销了」）：选秀联机 —— 代码 4 处（`matchbot.js` playMode=7 强制 false · `photon.js` 回退房按模式分开 · `mmqueue.js` matchType 兜底 · PC `MatchClientProbe` +7），DLL **`b6cb3923…`**；**单机 + 双机（A+PC）真机 PASS**（draft 队列配对 `match=2f902c4b` · 同局 · 回合同步）+ 人机兜底 + 结算（`DraftMatchFinished 0/1/0`）。方案 `方案/OFF-226_选秀联机_方案_1129.md` · 报告 `报告/OFF226_选秀联机_硬化与单机验证_1129.md`。
