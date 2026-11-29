@@ -110,6 +110,15 @@ cd E:/warpforge/05_工具/server && python -I -X utf8 tools/mailbox_check.py --c
 
 ## 四、当前优先级（**以 `活状态表` 为准，这里只是指针**）
 
+> 🆕 **2026-11-29 第二百五十八会话（核销 5 条 · `OFF-220` 对拍 + `OFF-226` 选秀联机 · 许可文件 · APK `20261129a`）**：
+> ① **`OFF-220` 核销**：PC 内置 C# 与 `server.py` 对拍 S7 `DIFF(clean)=0`；**过半差异是 `server.py` 自身 bug**（`ranked_check_season` 错放进 `Handler`、线上同 md5 也带）→ 移回 `State`，云端已部署 **`bfafb4d5…`**（备份 `server.py.bak_20261129_off220`）；另修 `time`/`FriendsData`/`VictoryCounters`/`HighestEloSeason`/`MainCampaignData`。
+> ② **`OFF-226` 核销**（用户「可以核销了」）：选秀联机 —— 代码 4 处（`matchbot.js` playMode=7 强制 false · `photon.js` 回退房按模式分开 · `mmqueue.js` matchType 兜底 · PC `MatchClientProbe` +7），DLL **`b6cb3923…`**；**单机 + 双机（A+PC）真机 PASS**（draft 队列配对 `match=2f902c4b` · 同局 · 回合同步）+ 人机兜底 + 结算（`DraftMatchFinished 0/1/0`）。方案 `方案/OFF-226_选秀联机_方案_1129.md` · 报告 `报告/OFF226_选秀联机_硬化与单机验证_1129.md`。
+> ③ **`OFF-217`/`OFF-218` 核销**（用户验收）· **`OFF-178` 核销**（覆盖目标 `OFF-194` 已完成）。
+> ④ **交付**：服务器许可文件 `打包专用文件夹/服务器许可_agent-e75469d68bc7_20261129.md`（token active · 30 天/500）· release APK **`20261129a`**（md5 `4325d7ed…`）进 `安卓版/APK/` + `打包专用文件夹/`。
+> ⑤ 坑 **736**（server.py 方法放错类）/ **737**（A 机点击坐标偏移）· 报告 `报告/OFF220_内置服务端对拍追平_1129.md` 等 · 交接 → `Unity/资料/完全复刻/交接_第二百五十八会话.md`。
+> **ACTIVE 9 → 7**（进行中 0 · 挂起 7：`OFF-195`/`OFF-192`/`OFF-138`/`OFF-162`/`OFF-168`/`OFF-173`/`OFF-175`）· 无进行中项 · `OFF-195` 要求提醒。
+> ⏭ **新会话第一件事**：无进行中任务，等用户口令；`OFF-195`（发许可 / 巡检）记得提醒。
+
 > 🆕 **2026-11-29 第二百五十七会话（`OFF-225` Phase 5 剩余回归全部通过 ⇒ 核销 · 正式包 `20261128j2`）**：
 > ① **`OFF-225` 核销**（用户「可以核销」）⇒ **ACTIVE 10 → 9**（进行中 1 = `OFF-220` · 挂起 7 · 覆盖 1）。
 > ② 回归结果：**单机**（发现并修掉「人机局被我们自己的断线窗强判负」，坑 732）· **PC 客机**同房+双向回合+投降结算 PASS ·
