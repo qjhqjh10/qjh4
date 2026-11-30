@@ -110,6 +110,22 @@ cd E:/warpforge/05_工具/server && python -I -X utf8 tools/mailbox_check.py --c
 
 ## 四、当前优先级（**以 `活状态表` 为准，这里只是指针**）
 
+> 🆕 **2026-11-30 第二百六十五会话（`OFF-168` 核销后追加修复 · 大图「整幅缩进卡框」· 核销 0 条）**：
+> ① 用户复验「插图仍超出卡框、问原版怎么处理」⇒ 取证：原版 `CardImageController.ChangeState(Big)` 用材质 `_Clamp_Range`
+>   （**BIG = 0.75/0.89/0.25/0.10**，从 `GameAssembly.dll` 读常量）+ `frameMask`（只作用于 textBackground）**裁成矩形、不缩放**；
+>   `bigSizeMultiplier = 1.27` ⇒ **卡框/插图 = 0.644 × 0.934**（实机 `CardFrame 351×509` / `CardImage 545²`），
+>   旧遮罩按 prefab 0.817 × 1.185 算 ⇒ **窗口大 27%**（真根因）。
+> ② 按用户口径「**整幅画缩小放进框里**」：`fit = 0.742`（插图内容/窗口）→ `CardImage.sizeDelta × fit` + 遮罩按 `rw/fit` 重建；
+>   `frameMask.maskMaterial` + 1024² 窗口遮罩 + `renderQueue=3000` + `HardBlend/CutOff=0.5`；大图关 `Card Highlight And Shadow`
+>   （SDF 高光会放大成彩色条纹）、非机械教卡再打开。
+> ③ 实机：W01/W02 大图整幅缩进、无条纹；收藏网格小卡复位；原版卡大图 SDF 框正常
+>   （截图 `_tmp_view/shots/off168_fix_1130/43/45/47/46/44/48`）。
+> ④ **核销 0 条**（`OFF-168` 264 已核销，本会话为核销后追加修复，已落账：报告 §十一 · 坑 **761–763** · 历史 264 节「追加」）；
+>   ACTIVE 仍 **2 条**（`OFF-192` · `OFF-138`，均等口令）。
+> ⑤ DLL **`b8a7a382f84776855c3d11fe40fcdc25`**（game/game_b 已同步，**下次出包 `LONG-01` 必须重打**）；
+>   交接 → `Unity/资料/完全复刻/交接_第二百六十五会话.md`。
+> ⏭ **新会话第一件事**：等用户口令；`OFF-192`/`OFF-138` ⛔ 不主动开工；`LONG-04` 只提醒。
+
 > 🆕 **2026-11-30 第二百六十三会话（两封初始邮件进 APK · APK `20261130a` · `OFF-229` 核销 · 测试账号核查）**：
 > ① **两封初始邮件三处齐**：PC 内置（262）· 云端 `邮件箱/`（本会话部署，`/__mail` 实测 3 封）· **APK `mail.js` 内置**
 >   （`builtinEvents` 三封；正文由服务端同一 `md_body_to_tmp` 生成；同 id 云端优先）⇒ 纯离线也能看到。
