@@ -110,6 +110,19 @@ cd E:/warpforge/05_工具/server && python -I -X utf8 tools/mailbox_check.py --c
 
 ## 四、当前优先级（**以 `活状态表` 为准，这里只是指针**）
 
+> 🆕 **2026-12-01 第二百六十七会话（APK 热更从未生效 · 重打 `20261201d` · 两端登录 · 核销 0 条 · ACTIVE 2→4）**：
+> ① **热更根因**：`20261201c` 带 `--no-external` ⇒ 不读 `files/wfmain.js`，此前所有热更（含 JS 稳定化修复）都没跑过
+>   （坑 **774**）；重打 **`20261201d`**（release、去掉 `--no-external`，845,336,755 B · md5 `21a51f06…`）装 A，
+>   外部热更生效；**发人仍用 `--no-external`**。
+> ② **JS 稳定化 6 处**（`duel` LAN 分支 + `CheckUserOnline` pin/判活 · `lansettings` alive · `alliance` aliveObj ·
+>   `reconnect` probeHealth 自链式+看门狗 · `photon` 熔断计入 1025）+ 两个只读子代理审计（安装完整性可排除 / JS 风险）；
+>   报告 `JS稳定性与安装完整性审查_1201.md`；坑 **771–773**。
+> ③ **两端登录**：A `textile`（密码经管理员重置为 `warpforge`）→ 云同步/心跳/`CheckUserOnline` 实机通过；
+>   PC `deviceb` 登录 + **修复伪重启后账户页空/无红字**（坑 **775**，DLL `2c359d46…`，game/game_b 已同步）。
+> ④ 外部设备 553 份崩溃报告定性为 ART 噪声（报告 `外部设备crash2_553份报告分析_1201.md`，坑 **770**）。
+> ⑤ **ACTIVE 2 → 4**：新增 **`OFF-230`**（PC↔安卓联机回归排查）· **`OFF-231`**（PC 存档冲突口径，对比安卓）
+>   —— 新会话做；`OFF-192`/`OFF-138` 仍挂起。交接 → `Unity/资料/完全复刻/交接_第二百六十七会话.md`。
+
 > 🆕 **2026-11-30 第二百六十五会话（`OFF-168` 核销后追加修复 · 大图「整幅缩进卡框」· 核销 0 条）**：
 > ① 用户复验「插图仍超出卡框、问原版怎么处理」⇒ 取证：原版 `CardImageController.ChangeState(Big)` 用材质 `_Clamp_Range`
 >   （**BIG = 0.75/0.89/0.25/0.10**，从 `GameAssembly.dll` 读常量）+ `frameMask`（只作用于 textBackground）**裁成矩形、不缩放**；
