@@ -77,6 +77,17 @@ export ELECTRON_RUN_AS_NODE= WF_OFFLINE_REDIRECT=http://127.0.0.1:8765 \
   WF_OFFLINE_DISCLAIMER_MODE=ingame
 cmd //c start "" Warpforge.exe -screen-fullscreen 0 -screen-width 1600 -screen-height 900
 
+# 🔴 PC 界面操控：优先用 agent CLI（⛔ 不要一上来就截图+手点）
+# 手册：E:/warpforge/资料/离线原版/PC_Agent操控手册.md
+python -I -X utf8 E:/warpforge/05_工具/tools/wf_agent.py ping
+python -I -X utf8 E:/warpforge/05_工具/tools/wf_agent.py press 收藏       # 引擎点击（自绘 tab 自动上溯祖先/指针兜底）
+python -I -X utf8 E:/warpforge/05_工具/tools/wf_agent.py nav 收藏
+python -I -X utf8 E:/warpforge/05_工具/tools/wf_agent.py collection 卡组
+python -I -X utf8 E:/warpforge/05_工具/tools/wf_agent.py mode 经典
+python -I -X utf8 E:/warpforge/05_工具/tools/wf_agent.py battle "机械教 测试卡组"
+python -I -X utf8 E:/warpforge/05_工具/tools/wf_agent.py battle-state / battle-mulligan / battle-end-turn
+# ⚠️ 只有 CLI 覆盖不到的（拖拽卡组/换战将、看观感截图）才用 wf_click 截图+真鼠标
+
 # 截图 / 点击（先把窗口置前）
 python -I D:/4/Unity/工具/wf_click.py win Warpforge
 python -I D:/4/Unity/工具/wf_click.py shot E:/warpforge/_tmp_view/shots/<日期>/x.png Warpforge
