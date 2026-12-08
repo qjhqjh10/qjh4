@@ -121,6 +121,23 @@ cd E:/warpforge/05_工具/server && python -I -X utf8 tools/mailbox_check.py --c
 
 ## 四、当前优先级（**以 `活状态表` 为准，这里只是指针**）
 
+> 🆕 **2026-12-09 第二百九十二会话（`OFF-138` Phase 3 显式数据树 + 全卡实机 + 大图剪影修复 · 核销 0 · ACTIVE 5）**：
+> ① **`OFF-138` Phase 3 完成**：U07/U07A/B、U13、W01(W01-T1)、W02(W02-T1/T1A/B/C)、W03(W03-T1) 共 13 张的
+>   `cardAbilities`/`choicesDefinition`/`relatedCard1..4` 写成 JSON 显式树，旧 `abilitySourceCardId`/`abilityCopy`/
+>   `choicesFromCardId`/`abilityPatches` 删除；迁移前后 dump **40/40 diff=0**；`--verify` 非技能字段逐字段未变。
+> ② **21 张逐卡实机全部 PASS**（U01–U29 中有主动技能的 23 张 + W01/W02/W03 督军天赋 + 誓言 1275 0 泄漏；
+>   明细见 `报告/OFF-138_Phase3_显式数据树_1209.md` §4.5）。U13 无护甲对照未做（反编译已核实 `hasArmour`）。
+> ③ **卡牌大图只剩剪影（用户报）已修**：catalog 卡框无 raw ⇒ `WindowBBox` 失败；卡表加 `*WindowPx` 窗口 bbox +
+>   运行时兜底；U07 大图恢复完整插图（坑 989）。
+> ④ **agent 指定非法目标不再消耗技能（用户报）**：`battle.use_skill` 返回 `tgt_invalid`、`used_active=False`（坑 991）。
+> ⑤ **验证方法成文**（方案 §14.6）：验证卡组 A/B/C + 冲突模式 + 「剩余卡同副、抽到哪张验哪张」+ `verify_card.py`；
+>   冲突派系列表用 `ui.scroll {"name":"Army Selector","value":0}` 选机械教（坑 990）。
+> ⑥ **核销 0 条、ACTIVE 仍 5**；`OFF-138` 全部子项完成，**等用户验收口令核销**；`OFF-234` 剩 raw/wav 清理。
+>   产物：卡表 md5 **`114afc4e6cd90392f6b1d8e34bf8d854`**（四份一致）· DLL **`2af646faaecbbb9e9dbeabaa3700ab82`**
+>   （game/game_b 已同步；`LONG-01` 下次必重打）· 坑 **985–991** · 交接 → `Unity/资料/完全复刻/交接_第二百九十二会话.md`。
+> ⏭ **新会话第一件事**：等用户验收/核销 `OFF-138`；`OFF-234` raw/wav 清理等「整个新建阵营任务完成」；
+>   `OFF-233` 等外机、`OFF-192` 等口令、`LONG-04` 只提醒、`LONG-06` 出包提醒两条 APK 线。
+
 > 🆕 **2026-12-02 第二百六十九会话（`OFF-230`/`OFF-231` 核销 · `OFF-138` Phase A · 核销 2 条 · ACTIVE 4→2）**：
 > ① **`OFF-230` 余项实机 → 用户验收核销**：账号（textile）登录后开房（cloud→lan、云端 online=false；关房恢复）·
 >   好友挑战整局 + PC「放弃」结算（PC DEFEAT / 手机 VICTORY、手机落战斗记录第 19 条 + 录像）。
