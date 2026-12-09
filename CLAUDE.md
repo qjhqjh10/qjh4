@@ -121,6 +121,25 @@ cd E:/warpforge/05_工具/server && python -I -X utf8 tools/mailbox_check.py --c
 
 ## 四、当前优先级（**以 `活状态表` 为准，这里只是指针**）
 
+> 🆕 **2026-12-09 第二百九十三会话（`OFF-235` 星图 mod · 方案 v1 + 卡组编辑审计 · 核销 1 条 · ACTIVE 4→5）**：
+> ① **`OFF-138` 用户核实核销**（ACTIVE 5→4）—— 明细 → `E:/warpforge/资料/离线原版/历史/任务_离线原版_已核销明细_20261108.md`。
+> ② **`OFF-235` 新立项（用户 2026-12-09 已拍板）**：星图 mod = **独立 Unity 星图客户端 + Warpforge 战斗后端**（复用
+>   `AgentBridgeProbe`；原版只加可开关入口卡「星图战役」+ `decks.upsert`）；**12 星区 × 3–4 星球 ≈ 40**、13 阵营、单机战役
+>   （HD2 式叙事）；**安卓 = 双 APK**（游戏 1.4 线 + 星图 APK，Intent + 环回 HTTP；**用户 2026-12-09：安卓不急，先记着**）。
+>   卡组规则已落 `E:/warpforge/12_mod/星图/数据/deck_rules.json`（30 张 / 同名 2 / 必须战将 / 防御选填）。参考 HD2 星图（已下载 `12_mod/星图/原版`
+>   与 `12_mod/星图/原版网页/HD2-Galatic_war-Map/`）。方案 → `E:/warpforge/资料/离线原版/方案/星图mod_实施方案_1209.md`
+>   （§十 = 已拍板决策；§7.4 = 安卓接入）。
+> ③ **卡组编辑子代理审计**：复刻工程 `D:/4/Unity/MyGame` 基本完整（新建/编辑/拖拽/过滤/30 张/导入/美容品；仅
+>   「默认卡组」不在本工程）；独立工程依赖清单见方案 §6.3（**以 MyGame 为基础裁剪，不建议新建空工程**）。
+> ⏭ `OFF-235` **M1.5（3D 重做）已完成并实机验收（2026-12-09）**：`E:/warpforge/12_mod/星图/客户端`
+>   （核心 + 4 层 × 6 区 = 25 星区 · 每区 4 颗 · 97 星球 `代号-1…97` · 145 条路径每颗都有/全连通 ·
+>   HD2 图标原色 + 3D 透视；星区颜色先取消；平移/缩放/右键旋转/选中面板/关闭 PASS）→ 报告
+>   `E:/warpforge/资料/离线原版/报告/OFF-235_M15_3D星图_1209.md`；证据 `_tmp_view/shots/off235_m15_c/`。
+>   ⏭ **新会话第一件 = 核对路径箭头是否原版素材**（查 `galaxy-map-v2.html` supply/attack 图层 + bot repo
+>   `waypoints.json`；很可能普通路径无箭头、只有入侵/攻击线红箭头），再 **M2 战斗接入**（`decks.upsert` + 入口卡 + `battle.start`）；
+>   交接 → `Unity/资料/完全复刻/交接_第二百九十三会话.md`；
+>   `OFF-234` raw/wav 清理等整个新建阵营任务完成；`OFF-233` 等外机；`OFF-192` 等口令。
+
 > 🆕 **2026-12-09 第二百九十二会话（`OFF-138` Phase 3 显式数据树 + 全卡实机 + 大图剪影修复 · 核销 0 · ACTIVE 5）**：
 > ① **`OFF-138` Phase 3 完成**：U07/U07A/B、U13、W01(W01-T1)、W02(W02-T1/T1A/B/C)、W03(W03-T1) 共 13 张的
 >   `cardAbilities`/`choicesDefinition`/`relatedCard1..4` 写成 JSON 显式树，旧 `abilitySourceCardId`/`abilityCopy`/
@@ -132,10 +151,12 @@ cd E:/warpforge/05_工具/server && python -I -X utf8 tools/mailbox_check.py --c
 > ④ **agent 指定非法目标不再消耗技能（用户报）**：`battle.use_skill` 返回 `tgt_invalid`、`used_active=False`（坑 991）。
 > ⑤ **验证方法成文**（方案 §14.6）：验证卡组 A/B/C + 冲突模式 + 「剩余卡同副、抽到哪张验哪张」+ `verify_card.py`；
 >   冲突派系列表用 `ui.scroll {"name":"Army Selector","value":0}` 选机械教（坑 990）。
-> ⑥ **核销 0 条、ACTIVE 仍 5**；`OFF-138` 全部子项完成，**等用户验收口令核销**；`OFF-234` 剩 raw/wav 清理。
+> ⑥ **会话结束时核销 0 条、ACTIVE 5**；🎯 **用户 2026-12-09 核实核销 `OFF-138`**（「有问题我会再说的」，不再另行验收）
+>   ⇒ ACTIVE **5 → 4**；明细 → `E:/warpforge/资料/离线原版/历史/任务_离线原版_已核销明细_20261108.md`；
+>   `OFF-234` 剩 raw/wav 清理（**不随本任务核销**）。
 >   产物：卡表 md5 **`114afc4e6cd90392f6b1d8e34bf8d854`**（四份一致）· DLL **`2af646faaecbbb9e9dbeabaa3700ab82`**
 >   （game/game_b 已同步；`LONG-01` 下次必重打）· 坑 **985–991** · 交接 → `Unity/资料/完全复刻/交接_第二百九十二会话.md`。
-> ⏭ **新会话第一件事**：等用户验收/核销 `OFF-138`；`OFF-234` raw/wav 清理等「整个新建阵营任务完成」；
+> ⏭ **新会话第一件事**：`OFF-138` 已核销；`OFF-234` raw/wav 清理等「整个新建阵营任务完成」；
 >   `OFF-233` 等外机、`OFF-192` 等口令、`LONG-04` 只提醒、`LONG-06` 出包提醒两条 APK 线。
 
 > 🆕 **2026-12-02 第二百六十九会话（`OFF-230`/`OFF-231` 核销 · `OFF-138` Phase A · 核销 2 条 · ACTIVE 4→2）**：
