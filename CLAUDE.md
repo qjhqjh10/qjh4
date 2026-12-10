@@ -121,6 +121,23 @@ cd E:/warpforge/05_工具/server && python -I -X utf8 tools/mailbox_check.py --c
 
 ## 四、当前优先级（**以 `活状态表` 为准，这里只是指针**）
 
+> 🆕 **2026-12-11 第三百零七会话（卡框宝石/费用 + 多选一压暗 + 大图战术卡插图/文本 · 核销 0 · ACTIVE 5）**：
+> ① **多选一弹窗压暗是 bug、已修**：原版 `ChooseCardMenu.ShowChooseCardElements` 自己 `SwitchShade(showY)`
+>    ⇒ 压暗常驻；我们的 `Battle4Probe.ShadeGuardTick` 只认 `GameWindow`，3 s 后把 ChooseCardMenu 的压暗当残留关掉。
+>    修 = 补 `AgentChooseMenuOpen(bm)`。**306 的「原版只压 ~3 s」结论作废**（坑 1048）。
+> ② **机械教战术/部队卡宝石位置（小卡+大图）**按菱形槽纯黑内芯离线实测重定：小卡战术 (381.5,701) ·
+>    小卡部队 (382,718) · 大图战术 (340,905) · 大图部队 (341,928.5)；小卡费用容器按原版 AM 内容相对位置
+>    (0.8524,0.2820) 反算重摆（坑 1049）。
+> ③ **大图战术卡插图不见已修**：战术卡没有出框剪影，frameMask 材质会挡掉窗口；改回原版 `Card Image Overflow`
+>    （不挂 frameMask）+ 遮罩比例固定 0.643/0.933（坑 1050）。
+> ④ **战术卡效果文本太大已修**：`DescTextTactic` 在 `states[].descriptionText`（不在 descriptionTexts），
+>    且 SetTexts 早于 sprite ⇒ 缩字号从未生效；修 = SetTexts 补丁 + 读 states 字段 + 延后重试 + 战术上限 ×0.85
+>    （⛔ 不调 `ToggleState()`；上限取快照不写回）（坑 1051）。实机 fs=15.45。
+> ⑤ 产物：DLL **`fb6b324df7d95d983939bbdada37b7ad`**（`LONG-01` 必重打）；新增只读诊断 op
+>    `newarmy.desc` / `newarmy.img`；报告 `报告/会话307_卡框宝石费用对齐与多选一压暗_1211.md`；
+>    交接 `交接_第三百零七会话.md`。
+> ⑥ ⏭ 下一会话顺序不变：① 相关卡收口（详情窗显示/换位）→ ② 相关卡大图 → ③ 生成卡动画图标替换。
+
 > 🆕 **2026-12-11 第三百零六会话（机械教三卡改值 + DLC1 五部队 + 相关卡 · 核销 0 · ACTIVE 5）**：
 > ① **三卡按用户原文改**：T17 死亡直击导弹 12 费 / 8 伤·盔甲 12 · T03 高级研发 10 费、减费 **-7** · T12 机械军团 12 费；
 >    **去掉「战术卡全部 1 费」的构建覆盖**，恢复原文真值（T01=4/T37=7/T27=0…）。
