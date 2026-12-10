@@ -131,6 +131,22 @@ cd E:/warpforge/05_工具/server && python -I -X utf8 tools/mailbox_check.py --c
 > ⑤ `OFF-235` 按用户本会话口令「继续挂起」改回 ⏸；ACTIVE 5（进行中 2 = `OFF-234`/`OFF-232` · 挂起 3 = `OFF-233`/`OFF-192`/`OFF-235`）；核销 0。
 > ⑥ 交接 → `Unity/资料/完全复刻/交接_第三百零三会话.md`；报告 → `资料/离线原版/报告/会话302遗留_回房回合指示条与设备冻结_1210.md`；坑 **1030–1034**。
 
+> 🆕 **2026-12-10 第三百零四会话（结算 DRAW 两端验证 + 1.2/PC 移植 + SKRANK 冻结修复 · 核销 0 · ACTIVE 5）**：
+> ① **t10 两端结算 PASS（DRAW 未复现）**：A=1.2 DEFEAT `won=false`（1 骷髅）· B=1.4 VICTORY `won=true`（3 骷髅）；
+>   `SETUP-DOOR winner=20/10`、无 abort。⚠️ 本局引擎没返回 30（`DEADHERO-FIX skip`）⇒ 改写分支仍未真机触发。
+> ② **Draw 修正已移植**：1.2 新 `WFDrawFix` + DeadHero 方向（APK `…_单驱动13_方向修正_20261210.apk` · md5 `809bf56d…` 已装 A）；
+>   PC 新 `SettlementFixProbe`（DLL `393b4dd356c47080fca2140108e6a77f`，game/game_b 已同步），hook OK，
+>   练习局放弃 DEFEAT 正常（用户：PC 基本没有结算问题）。
+> ③ **用户报 B 卡死 + 段位图标消失已修到可接受形态**：`[SKRANK]` 二次打开 `access violation 0xc` 卡死主线程（坑 1035）；
+>   战斗后素材释放白块（坑 1036）。修法 = 销毁判活 + 自持模板副本 + **禁止重载**（同步/异步都挂）+ 4 s 看门狗回退原版左列。
+>   遗留：**打完一局后本进程不再显示段位块**（显示原版进度列），重启恢复。
+> ④ **坑 1037 已修**：`DeadHero` 前置方向（`isPlayerDying`）+ `SetBattleResult` 首次写入强制 10/20（3 s 窗口）；
+>   真机 B 放弃 → `FORCE 10 → 20`、`won=false`、DEFEAT（A VICTORY）。1.2/PC 同款已移植。
+> ⑤ 闪退对比子代理：t9 结算 abort 与外机启动 SIGSEGV **不同源**；报告 `报告/会话303闪退对比_外机是否同源_1210.md`。
+> ⑥ 报告 `报告/会话304_结算DRAW验证与SKRANK冻结修复_1210.md` · 坑 **1035–1037** · 交接 `Unity/资料/完全复刻/交接_第三百零四会话.md`。
+> ⑦ **1.4 正式包 `20261210p`**（845,091,060 B · md5 `c97b1eb3…` · release · `--no-external` · 断言 PASS）已装 B。
+>   `LONG-06`：1.4 正式 = `20261210p` / 1.2 正式仍是 `单驱动7`（`单驱动13` 为测试件）。`LONG-01` 出包必重打新 DLL。
+
 > 🆕 **2026-12-10 第三百零二会话（1.2↔1.4 直接对局 + 断线重连真实对局修复 · 核销 0 · ACTIVE 5）**：
 > ① **1.2 ↔ 1.4 直接对局首次 PASS**：平板 `ROD2-W69`（1.2）↔ 手机 `PTP-AN00`（1.4），云端 `/__mm` 同队列
 >   `mode=skirmish` → 同房 `players=2` → 同一局；回合同步双向 PASS。
