@@ -121,6 +121,22 @@ cd E:/warpforge/05_工具/server && python -I -X utf8 tools/mailbox_check.py --c
 
 ## 四、当前优先级（**以 `活状态表` 为准，这里只是指针**）
 
+> 🆕 **2026-12-11 第三百零八会话（相关卡收口 + 生成卡动画图标 + 研发卡禁入点验 · 核销 0 · ACTIVE 5）**：
+> ① **相关卡收口 PASS（菜单 + 战斗两扇窗）**：T01 相关 T34/T37、T03 相关 T17/T12 都以**扇面**从主卡左侧露边、
+>    **点击换位成功**（T01→T37、T03→T12）；督军 W03 的相关才能卡同样显示。
+>    🔴 **307「未见相关卡条」是误判**——那次看的是**火力齐射 T08**（没有 `relatedCardN`）；有相关卡的是
+>    T01/T03/T37/T30 + 三督军（坑 1052）。
+> ② **相关卡大图 PASS**：换到前面的 T37/T12/T01 插图/卡框/费用/文本正常。
+> ③ **生成卡动画图标已修（用户第 ③ 项）**：动画实例 = `CreateCard Gold(Clone)`，里面的「卡」= **卡组阵营默认卡背**
+>    （`CardDeck.GetDeckCardback` → `ArmyUtilities.GetDefaultCardback(army)`）；MECH 没卡背 ⇒ 落别家（实测 UM，用户见 DA）。
+>    新探针 `CardAnimIconProbe` 在 **`AnimFXModuleCardback.Initialize` 后置**把粒子贴图 sprite 换成 `MEC_icon`；
+>    非 MECH 不替换。实机 `CARDBACK acting=MECH-T13 spritesReplaced=1`，录像帧 98_c48 = 机械教徽记（坑 1053/1054）。
+> ④ **研发卡 UI 禁入 PASS**：编辑卡组卡池里中级/高级研发**完全不出现**（`inventoryOptions=5`）；初级研发右键可加
+>    （1/2→2/2，8/12→9/12）（坑 1055）。
+> ⑤ 产物：DLL **`5269a3650af15a8610417beca5df8a62`**（game/game_b 已同步；`LONG-01` 必重打）；报告
+>    `报告/会话308_相关卡收口与生成卡动画图标_1211.md`；交接 `交接_第三百零八会话.md`。
+> ⑥ ⏭ 下一会话顺序：**T30 才能卡发放 → T12 真验 → 部队真值还原 →（可选）战术卡剪影**。
+
 > 🆕 **2026-12-11 第三百零七会话（卡框宝石/费用 + 多选一压暗 + 大图战术卡插图/文本 · 核销 0 · ACTIVE 5）**：
 > ① **多选一弹窗压暗是 bug、已修**：原版 `ChooseCardMenu.ShowChooseCardElements` 自己 `SwitchShade(showY)`
 >    ⇒ 压暗常驻；我们的 `Battle4Probe.ShadeGuardTick` 只认 `GameWindow`，3 s 后把 ChooseCardMenu 的压暗当残留关掉。
