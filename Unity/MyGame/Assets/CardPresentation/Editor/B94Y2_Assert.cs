@@ -235,12 +235,25 @@ public static class B94Y2_Assert
     {
         MenuCheck.Section(_sink, "Y4 `MainMenuRuntime.NavItemShown(4)`（SOCIAL 导航钮）← `Alliances`");
 
-        // 行为面：当前 `OnlyPlayAndCollection = true`（用户 2026-10-24 口径「只留两颗」）⇒ idx≥2 恒隐，
-        //   `Alliances` 那一刀被它**遮住**、两态不可分 ⇒ 这一处只能做**源码结构断言**（Z1 那套 `ReadShellSource` 的先例）。
-        //   恢复开关（`OnlyPlayAndCollection=false`）翻回来那天，本处的 `Alliances` 门才真正生效。
-        C(MainMenuRuntime.NavItemShown(0), true, "Y4a 前提：idx 0（PLAY）恒显示");
-        C(MainMenuRuntime.NavItemShown(-1), false, "Y4b 前提：越界 -1 ⇒ false");
-        C(MainMenuRuntime.NavItemShown(6), false, "Y4c 前提：越界 6 ⇒ false");
+        // 行为面：2026-12-26 会话438 用户新口径后 `OnlyPlayAndCollection = false` ⇒ 原版五颗 0..4 显示；
+        //   `Alliances` 门对 idx4 真正生效（默认未登记 ⇒ true；自检覆写 false ⇒ 隐藏）。
+        //   idx5 = 本仓自建 Event 入口，不属原版五颗 ⇒ 恢复五颗后仍隐藏。
+        C(MainMenuRuntime.OnlyPlayAndCollection, false, "Y4a 前提：2026-12-26 新口径 OnlyPlayAndCollection=false（恢复五颗）");
+        C(MainMenuRuntime.NavItemShown(0), true, "Y4b 前提：idx 0（玩）显示");
+        C(MainMenuRuntime.NavItemShown(1) && MainMenuRuntime.NavItemShown(2) && MainMenuRuntime.NavItemShown(3), true,
+          "Y4c 前提：idx 1/2/3（收藏/商店/奖励）显示");
+        C(MainMenuRuntime.NavItemShown(-1), false, "Y4d 前提：越界 -1 ⇒ false");
+        C(MainMenuRuntime.NavItemShown(6), false, "Y4e 前提：越界 6 ⇒ false");
+        C(MainMenuRuntime.NavItemShown(5), false, "Y4f 前提：idx 5（自建 Event 入口）恢复五颗后仍隐藏");
+        FeatureChecker.ResetForTest();
+        C(MainMenuRuntime.NavItemShown(4), true, "Y4g ★ Alliances 默认（未登记⇒true）⇒ idx4（社交）显示，五颗齐");
+        FeatureChecker.SetEnabledForTest(FeatureChecker.Alliances, false);
+        try
+        {
+            C(MainMenuRuntime.NavItemShown(4), false, "Y4h ★ Alliances 关 ⇒ idx4（社交）隐藏（原版 FeatureChecker 门控真生效）");
+            C(MainMenuRuntime.NavItemShown(3), true, "Y4i 前提：关 Alliances 不影响奖励等其它颗");
+        }
+        finally { FeatureChecker.ResetForTest(); }
 
         string src = ReadShellSource("MainMenuRuntime.cs");
         Tr(src != null, "Y4d 前提：读得到 `Shell/MainMenuRuntime.cs` 源码");

@@ -1497,11 +1497,13 @@ namespace CardPresentation
         /// ⚠️ 代价：这一档是**逐帧** 解析裁切 + 切网格 + 被切的 TMP 要 `ForceMeshUpdate`
         /// （`CardView.ClipTextMesh`）——只发生在开场那 0.7 s、且只有跨上沿的那一排格子。
         /// ⚠️ **自检覆盖不到**（批处理不播）⇒ 只能真 Play 看。</para></summary>
-        static void PlayCardAnimateIn(Transform cellT, CellFade fade, int order, CardView liveClip)
+        static void PlayCardAnimateIn(Transform cellT, CellFade fade, int order, CardView liveClip, string traceScenario)
         {
             if (!Application.isPlaying) return;      // ⛔ 别删：批处理/编辑器下没有帧循环
             var seq = BuildCardAnimateInTween(cellT, fade, order);
             if (seq == null) return;
+            // 会话438 WP0-B：只在诊断环境变量启用时登记逐帧遥测；不设环境变量时内部立即返回，不改动画。
+            ShellTraceProbe.RegisterCardMotion(traceScenario, order, cellT, fade);
             if (liveClip != null)
             {
                 // 逐帧重裁：刀口跟着卡走的话，第一排卡会画到视口外（见上面那段）。
@@ -1709,7 +1711,8 @@ namespace CardPresentation
                     var fade = MakeCellFade(cellT, v);
                     // 终位离视口上沿不足 200px ⇒ 升起时会跨出视口 ⇒ 要逐帧重裁（理由见 `PlayCardAnimateIn` 的 doc）
                     PlayCardAnimateIn(cellT, fade, builtNo,
-                                      r.y1 < CardsViewport.y1 + CardAnimateRise ? v : null);
+                                      r.y1 < CardsViewport.y1 + CardAnimateRise ? v : null,
+                                      "collection.cards.enter");
                 }
                 builtNo++;                       // 序号只数**本趟真建出来的格**（同原版「可见序列」的兄弟序）
                 BuildWatch.CellEnd();
@@ -2697,7 +2700,8 @@ namespace CardPresentation
                     var fade = MakeCellFade(cellT, v);
                     // 同卡池页：终位离视口上沿不足 200px ⇒ 升起时会跨出视口 ⇒ 逐帧重裁
                     PlayCardAnimateIn(cellT, fade, builtNo,
-                                      r.y1 < StyleView.y1 + CardAnimateRise ? v : null);
+                                      r.y1 < StyleView.y1 + CardAnimateRise ? v : null,
+                                      "collection.styles.enter");
                 }
                 builtNo++;
                 BuildWatch.CellEnd();

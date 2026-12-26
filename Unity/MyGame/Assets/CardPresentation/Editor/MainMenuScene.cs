@@ -852,18 +852,19 @@ public static class MainMenuScene
         //      （`WindowButton` 只由 `MenuDraw.Hit` 建 ⇒ 数量就是「有几颗能点」）；
         //   ④ 指针实测：`Shop` 图标中心 / 事件钮图标中心 ⇒ `ButtonAt` 谁都取不到（**另配一颗正对照**：
         //      `Collection` 图标中心**必须**取得到它自己 —— 否则「取到 null」也可能是指针这条路本身坏了）。
-        Section("★ 2026-10-24 用户口径：左竖导航只留 `PLAY` / `COLLECTION`，其余四颗隐藏且点不到");
+        Section("★ 2026-12-26 用户新口径：恢复原版五颗导航（玩/收藏/商店/奖励/社交）；自建第 6 颗 Event 仍隐藏");
         {
             var navBar = FindChild(nav, "Buttons Container");
             CheckTrue(navBar != null, "（前提）`Buttons Container` 在场");
-            var shownNav = new[] { "Main Menu Navigation Button - Home", "Main Menu Navigation Button - Collection" };
-            var hiddenNav = new[] { "Main Menu Navigation Button - Shop", "Main Menu Navigation Button - Rewards",
-                                    "Main Menu Navigation Button - Social", "Event Navigation Button" };
+            var shownNav = new[] { "Main Menu Navigation Button - Home", "Main Menu Navigation Button - Collection",
+                                   "Main Menu Navigation Button - Shop", "Main Menu Navigation Button - Rewards",
+                                   "Main Menu Navigation Button - Social" };
+            var hiddenNav = new[] { "Event Navigation Button" };
             for (int i = 0; i < shownNav.Length; i++)
             {
                 var nS = menu.Find(shownNav[i]);
                 CheckTrue(nS != null && nS.gameObject.activeSelf,
-                          $"★ 显示的导航钮 `{shownNav[i]}` **`activeSelf` = true**（`PLAY` / `COLLECTION` 两颗照旧）");
+                          $"★ 恢复显示的导航钮 `{shownNav[i]}` **`activeSelf` = true**（原版五颗之一）");
             }
             for (int i = 0; i < hiddenNav.Length; i++)
             {
@@ -882,10 +883,9 @@ public static class MainMenuScene
             }
 
             var navWbs = navBar != null ? navBar.GetComponentsInChildren<WindowButton>(true) : new WindowButton[0];
-            Check(navWbs.Length, 2,
-                  "★ `Buttons Container` 子树里**只有 2 颗 `WindowButton`**（= 显示着的那两颗导航钮）"
-                + " —— `WindowButton` 只由 `MenuDraw.Hit` 建 ⇒ 这个数就是「有几颗能点」；"
-                + "🧨 恢复成六颗时，本条要跟着改成 6");
+            Check(navWbs.Length, 5,
+                  "★ `Buttons Container` 子树里**恰好 5 颗 `WindowButton`**（= 恢复后的原版五颗导航钮；自建 Event 那颗隐藏不建命中）"
+                + " —— `WindowButton` 只由 `MenuDraw.Hit` 建 ⇒ 这个数就是「有几颗能点」");
 
             // ④ 指针实测（正对照 + 两个反例，三条一起看才有鉴别力）
             var navPl = PointerLayer.Instance;
@@ -903,26 +903,37 @@ public static class MainMenuScene
                           "（正对照）指针落在 **`Collection` 图标中心**（设计 82.8, 368.4）⇒ 命中它自己的那颗 `WindowButton`"
                         + " —— 这条绿才说明下面两条的「取到 null」是指针这条路**正常工作**的结果");
                 var cShop = MenuCheck.PointerFramePxFromDesign(new Vector2(82.8f, 521.8f), frame);       // Shop 图标中心
+                var wbShop = NavHitButton(menu, "Shop");
                 var gotShop = navPl.ButtonAt(cShop.x, cShop.y);
-                CheckTrue(gotShop == null,
-                          "★ 指针落在 **`Shop` 图标中心**（设计 82.8, 521.8）⇒ **谁都点不到**"
-                        + $"（实得 `{(gotShop != null ? gotShop.name : "<null>")}`）"
-                        + " —— 那颗钮已隐藏、命中区没建（🧨 改回「先建命中区再 SetActive(false)」⇒ 本条红）");
+                CheckTrue(wbShop != null && gotShop == wbShop,
+                          "★ 指针落在 **`Shop` 图标中心**（设计 82.8, 521.8）⇒ 命中恢复后的 Shop 自己那颗 `WindowButton`"
+                        + $"（实得 `{(gotShop != null ? gotShop.name : "<null>")}`）");
+                var cRewards = MenuCheck.PointerFramePxFromDesign(new Vector2(82.8f, 675.1f), frame);    // Rewards 图标中心
+                var wbRewards = NavHitButton(menu, "Rewards");
+                var gotRewards = navPl.ButtonAt(cRewards.x, cRewards.y);
+                CheckTrue(wbRewards != null && gotRewards == wbRewards,
+                          "★ 指针落在 **`Rewards` 图标中心**（设计 82.8, 675.1）⇒ 命中恢复后的 Rewards 自己那颗 `WindowButton`"
+                        + $"（实得 `{(gotRewards != null ? gotRewards.name : "<null>")}`）");
+                var cSocial = MenuCheck.PointerFramePxFromDesign(new Vector2(82.8f, 828.4f), frame);     // Social 图标中心
+                var wbSocial = NavHitButton(menu, "Social");
+                var gotSocial = navPl.ButtonAt(cSocial.x, cSocial.y);
+                CheckTrue(wbSocial != null && gotSocial == wbSocial,
+                          "★ 指针落在 **`Social` 图标中心**（设计 82.8, 828.4）⇒ 命中恢复后的 Social 自己那颗 `WindowButton`"
+                        + $"（实得 `{(gotSocial != null ? gotSocial.name : "<null>")}`）");
                 var cEvent = MenuCheck.PointerFramePxFromDesign(new Vector2(82.8f, 981.7f), frame);      // 事件钮图标中心
                 var gotEvent = navPl.ButtonAt(cEvent.x, cEvent.y);
                 CheckTrue(gotEvent == null,
-                          "★ 指针落在 **第 6 颗（事件钮）图标中心**（设计 82.8, 981.7）⇒ **谁都点不到**"
+                          "★ 指针落在 **第 6 颗（自建事件钮）图标中心**（设计 82.8, 981.7）⇒ **谁都点不到**（不属原版五颗，仍隐藏）"
                         + $"（实得 `{(gotEvent != null ? gotEvent.name : "<null>")}`）");
             }
 
-            // 恢复开关本身也钉一下（这一版口径是「只留两颗」）
-            CheckTrue(MainMenuRuntime.OnlyPlayAndCollection,
-                      "★ 恢复开关 `MainMenuRuntime.OnlyPlayAndCollection` = **true**（= 当前这一版口径）"
-                    + " —— ⚠️ 真要恢复六颗：把它改成 false，并把本节（含上面「只有 2 颗 `WindowButton`」）一起改掉");
+            // 开关与判据口本身也钉一下（2026-12-26 新口径：恢复原版五颗；自建 Event 第6颗隐藏）
+            CheckTrue(!MainMenuRuntime.OnlyPlayAndCollection,
+                      "★ 开关 `MainMenuRuntime.OnlyPlayAndCollection` = **false**（2026-12-26 用户恢复五颗）");
             CheckTrue(MainMenuRuntime.NavItemShown(0) && MainMenuRuntime.NavItemShown(1)
-                   && !MainMenuRuntime.NavItemShown(2) && !MainMenuRuntime.NavItemShown(3)
-                   && !MainMenuRuntime.NavItemShown(4) && !MainMenuRuntime.NavItemShown(5),
-                      "★ `NavItemShown` 逐颗 = **显示·显示·隐藏·隐藏·隐藏·隐藏** —— 生产与自检共用的就是这一个判据口");
+                   && MainMenuRuntime.NavItemShown(2) && MainMenuRuntime.NavItemShown(3)
+                   && MainMenuRuntime.NavItemShown(4) && !MainMenuRuntime.NavItemShown(5),
+                      "★ `NavItemShown` 逐颗 = **显示·显示·显示·显示·显示·隐藏** —— 原版五颗 + 自建 Event 隐藏");
         }
 
         // ============================================================ 🆕 **2026-10-23（活动线 `L01`/`L03` 收尾）：
@@ -16100,7 +16111,7 @@ public static class MainMenuScene
         //   ⚠️ `MeasureText` **只打日志、不断言**（见它的实现），所以这里改的只是「量的是谁」。
         //   ⚠️ 期望 em 两处都给 **33**：原来 `COLLECTION` 那个 30.45 是**拉丁字母被 autofit 缩出来**的结果，
         //   换成两个汉字后放得下、不会缩（⛔ 别再按 30.45 去核汉字）。
-        MeasureText(FindChild(menu.Find("Main Menu Navigation Button - Home"), "Text"), "游戏", 33f);   // 中文 = 「游戏」（2026-11-03 用户裁定 · 🔶 偏离原版；2026-10-14 官方表值曾是「玩」，更早是「游玩」）
+        MeasureText(FindChild(menu.Find("Main Menu Navigation Button - Home"), "Text"), "玩", 33f);   // 2026-12-26 用户恢复原版「玩」（覆盖 2026-11-03「游戏」）；只打日志不断言）
         MeasureText(FindChild(menu.Find("Main Menu Navigation Button - Collection"), "Text"), "收藏", 33f);
 
         // ============================================================ §A92 节点类型（2026-10-07 新增）
@@ -17067,18 +17078,12 @@ public static class MainMenuScene
             CheckTrue(c1OffKeys.Length >= 10000,
                       $"（前提）官方 13 语言表读得到：{c1OffKeys.Length} 键（应 ≥ 10000）"
                     + "｜🧨 读不到 ⇒ 下面那条等于没验");
-            // 🔶 自己设计（非原版）：白名单 —— 手写表允许**恰好一条**已知偏离，且只允许这一条。
-            //   为什么必须偏离：用户 2026-11-03 亲自裁定「改为游戏，官方翻译太差了」（账 `B117-R12`）；
-            //   官方 zh 列 `MainMenu/NavigationPanel/HomeButton` 仍是「玩」、原版实拍也是「玩」
-            //   ⇒ 这是我们**主动**偏离原版，**不是**原版值变了。取值落点 = `Core/Loc.cs:501`（`B117_F10`）。
-            //   三个值写死在这里（⛔ 不从 `Loc` 读回来 —— 读回来就是拿表证明表），构成三向灭自证：
-            //     ① 偏离的键**必须**是这一条、值**必须**是「游戏」⇒ 下面 `c1WhiteHits == 1`；
-            //     ② 把它改回官方「玩」⇒ 命中 **0** 条 ⇒ 红（⛔ 「没有偏离」不等于「白名单通过」）；
-            //     ③ 偏离的键换成**另一条** ⇒ 那条不进白名单 ⇒ 下面 `c1Bad == 0` 红。
-            const string c1WhiteKey = "MainMenu/NavigationPanel/HomeButton";
-            const string c1WhiteOurs = "游戏";
-            const string c1WhiteOfficial = "玩";
-            int c1Covered = 0, c1Bad = 0, c1WhiteHits = 0;
+            // 🆕 2026-12-26 会话438 用户新口径：「要恢复完整五颗导航，原版的『玩』」⇒ 手写表 HomeButton 中文改回官方「玩」。
+            //   旧白名单（2026-11-03「游戏」偏离）撤销：现在**零条已知偏离**，任何不一致都算红。
+            //   官方 zh 列仍是「玩」、用户实拍也是「玩」；下方另钉官方值防前提失效。
+            const string c1HomeKey = "MainMenu/NavigationPanel/HomeButton";
+            const string c1HomeOfficial = "玩";
+            int c1Covered = 0, c1Bad = 0;
             var c1BadKeys = new System.Text.StringBuilder();
             foreach (var k in c1OffKeys)
             {
@@ -17086,8 +17091,6 @@ public static class MainMenuScene
                 c1Covered++;
                 string ours = Loc.ZhOf(k), theirs = Loc.Lang13Of(k, "zh");
                 if (!string.IsNullOrEmpty(ours) && ours == theirs) continue;
-                // 🔶 唯一一条白名单（用户 2026-11-03 裁定）：**键 + 值**都对得上才放过，否则照旧算偏离
-                if (k == c1WhiteKey && ours == c1WhiteOurs) { c1WhiteHits++; continue; }
                 c1Bad++;
                 if (c1BadKeys.Length < 600)
                     c1BadKeys.Append((c1BadKeys.Length == 0 ? "" : " · ") + k
@@ -17096,22 +17099,16 @@ public static class MainMenuScene
             CheckTrue(c1Covered >= 447,
                       $"★（C1）官方键覆盖：手写表里命中官方表的 **{c1Covered}** 条（下限 **447** = 2026-10-23 实测基线）"
                     + "｜🧨 删表里的条目想绕过下面那条 ⇒ 这条红");
-            // 🔶 白名单自证（对应上面注释的三向灭自证；期望值是**写死的裁定值**，不来自 `Loc`）
-            CheckTrue(c1WhiteHits == 1,
-                      $"★（C1·白名单自证）恰好放过**一条**已知偏离（实得 {c1WhiteHits} 条）：`{c1WhiteKey}`"
-                    + $" 我们「{c1WhiteOurs}」≠ 官方「{c1WhiteOfficial}」（🔶 用户 2026-11-03 裁定「改为游戏，官方翻译太差了」）"
-                    + "｜🧨 把它改回官方「玩」/ 把这条从表里删掉 ⇒ 命中 0 条 ⇒ 本条红");
-            string c1WhiteTheirs = Loc.Lang13Of(c1WhiteKey, "zh");
-            CheckTrue(c1WhiteTheirs == c1WhiteOfficial,
-                      $"★（C1·白名单自证）官方 zh 列 `{c1WhiteKey}` **仍是**「{c1WhiteOfficial}」（实得「"
-                    + (c1WhiteTheirs ?? "<null>") + "」）"
-                    + "｜🧨 官方表若也变了，这条白名单的前提（我们是主动偏离）就不成立 ⇒ 红");
+            // 🆕 2026-12-26：旧白名单撤销后钉两件：官方前提值仍是「玩」、我们与官方零偏离。
+            string c1HomeTheirs = Loc.Lang13Of(c1HomeKey, "zh");
+            CheckTrue(c1HomeTheirs == c1HomeOfficial,
+                      $"★（C1·前提）官方 zh 列 `{c1HomeKey}` **仍是**「{c1HomeOfficial}」（实得「"
+                    + (c1HomeTheirs ?? "<null>") + "」）");
             CheckTrue(c1Bad == 0,
-                      $"★（C1）**手写表中文列逐条 = 官方 zh 列**：{c1Covered} 条里除**白名单 1 条**"
-                    + $"（`{c1WhiteKey}` 我们「{c1WhiteOurs}」≠ 官方「{c1WhiteOfficial}」，🔶 用户 2026-11-03 裁定）外全一致"
+                      $"★（C1）**手写表中文列逐条 = 官方 zh 列**：{c1Covered} 条全部一致、零白名单"
                     + $"（不一致 {c1Bad} 条"
                     + (c1Bad == 0 ? "" : "：前若干 = " + c1BadKeys) + "）"
-                    + "｜🧨 把任一条改回旧译 / 把偏离换成另一条键 ⇒ 红");
+                    + "｜🧨 把任一条改回旧译 / 再引入偏离 ⇒ 红");
         }
 
         // ============================================================ 🆕 2026-10-17（界面线 T18 收尾）
@@ -21219,13 +21216,11 @@ public static class MainMenuScene
         //   `Shell/MainMenuRuntime.cs:3884-3918` 已有 2026-10-28 同款裁定（那里只有注释声明「等价实现」、0 处真实现，
         //   是有意的）。⇒ 本节**不产生任何断言**，只留这条记录，⛔ 别照施工单把它做回来。
 
-        // ------------------------------------------------ B117_F10：左导航第一格文案 =「游戏」
-        // 🔶 自己设计（非原版）：左导航 Play 项中文由官方「玩」改为「游戏」 —— 三处官方来源
-        //   （`MainMenu/NavigationPanel/HomeButton` / `MainMenu/MainButtons/ButtonLabel/Play` / 原版实拍）
-        //   均为「玩」；用户 2026-11-03 裁定「改为游戏，官方翻译太差了」（账 `B117-R12`）。
-        //   取值落点 = `Core/Loc.cs` 的 E1 那一节（手写 `Table` 优先级最高 ⇒ ⛔ 不去改
-        //   `Resources/official_loc_13lang.json` —— 那是原版解出来的原始数据，改了以后没法核）。
-        Section("★ B117_F10：左导航第一格屏上文案 =「游戏」（用户 2026-11-03 裁定 · 明确偏离原版）");
+        // ------------------------------------------------ B117_F10：左导航第一格文案 =「玩」
+        // 🆕 2026-12-26 会话438 用户新口径：「要恢复完整五颗导航，原版的『玩』」——撤销 2026-11-03「游戏」偏离。
+        //   三处官方来源（`MainMenu/NavigationPanel/HomeButton` 官方 zh 列 / `ButtonLabel/Play` / 原版实拍）均为「玩」。
+        //   取值落点 = `Core/Loc.cs` 的 E1 那一节（手写 `Table` 优先级最高 ⇒ ⛔ 不去改官方原始 json）。
+        Section("★ B117_F10：左导航第一格屏上文案 =「玩」（2026-12-26 用户新口径 · 回到原版）");
         {
             var f10Btn = menu != null ? menu.Find("Main Menu Navigation Button - Home") : null;
             CheckTrue(f10Btn != null, "（前提）左导航第一格 `Main Menu Navigation Button - Home` 在（不在 ⇒ 下面那条没有鉴别力）");
@@ -21241,16 +21236,16 @@ public static class MainMenuScene
                 if (f10Lbs != null && f10Lbs.Length > 0) f10Got = f10Lbs[0].Text;
             }
             // 🔴 期望值是**字面量**，⛔ 不是 `Loc.T(键)` —— 那等于拿表证明表（把词条改回「玩」，那条也照样绿）。
-            string f10Want = Loc.Current == AvailableLanguages.Chinese ? "游戏"
+            string f10Want = Loc.Current == AvailableLanguages.Chinese ? "玩"
                            : Loc.Current == AvailableLanguages.English ? "PLAY" : null;
             CheckTrue(f10Want != null, "（前提）自检语档是中文或英文（当前 `" + Loc.Current + "`）—— 其它语档本条没有确定期望值");
             if (f10Want != null)
                 CheckText(f10Got, f10Want,
-                          "★ 左导航第一格 `Home/Text` 的**屏上实际文案** = 「游戏」（原版三处官方来源都是「玩」，用户 2026-11-03 裁定改「游戏」；"
-                        + "🧨 把 `Core/Loc.cs` 里 `MainMenu/NavigationPanel/HomeButton` 的中文列改回「玩」⇒ 本条红）");
+                          "★ 左导航第一格 `Home/Text` 的**屏上实际文案** = 「玩」（2026-12-26 用户恢复原版；"
+                        + "🧨 把 `Core/Loc.cs` 的中文列改回「游戏」⇒ 本条红）");
             // 语言无关的那一半：**中文列本身**（否则「自检恰好跑英文」时，上面那条只证明了 `PLAY` 没变）
-            CheckText(Loc.ZhOf("MainMenu/NavigationPanel/HomeButton"), "游戏",
-                      "★ `MainMenu/NavigationPanel/HomeButton` 的**中文列** = 「游戏」（`Core/Loc.cs` 的 E1 那一节 · 用户 2026-11-03 裁定）");
+            CheckText(Loc.ZhOf("MainMenu/NavigationPanel/HomeButton"), "玩",
+                      "★ `MainMenu/NavigationPanel/HomeButton` 的**中文列** = 「玩」（2026-12-26 用户新口径）");
         }
     }
 

@@ -1,0 +1,12 @@
+ID	域	页面	触发/场景	元素/控件	属性	原版值/出处	复刻现值	差异	优先级	状态	证据	写手/日期
+SHELL-D2-001	D2收藏壳	收藏→张牌	collection.cards.enter	首屏参与入场的卡格数	入场调用次数	24	18	复刻少6格；原版 Cell sibling 0..23 全部 alpha0→1 并完成，复刻仅 Content 0..17	P1	有差异	oracle_run3 vs replica_run4_runner；summary.json targets	主代理 2026-12-26
+SHELL-D2-002	D2收藏壳	收藏→张牌	collection.cards.enter	每格 alpha	起始/终值	0→1（CanvasGroup.alpha；24/24）	0→1（CellFade.Alpha；18/18）	一致	-	参数对齐	两端 summary.json；wf_shell_diff	主代理 2026-12-26
+SHELL-D2-003	D2收藏壳	收藏→张牌	collection.cards.enter	每格 localPosition.y	起始升幅	200.00px（24/24）	200.00px（18/18，浮点误差<1e-4）	一致	-	参数对齐	两端 summary.json rise_px	主代理 2026-12-26
+SHELL-D2-004	D2收藏壳	收藏→张牌	collection.cards.enter	逐卡顺序	错峰步长	设计0.1s/格；稳定段观测相邻约93–114ms（帧量化）	设计0.1s/格；观测99.3–100.1ms	稳定段均在约0.1s；原版仅1份样本待多次估方差；前4格受初始大帧hitch扭曲单列	-	参数对齐（初步）	compare §3；oracle_run3/replica_run4 summary	主代理 2026-12-26
+SHELL-D2-005	D2收藏壳	收藏→张牌	collection.cards.enter	透明度与位移曲线	两通道归一化进度差	最大0.0000（原版同驱动）	最大约0.0000006（两通道同步）	一致；均呈同一缓动	-	参数对齐	summary pos_vs_alpha_max_resid；OutQuad拟合见报告限制	主代理 2026-12-26
+SHELL-D2-006	D2收藏壳	收藏→张牌	collection.cards.enter	复刻四后端淡入	Alpha/CG/Card/Bar/Label最大差	原版只有CanvasGroup一个alpha通道	各帧最大差0（四路同值）	复刻自研多后端同步正确	-	参数对齐	replica_run3/run4 summary backend_max_diff	主代理 2026-12-26
+SHELL-D2-007	D2收藏壳	收藏→张牌	collection.cards.enter	单格完成时长	首动→alpha≥0.999（含OutQuad尾部）	内部稳定目标多数约0.67–0.70s（原始采样量化）	多数约0.67–0.70s；对齐全稳差稳定段约|≤16ms|	主要稳定段在暂定容差内；前5格受窗口首帧hitch影响为暂定超差噪声，待多次采样	-	待复核	G3暂定；compare §2；注意离散帧误差	主代理 2026-12-26
+SHELL-D2-008	D2收藏壳	收藏→张牌	collection.cards.enter	从AnimateIn首次登记到首张可见运动	响应/构建延迟	1253.9ms（原版离线PC单次；含重客户端/探针）	265.2/278.2ms（两次）	复刻快约0.98s；属运行性能观测，不等于动画设计参数错	P3	观测差异待分析	oracle_run3 summary；replica_run3/4 summary	主代理 2026-12-26
+SHELL-D2-009	D2收藏壳	收藏→张牌	collection.cards.enter	首次大帧对动画时间线的影响	初始hitch	有：页面建完后出现scaled delta≈333ms；前几格在首个有效帧已大幅推进	有：同样出现scaled delta333.33ms；前几格首个有效帧已推进	两端都有同类首帧hitch；墙钟OutQuad拟合对前几格误差大，属真实运行现象；是否需要修/对齐另行评估	P2	观测记录	oracle/replica raw trace dt_ms/scaled_dt_ms；summary OutQuad拟合误差	主代理 2026-12-26
+SHELL-D2-010	D2收藏壳	收藏→张牌	collection.cards.enter	G1原始真值	参数设计出处	原版反编译方法体及常量：delay=0.1×sibling、0.7s、y+200→y、0→1、OutQuad；旧判据已在复刻源码注释/旧报告，本轮未重新逐指令反汇编	实现常量一致且运行轨迹吻合	需补一份独立原版资产/反汇编证据卡归档	-	待复核	replica CollectionWindow.cs注释引d:/2/tools/decomp_full；本轮只做运行实测	主代理 2026-12-26
+SHELL-ALL-001	其余壳域	主界面/设置/账户/D5	-	全部控件/动画	-	未采样	未采样	本轮只完成收藏→张牌一个竖切	-	未验	下一步按计划扩探针类型与域	主代理 2026-12-26

@@ -498,7 +498,7 @@ namespace CardPresentation
             //     它是 2026-10-10 才加进去的）—— 这是**第二档判据**，已在卡片行标注。
             // 消费侧 = `Shell/MainMenuRuntime.cs` 的 `NavButton`（原来硬编码英文）。
             // ------------- E1 主菜单左竖导航五颗 -------------
-            { "MainMenu/NavigationPanel/HomeButton",          new Entry("游戏",     "PLAY") },        // 中文 = zh_CN.csv:2；🔶 自己设计（非原版）：左导航 Play 项中文由官方「玩」改为「游戏」 —— 三处官方来源（HomeButton / ButtonLabel/Play / 原版实拍）均为「玩」；用户 2026-11-03 裁定「改为游戏，官方翻译太差了」
+            { "MainMenu/NavigationPanel/HomeButton",          new Entry("玩",       "PLAY") },        // 🆕 2026-12-26 会话438 用户新口径：恢复原版「玩」（覆盖 2026-11-03「游戏」裁定）；官方 13 语言表 zh = 玩、用户实拍 = 玩。旧注：中文 = zh_CN.csv:2；🔶 自己设计（非原版）：左导航 Play 项中文由官方「玩」改为「游戏」 —— 三处官方来源（HomeButton / ButtonLabel/Play / 原版实拍）均为「玩」；用户 2026-11-03 裁定「改为游戏，官方翻译太差了」
             { "MainMenu/NavigationPanel/Collection",          new Entry("收藏",     "COLLECTION") },  // 中文 = zh_CN.csv:3
             { "MainMenu/NavigationPanel/Shop",                new Entry("商店",     "SHOP") },        // 中文 = 用户实拍（表里没有）
             { "MainMenu/NavigationPanel/Rewards",             new Entry("奖励",     "REWARDS") },     // 中文 = 用户实拍（表里没有）

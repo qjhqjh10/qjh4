@@ -848,10 +848,17 @@ namespace CardPresentation
         //   · **开窗代码一个字都不动**：`OnNavClick` 那 6 个 `case` 全留着，
         //     `OpenShop` / `OpenRewards` / `OpenSocial` / `WindowsManager.OpenEventHub` 照样能从别处调到。
         //
-        // 🔴 **恢复办法（一个开关）**：把 `OnlyPlayAndCollection` 改成 `false` ⇒ 六颗全回来（命中区也一起建）。
-        public const bool OnlyPlayAndCollection = true;
+        // 🔴 **恢复办法（一个开关）**：把 `OnlyPlayAndCollection` 改成 `false`。
+        //   ⚠️ 2026-12-26 更新：已改 false 恢复原版五颗（Home/Collection/Shop/Rewards/Social）；第六颗 Event 是自建入口，
+        //   恢复五颗时仍由 `NavItemShown(5)=false` 隐藏（原版五颗口径，不再把它一起放出来）。
+        // 🆕 **2026-12-26（会话438 · 用户新口径，覆盖 2026-10-24「暂时只留两颗」）**：
+        //   用户原话：「要恢复完整五颗导航，原版的『玩』」。
+        //   ⇒ 恢复原版五颗：Home(玩) / Collection(收藏) / Shop(商店) / Rewards(奖励) / Social(社交)，全部显示 + 可点。
+        //   ⇒ 第六颗 `Event` 是本仓 🔶 自建设计、原版导航栏没有永久第六颗 ⇒ 即使恢复五颗也**不显示**（NavItemShown(5)=false）。
+        //   ⇒ 开关保留原名只为不动既有引用；值改 false = 恢复五颗。`OnlyPlayAndCollection=true` 是 2026-10-24 的旧口径存档支。
+        public const bool OnlyPlayAndCollection = false;
 
-        /// <summary>第 <paramref name="idx"/> 颗导航钮**这一版显示吗**（`PLAY`/`COLLECTION` 恒显示，见上）。
+        /// <summary>第 <paramref name="idx"/> 颗导航钮**这一版显示吗**（2026-12-26 起：原版五颗 0..4 显示，5=Event 自建入口恒隐；旧两颗口径存档在 OnlyPlayAndCollection=true 支）。
         /// <para>🔴 **生产（`NavButton` / `SelectNav`）与自检共用这一处** —— ⛔ 别在自检里再写一份 `idx &lt; 2`
         /// （两份迟早不一致；恢复开关一翻，两边一起跟着变才对）。</para>
         /// <para>⚠️ 越界（`idx &lt; 0` 或 `&gt;= 6`）返回 `false`：那是**调用点写错**，由
@@ -859,7 +866,10 @@ namespace CardPresentation
         public static bool NavItemShown(int idx)
         {
             if (idx < 0 || idx >= 6) return false;
-            return idx < 2 || (!OnlyPlayAndCollection && (idx != 4 || FeatureChecker.IsEnabled(FeatureChecker.Alliances)));   // 🔶 B94_Y2 2026-10-29：SOCIAL 那颗（idx 4）额外受原版 `FeatureChecker(Alliances)` 控 —— 判据 = `MainMenu Warpforge.unity` 的 `Main Menu Navigation Button - Social` 被那颗 `FeatureChecker(Alliances).SetActive` 控；⛔ 与用户口径 `OnlyPlayAndCollection` 取「与」（两者都在才显示）
+            if (OnlyPlayAndCollection) return idx < 2;                     // 2026-10-24 旧口径（仅两颗）存档支；2026-12-26 起生产走下面五颗
+            if (idx == 5) return false;                                    // 🔶 第六颗 Event 自建入口：不属于原版五颗导航，恢复五颗时仍隐藏
+            if (idx == 4) return FeatureChecker.IsEnabled(FeatureChecker.Alliances);   // 原版 Social 受 Alliances 控；本地未登记 ⇒ 默认 true ⇒ 五颗全显示
+            return true;
         }
 
         /// <summary>**点亮左竖导航第 i 颗** —— 本仓的 `NavigationPanelController.SetToggle`（判据见上面那一段）。
