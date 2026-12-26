@@ -663,7 +663,10 @@ namespace CardPresentation
                 //   ⚠️ 闸 `fontPx > autoMinPx` 现在是 `39 > 16` ✓ ⇒ `SetAutoFitBox` 真会执行。
                 //   ⚠️ 原版**折行 = 0**：`SetAutoFitBox` 内部那句 `SetWrapWidth` 会**无条件**把模式开成
                 //   `Normal` ⇒ 返回后必须 `SetWrapping(false)` 还原（同 `EnergySinglePlayerOnly…:453` 的成对写法）。
-                var al = _win.Text(cell, "Available: " + o.Available + "/" + o.AvailableMax,
+                // 🆕 会话442 B2 A1：前缀走官方 `MenuShop/Available`（EN `Available` / ZH `已拥有的`），不再硬编码英文造成中英混排。
+                // 冒号后照现有界面的 `: ` 排法；数字（剩余/上限）语义待 B5/C2 真实 availability/已购分账时重接。
+                string availHead = TermOr("MenuShop/Available", "Available");
+                var al = _win.Text(cell, availHead + ": " + o.Available + "/" + o.AvailableMax,
                                    ar.x1, ar.x2, ar.y1, ar.y2, 5, AvailableInk, "Available Counter", 39f,
                                    wrapPx: ar.W, autoMinPx: 16f, autoMaxPx: 31.5f, autoBasePx: 39f, face: TmpFont.Face.LatinCardBody);
                 if (al != null)
@@ -764,7 +767,11 @@ namespace CardPresentation
                 var wb = hit.gameObject.AddComponent<WindowButton>();
                 int captured = idx;
                 wb.onClick = () => Buy(captured);
-                wb.Bind(priceQ, "40K_button"); if (iconQ != null) wb.TintOn(iconQ); if (PriceButtonBlocked(idx)) wb.SetSoftDisabled(true);   // 🆕 2026-10-31（`B106_W14`）：闸从「只有 `SoldOut`」扩到原版那三档 —— 售罄 / 买不起 / 已拥有（catalog 族）；判据与两族分家 → 上面 `ownedN` 那段与类尾 `PriceButtonBlocked` ｜ A17：悬停/按下换图（同一颗，原版命中就在按钮本身上）｜🔴 2026-10-29（`B97_W15` · 账 `商店:297` 残差）**售罄 ⇒ 变灰**：原版闸 = `CatalogItemContainer__Refresh.c:45-51`（`max<1` 或 `已购<max`）+ `:65-77` `PriceDisplayButton.set_Interactable(0)` → `EverguildButton__DoStateTransition` → `SwitchMaterial` → **换 `Everguild/UI/Greyscale` 材质**（闸 `colorTintGreyOnDisable=1`，70/70）⇔ 我们的 `SetSoftDisabled`/`RefreshGray`；⛔ **不是** `m_DisabledColor`（那批钮 70/70 `m_Transition=2`(SpriteSwap) + `customColorTintTransitions=0` + `m_DisabledSprite=null` ⇒ 自写颜色段被整段跳过，0.7843 是死值）。`TintOn(iconQ)` = 原版 `Price Display/icon` 在 `Generic UI Button` 子树里、挂 `EverguildButtonMaterialModifier` ⇒ 要**跟着一起灰**（我们摆成格的兄弟 ⇒ 走 A1725 第四组那个口；价格文本是纯白字、`Greyscale` 后逐像素不变）。🔶 自己设计（非原版）：**软禁用**（灰了照样点得动、点下去 `RefuseSoldOut`/`RefuseOwned`/`RefuseCannotAfford` 拒绝 + 出声）—— 原版是硬禁用（`interactable=false`，点了什么都不发生），与本工程红线「点了必须有反应」冲突 · 调度台 2026-10-29 裁定（`判据/B97_R5_零散剩余施工单.md` §一·补 ①）
+                // 🆕 2026-12-26（会话442 · B2 A3）：原版 `PriceDisplayButton.Interactable=false` = **硬禁用**（`Selectable.interactable=false`）：
+                // 外观仍走原版 Greyscale 灰材质（SetSoftDisabled(true)），同时把 `WindowButton.Interactable` 置假 ⇒ Click 在 `!_interactable` 早退，
+                // 不换悬停/按下、不派发 onClick、不弹窗。旧版只灰不硬禁（点了仍进 Buy 再拒绝）是自设计，已撤。
+                bool priceBlocked = PriceButtonBlocked(idx);
+                wb.Bind(priceQ, "40K_button"); if (iconQ != null) wb.TintOn(iconQ); if (priceBlocked) wb.SetSoftDisabled(true); wb.Interactable = !priceBlocked;   // 保留原版禁用灰材质；语义改硬禁｜🔴 2026-10-29（`B97_W15` · 账 `商店:297` 残差）**售罄 ⇒ 变灰**：原版闸 = `CatalogItemContainer__Refresh.c:45-51`（`max<1` 或 `已购<max`）+ `:65-77` `PriceDisplayButton.set_Interactable(0)` → `EverguildButton__DoStateTransition` → `SwitchMaterial` → **换 `Everguild/UI/Greyscale` 材质**（闸 `colorTintGreyOnDisable=1`，70/70）⇔ 我们的 `SetSoftDisabled`/`RefreshGray`；⛔ **不是** `m_DisabledColor`（那批钮 70/70 `m_Transition=2`(SpriteSwap) + `customColorTintTransitions=0` + `m_DisabledSprite=null` ⇒ 自写颜色段被整段跳过，0.7843 是死值）。`TintOn(iconQ)` = 原版 `Price Display/icon` 在 `Generic UI Button` 子树里、挂 `EverguildButtonMaterialModifier` ⇒ 要**跟着一起灰**（我们摆成格的兄弟 ⇒ 走 A1725 第四组那个口；价格文本是纯白字、`Greyscale` 后逐像素不变）。🔶 自己设计（非原版）：**软禁用**（灰了照样点得动、点下去 `RefuseSoldOut`/`RefuseOwned`/`RefuseCannotAfford` 拒绝 + 出声）—— 原版是硬禁用（`interactable=false`，点了什么都不发生），与本工程红线「点了必须有反应」冲突 · 调度台 2026-10-29 裁定（`判据/B97_R5_零散剩余施工单.md` §一·补 ①）
             }
         }
 

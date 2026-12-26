@@ -16,6 +16,11 @@ using UnityEngine;      // 🆕 2026-10-25：拥有数落盘要用 `JsonUtility`
 
 namespace CardPresentation
 {
+    /// <summary>🆕 2026-12-26（会话442 · B2 Phase A2）：商品**种类**（原版由服务端 item 的派生类型决定）。
+    /// 只用于**结构闸**（例如传奇重复购买确认只属真实 `RawCardScript`）；`Unspecified` = 现有自编占位/离线模拟货，尚未归类的保持原行为。
+    /// ⚠️ 这是 Phase B 数据模型分家的起点：将来接真实 RawCard/Cosmetic 目录项时由清单显式给，不再用显示字符串 `Type` 猜。</summary>
+    public enum ShopOfferKind { Unspecified = 0, RawCard = 1, Cosmetic = 2, Currency = 3, Ticket = 4, BoosterOffer = 5 }
+
     /// <summary>商店的一件商品。**字段名照原版 `CatalogItemContainer` 用到的那些概念**
     /// （`availableCount` / `ownedCount` / `priceDisplayButton`），值是我们编的。</summary>
     public struct ShopOffer
@@ -38,11 +43,14 @@ namespace CardPresentation
         /// <summary>`New` 标上的折扣串（`-30%`）；空 = 不显示。</summary>
         public string NewDiscount;
         /// <summary>🆕 2026-10-03：**稀有度**（原版 `CatalogItemContainer.Item.Rarity`，**4 = legendary**）。
+        /// ⚠️ 会话442 B2 A2：卡包不得伪造此值；传奇确认已加 `Kind == RawCard` 结构闸（见 `NeedsLegendaryConfirm`）。
         /// 它驱动那条**传奇重复购买确认框**（判据 → `CatalogItemContainer__TryPurchase.c`：
         /// `Item.Rarity == 4 &amp;&amp; GetOwnedCount(Item) == 1` ⇒ 先弹 `MenuShop/ExtraLegendaryWarning`）。
         /// 🔴 **我们的商品表里本来没有这一档**（原版从服务端的 item 拿）⇒ **这里的值是我们挑的**，
         /// 只为把那条链跑通（0 = 不走确认）。</summary>
         public int Rarity;
+        /// <summary>🆕 会话442 B2 A2：商品种类（原版 item 派生类型）。传奇确认只认真实 RawCard；现自编表无任何 RawCard。</summary>
+        public ShopOfferKind Kind;
 
         /// <summary>🆕 **2026-10-12（A439）：买到手之后画进【领奖窗】的那几条奖励**
         /// （对位 = 原版 `ShopOfferDataV2.offerItems` 那个 `RewardInfo[]`；我们的类型 = `CampaignData.RewardSpec`）。
@@ -64,7 +72,7 @@ namespace CardPresentation
             Name = name; Type = type; Art = art; Price = price; Owned = owned;
             Available = avail; AvailableMax = availMax; Timed = timed; NewDiscount = newDiscount;
             Rarity = rarity; Grants = null;      // struct 的 ctor 必须把**每个**字段都赋上
-            StrikeThrough = false; Free = false; ContainerId = null;
+            StrikeThrough = false; Free = false; ContainerId = null; Kind = ShopOfferKind.Unspecified;
         }
 
         /// <summary>🆕 **2026-10-25（`C` 商店域）**：价格文本要不要打**删除线**
@@ -172,13 +180,13 @@ namespace CardPresentation
             //    原版这两个槽的**真值在运行期由服务端给**（prefab 里 `background` 的 `m_Sprite` 是 0）
             //    ⇒ 这里用的是**同族里查得到的那张**（`bundle_boosterpacks_assets_all/Sprite/40K_shop_offer_booster_*`）。
             new ShopOffer("Ultramarines Booster",  "Booster Pack", "40K_shop_offer_booster_UM",
-                          "1 800", 3, 1, 5, false, "-30%") { ContainerId = "Booster Pack Ultramarines" },
+                          "1 800", 3, 1, 5, false, "-30%") { ContainerId = "Booster Pack Ultramarines", Kind = ShopOfferKind.BoosterOffer },
             new ShopOffer("Sautekh Booster",       "Booster Pack", "40K_shop_offer_booster_Sautekh",
-                          "2 000", 0, 2, 5, true,  null) { ContainerId = null },   // Sautekh：本地没有这一族的容器 SO（booster_tables 只有 UM / Goff / SpaceWolves / EmperorsChildren）
+                          "2 000", 0, 2, 5, true,  null) { ContainerId = null, Kind = ShopOfferKind.BoosterOffer },   // Sautekh：本地没有这一族的容器 SO（booster_tables 只有 UM / Goff / SpaceWolves / EmperorsChildren）
             new ShopOffer("Space Wolves Booster",  "Booster Pack", "40K_shop_offer_booster_Space_Wolves",
-                          "2 000", 1, 0, 0, false, null, 4) { ContainerId = "Booster Pack Space Wolves" },
+                          "2 000", 1, 0, 0, false, null) { ContainerId = "Booster Pack Space Wolves", Kind = ShopOfferKind.BoosterOffer },   // 会话442 B2 A2：撤掉此前硬塞的 Rarity=4（卡包不是 RawCardScript 传奇，不得触发卡牌传奇确认）
             new ShopOffer("Leviathan Booster",     "Booster Pack", "40K_shop_offer_booster_leviathan",
-                          "2 200", 0, 0, 0, false, null) { ContainerId = null },   // Leviathan：本地没有这一族的容器 SO
+                          "2 200", 0, 0, 0, false, null) { ContainerId = null, Kind = ShopOfferKind.BoosterOffer },   // Leviathan：本地没有这一族的容器 SO
         };
 
         // ============================================================ 🔴 奖励表（`Grants` · 2026-10-12 · A439）
@@ -215,7 +223,7 @@ namespace CardPresentation
             { Grants = new[] { new CampaignData.RewardSpec("WildcardUltramarines2", 1, CampaignData.TierBasic) } },
             // 骷髅（`40K_missions_icon_Daily_skulls` = 菜单图名，日常任务线在用）
             new ShopOffer("Daily Skulls",          "Currency",     null, "600",   0, 0, 0, false, null)
-            { Grants = new[] { new CampaignData.RewardSpec("40K_missions_icon_Daily_skulls", 5, CampaignData.TierBasic) } },
+            { Grants = new[] { new CampaignData.RewardSpec("40K_missions_icon_Daily_skulls", 5, CampaignData.TierBasic) }, Kind = ShopOfferKind.Currency },
         };
 
         static ShopOffer[] _items =
@@ -235,13 +243,13 @@ namespace CardPresentation
             // 黑石（`40K_general_icon_currency_blackstone` = 菜单图名；原版 `Blackstone` SO 的 `bigIcon` 原名叫
             //   `40K_general_icon_currency blackstone`，**带空格**，落盘时空格换下划线）
             new ShopOffer("Blackstone Bundle",     "Currency",     null, "300,00", 1, 0, 0, false, null)
-            { Grants = new[] { new CampaignData.RewardSpec("40K_general_icon_currency_blackstone", 100, CampaignData.TierBasic) } },
+            { Grants = new[] { new CampaignData.RewardSpec("40K_general_icon_currency_blackstone", 100, CampaignData.TierBasic) }, Kind = ShopOfferKind.Currency },
             // 票（`40K_icon_ticket_bundle` = 菜单图名；原版 `Gacha tickets` SO 的 `bigIcon`）
             new ShopOffer("War Chest Ticket",      "Ticket",       null, "1 000",  0, 0, 0, false, null)
-            { Grants = new[] { new CampaignData.RewardSpec("40K_icon_ticket_bundle", 1, CampaignData.TierBasic) } },
+            { Grants = new[] { new CampaignData.RewardSpec("40K_icon_ticket_bundle", 1, CampaignData.TierBasic) }, Kind = ShopOfferKind.Ticket },
             // 方框（`40k_square_border` = 菜单图名）
             new ShopOffer("Avatar Border: Servo",  "Cosmetic",     null, "600",    0, 0, 0, false, null)
-            { Grants = new[] { new CampaignData.RewardSpec("40k_square_border", 1, CampaignData.TierBasic) } },
+            { Grants = new[] { new CampaignData.RewardSpec("40k_square_border", 1, CampaignData.TierBasic) }, Kind = ShopOfferKind.Cosmetic },
         };
 
         public static ShopOffer[] Offers(int pageIndex)
@@ -432,7 +440,10 @@ namespace CardPresentation
         {
             var o = Offers(pageIndex);
             if (i < 0 || i >= o.Length) return false;
-            return o[i].Rarity == 4 && OwnedOf(pageIndex, i) == 1;
+            // 🆕 2026-12-26（会话442 · B2 A2）：原版这条只在 `CatalogItemContainer` 里对 `RawCardScript` 传奇卡执行。
+            // 之前只判 Rarity+Owned，自编卡包 SW 被硬塞 Rarity=4 ⇒ 对卡包误弹「卡组只能带一张传奇」。
+            // 现在必须同时是真实 RawCard 种类；现自编货架没有 RawCard ⇒ 恒 false；将来真卡目录项带 Kind=RawCard 才会弹。
+            return o[i].Kind == ShopOfferKind.RawCard && o[i].Rarity == 4 && OwnedOf(pageIndex, i) == 1;
         }
 
         /// <summary>`MenuShop/ExtraLegendaryWarning` 那句的**文案**（**每次现查** `Loc` —— `Loc` 不发事件，
@@ -577,7 +588,7 @@ namespace CardPresentation
         static ShopOffer[] _vip =
         {
             new ShopOffer("VIP Booster Cache", "Booster Pack", "40K_shop_offer_booster_generic",
-                          "2 400", 0, 1, 3, true, null) { ContainerId = null },    // VIP：本地没有对应容器 SO
+                          "2 400", 0, 1, 3, true, null) { ContainerId = null, Kind = ShopOfferKind.BoosterOffer },    // VIP：本地没有对应容器 SO
             new ShopOffer("VIP Wildcard Bundle", "Wildcard", null, "1 600", 0, 0, 0, false, null)
             { Grants = new[] { new CampaignData.RewardSpec("WildcardUltramarines2", 2, CampaignData.TierBasic) } },
         };

@@ -1521,9 +1521,10 @@ public static class ShellScene
         //   把调用点的两个参数换回去 ⇒ 两条同时红；只对调回调不对调文字 ⇒ 「点左钮不买 / 点右钮买」红。
         Section("A11：商店「买传奇」确认框 —— 左 = Cancel · 右 = OK（原版 `buttons[0]/[1]` 顺序）");
         {
-            CheckTrue(ShopData.NeedsLegendaryConfirm(0, 2),
-                      "（前提）这一件真的是**传奇（Rarity 4）且 owned == 1**（`ShopData` 第 0 页第 2 件"
-                    + " `Space Wolves Booster`）—— 否则开出来的根本不是那扇确认框");
+            // 🆕 会话442 B2 A2：SW Booster 已撤掉假 Rarity4（卡包不再走卡牌传奇确认）；本节点只验
+            //   `ShowLegendaryConfirm` 这扇原版两钮弹窗的左右接线，不依赖货架数据。
+            CheckTrue(ShopData.Offers(0).Length > 2 && !ShopData.NeedsLegendaryConfirm(0, 2),
+                      "（前提）货架第 0 页有 3 件以上，且第 3 件卡包不再被当成传奇 RawCard（B2 A2）");
             CheckTrue(shell.Windows.popUpWindow == null, "（前提）场上没有遗留的弹窗（上一节收尾过）");
             int a11OwnedBefore = ShopData.OwnedOf(0, 2);
             bool a11Confirmed = false;

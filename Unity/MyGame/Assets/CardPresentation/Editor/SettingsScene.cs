@@ -1706,77 +1706,14 @@ public static class SettingsScene
                     CheckTrue(Loc.Current == langBefore, $"收尾：语言放回本节开始前那一档（{langBefore}）");
                 }
 
-                // ⑥ 🆕 **2026-10-19（`A1186` 裁定 ②）**：`Online` 页那颗**入口钮** ——
-                //    页签栏里已经没有 `Online` 那一格了（裁定 ①）⇒ **这是进联机页的唯一 UI 入口**。
-                //    🔴 **判据分两半**：几何那半是**我们挑的**（`Shell/SettingsWindow.cs` 的 `GenOnlineL`
-                //    那条 doc 记了它为什么在空地 ① 的右半、以及 2026-10-18 为什么从 154.81 加宽到 300）⇒ 期望值照本窗对
-                //    **自加元素**的既有写法走 `SettingsWindow.GenOnline*`（⛔ 原版没有这一颗，没有原版字段值可抄）；
-                //    **而「不压原版元素」那半用【渲出来的矩形】断**（下面第二条）—— 那才是「为什么能放这里」的判据。
-                //    ⚠️ 「点它切页」那一条必须放在**本节最后**：它会切到 `Online` 页，而本节上面几条都要留在
-                //      General 页上量 ⇒ 收尾必须切回来（后面几节也都在 General 页上开工）。
+                // ⑥ 2026-12-26（会话441 · B1）：回 vanilla —— General 页没有自设计的 Online 入口钮，整窗没有 Online 第六页。
                 {
-                    var onBtn = FindChild(gtab, "Online Button");
-                    CheckTrue(onBtn != null, "`General` 页上那颗 `Online` 入口钮建出来了");
-                    if (onBtn == null)
-                        CheckTrue(false, "`Online` 入口钮**没建出来** ⇒ 下面「点它切页」那条等于没验（⛔ 不是忽略）");
-                    else
-                    {
-                        CheckAtS(onBtn, SettingsWindow.GenOnlineL, SettingsWindow.GenOnlineT,
-                                 SettingsWindow.GenOnlineR, SettingsWindow.GenOnlineT + SettingsWindow.GenBtnH,
-                                 "`Online Button` 的矩形（**我们挑的** —— 2026-10-18 按用户「远窄于同排」改到"
-                               + "空地 ① 右半：宽/高 = 同排两颗的 300×90、右对齐 `GenR`，见 `GenOnlineT` 那条 doc）");
-                        // 🔴 **「不压原版任何元素」**：量**渲出来的**矩形，与原版那两颗钮的**渲染**矩形比
-                        //   —— 判据是**两轴都不相交**，⛔ 不是拿我们自己的常量比（拿常量比 = 自证）。
-                        //   🔴 **2026-10-18 就地订正（铁律 5）**：这一条原来只断 `eLx >= cRx`（X 轴），
-                        //   那是**窄版 154.81** 时代的代理判据；2026-10-18 按用户「远窄于同排」把入口钮
-                        //   加宽到 **300**（右对齐 `GenR = 1431.33` ⇒ 左沿 1131.33），X 上必然压进
-                        //   `Close Game Button` 的跨度（右沿 1208.9），但它与那两颗**不在同一行**
-                        //   （`GenOnlineT = 686.26` vs `GenBtnT = 779.56`）⇒ 视觉不相交。
-                        //   改成**真正的判据**：两个矩形在 X/Y 两轴上至少一轴分离（相交检测）。
-                        float eLx, eTy, eRx, eBy, cLx, cTy, cRx, cBy;
-                        var closeBtn = FindChild(gtab, "Close Game Button");
-                        var redeemBtn = FindChild(gtab, "Redeem Code");
-                        if (RectOf(onBtn, out eLx, out eTy, out eRx, out eBy)
-                            && RectOf(closeBtn, out cLx, out cTy, out cRx, out cBy))
-                        {
-                            bool noOverlap = eLx >= cRx - 0.5f || eRx <= cLx + 0.5f
-                                          || eTy >= cBy - 0.5f || eBy <= cTy + 0.5f;
-                            CheckTrue(noOverlap,
-                                      $"🔴 入口钮与原版 `Close Game Button` **两轴不相交**"
-                                    + $"（入口钮 {eLx:F1},{eTy:F1}..{eRx:F1},{eBy:F1} · Close {cLx:F1},{cTy:F1}..{cRx:F1},{cBy:F1}）"
-                                    + " —— 入口钮在横带 ①（y 686.26）、原版两颗在下排（y 779.56），**不同行**；"
-                                    + "改坏法：把它挪到 `GenL`/`GenBtnT` 那一格 ⇒ 与 `Redeem Code` 相交 ⇒ 本条红");
-                            if (redeemBtn != null && RectOf(redeemBtn, out cLx, out cTy, out cRx, out cBy))
-                            {
-                                bool noOverlap2 = eLx >= cRx - 0.5f || eRx <= cLx + 0.5f
-                                               || eTy >= cBy - 0.5f || eBy <= cTy + 0.5f;
-                                CheckTrue(noOverlap2,
-                                          $"🔴 入口钮与原版 `Redeem Code` 也**两轴不相交**"
-                                        + $"（Redeem {cLx:F1},{cTy:F1}..{cRx:F1},{cBy:F1}）");
-                            }
-                        }
-                        else
-                            CheckTrue(false, "（前提）`Online Button` / `Close Game Button` 的渲染矩形量得到"
-                                           + " —— 量不到 = 上面那条等于没验（`RectOf` 返 false）");
-                        Check(TextOf(onBtn), Loc.T("Settings/Online/Title"),
-                              "钮上那行字 = 词条 `Settings/Online/Title`（= 那一页的页标题，也正是它原来"
-                            + "在页签栏上那行字 —— 撤掉页签之后**原样**搬到钮上，⛔ 没另造文案）");
-                        // 点它 ⇒ **真的切到 `Online` 页**（判据 = `OpenTab` 的两件事：页号 + 那一棵 `activeSelf`）
-                        Click(onBtn, "Hit");
-                        Check(win.Current, SettingsTab.Online,
-                              "点入口钮 ⇒ **切到 `Online` 页**（`SettingsTab.Online`）—— 改坏法：把那句 "
-                            + "`OpenTab(SettingsTab.Online)` 改成只切视觉/或删掉 ⇒ 目测看不出、本条红");
-                        CheckTrue(FindChild(root, "Online Tab") != null
-                                  && FindChild(root, "Online Tab").gameObject.activeSelf,
-                                  "…而且 `Online Tab` 那一棵**真的开着**（只改 `Current` 不改 `activeSelf` ⇒ 本条红）");
-                        CheckTrue(FindChild(root, "General Tab") != null
-                                  && !FindChild(root, "General Tab").gameObject.activeSelf,
-                                  "…`General Tab` 同时**关掉了**（切页是互斥的 —— 同上面那个切页循环）");
-                        // 收尾：切回 `General` —— 本节后面（以及后面几节）都假定停在 General 页上。
-                        Click(Bar(root), "General");
-                        Check(win.Current, SettingsTab.General,
-                              "（收尾）切回 `General` 页 —— 后面几节都在这一页上开工");
-                    }
+                    CheckTrue(FindChild(gtab, "Online Button") == null,
+                              "General 页**没有**自设计的 `Online Button`（原版 General 只有原版控件）");
+                    CheckTrue(FindChild(root, "Online Tab") == null,
+                              "设置窗整棵树（含隐藏件）**没有**自设计的 `Online Tab` 第六页");
+                    CheckTrue(System.Enum.GetNames(typeof(SettingsTab)).Length == 5,
+                              "`SettingsTab` 枚举只剩原版五页 General/Audio(Media)/Account/Graphics/Support");
                 }
             }
 
@@ -4354,161 +4291,17 @@ public static class SettingsScene
                                "（前提）窗口模式那一行的 caption `Label` 取不到 ⇒ 上面那条「切页重算帽字」**没查成**"
                              + "（不是绿；路径 = `Menu Area/Media Tab/Visual Settings/WindowMode Selector/Dropdown/Label`）");
             }
-            // ---------------- 联机页 ----------------
-            Section("联机页（**这一页是我们新增的设计**，用户规格逐条）");
-            // 🔴 **2026-10-19（`A1186` 裁定 ①/②）换路**：这一页**在页签栏里没有键**了
-            //   （裁定 ①：栏里只放原版那 5 格）⇒ 进它要**照玩家走的那条路**：先到 `General` 页、
-            //   再点那颗 `Online Button`（裁定 ②）。⛔ 别改成直调 `win.OpenTab(...)` —— 那样就**不验入口**了。
-            Click(Bar(root), "General");
-            Click(FindChild(root, "General Tab"), "Online Button");
-            Check(win.Current, SettingsTab.Online, "（前提）入口钮把这一页切出来了（下面这一节才有对象可量）");
-            CheckTrue(win.HostBlock != null && win.ClientBlock != null, "主机块与客机块都建了");
-            Check(win.Role, NetRole.Host, "出厂是「主机」那一块（用户规格：勾选主机或客机）");
-            CheckTrue(win.HostBlock.gameObject.activeSelf && !win.ClientBlock.gameObject.activeSelf,
-                      "出厂只显示「主机」块");
-
-            // ---------------- 🆕 A208（2026-10-10）：两个输入框的**矩形也要过 `Screen()`** ----------------
-            // 缺陷：`MenuInputField.Create` 收的矩形**没过 `Screen()`**（裸设计值直接交给 `MenuDraw.Node/Rect/Hit`）
-            //   —— 而**同一处**的字号 A171 起已经过了（`InputFontPx = 40 × 0.9 = 36`）⇒ 底板/命中区比字大 **11%**、
-            //   而且**位置也偏外**（同一列的标签走 `Text` 漏斗、缩过；框没缩）＝ **本窗内部不自洽**。
-            //   ⇒ 现在 `Create` 进门第一行过 `SettingsWindow.Screen()`（**唯一**那一处换算，见它的注释）。
-            // 🔴 **怎么断（这条最容易写成自证）**：量的是**渲出来的**矩形（`RectOf`：quad 的 `WorldW/H` + 世界位置），
-            //   期望值是**设计值 × 0.9 手算出来的字面量** —— ⛔ 不过 `Screen()`（这条抓的正是「矩形没缩」，
-            //   期望值再过一遍那条换算就分辨不出来了）、⛔ 不引 `OnFieldT / OnFieldW / OnFieldH` 那几个实参。
-            //   设计矩形（**联机页是我们自己的设计** ⇒ 这四个数是**规格**、不是原版判据）：
-            //     IP 框 [596.52,400]–[1096.52,460]（= `TitleL` / `OnFieldT` / `+OnFieldW` / `+OnFieldH`）
-            //       ⇒ x: 960 + (596.52−960)×0.9 = **632.868** · 960 + (1096.52−960)×0.9 = **1082.868**
-            //       ⇒ y: 540 + (400−540)×0.9 = **414.0** · 540 + (460−540)×0.9 = **468.0**（高 54 = 60 × 0.9）
-            //     密码框 [596.52,510]–[1096.52,570] ⇒ y: 540 + (510−540)×0.9 = **513.0** · 540 + (570−540)×0.9 = **567.0**
-            var ipFieldN = FindChild(win.HostBlock, "IP Field");
-            var pwdFieldN = FindChild(win.HostBlock, "Password Field");
-            CheckTrue(ipFieldN != null && pwdFieldN != null,
-                      "（A208 前提）联机页「主机」块那两个输入框节点在（`IP Field` / `Password Field`）");
-            CheckRectPx(ipFieldN, 632.868f, 414f, 1082.868f, 468f,
-                        "★（A208）IP 输入框**渲出来的矩形** = 设计 [596.52,400]–[1096.52,460] × `RootScale`0.9"
-                      + " ⇒ [632.87,414.00]–[1082.87,468.00]（450×54）"
-                      + "；改坏法：把 `MenuInputField.Create` 里那句 `SettingsWindow.Screen(...)` 去掉"
-                      + "（= A208 之前的样子）⇒ 渲出来还是 [596.52,400]–[1096.52,460] ⇒ 差 11% ⇒ 红");
-            CheckRectPx(pwdFieldN, 632.868f, 513f, 1082.868f, 567f,
-                        "★（A208）密码输入框渲出来 = 设计 [596.52,510]–[1096.52,570] × 0.9"
-                      + " ⇒ [632.87,513.00]–[1082.87,567.00]（450×54）"
-                      + "；两个框必须**同一个左边**（同一列）+ 同一个宽（改坏法同上一条）");
-            // ③ **对照**：框的左沿 = **同一列那颗标签**（`IP Label`，走的是 `Text` 那个漏斗 ⇒ A171 起就缩过）的左沿
-            //    —— 「半缩半不缩」是这条缺陷的另一半（只把框缩了、标签没缩，或反过来），②那两条抓不住。
-            //    ⚠️ 这是**跨两条代码路径**的一致性（`Text`+`AlignLeft` ↔ `MenuInputField.Create`），
-            //    量的是**渲染真值**（`Label.WorldW` + 节点位置，同 `CheckLeftS` 那份算法）。
-            var ipLbN = FindChild(win.HostBlock, "IP Label");
-            var ipLb = ipLbN != null ? ipLbN.GetComponentInChildren<Label>() : null;
-            CheckTrue(ipLb != null && ipFieldN != null,
-                      "（A208 ③ 前提）`IP Label` 与 `IP Field` 都拿得到（下面那条才不是空断）");
-            if (ipLb != null && ipFieldN != null)
-            {
-                float lbLeft = ipLb.transform.position.x * 108f + 960f - ipLb.WorldW * 108f * 0.5f;
-                float fx1, fy1, fx2, fy2;
-                bool okBox = RectOf(ipFieldN, out fx1, out fy1, out fx2, out fy2);
-                CheckTrue(okBox && Mathf.Abs(fx1 - lbLeft) <= 2f,
-                          $"★（A208）输入框左沿 = 同列标签左沿（框 {fx1:F2} vs 标签 {lbLeft:F2}，容差 2px）"
-                        + " —— 两条**不同**的建树路径（`MenuInputField.Create` ↔ `Text`+`AlignLeft`）必须落在同一个 x 上"
-                        + "；改坏法：只缩一半（框缩了、标签没缩 = 照旧）⇒ 差 36.3px ⇒ 红");
-            }
-
-            // 【刷新】填本机 IP
-            // 🔴 **2026-09-26 加严**：原来只断「填了个**合法 IP**」—— 而 `LocalIPv4()` 失败时会**回落
-            //    `127.0.0.1`**，那**也是**合法 IP ⇒ **功能坏着、断言照样绿**（实测就是这么坏的：
-            //    `Dns.GetHostAddresses` 在批处理里抛 `Illegal byte sequence` ⇒ 【刷新】永远填回环）。
-            //    现在改成断：① 枚举网卡这条路**找得到地址**；② 有真网卡时**不能填回环**；③ 多网卡能**换下一个**。
-            var addrs = NetConfig.LocalAddresses();
-            CheckTrue(addrs != null && addrs.Count > 0,
-                      $"★ 枚举网卡找得到地址（实得 {(addrs == null ? 0 : addrs.Count)} 个）—— "
-                    + "原来走 `Dns.GetHostAddresses`，在批处理里直接抛异常");
-            var usable = addrs.FindAll(x => x.Usable);
-            CheckTrue(usable.Count > 0, $"★ 至少有一个**能给对面填**的地址（实得 {usable.Count} 个）");
-            // 🆕 网卡名是新加的 —— 多网卡/虚拟网卡时玩家**全靠它认**是哪一块
-            CheckTrue(usable.TrueForAll(x => !string.IsNullOrEmpty(x.nic)),
-                      "★ 每个候选地址都带**网卡名**（例如「WLAN」）—— 多网卡时靠它认");
-
-            Click(win.HostBlock, "Refresh");
-            CheckTrue(!string.IsNullOrEmpty(win.IpField.Text), $"点【刷新】⇒ IP 框里填上了本机地址（{win.IpField.Text}）");
-            CheckTrue(System.Net.IPAddress.TryParse(win.IpField.Text, out _), "填进去的是个合法 IP");
-            CheckTrue(win.IpField.Text != "127.0.0.1",
-                      $"★ 填的**不是回环**（实得 {win.IpField.Text}）—— 把回环给对面等于没填；"
-                    + "原来失败时正是回落它，而断言只判「是不是合法 IP」⇒ **照绿**");
-
-            // 多网卡（有线 + 无线 + VPN）是**真实场景**：再点一次该换下一个候选
-            // ⚠️ 循环**只在「能用的」地址里转** —— 回环（`127.0.0.1` / `::1`）与 v6 链路本地
-            //    （`fe80::`）**填给对面等于没填**，不该出现在循环里。
-            if (usable.Count > 1)
-            {
-                string first = win.IpField.Text;
-                Click(win.HostBlock, "Refresh");
-                CheckTrue(win.IpField.Text != first,
-                          $"★ 再点一次【刷新】⇒ **换到下一个地址**（{first} → {win.IpField.Text}）；"
-                        + $"本机共 {usable.Count} 个能用的候选");
-            }
-            for (int k = 0; k <= usable.Count; k++)     // 转满一圈
-            {
-                Click(win.HostBlock, "Refresh");
-                string got = win.IpField.Text;
-                string low = got.ToLowerInvariant();
-                CheckTrue(got != "127.0.0.1" && got != "::1",
-                          $"★ 循环第 {k + 1} 下**落不到回环**（实得 {got}）");
-                // ⚠️ 还有三类「看着像地址、其实出不去」：IPv4 链路本地 `169.254.x.x`（网线没插时会有）、
-                //    IPv6 链路本地 `fe80::`、IPv6 唯一本地 `fc..`/`fd..`（**最像公网地址的那个坑**）
-                CheckTrue(!got.StartsWith("169.254.") && !low.StartsWith("fe80")
-                          && !low.StartsWith("fc") && !low.StartsWith("fd"),
-                          $"★ 循环第 {k + 1} 下也**不会填「出不去」的地址**（169.254 / fe80 / fc-fd）—— 实得 {got}");
-            }
-
-            // 🆕 2026-09-27：【Test Public IP】那颗钮（用户问「我在 IPv6 测试网站上明明看得到 IPv6，
-            //    你这里为什么看不到」⇒ 加一颗把【外网看到的地址】与【本机网卡上的】摆在一起对照）。
-            //    判据全文 → `资料/联机P2P_设计与交接.md` §11·4。
-            var onlineTab = FindChild(root, "Online Tab");
-            var echoBtn = FindChild(onlineTab, "Echo Button");
-            CheckTrue(echoBtn != null, "★ 建了【Test Public IP】钮（外网地址探测）");
-            if (echoBtn != null)
-            {
-                // 它在动作钮（Save/Check，只占左边 `OnBtnW` = 300）**右边**那片空位上，中间留 40 不压
-                CheckRectS(echoBtn, SettingsWindow.TitleL + SettingsWindow.OnBtnW + 40f, SettingsWindow.OnBtnT,
-                           SettingsWindow.TitleL + SettingsWindow.OnBtnW + 40f + SettingsWindow.OnEchoW,
-                           SettingsWindow.OnBtnT + SettingsWindow.OnBtnH,
-                           "【Test Public IP】落在 Save/Check 右边那片空位上");
-                var saveBtn = FindChild(win.HostBlock, "Save Button");
-                CheckTrue(saveBtn == null || echoBtn.position.x > saveBtn.position.x + 0.2f,
-                          "★ 它**在 Save 的右边**、两颗不叠（实测两钮中心差 "
-                        + (saveBtn == null ? "?" : ((echoBtn.position.x - saveBtn.position.x) * 108f).ToString("F1") + "px") + "）");
-                var eb = echoBtn.GetComponentInChildren<WindowButton>(true);
-                CheckTrue(eb != null && eb.onClick != null, "★ 那颗钮**绑了动作**（不是只有图的死钮）");
-                // ⚠️ **故意不点它**：点了会**真联网**（后台线程去问回显站，超时最长 ~16 秒），
-                //    结果还依赖当时网络 ⇒ 那就成了「看网速的自检」。**纯函数那半边在 `NetSelfTest` 里验**
-                //    （`FirstIpIn` / `V6Routable` / CGNAT 判定都要么纯、要么有死数据）。
-            }
-
-            // 切角色
-            Click(FindChild(root, "Online Tab"), "Role Client");
-            Check(win.Role, NetRole.Client, "点「Client」⇒ 角色切成客机");
-            CheckTrue(!win.HostBlock.gameObject.activeSelf && win.ClientBlock.gameObject.activeSelf,
-                      "切成客机 ⇒ 块也跟着换（只有一块可见）");
-            // 🆕 A208：客机块那两个框是**同一条 `Create` 路径**建的 ⇒ 这里抽查一个当代表
-            //   （期望值同上面那三条的算法：`TitleL`596.52 / `OnFieldT`400 / `OnFieldW`500 / `OnFieldH`60 ⇒ ×0.9）
-            CheckRectPx(FindChild(win.ClientBlock, "IP Field"), 632.868f, 414f, 1082.868f, 468f,
-                        "（A208）客机块那个 `IP Field` 也过 `Screen()`（抽查；改坏法同主机块那两条）");
-            Check((int)NetConfig.Current.role, (int)NetRole.Client, "角色**落盘**了（`NetConfig`）");
-
-            // 【检查连接】打一个没人听的端口 ⇒ 必须**如实失败**
-            win.IpField.SetText("127.0.0.1");
-            var c = NetConfig.Current; c.port = 1;              // 端口 1 不会有人听
-            Click(win.ClientBlock, "Check Button");
-            CheckTrue(win.Flash != null && win.Flash.Length > 0, $"点【检查连接】⇒ 有反馈（「{win.Flash}」）");
-            // 会话要有人泵（批处理里没有帧循环）
-            var sess = NetRuntime.Instance != null ? NetRuntime.Instance.Session : null;
-            CheckTrue(sess != null, "`NetRuntime` 建起来了（会话宿主）");
-            if (sess != null)
-            {
-                var sw = System.Diagnostics.Stopwatch.StartNew();
-                while (sw.ElapsedMilliseconds < 6000 && sess.State != NetState.Closed) { sess.Pump(); System.Threading.Thread.Sleep(10); }
-                Check(sess.State, NetState.Closed, $"连一个没人听的端口 ⇒ 会话**如实结束**（{sess.LastError}）");
-                CheckTrue(sess.LastError != null && sess.LastError.Length > 0, "失败原因是**人话**（不是空的）");
-            }
+            // ---------------- 会话441 · B1：原版五页、没有自设计联机页 / 入口 ----------------
+            Section("原版设置窗只有五页（无 Online 页 / Online Button）");
+            CheckTrue(System.Enum.GetNames(typeof(SettingsTab)).Length == 5,
+                      "`SettingsTab` 恰为原版五页（改坏法：加回 Online 成员 ⇒ 红）");
+            CheckTrue(FindChild(root, "Online Tab") == null,
+                      "整棵树里没有 `Online Tab`（含隐藏件；改坏法：把 BuildOnlinePage 加回 _pages ⇒ 红）");
+            CheckTrue(FindChild(FindChild(root, "General Tab"), "Online Button") == null,
+                      "General 页没有 `Online Button`（改坏法：把 GenOnlineEntry 加回 ⇒ 红）");
+            CheckTrue(FindChild(FindChild(root, "General Tab"), "Redeem Code") != null
+                      && FindChild(FindChild(root, "General Tab"), "Close Game Button") != null,
+                      "原版两颗底钮（兑换码 / 退出游戏）仍在");
 
             // 🆕 **2026-10-06（A94 相 2）**：本窗面板底图的**吸收层**（点窗内空白处 ⇒ 原版什么都不发生）。
             //   期望矩形 = **原版 prefab** `Main Menu Settings Window > Menu Area >
@@ -4580,9 +4373,6 @@ public static class SettingsScene
                     //   （后者挂的是**同一条键** `Settings/Online/Title` —— 正好把裁定 ② 那颗也纳进「两档字真的不同」的判据）。
                     new { What = "页签 `Support`", Key = "Settings/Support/Title", Differ = true,
                           Find = (System.Func<Transform>)(() => FindChild(Bar(root), "Support")) },
-                    new { What = "`General` 页那颗 `Online` 入口钮（栏里已无这一格）", Key = "Settings/Online/Title",
-                          Differ = true,
-                          Find = (System.Func<Transform>)(() => FindChild(FindChild(root, "General Tab"), "Online Button")) },
                     // —— 四个页标题（每页自己那棵 `Tab Title`；与页签**共用同一条键**，这是设计如此）——
                     new { What = "`General Tab` 的页标题", Key = "Settings/General/Title", Differ = true,
                           Find = (System.Func<Transform>)(() => FindChild(FindChild(root, "General Tab"), "Tab Title")) },
@@ -4590,8 +4380,6 @@ public static class SettingsScene
                           Find = (System.Func<Transform>)(() => FindChild(FindChild(root, "Graphics Tab"), "Tab Title")) },
                     new { What = "`Media Tab` 的页标题", Key = "Settings/Media/Title", Differ = true,
                           Find = (System.Func<Transform>)(() => FindChild(FindChild(root, "Media Tab"), "Tab Title")) },
-                    new { What = "`Online Tab` 的页标题", Key = "Settings/Online/Title", Differ = true,
-                          Find = (System.Func<Transform>)(() => FindChild(FindChild(root, "Online Tab"), "Tab Title")) },
                     // —— 图像页 6 处（**节点名一个都没动**，只有画出来那行字走键）——
                     new { What = "图像页 `Quality selector text`", Key = "Settings/Graphics/SelectQuality", Differ = true,
                           Find = (System.Func<Transform>)(() => FindChild(FindChild(FindChild(root, "Graphics Tab"),
@@ -4631,26 +4419,6 @@ public static class SettingsScene
                     new { What = "音频页 `Voiceovers Container` 行标签", Key = "Settings/Media/VoiceOvers", Differ = true,
                           Find = (System.Func<Transform>)(() => FindChild(FindChild(FindChild(FindChild(root, "Media Tab"),
                                           "Audio Settings"), "Voiceovers Container"), "Label")) },
-                    // —— 联机页 9 处（两颗角色钮 / 测外网 / 两个标签 / 刷新 / 保存 / 检查连接）——
-                    new { What = "联机页 `Role Host` 钮上的字", Key = "Settings/Online/RoleHost", Differ = true,
-                          Find = (System.Func<Transform>)(() => FindChild(FindChild(FindChild(root, "Online Tab"),
-                                          "Role Host"), "Text")) },
-                    new { What = "联机页 `Role Client` 钮上的字", Key = "Settings/Online/RoleClient", Differ = true,
-                          Find = (System.Func<Transform>)(() => FindChild(FindChild(FindChild(root, "Online Tab"),
-                                          "Role Client"), "Text")) },
-                    new { What = "联机页 `Echo Button` 钮上的字", Key = "Settings/Online/TestPublicIp", Differ = true,
-                          Find = (System.Func<Transform>)(() => FindChild(FindChild(FindChild(root, "Online Tab"),
-                                          "Echo Button"), "Text")) },
-                    new { What = "联机页 `IP Label`", Key = "Settings/Online/IpLabel", Differ = true,
-                          Find = (System.Func<Transform>)(() => FindChild(win.HostBlock, "IP Label")) },
-                    new { What = "联机页 `Password Label`", Key = "Settings/Online/PasswordLabel", Differ = true,
-                          Find = (System.Func<Transform>)(() => FindChild(win.HostBlock, "Password Label")) },
-                    new { What = "联机页 `Refresh` 钮上的字", Key = "Settings/Online/Refresh", Differ = true,
-                          Find = (System.Func<Transform>)(() => FindChild(FindChild(win.HostBlock, "Refresh"), "Text")) },
-                    new { What = "联机页 `Save Button` 钮上的字", Key = "Settings/Online/Save", Differ = true,
-                          Find = (System.Func<Transform>)(() => FindChild(FindChild(win.HostBlock, "Save Button"), "Text")) },
-                    new { What = "联机页 `Check Button` 钮上的字", Key = "Settings/Online/CheckConnection", Differ = true,
-                          Find = (System.Func<Transform>)(() => FindChild(FindChild(win.ClientBlock, "Check Button"), "Text")) },
                 };
 
                 // ---- ③ 两语档各断一次（⛔ 每一处都要在这一趟里被断到，别只断一档）----
@@ -4709,59 +4477,10 @@ public static class SettingsScene
                     }
                 }
 
-                // ---- ④′ 🔴（🆕 2026-10-19 · `A1048`）联机页那行说明 ----
-                //   为什么单开一小段：上面那张 probe 表**一格只装得下一条键**，而这一行是 `Build()` 里只画一次的
-                //   （`_onLabels` 那条链**存 `Action` 而不是存 `Keyed`**）。
-                //   ⇒ 这一条要是没接上（或 `RefreshTexts()` 漏扫那条链），玩家看到的是**旧语言**的说明行，
-                //     而上面那张表**照不到它**。判据 = 切档 + `RefreshTexts()` 之后**整句**跟上。
-                //   🔴 **2026-10-24（第七十四会话 · `W7`）就地改（铁律 5）**：这一行原来断的是
-                //   `Loc.T(TitleNote) + "\n" + Loc.T(TitleNoteBody)` 的**整句**。真机 F15 ③（`W3`）之后，
-                //   开发说明那半句（`Settings/Online/TitleNote` =「这一页不是原版……」）**已经不上屏**
-                //   （判据 → `Shell/SettingsWindow.cs` 的 `BuildOnlinePage` 那段「④ 说明行」，已无绘制点）
-                //   ⇒ 旧期望值**必红**。现在只断 `TitleNoteBody`，并**加一条负断言**「不含 `TitleNote`」
-                //   （后者才是真检测器：谁把那半句加回屏上就红）。
-                {
-                    var noteOn = FindChild(FindChild(root, "Online Tab"), "Note");
-                    CheckTrue(noteOn != null, "（`A1048` 前提）`Online Tab > Note` 取得到（下面才有对象可量）");
-                    CheckTrue(Loc.HasAnyTerm("Settings/Online/TitleNoteBody"),
-                              "（`A1048` 前提）`Settings/Online/TitleNoteBody` 在表里"
-                            + "（⛔ 缺键时 `Loc.T` 返回键名本身 ⇒ 下面那条会拿键名当期望值、假绿）");
-                    string gotZh = null, gotEn = null;
-                    for (int L = 0; L < b1Langs.Length; L++)
-                    {
-                        bool zh = b1Langs[L] == AvailableLanguages.Chinese;
-                        Loc.SetLanguage(b1Langs[L]);
-                        win.RefreshTexts();
-                        string got = noteOn != null ? TextOf(noteOn) : null;
-                        string want = Loc.T("Settings/Online/TitleNoteBody");
-                        if (zh) gotZh = got; else gotEn = got;
-                        Check(got, want,
-                              $"★（`A1048` · {(zh ? "中文档" : "英文档")}）联机页那行说明 = `Loc.T(\"Settings/Online/TitleNoteBody\")`"
-                            + $"（实得「{got}」）"
-                            + "；改坏法：这一行没登记进 `_onLabels`（或 `RefreshTexts()` 漏扫那条链）"
-                            + " ⇒ 换语言后它**停在旧语言** ⇒ 另一档红");
-                    }
-                    CheckTrue(gotZh != null && gotEn != null && gotZh != gotEn,
-                              $"🔴（`A1048` 灭自证）这行字两档**真的不同**（中「{gotZh}」/ 英「{gotEn}」）"
-                            + " —— 把那条链与期望值**一起**改回「建一次就不管」⇒ 上面那条与这一条绿不了");
-                    CheckTrue(gotZh != null && gotEn != null && Loc.HasCjk(gotZh) && !Loc.HasCjk(gotEn),
-                              "🔴（`A1048` 灭自证）…而且中文那列含汉字、英文那列不含（`Loc.HasCjk`）"
-                            + " —— 这一条把「确实读了两列」与「两档只是随手拼了两串」分开");
-                    // 🔴 **负断言**：这一行**不许**含开发说明那半句（`Settings/Online/TitleNote`）。
-                    //   它现在在 `Core/Loc.cs` 里仍是孤儿键（零绘制点）；谁把它拼回屏上 ⇒ 这条红。
-                    string devNote = Loc.T("Settings/Online/TitleNote");
-                    bool devKeyExists = Loc.HasEntry("Settings/Online/TitleNote");
-                    CheckTrue(gotZh != null && gotEn != null
-                              && (!devKeyExists || string.IsNullOrEmpty(devNote)
-                                  || (gotZh.IndexOf(devNote) < 0 && gotEn.IndexOf(devNote) < 0)),
-                              "🔴（`A1048` 负断言）这一行**不含**开发说明 `Settings/Online/TitleNote`"
-                            + $"（那条键的文本是「{devNote}」）—— 玩家不该在设置窗里读到开发说明（真机 F15 ③）");
-                    // 旁证 —— ⛔ **不能单独当判据**（登记了不生效照样能过这一条；真判据 = 上面那些字真的变了）
-                    CheckTrue(win.OnLabelCount >= 15,
-                              $"（`A1048` 旁证）`_onLabels` 链上挂着 **{win.OnLabelCount}** 条"
-                            + "（四页 `Build()` 里登记的那一批：音频页 3 + 联机页 12 + 图像页 2 上下"
-                            + " —— ⚠️ 音频页 2026-10-22 起是 **3**：W62-D4 删掉了原版没有的 `Note` 那行）");
-                }
+                // ---- ④′ 2026-12-26（会话441 · B1）：联机页撤下后 `_onLabels` 只登记原版页面的标签 ----
+                //   ⚠️ 只当旁证；真判据是上面波 1b 表里那些字真的随语言变了。
+                CheckTrue(win.OnLabelCount > 0,
+                          $"（旁证）`_onLabels` 链上挂着 {win.OnLabelCount} 条原版页面的建一次标签");
 
                 // ---- ④″ 🔴 **反向断**（⛔ 防「顺手把不该接的也接上」）：`FPS Slider` 前两格是**纯数字** ----
                 //   判据 = 这两格**表 A 明写「不建键」**（原版那两颗 TMP 印的就是 `30` / `60`，与语言无关）
@@ -5342,20 +5061,6 @@ public static class SettingsScene
                 //  `Close Game Button` 那颗原版 `m_fontSize = 38`（⚠️ 与上一颗**不同**）⇒ `max` 跟着它走
                 CheckAutoFit(genTab, new[] { "Close Game Button", "Button Text" },
                              "`General Tab > Bottom Buttons > Close Game Button > Button Text`", 12f, 38f, 12f, 0, 274f, 53.3015f);
-                //  🆕 **2026-10-19（`A1186` 裁定 ②）**：`General` 页那颗 `Online` 入口钮 ——
-                //  **原版没有这一颗** ⇒ 这四格是**我们照同族那两颗抄的**（`12 / 38 / 12 · 折行 0`）。
-                //  🔴 **2026-10-20（W58-UIFIX-A · 铁律 5 就地订正）**：框那两格原来按 2026-10-18 之前
-                //     的**窄钮**（`154.81` 宽 ⇒ 文字框 `128.81 × 25.06`）写的；而 **2026-10-18**
-                //     （第五十一会话 · 用户点名「联机钮远窄于同排两颗」）已把联机钮改成 **`GenBtnW` = 300 宽**
-                //     （`Shell/SettingsWindow.cs:651-661`：`GenOnlineL = GenR − GenBtnW = 1131.33`）⇒
-                //     `GenOnlineEntry` 现在传的框 = **`otw = onlineW − 26 = 274`**、
-                //     **`oth = otw ÷ ArfAspectRatio = 274 ÷ 5.140573 = 53.3015`**（`SettingsWindow.cs:3264-3271`）。
-                //     ⇒ 期望值改成 **274 / 53.3015**（实得 246.600 / 47.971 = 274×0.9 / 53.3015×0.9，逐位吻合）。
-                //     ⛔ 不要改 `SettingsWindow`（300 宽是用户点名要的）；⛔ 别再写整颗钮的两个数
-                //     （那是 `A1216` 在 `Redeem Code` 上修过的同一个病）。
-                CheckAutoFit(genTab, new[] { "Online Button", "Button Text" },
-                             "`General Tab > Online Button > Button Text`（**我们自加**）", 12f, 38f, 12f, 0, 274f, 53.3015f);
-
                 //  🔴 **原版【关着】autosize 的站 —— 不许接**（本笔的反面：接了就是主动制造偏离）
                 //   ① 语言框里那行 `Label`：原版 `m_fontSizeMin == m_fontSize`（18/18）
                 //      ⇒ 共用闸 `fontPx > autoMinPx` **三条全真**那条过不去 ⇒ 我们**照原版把四格接上了**、
@@ -5802,7 +5507,7 @@ public static class SettingsScene
         CheckTrue(page != null, "（前提）通用页 `gtab` 是活的");
         if (win == null || page == null) return;          // ⛔ 不是静默跳过：上面三条已经硬报过
 
-        // ① 通用页：原版 `Bottom Buttons` 两颗 + 我们自己加的 `Online` 入口
+        // ① 通用页：原版 `Bottom Buttons` 两颗（Redeem Code / Close Game Button）
         win.OpenTab(SettingsTab.General);
         CheckTrue(!win.LangListOpen,
                   "（前提）语言下拉此刻关着 —— 它开着时列表 q=3142 / 挡板 q=3140 会盖住底部那三颗（那时点不到是**对的**）");
@@ -5810,21 +5515,7 @@ public static class SettingsScene
                         SettingsWindow.GenL + SettingsWindow.GenBtnW, SettingsWindow.GenBtnT + SettingsWindow.GenBtnH);
         AssertReachable(page, "Close Game Button", SettingsWindow.GenBtn2L, SettingsWindow.GenBtnT,
                         SettingsWindow.GenBtn2L + SettingsWindow.GenBtnW, SettingsWindow.GenBtnT + SettingsWindow.GenBtnH);
-        AssertReachable(page, "Online Button", SettingsWindow.GenOnlineL, SettingsWindow.GenOnlineT,
-                        SettingsWindow.GenOnlineR, SettingsWindow.GenOnlineT + SettingsWindow.GenBtnH);
 
-        // ② 联机页两颗（2026-10-25 报的另外两颗）—— 它们挂在 `Online Tab` 里 ⇒ 必须先切过去（停用页的 quad `HitQuadForTest` 返 null）
-        win.OpenTab(SettingsTab.Online);
-        var onPage = win.HostBlock != null ? win.HostBlock.parent : null;
-        CheckTrue(onPage != null, "（前提）联机页（= `Host Block` 的父节点）拿得到");
-        if (onPage != null)
-        {
-            AssertReachable(onPage, "Save Button", SettingsWindow.TitleL, SettingsWindow.OnBtnT,
-                            SettingsWindow.TitleL + SettingsWindow.OnBtnW, SettingsWindow.OnBtnT + SettingsWindow.OnBtnH);
-            AssertReachable(onPage, "Echo Button", SettingsWindow.TitleL + SettingsWindow.OnBtnW + 40f, SettingsWindow.OnBtnT,
-                            SettingsWindow.TitleL + SettingsWindow.OnBtnW + 40f + SettingsWindow.OnEchoW,
-                            SettingsWindow.OnBtnT + SettingsWindow.OnBtnH);
-        }
         win.OpenTab(SettingsTab.General);   // 还原（调用点在 ④ 那一节末尾，后面 ⑤ 还要用通用页）
     }
 

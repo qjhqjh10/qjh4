@@ -26,7 +26,8 @@
 //    `PlayerDataManager.DeactivateAccountProcess` → PlayFab CloudScript → 本地清档 → 退出游戏）
 //    **整条都在服务器**（PlayFab 账户域，P3）⇒ 本类**不假装**「正在删除」、也**不**弹
 //    `DeleteAccountWait` / `DeleteAccountEndDesc`（那两句是**服务器给的结局**，本地弹出来 = 骗玩家）。
-//    ⇒ 确认之后只出一句**本地模拟说明**（`SettingsWindow.AcLocalNote`）+ 一条日志，⛔ 不静默。
+//    ⇒ 🔶 自己设计（非原版）：确认之后只给原版风格的官方「连接服务器失败」错误弹窗（ServiceUnavailable）+ 日志；
+//      不显示虚假的删除进度/结局，不调用 ClearLocalPlayerData/Quit。
 using UnityEngine;
 
 namespace CardPresentation
@@ -51,10 +52,9 @@ namespace CardPresentation
             DisplayDeleteAccountMessage(win, text, TermConfirmButton, TermCancelButton, ok =>
             {
                 if (!ok) return;                       // 取消 ⇒ 什么都不发生（窗已经关掉了，见下）
-                Debug.LogWarning("[Settings] 「Delete account」已确认 —— 原版接下来打 PlayFab 删号"
-                                 + "（`DeactivateAccountProcess` → CloudScript），**我们在本地模拟**："
-                                 + SettingsWindow.AcLocalNote);
-                ShowLocalNote(win, "Delete account");
+                Debug.LogWarning("[Settings] 「Delete account」已确认 —— 原版接下来打 PlayFab 删号（DeactivateAccountProcess → CloudScript）；"
+                                 + "离线无服务器（🔶）⇒ 只出官方连接失败提示，不伪装进度/结局，不动本地账号");
+                ShowOfflineUnavailable(win);
             });
         }
 
@@ -76,7 +76,7 @@ namespace CardPresentation
             if (mgr == null)
             {
                 Debug.LogWarning("[Settings] `DisplayDeleteAccountMessage`：没有 `WindowsManager` ⇒ 弹窗开不出来。");
-                ShowLocalNote(win, "Delete account");
+                ShowOfflineUnavailable(win);
                 return;
             }
             // 🔴 顺序照 `WindowsManager.ShowPopUp` 的既有约定：**先 Close 再回调**（`onOk` / `onCancel` 各一支）。
@@ -87,13 +87,14 @@ namespace CardPresentation
                                              : (System.Action)(() => { if (onConfirm != null) onConfirm(false); }));
         }
 
-        /// <summary>`Manager` 不可用 / 删号动作是服务器那半 ⇒ 出一句**本地模拟说明**的弹窗（用户看得见），
-        /// 同时写一条 warning（日志里也看得见）。文案 = `SettingsWindow.AcLocalNote`（**只有一份**，⛔ 别抄第二份）。</summary>
-        static void ShowLocalNote(SettingsWindow win, string what)
+        /// <summary>🔶 自己设计（非原版）：离线无 PlayFab ⇒ 删号确认后只弹官方「连接服务器错误」词条（OK 关窗）；
+        /// 不显示 DeleteAccountWait / DeleteAccountEndDesc 这类服务器结局，也不写任何本地账号状态。</summary>
+        static void ShowOfflineUnavailable(SettingsWindow win)
         {
-            string note = what + " " + SettingsWindow.AcLocalNote;
-            if (win.Manager != null) win.Manager.ShowPopUp(note, Loc.T("MainMenu/General/OK"), null);
-            else Debug.LogWarning("[Settings] " + note);
+            const string term = "PlayfabErrors/ServiceUnavailable";
+            string msg = Loc.T(term);
+            if (win != null && win.Manager != null) win.Manager.ShowPopUp(msg, Loc.T("MainMenu/General/OK"), null);
+            else Debug.LogWarning("[Settings] Delete account 离线失败态：" + msg);
         }
     }
 }

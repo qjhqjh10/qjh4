@@ -116,7 +116,16 @@ namespace CardPresentation
             string s = error;
             if (localize && !string.IsNullOrEmpty(s)) s = Loc.T(s);
             _error = string.IsNullOrEmpty(s) ? null : s;
+            // 🆕 2026-12-26（会话441 · B1）：带输入的提示窗（兑换码）报错时 Build() 只重画面板、不重建 inputs 行
+            // ⇒ 这里记下已输入的值，重建后补回输入行并恢复文本（原版错误行亮起时输入窗仍留屏）。
+            string keep = _inputField != null ? _inputField.Value : null;
             Build();                      // 面板高变了 ⇒ 重建（幂等：Build 首句清空所有子件）
+            if (_input != null)
+            {
+                _inputField = null;
+                BuildInputRowAfterBuild();
+                if (keep != null && _inputField != null) _inputField.SetValue(keep);
+            }
         }
 
         /// <summary>面板最后算出来的高（自检用）。</summary>
@@ -371,6 +380,16 @@ namespace CardPresentation
             //   取值 → 关窗 → 回调，顺序与 `Choose` 既有约定一致，⛔ 不冒充原版逐句）。
             string submitted = _inputField != null ? _inputField.Value : null;
             if (ok && _inputField != null) _inputField.EndEdit(true);
+            if (ok && _input != null && _onSubmitInput != null)
+            {
+                // 🆕 2026-12-26（会话441 · B1）：带输入的提示窗走原版 OnSubmit 的语义 —— 先清错、再回调、窗由回调处置。
+                // 兑换码离线失败替身要在【原窗】错误行显示官方 FailedToRedeem（窗不关）；成功才由回调自己 Close。
+                _submitted = submitted;
+                SetError("", false);
+                _onSubmitInput(submitted);
+                a?.Invoke();
+                return;
+            }
             Close();
             if (ok && _input != null)
             {

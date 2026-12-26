@@ -24,6 +24,9 @@
 //   · G6：把长度闸改回「判非空」⇒ G6-a 红；`LoginWindowSubmit` 里不调 `BeginLoginWaiting`（恢复当场登录）⇒ G6-b 红。
 //   · G6 与「当场登录」**结构上不可能同时绿**：等待态断言要求「提交后仍然开着 + 钮不可点」，
 //     而当场登录会把窗关掉 ⇒ 两边读数互相排斥。
+//   · 🆕 2026-12-26（会话441 · B1）翻面：原 167-170 行钉的是「推进 5 秒 → 关窗 → Email=abcde」的自设计假成功；
+//     现改为原版口径：非法邮箱 abcde 同步红字 InvalidEmailAddress；合法凭据白字等待 → 超时后走失败回调 A5
+//     （红字官方 ServiceUnavailable、藏齿轮、按钮恢复、窗保持打开、AccountState 不写）。
 using System;
 using CardPresentation;
 using UnityEngine;
@@ -137,6 +140,7 @@ public static class B106W15_Assert
         //   ⇒ `activeInHierarchy` 恒假。**生产没问题**（真机上玩家就在账号页）。
         //   ⚠️ 必须排在 `win.ShowLoginWindow()` **之前** —— `OpenTab` 内部会 `HideLoginWindow()`。
         var tabWasG6 = win.Current;
+        SettingsWindow.AccountState.ResetForTest();   // 会话441 B1：本节从不登录初态起（只改内存）
         win.OpenTab(SettingsTab.Account);
         try
         {
@@ -156,18 +160,40 @@ public static class B106W15_Assert
                 Eq(win.LoginButtonEnabled, true, "email>4 ∧ password>5 ⇒ 可以点");
                 Eq(win.LoginButtonInteractableForTest, true, "…那颗 `Login Button` 的 `interactable` 真的跟着开");
 
+                // ---- 会话441 · B1 翻面：提交先走原版凭据校验；离线只落失败回调 A5，绝不假装登录成功 ----
+                win.LoginWindowSubmit();                          // abcde 过长度闸但不是合法邮箱
+                Ok(!win.LoginWaitingForTest, "非法邮箱 `abcde` ⇒ 不同进入等待态（原版 helper 同步校验失败）");
+                Ok(win.LoginWindowOpen, "…窗仍开着");
+                Eq(win.LoginWaitingTextForTest, Loc.T("PlayfabErrors/InvalidEmailAddress"),
+                   "…弹窗错误行 = 官方 `PlayfabErrors/InvalidEmailAddress`");
+                Ok(win.LoginWindowError != null && win.LoginWindowError.color == Color.red, "…校验失败红字");
+                Ok(!SettingsWindow.AccountState.Registered, "…未登录（不写账号态）");
+                Eq(win.LoginButtonInteractableForTest, true, "…按钮按长度闸恢复可点");
+
+                le.SetText("user@example.com");                   // 合法邮箱 + 密码 123456（≥6）
                 win.LoginWindowSubmit();
-                Ok(win.LoginWaitingForTest, "提交 ⇒ 进入等待态（🧨 恢复「当场登录」⇒ 本条红）");
+                Ok(win.LoginWaitingForTest, "合法凭据提交 ⇒ 进入等待态（🧨 恢复「当场登录」⇒ 本条红）");
                 Eq(win.LoginButtonInteractableForTest, false, "等待态那颗钮不可点");
                 Eq(win.LoginWaitingTextForTest, Loc.T("MainMenu/Login/TryingToLogin"),
                    "错误行换成官方 `MainMenu/Login/TryingToLogin`（en `Logging in` / zh `登录中`）");
+                Ok(win.LoginWindowError != null && win.LoginWindowError.color == Color.white,
+                   "等待态那行字染白（原版 `LoginButtonClick`；失败回调才染红）");
                 Ok(win.LoginLoadingForTest != null && win.LoginLoadingForTest.gameObject.activeInHierarchy,
                    "`Animated Loading Image` 亮着（原版 `+0xa0 SetActive(true)`）");
 
-                win.PumpLoginWaitForTest(5f);                      // 本地模拟：推进 5 秒 ⇒ 收尾
+                win.PumpLoginWaitForTest(5f);                      // 🔶 离线替身计时结束 ⇒ 原版失败回调 A5 的等价落法
                 Ok(!win.LoginWaitingForTest, "推进 5 秒 ⇒ 等待态收尾");
-                Ok(!win.LoginWindowOpen, "…按原版 A6 关窗");
-                Eq(SettingsWindow.AccountState.Email, "abcde", "…登录态 = 弹窗里那个邮箱");
+                Ok(win.LoginWindowOpen, "…窗**保持打开**（⛔ 不再按假成功 A6 关窗）");
+                Ok(!SettingsWindow.AccountState.Registered, "…仍未登录（⛔ 不 SignIn、不写盘）");
+                Eq(SettingsWindow.AccountState.Email, "", "…账号态邮箱仍为空（⛔ 不写入 abcde/user@…）");
+                Eq(win.LoginWaitingTextForTest, Loc.T("PlayfabErrors/ServiceUnavailable"),
+                   "…弹窗错误行 = 官方 `PlayfabErrors/ServiceUnavailable`（连接服务器错误）");
+                Ok(win.LoginWindowError != null && win.LoginWindowError.color == Color.red, "…失败字染红（原版 Color.red）");
+                Ok(win.LoginLoadingForTest == null || !win.LoginLoadingForTest.gameObject.activeInHierarchy,
+                   "…`Animated Loading Image` 藏起（A5 `SetActive(false)`）");
+                Eq(win.LoginButtonInteractableForTest, true, "…按钮按长度闸恢复可点");
+                Ok(win.LoginWindowEmail != null && win.LoginWindowEmail.Text == "user@example.com",
+                   "…输入保留（原版失败不关窗、不清输入）");
             }
         }
         finally
@@ -178,6 +204,9 @@ public static class B106W15_Assert
             win.RefreshAccount();
             win.OpenTab(tabWasG6);   // 还原：本段进来之前是哪一页就退回哪一页（B106_W75）
         }
+
+        // ---------------- ⑥ 会话441 · B1：设置窗回 vanilla 的行为断言（同一 sink 计数） ----------------
+        B1VanillaSettings_Assert.Run(win, _s);
     }
 
     /// <summary>断「`Text()` 漏斗在 `<paramref name="key"/>` 这一站收到了 (max, min)」。

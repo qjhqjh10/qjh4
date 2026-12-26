@@ -1,4 +1,4 @@
-﻿// ShopScene.cs — 阶段二第 3 层「商店」的**自检入口**
+// ShopScene.cs — 阶段二第 3 层「商店」的**自检入口**
 //
 // 用法：… -executeMethod ShopScene.Run        自检（结构 + 版面 + 交互 + 截图），退出码 0 = 全过
 //
@@ -2016,6 +2016,7 @@ public static class ShopScene
                     CheckTrue(wb0 != null, "（前提）第 1 格价签钮 `Hit` 上挂着 `WindowButton`");
                     CheckTrue(wb0 != null && !wb0.GrayedForTest,
                               "★ …而且**不灰**（`Owned` 那一档不许把它拉进拒绝态）｜🧨 把 `PriceButtonBlocked` 写回「已拥有就一律拦」⇒ 本条红");
+                    CheckTrue(wb0 != null && wb0.Interactable, "★ …且仍可交互 `Interactable=true`（B2 A3 硬禁用只落在 PriceButtonBlocked 的格）");
                 }
 
                 // ---- ② 已拥有 + offer 族 ⇒ `Open ({n})` + **不灰** ----
@@ -2056,24 +2057,57 @@ public static class ShopScene
                           "★ `2 200 > 2000` ⇒ **买不起**（原版 `!price.HasEnoughCurrency()`）");
                 var cLev = FindPath(pgCards.transform, "Packs Scroll View/Viewport/Content/CatalogItemShopContainer_" + iLev);
                 CheckTrue(cLev != null, "（前提）第 1 页第 4 格的节点在");
+                var hitLev = cLev != null ? cLev.Find("Hit") : null;      // 直系子件（同上）
+                var wbLev = hitLev != null ? hitLev.GetComponent<WindowButton>() : null;
                 if (cLev != null)
                 {
                     Check(TextOf(FindChild(cLev, "Button Text")), "2 200",
                           "★ …而价格文本仍是 **`2 200`**（买不起**不改字**，只灰 + 点了拒绝）");
-                    var hitLev = cLev.Find("Hit");      // 直系子件（同上）
-                    var wbLev = hitLev != null ? hitLev.GetComponent<WindowButton>() : null;
                     CheckTrue(wbLev != null && wbLev.GrayedForTest,
                               "★ …价签钮**变灰**（原版那一档 `interactable = false` → `Greyscale` 材质）");
+                    CheckTrue(wbLev != null && !wbLev.Interactable,
+                              "★ …且是**硬禁用** `Interactable=false`（会话442 B2 A3；原版 Selectable.interactable=false，⛔ 不再是只灰仍可点）");
                 }
                 int affordRefusals0 = ShopTabPage.AffordRefusals;
-                string levRes = pgCards.Buy(iLev);
+                int affordOwned0 = ShopData.OwnedOf(0, iLev);
+                if (wbLev != null) wbLev.ClickForTest();            // 真点灰钮：硬禁 ⇒ Click 早退，不派发 onClick、不进 Buy
+                Check(ShopTabPage.AffordRefusals - affordRefusals0, 0,
+                      "★ 点灰钮 `ClickForTest` ⇒ `onClick` 不被派发（`AffordRefusals` 不增；🧨 退回只灰不硬禁 ⇒ 会 +1）");
+                Check(ShopData.OwnedOf(0, iLev), affordOwned0, "★ …买不起的货没被买走");
+                string levRes = pgCards.Buy(iLev);                 // 直接调数据入口仍自带余额闸
                 Check(levRes, ShopTabPage.BuyCannotAfford,
-                      "★ 点（程序直调 `Buy`，= 绕开软禁用的点击链）⇒ **拒绝**并回 `BuyCannotAfford`（⛔ 不谎报买到了）");
+                      "★ 程序直调 `Buy`（绕过按钮硬禁，例如脚本/旧入口）⇒ 数据层仍**拒绝**并回 `BuyCannotAfford`");
                 Check(ShopTabPage.AffordRefusals - affordRefusals0, 1,
                       "★ …而且**出声了一次**（`AffordRefusals` +1 —— 红线：点了必须有反应）");
                 Check(ShopData.OwnedOf(0, iLev), 0,
                       "★ …拥有数**没变**（买不起那一路不进 `ShopData.Buy`）");
             }
+        }
+
+        // ---------------- 会话442 · B2 A1：Available Counter 前缀走官方词条（中英实显） ----------------
+        Section("B2 A1：`Available Counter` 前缀走官方 `MenuShop/Available`（EN Available / ZH 已拥有的）");
+        {
+            var pgAv = win.PageOf(0);
+            CheckTrue(pgAv != null, "（前提）第 0 页拿得到");
+            var avLangWas = Loc.Current; bool avPersWas = Loc.PersistOverride;
+            Loc.PersistOverride = true;
+            try
+            {
+                foreach (var avLang in new[] { AvailableLanguages.Chinese, AvailableLanguages.English })
+                {
+                    Loc.SetLanguage(avLang); if (pgAv != null) pgAv.Setup();
+                    var avCell = pgAv != null ? FindPath(pgAv.transform, "Packs Scroll View/Viewport/Content/CatalogItemShopContainer_0") : null;
+                    var avNode = avCell != null ? FindChild(avCell, "Available Counter") : null;
+                    string avHead = avLang == AvailableLanguages.Chinese ? "已拥有的" : "Available";
+                    string avGot = avNode != null ? TextOf(avNode) : null;
+                    string avWant = avHead + ": " + ShopData.AvailableOf(0, 0) + "/" + ShopData.Offers(0)[0].AvailableMax;
+                    string avTag = avLang == AvailableLanguages.Chinese ? "中文档" : "英文档";
+                    Check(avGot, avWant, "★ B2 A1 " + avTag + " `Available Counter` 实显 = 官方前缀 + 余量/上限（硬编码期望：" + (avLang == AvailableLanguages.Chinese ? "已拥有的" : "Available") + "）；🧨 把前缀改回字面量 Available ⇒ 中文档红");
+                    if (avLang == AvailableLanguages.Chinese)
+                        CheckTrue(avGot != null && avGot.IndexOf("Available", System.StringComparison.Ordinal) < 0, "★ …中文档不再中英混排英文 `Available`");
+                }
+            }
+            finally { Loc.SetLanguage(avLangWas); Loc.PersistOverride = avPersWas; if (pgAv != null) pgAv.Setup(); }
         }
 
         // ---------------- 🆕 2026-10-28（B89_E17）：VIP 页两态（原版 `VIPCardShopTab.CheckVIPState`）----------------
@@ -2230,6 +2264,7 @@ public static class ShopScene
             CheckTrue(cellOwned != null && cellOwned.Find("Price Icon") == null, "★ …而且**不建货币图标**（原版 `Setup(string)` 那条重载 icon = null）");
             var hitOwned = cellOwned != null ? cellOwned.Find("Hit") : null; var wbOwned = hitOwned != null ? hitOwned.GetComponent<WindowButton>() : null;
             CheckTrue(wbOwned != null && wbOwned.GrayedForTest, "★ …而且**变灰**（原版那一格 `interactable = false` → `Everguild/UI/Greyscale`）");
+            CheckTrue(wbOwned != null && !wbOwned.Interactable, "★ …且**硬禁用** `Interactable=false`（会话442 B2 A3：原版 Selectable.interactable=false）");
             int ownedWarn = 0; string ownedWarnText = null; Application.LogCallback hOwned = (cond, st, type) =>
             { if (type == LogType.Warning && cond != null && cond.Contains("[Shop]") && cond.Contains("已拥有")) { ownedWarn++; ownedWarnText = cond; } };
             string resOwned;
@@ -2340,22 +2375,41 @@ public static class ShopScene
         Section("传奇重复购买确认（原版 `CatalogItemContainer__TryPurchase`）");
         {
             win.tabButtons.Click(0);
-            CheckTrue(ShopData.NeedsLegendaryConfirm(0, 2),
-                      "第 3 件（`Space Wolves Booster`：Rarity 4 + 已拥有 **1**）⇒ **要弹确认**");
-            CheckTrue(!ShopData.NeedsLegendaryConfirm(0, 0),
-                      "第 1 件（已拥有 3）⇒ **不弹**（判据盯的是 `GetOwnedCount == 1`）");
-            CheckTrue(!ShopData.NeedsLegendaryConfirm(0, 1),
-                      "第 2 件（Rarity 0）⇒ **不弹**");
-
-            int before2 = ShopData.OwnedOf(0, 2);
+            // 🆕 会话442 · B2 A2：SW Booster 不再伪造 Rarity4；闸 = Kind==RawCard ∧ Rarity==4 ∧ Owned==1。
+            //   先断真数据不再误弹；再用同一格做夹具：只改 Kind/Rarity 证明结构闸两个方向都有效，finally 原样放回。
+            var offsBon = ShopData.Offers(0);
+            var savedBon = offsBon[2];
             var pg = win.PageOf(0);
             CheckTrue(pg != null, "第 1 页的 `ShopTabPage` 拿得到");
-            string got = pg != null ? pg.Buy(2) : "没有页";
-            Check(got, "", "点了传奇那一件 ⇒ **这一次没买**（原版先弹确认框）");
-            Check(ShopData.OwnedOf(0, 2), before2, "…拥有数**没变**（取消分支 = 什么都不做）");
+            CheckTrue(offsBon[2].Kind == ShopOfferKind.BoosterOffer && offsBon[2].Rarity == 0,
+                      "★ `Space Wolves Booster` 是 `BoosterOffer` 且 `Rarity == 0`（撤掉此前硬塞的假 Rarity4）");
+            CheckTrue(!ShopData.NeedsLegendaryConfirm(0, 2),
+                      "★ 卡包已拥有 1 份 ⇒ **不再**触发卡牌传奇重复确认（旧行为是对卡包误弹「卡组只能带一张传奇」）");
+            CheckTrue(!ShopData.NeedsLegendaryConfirm(0, 0) && !ShopData.NeedsLegendaryConfirm(0, 1),
+                      "第 1 / 2 件卡包也不弹");
             var wm = win.Manager;
-            CheckTrue(wm != null && wm.popUpWindow != null, "确认框**真弹出来了**");
-            if (wm != null && wm.popUpWindow != null) wm.popUpWindow.Close();
+            try
+            {
+                offsBon[2].Rarity = 4;                         // 只伪造稀有度：Kind 仍 BoosterOffer
+                CheckTrue(!ShopData.NeedsLegendaryConfirm(0, 2),
+                          "★ 结构闸：BoosterOffer 即使被填 Rarity=4 / Owned=1 ⇒ 仍然**不弹**（旧实现只看 Rarity+Owned 会红）");
+                Check(ShopData.OwnedOf(0, 2), 1, "（夹具前提）这一格已拥有 1 份");
+                offsBon[2].Kind = ShopOfferKind.RawCard;       // 夹具：真实 RawCard 传奇卡的字段形状
+                CheckTrue(ShopData.NeedsLegendaryConfirm(0, 2),
+                          "★ 结构闸：Kind=RawCard + Rarity=4 + Owned==1 ⇒ **才要弹确认**（原版 CatalogItemContainer.TryPurchase）");
+                int before2 = ShopData.OwnedOf(0, 2);
+                string got = pg != null ? pg.Buy(2) : "没有页";
+                Check(got, "", "点了（夹具）真实 RawCard 传奇那一件 ⇒ **这一次没买**（原版先弹确认框）");
+                Check(ShopData.OwnedOf(0, 2), before2, "…拥有数**没变**（取消分支 = 什么都不做）");
+                CheckTrue(wm != null && wm.popUpWindow != null, "确认框**真弹出来了**");
+                if (wm != null && wm.popUpWindow != null) wm.popUpWindow.Close();
+            }
+            finally
+            {
+                offsBon[2] = savedBon;                         // 还原真数据（BoosterOffer / Rarity 0）
+                if (pg != null) pg.Setup();
+            }
+            CheckTrue(!ShopData.NeedsLegendaryConfirm(0, 2), "（收尾）还原后 SW Booster 再次不弹");
             // 非传奇那件照旧直接买（单机行为一字不改）
             // 🆕 2026-10-28（B89_E17）：购买那条链上的**等待框三跳**（账 203；判据 → `判据/B88_R6_ShopStore购买链_VA判定.md` §一/§二）
             //   原版 `ShopStore.TryPurchase` 的**第一句、早于任何分支** = `ShowPopUp("MenuShop/WaitingPopup",
@@ -2947,12 +3001,18 @@ public static class ShopScene
                               "…**下限** = 原版 `m_fontSizeMin` **12px**（别按 `字号×min/max` 算，那是旧写法 = 10.8）");
                 }
 
-                // ---- 换一件传奇的：`Category` 走原文那档 ----
-                pop.Show(0, 2);
-                // ⚠️ 路径要**从弹窗根算起**（`Text` 是 `window` 的子节点）—— 第一版漏了 `window/`
-                //    ⇒ `FindPath` 返回 null、`TextOf` 什么都读不到（自检报「实得 []」）。
-                Check(TextOf(FindPath(pop.transform, "window/Text/Category")), "Legendary Booster Pack",
-                      "Rarity 4 ⇒ `Category` = `Legendary Booster Pack`（原文那档）");
+                // ---- 传奇变体（会话442 B2 A2）：自编货架已无 Rarity4 卡包 ⇒ 临时夹具仅给弹窗显示分支注入 Rarity=4，finally 还原 ----
+                {
+                    var offsPop = ShopData.Offers(0); int savedPopRarity = offsPop[2].Rarity;
+                    try
+                    {
+                        offsPop[2].Rarity = 4;
+                        pop.Show(0, 2);
+                        Check(TextOf(FindPath(pop.transform, "window/Text/Category")), "Legendary Booster Pack",
+                              "Rarity 4（夹具注入）⇒ `Category` = `Legendary Booster Pack`（原文那档显示分支仍在）");
+                    }
+                    finally { offsPop[2].Rarity = savedPopRarity; }
+                }
 
                 // ---- 🆕 2026-10-03（A12-P1 欠下的断言）：`Tooltip` 图标的悬停 tooltip ----
                 //   判据 = 原版 `EverguildTooltipTrigger`（`text = "MenuShop/BoosterInfo/LegendaryTooltip"`）

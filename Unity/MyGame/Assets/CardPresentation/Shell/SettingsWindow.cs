@@ -1,5 +1,11 @@
 // SettingsWindow.cs — 主菜单设置窗（原版 `Main Menu Settings Window`，类 `SettingsMenu : GameWindowWithTabs`）
 //
+// 🆕 **2026-12-26（会话441 · B1 · 用户口径「设置回 vanilla」）就地订正**：
+//   · `Online` 整页、General 页的 `Online Button`、开窗时的 NetRuntime 耦合 **已全部撤除**；
+//     本窗现在只有原版五页 General / Media(节点名 Audio) / Account / Graphics / Support。
+//   · 下文凡提「联机页 / Online Button / 本地模拟账户 / AcLocalNote」的段落均为历史记录；
+//     账户与登录现行口径见 AccountState / LoginShowError 的 doc：离线只落官方失败词条，不假成功、不写账号态。
+//
 // ============================ 为什么这个文件现在才出现 ============================
 // 它一直属于「阶段二**第 4 层**及以后，还没开」。后果是：**主菜单右上角那颗齿轮点了没反应**
 //   （`MainMenuRuntime.cs` 只建了图、没接点击）= **静默失败**（本工程红线）。
@@ -121,25 +127,12 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;              // 🆕 A176：`GraphicsSettings.currentRenderPipeline`
 using UnityEngine.Rendering.Universal;    // 🆕 A176：`UniversalRenderPipelineAsset.renderScale`
-using CardPresentation.Net;
 
 namespace CardPresentation
 {
-    /// <summary>设置窗的**六个内容页** = **原版那五页** + **我们自加的 `Online`**。
-    /// 🔴 **这个号 = `Build()` 里 `_pages.Add` 的次序、也是 `OpenTab` 切 `activeSelf` 用的号**；
-    /// ⚠️ **它【不是】页签栏里的格号** —— 栏里只有 **5 格**（见 `BuildTabs` 的 `specs`），
-    /// `Online` 那一页**在栏里没有键**，入口在 `General` 页那颗钮上（`GenOnlineEntry`）。
-    /// <para>序照**原版**：原版页签序 = `General / Media / Account / Graphics / Support`
-    /// （`Main Menu Settings Window > Menu Area > Mask Tabs buttons > Tab Buttons` 的五个键，逐颗实读）；
-    /// 我们 = 那**五页全部**（`General` · `Media`→本工程节点名 `Audio` · `Account` · `Graphics` ·
-    /// **`Support`**）+ **`Online`**（原版没有这一页，见文件头 ①）排在**末位**。</para>
-    /// <para>🔴 **2026-10-19（`A1186` 裁定 ① / ②）把口径收回来（铁律 5）**：`A1183` 那一笔一度把
-    /// `Support` 与 `Online` **都**摆进页签栏（栏变 6 格）⇒ 原版那条 `VerticalLayoutGroup` + `MiddleCenter`
-    /// 的余量被重新分摊，原版那 5 格**整体上移 41.65px**、上下各溢出 67.31 / 80.31 设计 px。
-    /// 用户裁定：**栏里回到原版那 5 格、逐位不变**；`Online` 改从 `General` 页那颗钮进
-    /// （⛔ 不画图标 —— 原版那一族一共 5 张专用图标，已被原版那 5 个键各占一张，不存在「没人用的同族图」）。
-    /// **页号 `Online = 5` 照旧合法**（`OpenTab` / `_pages` 都按它切），只是栏里没有它的键。</para></summary>
-    public enum SettingsTab { General = 0, Audio = 1, Account = 2, Graphics = 3, Support = 4, Online = 5 }
+
+    /// <summary>设置窗的原版五页（页签可见序 General → Media → Account → Graphics → Support）。</summary>
+    public enum SettingsTab { General = 0, Audio = 1, Account = 2, Graphics = 3, Support = 4 }
 
     public partial class SettingsWindow : GameWindow
     {
@@ -659,24 +652,6 @@ namespace CardPresentation
         /// <summary>文字框顶相对钮顶（本窗 y 向下 ⇒ `m_AnchoredPosition.y` **取负**）= **17.7403**。</summary>
         public const float GenBtnTxtT = (GenBtnH - GenBtnTxtH) * 0.5f - GenBtnTxtApy;
 
-        /// <summary>🆕 **2026-10-19（`A1186` 裁定 ②）**：`Online` 页那颗**入口钮**（在 `General` 页上）的矩形。
-        /// <para>🔴 **这是我们自加的、原版没有**（原版那一栏只有 5 个键，`Online` 页也是我们自加的）
-        /// ⇒ 这四个数**不是原版判据**，是**我们挑的**。</para>
-        /// <para>🔴 **2026-10-18（第五十一会话 · 用户点名「联机钮远窄于同排两颗」）就地改**：
-        ///   原来取空地 ②（`GenBtn2L + GenBtnW + Gap … GenR` = **154.81 宽**），确实比同排两颗 300 窄一大截。
-        ///   现在取**空地 ① 的右半**：`y` 落在勾选行底（683.03）↔ `Bottom Buttons` 顶（779.56）那条横带里，
-        ///   `x` 右对齐到 `GenR`、**宽 = `GenBtnW`(300) · 高 = `GenBtnH`(90)`** —— 与同排两颗逐值同尺寸。
-        ///   ✅ **仍然不被语言下拉列表压**：原版列表矩形 = `596.52…992.18 × 390.65…964.61`，
-        ///   本钮左沿 = `GenR − 300 = 1131.33` **在 992.18 之外**（旧注释说「只有 ② 不被压」，
-        ///   指的是**整条横带**；右半这一段与 ② 同样安全）。
-        ///   ⚠️ 它**不压**任何原版元素：横带 ① 在原版里本来就是空的（`GenChkT` 三行之下、`Bottom Buttons` 之上）。</para></summary>
-        public const float GenOnlineT = 686.26f;                          // 横带 ① 里垂直居中（683.03 底 + 3.23）
-        public const float GenOnlineL = GenR - GenBtnW,                    // 1131.33（右对齐 `GenR`）
-                           GenOnlineR = GenR;                              // 1431.33
-        /// 🔶 自己设计（非原版）：联机钮字号 38 · 同族那两颗原版是 40 / 38，取 38 是我们挑的（原版判据拿不到） · TODO(谁定的)｜原注：<summary>那颗钮上的字号 —— **我们挑的**（同族那两颗原版是 40 / 38；取 38 = 它右手边那颗
-        /// `Close Game Button` 那一档）。⚠️ 它同时是自适应上限（`autoMaxPx`），下限 / `base` 照同族那两颗
-        /// 的 `12 / fs / 12 · 折行 0`。</summary>
-        public const float GenOnlineFontPx = 38f;
         /// <summary>下拉框底图的染色（原版 `LanguagesDropdown` 那颗 `Image.m_Color`）。
         /// ⚠️ 与底下两颗钮那个绿**不是同一个值**（(0.28627452,0.9647059,0.6862745) vs (0.369,0.894,0.588)）——
         /// 两处**各抄各的**，⛔ 别合并成一个常量。</summary>
@@ -1265,10 +1240,8 @@ namespace CardPresentation
         public const string SpContactUrl = "https://everguild.helpshift.com/hc/en/4-warhammer-40-000-warpforge/contact-us/";
         public const string SpPrivacyUrl = "https://www.warpforge40k.com/privacy-policy/";
 
-        /// <summary>🔴 **本地模拟**那一句（`Support Button` 那颗 = 原版 `HelpshiftManager.ShowFAQ`，
-        /// 是**服务器 SDK**；我们没有）。⛔ 不假装打开、也不静默 —— 照本窗账号页 `AcLocalNote` 的口径出声。</summary>
-        const string SpSdkNote = "(local simulation: the original opens the Helpshift support SDK here, "
-                               + "which needs a backend we do not have - nothing was sent)";
+        /// <summary>Support Button（PC 档恒隐藏）那颗 = 原版 `HelpshiftManager.ShowFAQ`，需要服务器会话；离线只在日志里说明，不冒充打开。</summary>
+        const string SpSdkNote = "(离线无 Helpshift 会话：该客户端 SDK 入口不打开，未发送任何内容)";
         /// <summary>`Terms of Service` 那一下 —— 🔴 **2026-10-10（`A1209`）：这一颗在原版里恒关**
         /// （`GameStaticData.TermsOfServiceUrl` 静态构造里被赋 `null`，见 `BuildSupportPage` ⑧·a）
         /// ⇒ 本方法**跑到等于出问题**（节点关着，点不到它）。留着只为「结构照原样」这条：
@@ -1277,14 +1250,6 @@ namespace CardPresentation
         const string SpTermsUrlNote = " | Terms of Service: the original keeps this button disabled "
                                     + "(GameStaticData.TermsOfServiceUrl is explicitly nulled in the static ctor) "
                                     + "- no URL to open, so we do NOT open one";
-
-        // 🔶 自己设计（非原版）：设置窗「联机」整页的版面 · 原版没有联机页（自建 P2P 的入口） · TODO(谁定的)｜原注：联机页（**这一页是我们设计的**，见文件头 ①）
-        public const float OnRoleT = 280f, OnRoleB = 340f, OnRoleW = 300f, OnRoleGap = 20f;
-        public const float OnLabelT = 370f, OnFieldT = 400f, OnFieldH = 60f, OnFieldW = 500f;
-        public const float OnPassLabelT = 480f, OnPassT = 510f;
-        public const float OnBtnT = 610f, OnBtnH = 80f, OnBtnW = 300f;
-        public const float OnFillT = 610f, OnFillW = 120f;   // 【刷新】钮（IP 框右边）
-        public const float OnStatusT = 730f;
 
         public const float FontLabel = 40f, FontSmall = 34f, FontButton = 40f;
 
@@ -1388,14 +1353,8 @@ namespace CardPresentation
         // ---- 自检/将来接线要用的只读口（**别为了好看把它们藏起来**：自检拿不到就只能瞎猜）----
         public WfSlider[] AudioSliders { get { return _audioSliders; } }
         public Label QualityLabel { get { return _qualityLabel; } }
-        public Label StatusLabel { get { return _statusLabel; } }
-        public NetRole Role { get { return _role; } }
+        /// <summary>只作日志/自检读数（联机页撤下后不再有任何可见 Label 绑定它）。</summary>
         public string Flash { get { return _flash; } }
-        public Transform HostBlock { get { return _hostBlock; } }
-        public Transform ClientBlock { get { return _clientBlock; } }
-        /// <summary>当前显示的那一对输入框（主机块 / 客机块）。</summary>
-        public MenuInputField IpField { get { return _role == NetRole.Host ? _ipField : _ipField2; } }
-        public MenuInputField PwdField { get { return _role == NetRole.Host ? _pwdField : _pwdField2; } }
 
         /// <summary>🆕 **2026-10-05（A81）**：压暗层的**命中区**节点（「点窗外关窗」）—— 自检用
         /// （`MenuDraw.ShadeRuleOk(darkHit, darkVisual, qContentMin, out why)` 的 `darkHit`；断言入口 =
@@ -1479,13 +1438,6 @@ namespace CardPresentation
         /// ⛔ **别去改 `_onLabels` 本身的结构**（它跟 `_genLabels` 共用 `Build()` 里那次 `Clear()`，动了有连带）。</para></summary>
         readonly List<Action> _gfxRowLabels = new List<Action>();
 
-        // 联机页的控件
-        MenuInputField _ipField, _pwdField;
-        ImageQuad _roleHostBg, _roleClientBg;
-        Transform _hostBlock, _clientBlock;
-        Label _statusLabel;
-        NetRole _role = NetRole.Host;
-
         // ============================================================ 🆕 2026-10-19（A1175）账号页 / 登录弹窗的控件
         /// <summary>登录弹窗那棵子树（恒挂在 `Account Tab` 下，出厂 `m_IsActive = 0`）—— **关着时是 null 之外唯一的空值**。
         /// 对外只读口 = <see cref="LoginWindowNode"/>。</summary>
@@ -1520,7 +1472,7 @@ namespace CardPresentation
         /// 不再是那个只会记「算出来的那句话」的 `string`。
         /// <para>🆕 **2026-10-18（第四会话 · 联机页 `_flash` 现算工厂）**：原来的写法是
         /// **动作那一刻算出来的结果串存下来、之后只重印那句话** ⇒ 换语言后**旧语言那条结果串一直挂在状态行上**
-        /// （联机页那一行 = `RefreshOnline` → `_statusLabel.SetText(_flash + "\n" + 会话状态)`）。
+        /// （历史：联机页曾把 `_flash` 印到状态行；会话441 B1 撤页后它只进日志/自检读数）。
         /// 现在：联机页那 **9 个赋值点**走 `SetFlash(Func&lt;string&gt;)` 存「**怎么算**」，读的时候现算
         /// —— `Loc.T` 的词条现取（换语言即跟着变）、运行期值在**点那一刻**就冻住（⛔ 别让重算去重读现场，
         /// 那会改变非语言行为 —— 见 `SetFlash` 的 doc）。</para>
@@ -1604,8 +1556,6 @@ namespace CardPresentation
         {
             Build();
             OpenTab(Current);
-            // 会话还没起来就先建一台（主机【保存】/ 客机【检查连接】都要它）
-            NetRuntime.Ensure(transform.root);
         }
 
         public void CloseWindow() { Close(); }
@@ -1822,7 +1772,6 @@ namespace CardPresentation
             _pages.Add(BuildAccountPage(area));      // 2 Account（A1175）
             _pages.Add(BuildGraphicsPage(area));     // 3 Graphics
             _pages.Add(BuildSupportPage(area));      // 4 Support（🆕 A1183 = 原版第 5 格）
-            _pages.Add(BuildOnlinePage(area));       // 5 Online（我们自加的那一页；栏里没有它的键）
         }
 
         void BuildTabs(Transform area)
@@ -2057,7 +2006,6 @@ namespace CardPresentation
                 _tabBgs[i].SetAspect((BarR - TabL) / TabBtnH);
                 if (i < _tabWbs.Count && _tabWbs[i] != null) _tabWbs[i].SetNormalTex(onTex);
             }
-            if (t == SettingsTab.Online) RefreshOnline();
             // 🆕 A1175：切到账号页时把「层 × 出现条件」那六条摆一遍（登录态可能刚被别处改过 —— 原版的
             //   `AccountTab.Refresh` 也是每次 `OnOpen` 都跑）
             if (t == SettingsTab.Account) RefreshAccount();
@@ -2106,60 +2054,14 @@ namespace CardPresentation
         const string lkOk           = "MainMenu/General/OK";
         const string lkExitConfirm  = "Demo/MainMenu/ExitGame";
         const string lkExitOk       = "Demo/MainMenu/ExitButton";
+        const string lkExitCancel   = "Demo/MainMenu/CancelButton";
 
         // ---- 🆕 2026-10-18（第四会话 · 双语③ 波 1b · P2b）：**波 0b 已把键补进表** ⇒ 这批全部接上 ----
         // 全部出处 = `Core/Loc.cs` 的「波 0b 补的 111 条」那一节（逐条依据写在 `Loc.cs` 各自那行）。
         // ⛔ 一律**裸 `Loc.T(k)`**，不留 `HasEntry ? … : 原串` 兜底 —— 键已全在表，兜底就是**静默失败**。
-        const string lkRedeemUnavailable = "Settings/General/RedeemCodeUnavailable";
         // ⛔ **2026-10-22（W62-D4）删掉 `lkAudioMixerNote`**：那行说明原版没有、连同词条一起删
         //    （判据见 `BuildAudioPage` 里那一段与 `资料/普查产出_1022/W62_缺陷诊断.md` §D4）。
-        // 联机页（整页是我们自己加的 ⇒ `Settings/Online/*` 在两张表里 **0 命中**，那一族 EN/ZH 都是**自拟**）。
-        // ⚠️ **页标题**用的是表里早有的 `Settings/Online/Title`（与 `Settings/General/Title` 对称：
-        //    `General` 那条既当**页签名**又当**页标题**；这一条同理。ZH「联机」/ EN「Online」= 现值）。
-        // ⛔ **同页那几颗写死英文钮**（`Host` / `Client` / `IP address` / `Password` / `Save` / `Refresh` /
-        //    `Check Connection` / `Test Public IP`）**表里没有对应键** ⇒ 本波**没有改**（不许自造键），
-        //    已写进交件报告。判据 = `Core/Loc.cs` 全表逐键搜过那 8 个串，0 命中。
-        const string lkOnTitle           = "Settings/Online/Title";
-        /// <summary>⚠️ **2026-10-24（真机 F15 ③）起本窗不再绘制这一条** —— 它是**开发说明**
-        /// （「这一页不是原版…」），玩家不该在设置窗里读到（与已删的「音频页 AudioMixer 说明」同族）。
-        /// 键仍留在 `Core/Loc.cs`（不在本代理白名单）+ `Editor/ShellScene.cs` 的键普查表里；
-        /// ⛔ 别拿它当「这一页是我们自建」的注释载体（那句注释在代码里，不在词条里）。</summary>
-        const string lkOnTitleNote       = "Settings/Online/TitleNote";
-        const string lkOnTitleNoteBody   = "Settings/Online/TitleNoteBody";
-        const string lkOnProbing         = "Settings/Online/ProbingPublicAddress";
-        const string lkOnPaTitle         = "Settings/Online/PublicAddress/Title";
-        const string lkOnPaV4            = "Settings/Online/PublicAddress/V4";
-        const string lkOnPaV6            = "Settings/Online/PublicAddress/V6";
-        const string lkOnPaLocalV6       = "Settings/Online/PublicAddress/LocalV6";
-        const string lkOnPaNotFound      = "Settings/Online/PublicAddress/NotFound";
-        const string lkOnPaNone          = "Settings/Online/PublicAddress/None";
-        const string lkOnPaMismatch      = "Settings/Online/PublicAddress/Mismatch";
-        const string lkOnPaBothOk        = "Settings/Online/PublicAddress/BothOk";
-        const string lkOnIpPlaceholder   = "Settings/Online/IpPlaceholder";
-        const string lkOnPwdPlaceholder  = "Settings/Online/PasswordPlaceholder";
-        const string lkOnHostReady       = "Settings/Online/HostReady";
-        const string lkOnHostReadyFriend = "Settings/Online/HostReadyToFriend";
-        const string lkOnHostReadyNoPwd  = "Settings/Online/HostReadyNoPassword";
-        const string lkOnHostFailed      = "Settings/Online/HostFailed";
-        const string lkOnNetRuntimeMiss  = "Settings/Online/NetRuntimeMissing";
-        const string lkOnNoNicFound      = "Settings/Online/NoNicFound";
-        const string lkOnLocalAddr       = "Settings/Online/LocalAddr";
-        const string lkOnIsV6            = "Settings/Online/IsV6";
-        const string lkOnClickAgain      = "Settings/Online/ClickAgain";
-        const string lkOnVirtualNic      = "Settings/Online/VirtualNic";
-        const string lkOnStatusNoSession = "Settings/Online/StatusNoSession";
-        const string lkHtcIntro          = "Settings/Online/HowToConnect/Intro";
-        const string lkHtcLan            = "Settings/Online/HowToConnect/Lan";
-        const string lkHtcVirtualLan     = "Settings/Online/HowToConnect/VirtualLan";
-        const string lkHtcPublicDirect   = "Settings/Online/HowToConnect/PublicDirect";
-        const string lkHtcDontUseTest    = "Settings/Online/HowToConnect/DontUseTestSite";
-        const string lkHtcNoHolePunch    = "Settings/Online/HowToConnect/NoHolePunching";
-        const string lkHtcLocalCheck     = "Settings/Online/HowToConnect/LocalCheckTitle";
-        const string lkHtcPublicV6Yes    = "Settings/Online/HowToConnect/PublicV6Yes";
-        const string lkHtcPublicV6No     = "Settings/Online/HowToConnect/PublicV6No";
-        const string lkHtcVirtualNicYes  = "Settings/Online/HowToConnect/VirtualNicYes";
-        const string lkHtcVirtualNicNo   = "Settings/Online/HowToConnect/VirtualNicNo";
-        const string lkHtcUpnpNote       = "Settings/Online/HowToConnect/UpnpNote";
+        // （会话441 · B1）原联机页的 `Settings/Online/*` 自拟键常量已随整页撤除；Net/* 基础设施与 Loc 里那族键不动，只与本窗解耦。
 
         // ---- 🆕 2026-10-18（第四会话 · **设置窗未接的标签**）：音频页三行标签 + 图像页 `Auto zoom` 那行 ----
         // 🔴 **四条键【早就在表里】，代码画的却是字面量**（音频页三行一直印英文、图像页那行印我们写死的
@@ -2250,14 +2152,6 @@ namespace CardPresentation
         const string lkFlashFps      = "Settings/Graphics/Flash/Fps";           // `{0}` = `FpsText()`
         const string lkOn            = "MainMenu/General/On";                   // 🔴 与 13 处弹窗钮共用的 `MainMenu/General/OK` 同族、但**是另一条键**
         const string lkOff           = "MainMenu/General/Off";
-        const string lkRoleHost      = "Settings/Online/RoleHost";
-        const string lkRoleClient    = "Settings/Online/RoleClient";
-        const string lkTestPublicIp  = "Settings/Online/TestPublicIp";
-        const string lkIpLabel       = "Settings/Online/IpLabel";
-        const string lkPwdLabel      = "Settings/Online/PasswordLabel";
-        const string lkRefresh       = "Settings/Online/Refresh";
-        const string lkSaveOnline    = "Settings/Online/Save";
-        const string lkCheckConn     = "Settings/Online/CheckConnection";
 
         Transform BuildGeneralPage(Transform area)
         {
@@ -2371,11 +2265,6 @@ namespace CardPresentation
             GenButton(page, "Redeem Code", GenL, lkRedeemCode, GenBtnFont1, RedeemCode);
             GenButton(page, "Close Game Button", GenBtn2L, lkExitGame, GenBtnFont2, ExitGame);
 
-            // ⑥ 🆕 **2026-10-19（`A1186` 裁定 ②）**：`Online` 页的入口钮。
-            //    🔴 原版**没有**这一颗（`General Tab` 的节点表里没它）、`Online` 那一页本身也是我们自加的
-            //    （文件头 ①）⇒ 位置 / 字号 / 文案**都是我们挑的**，出处与「为什么摆这一格」→ `GenOnlineL`
-            //    那条 doc。它**不压**本页任何原版元素（落在原版 `Bottom Buttons` 未用到的余量里）。
-            GenOnlineEntry(page);
 
             return page;
         }
@@ -2391,13 +2280,13 @@ namespace CardPresentation
         //   · **层 × 出现条件**表 = 本文件 `Ac*` 常量那一段的头部注释（完整表 → 报告 §2）。
         //   · **词条** = 每颗 TMP 上那颗 `Localize.mTerm` 的原文（逐颗实读）⇒ 走 `AcTerm`。
         //
-        // 🔴 **哪一半是本地模拟**（本仓红线：不许静默失败）：原版这七步**全打 PlayFab**
-        //   （`LoginWithEmailHelper.Login` / `Register` / `Logout` / `ResetPassword` /
-        //   `PlayerDataManager.SendAccountConfirmationEmail` / `InactivateAccount`），而**服务器已关**
-        //   ⇒ 我们本地模拟（`AccountState`），并且**每一次都在页内错误行 + 日志里明说**（`AcLocalNote`）。
-        //   ⛔ **不假装登录成功**、⛔ **不静默**。
-        internal const string AcLocalNote = "(local simulation: the original calls the live backend here, "
-                                 + "and that backend is gone - nothing was sent)";
+        // 🔶 自己设计（非原版）：离线无 PlayFab ⇒ 账户/登录/找回/订阅/删号/兑换等服务器动作一律落成
+        //   原版本来也会出现的「连接服务器失败」态：只用官方词条、写在原版错误行/原版弹窗里；
+        //   ⛔ 不新增可见控件或自拟说明、⛔ 不写 AccountState、⛔ 不假装注册/登录/发信/删号成功。
+        //   官方断网时具体返回哪个枚举查不到（远端已关），这里取官方同文的 ServiceUnavailable。
+        const string AcTermPlayfabOffline  = "PlayfabErrors/ServiceUnavailable";
+        const string AcTermInvalidEmail    = "PlayfabErrors/InvalidEmailAddress";
+        const string AcTermInvalidPassword = "PlayfabErrors/InvalidPassword";
 
         /// <summary>本页那批原版词条键里、`Core/Loc.cs` **表里还没有**的那些（第一次用到时记一条 + 出声）。
         /// 只读口 = <see cref="AccountMissingTermKeys"/>（自检 / 报告打印用）。空 = 全都进表了。
@@ -2465,80 +2354,43 @@ namespace CardPresentation
             return Loc.HasAnyTerm(key) ? Loc.T(key) : origEn;
         }
 
-        /// <summary>账号那一格的状态（登录态 / 邮箱 / player id）—— 原版在 `PlayerDataManager` + PlayFab 上。
-        /// <para>🔴 **我们这一格是【本地模拟】**（原版服务器已关）：三项都落 `PlayerPrefs`，
-        /// 出厂 = **未登录**（原版新装的玩家也是未登录 —— `AccountTab__Refresh.c` 判的就是
-        /// `PlayerDataManager` 那颗玩家名（`+0x348`）空不空）。⛔ **不冒充服务器**：每一次模拟动作都会
-        /// 在页内错误行 + 日志里**明说**（`AcLocalNote`）。</para>
-        /// <para>自检注入口 = <see cref="PersistOverride"/>（true ⇒ 只改内存、**不写** `PlayerPrefs`）——
-        /// 与 `GeneralFlags` / `AutoZoom` / `SuperSampling` 那三处**同形**（本窗既有形状，别另发明一套）。</para></summary>
+        /// <summary>账号版式状态 —— **只作自检注入夹具**（真实玩家路径永远是未登录）。
+        /// <para>原版这些值来自 PlayFab 回包；离线无服务器 ⇒ 自检用 SignIn/SignOut/RestoreForTest 注入已登录版式。
+        /// 生产 UI 不再调用 SignIn/SignOut；旧的自设计 PlayerPrefs 键 AcRegistered/AcEmail/AcPlayerId 一律不读、不写。</para></summary>
         public static class AccountState
         {
             public const string EmailPrefKey = "AcEmail";
             public const string IdPrefKey = "AcPlayerId";
             public const string RegisteredPrefKey = "AcRegistered";
-
-            /// <summary>自检注入点：true ⇒ <see cref="SignIn"/> / <see cref="SignOut"/> **只改内存、不落盘**。</summary>
+            /// <summary>保留字段（旧测试夹具标识）；SignIn/SignOut 现在一律只改内存、从不写盘。</summary>
             public static bool PersistOverride;
-
             static bool _loaded, _registered;
             static string _email, _id;
-
             static void Load()
             {
                 if (_loaded) return;
                 _loaded = true;
-                _registered = PlayerPrefs.GetInt(RegisteredPrefKey, 0) != 0;   // 出厂 = 未登录
-                _email = PlayerPrefs.GetString(EmailPrefKey, "");
-                _id = PlayerPrefs.GetString(IdPrefKey, "");
-                if (string.IsNullOrEmpty(_id))
-                {
-                    // 本机的模拟 id（**不是**原版那种服务器发的 id）—— 9 位十进制，只用于这一格的显示。
-                    // 🔴 **这里【不落盘】**：本函数在**每次开窗**（`Build()` → `BuildAccountPage`）都会跑，
-                    //    而自检会开关这扇窗几十次 ⇒ 在这里写盘 = **自检改玩家的盘**（本仓红线）。
-                    //    落盘只在玩家**真的按下登录/登出**那一刻（`SignIn` / `SignOut`）。
-                    _id = (System.Math.Abs(Environment.TickCount) % 900000000 + 100000000).ToString();
-                }
-            }
-
-            /// <summary>登录态（= 原版 `AccountTab__Refresh` 里那个 `bVar4`）。</summary>
-            public static bool Registered { get { Load(); return _registered; } }
-            /// <summary>登录态下那两个输入框里被回填的邮箱。</summary>
-            public static string Email { get { Load(); return _email ?? ""; } }
-            /// <summary>本机的模拟 player id（见 `Load`）。</summary>
-            public static string PlayerId { get { Load(); return _id ?? ""; } }
-
-            /// <summary>「登录成功」——**本地模拟**（原版 = `LoginWithEmailHelper.Login` 打服务器）。
-            /// ⚠️ **这是本类唯一会写盘的地方之一**（另一个是 `SignOut`）—— 见 `Load` 里那条。</summary>
-            public static void SignIn(string email)
-            {
-                Load();
-                _registered = true;
-                _email = email ?? "";
-                if (PersistOverride) return;
-                PlayerPrefs.SetInt(RegisteredPrefKey, 1);
-                PlayerPrefs.SetString(EmailPrefKey, _email);
-                PlayerPrefs.SetString(IdPrefKey, _id);
-                PlayerPrefs.Save();
-            }
-
-            /// <summary>「登出」——**本地模拟**（原版 = `AccountTab__LogOut` 那个协程 + `NetworkingPeer`）。</summary>
-            public static void SignOut()
-            {
-                Load();
-                _registered = false;
+                _registered = false;   // 真实初态恒未登录；旧自设计键不驱动 UI
                 _email = "";
-                if (PersistOverride) return;
-                PlayerPrefs.SetInt(RegisteredPrefKey, 0);
-                PlayerPrefs.SetString(EmailPrefKey, "");
-                PlayerPrefs.Save();
+                _id = (System.Math.Abs(Environment.TickCount) % 900000000 + 100000000).ToString();
             }
-
-            /// <summary>自检用：回到出厂态（未登录）并**只改内存**。</summary>
+            public static bool Registered { get { Load(); return _registered; } }
+            public static string Email { get { Load(); return _email ?? ""; } }
+            public static string PlayerId { get { Load(); return _id ?? ""; } }
+            /// <summary>自检注入：模拟原版登录成功回包后的内存态（只改内存、不落盘；生产代码不得调用）。</summary>
+            public static void SignIn(string email) { Load(); _registered = true; _email = email ?? ""; }
+            /// <summary>自检注入：模拟登出后内存态（只改内存、不落盘；生产代码不得调用）。</summary>
+            public static void SignOut() { Load(); _registered = false; _email = ""; }
             public static void ResetForTest() { _loaded = true; _registered = false; _email = ""; }
-            /// <summary>自检用：逐值放回（收尾还原现场 —— 同本文件其余几处的口径）。</summary>
-            public static void RestoreForTest(bool registered, string email)
-            { _loaded = true; _registered = registered; _email = email ?? ""; }
+            public static void RestoreForTest(bool registered, string email) { _loaded = true; _registered = registered; _email = email ?? ""; }
+        }
+
+        /// <summary>原版 SupportMethods.IsValidEmail：非空 + 同一正则（完整串 = d:/2/tools/cpp2il/out_il2csharp/stringliteral.json，357 字符）。</summary>
+        static readonly System.Text.RegularExpressions.Regex AcEmailRegex = new System.Text.RegularExpressions.Regex("^((?>[a-zA-Z\\d!#$%&'*+\\-/=?^_{|}~]+\\x20*|\"((?=[\\x01-\\x7f])[^\"\\]|\\[\\x01-\\x7f])*\"\\x20*)*(?<angle><))?((?!\\.)(?>\\.?[a-zA-Z\\d!#$%&'*+\\-/=?^_{|}~]+)+|\"((?=[\\x01-\\x7f])[^\"\\]|\\[\\x01-\\x7f])*\")@(((?!-)[a-zA-Z\\d\\-]+(?<!-)\\.)+[a-zA-Z]{2,}|\\[(((?(?<!\\[)\\.)(25[0-5]|2[0-4]\\d|[01]?\\d?\\d)){4}|[a-zA-Z\\d\\-]*[a-zA-Z\\d]:((?=[\\x01-\\x7f])[^\\\\[\\]]|\\[\\x01-\\x7f])+)\\])(?(angle)>)$");
+        static bool AccountIsValidEmail(string mailAddress)
+        {
+            if (string.IsNullOrEmpty(mailAddress)) return false;
+            return AcEmailRegex.IsMatch(mailAddress);
         }
 
         Transform BuildAccountPage(Transform area)
@@ -2586,7 +2438,7 @@ namespace CardPresentation
                 if (lblEmail != null) AlignLeft(lblEmail, new PxRect(AcLblL, AcEmailLblT, AcLblR, AcEmailLblT + AcLblH));
                 OnLangText(lblEmail, () => AcTerm(lkAcEmail, "E-mail"));
                 _acEmail = AcInput.Create(form, "InputEmail", new PxRect(AcInL, AcEmailInT, AcInR, AcEmailInT + AcInH),
-                                          1f, AcTerm(lkAcEmail, "E-mail"), QContent, QText, QOverlay);
+                                          1f, "", QContent, QText, QOverlay);   // 原版 Placeholder m_text 为空串
 
                 var lblPwd = Text(form, "PasswordText", AcTerm(lkAcPassword, "Password"), AcLblL, AcLblR,
                                   AcPwdLblT, AcPwdLblT + AcLblH, AcFormFontPx, Color.white, QText,
@@ -2594,7 +2446,7 @@ namespace CardPresentation
                 if (lblPwd != null) AlignLeft(lblPwd, new PxRect(AcLblL, AcPwdLblT, AcLblR, AcPwdLblT + AcLblH));
                 OnLangText(lblPwd, () => AcTerm(lkAcPassword, "Password"));
                 _acPwd = AcInput.Create(form, "InputPassword", new PxRect(AcInL, AcPwdInT, AcInR, AcPwdInT + AcInH),
-                                        1f, AcTerm(lkAcPassword, "Password"), QContent, QText, QOverlay);
+                                        1f, "", QContent, QText, QOverlay);   // 原版 Placeholder m_text 为空串
 
                 // 两颗链接钮**同矩形、叠在一起**（原版实读逐值相同 —— 由「层 × 出现条件」那两条分时出场：
                 // `Reset Password` 只在登录态亮、`Forgot Password` 恒关）。
@@ -2610,7 +2462,7 @@ namespace CardPresentation
                     if (lb != null) AlignRight(lb, new PxRect(AcLinkL, AcLinkT, AcLinkR, AcLinkB)); if (lb != null) lb.SetFontStyle(TMPro.FontStyles.Underline);   // ✅ 已复刻（2026-11-04 · B142-E5 · 判据 = `Main Menu Settings Window.prefab` 的 `Reset Password < Account Form` 那颗 TMP `m_fontStyle = 4`（Underline）；枚举 4 = `TMP_Text.cs:105`）
                     OnLangText(lb, () => AcTerm(lkAcResetPwd, "Reset Password"));
                     Hit(_acResetBtn, "Hit", AcLinkL, AcLinkT, AcLinkR, AcLinkB, QOverlay,
-                        () => AccountLocalNote("Reset Password", AcLocalNote));
+                        AccountResetPassword);
                 }
                 _acForgotBtn = Node(form, "Forgot Password", AcLinkL, AcLinkT, AcLinkR, AcLinkB);
                 {
@@ -2620,7 +2472,7 @@ namespace CardPresentation
                     if (lb != null) AlignRight(lb, new PxRect(AcLinkL, AcLinkT, AcLinkR, AcLinkB)); if (lb != null) lb.SetFontStyle(TMPro.FontStyles.Underline);   // ✅ 已复刻（2026-11-04 · B142-E5 · 判据 = `Main Menu Settings Window.prefab` 的 `Forgot Password < Account Form` 那颗 TMP `m_fontStyle = 4`）
                     OnLangText(lb, () => AcTerm(lkAcForgotPwd, "Forgot Password"));
                     Hit(_acForgotBtn, "Hit", AcLinkL, AcLinkT, AcLinkR, AcLinkB, QOverlay,
-                        () => AccountLocalNote("Forgot Password", AcLocalNote));
+                        AccountResetPassword);
                 }
 
                 // 错误行（原版 fs37 · `Left/Baseline` · 红）—— 出厂文本取自 prefab 的 `m_text` 原文；
@@ -2643,7 +2495,7 @@ namespace CardPresentation
                 if (lb != null) AlignLeft(lb, new PxRect(AcNewsL, AcNewsT, AcNewsR, AcNewsB)); if (lb != null) lb.SetFontStyle(TMPro.FontStyles.Underline);   // ✅ 已复刻（2026-11-04 · B142-E5 · 判据 = `Main Menu Settings Window.prefab` 的 `Subscribe Newsletter < Account Tab` 那颗 TMP `m_fontStyle = 4`）
                 OnLangText(lb, () => AcTerm(lkAcNewsletter, "Subscribe to the Newsletter?"));
                 Hit(_acNewsBtn, "Hit", AcNewsL, AcNewsT, AcNewsR, AcNewsB, QOverlay,
-                    () => AccountLocalNote("Subscribe Newsletter", AcLocalNote));
+                    TrySubscribeNewsletter);
             }
 
             // ⑤ `Social Media Links`（HLG 排的五个外链钮；**逐颗绝对值**照抄 `AcSoc*`）
@@ -2713,7 +2565,7 @@ namespace CardPresentation
                 // `Twitch Button` / `Delete Button`（原版这两颗**不在任何 HLG 里**，绝对矩形逐颗实读）
                 AccountBigButton(btns, "Twitch Button", AcTwitchL, AcTwitchT, AcTwitchR, AcTwitchB,
                                  AcTwitchTint, lkAcTwitch, "Link Twitch", AcBtnText[2],
-                                 () => AccountLocalNote("Twitch", AcLocalNote + TwitchUrlNote), AcTwitchFontPx, 38f)
+                                 AccountTwitchHiddenLog, AcTwitchFontPx, 38f)
                     .gameObject.SetActive(false);            // 出厂 `m_IsActive=0`（`Refresh` 不碰 ⇒ 原版恒关）
                 _acDeleteBtn = AccountBigButton(btns, "Delete Button", AcDeleteL, AcDeleteT, AcDeleteR, AcDeleteB,
                                                 AcDeleteTint, lkAcDeleteAcc, "Delete account", AcBtnText[3],
@@ -2795,34 +2647,59 @@ namespace CardPresentation
             Application.OpenURL(url);
         }
 
-        /// <summary>本地模拟那几步的**统一出口**：往页内错误行写「哪一步 + 本机模拟」+ 记一条日志。
-        /// 🔴 **别把它改成「什么都不做」** —— 本仓红线：没实现的东西要**说出来**（铁律「不许静默失败」）。
-        /// 判据 = 原版这些方法**每一步都打服务器**（`AccountTab__{Login,Register,Logout,ResetPassword,
-        /// OnSuscribe,InactivateAccount}.c`），我们**没有服务器**。</summary>
-        void AccountLocalNote(string what, string note)
+        /// <summary>账户页/登录窗动态错误行统一写入口（会话441 B1 · 实拍发现）：官方长文案会折成两行，
+        /// `SetText` 后必须重新落「逐行左对齐 + 块左沿锚点」—— 否则多行按默认居中，首行冲出弹窗左边界（实拍 35 号图）。</summary>
+        void ShowAccountErrorText(string msg)
         {
-            if (_acError != null) _acError.SetText("* " + what + " " + note);
-            Debug.LogWarning($"[Settings] 账号页「{what}」：{note}");
+            if (_acError == null) return;
+            _acError.SetText(msg ?? "");
+            _acError.SetAlignLeft(); _acError.ForceRelayout();
+            AlignLeft(_acError, new PxRect(AcErrL, AcErrT, AcErrR, AcErrB));
+        }
+        void ShowLoginErrorText(string msg)
+        {
+            if (_lwError == null) return;
+            _lwError.SetText(msg ?? "");
+            _lwError.SetAlignLeft(); _lwError.ForceRelayout();
+            AlignLeft(_lwError, new PxRect(LwErrL, LwErrBoxT, LwErrR, LwErrBoxB));
         }
 
-        /// <summary>提交那颗 `Login Button ` / `Register Button`（页内邮箱 + 密码）。
-        /// <para>原版 = `LoginWithEmailHelper.Login(email, password, …)` / `Register`（全在服务器）⇒ **本地模拟**：
-        /// 两格非空就当「登录成功」（写 <see cref="AccountState"/>），否则把错误行写成原版 prefab 里那句
-        /// `* Invalid Password`（`m_text` 原文）。**两种结局都会在错误行上说话**。</para></summary>
+        /// <summary>账户页错误行写一条官方词条（原版 Error Message 只显示官方译文本身，无自拟前缀）。</summary>
+        void AccountShowError(string termKey)
+        {
+            string msg = Loc.T(termKey);
+            if (_acError != null) _acError.SetColor(AcErrColor);
+            ShowAccountErrorText(msg);
+            Debug.LogWarning("[Settings] 账户页错误行 = " + msg + "（官方词条 " + termKey + "）");
+        }
+
+        /// <summary>账户页 Reset Password：原版 LoginWithEmailHelper.ResetPassword（Trim → IsValidEmail → 等待/官方错误）。</summary>
+        void AccountResetPassword()
+        {
+            ShowAccountErrorText("");
+            string em = (_acEmail != null ? _acEmail.Text : "").Trim();
+            if (!AccountIsValidEmail(em)) { AccountShowError(AcTermInvalidEmail); return; }
+            // 🔶 自己设计（非原版）：有效邮箱在原版会等待并最终弹 ResetEmailSent；离线无 PlayFab，不谎称已发信。
+            AccountShowError(AcTermPlayfabOffline);
+        }
+
+        void AccountTwitchHiddenLog()
+        {
+            Debug.Log("[Settings] Twitch Button 原版恒隐藏（URL 运行时由服务器会话拼出；离线不打开）：" + TwitchUrlNote);
+        }
+
+        /// <summary>页内 Register Button：原版 AccountTab.Register（清错 → IsValidEmail → 密码长度 → RegisterToPlayFab）。
+        /// 离线替身只复现校验与失败回包（🔶）：⛔ 不写 AccountState、不写盘、不 Refresh 成已登录、不弹订阅窗。</summary>
         public void AccountRegister()
         {
             string em = _acEmail != null ? _acEmail.Text : "";
             string pw = _acPwd != null ? _acPwd.Text : "";
-            if (string.IsNullOrEmpty(em) || string.IsNullOrEmpty(pw))
-            { AccountLocalNote("Register", AcLocalNote + " | " + AcInvalidPassword); return; }
-            AccountState.SignIn(em);
-            RefreshAccount();
-            AccountLocalNote("Register", AcLocalNote);
+            ShowAccountErrorText("");   // 原版 Register 第一句 errorMessage.text = ""
+            if (!AccountIsValidEmail(em)) { AccountShowError(AcTermInvalidEmail); return; }
+            if (string.IsNullOrEmpty(pw) || pw.Length < 6) { AccountShowError(AcTermInvalidPassword); return; }
+            // 🔶 自己设计（非原版）：校验通过后原版打服务器；离线只落官方「连接服务器错误」失败态。
+            AccountShowError(AcTermPlayfabOffline);
         }
-
-        /// <summary>原版 prefab 里那颗 `Error Message` 的 `m_text` 原文（`"* Invalid Password"`）——
-        /// **原版真值**，不是我们编的。⚠️ 原版服务器会返回别的错误串（在远端 I2 表里），本地查不到。</summary>
-        const string AcInvalidPassword = "* Invalid Password";
 
         /// <summary>`Switch Account Button` / `Unregistered Buttons` 里那颗 `Login Button ` 点下去 =
         /// **把登录弹窗亮起来**（判据 = `AccountTab__SwitchAccount.c`）。</summary>
@@ -2838,7 +2715,8 @@ namespace CardPresentation
             if (_lwPwd != null) _lwPwd.SetInteractable(true);
             if (_lwEmail != null) _lwEmail.SetText("");
             if (_lwPwd != null) _lwPwd.SetText("");
-            if (_lwError != null) _lwError.SetText("");
+            if (_lwError != null) _lwError.SetColor(AcErrColor);
+            ShowLoginErrorText("");
             if (_lwErrorBox != null) _lwErrorBox.gameObject.SetActive(false);
             _loginWindow.gameObject.SetActive(true);
             CheckLoginButtonState();
@@ -2854,10 +2732,24 @@ namespace CardPresentation
             Debug.Log("[Settings] 账号页：关 `Login Window`");
         }
 
-        /// <summary>弹窗里那颗 `Login Button `（`BasicLoginWithEmailWindow.LoginButtonClick` 的本地模拟版：
-        /// 原版那一下会先 `set_interactable(false)` + 把 `<b>Searching…</b>` 那行亮起来再打服务器）。
-        /// <para>🆕 **B106_W15（2026-10-31）**：补上**长度闸**与**等待态** —— 见 <see cref="LoginButtonEnabled"/> /
-        /// <see cref="BeginLoginWaiting"/>。⛔ 原来「判非空就当场登录」那两档已被原版判据替换。</para></summary>
+        /// <summary>登录窗错误行（原版失败回调 A5 / helper 同步校验失败）：红字官方词条、藏齿轮、按钮按长度闸恢复、窗不关。
+        /// 🔶 自己设计（非原版）只替身「服务器那一跳」；可见状态是原版失败分支的等价结果。</summary>
+        void LoginShowError(string termKey)
+        {
+            _lwWaiting = false; _loginWaitTimer = 0f;
+            if (_lwLoading != null) _lwLoading.gameObject.SetActive(false);
+            if (_lwEmail != null) _lwEmail.SetInteractable(true);
+            if (_lwPwd != null) _lwPwd.SetInteractable(true);
+            if (_lwErrorBox != null) _lwErrorBox.gameObject.SetActive(true);
+            string msg = Loc.T(termKey);
+            if (_lwError != null) _lwError.SetColor(Color.red);
+            ShowLoginErrorText(msg);
+            CheckLoginButtonState();
+            Debug.LogWarning("[Settings] 登录窗错误行 = " + msg + "（官方词条 " + termKey + "）；窗保持打开，未写账号态");
+        }
+
+        /// <summary>弹窗里那颗 `Login Button `：= 原版 BasicLoginWithEmailWindow.LoginButtonClick → LoginWithEmailHelper.Login。
+        /// 先按原版校验（Trim → IsValidEmail → 密码 <6），合法才进白字等待态；离线结果见 FinishLoginWaiting。</summary>
         public void LoginWindowSubmit()
         {
             if (_lwWaiting)
@@ -2865,20 +2757,29 @@ namespace CardPresentation
                 Debug.Log("[Settings] 登录请求等待中 ⇒ 这一次点击忽略（原版那颗钮此时 `interactable = false`）");
                 return;
             }
-            string em = _lwEmail != null ? _lwEmail.Text : "";   // 只用于下面那道闸（收尾在 `FinishLoginWaiting` 里再取一次）
-            // 🔴 原版那道长度闸（`email.Length > 4` ∧ `password.Length > 5`）：钮本身已按它 `interactable`
-            //   （`CheckLoginButtonState`），这里**再挡一道** —— 程序化调用 / 自检直调不走那颗钮。
-            if (string.IsNullOrEmpty(em) || !LoginButtonEnabled)
-            { AccountLocalNote("Log in", AcLocalNote + " | " + AcInvalidPassword); return; }
+            string em = (_lwEmail != null ? _lwEmail.Text : "").Trim();   // 原版 helper 第一句 Trim
+            string pw = _lwPwd != null ? _lwPwd.Text : "";
+            if (!AccountIsValidEmail(em)) { LoginShowError(AcTermInvalidEmail); return; }
+            if (string.IsNullOrEmpty(pw) || pw.Length < 6) { LoginShowError(AcTermInvalidPassword); return; }
             BeginLoginWaiting();
         }
 
-        /// <summary>登出（原版 `AccountTab__LogOut` 是个协程、走 `NetworkingPeer` + PlayFab）⇒ **本地模拟**。</summary>
+        /// <summary>登录弹窗里的 Forgot Password（原版隐藏 _lwError → helper.ResetPassword）。
+        /// 无效邮箱 → 本窗错误行 InvalidEmailAddress；有效 → 离线替身给官方连接失败（⛔ 不谎称 ResetEmailSent）。</summary>
+        void LoginForgotPassword()
+        {
+            if (_lwWaiting) return;
+            string em = (_lwEmail != null ? _lwEmail.Text : "").Trim();
+            if (!AccountIsValidEmail(em)) { LoginShowError(AcTermInvalidEmail); return; }
+            LoginShowError(AcTermPlayfabOffline);
+        }
+
+        /// <summary>登出（原版按钮恒隐藏且走服务器）。离线只复位自检注入的内存态，不显示自拟说明。</summary>
         public void AccountLogout()
         {
             AccountState.SignOut();
             RefreshAccount();
-            AccountLocalNote("Logout", AcLocalNote);
+            Debug.Log("[Settings] 账号页 Logout：原版按钮恒隐藏且走服务器；离线只复位测试注入态");
         }
 
         // ============================================================ 🆕 B106_W15（2026-10-31）登录弹窗：长度闸 + 等待态
@@ -2892,8 +2793,8 @@ namespace CardPresentation
         //             → `SetActive(错误行 GameObject, 1)` → `SetActive(+0xa0 Animated Loading Image, 1)` → 打服务器；
         //             还有一句 `ChatPreviewMessage.Enable(…, 0)`（那是聊天预览那条**无关**的副作用，本地无对应物）；
         //   · 收尾 = 回调 A6（成功 ⇒ 关窗）/ A5（失败 ⇒ 错误行染红 + 关等待态）。
-        // 🔴 **本地没有服务器** ⇒ 收尾一律按「成功」走（= A6 关窗）；**A5 的失败档不可达**（没有错误源）。
-        //    如实登记，⛔ 不自造一个假错误（铁律 2：没查到就说没查到）。
+        // 🔶 自己设计（非原版）：离线无 PlayFab ⇒ 收尾走原版失败回调 A5 的等价落法（红字官方 ServiceUnavailable +
+        //    藏齿轮 + 按钮恢复 + 窗不关 + AccountState 不写）。⛔ 不模拟成功、不关窗、不写账号。
 
         /// <summary>那颗 `Login Button` 今天该不该可点 —— 原版 `CheckLoginButtonState` 的算式
         /// （`email.Length > 4` ∧ `password.Length > 5`）。</summary>
@@ -2934,22 +2835,20 @@ namespace CardPresentation
             if (_lwPwd != null) _lwPwd.SetInteractable(false);
             if (_lwErrorBox != null) _lwErrorBox.gameObject.SetActive(true);
             // 官方 I2：`MainMenu/Login/TryingToLogin` = en "Logging in" / zh "登录中"（`官方本地化_en+zh-CN.json`）
-            if (_lwError != null) _lwError.SetText(Loc.T("MainMenu/Login/TryingToLogin"));
+            // 原版 LoginButtonClick：错误行先染白再写 Logging in（失败回调才染红）。
+            if (_lwError != null) _lwError.SetColor(Color.white);
+            ShowLoginErrorText(Loc.T("MainMenu/Login/TryingToLogin"));
             if (_lwLoading != null) _lwLoading.gameObject.SetActive(true);
             Debug.Log("[Settings] 登录：进入等待态（= 原版 `waitingResponseObject` 那一档）");
         }
 
-        /// <summary>收尾（原版回调 A6 / A5 那一跳）。本地模拟没有服务器 ⇒ **一律按「成功」收**（= A6：关窗）。</summary>
+        /// <summary>收尾 = 原版失败回调 A5 的等价落法（🔶 离线无 PlayFab）：红字官方连接失败、藏齿轮、按钮恢复、窗保持打开。
+        /// ⛔ 不调用 AccountState.SignIn、不关窗、不 RefreshAccount、不写 PlayerPrefs。</summary>
         void FinishLoginWaiting()
         {
             _lwWaiting = false;
             _loginWaitTimer = 0f;
-            string em = _lwEmail != null ? _lwEmail.Text : "";
-            HideLoginWindow();
-            AccountState.SignIn(em);
-            if (_acEmail != null) _acEmail.SetText(em);
-            RefreshAccount();
-            AccountLocalNote("Log in", AcLocalNote);
+            LoginShowError(AcTermPlayfabOffline);
         }
 
         /// <summary>每帧推进等待态（`Update` 里调）。⚠️ 批处理 `Update` 不跑 ⇒ 自检走 <see cref="PumpLoginWaitForTest"/>。</summary>
@@ -2992,9 +2891,9 @@ namespace CardPresentation
             if (_acPwd != null) _acPwd.SetText(on ? "**********" : "");
             if (_acEmail != null) _acEmail.SetInteractable(!on);
             if (_acPwd != null) _acPwd.SetInteractable(!on);
-            if (_acError != null) _acError.SetText("");
+            ShowAccountErrorText("");
             if (_acPid != null) _acPid.SetText(AcPidPrefix + AccountState.PlayerId);
-            Debug.Log($"[Settings] 账号页刷新：登录态 = {on}（本机模拟）"); MaybeShowNewsletterPopup(on);
+            Debug.Log($"[Settings] 账号页刷新：登录态 = {on}（仅自检注入态；生产路径恒未登录）"); MaybeShowNewsletterPopup(on);
         }
 
         static void SetAct(Transform t, bool on) { if (t != null) t.gameObject.SetActive(on); }
@@ -3269,14 +3168,14 @@ namespace CardPresentation
             if (lblE != null) AlignLeft(lblE, new PxRect(LwLblL, LwEmailLblT, LwLblR, LwEmailLblT + LwLblH));
             OnLangText(lblE, () => AcTerm(lkAcEmail, "E-mail"));
             _lwEmail = AcInput.Create(lw, "InputEmail", new PxRect(LwInL, LwEmailInT, LwInR, LwEmailInT + LwInH),
-                                      LwInPpuMul, AcTerm(lkAcEmail, "E-mail"), QLwContent, QLwText, QLwHit);
+                                      LwInPpuMul, "", QLwContent, QLwText, QLwHit);   // 原版 Placeholder m_text 为空串
             var lblP = Text(lw, "PasswordText", AcTerm(lkAcPassword, "Password"), LwLblL, LwLblR,
                             LwPwdLblT, LwPwdLblT + LwLblH, LwFormFontPx, Color.white, QLwText,
                             null, LwLblR - LwLblL, 29f, 37f, 37f);
             if (lblP != null) AlignLeft(lblP, new PxRect(LwLblL, LwPwdLblT, LwLblR, LwPwdLblT + LwLblH));
             OnLangText(lblP, () => AcTerm(lkAcPassword, "Password"));
             _lwPwd = AcInput.Create(lw, "InputPassword", new PxRect(LwInL, LwPwdInT, LwInR, LwPwdInT + LwInH),
-                                    LwInPpuMul, AcTerm(lkAcPassword, "Password"), QLwContent, QLwText, QLwHit);
+                                    LwInPpuMul, "", QLwContent, QLwText, QLwHit);   // 原版 Placeholder m_text 为空串
             // 🆕 B106_W15：= 原版 `EmailInputChanged` / `PasswordInputChanged` 挂在 `onValueChanged` 上 ——
             //   每改一个字都重算那颗 `Login Button` 的 `interactable`（`email>4` ∧ `password>5`）。
             if (_lwEmail != null) _lwEmail.OnChanged = CheckLoginButtonState;
@@ -3292,7 +3191,7 @@ namespace CardPresentation
                 if (lb != null) AlignRight(lb, new PxRect(LwForgotL, LwForgotT, LwForgotR, LwForgotB)); if (lb != null) lb.SetFontStyle(TMPro.FontStyles.Underline);   // ✅ 已复刻（2026-11-04 · B142-E5 · 判据 = `Main Menu Settings Window.prefab` 的 `Forgot Password < Login Window` 那颗 TMP `m_fontStyle = 4`）
                 OnLangText(lb, () => AcTerm(lkAcForgotPwd, "Forgot Password"));
                 Hit(f, "Hit", LwForgotL, LwForgotT, LwForgotR, LwForgotB, QLwHit,
-                    () => AccountLocalNote("Forgot Password", AcLocalNote));
+                    LoginForgotPassword);
             }
 
             // ⑤ `ErrorMensajeContainer`（HLG：左骷髅 + 右错误行）—— **打开时整块关掉**（原版 `Open()` 那句）
@@ -3444,45 +3343,6 @@ namespace CardPresentation
                 aq, ArtButton); if (hitNode == null || !SettingsHitProbe.Covers(n, x1, GenBtnT, x2, y2)) SettingsHitProbe.Report(name, n, x1, GenBtnT, x2, y2);
         }
 
-        /// <summary>🆕 **2026-10-19（`A1186` 裁定 ②）**：`General` 页上那颗 **`Online` 入口钮**
-        /// —— 页签栏里已经没有 `Online` 那一格了（裁定 ①），进联机页的**唯一 UI 入口就是它**。
-        /// <para>形状 = 本页既有那两颗文字钮（`GenButton`：底图 `40K_button` + 同一抹染色 + 白字 +
-        /// 悬停换图），**只少一颗图标** —— 原版那一族 5 张 `40K_settings_button_*` **一张都不能借**
-        /// （裁定 ②：5 张全被原版那 5 个键各占一张，借哪张都是替原版表态），见 `GenOnlineL` 那条 doc。</para>
-        /// <para>🔴 **文案走词条 `Settings/Online/Title`**（= 那一页的页标题，也正是它原来在页签栏上那行字）：
-        /// 撤掉页签之后那行字**原样**搬到钮上 ⇒ **一个概念一条键**，⛔ 不另造文案（另造就会有两份、迟早不一致）。
-        /// ⚠️ 登记进 `_genLabels`（本页那条「建一次」的刷新链）⇒ 换语言时它跟着变。</para>
-        /// <para>🔴 **行为 = `OpenTab(SettingsTab.Online)`** —— 与页签那条**同一个入口**
-        /// （`OpenTab` 是切页的唯一口：切 `activeSelf` + 收语言列表 / 登录浮层 + 刷文字）。</para></summary>
-        void GenOnlineEntry(Transform page)
-        {
-            float x1 = GenOnlineL, x2 = GenOnlineR, y1 = GenOnlineT, y2 = GenOnlineT + GenBtnH;
-            var n = Node(page, "Online Button", x1, y1, x2, y2);
-            var aq = Rect(n, "bg", x1, y1, x2, y2, ArtButton, QContent, GenBtnTint, true);
-            // 🔴 **2026-10-17（`A1230`）用户拍板：按同族 ARF 框** —— 原版无此件（是我们自加的），
-            //   但至少要与同族文本框口径一致：`GenButton` 那颗的文字框 = `GenBtnW−26 × /ArfAspectRatio`
-            //   （300×90 钮里的 **274×53.30**，偏移 `GenBtnTxtApx/Apy`）。同一条规则套到本钮（300×90）
-            //   ⇒ **274×53.30**。⛔ 2026-10-17 那一版把**整颗钮**（当时的钮宽 154.81）传给 `Text`，长文案会少缩一档。
-            //   ⚠️ **2026-10-21 订正（铁律 5）**：原写「本钮（**154.81×90**）⇒ **128.81×25.06**」——
-            //     那组数是 **2026-10-18 之前那颗窄钮**的（当时 `GenOnlineL` 取空地 ②，宽只有 154.81）。
-            //     现在 `GenOnlineL = GenR − GenBtnW`（`SettingsWindow.cs:660-661`）⇒ 钮 = **300×90**、
-            //     文字框 `otw = 300 − 26 = 274`、`oth = 274 ÷ ArfAspectRatio(5.140573) = 53.3015`。
-            //     下面代码本来就按 `x2 − x1` 现算 ⇒ **这一笔只订正注释，逻辑一个字没动**。
-            float onlineW = x2 - x1, onlineH = y2 - y1;
-            float otw = onlineW - 26f, oth = otw / ArfAspectRatio;
-            float otx = x1 + (onlineW - otw) * 0.5f + GenBtnTxtApx;
-            float oty = y1 + (onlineH - oth) * 0.5f - GenBtnTxtApy;
-            // 自适应 = 同族那两颗的四格（`12 / fs / 12 · 折行 0`）；折行 0 ⇒ `wrapPx` 传 0，
-            // 自适应框宽 = **本格文字框宽**（`otw` = 274，与 `GenButton` 同一条规则）。
-            // ⚠️ **2026-10-21 订正（铁律 5）**：原写 `otw` = 128.81（同上：2026-10-18 之前那颗 154.81 窄钮的数）。
-            var lb = Text(n, "Button Text", Loc.T(lkOnTitle), otx, otx + otw, oty, oty + oth,
-                          GenOnlineFontPx, Color.white, QText, null, 0f, 12f, GenOnlineFontPx, 12f);
-            if (lb != null) _genLabels.Add(new Keyed(lb, lkOnTitle));
-            var hitNode = Hit(n, "Hit", x1, y1, x2, y2, QOverlay,
-                () => { Debug.Log($"[Settings] 点了 `{Loc.T(lkOnTitle)}` ⇒ 联机页"); OpenTab(SettingsTab.Online); },
-                aq, ArtButton); if (hitNode == null || !SettingsHitProbe.Covers(n, x1, y1, x2, y2)) SettingsHitProbe.Report("Online Button", n, x1, y1, x2, y2);
-        }
-
         /// <summary>把**所有跟着语言走**的字重设一遍：页签上那几行 + General 页那一整页 + 那三颗勾
         /// + 语言下拉那 12 行（`RefreshLangRows`）+ 音频页/联机页那几件「建一次」的（`_onLabels`）。
         /// 🔴 调用点 = `ChooseLanguage`（选中某一行那一刻）、`OpenTab`（切页时兜一道 —— 别处换过语言能追上）、
@@ -3526,7 +3386,6 @@ namespace CardPresentation
             //   换语言时整行重印一遍（`_flash` 走工厂现算，见它那个属性）。⚠️ 只在联机页刷
             //   （`_statusLabel` 本来就是那一页的件，别的页上它没显示）。⚠️ 这一句**不是**「兜住静默」：
             //   真 Play 下 `Update` 每帧本来就会重印（见 `Update`）；自检里 `Update` 不跑，所以要有这一句。
-            if (Current == SettingsTab.Online) RefreshOnline();
             if (_langCap != null) _langCap.SetText(Loc.LanguageName(Loc.Current));
             // 🆕 A862：列表那 12 行也跟着语言走（行内文字 + **哪一行显示勾**）
             RefreshLangRows();
@@ -4300,8 +4159,8 @@ namespace CardPresentation
             //   Inputs = [InputData{Name="Code" · Label=`Settings/General/RedeemCodePlaceholder` · ContentType=Standard ·
             //   DefaultValue=null}]）→ `OpenWindow<PromptPopup>(ctx)`；我们 = `PromptPopup.Create(...)` 带同样 `InputData` 再开（类尾 `RedeemCodeInput`）。
             var wm = WindowsManager.Instance;
-            if (wm == null) { RedeemCodeUnavailable(); return; }   // 场上没有 `WindowsManager` ⇒ 退回「如实出声」那条（⛔ 不静默）
-            RedeemCodeInput(wm); _flash = Loc.T(lkRedeemUnavailable);
+            if (wm == null) { Debug.LogWarning("[Settings] Redeem Code：场上没有 `WindowsManager` ⇒ 输入窗开不出来（不静默）"); return; }
+            RedeemCodeInput(wm);
         }
 
         /// <summary>点「退出游戏」。= 原版 `SettingsMenu.ExitGamePopup()`（`SettingsMenu__ExitGamePopup.c` 实读）：
@@ -4311,9 +4170,9 @@ namespace CardPresentation
         {
             var wm = WindowsManager.Instance;
             if (wm != null)
-                wm.ShowPopUp(Loc.T(lkExitConfirm), Loc.T(lkExitOk),
-                             () => { Debug.Log("[Settings] 用户确认退出。"); QuitNow(); },
-                             null, null);
+                // 原版 SettingsMenu.ExitGamePopup：primary(左)=Cancel、second(右)=Exit；Cancel 只关窗，Exit 才退出。
+                wm.ShowPopUp(Loc.T(lkExitConfirm), Loc.T(lkExitCancel), null,
+                             Loc.T(lkExitOk), () => { Debug.Log("[Settings] 用户确认退出。"); QuitNow(); });
             else { Debug.LogWarning("[Settings] 没有 `WindowsManager` ⇒ 弹不出确认框，直接走退出那一步。"); QuitNow(); }
         }
 
@@ -5791,396 +5650,6 @@ namespace CardPresentation
         }
 
 
-        // ============================================================ 页 3：联机（**我们新增的设计**）
-
-        Transform BuildOnlinePage(Transform area)
-        {
-            // 🆕 **2026-10-19（A1181）· 本页的自适应「接不接」一次说清（⛔ 下面 8 处不再逐处重复）**：
-            //   · **页标题**（`PageTitle`）接上了 —— 但**原版这一页不存在** ⇒ 四格照同族页标题那一档取值
-            //     （`4 / 55 / 55 · 折行 1`，见 `PageTitle` 的注释）。**这是我们的选择，不冒充原版**。
-            //   · **本页其余 8 处文字**（`Status` / `Note` / 角色钮 `Text` ×2（经 `RoleButton`）/
-            //     `IP Label` / `Password Label` / `Refresh` 那行 / 三颗 `ActionButton(At)`）
-            //     **一律不接** —— 这一页是**我们新增的设计**（原版设置窗里搜过 `Online/Network/Server/…`
-            //     一个都没有，见文件头 ①），**没有原版那颗 TMP、也就没有 `min/max/base/折行` 可抄**。
-            //     ⛔ **不许自己挑一组值接上**（那正是「把猜测写成原版」）。`ActionButton`/`ActionButtonAt`
-            //     的 autosize 形参已经补上了（`A1181` 的结构缺口），将来若调度台给这一页定档，直接传即可。
-            //   ⚠️ 那两处**已经自己开折行**的（`Note` 那句 `SetWrapWidth`）**不在本账里** —— 它是 A77⑩ 记的
-            //     「判据空、我们挑的」，⛔ 别拿本笔去动它。
-            var page = Node(area, "Online Tab", TabsL, TabsT, TabsR, TabsB);
-            // 🆕 2026-10-18（P2b）：页标题改走语言表 —— 键与 `General` 页那条**对称**
-            //   （`Settings/General/Title` 既当页签名又当页标题；这一条同理）⇒ 中文档印「联机」、英文档印 `Online`。
-            // 🆕 2026-10-18（换语言刷新链）：**页标题也登记** —— 它和下面那两件一样是 `Build()` 里只画一次的
-            //   （`General` 页那条页标题走的是 `_genLabels`，本页原来两条链都不在）。
-            OnLangText(PageTitle(page, Loc.T(lkOnTitle), 4f), () => Loc.T(lkOnTitle));
-
-            // ① 角色：主机 / 客机（用户规格：「勾选成为主机或客机」）
-            // 🆕 2026-10-18（波 1b · P2b 尾巴）：两颗角色钮的字改走语言表（键 `Settings/Online/Role{Host,Client}`）。
-            //   🔴 **`RoleButton` 原来只有一个 `label` 形参、同时当【节点名】与【显示字】** ⇒ 先把它**拆成两个**
-            //   （`nodeName` / `key`，照音频页 `names`/`keys` 的先例）—— 节点名 `"Host"`/`"Client"`
-            //   （`Node(page, "Role " + …)`，自检 `Click(…, "Role Client")` 靠它）**一个字不动**。
-            _roleHostBg = RoleButton(page, "Host", lkRoleHost, 0, NetRole.Host);
-            _roleClientBg = RoleButton(page, "Client", lkRoleClient, 1, NetRole.Client);
-            _role = (NetRole)Mathf.Clamp(NetConfig.Current.role, 1, 2);
-
-            // ② 主机块 / 客机块（各自一对 IP+密码 + 自己的那个钮 —— 用户规格逐条）
-            _hostBlock = BuildRoleBlock(page, NetRole.Host);
-            _clientBlock = BuildRoleBlock(page, NetRole.Client);
-
-            // ③ 状态行（**不许静默**：连接结果、掉线、重连都写在这里）
-            _statusLabel = Text(page, "Status", "", TitleL, TabsR - 20f, OnStatusT, OnStatusT + 60f,
-                                FontSmall, new Color(1f, 0.9f, 0.6f), QText);
-            if (_statusLabel != null) AlignLeft(_statusLabel, new PxRect(TitleL, OnStatusT, TabsR - 20f, OnStatusT + 60f));
-
-            // ④ 说明行 —— ⚠️ **这一页只剩 ~70px 高，六行塞不下** ⇒ 详细的三条路做成**点一下弹窗**。
-            //    （用户 2026-09-26：「我们可能是网友需要联机」—— 这件事**必须在界面上说清楚**，
-            //     光写一句「请做端口映射」等于没说。）
-            // 🔴 **2026-10-24（真机 F15 ③）就地改：这一行原来画的是【开发说明正文】**
-            //    （键 `Settings/Online/TitleNote` =「这一页不是原版（原版是联网游戏，没有「当主机」这回事）。」
-            //     + 换行 + `TitleNoteBody`），玩家在设置窗里能整段读到 ⇒ 与已删的「音频页 AudioMixer 说明」
-            //    同族（先例 → 本文件 `BuildAudioPage` 那行「⛔ 2026-10-22 W62-D4 删掉了…」）。
-            //    ⇒ **只留给玩家看的那半句**（`TitleNoteBody` =「IP 直连 —— 公网怎么走 / 路由器要不要放开端口：
-            //    点这一行看」，它同时是这一行的**可点提示**：点它弹「怎么联机」）；开发说明那半句**不再上屏**。
-            //    ⚠️ 键本身仍在 `Core/Loc.cs`（⛔ 不在本代理白名单，别在这儿删），已无绘制点。
-            //    ⚠️ `Editor/SettingsScene.cs` 那条 ④′ 断言（`A1048`：整句 = TitleNote + "\n" + TitleNoteBody）
-            //    会因此红 —— 那份文件也不在白名单；已写进交件报告，请调度台改。
-            var note = Text(page, "Note",
-                            Loc.T(lkOnTitleNoteBody),
-                            TitleL, TabsR - 20f, OnStatusT + 70f, OnStatusT + 140f,
-                            FontSmall, new Color(1f, 1f, 1f, 0.55f), QText);
-            // 🔴 **2026-10-07（A77⑩ · 子表 E5：判据空）**：这一行的折行是**我们挑的**，不是原版口径 ——
-            //   原版**没有这个节点**（联机页整页原版都没有，上面那句文案自己写着），而它要折两行才放得下
-            //   ⇒ 这里**主动**开折行。⛔ 不套 `SetWrapping(false)`（那会把它挤成一行溢出）、
-            //   也⛔ 不冒充原版（判据 = `Shell/SettingsWindow.cs` 那两句说明 + 子表 E5）。
-            if (note != null) note.SetWrapWidth(LayoutSpace.Px(TabsR - 20f - TitleL));
-            // 🆕 2026-10-18（换语言刷新链）：这一行也是 `Build()` 里只画一次的
-            //   （原来由两条键拼出来；**2026-10-24 真机 F15 起只剩 `TitleNoteBody` 一条**，见上面那段）
-            //   ⇒ 登记进 `_onLabels`（`Keyed` 一个键存不下它，见那条链的注释）。⚠️ 折行宽度**不用重设**：`Label.SetWrapWidth` 写的是 TMP 上的模式+宽度，
-            //   改文本时 `SetText` 尾巴上会自己 `TryApplyPendingWrap` 再生成一次版面。
-            OnLangText(note, () => Loc.T(lkOnTitleNoteBody));
-            // 点这一行 ⇒ 弹「怎么联机」（三条路写清楚）
-            var noteHit = Node(page, "Note Hit", TitleL, OnStatusT + 70f, TabsR - 20f, OnStatusT + 140f);
-            Hit(noteHit, "Hit", TitleL, OnStatusT + 70f, TabsR - 20f, OnStatusT + 140f, QOverlay, ShowHowToConnect);
-
-            // ⑤ 🆕 **【测外网】**（我们加的）—— 放在动作钮**右边**那片空位上。
-            //    🔴 **为什么需要它**（用户 2026-09-27 的原话：「我在 IPv6 测试网站上看得到 IPv6，
-            //       你这里为什么看不到」）：**「外网看到的地址」与「本机网卡上的地址」是两件事**，
-            //       而玩家只看得见前者 ⇒ 不给对照，他就会以为我们那个「没有公网 IPv6」是错的。
-            //    实测判据 → `资料/联机P2P_设计与交接.md` §11·4。
-            //    ⚠️ 探测**在后台线程**跑（要联网）⇒ 这里只发车，结果由 `Update` 那边印出来。
-            // 🆕 2026-10-18（波 1b · P2b 尾巴）：钮上的字改走语言表（键 `Settings/Online/TestPublicIp`）。
-            //   ⚠️ **节点名仍是 `"Echo"`**（⇒ `Node(page, "Echo Button")`，自检靠它）—— 只换了显示字。
-            //   返回那颗 `Label` ⇒ 顺手挂 `_onLabels`（本钮只在 `BuildOnlinePage` 里建一次）。
-            var echoLb = ActionButtonAt(page, "Echo", TitleL + OnBtnW + 40f, OnBtnT, OnEchoW, Loc.T(lkTestPublicIp), () =>
-            {
-                // 🆕 2026-10-18（`_flash` 现算工厂）：**纯文案**（一条键、无运行期值）⇒ 工厂就一句 `Loc.T`。
-                SetFlash(() => Loc.T(lkOnProbing));
-                FlashAndLog();
-                NetConfig.ProbeExternalAsync(r => { _echoResult = r; _echoReady = true; });
-            });
-            OnLangText(echoLb, () => Loc.T(lkTestPublicIp));
-
-            ApplyRoleVisibility();
-            return page;
-        }
-
-        // ---- 【测外网】的结果：**后台线程写、主线程印**（别在回调里碰 Unity 对象）----
-        /// <summary>那颗钮的宽度（自检要拿它对位置）。</summary>
-        public const float OnEchoW = 300f;
-        NetConfig.ExternalAddrs _echoResult;
-        /// <summary>后台线程写完之后置位（main 线程看到它才去读 `_echoResult`）。</summary>
-        volatile bool _echoReady;
-        bool _echoShown;
-
-        /// <summary>把「外网看到的」与「本机网卡上的」**摆在一起说清**（这是这个功能存在的**全部理由**）。
-        /// 🆕 2026-10-18（波 1b · P2b）：整块 8 串改走语言表（键 = `Settings/Online/PublicAddress/*`）。
-        /// ⚠️ 键值是**逐字**照这里原来的拼法建的（含 `（没探到）` / `没有` / 两条结论句的首尾换行）
-        ///   ⇒ 中文档**零变化**。
-        /// <para>🆕 **2026-10-18（`_flash` 现算工厂）：改名（`EchoText` → `EchoFlash`）+ 返回 `Func&lt;string&gt;`。**
-        /// 原来它**当场拼成一句话**交给 `_flash` ⇒ 换语言后那一行停在旧语言。现在：运行期值
-        /// （`r` 的五个字段、`AllLocalIPv6()` 的枚举结果）**在这一刻**取好冻住，8 条 `Loc.T` 留到重算时现取。
-        /// 🔴 **⛔ 别把 `NetConfig.AllLocalIPv6()` 挪进闭包** —— 那是**重读现场**（网卡会变、还要再跑一遍枚举），
-        /// 会改变非语言行为（见 `SetFlash` 的 doc）。</para></summary>
-        Func<string> EchoFlash(NetConfig.ExternalAddrs r)
-        {
-            var local6 = NetConfig.AllLocalIPv6();
-            // 运行期值冻在这儿（`r` 是结构体，形参即副本）
-            string v4 = r.v4, v4From = r.v4From, v6 = r.v6, v6From = r.v6From, detail = r.detail;
-            string local6First = local6.Length > 0 ? local6[0] : null;
-            return () =>
-            {
-                string t = Loc.T(lkOnPaTitle) + "\n"
-                         + Loc.T(lkOnPaV4) + (string.IsNullOrEmpty(v4) ? Loc.T(lkOnPaNotFound) : v4 + "　← " + v4From) + "\n"
-                         + Loc.T(lkOnPaV6) + (string.IsNullOrEmpty(v6) ? Loc.T(lkOnPaNotFound) : v6 + "　← " + v6From) + "\n"
-                         + Loc.T(lkOnPaLocalV6) + (local6First ?? Loc.T(lkOnPaNone));
-                if (!string.IsNullOrEmpty(v6) && local6First == null)
-                    t += "\n" + Loc.T(lkOnPaMismatch);
-                else if (!string.IsNullOrEmpty(v6) && local6First != null)
-                    t += "\n" + Loc.T(lkOnPaBothOk);
-                if (!string.IsNullOrEmpty(detail)) t += "\n" + detail;
-                return t;
-            };
-        }
-
-        /// <summary>角色钮（主机 / 客机）。
-        /// 🆕 **2026-10-18（波 1b · P2b 尾巴）**：原来那个 `label` 形参**同时是节点名与显示字** ⇒ 拆成
-        /// `nodeName`（= `Node(...)` 的节点名、⛔ 不进本地化）与 `key`（= 画在钮上的那行字，走 `Loc.T`）。
-        /// 键**在钮自己身上现取**（本方法只建一次 ⇒ 顺手挂 `_onLabels`，换语言时跟着刷）。</summary>
-        ImageQuad RoleButton(Transform page, string nodeName, string key, int idx, NetRole role)
-        {
-            float x1 = TitleL + idx * (OnRoleW + OnRoleGap), x2 = x1 + OnRoleW;
-            var n = Node(page, "Role " + nodeName, x1, OnRoleT, x2, OnRoleB);
-            var bg = Rect(n, "bg", x1, OnRoleT, x2, OnRoleB, ArtButton, QContent, BtnGreen);
-            // 🔴 **2026-10-24（真机 F15 ②）就地改：字色 `black` → `white`。**
-            //   症状（截图 `72_settings_net.png`）：五颗钮的**深绿字压在深绿底上**、几乎不可读。
-            //   判据 = **同窗其余钮**（`GenButton` / `GenOnlineEntry` / 账号页 `ActionButton` 那一族）
-            //   —— 底图全是 `40K_button` + 同一抹绿染色 + **白字**；只有我们这一页当初写成了黑字。
-            var lb = Text(n, "Text", Loc.T(key), x1, x2, OnRoleT, OnRoleB, FontButton, Color.white, QText);
-            OnLangText(lb, () => Loc.T(key));
-            Hit(n, "Hit", x1, OnRoleT, x2, OnRoleB, QOverlay, () =>
-            {
-                _role = role;
-                NetConfig.Current.role = (int)role;
-                NetConfig.Save();
-                ApplyRoleVisibility();
-                Debug.Log($"[Settings] 联机角色 → {role}");
-            });
-            return bg;
-        }
-
-        Transform BuildRoleBlock(Transform page, NetRole role)
-        {
-            bool host = role == NetRole.Host;
-            float x1 = TitleL, x2 = TitleL + OnFieldW;
-            var blk = Node(page, host ? "Host Block" : "Client Block", TitleL, OnLabelT, TabsR, OnBtnT + OnBtnH);
-
-            // 🆕 2026-10-18（波 1b · P2b 尾巴）：这两颗标签的字改走语言表
-            //   （键 `Settings/Online/{IpLabel,PasswordLabel}`）。⚠️ **节点名 `IP Label` / `Password Label` 不动**。
-            //   本块每个角色各建一次（主机 + 客机）⇒ 四处各挂一次 `_onLabels`。
-            var ipLb = Text(blk, "IP Label", Loc.T(lkIpLabel), x1, x2, OnLabelT, OnLabelT + 40f, FontLabel, Color.white, QText);
-            if (ipLb != null) AlignLeft(ipLb, new PxRect(x1, OnLabelT, x2, OnLabelT + 40f));
-            OnLangText(ipLb, () => Loc.T(lkIpLabel));
-            var pwdLb = Text(blk, "Password Label", Loc.T(lkPwdLabel), x1, x2, OnPassLabelT, OnPassLabelT + 40f, FontLabel, Color.white, QText);
-            if (pwdLb != null) AlignLeft(pwdLb, new PxRect(x1, OnPassLabelT, x2, OnPassLabelT + 40f));
-            OnLangText(pwdLb, () => Loc.T(lkPwdLabel));
-
-            var login = NetConfig.Current;
-            // 🔴 **A208（2026-10-10）**：这两处的矩形给的是**设计 px**（`OnFieldT` / `OnFieldW` / `OnFieldH`，
-            //    与上面两颗标签同一个坐标系）—— 那层 0.9 **由 `MenuInputField.Create` 自己过**
-            //    （和它自己过字号是同一处）。⛔ 别在这里再写一遍 `Screen(...)`：换算只留一处。
-            var ip = MenuInputField.Create(blk, "IP Field", new PxRect(x1, OnFieldT, x2, OnFieldT + OnFieldH),
-                                           login.ip ?? "", Loc.T(lkOnIpPlaceholder), ArtInputBg, QContent, QText);
-            var pwd = MenuInputField.Create(blk, "Password Field",
-                                            new PxRect(x1, OnPassT, x2, OnPassT + OnFieldH),
-                                            login.password ?? "", Loc.T(lkOnPwdPlaceholder), ArtInputBg, QContent, QText);
-            // 🆕 2026-10-18（换语言刷新链）：两个**占位提示**也是 `Build()` 里只画一次的（框里没字时它就显示着
-            //   ⇒ 玩家看得见）。那颗 `Label` 在 `MenuInputField` 内部、外面拿不到 ⇒ 通过它自己的口重设。
-            OnLangPlaceholder(ip, () => Loc.T(lkOnIpPlaceholder));
-            OnLangPlaceholder(pwd, () => Loc.T(lkOnPwdPlaceholder));
-            if (host) { _ipField = ip; _pwdField = pwd; }
-            else { _ipField2 = ip; _pwdField2 = pwd; }
-
-            if (host)
-            {
-                // 【刷新】：自动填本机 IP（用户规格：「IP 地址输入框右边有一个刷新按钮」）
-                float fx1 = x2 + 20f, fx2 = fx1 + OnFillW;
-                var rn = Node(blk, "Refresh", fx1, OnFieldT, fx2, OnFieldT + OnFieldH);
-                Rect(rn, "bg", fx1, OnFieldT, fx2, OnFieldT + OnFieldH, ArtButton, QContent, BtnGrey);
-                // 🆕 2026-10-18（波 1b · P2b 尾巴）：钮上的字改走语言表（键 `Settings/Online/Refresh`）。
-                //   ⚠️ **节点名仍是 `"Text"` / 父节点 `"Refresh"` 不动**（自检 `Click(win.HostBlock, "Refresh")` 靠父节点名）。
-                var rfLb = Text(rn, "Text", Loc.T(lkRefresh), fx1, fx2, OnFieldT, OnFieldT + OnFieldH, FontSmall, Color.black, QText);
-                OnLangText(rfLb, () => Loc.T(lkRefresh));
-                Hit(rn, "Hit", fx1, OnFieldT, fx2, OnFieldT + OnFieldH, QOverlay, RefreshLocalIp);
-
-                // 【保存】：记住角色/端口/密码并**开始监听**
-                // 🆕 2026-10-18（波 1b · P2b 尾巴）：钮上的字改走语言表（键 `Settings/Online/Save`）。
-                //   ⚠️ **节点名仍是 `"Save"`**（⇒ `Node(blk, "Save Button")`）—— 只换了显示字。
-                var saveLb = ActionButton(blk, "Save", OnBtnT, Loc.T(lkSaveOnline), () =>
-                {
-                    var c = NetConfig.Current;
-                    NetConfig.SaveAsHost(ip.Text, pwd.Text, c.port);
-                    var sess = NetRuntime.Ensure()?.Reset();
-                    // 🆕 2026-10-18（`_flash` 现算工厂）：这一条**夹运行期值**（要交给朋友的那串 IP / 端口 / 密码
-                    //   + 失败时的 `sess.LastError`）⇒ 运行期值全在**点这一刻**取好冻住，
-                    //   `Loc.T` 那几条留到重算时现取（理由见 `SetFlash` 的 doc）。
-                    if (sess != null && sess.StartHost(NetConfig.Current))
-                    {
-                        // 🔴 **把要交给朋友的那串东西直接印出来** —— 主机就这一个任务，
-                        //    别让玩家自己去拼 IP 和端口（用户 2026-09-26：「主机点按钮自动填 IP，然后写密码」）
-                        string friendIp = ip.Text, friendPwd = pwd.Text;
-                        int friendPort = NetConfig.Current.port;
-                        SetFlash(() => Loc.T(lkOnHostReady) + "\n"
-                                     + Loc.T(lkOnHostReadyFriend) + friendIp + " : " + friendPort
-                                     + (string.IsNullOrEmpty(friendPwd) ? Loc.T(lkOnHostReadyNoPwd) : ""));
-                    }
-                    else
-                    {
-                        // ⚠️ 逐字照旧写法：`sess != null ? sess.LastError : Loc.T(miss)`
-                        //   （`LastError` 为空串时原来就是「只剩前半句」，别在这儿补兜底 —— 那是静默改文案）。
-                        bool haveSess = sess != null;
-                        string why = haveSess ? sess.LastError : null;
-                        SetFlash(() => Loc.T(lkOnHostFailed) + (haveSess ? why : Loc.T(lkOnNetRuntimeMiss)));
-                    }
-                    FlashAndLog();
-                });
-                OnLangText(saveLb, () => Loc.T(lkSaveOnline));
-            }
-            else
-            {
-                // 【检查连接】：点了**自动保存** IP+密码、试连、反馈成败（用户规格逐条）
-                // 🆕 2026-10-18（波 1b · P2b 尾巴）：钮上的字改走语言表（键 `Settings/Online/CheckConnection`）。
-                //   ⚠️ **节点名仍是 `"Check"`**（⇒ `Node(blk, "Check Button")`）—— 只换了显示字。
-                var checkLb = ActionButton(blk, "Check", OnBtnT, Loc.T(lkCheckConn), () =>
-                {
-                    var c = NetConfig.Current;
-                    NetConfig.SaveAsClient(ip.Text, pwd.Text, c.port);
-                    var sess = NetRuntime.Ensure()?.Reset();
-                    if (sess == null) { SetFlash(() => Loc.T(lkOnNetRuntimeMiss)); FlashAndLog(); return; }
-                    // 🆕 2026-10-18（`_flash` 现算工厂）：夹运行期值 —— `ok` / `why` 是回调实参，
-                    //   每次调用各自一份 ⇒ 闭包冻住的正是**这一次**那份（不是重读现场）。
-                    sess.OnCheckDone = (ok, why) => { SetFlash(() => (ok ? "✅ " : "❌ ") + why); FlashAndLog(); };
-                    sess.CheckConnection(NetConfig.Current);
-                    // 🆕 同上：夹运行期值（会话状态字）—— 在**这一刻**取好。
-                    string st = sess.StatusText;
-                    SetFlash(() => st);
-                    FlashAndLog();
-                });
-                OnLangText(checkLb, () => Loc.T(lkCheckConn));
-            }
-            return blk;
-        }
-
-        MenuInputField _ipField2, _pwdField2;
-
-        /// <summary>动作钮。🆕 **2026-10-18（波 1b · P2b 尾巴）**：返回**钮上那颗 `Label`**
-        /// （原来返回 `void`）—— 本方法**不自己登记语言链**（同 `BuildCheckRow` 的理由：它是共用的，
-        /// 登记与否由调用点决定），要登记就把返回值交给 `OnLangText`。⛔ `name`（节点名）不进本地化。
-        /// <para>🆕 **2026-10-19（`A1181`）**：末尾三个形参**原样透传**给本窗的文字漏斗
-        /// （量纲 = 原版设计 px；`<= 0` = 不接，见 `Text` 的注释）。
-        /// 🔴 **今天没有调用点传它们** —— 本方法只服务**我们自加的联机页**（`Echo` / `Save` / `Check`），
-        /// 那一页原版没有 ⇒ **没有原版四格可抄**（⛔ 不猜一个）。加它只为把漏斗的形参表补全
-        /// （不加的话这一族**永远没地方传**，就是 `A1181` 要修的那个结构缺口本身）。
-        /// ⚠️ 折行档一律传 `0`（`NoWrap`）—— 原版那几颗按钮文案的 `折行` 都是 0；
-        /// 调用点真要折行请自己接 `Label.SetWrapWidth`（同联机页那条 `Note`）。</para></summary>
-        Label ActionButton(Transform page, string name, float t, string label, Action onClick,
-                           float autoMinPx = 0f, float autoMaxPx = 0f, float autoBasePx = 0f)
-        {
-            return ActionButtonAt(page, name, TitleL, t, OnBtnW, label, onClick, autoMinPx, autoMaxPx, autoBasePx);
-        }
-
-        /// <summary>同上，但**能指定左边距与宽度**（联机页那颗【测外网】要放在动作钮**右边**那片空位上）。
-        /// 返回值 = 钮上那颗 `Label`（见 `ActionButton` 的注释）。
-        /// 🆕 **2026-10-19（`A1181`）**：三个 autosize 形参透传给 `Text`（见那里与 `ActionButton` 的注释）。</summary>
-        Label ActionButtonAt(Transform page, string name, float x1, float t, float w, string label, Action onClick,
-                             float autoMinPx = 0f, float autoMaxPx = 0f, float autoBasePx = 0f)
-        {
-            float x2 = x1 + w, y2 = t + OnBtnH;
-            var n = Node(page, name + " Button", x1, t, x2, y2);
-            var aq = Rect(n, "bg", x1, t, x2, y2, ArtButton, QContent, BtnGreen);
-            // 🔴 **2026-10-24（真机 F15 ②）**：字色同 `RoleButton` —— `黑` 改 **白**（判据 = 同窗
-            //   `GenButton` / `GenOnlineEntry` 那两颗：同一张 `40K_button` + 同一抹绿 + 白字）。
-            var lb = Text(n, "Text", label, x1, x2, t, y2, FontButton, Color.white, QText,
-                          null, 0f, autoMinPx, autoMaxPx, autoBasePx);
-            // A17：原版 `Account Tab>Buttons/*` 那几颗同族底图（`40K_button`）都是 SpriteSwap（普查 §块 4 第 16 行，⚠️ 非同名节点）
-            var hitNode = Hit(n, "Hit", x1, t, x2, y2, QOverlay, () => { Debug.Log($"[Settings] 点了 `{label}`"); onClick(); },
-                aq, ArtButton); if (hitNode == null || !SettingsHitProbe.Covers(n, x1, t, x2, y2)) SettingsHitProbe.Report(n.name, n, x1, t, x2, y2);
-            return lb;
-        }
-
-        int _addrIdx = -1;   // 【刷新】在多网卡之间循环：每点一次换下一个候选
-
-        /// <summary>【刷新】：**每点一次换一个候选地址**。
-        /// 🔴 **为什么不做「一次填对」**：多网卡（有线 + 无线 + VPN + 虚拟机）时**机器自己挑不准**，
-        ///    而**挑错的代价是朋友连不上**。⇒ 改成**可循环**：flash 里报「第 k/n 个 · 网卡名」，
-        ///    玩家一眼就认出哪块是自己的网卡，多点几下就行（输入框也**始终可手改**）。
-        /// 📌 2026-09-26 之前这里走 `Dns.GetHostAddresses`，**在批处理里直接抛异常、填不出来**
-        ///    —— 已改成枚举网卡（见 `NetConfig.LocalAddresses`）。</summary>
-        void RefreshLocalIp()
-        {
-            // ⚠️ **只在这堆「能用的」里循环** —— `LocalAddresses()` 会把回环（`127.0.0.1` / `::1`）
-            //    和 v6 链路本地（`fe80::`）也列出来，那些**填给对面等于没填**，不该出现在循环里。
-            var all = NetConfig.LocalAddresses().FindAll(x => x.Usable);
-            if (all.Count == 0)
-            {
-                if (_ipField != null) _ipField.SetText("127.0.0.1");
-                SetFlash(() => Loc.T(lkOnNoNicFound));
-                FlashAndLog();
-                return;
-            }
-            _addrIdx = (_addrIdx + 1) % all.Count;
-            var a = all[_addrIdx];
-            if (_ipField != null) _ipField.SetText(a.addr);
-            // ⚠️ 键值是**逐字**照这里原来的拼法建的（`LocalAddr` = `本机地址 {0}/{1}：{2}`，
-            //    `IsV6` / `ClickAgain` / `VirtualNic` 各自**带自己那段的前导符号**）⇒ 中文档零变化。
-            // 🆕 2026-10-18（`_flash` 现算工厂）：夹运行期值（第几个 / 共几个 / 网卡名 / 三个标志位）
-            //    ⇒ 五个运行期值在**这一刻**取好冻住（`a` 是局部结构体，下次点击换的是另一个）。
-            int at = _addrIdx + 1, total = all.Count;
-            string nic = a.Label;
-            bool isV6 = a.isV6, isVirtual = a.isVirtual;
-            SetFlash(() => string.Format(Loc.T(lkOnLocalAddr), at, total, nic)
-                         + (isV6 ? Loc.T(lkOnIsV6) : "")
-                         + (total > 1 ? Loc.T(lkOnClickAgain) : "")
-                         + (isVirtual ? Loc.T(lkOnVirtualNic) : ""));
-            FlashAndLog();
-        }
-
-        /// <summary>「怎么联机」——**三条路写清楚**（用户 2026-09-26：「我们可能是网友需要联机」）。
-        /// ⚠️ 我们**不做 NAT 穿透**，所以「公网直连」这一条**必须**借一个外部条件
-        /// （公网 IPv6 / 端口映射 / 虚拟局域网工具）。**这不是偷懒** —— 打洞的第一步就要有一台
-        /// **公网会合点**，而本项目**没有任何服务器**（判据 → `资料/联机P2P_设计与交接.md` §二·4）。</summary>
-        void ShowHowToConnect()
-        {
-            // 🆕 2026-09-26：**顺带自动识别本机有没有装虚拟局域网工具**
-            //    （装了就一定会有那张虚拟网卡 ⇒ 靠它认，不用问玩家）
-            string vName = null;
-            foreach (var a in NetConfig.LocalAddresses())
-                if (a.Usable && a.isVirtual) { vName = a.nic; break; }
-            // 🆕 以及**本机有没有公网 IPv6** —— 用户 2026-09-26 定了走「IPv6 直连」那条路，
-            //    那他就得一眼看出自己这台够不够条件（不用去命令行敲 ping -6）。
-            var v6 = NetConfig.AllLocalIPv6();
-
-            // 🆕 2026-10-18（波 1b · P2b）：整块 12 条键（原来 23 个字面量，波 0b 按句拆成 12 条）。
-            // ⚠️ 键值是**逐字**照这里原来的拼法建的 —— 每条键**自带自己那段的前导 `\n` / 空格**
-            //   （例：`VirtualNicYes/No` 与 `UpnpNote` 都以 `\n` 开头；`PublicV6Yes/No` 自带 `· 公网 IPv6：`）
-            //   ⇒ 中文档**零变化**。两条带运行期值的走 `string.Format`（`PublicV6Yes` = `{0}` 地址、
-            //   `VirtualNicYes` = `{0}` 网卡名）。
-            string t =
-                Loc.T(lkHtcIntro) + "\n"
-              + Loc.T(lkHtcLan) + "\n"
-              + Loc.T(lkHtcVirtualLan) + "\n"
-              + Loc.T(lkHtcPublicDirect) + "\n\n"
-              + Loc.T(lkHtcDontUseTest) + "\n\n"
-              + Loc.T(lkHtcNoHolePunch) + "\n\n"
-              + Loc.T(lkHtcLocalCheck) + "\n"
-              + (v6.Length > 0
-                    ? string.Format(Loc.T(lkHtcPublicV6Yes), v6[0])
-                    : Loc.T(lkHtcPublicV6No))
-              + (vName != null
-                    ? string.Format(Loc.T(lkHtcVirtualNicYes), vName)
-                    : Loc.T(lkHtcVirtualNicNo))
-              + Loc.T(lkHtcUpnpNote);
-
-            var wm = WindowsManager.Instance;
-            if (wm != null) { wm.ShowPopUp(t, Loc.T(lkOk), null); Debug.Log("[Settings] 弹了「怎么联机」"); }
-            else Debug.LogWarning("[Settings] 没有 WindowsManager，弹不出「怎么联机」：\n" + t);
-        }
-
-        void ApplyRoleVisibility()
-        {
-            bool host = _role == NetRole.Host;
-            if (_hostBlock != null) _hostBlock.gameObject.SetActive(host);
-            if (_clientBlock != null) _clientBlock.gameObject.SetActive(!host);
-            Debug.Log($"[Settings] 联机页显示的是「{_role}」那一块（{(_role == NetRole.Host ? "IP + 密码 + 保存 + 刷新" : "IP + 密码 + 检查连接")}）");
-        }
-
-        void RefreshOnline()
-        {
-            var sess = NetRuntime.Instance != null ? NetRuntime.Instance.Session : null;
-            string s = sess != null ? sess.StatusText : Loc.T(lkOnStatusNoSession);
-            if (_statusLabel != null) _statusLabel.SetText((_flash != null ? _flash + "\n" : "") + s);
-        }
-
-        void FlashAndLog() { RefreshOnline(); Debug.Log("[Settings] " + _flash); }
-
         // ============================================================ 每帧
 
         void Update()
@@ -6193,11 +5662,6 @@ namespace CardPresentation
             // 🆕 2026-10-19（N70 P0-4 · U3）：音频页三根滑块的指针路径 + 悬停/按下反馈
             //   （必须排在下面那道「只有联机页才继续」的早退**之前** —— 那三根在 Media 页）。
             UpdateAudioSliders();
-            if (Current != SettingsTab.Online || _statusLabel == null) return;
-            // 【测外网】的结果到了 ⇒ 印一次（**主线程**：回调那边只写字段、不碰 Unity 对象）
-            // 🆕 2026-10-18（`_flash` 现算工厂）：那一大块是**夹运行期值**的（见 `EchoFlash`）。
-            if (_echoReady && !_echoShown) { _echoShown = true; SetFlash(EchoFlash(_echoResult)); Debug.Log("[Settings] " + _flash); }
-            RefreshOnline();
         }
 
         // ============================================================ 绘图小工具（本窗自用）
@@ -7160,7 +6624,7 @@ namespace CardPresentation
 
         /// <summary>自检用：建一棵**只有 `Login Window` 子树**的最小夹具。
         /// <para>⚠️ 刻意**不调 <see cref="Create"/>**：那条会写静态 `Instance`（别的宿主的断言要读它认「开的是哪一扇」）、
-        /// 还会在 `Open()` 里建 `NetRuntime` —— 两者都是**跨宿主的副作用**，夹具不该有。</para>
+        /// 过去还会在 `Open()` 里建 `NetRuntime`（会话441 B1 已撤除该副作用）。</para>
         /// <para>它走的是**生产那一行** `_lwCog = Rect(load, "Cog", …)`（`BuildLoginWindow` 里），
         /// ⛔ 不是「断言自己拿一颗假节点顶上」（那样就等于自证）。</para></summary>
         public static SettingsWindow BuildCogFixtureForTest(Transform parent)
@@ -7189,28 +6653,52 @@ namespace CardPresentation
         // ⚠️ `Suscribe` 是**原版自己的笔误**，官方 I2 表的键就是它 —— ⛔ 别改成 `Subscribe`。
         // 🔶 P3（服务器那半）：`OnSuscribe` 的 `SendAccountConfirmationEmail` 与 `UploadOnlineDemoData` 只出声
         //    （走本窗既有的 `AccountLocalNote` 出口 —— 关服后判据在远端，铁律 18·0 允许自定）。
+
         void MaybeShowNewsletterPopup(bool on)
         {
-            if (!on) return;                                          // 原版那一支只在 `flag2`（已登录）里
+            if (!on) return;                                          // 原版那一支只在已登录（自检注入）里有意义
             var demo = DemoDataStore.Current;
             if (demo == null || demo.suscriptionPopupShowed) return;
             if (!MenuTutorialFlow.AllTutorialsCompleted()) return;    // 原版 `PlayerDataManager.AllTutorialsCompleted()`
-            demo.suscriptionPopupShowed = true;                       // 原版也是「弹完即置位」（先置再弹 = 防重入）
-            DemoDataStore.Save();                                     // = 原版把 `demoData` 写回存档那一跳
+            TrySubscribeNewsletter();
+        }
+
+        /// <summary>= 原版 AccountTab.TrySubscribeNewsletter：弹官方订阅确认窗（Cancel / OK），并置 suscriptionPopupShowed。
+        /// 自动弹（登录后首次）与直接点 Subscribe Newsletter 链都走这里。</summary>
+        void TrySubscribeNewsletter()
+        {
+            var demo = DemoDataStore.Current;
+            if (demo != null && !demo.suscriptionPopupShowed)
+            {
+                demo.suscriptionPopupShowed = true;   // 原版也是「弹完即置位」（先置再弹 = 防重入）
+                DemoDataStore.Save();
+            }
             var wm = WindowsManager.Instance;
             if (wm == null)
             {
                 Debug.LogWarning("[Settings] 订阅新闻通讯弹窗该开，但 `WindowsManager.Instance` 为 null（无语境）⇒ 本次不弹");
                 return;
             }
-            wm.ShowMessagePopUp(
+            PopUpGameWindow pop = null;
+            pop = wm.ShowMessagePopUp(
                 "MainMenu/Register/SuscribeNewsletter",               // 官方 I2 表原键（`Suscribe` 是原版笔误）
-                "MainMenu/General/Cancel", null,                      // 原版 primary = Cancel（只关窗；`PopUpGameWindow` 点钮即关）
+                "MainMenu/General/Cancel", () => { if (pop != null) pop.Close(); },   // 原版 primary(左) = Cancel，只关窗
                 "MainMenu/General/OK",
-                () => AccountLocalNote("Subscribe Newsletter → SendAccountConfirmationEmail + UploadOnlineDemoData", AcLocalNote),
+                NewsletterSubscribeOffline,                            // 原版 second(右) = OK → OnSuscribe
                 closeOnEsc: true);                                    // 原版 `closeOnEsc: 1`
         }
+
+        /// <summary>订阅确认窗的 OK（原版 OnSuscribe：全局等待 → SendAccountConfirmationEmail → 藏窗）。
+        /// 🔶 离线无服务器：不显示虚假成功，只出原版风格的官方连接失败提示。</summary>
+        void NewsletterSubscribeOffline()
+        {
+            string msg = Loc.T(AcTermPlayfabOffline);
+            Debug.LogWarning("[Settings] Subscribe Newsletter：原版 SendAccountConfirmationEmail + UploadOnlineDemoData 需服务器；离线失败态 = " + msg);
+            var wm = WindowsManager.Instance;
+            if (wm != null) wm.ShowPopUp(msg, Loc.T(lkOk), null);
+        }
     }
+
 
     /// <summary>画质档的**持久化**（原版 `GameStaticData.graphicsQuality`(+0x120) 由
     /// `PlayerDataManager.SavePlayerData` 写进 `LocalPlayerData.graphicsQuality`，读档时 `LoadPlayerData`
@@ -7432,26 +6920,17 @@ namespace CardPresentation
                     + ", Inputs=[Code], Localize=1}`）—— 输入行由 `PromptPopup.InstantiateInput` 那条链建（账 541）");
         }
 
-        /// <summary>= 原版 `GeneralTab.TryRedeemCode(PromptResult)` 的**提交那一跳**。
-        /// <para>原版取 `result.Data["Code"]` 之后交给 `PlayfabWrapper.RedeemCode`；本仓没有服务器
-        /// ⇒ 🔶 只记下提交值 + 把「服务器不可用」如实说出来（见本节头的 §18·0 说明）。</para></summary>
+        /// <summary>= 原版 `GeneralTab.TryRedeemCode(PromptResult)` 的**提交那一跳**（离线失败替身）。</summary>
         void TryRedeemCode(string code)
         {
             LastRedeemCodeForTest = code; RedeemSubmitCount++;
-            Debug.LogWarning("[Settings] 兑换码 `" + (string.IsNullOrEmpty(code) ? "<空>" : code) + "` 已提交；"
-                           + "原版这一跳 = `PlayfabWrapper.RedeemCode(code, onSuccess, onError)`（服务器侧），"
-                           + "本仓**没有服务器** ⇒ 不伪造成功/失败，只如实出声（🔶 自己设计 · §18·0 服务器那一类）");
-            RedeemCodeUnavailable();
-        }
-
-        /// <summary>「兑换码服务器不可用」这一声（原来的全部行为，原样收在这里；两处入口共用一份）。</summary>
-        void RedeemCodeUnavailable()
-        {
-            string msg = Loc.T(lkRedeemUnavailable);
-            Debug.LogWarning("[Settings] " + msg);
-            var wm = WindowsManager.Instance;
-            if (wm != null) { wm.ShowPopUp(msg, Loc.T(lkOk), null); LastRedeemPopupShownForTest = true; }
-            _flash = msg;
+            // 🔶 自己设计（非原版）：离线无 PlayFab ⇒ 代替 PlayfabWrapper.RedeemCode 的失败回包。
+            // 照原版失败分支：提示窗留在屏上，在它自己的错误行显示官方通用失败词条；不弹成功、不发奖。
+            const string errKey = "Settings/RedeemCode/FailedToRedeem";
+            string err = Loc.T(errKey);
+            var win = LastRedeemPromptForTest;
+            if (win != null) win.SetError(err, false);
+            Debug.LogWarning("[Settings] 兑换码已提交；离线无 PlayFab ⇒ 原 PromptPopup 错误行 = " + err);
         }
     }
 }

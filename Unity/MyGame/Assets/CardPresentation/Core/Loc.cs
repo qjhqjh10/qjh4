@@ -2587,7 +2587,7 @@ namespace CardPresentation
             { "Settings/Graphics/Vsync",               new Entry("VSync",    "VSync") },              // 节点 `…/Content/Vsync/Label`；🔴 EN **逐字 = 原版 TMP**（本包唯一一条非西语）
             // 🔴 2026-10-23（`C1`）：**ZH 两列换成官方值**（`FPS限制` / `无限制`）；EN 仍自拟（官方 = `FPS Limit` / `Unlimited`，
             //   只有大小写差）—— 本批只碰中文值 ⇒ EN 未动。
-            { "Settings/Graphics/FrameLimit",          new Entry("FPS限制", "FPS limit") },          // 节点 `…/Content/FPS Limit/Title`（TMP = `Límite de FPS`）· EN 自拟
+            { "Settings/Graphics/FrameLimit",          new Entry("FPS限制", "FPS Limit") },          // 节点 `…/Content/FPS Limit/Title`；EN 官方值 `FPS Limit`（会话441 B1 订正，原为自拟小写 l）
             { "Settings/Graphics/UnlimitedFPS",        new Entry("无限制",   "Unlimited") },          // 节点 `…/Content/FPS Limit/FPS Slider/Unlimited`（TMP = `Ilimitado`）· EN 自拟
 
             //  ---------------------------------------------------------- ⑭·B 图形/通用页那几条 `_flash` 状态行 · A2 · 12 条（全自拟）
