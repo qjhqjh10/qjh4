@@ -611,40 +611,33 @@ public static class B103F4_Assert
                         : " —— ⚠️ 抓到 " + bad + " 页（扫到 " + scanned + " 页激活）：" + names));
     }
 
-    // ============================================================ ③ FP-SOCIAL-03「加入 = 服务器出声」半条
+    // ============================================================ ③ FP-SOCIAL-03「加入 / 接受邀请 / 建盟」三条真点击（会话447 迁移）
     //
-    // 判据（第一权威 = 反编译）：
-    //   · `AllianceListEntry.TryJoin`（`decomp_full/AllianceListEntry__TryJoin.c`）= `ShowPopUp("MainMenu/GenericWait")`
-    //     → `AlliancesManager.JoinGroup(groupId, cb)`；`AlliancesManager__JoinGroup.c` 第二跳 =
-    //     `AlliancesController.JoinGroup` ⇒ PlayFab Groups（**服务器**）；
-    //   · `AllianceInvitationEntry.HandleJoin`（`decomp_full/AllianceInvitationEntry__HandleJoin.c`）= 同形状，
-    //     转调 `AlliancesManager.AcceptInvitation`。
-    //   ⇒ 本地没有联盟后端（原版已关服 = P3「玩家账户 / 云后端」）⇒ 点「加入」只能**出声**，
-    //     ⛔ 不许假装成功（不加成员、不改列表）。落地 = `Shell/AllianceSearchTab.RefuseJoinServer`
-    //     （邀请行 / 公开行**共用的唯一出口**）。
-    //
-    // 本段**只走玩家那条路**：真建一扇 `SocialWindow` → 喂一条 Open 的夹具 → `RebuildForTest()` →
-    //   点行尾那颗 `Join`（`Entry/Generic UI Button/Hit` 的 `WindowButton.ClickForTest`，与真点同一个 `Click()`）。
-    //
-    // 三条断言互相独立、缺一不可：
-    //   J1 点了**真的有提示**（`MessageToast.ShowCount` +1 且文案里带「服务器」）
-    //      ｜🧨 把 `RefuseJoinServer` 里的 `MessageToast.Show(...)` 删回只打日志 ⇒ J1 红（改前就是这样）。
-    //   J2 **没有假装成功**：联盟表条数与那行的成员数**一个都没变**
-    //      ｜🧨 让出口顺手 `Members++` / 把联盟从表里删掉 ⇒ J2 红。
-    //   J3 **走的是「加入」这一个出口**（`JoinRefusals` +1、指名到那一个联盟、来源 = 公开列表）
-    //      ｜🧨 把 onClick 接到别的分支 ⇒ J3 红。
-    //   J4 **邀请行**那颗「加入」也走同一个出口（`LastJoinSource` = 邀请、邀请表条数不变）。
-    //   J5 🆕 **建盟 `Continue`**（原版 `CreateAllianceMenu.TryCreateAlliance` → PlayFab CloudScript `0x42C`）
-    //      也走同一个出口：有提示 · `ServerRefusals` +1 · `LastServerAction` = 建盟 · 对象 = Name 输入框的值 ·
-    //      联盟表条数与 `SocialData.AllianceName` 都不变（⛔ 不许「点了就当建好了」）
-    //      ｜🧨 把 `Continue` 接回只打日志 ⇒ J5 红。
-    //
-    // ⚠️ **宿主接线归调度台**（本文件既有两段的接线方式同此）：现在**没有任何宿主**调本入口 ⇒
-    //   `Editor/MainMenuScene.cs` 那条接线行加一句即可（`_forge` / `_shop` 在那边是 0 ⇒ 用 `AllyPass/AllyFail`
-    //   只加本段，⛔ 别用 `Pass/Fail` —— 那几个是「锻造 + 商店」的合计）：
-    //       B103F4_Assert.RunAllianceJoin(); _sink.Pass += B103F4_Assert.AllyPass; _sink.Fail += B103F4_Assert.AllyFail;
-    // ⚠️ 它会**临时改写** `SocialData.OpenAlliances`（一条夹具）并建一扇 `SocialWindow`；`finally` 里逐条还原、
-    //   重画、拆窗、并**只拆自己建的那颗 `MessageToast`**（宿主里本来有别人的就不动）。
+    // 🆕 **会话447 迁移（本地权威 · 旧期望作废）**：本段旧版（2026-10-31 · `B107_W4`）写的是「本地没有联盟后端 ⇒
+    //   点公开行 Join / 邀请行 Join / 建盟 Continue 只能 `RefuseServerAction`：`MessageToast.ShowCount` +1 且文案含「服务器」、
+    //   `JoinRefusals/ServerRefusals` +1、表项/成员数不变、`AllianceName` 不变」。
+    //   会话446/447 的本地联盟权威（`Shell/SocialData.AllianceRuntime.cs`）已把三颗钮接到真写命令
+    //   （`Shell/AllianceSearchTab.cs:765` 邀请行 → `AllianceAcceptInvitation(m.Name)`；
+    //    `:821` 公开行 → `AllianceJoinOpen(m.Name)`；`:1029` 建盟 `Continue` → `AllianceCreateGroup(nm, ds, lang, privacy)`），
+    //   `RefuseServerAction`（`:1233`）已无任何调用点 ⇒ 旧断言必红、且测的是被作废的行为。
+    //   现在三颗钮 = **本地权威真改状态**：入盟 / 接受邀请 / 建盟（各自落盘 + 投影到静态表 + 同窗切 Member 变体）。
+    //   本段迁成**正向判据**（判据更严，没有删断言）：
+    //     · 三颗钮仍走**玩家真点击**（`Entry/…/Hit`、`Invitation List Entry/Join/Hit`、`Price Display Button/Hit` 的 `WindowButton.ClickForTest`）；
+    //     · 夹具改为 **canonical `AllianceStateDto`** 经 `AllianceInstallStateForTest(..., persist:true)` 装入，并自建临时
+    //       `SaveCenter.OverrideRoot`（旧写法直接改 `SocialData.OpenAlliances` 静态表、未隔离 ⇒ 新代码 `EnsureAllianceLoaded`/投影会覆盖它）；
+    //     · J1/J2/J3（公开行）：不再弹拒绝横幅（`MessageToast.ShowCount` 不变 · `JoinRefusals/ServerRefusals` 仍 0）→
+    //       `AllianceJoinOpen` 真入盟：`Current` = 被点的那个盟、成员 5→6（既有 5 人原样 + 自己 `IsPlayer` 角色 `Member(0)`）、
+    //       被点的目录项从 `Catalog`/`OpenAlliances` 消费（1→0）、`AllianceName/AllianceIsMember/MyRoleId/Members` 投影同步、已落盘、切 Member 变体；
+    //     · J4（邀请行）：不再弹拒绝横幅 → `AllianceAcceptInvitation` 真接受：`Invited` 1→0、`Current` = 邀请里的盟、成员 5→6、自己 `Member(0)`、目录不增、投影同步；
+    //     · J5（建盟 Continue）：不再弹拒绝横幅 → `AllianceCreateGroup` 真建盟：四格表单值被真消费（`LastCreateName/Desc/Language/Privacy`）、
+    //       `Current` = 新盟（名/描述/语言 Global/隐私 Open）、自己唯一成员且 `Leader(3)`、`AllianceName` 变成新盟名、目录/邀请不动、
+    //       临时根重读后新盟仍在（不是只改内存）、切 Member 变体。
+    //   依据：`_tmp_view/s447_agents/social/交付说明.md` ⑤ + `Shell/SocialData.AllianceRuntime.cs:897-1019`
+    //         + `Shell/AllianceSearchTab.cs:765/821/1029` + `Shell/AlliancesTab.cs:171-206`（入盟后切 Member）。
+    //   ⚠️ 旧读口 `JoinRefusals/ServerRefusals/LastJoinSource/...` 仍留在 `AllianceSearchTab` 类里但已无生产调用点；
+    //      本段断它们恒为 0（证明三颗钮没接回旧拒绝出口）。
+    //   ⚠️ `SocialData.AllianceCreateGroup` 建盟**不扣费**：原版价格/币种是运行时配置、本地查不到（见 `SocialData.AllianceRuntime.cs:988-993`），
+    //      本段不断钱包余额变化。
 
     static readonly CheckSink _ally = new CheckSink("[B103F4·Ally] ") { Near = MenuNearStyle.Compact2 };
 
@@ -655,131 +648,328 @@ public static class B103F4_Assert
     static void AC<T>(T got, T want, string msg) { MenuCheck.Check(_ally, got, want, msg); }
     static void AT(bool c, string msg) { MenuCheck.True(_ally, c, msg); }
 
-    /// <summary>`FP-SOCIAL-03`：点「加入」⇒ **真的出声**（要服务器）+ 联盟列表**没变**。自建/自拆 `SocialWindow`。</summary>
+    // ---- 会话447 迁移：canonical 联盟夹具（全部为本段自拟的合成样例，不冒充任何真实联盟/玩家） ----
+    static SocialData.AllianceMemberDto AllyFixtureMember(string id, string name, int roleId)
+    {
+        return new SocialData.AllianceMemberDto
+        {
+            Id = id, Name = name, RoleId = roleId,
+            Role = roleId == 3 ? "Leader" : roleId == 2 ? "Admin" : roleId == 1 ? "Moderator" : "Member",
+            Online = true, Status = 3, IsPlayer = false, Rating = 0, Season = 0, DraftRating = "0", RankedRating = "0",
+        };
+    }
+
+    /// <summary>造一个合法的联盟组（首名成员 = Leader(3)，其余 Member(0)；人数 = <paramref name="memberCount"/>）。</summary>
+    static SocialData.AllianceGroupDto AllyFixtureGroup(string id, string name, int privacy, int memberCount)
+    {
+        var g = new SocialData.AllianceGroupDto
+        {
+            Id = id, Name = name, Desc = "", Region = "Global", Privacy = privacy, Rating = 0, DraftRating = 0,
+            BadgeTier = 1, MemberMax = 20, Season = 0, LastActivityMs = 1000L,
+            Members = new System.Collections.Generic.List<SocialData.AllianceMemberDto>(),
+        };
+        for (int i = 0; i < memberCount; i++)
+            g.Members.Add(AllyFixtureMember(id + "-m" + (i + 1), name + " 成员" + (i + 1), i == 0 ? 3 : 0));
+        return g;
+    }
+
+    static SocialData.AllianceMemberDto AllySelfOf(SocialData.AllianceGroupDto g)
+    {
+        if (g == null || g.Members == null) return null;
+        for (int i = 0; i < g.Members.Count; i++)
+            if (g.Members[i] != null && g.Members[i].IsPlayer) return g.Members[i];
+        return null;
+    }
+
+    static bool AllyHasMember(SocialData.AllianceGroupDto g, string id, int roleId)
+    {
+        if (g == null || g.Members == null) return false;
+        for (int i = 0; i < g.Members.Count; i++)
+            if (g.Members[i] != null && g.Members[i].Id == id && g.Members[i].RoleId == roleId && !g.Members[i].IsPlayer) return true;
+        return false;
+    }
+
+    /// <summary>打开一扇新的 `SocialWindow` 并取回它 `Alliances` 页的 `AllianceSearchTab`（独立于上一节的窗；
+    /// `Setup → Refresh` 会按刚装入的本地权威状态选 Search/Member 变体）。</summary>
+    static AllianceSearchTab AllyOpenSearch(out SocialWindow own, string what)
+    {
+        own = SocialWindow.Create(null);
+        AT(own != null, what + "（前提）`SocialWindow` 建得出来（`Create(null)`，同 `B102ALLY_Assert` 的夹具写法）");
+        if (own == null) return null;
+        own.Open();
+        var view = own.PageAlliances != null ? own.PageAlliances.Search : null;
+        AT(view != null, what + "（前提）`Alliances` 页的 `AllianceSearchTab` 拿得到");
+        return view;
+    }
+
+    /// <summary>`FP-SOCIAL-03`（会话447 迁移）：三颗钮 = 本地权威真入盟 / 真接受邀请 / 真建盟。自建/自拆 `SocialWindow`，
+    /// 全部写盘只落自建临时根（`SaveCenter.OverrideRoot`，收尾还原并删除），内存态/聊天表收尾还原。</summary>
     public static void RunAllianceJoin()
     {
         _ally.Pass = 0; _ally.Fail = 0;
-        MenuCheck.Section(_ally, "B103_F4 ③ FP-SOCIAL-03：点「加入」⇒ 走真实提示（要服务器）、联盟列表不变");
+        MenuCheck.Section(_ally, "B103_F4 ③ FP-SOCIAL-03（会话447 迁移）：公开行「加入」· 邀请行「加入」· 建盟「Continue」⇒ 本地权威真改状态（不再是要服务器拒绝）");
 
-        var backup = new System.Collections.Generic.List<SocialData.AllianceListing>(SocialData.OpenAlliances);
-        var invBackup = new System.Collections.Generic.List<SocialData.Invitation>(SocialData.Invitations);
+        // ---- 隔离（会话447 迁移）：旧版只备份 OpenAlliances/Invitations 两张静态表；新实现是 canonical 状态 + 可能落盘 ⇒
+        //      临时 OverrideRoot + 备份/还原联盟内存态 + 备份/还原聊天表（联盟 Join 系统事件经 TryPost 写 Alliance 频道）。 ----
+        string prevRoot = SaveCenter.OverrideRoot;
+        string tmpRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wf_s447_b103f4_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        System.IO.Directory.CreateDirectory(tmpRoot);
+        bool hadLoaded = SocialData.AllianceLoaded;
+        string backupState = hadLoaded ? SocialData.AllianceExportStateForTest() : null;
+        bool hadCoreLoaded = SocialOfflineStore.Loaded;
+        var priorChat = new System.Collections.Generic.List<SocialData.ChatMessage>(SocialData.ChatMessages);
         SocialWindow own = null;
         AllianceSearchTab view = null;
         bool toastCreatedHere = MessageToast.Instance == null;   // 只拆**我们自己建的**那一颗
         try
         {
-            SocialData.OpenAlliances.Clear();
-            SocialData.OpenAlliances.Add(new SocialData.AllianceListing
-            {
-                Name = "B107_W4 夹具联盟", Region = "Global", Members = 5, MemberMax = 20, Privacy = 0
-            });
-
-            own = SocialWindow.Create(null);
-            AT(own != null, "（前提）`SocialWindow` 建得出来（`Create(null)`，同 `B102ALLY_Assert` 的夹具写法）");
-            if (own == null) return;
-            own.Open();
-            view = own.PageAlliances != null ? own.PageAlliances.Search : null;
-            AT(view != null, "（前提）`Alliances` 页的 `AllianceSearchTab` 拿得到");
-            if (view == null) return;
-            view.ShowJoin();
-            view.RebuildForTest();
-
-            var list = view.OpenListForTest;
-            AT(list != null, "（前提）`Open Alliances` 的行容器在");
-            var row = list != null ? MenuCheck.FindChild(list, "Entry") : null;
-            AT(row != null, "（前提）夹具那一行建出来了（`Entry`）");
-            var btn = row != null ? row.Find("Generic UI Button") : null;
-            AT(btn != null, "（前提）行尾那颗「加入」在（`Entry/Generic UI Button`）");
-            var hit = btn != null ? btn.Find("Hit") : null;
-            var wb = hit != null ? hit.GetComponent<WindowButton>() : null;
-            AT(wb != null, "（前提）它挂着命中区 `Hit` + `WindowButton`");
-            AT(wb != null && wb.Interactable, "（前提）这一颗**可点**（Privacy=Open · Members 5 < 20）");
-
+            SaveCenter.OverrideRoot = tmpRoot;
             var mt = MessageToast.Ensure();
-            AT(mt != null && mt.Built, "（前提）瞬时提示宿主建出来了（`MessageToast.Ensure`）");
-            int show0 = mt != null ? mt.ShowCount : 0;
-            view.ResetJoinForTest();
-            int n0 = SocialData.OpenAlliances.Count;
-            int mem0 = n0 > 0 ? SocialData.OpenAlliances[0].Members : -1;
+            AT(mt != null && mt.Built, "（前提）瞬时提示宿主建出来了（`MessageToast.Ensure`；用来验「成功时不再弹拒绝横幅」）");
 
-            if (wb != null) wb.ClickForTest();         // = 真点走同一个 `Click()`
-
-            int show1 = mt != null ? mt.ShowCount : 0;
-            string txt = mt != null ? mt.LastShownText : null;
-            AC(show1 - show0, 1, "★ J1 点「加入」⇒ **真的有提示**（`MessageToast.ShowCount` +1）"
-                + "｜🧨 把出口里的 `MessageToast.Show` 删回只打日志 ⇒ 本条红（改前就是这样）");
-            AT(!string.IsNullOrEmpty(txt) && txt.Contains("服务器"),
-                "★ J1 …而且文案说明了**要服务器**（实得：\"" + (txt ?? "<null>") + "\"）");
-            AC(SocialData.OpenAlliances.Count, n0, "★ J2 **没有假装成功**：联盟表条数不变");
-            AC(SocialData.OpenAlliances.Count > 0 ? SocialData.OpenAlliances[0].Members : -1, mem0,
-                "★ J2 …而且那行的成员数一个都没变（⛔ 不许「点了就当入盟」）");
-            AC(view.JoinRefusals, 1, "★ J3 走的是「加入」这一个出口（`JoinRefusals` +1）");
-            AC(view.LastJoinAlliance, "B107_W4 夹具联盟", "★ J3 …指名到**被点的那个联盟**");
-            AC(view.LastJoinSource, "公开列表", "★ J3 …来源 = 公开列表行（⛔ 不是邀请行）");
-
-            // ---- J4：**第二颗「加入」**（邀请行，原版 `AllianceInvitationEntry.HandleJoin`）—— 同一个出口 ----
-            //   ⚠️ 两族行的「加入」是**两颗不同的钮**（`Entry/Generic UI Button` vs `Invitation List Entry/Join`），
-            //   只断一颗会漏掉另一颗被接回 `Say(...)` 的回归。
-            SocialData.Invitations.Clear();
-            SocialData.Invitations.Add(new SocialData.Invitation
+            // ======================================================== J1–J3：公开列表行的「加入」→ AllianceJoinOpen
             {
-                Name = "B107_W4 邀请联盟", Region = "Global", Members = 5, MemberMax = 20
-            });
-            view.ShowJoin();                                   // 重跑 `FillInvitations`（同一条生产路）
-            var invNode = MenuCheck.FindChild(view.transform, "Invitations");
-            var invList = invNode != null ? invNode.Find("List") : null;
-            var invRow = invList != null ? MenuCheck.FindChild(invList, "Invitation List Entry") : null;
-            AT(invRow != null, "（前提）邀请行建出来了（`Invitations/List/Invitation List Entry`）");
-            var invBtn = invRow != null ? invRow.Find("Join") : null;
-            var invHit = invBtn != null ? invBtn.Find("Hit") : null;
-            var invWb = invHit != null ? invHit.GetComponent<WindowButton>() : null;
-            AT(invWb != null, "（前提）邀请行尾那颗「加入」挂着 `Hit` + `WindowButton`");
-            AT(invWb != null && invWb.Interactable, "（前提）这一颗**可点**（Members 5 < 20）");
-            int showI0 = mt != null ? mt.ShowCount : 0;
-            view.ResetJoinForTest();
-            int invN0 = SocialData.Invitations.Count;
-            if (invWb != null) invWb.ClickForTest();
-            AC((mt != null ? mt.ShowCount : 0) - showI0, 1,
-                "★ J4 **邀请行**的「加入」也真的出声（`MessageToast.ShowCount` +1）—— 两族行共用同一个出口"
-                + "｜🧨 只改公开行、邀请行接回 `Say(...)` ⇒ 本条红");
-            AC(view.JoinRefusals, 1, "★ J4 …走的是同一个出口（`JoinRefusals` +1）");
-            AC(view.LastJoinSource, "邀请", "★ J4 …来源 = 邀请行（⛔ 不是公开列表）");
-            AC(view.LastJoinAlliance, "B107_W4 邀请联盟", "★ J4 …指名到**那张邀请里的联盟**");
-            AC(SocialData.Invitations.Count, invN0, "★ J4 **没有假装成功**：邀请表条数不变（⛔ 不许「点了就当接受了」）");
+                var st = new SocialData.AllianceStateDto();
+                st.Current = null;
+                st.Catalog.Add(AllyFixtureGroup("wf-s447-open", "B107_W4 夹具联盟", 0, 5));
+                SocialData.AllianceInstallStateForTest(st, persist: true);
+                AT(!SocialData.AllianceIsMember, "（前提·J1）夹具已装入：未入盟（`Current = null`）");
+                AT(SocialData.OpenAlliances.Count == 1 && SocialData.OpenAlliances[0].Name == "B107_W4 夹具联盟"
+                   && SocialData.OpenAlliances[0].Members == 5 && SocialData.OpenAlliances[0].Privacy == 0,
+                   "（前提·J1）投影：公开目录恰好 1 条 `B107_W4 夹具联盟`（Open · 5/20）");
 
-            // ---- J5：**建盟 `Continue`**（原版 `CreateAllianceMenu.TryCreateAlliance`）—— 同一个出口 ----
-            //   判据（`decomp_full/CreateAllianceMenu__TryCreateAlliance.c`）：`ShowPopUp("MainMenu/GenericWait")`
-            //   → 读 Name/Desc/语言/隐私 → `AlliancesManager__CreateGroup.c` →
-            //   `AlliancesController__CreateGroup.c` 的 `PlayfabWrapper.GenericCloudScriptHandler(0x42C, …)`
-            //   ⇒ PlayFab CloudScript（**服务器**）⇒ 本地同样只能出声、⛔ 不许假装建好了。
-            view.ShowCreate();                                 // 切到建盟表（原版 `ShowCreateAllianceMenu` 那条生产路）
-            var createView = MenuCheck.FindChild(view.transform, "Create Alliance View");
-            AT(createView != null, "（前提）建盟表建出来了（`Create Alliance View`）");
-            var priceBtn = createView != null ? createView.Find("Price Display Button") : null;
-            var contHit = priceBtn != null ? priceBtn.Find("Hit") : null;
-            var contWb = contHit != null ? contHit.GetComponent<WindowButton>() : null;
-            AT(contWb != null, "（前提）建盟 `Continue` 那颗钮挂着 `Hit` + `WindowButton`");
-            AT(contWb != null && contWb.Interactable, "（前提）这一颗**可点**");
-            AT(view.NameInput != null && view.DescInput != null, "（前提）建盟两格输入件在（`NameInput`/`DescInput`）");
-            if (view.NameInput != null) view.NameInput.SetValue("B107_W4 建盟测试");
-            if (view.DescInput != null) view.DescInput.SetValue("B107_W4 描述");
-            int showC0 = mt != null ? mt.ShowCount : 0;
-            view.ResetJoinForTest();
-            int openC0 = SocialData.OpenAlliances.Count;
-            string allyC0 = SocialData.AllianceName;
-            if (contWb != null) contWb.ClickForTest();
-            AC((mt != null ? mt.ShowCount : 0) - showC0, 1,
-                "★ J5 建盟 `Continue` ⇒ **真的有提示**（`MessageToast.ShowCount` +1）"
-                + "｜🧨 把 `Continue` 接回只打日志的写法 ⇒ 本条红（改前就是这样）");
-            AC(view.ServerRefusals, 1, "★ J5 …走的是同一个出口（`ServerRefusals` +1）");
-            AC(view.LastServerAction, "建盟", "★ J5 …动作 = 建盟（⛔ 不是加入）");
-            AC(view.LastServerSource, "建盟表", "★ J5 …来源 = 建盟表");
-            AC(view.LastServerSubject, "B107_W4 建盟测试",
-                "★ J5 …对象 = Name 输入框里那一刻的值（证明输入真的被消费，不是空转）");
-            AC(SocialData.OpenAlliances.Count, openC0, "★ J5 **没有假装成功**：联盟列表条数不变");
-            AC(SocialData.AllianceName, allyC0, "★ J5 …而且没有把「本盟名字」写成刚建的那个（⛔ 不许「点了就当建好了」）");
-            AC(view.LastCreateName, "B107_W4 建盟测试",
-                "★ J5 …同一跳仍然收下 Name（`LastCreateName` 读口，`B102_ALLY` 的 A2 依赖它）");
+                view = AllyOpenSearch(out own, "J1 ");
+                if (view != null)
+                {
+                    view.ShowJoin();
+                    view.RebuildForTest();
+
+                    var list = view.OpenListForTest;
+                    AT(list != null, "（前提·J1）`Open Alliances` 的行容器在");
+                    var row = list != null ? MenuCheck.FindChild(list, "Entry") : null;
+                    AT(row != null, "（前提·J1）夹具那一行建出来了（`Entry`）");
+                    var btn = row != null ? row.Find("Generic UI Button") : null;
+                    AT(btn != null, "（前提·J1）行尾那颗「加入」在（`Entry/Generic UI Button`）");
+                    var hit = btn != null ? btn.Find("Hit") : null;
+                    var wb = hit != null ? hit.GetComponent<WindowButton>() : null;
+                    AT(wb != null, "（前提·J1）它挂着命中区 `Hit` + `WindowButton`");
+                    AT(wb != null && wb.Interactable, "（前提·J1）这一颗**可点**（Privacy=Open · Members 5 < 20）");
+
+                    int show0 = mt != null ? mt.ShowCount : 0;
+                    view.ResetJoinForTest();
+                    if (wb != null) wb.ClickForTest();         // = 真点走同一个 `Click()`
+
+                    int show1 = mt != null ? mt.ShowCount : 0;
+                    AC(show1 - show0, 0,
+                       "★ J1（会话447 迁移；旧期望 `MessageToast.ShowCount` +1 且文案含「服务器」）点公开行「加入」成功入盟 ⇒ **不再弹拒绝横幅**"
+                     + "（`MessageToast.ShowCount` 不变；旧文案「需要服务器连接…这次没有加入」已作废）");
+                    AT(view.JoinRefusals == 0 && view.ServerRefusals == 0,
+                       "★ J1 …三颗钮已离开旧的 `RefuseServerAction` 拒绝出口（`JoinRefusals` / `ServerRefusals` 仍为 0）"
+                     + "（实得 JoinRefusals=" + view.JoinRefusals + " · ServerRefusals=" + view.ServerRefusals + "）");
+
+                    var after = SocialData.AllianceSnapshotForTest();
+                    AT(after.Current != null,
+                       "★ J2（会话447 迁移；旧期望「没有假装成功：成员数一个都没变」）点公开行「加入」⇒ `AllianceJoinOpen` **真入盟**：`Current`（CurrentGroupCached）非空");
+                    if (after.Current != null)
+                    {
+                        AC(after.Current.Name, "B107_W4 夹具联盟", "★ J2 …当前联盟 = **被点的那个**（按名匹配 Open 行）");
+                        AC(after.Current.Id, "wf-s447-open", "★ J2 …当前联盟 id = 夹具 Open 行那个 canonical id");
+                        AC(after.Current.Privacy, 0, "★ J2 …Privacy=Open 原样带入当前联盟");
+                        AC(after.Current.Members != null ? after.Current.Members.Count : -1, 6,
+                           "★ J2 …成员数 **5 → 6**（既有 5 名 + 新加入的自己）—— 与旧期望「不变」相反");
+                        AT(AllyHasMember(after.Current, "wf-s447-open-m1", 3),
+                           "★ J2 …既有 5 名成员原样保留（首名 Leader `wf-s447-open-m1` 仍在且 RoleId 仍 3）");
+                        var self = AllySelfOf(after.Current);
+                        AT(self != null, "★ J3 …成员表里出现标了 `IsPlayer` 的自己");
+                        if (self != null)
+                        {
+                            AC(self.RoleId, 0, "★ J3 …新入盟者的角色 = **Member(0)**（本地权威口径：受邀/主动加入 = 普通成员）");
+                            AC(self.Role, "Member", "★ J3 …角色名同步为 `Member`");
+                            AT(!string.IsNullOrEmpty(self.Name), "★ J3 …自己那行带显示名（`ProfileData.PlayerName` 或兜底，⛔ 不是空串）");
+                        }
+                    }
+                    AC(after.Catalog != null ? after.Catalog.Count : -1, 0,
+                       "★ J2 …被点的公开行已从 canonical 目录**消费**（`Catalog` 1 → 0；⛔ 不是仍留在 Open 列表里）");
+                    AC(SocialData.OpenAlliances.Count, 0, "★ J2 …静态投影 `OpenAlliances` 同步 1 → 0");
+                    AC(SocialData.AllianceName, "B107_W4 夹具联盟", "★ J3 …静态投影 `AllianceName` = 被点的那个联盟（`GetCurrentPlayerAllianceName` 同源）");
+                    AT(SocialData.AllianceIsMember, "★ J3 …`AllianceIsMember` = true（`CurrentGroupCached` 非空）");
+                    AC(SocialData.MyRoleId, 0, "★ J3 …`MyRoleId` = Member(0)");
+                    AC(SocialData.Members.Count, 6, "★ J3 …静态投影 `Members` 6 人");
+                    AT(SocialData.AllianceLastPersistOk,
+                       "★ J3 …本地权威已落盘到自建临时根（`AllianceLastPersistOk == true`；`_ours_AllianceState` 可写）");
+                    var alloc = own != null ? own.PageAlliances : null;
+                    AT(alloc != null && alloc.Member != null && alloc.Search != null
+                       && alloc.Member.gameObject.activeSelf && !alloc.Search.gameObject.activeSelf,
+                       "★ J3 …入盟成功后同一扇窗切到 `AllianceMemberVariant`（Member active / Search inactive）");
+                }
+                if (own != null) { SocialWindow.DestroySafe(own.gameObject); own = null; view = null; }
+            }
+
+            // ======================================================== J4：邀请行的「加入」→ AllianceAcceptInvitation
+            //   ⚠️ 两族行的「加入」是**两颗不同的钮**（`Entry/Generic UI Button` vs `Invitation List Entry/Join`），
+            //   只断公开行会漏掉邀请行被接错/接回拒绝出口的回归 ⇒ 邀请行单独装一份 fresh 状态再点。
+            {
+                var st = new SocialData.AllianceStateDto();
+                st.Current = null;
+                st.Invited.Add(AllyFixtureGroup("wf-s447-inv", "B107_W4 邀请联盟", 1, 5));
+                SocialData.AllianceInstallStateForTest(st, persist: true);
+                AT(!SocialData.AllianceIsMember, "（前提·J4）夹具已装入：未入盟 · 收到 1 条邀请");
+                AT(SocialData.Invitations.Count == 1 && SocialData.Invitations[0].Name == "B107_W4 邀请联盟"
+                   && SocialData.Invitations[0].Members == 5 && SocialData.Invitations[0].MemberMax == 20,
+                   "（前提·J4）投影：邀请表恰好 1 条 `B107_W4 邀请联盟`（5/20）");
+
+                view = AllyOpenSearch(out own, "J4 ");
+                if (view != null)
+                {
+                    view.ShowJoin();                                   // 重跑 `FillInvitations`（同一条生产路）
+                    var invNode = MenuCheck.FindChild(view.transform, "Invitations");
+                    var invList = invNode != null ? invNode.Find("List") : null;
+                    var invRow = invList != null ? MenuCheck.FindChild(invList, "Invitation List Entry") : null;
+                    AT(invRow != null, "（前提·J4）邀请行建出来了（`Invitations/List/Invitation List Entry`）");
+                    var invBtn = invRow != null ? invRow.Find("Join") : null;
+                    var invHit = invBtn != null ? invBtn.Find("Hit") : null;
+                    var invWb = invHit != null ? invHit.GetComponent<WindowButton>() : null;
+                    AT(invWb != null, "（前提·J4）邀请行尾那颗「加入」挂着 `Hit` + `WindowButton`");
+                    AT(invWb != null && invWb.Interactable, "（前提·J4）这一颗**可点**（Members 5 < 20；Private 邀请可接受）");
+
+                    int showI0 = mt != null ? mt.ShowCount : 0;
+                    view.ResetJoinForTest();
+                    if (invWb != null) invWb.ClickForTest();
+
+                    AC((mt != null ? mt.ShowCount : 0) - showI0, 0,
+                       "★ J4（会话447 迁移；旧期望 `MessageToast.ShowCount` +1「真的出声」）邀请行「加入」成功接受邀请 ⇒ **不再弹拒绝横幅**"
+                     + "（`MessageToast.ShowCount` 不变）");
+                    AT(view.JoinRefusals == 0 && view.ServerRefusals == 0,
+                       "★ J4 …邀请行也离开旧拒绝出口（`JoinRefusals` / `ServerRefusals` 仍为 0；实得 "
+                     + view.JoinRefusals + " / " + view.ServerRefusals + "）");
+
+                    var after = SocialData.AllianceSnapshotForTest();
+                    AT(after.Current != null,
+                       "★ J4（会话447 迁移；旧期望「没有假装成功：邀请表条数不变」）点邀请行「加入」⇒ `AllianceAcceptInvitation` **真接受**：`Current` 非空");
+                    if (after.Current != null)
+                    {
+                        AC(after.Current.Name, "B107_W4 邀请联盟", "★ J4 …当前联盟 = **那张邀请里的联盟**（⛔ 不是公开目录里的别的盟）");
+                        AC(after.Current.Id, "wf-s447-inv", "★ J4 …当前联盟 id = 夹具邀请的 canonical id（带 Privacy=Private 原样带入）");
+                        AC(after.Current.Privacy, 1, "★ J4 …Private 属性原样保留");
+                        AC(after.Current.Members != null ? after.Current.Members.Count : -1, 6, "★ J4 …成员数 **5 → 6**（既有 5 名 + 自己）");
+                        AT(AllyHasMember(after.Current, "wf-s447-inv-m1", 3), "★ J4 …既有 Leader `wf-s447-inv-m1`（RoleId 3）仍在成员表");
+                        var self = AllySelfOf(after.Current);
+                        AT(self != null, "★ J4 …成员表里出现标了 `IsPlayer` 的自己");
+                        if (self != null)
+                        {
+                            AC(self.RoleId, 0, "★ J4 …接受邀请入盟的角色 = **Member(0)**");
+                            AC(self.Role, "Member", "★ J4 …角色名同步为 `Member`");
+                        }
+                    }
+                    AC(after.Invited != null ? after.Invited.Count : -1, 0, "★ J4 …被接受的那条邀请已从 canonical `Invited` **消费**（1 → 0）");
+                    AC(SocialData.Invitations.Count, 0, "★ J4 …静态投影 `Invitations` 同步清空");
+                    AC(after.Catalog != null ? after.Catalog.Count : -1, 0, "★ J4 …接受邀请不往公开目录塞副本（`Catalog` 仍 0）");
+                    AC(SocialData.OpenAlliances.Count, 0, "★ J4 …静态投影 `OpenAlliances` 仍 0");
+                    AC(SocialData.AllianceName, "B107_W4 邀请联盟", "★ J4 …静态投影 `AllianceName` = 邀请里的联盟名");
+                    AT(SocialData.AllianceIsMember, "★ J4 …`AllianceIsMember` = true");
+                    AC(SocialData.MyRoleId, 0, "★ J4 …`MyRoleId` = Member(0)");
+                    AC(SocialData.Members.Count, 6, "★ J4 …静态投影 `Members` 6 人");
+                    AT(SocialData.AllianceLastPersistOk, "★ J4 …本地权威已落盘到自建临时根（`AllianceLastPersistOk == true`）");
+                    var alloc = own != null ? own.PageAlliances : null;
+                    AT(alloc != null && alloc.Member != null && alloc.Search != null
+                       && alloc.Member.gameObject.activeSelf && !alloc.Search.gameObject.activeSelf,
+                       "★ J4 …接受邀请后同一扇窗切到 `AllianceMemberVariant`（Member active / Search inactive）");
+                }
+                if (own != null) { SocialWindow.DestroySafe(own.gameObject); own = null; view = null; }
+            }
+
+            // ======================================================== J5：建盟 `Continue` → AllianceCreateGroup
+            //   判据（原版 `CreateAllianceMenu.TryCreateAlliance` → `AlliancesManager.CreateGroup`）的形状仍照旧：
+            //   四格表单值被消费；新 `AllianceCreateGroup(nm, ds, lang, privacy)` 做本地校验并真建组（创建者 Leader(3)）。
+            {
+                var st = new SocialData.AllianceStateDto();
+                st.Current = null;
+                SocialData.AllianceInstallStateForTest(st, persist: true);
+                AT(!SocialData.AllianceIsMember, "（前提·J5）夹具已装入：未入盟 · 空目录 · 空邀请");
+                AC(SocialData.OpenAlliances.Count + SocialData.Invitations.Count, 0, "（前提·J5）投影两表皆空");
+
+                view = AllyOpenSearch(out own, "J5 ");
+                if (view != null)
+                {
+                    view.ShowCreate();                                 // 切到建盟表（原版 `ShowCreateAllianceMenu` 那条生产路）
+                    var createView = MenuCheck.FindChild(view.transform, "Create Alliance View");
+                    AT(createView != null, "（前提·J5）建盟表建出来了（`Create Alliance View`）");
+                    var priceBtn = createView != null ? createView.Find("Price Display Button") : null;
+                    var contHit = priceBtn != null ? priceBtn.Find("Hit") : null;
+                    var contWb = contHit != null ? contHit.GetComponent<WindowButton>() : null;
+                    AT(contWb != null, "（前提·J5）建盟 `Continue` 那颗钮挂着 `Hit` + `WindowButton`");
+                    AT(contWb != null && contWb.Interactable, "（前提·J5）这一颗**可点**");
+                    AT(view.NameInput != null && view.DescInput != null, "（前提·J5）建盟两格输入件在（`NameInput`/`DescInput`）");
+                    if (view.NameInput != null) view.NameInput.SetValue("B107_W4 建盟测试");
+                    if (view.DescInput != null) view.DescInput.SetValue("B107_W4 描述");
+
+                    int showC0 = mt != null ? mt.ShowCount : 0;
+                    view.ResetJoinForTest();
+                    view.ResetLastCreateForTest();
+                    if (contWb != null) contWb.ClickForTest();
+
+                    AC((mt != null ? mt.ShowCount : 0) - showC0, 0,
+                       "★ J5（会话447 迁移；旧期望 `MessageToast.ShowCount` +1「真的有提示」）建盟 `Continue` 校验通过并建盟成功 ⇒ **不再弹拒绝横幅**"
+                     + "（`MessageToast.ShowCount` 不变）");
+                    AT(view.JoinRefusals == 0 && view.ServerRefusals == 0,
+                       "★ J5 …`Continue` 已离开旧拒绝出口（`JoinRefusals` / `ServerRefusals` 仍为 0；实得 "
+                     + view.JoinRefusals + " / " + view.ServerRefusals + "）");
+                    AC(view.LastCreateName, "B107_W4 建盟测试",
+                       "★ J5 …`Continue` 仍收下 Name 原始输入（`LastCreateName` 读口，`B102_ALLY` 的 A2 依赖它）");
+                    AC(view.LastCreateDesc, "B107_W4 描述", "★ J5 …仍收下 Desc 输入（`LastCreateDesc`）");
+                    AC(view.LastCreateLanguage, "Global", "★ J5 …语言下拉缺省首项 `Global`（=`GroupLanguages[0]`）被真消费（`LastCreateLanguage`）");
+                    AC(view.LastCreatePrivacy, 0, "★ J5 …隐私下拉缺省首项 `0 = Open` 被真消费（`LastCreatePrivacy`）");
+
+                    var after = SocialData.AllianceSnapshotForTest();
+                    AT(after.Current != null,
+                       "★ J5（会话447 迁移；旧期望「没有假装成功：联盟列表条数不变、AllianceName 不变」）建盟 `Continue` ⇒ `AllianceCreateGroup` **真建盟**：`Current` 非空");
+                    if (after.Current != null)
+                    {
+                        AC(after.Current.Name, "B107_W4 建盟测试", "★ J5 …新盟名 = Name 输入框里那一刻的值（证明输入真的被消费，不是空转）");
+                        AC(after.Current.Desc, "B107_W4 描述", "★ J5 …新盟描述 = Desc 输入框的值");
+                        AC(after.Current.Region, "Global", "★ J5 …新盟语言 = 下拉缺省 `Global`");
+                        AC(after.Current.Privacy, 0, "★ J5 …新盟隐私 = 下拉缺省 `0 = Open`");
+                        AT(!string.IsNullOrEmpty(after.Current.Id) && after.Current.Id.StartsWith("wf-alliance-"),
+                           "★ J5 …新盟拿到本地群 id（`wf-alliance-…`；实得 `" + (after.Current.Id ?? "<null>") + "`）");
+                        AC(after.Current.Members != null ? after.Current.Members.Count : -1, 1, "★ J5 …新盟成员**恰好 1 人**（创建者自己；⛔ 不是空壳）");
+                        var self = AllySelfOf(after.Current);
+                        AT(self != null, "★ J5 …新盟成员表里有标了 `IsPlayer` 的自己");
+                        if (self != null)
+                        {
+                            AC(self.RoleId, 3, "★ J5 …创建者角色 = **Leader(3)**（本地权威口径，见 `SocialData.AllianceRuntime.cs` 头「创建者 = Leader(3)」）");
+                            AC(self.Role, "Leader", "★ J5 …角色名同步为 `Leader`");
+                            AT(!string.IsNullOrEmpty(self.Name), "★ J5 …自己那行带显示名（⛔ 不是空串）");
+                        }
+                    }
+                    AC(after.Catalog != null ? after.Catalog.Count : -1, 0,
+                       "★ J5 建盟不往公开目录加条目（`Catalog` 仍 0 —— 新语义下「列表条数不变」仍成立，但原因不再是拒绝出口）");
+                    AC(SocialData.OpenAlliances.Count, 0, "★ J5 …静态投影 `OpenAlliances` 仍 0");
+                    AC(after.Invited != null ? after.Invited.Count : -1, 0, "★ J5 建盟不动邀请表（`Invited` 仍 0）");
+                    AC(SocialData.Invitations.Count, 0, "★ J5 …静态投影 `Invitations` 仍 0");
+                    AC(SocialData.AllianceName, "B107_W4 建盟测试",
+                       "★ J5（会话447 迁移；旧期望「`AllianceName` 不变」作废）静态投影 `AllianceName` = 刚建的联盟名");
+                    AT(SocialData.AllianceIsMember, "★ J5 …`AllianceIsMember` = true");
+                    AC(SocialData.MyRoleId, 3, "★ J5 …`MyRoleId` = Leader(3)");
+                    AC(SocialData.Members.Count, 1, "★ J5 …静态投影 `Members` 1 人");
+                    AT(SocialData.AllianceLastPersistOk, "★ J5 …本地权威已落盘到自建临时根（`AllianceLastPersistOk == true`）");
+                    var alloc = own != null ? own.PageAlliances : null;
+                    AT(alloc != null && alloc.Member != null && alloc.Search != null
+                       && alloc.Member.gameObject.activeSelf && !alloc.Search.gameObject.activeSelf,
+                       "★ J5 …建盟成功后同一扇窗切到 `AllianceMemberVariant`（Member active / Search inactive）");
+
+                    // 落盘回读：不是只看内存 —— 从自建临时根重读，刚建的盟必须还在（名 / 成员 / 创建者角色）。
+                    SocialData.ReloadAllianceFromDiskForTest();
+                    var onDisk = SocialData.AllianceSnapshotForTest();
+                    AT(onDisk.Current != null && onDisk.Current.Name == "B107_W4 建盟测试"
+                       && onDisk.Current.Members != null && onDisk.Current.Members.Count == 1,
+                       "★ J5 从临时根重读（`ReloadAllianceFromDiskForTest`）⇒ 刚建的盟仍在盘上（名 `B107_W4 建盟测试` / 1 名成员 / Leader）"
+                     + "｜🧨 只改内存不落盘 ⇒ 重读后 `Current` 为空 ⇒ 红");
+                    var selfDisk = AllySelfOf(onDisk.Current);
+                    AT(selfDisk != null && selfDisk.RoleId == 3 && selfDisk.Role == "Leader",
+                       "★ J5 …重读后自己仍是 `IsPlayer` 的 Leader(3)");
+                }
+                if (own != null) { SocialWindow.DestroySafe(own.gameObject); own = null; view = null; }
+            }
         }
         catch (Exception e)
         {
@@ -787,21 +977,22 @@ public static class B103F4_Assert
         }
         finally
         {
-            if (view != null) { view.ResetJoinForTest(); view.ResetLastCreateForTest(); }
-            SocialData.OpenAlliances.Clear();
-            SocialData.OpenAlliances.AddRange(backup);
-            SocialData.Invitations.Clear();
-            SocialData.Invitations.AddRange(invBackup);
+            try { if (own != null) { SocialWindow.DestroySafe(own.gameObject); own = null; } } catch (Exception) { }
             try
             {
-                if (view != null)
-                {
-                    view.ShowJoin();       // 重跑 `FillInvitations`（邀请列）
-                    view.RebuildForTest(); // 公开联盟列
-                }
+                // 先还原核心社交仓库（此时 OverrideRoot 仍是自建临时根 ⇒ 若之前未载入，ResetForTest 只会清临时根里的文件）。
+                if (!hadCoreLoaded) SocialOfflineStore.ResetForTest();
+                else { SocialData.ChatMessages.Clear(); SocialData.ChatMessages.AddRange(priorChat); }
             }
-            catch (Exception e) { Debug.LogWarning("[B103F4·Ally] 还原后重画失败：" + e.Message); }
-            if (own != null) SocialWindow.DestroySafe(own.gameObject);
+            catch (Exception) { }
+            try
+            {
+                if (hadLoaded) SocialData.AllianceImportStateForTest(backupState);
+                else SocialData.ResetAllianceOfflineForTest();
+            }
+            catch (Exception) { }
+            SaveCenter.OverrideRoot = prevRoot;
+            try { if (System.IO.Directory.Exists(tmpRoot)) System.IO.Directory.Delete(tmpRoot, true); } catch (Exception) { }
             if (toastCreatedHere) MessageToast.DisposeForTest();   // 只拆本件建的那颗（宿主里别人的不动）
             Debug.Log(_ally.P + "=== B103F4·Ally 合计：" + _ally.Pass + " 通过 / " + _ally.Fail + " 失败 ===");
         }

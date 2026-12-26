@@ -68,6 +68,10 @@ public class PlayerBoot : MonoBehaviour
     static void Boot()
     {
         if (Application.isEditor) return;          // 纪律 ①
+        // 🆕 会话447：显式存档隔离（env WF_REPLICA_SAVE_ROOT；未设 ⇒ 空操作、零日志）。真正最早的是
+        //   `ReplicaSaveIsolation.AutoBoot`（SubsystemRegistration）与 `SaveRoot.Path/Ensure` 的懒读 env；
+        //   这里只是在 Player 的 AfterSceneLoad 再幂等补一道（放在纪律 ① 之后，编辑器自检不受影响）。
+        CardPresentation.ReplicaSaveIsolation.ApplyFromEnvironment();
         if (_state != 0) return;
 
         // 诊断：`WF_NO_SETLINK=1` 关掉补间生命周期绑定（用来 A/B 看某个现象是不是它引起的）

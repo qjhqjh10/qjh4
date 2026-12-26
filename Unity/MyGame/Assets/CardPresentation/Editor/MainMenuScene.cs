@@ -1934,16 +1934,30 @@ public static class MainMenuScene
                   "★ 0 也照写（原版 `SetQuantity` 里没有「0 就藏」那一支）");
 
             // ---- 生产态（夹具一个都不拨）：格数（**回归锚**） ----
+            // 🆕 会话447 迁移（SHELL-SHOP-001 · 钱包键统一）：旧期望「生产态 = 4 颗」写的是改造前的 wallet 键
+            //   —— 那时 `CounterSpecs` 只有 gold/crystals/campaignPoints 三路挂得上 `Wallet` 记账，gachaTickets / raidMedals
+            //   的 `WalletKey == null` ⇒ `OwnedOf` 按 0 ⇒ 不显示。现在六条 `WalletKey` 全取 `Shell/DailyData.cs` 的
+            //   `Wallet.Key*` 权威键（`Shell/MainMenuRuntime.cs:2135-2155` `CounterSpecs`），`Wallet.Of(权威键)` 六种币都读出
+            //   `StartAmount = 2000 > 0` ⇒ 六颗全显；energy 仍由 `EnergyInResourcesBar == false` 不插（`Shell/TopBar.cs:872`）。
+            //   依据：`_tmp_view/s447_agents/shop/delivery.md` §⑥.1 + `Shell/MainMenuRuntime.cs:2135-2168` + `Shell/DailyData.cs:3175-3188`。
             MainMenuRuntime.ClearCounterForTest();
             probe.Build();
             CheckTrue(FindChild(probe.transform, "Resources Container") != null,
                       "（前提）`Resources Bar → Resources Container` 建出来了（原版 `ResourcesBarController.container`）");
-            Check(textsL2R(probe.transform).Count, 4,
-                  "★ 生产态 = 4 颗：**恒显 3 颗**（gold/crystals/blackStones）+ 活动点"
-                + "（它有记账口 `40K_genearl_icon_Campaign_points_big` ⇒ 拥有 > 0）。"
-                + "⚠️ **这是一条回归锚** —— 格数由**我们自己的 `Wallet`** 决定（有记账口的读出来 2000、没有的按 0；"
+            Check(textsL2R(probe.transform).Count, 6,
+                  "★ 生产态 = 6 颗（**会话447 迁移**，旧期望 4 颗）：**恒显 3 颗**（gold/crystals/blackStones）"
+                + "+ 三颗「拥有 > 0 才显」的（活动点 / 抽卡票券 / 突袭奖章）—— 它们现在都在 `CounterSpecs` 里配了"
+                + " `Wallet` 权威键（`Wallet.KeyCampaignPoints` / `KeyGachaTickets` / `KeyRaidMedals`），`Wallet.Of` 读出 2000 > 0；"
+                + "energy 仍因 `EnergyInResourcesBar == false` 不插。"
+                + "⚠️ **这是一条回归锚** —— 格数由**我们自己的 `Wallet`** 决定（六种币的权威桶都是 2000；"
                 + "⚠️ 2026-10-24 用户把 `Wallet.StartAmount` 由 9999 改为 2000 —— 只影响读出的**数值**，`> 0` 的判据不变），"
                 + "⛔ 不是原版的格数（原版那张表最多 7 项）");
+            // 🆕 会话447 迁移（加强）：不止数格数，还把六颗的**读数 + 左→右次序**钉住
+            //   （期望值 = 建表序的字面量：campaignPoints 带 `/2000` 上限，其余五颗裸数 `2000`）。
+            //   旧期望下这三颗读 0 不显示；现在黑石 `0→2000`、票券/突袭奖章从无到有各 `2000`。
+            Check(joined(probe.transform), "2000/2000|2000|2000|2000|2000|2000",
+                  "★ 会话447 迁移：生产态六颗的**读数/次序**（左→右）= 活动点 `2000/2000`（`MaxAmount=2000`）+ "
+                + "票券 · 突袭奖章 · 水晶 · 黑石 · 金币 各 `2000`（`Wallet.StartAmount`，权威桶同一本账）");
             {
                 // 药丸宽 = `29 + clamp(文字宽, 103.51, 153) + 9` ⇒ 落在 **[141.51, 191]** 这个闭区间里
                 // （两个端都是**原版常量**：`MB_544` 的 `widthMin/widthMax` × `MB_207` 的 `pad L29/R9`）。

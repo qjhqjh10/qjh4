@@ -1,0 +1,28 @@
+{
+  "id": "account.state_checkpoint.example",
+  "version": 1,
+  "domain": "D3",
+  "description": "session447 示例模板（calibrated=false，占位坐标，只供 --dry-run / 校准用）：演示 state_checkpoint 向各域只读探针发具名检查点。account/collection 写各自的 *_control.jsonl {seq,cmd:state,name}；social 覆盖写 state_request.txt（单行，重复同名加尾随空格）；shop 经共享 control.jsonl 发 marker。mainmenu 探针无控制通道，不支持。",
+  "locale": "zh",
+  "calibrated": false,
+  "steps": [
+    {"op": "wait_window", "timeout_ms": 90000},
+    {"op": "wait_ms", "ms": 22000},
+    {"op": "click_xy", "xy": [150, 420]},
+    {"op": "wait_ms", "ms": 800},
+    {"op": "marker", "name": "settings_open"},
+    {"op": "state_checkpoint", "name": "settings_open", "domain": "account", "wait_ack_ms": 1500},
+    {"op": "wait_ms", "ms": 300},
+    {"op": "click_xy", "xy": [520, 300]},
+    {"op": "wait_ms", "ms": 500},
+    {"op": "state_checkpoint", "name": "after_toggle_audio", "domain": "account", "wait_ack_ms": 1500},
+    {"op": "state_checkpoint", "name": "social_open", "domain": "social", "wait_ack_ms": 800},
+    {"op": "state_checkpoint", "name": "shop_packs", "domain": "shop"},
+    {"op": "state_checkpoint", "name": "collection_open", "domain": "collection", "wait_ack_ms": 800},
+    {"op": "state_checkpoint", "name": "social_open", "domain": "social", "wait_ack_ms": 800},
+    {"op": "wait_ms", "ms": 500},
+    {"op": "marker", "name": "checkpoint_done"},
+    {"op": "snapshot", "name": "checkpoint_done"},
+    {"op": "shot", "name": "checkpoint_done"}
+  ]
+}

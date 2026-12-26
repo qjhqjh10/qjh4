@@ -1599,7 +1599,14 @@ namespace CardPresentation
             }
             _search.OnCancel = CancelSearch;
             _search.OnSearchDone = () => { OnSearchFinished(); StartBotBattle(); };
-            _search.BeginSearch(ShowInlineSearchPopup);
+            // 🆕 会话447（Disable Bots 消费链）：这两扇（遭遇战 SkirmishEventWindow / 排位 RankedEventWindow）的 `Battle!`
+            //   在原版都是 `FindMatch → SearchOpponentManager.WaitForHumanOpponent → ChangeToBotBattle / OnError(noPlayers)` 那一族
+            //   （小冲突 `FastModeBaseEvent.EventPlayMode => Skirmish(13)`；排位 `RankedV2Event/V3Event.EventPlayMode => Classic(0)`）。
+            //   把原版 `MatchData.playMode` 交给 `SearchingMatchPopup`（= 复刻的 WaitForHumanOpponent 协程）⇒ 起手按
+            //   `SearchFallbackPolicy` 读 `SettingsWindow.GeneralFlags.DisableBots`；到点被拦时走 `OnSearchNoPlayers`，不转 bot。
+            //   ⛔ 练习窗不传这个参数（原版 `PracticeModePopup` 的 `StartMatch(OfflinePractice)` 不读 noBotsModeOn）。
+            _search.OnSearchNoPlayers = OnSearchNoPlayers;
+            _search.BeginSearch(ShowInlineSearchPopup, WaitForOpponentSeconds, (PlayModes)DeckGameMode);
         }
 
         /// <summary>🆕 这一局**交给联机了**（`StartMatch` 里 `NetMatchmaking.TryStart` 返回真）。
@@ -1625,6 +1632,39 @@ namespace CardPresentation
 
         /// <summary>匹配等满时先收掉子类多开的东西（排位那扇全屏搜索窗），再开战。</summary>
         protected virtual void OnSearchFinished() { }
+
+        /// <summary>🆕 会话447（Disable Bots 消费链）：原版 `SearchOpponentManager._WaitForHumanOpponent_d__35.MoveNext` 等满，
+        /// 且 `GameStaticData.noBotsModeOn` 开着、`MatchMakerManager.CanMatchWithHumans(matchData)` 为真（非 Classic 恒真；
+        /// Classic 看 `GameModes.IsHuman`）⇒ **不调 `ChangeToBotBattle`**，改调
+        /// `OnError(LocalizationManager.GetTranslation("MainMenu/MatchMaking/noPlayers"))`。
+        /// 那个 `OnError` 就是 `MatchMakerManager.MatchMakingError(errorText)`（`Everguild/MatchMakerManager.cs:518+`）：
+        /// `WindowsManager.ShowPopUp(errorText, …, 单钮)`（钮文案 = 序列化字段 `SubmitButton` = `MainMenu/General/OK`，
+        /// 见 `Intro.unity` MonoBehaviour &amp;385）→ `searchState = inactive` → `OnSearchCancelled`（搜索窗随之收起）。
+        /// 本方法 = 那一段在复刻里的落点：**收搜索态（排位由子类 `CancelSearch` 一并关全屏搜索窗）→ 弹原版单钮提示**；
+        /// ⛔ 不调 `OnSearchFinished()`、不写待开战模式、更不调 `StartBotBattle()`。提示关掉后玩家留在原窗口，可重选再排。
+        ///
+        /// <para>⚠️ 离线边界（如实）：本机没有服务器匹配房，`SearchingMatchPopup` 只做等待；等待秒数按原版 100000f
+        /// （由 `SearchingMatchPopup.BeginSearch` 按 `SearchFallbackPolicy` 设置）。官方提示原文由 `Loc.T` 取官方 13 语言表：
+        /// 英文 `Matchmaking Failed.\nYou can turn "Disable Bots" off on the settings to match against a bot.` · 官方中文 `匹配失败。`；
+        /// 不在这里自拟任何提示或超时。</para></summary>
+        protected virtual void OnSearchNoPlayers()
+        {
+            Debug.Log("[Event] 匹配等满且 Disable Bots 开、`CanMatchWithHumans` 为真 ⇒ 不转 bot；"
+                      + "走原版 `OnError(MainMenu/MatchMaking/noPlayers)` → `MatchMakerManager.MatchMakingError`（单钮 `MainMenu/General/OK`）");
+            // 等价原版 `__field_OnSearchCancelled`（`SearchingMatchWindowDemo` 订阅它 ⇒ `CancelSearch` 关搜索窗）。
+            // 复刻的 `CancelSearch` 同时 `AbortSearch()` + 排位子类关全屏 `SearchingOpponentWindow`；此时 NetTookOver=false ⇒ 不会去拆真人对局。
+            CancelSearch();
+            if (Manager != null)
+            {
+                // `PopUpGameWindow.Term()` → `Loc.T()`：这里传的是 I2 键，不是明文（官方 13 语言表有这条）。
+                Manager.ShowPopUp(SearchingMatchPopup.NoPlayersTerm, SearchingMatchPopup.SubmitTerm, null);
+            }
+            else
+            {
+                Debug.LogWarning("[Event] 没有 `WindowsManager` ⇒ 原版 `MatchMakingError` 的 `ShowPopUp(noPlayers)` 这一扇弹不出来"
+                               + "（搜索态已收掉、不会转 bot）；实跑宿主才看得到提示窗");
+            }
+        }
 
         /// <summary>推进匹配。🔴 **2026-10-22（W64）起生产路径不经过它** —— 每帧由常驻
         /// <see cref="SearchOpponentManager"/> 直接推 `_search`（判据 = 原版 `SearchingOpponentWindow` 没有 `Update`，

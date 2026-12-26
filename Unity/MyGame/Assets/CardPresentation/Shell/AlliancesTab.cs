@@ -184,13 +184,20 @@ namespace CardPresentation
             if (inAlliance)
             {
                 if (Search.gameObject.activeSelf) Search.gameObject.SetActive(false);
-                if (!Member.gameObject.activeSelf) Member.gameObject.SetActive(true);   // OnEnable → Initialize
-                else if (Member.GeneralView != null) Member.RefreshFromSocialData();
-                if (Member.GeneralView == null) Member.Initialize();
+                if (!Member.gameObject.activeSelf) Member.gameObject.SetActive(true);
+                // 🔴 会话447 真缺陷修：旧实现只靠 `SetActive(true) → OnEnable → Initialize()` 隐式回调再铺数据。
+                //   Editor 批处理/EditMode 里重新激活 GameObject **不会**送 OnEnable（Player 的 Play 才会）⇒ 两次实跑里
+                //   Member 变体 active 了，但 Initialize/ShowGeneral 从未跑：GeneralBinding.Shown=null、盟名/评分/描述/成员计数/
+                //   成员列全停在 Build 时的空占位（C15–C25）。改为**显式调用** `Initialize()`（幂等：保留当前二级页签并按
+                //   当前本地权威重铺 General/Trophies/ChatPreview）；Player 里 OnEnable 若也触发了只是多铺一次，结果相同。
+                Member.Initialize();
             }
             else
             {
                 if (Member.gameObject.activeSelf) Member.gameObject.SetActive(false);
+                // 会话447（J11/D15 接缝修）：退盟/被解散后 Member 变体只是被 SetActive(false)，它里面的联盟 ChatPreview 节点自身
+                // 仍停在离开前的 activeSelf=true ⇒ 读口 `ChatPreviewVisible` 会继续报「可见」。显式让它按当前状态（已不在盟）收起。
+                Member.RefreshChatPreview();
                 if (!Search.gameObject.activeSelf) Search.gameObject.SetActive(true);   // OnEnable → Initialize（按记忆回 Join/Create）
                 if (Search.JoinAllianceView == null) Search.Build();
                 Search.Initialize();

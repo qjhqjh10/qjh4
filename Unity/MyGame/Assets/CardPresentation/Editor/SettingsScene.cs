@@ -626,6 +626,9 @@ public static class SettingsScene
         GraphicQuality.PersistOverride = true;
         GraphicQuality.ResetForTest();                      // 出厂 = `Ultra`（原版 `DefaultQualitySetting`）
         SettingsWindow.ApplyGraphicsChangesOnClose = false;  // 同一条：脏位也放回出厂（同一次进程里重跑自检时它可能还留着）
+        // 🆕 2026-12-26（会话447）：窗口模式现在会落 `PlayerPrefs`（关窗/选档后跨会话还原原版 `noFullScreen`）；
+        //   自检同样掐掉持久化（不改玩家/宿主的真设置）。`GraphicsQualityRuntime` 在批处理下默认不碰工程 URP 资产。
+        SettingsWindow.WindowModePersistOverride = true;
         GameStaticData.graphicsQuality = GameStaticData.EverguildQualitySetting.VeryLow;
 
         Debug.Log(P + "=== 「设置窗」自检 开始 ===");
@@ -1937,11 +1940,13 @@ public static class SettingsScene
                     + $"{(GameStaticData.EverguildQualitySetting)qWant}\")`；实得「"
                     + (win.QualityLabel != null ? win.QualityLabel.Text : "<null>") + "」）");
             // 🔴 安全网：自检**绝不许**去写工程的 `QualitySettings`（那会把 `QualitySettings.asset` 写脏）。
-            //    判据 = 本段全过程**没有任何一处**调 `SetQualityLevel`（`SettingsWindow` 那边已删 `ApplyQuality`）；
-            //    这一条断的是「工程那份资产的值保持自检开始时那一档」。
+            //    选档本身只写值 + 置脏位（原版 `GraphicsQualityDropdownChange`）；真应用在关窗（`Close → ApplyGraphicsQualityOnClose`）。
+            //    🆕 会话447：关窗时 `GraphicsQualityRuntime.Apply` 会调 `QualitySettings.SetQualityLevel(桌面档 PC)` 并按档写
+            //    URP 资产字段；**批处理下它整体跳过**（不碰共享工程资产）⇒ 这里读到的档号仍是自检开始那一档。
+            //    真 Play 的档位落地面另由 `SettingsDomain_Assert` 用 `BatchApplyForTest` 强制写 + `RestoreBaselineForTest` 还原验证。
             CheckNear(QualitySettings.GetQualityLevel(), qsLevel0, 0.01f,
                       "🔴 **自检没有把工程的画质档改掉**（`QualitySettings.asset` 不许被自检写脏 —— "
-                    + "本段一个字都没写它；原版那 6 档我们没有，写了会被 Unity 静默夹取，见 R-G §五①）");
+                    + "选档只写值 + 置脏位；批处理下 `GraphicsQualityRuntime` 不写共享 URP 资产 / 不改档号，见类注释）");
             // 收尾：把档位放回**本节进来时的值**、脏位清 0。
             // 🔴 **2026-10-29（W2）**：这里原来写「放回出厂 `Ultra`」是**错的** —— 那一层的门现在**跟着
             //    `graphicsQuality` 走**（不再是常量注入），而**下面 A170/A172 那几节的 y 字面量都是
@@ -3122,7 +3127,7 @@ public static class SettingsScene
                 CheckTrue(!SettingsWindow.ApplyGraphicsChangesOnClose,
                           "⑥ …脏位也清掉了（原版 `SettingsMenu__Close.c` 末尾 `… = 0`）");
                 CheckNear(QualitySettings.GetQualityLevel(), qlBefore, 0.01f,
-                          "⑥ …🔴 自检**没有真去切工程的画质档**（`SettingsWindow` 那段已不调 `SetQualityLevel`）");
+                          "⑥ …🔴 批处理自检没有改工程的画质档号（`GraphicsQualityRuntime.Apply` 批处理跳过；真 Play 才落到桌面 `PC` 档，见 `SettingsDomain_Assert`）");
 
                 // 收尾：把档位与那份资产放回原样（`finally` 里还会再兜一次）
                 GameStaticData.graphicsQuality = GameStaticData.EverguildQualitySetting.VeryLow;
@@ -5388,6 +5393,9 @@ public static class SettingsScene
     /// 同族先例：`Battle/BattlePostFx.cs` 文件头记的「`battlearena1_PostFx.asset` 被自检弄脏」那件事。</summary>
     static void RestoreRenderScale()
     {
+        // 🆕 会话447：`GraphicsQualityRuntime` 在真 Play（非批处理）关窗时会按档写这份 URP 资产的 HDR/Depth/主光阴影/阴影图分辨率；
+        //   自检收尾一并把首次 `Apply` 前捕获的基线写回（批处理下从未改过 ⇒ 本句是 no-op）。
+        GraphicsQualityRuntime.RestoreBaselineForTest();
         var rp = UrpAsset();
         if (rp == null) return;
         if (!Mathf.Approximately(rp.renderScale, 1f)) rp.renderScale = 1f;

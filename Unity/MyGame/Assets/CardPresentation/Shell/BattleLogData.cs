@@ -203,7 +203,7 @@ namespace CardPresentation
 
         /// <summary>自检用：清空**内存里的表**（与 `ForgeData.ResetForTest` / `CampaignData.ResetForTest` 同族）。
         /// ⚠️ **不碰盘**（要清盘走 <see cref="DeleteStoreForTest"/>）—— 与 `DailyData.ResetForTest` 同一分工。</summary>
-        public static void ResetForTest() { _all.Clear(); }
+        public static void ResetForTest() { _all.Clear(); _pinnedFallbackFiles.Clear(); }
 
         // ============================================================ 🆕 2026-10-24（E13）本地存档（唯一一份）
         //
@@ -249,6 +249,10 @@ namespace CardPresentation
             /// ⛔ 别硬解 —— 缺字段会被 `JsonUtility` 静默读成默认值（`ReplayStore.Load` 同一条口径）。</summary>
             public int version = 1;
             public Match[] matches;
+            /// <summary>会话447：**录像兜底行**（FromDisk、不在 `matches` 表里）被 PinButton 钉住的文件名集合。
+            /// 原版 `pinned` 只在服务器的 `BattleLogMatch` 上、由 `PinMatchRecording(recordingIndex, pinned, …)` 写；
+            /// 我们的兜底行没有服务器记录可写 ⇒ 另存一格（🔶 本地替身，老档缺此键 ⇒ null = 全未钉）。</summary>
+            public string[] pinnedFallbackFiles;
         }
 
         static bool _loaded;
@@ -278,6 +282,7 @@ namespace CardPresentation
         static void LoadFromDisk()
         {
             var path = StorePath;
+            _pinnedFallbackFiles.Clear();                       // 会话447：重读 = 盘上那份为准（ReloadForTest 会先清 _all 再进来）
             // 🆕 Step 4 双写期过渡读法：**先中央档、再旧档**（`ReadThroughLegacy` 内部判落盘门 ⇒
             // 批处理/自检照旧只读旧档那一份）。⛔ 别删旧读。
             string text = SaveCenter.ReadThroughLegacy(SaveKeys.BattleLogData, path);
@@ -293,6 +298,9 @@ namespace CardPresentation
                                    + new StoreDto().version + "）⇒ 不读，按空表走：" + path);
                     return;
                 }
+                if (dto.pinnedFallbackFiles != null)
+                    for (int i = 0; i < dto.pinnedFallbackFiles.Length; i++)
+                        if (!string.IsNullOrEmpty(dto.pinnedFallbackFiles[i])) _pinnedFallbackFiles.Add(dto.pinnedFallbackFiles[i]);
                 var list = dto.matches;
                 if (list == null) return;
                 for (int i = 0; i < list.Length; i++)
@@ -326,6 +334,9 @@ namespace CardPresentation
             if (!StoreOn) return;
             var dto = new StoreDto();
             dto.matches = _all.ToArray();
+            var pinnedFiles = new List<string>(_pinnedFallbackFiles);
+            pinnedFiles.Sort(System.StringComparer.Ordinal);   // 稳定落盘顺序（测试可逐字节比对）
+            dto.pinnedFallbackFiles = pinnedFiles.ToArray();
             try
             {
                 string json = JsonUtility.ToJson(dto, true);      // 带缩进（逐字段比较不受影响：不比空白）
@@ -429,7 +440,7 @@ namespace CardPresentation
                     OwnSkulls = 0, EnemySkulls = 0,
                     OwnScore = "", EnemyScore = "",
                     Mode = rec.start != null ? PlayModeNames.Name(PlayModeNames.Parse(rec.start.mode)) : "",
-                    Pinned = false,
+                    Pinned = _pinnedFallbackFiles.Contains(files[i]),   // 会话447：兜底行的钉住态也回灌（原先恒 false ⇒ 重启丢钉）
                     RecordingIndex = -1,
                     ReplayFile = files[i],
                     FromDisk = true,
@@ -630,6 +641,49 @@ namespace CardPresentation
             }
             if (last >= 0) SaveIfAuto();                          // 本地落盘（原版服务器持久化）
             return last;
+        }
+    }
+
+    // ============================================================ 会话447 · 钉住态落盘补全（partial 追加在文件末，不改既有成员行号）
+    // 原版 `BattleLogItem.ClickPinButton`（cpp2il dev ilspy `BattleLogItem.cs:375-400`）：
+    //   pinButton.interactable=false → `PlayerDataManager.PinMatchRecording(match.recordingIndex, !pinned, onSuccess, onError)`；
+    //   onSuccess：pinButton.interactable=true → `match.pinned = !pinned` → `pinButton.image.color = green/white`；
+    //   onError：只 `CustomDebug.LogError(error)` + 恢复 interactable，**pinned 与颜色都不变**。
+    //   即原版钉住态在服务器 `BattleLogMatch.pinned` 上；颜色只是成功回包的投影。
+    // 复刻：真实记录（`_all` 里的 `Match`）的 `Pinned` 一直在落盘 payload 里；但 `FallbackRows` 造出来的「录像兜底行」
+    //   不在 `_all` ⇒ OnPin 改完只活在内存、下一次读盘又变回 false。会话447 给兜底行单开一格持久化
+    //   `StoreDto.pinnedFallbackFiles`（按录像文件名），FallbackRows 读回时回灌 `Pinned`。
+    //   ⚠️ 仍然是本地替身（原版 Pin 还要影响服务器录像保留策略，本地没有那套）；本格只保存 UI 的钉住态。
+    public static partial class BattleLogData
+    {
+        /// <summary>被钉住的**兜底行**录像文件名（仅在 `_all` 里没有对应记录的 FromDisk 行；老档/首跑为空）。</summary>
+        static readonly HashSet<string> _pinnedFallbackFiles = new HashSet<string>();
+
+        /// <summary>会话447：把某条记录的钉住态落盘（`OnPin` 已把 `m.Pinned` 翻成目标态之后调）。
+        /// · 真实记录（在 `_all` 里）：`m.Pinned` 本来就被 `SaveNow` 序列化 ⇒ 直接写盘；
+        /// · 录像兜底行（FromDisk、不在 `_all`）：按 `ReplayFile` 记进 `_pinnedFallbackFiles` 再写盘。
+        /// 批处理/无落盘门时 `SaveNow` 自己早退（只在内存；与原有 OnPin 行为一致）。</summary>
+        public static void PersistPin(Match m)
+        {
+            if (m == null) return;
+            EnsureLoaded();
+            if (m.FromDisk && !_all.Contains(m))
+            {
+                if (string.IsNullOrEmpty(m.ReplayFile))
+                {
+                    Debug.LogWarning("[BattleLog] 录像兜底行没有 `ReplayFile` ⇒ 钉住态没处可存（仅本次内存生效）");
+                    return;
+                }
+                if (m.Pinned) _pinnedFallbackFiles.Add(m.ReplayFile);
+                else _pinnedFallbackFiles.Remove(m.ReplayFile);
+            }
+            SaveNow();
+        }
+
+        /// <summary>自检读口：某录像文件的兜底行钉住态当前是否在持久化集合里。⛔ 生产路径不用。</summary>
+        public static bool IsFallbackPinnedForTest(string replayFile)
+        {
+            return !string.IsNullOrEmpty(replayFile) && _pinnedFallbackFiles.Contains(replayFile);
         }
     }
 }

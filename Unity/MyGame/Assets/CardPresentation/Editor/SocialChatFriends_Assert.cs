@@ -65,6 +65,7 @@ public static class SocialChatFriends_Assert
         if (chat == null) { Ok(false, "前提：主菜单预览点开没拿到 ChatPanel.LastOpened ⇒ 后续聊天/好友段无法继续"); return; }
         SectionChatSendDedupePersist(chat);
         SectionChatOptionsBlock(chat);
+        SectionTranslation(chat);
         SectionMute(chat);
         var chat2 = SectionAllianceDynamic(chat);
         SectionFriendsAndBadges(chat2 == null ? chat : chat2);
@@ -145,7 +146,17 @@ public static class SocialChatFriends_Assert
         Ok(chat.ActiveChannels.Count == 1 && chat.ActiveChannels[0] == "Global", "S3 未入盟：只订阅 Global 一键（实得 " + chat.ActiveChannels.Count + " 键）");
         Ok(chat.tabs.Count == 1 && chat.CurrentTabView is ChatTab && ((ChatTab)chat.CurrentTabView).Channel == "Global", "S3 ChatPanel 起始页 = Global");
         var rows = ChatTabRows(chat);
-        Ok(rows.Count == 2 && rows[0].Contains("Vesper") && rows[1].Contains("Orin"), "S0.5/S3 点开后 Global 页显示种子两条（行数 " + rows.Count + "）");
+        var senders = ChatTabSenders(chat);
+        // 🔴 会话447 订正：`ChatTabRows` 读的是每行正文节点 `Message`（原版 `ChatMessageRow` 里绿色发信人单独在
+        //   `Friend Header/Sender`、正文只有消息体）。旧断言在**纯正文**里找 "Vesper"/"Orin"（是发信人不是正文）
+        //   ⇒ 两条种子其实都建出来了也会红。现在分开验：2 行 · 发信人节点分别 Vesper（离线样例）/ Orin（离线样例）·
+        //   正文分别是对应的两条离线样例正文（比旧写法更强，不是放宽）。
+        string row0 = rows.Count > 0 ? rows[0] : ""; string row1 = rows.Count > 1 ? rows[1] : "";
+        string snd0 = senders.Count > 0 ? senders[0] : ""; string snd1 = senders.Count > 1 ? senders[1] : "";
+        Ok(rows.Count == 2 && senders.Count == 2
+           && snd0.Contains("Vesper") && snd0.Contains("离线样例") && snd1.Contains("Orin") && snd1.Contains("离线样例")
+           && row0.Contains("【离线样例】") && row0.Contains("欢迎来到本地聊天") && row1.Contains("【离线样例】") && row1.Contains("好友与聊天记录"),
+           "S0.5/S3 点开后 Global 页显示种子两条（行数 " + rows.Count + " · 发信人=[" + string.Join(" | ", senders.ToArray()) + "] · 正文0=「" + row0 + "」· 正文1=「" + row1 + "」）");
         Ok(FindDeep(chat.transform, "Player Options Panel") != null && !FindDeep(chat.transform, "Player Options Panel").gameObject.activeSelf, "S3 选项面板出厂隐藏");
         Ok(chat.tabs.Count == 1 && ChatPanel.ComputeSubscribedChannels().Count == 1, "S3 ComputeSubscribedChannels 未入盟 = 1");
     }
@@ -259,6 +270,13 @@ public static class SocialChatFriends_Assert
             var pw = PlayerProfileWindow.LastOpened;
             Ok(pw != null && pw.CurrentState == WindowState.Open, "C15 点 Profile ⇒ 真开 PlayerProfileWindow");
             Ok(pw != null && pw.ViewedPlayer == orinName, "C15 资料窗对象 = 消息发送者 Orin（ViewedPlayer 实得「" + (pw != null ? pw.ViewedPlayer : "<null>") + "」；不是本地玩家自己）");
+            var osnap = SocialProfile.LastOpenedSnapshot;
+            Ok(osnap != null && osnap.PlayerId == "offline-sample-orin" && osnap.IsOfflineSample && osnap.HasFriendRecord && !osnap.IsSameAllianceMember,
+               "C15d 会话447：离线快照 = 样例 Orin（id 来自聊天消息/本机好友表；非本盟成员）");
+            Ok(pw != null && pw.PageRoots != null && pw.PageRoots.Length == 6 && pw.PageRoots[0] != null
+               && FindDeep(pw.PageRoots[0], "OfflineProfileCard") != null && FindDeep(pw.PageRoots[0], "OfflineProfilePlayerId") != null
+               && FindDeep(pw.PageRoots[3], "OfflineProfileCard") != null,
+               "C15e 会话447：他人资料窗不再是空态 —— Profile 页有离线资料卡（PlayerId/好友状态行），其余各页带边界说明");
             if (pw != null) pw.Close();
         }
 
@@ -293,6 +311,26 @@ public static class SocialChatFriends_Assert
             Ok(pop != null && pop.MessageShown == want, "C14 Report 确认文案 = 官方 MainMenu/Chat/ReportConfirmation（实得「" + (pop != null ? pop.MessageShown : "<null>") + "」）");
             ClickPopupButton(pop, "ButtonLeft");
             Ok(SocialData.ChatMessages.Count == beforeReport && SocialData.Friends.Count == friendsBefore, "C14 Report 确认后不伪造本地状态改变（消息数/好友数不变，仅离线日志）");
+            Ok(ChatPanel.LastOfflineNotice == ChatPanel.OfflineReportNotice, "C14b 会话447：Report 确认后给用户明确的离线边界提示（不上报、不冒充成功）：「" + (ChatPanel.LastOfflineNotice ?? "<null>") + "」");
+        }
+
+        // ---- 会话447：缺 PlayerId 的消息点 Block ⇒ 不能定位要屏蔽谁；给边界提示、不假装已屏蔽（面板不收起、名单不写） ----
+        {
+            var noId = new SocialData.ChatMessage { Sender = "NoIdSender", PlayerId = null, Text = "离线夹具：没有 playerId 的消息", Mine = false, Type = SocialData.ChatMessage.TypeMessage, Channel = "Global" };
+            chat.ShowOptionsFor(noId, 0f);
+            var blkWbNo = FindDeep(opt.transform, "Buttons/Block/Hit") != null ? FindDeep(opt.transform, "Buttons/Block/Hit").GetComponent<WindowButton>() : null;
+            Ok(blkWbNo != null && blkWbNo.onClick != null, "C12b 前提：无 id 消息也能开选项面板、Block 命中件可点");
+            if (blkWbNo != null)
+            {
+                ChatPanel.LastOfflineNotice = null;
+                blkWbNo.onClick();
+                var popNo = _wm.popUpWindow as PopUpGameWindow;
+                ClickPopupButton(popNo, "ButtonLeft");
+                Ok(ChatPanel.LastOfflineNotice == ChatPanel.OfflineBlockNoIdNotice, "C12c ★ 缺 PlayerId 的 Block：给明确离线边界提示「" + (ChatPanel.LastOfflineNotice ?? "<null>") + "」");
+                Ok(opt.activeSelf && chat.OptionsFor == noId, "C12d 未屏蔽成功 ⇒ 选项面板保持打开、OptionsFor 不变（不静默收起装成功）");
+                Ok(!File.Exists(SaveCenter.PathOf(SaveKeys.BlockedPlayers)) || !File.ReadAllText(SaveCenter.PathOf(SaveKeys.BlockedPlayers)).Contains("NoIdSender"), "C12e 屏蔽名单也没有被写进任何东西");
+                chat.ShowOptionsFor(orin, 0f);   // 还原成下面的真实 Block 用例所点的 Orin
+            }
         }
 
         // ---- Block：官方确认 → 落盘屏蔽 → 本地立即清历史/预览；重启仍过滤；后续入站被滤 ----
@@ -338,6 +376,84 @@ public static class SocialChatFriends_Assert
         Ok(inboundAfterReload && SocialData.ChatMessages.Count == beforeIn + 1, "C10 重载后保留入站消息（共 " + SocialData.ChatMessages.Count + " 条）");
         chat.RefreshMessages(); _menu.UpdateChatPreviews();
         Ok(ChatTabRows(chat).Count == beforeIn + 1 && !PreviewText(_menu, 2).Contains("Orin"), "C12 重载后重画：行数正确、预览不含 Orin");
+    }
+
+    static void SectionTranslation(ChatPanel chat)
+    {
+        Debug.Log(P + "--- S3/C18 · 点消息行翻译：原版三态机只走「失败回 Normal」支（不伪造 Translated） ---");
+        const string target = "SOCIAL446 样例入站回复";
+        SocialData.ChatMessage m = null;
+        foreach (var x in SocialData.ChatMessages) if (x != null && x.Text == target) { m = x; break; }
+        Ok(m != null && m.TranslationStatus == ChatMessageRow.TransNormal, "C18 前提：找到 Vesper 入站消息，初始 Normal");
+        if (m == null) return;
+        chat.RefreshMessages();
+        Transform content = chat.CurrentTabView != null ? chat.CurrentTabView.transform.Find("Viewport/Content") : null;
+        Func<Transform> findHit = () =>
+        {
+            if (content == null) return null;
+            for (int i = 0; i < content.childCount; i++)
+            {
+                var row = content.GetChild(i);
+                if (row == null || row.name != "ChatMessageRow") continue;
+                var msgT = row.Find("Message");
+                var lb = msgT != null ? msgT.GetComponent<Label>() : null;
+                if (lb != null && (lb.Text ?? "").Contains(target)) return row.Find("MessageHit");
+            }
+            return null;
+        };
+        var hitT = findHit();
+        var hitWb = hitT != null ? hitT.GetComponent<WindowButton>() : null;
+        Ok(hitWb != null && hitWb.onClick != null, "C18 前提：该消息行的整行命中件 `MessageHit` 可点（原版 OnMessageClicked）");
+        if (hitWb == null) return;
+        var savedNotice = ChatPanel.LastOfflineNotice;
+        ChatMessageRow.ResetTranslationStateForTest();
+        ChatMessageRow.TranslateClockForTest = 1000;
+        try
+        {
+            hitWb.Click();
+            Ok(m.TranslationStatus == ChatMessageRow.TransTranslating && ChatMessageRow.PendingTranslationCount == 1, "C18 ★ 点消息行 ⇒ 进入原版 `Translating(1)`（在途 1 条）");
+            string shown = "";
+            content = chat.CurrentTabView != null ? chat.CurrentTabView.transform.Find("Viewport/Content") : null;
+            for (int i = 0; content != null && i < content.childCount; i++)
+            {
+                var row = content.GetChild(i); if (row == null || row.name != "ChatMessageRow") continue;
+                var lb = row.Find("Message") != null ? row.Find("Message").GetComponent<Label>() : null;
+                if (lb != null && (lb.Text ?? "").Contains(target)) shown = lb.Text;
+            }
+            string tip = Loc.T(ChatMessageRow.TranslatingTipTerm);
+            Ok(shown.Contains(target) && shown.Contains(tip) && shown.TrimEnd().EndsWith(")"), "C18b Translating 行正文 = 原文 + 官方尾注「" + tip + "」（实得「" + shown + "」，不编译文）");
+            Ok(ChatPanel.LastOfflineNotice == ChatMessageRow.OfflineTranslateNotice, "C18c 同时记录离线边界提示（不冒充已翻译）");
+            var hitAgainT = findHit();
+            var hitAgain = hitAgainT != null ? hitAgainT.GetComponent<WindowButton>() : null;
+            if (hitAgain != null) hitAgain.Click();
+            Ok(m.TranslationStatus == ChatMessageRow.TransTranslating && ChatMessageRow.PendingTranslationCount == 1, "C18d 在途时再点同一行 ⇒ 原版第一句 `status != Normal ⇒ return`，不重复提交");
+            ChatMessageRow.TickTranslations(1200);
+            Ok(m.TranslationStatus == ChatMessageRow.TransTranslating, "C18e 未到期（1200 < 1450ms）仍在途，不提前收口");
+            ChatMessageRow.TickTranslations(1450);
+            Ok(m.TranslationStatus == ChatMessageRow.TransNormal && ChatMessageRow.PendingTranslationCount == 0, "C18f ★ 到期 ⇒ 离线无 `TranslationService`，按原版 onError 回到 `Normal`（从未进入 Translated(2)）");
+            Ok(string.IsNullOrEmpty(m.TranslatedText), "C18g 不伪造译文（TranslatedText 仍为空）");
+            string after = "";
+            content = chat.CurrentTabView != null ? chat.CurrentTabView.transform.Find("Viewport/Content") : null;
+            for (int i = 0; content != null && i < content.childCount; i++)
+            {
+                var row = content.GetChild(i); if (row == null || row.name != "ChatMessageRow") continue;
+                var lb = row.Find("Message") != null ? row.Find("Message").GetComponent<Label>() : null;
+                if (lb != null && (lb.Text ?? "").Contains(target)) after = lb.Text;
+            }
+            Ok(after == target && !after.Contains("(" + tip + ")"), "C18h 收口后正文恢复原文、尾注消失（实得「" + after + "」）");
+            Ok(ChatPanel.LastOfflineNotice == ChatMessageRow.OfflineTranslateNotice, "C18i 收口时向用户给出离线边界提示：「" + ChatMessageRow.OfflineTranslateNotice + "」");
+            // 非 Message/Announcement（例如系统事件）不触发翻译；原版 `OnMessageClicked` 只对 50/100 调 TranslateMessage
+            var sys = new SocialData.ChatMessage { Type = SocialData.ChatMessage.TypeJoin, Sender = "x", LocData = "", Channel = "Alliance", Text = "" };
+            Ok(!ChatMessageRow.BeginTranslate(chat, sys) && sys.TranslationStatus == ChatMessageRow.TransNormal, "C18j 系统事件类型不进入翻译（保持 Normal）");
+            // 持久化兜底：在途态(1) 不写进聊天档（请求是内存态；重启不能永远停在「正在转换」）
+            string raw = File.Exists(SaveCenter.PathOf(SocialOfflineStore.ChatHistoryKey)) ? File.ReadAllText(SaveCenter.PathOf(SocialOfflineStore.ChatHistoryKey)) : "";
+            Ok(!raw.Contains("\"translationStatus\":1"), "C18k 聊天档里没有残留的 translationStatus:1");
+        }
+        finally
+        {
+            ChatMessageRow.ResetTranslationStateForTest();
+            ChatPanel.LastOfflineNotice = savedNotice;
+        }
     }
 
     static void SectionMute(ChatPanel chat)
@@ -663,6 +779,27 @@ public static class SocialChatFriends_Assert
             if (row.name != "ChatMessageRow") continue;
             var lb = row.Find("Message") != null ? row.Find("Message").GetComponent<Label>() : null;
             list.Add(lb != null ? (lb.Text ?? "") : "<无正文标签>");
+        }
+        return list;
+    }
+
+    /// <summary>读当前活动 ChatTab 画出来的每一行的**发信人节点**（原版 `ChatMessageRow/{Player|Friend} Header/Sender`；
+    /// 与正文 `Message` 是两个独立节点 —— 会话447 订正初始种子断言时补的读口）。</summary>
+    static List<string> ChatTabSenders(ChatPanel chat)
+    {
+        var list = new List<string>();
+        var tab = chat != null ? chat.CurrentTabView as ChatTab : null;
+        if (tab == null) return list;
+        var content = tab.transform.Find("Viewport/Content");
+        if (content == null) return list;
+        for (int i = 0; i < content.childCount; i++)
+        {
+            var row = content.GetChild(i);
+            if (row.name != "ChatMessageRow") continue;
+            Transform st = row.Find("Friend Header/Sender");
+            if (st == null) st = row.Find("Player Header/Sender");
+            var lb = st != null ? st.GetComponent<Label>() : null;
+            list.Add(lb != null ? (lb.Text ?? "") : "<无发信人标签>");
         }
         return list;
     }

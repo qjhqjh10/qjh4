@@ -76,11 +76,13 @@ namespace CardPresentation
         /// <summary>最近一次写盘失败的原文（成功时 `null`）。日志之外还能被自检读。</summary>
         public static string LastWriteError { get; private set; }
 
-        /// <summary>存档根目录（`SaveRoot.Path/WarpforgeSave`，或自检注入的目录）。</summary>
+        /// <summary>存档根目录（`SaveRoot.Path/WarpforgeSave`，或自检注入的目录）。
+        /// <para>🆕 会话447：显式存档隔离（env `WF_REPLICA_SAVE_ROOT`）启用时恒为 `&lt;隔离根&gt;/WarpforgeSave`，优先于自检 `OverrideRoot`；env 未设 ⇒ 逐字同旧。</para></summary>
         public static string RootDir
         {
             get
             {
+                if (SaveRoot.IsIsolationActive) return Path.Combine(SaveRoot.IsolationRoot, RootDirName);   // 会话447：隔离根优先（env 未设 ⇒ false，下面两档逐字同旧）
                 return string.IsNullOrEmpty(OverrideRoot)
                      ? Path.Combine(SaveRoot.Path, RootDirName)   // 🆕 2026-11-03 B128：根 = `SaveRoot.Path`（`C:\warpforgesave`），不再是 `persistentDataPath`
                      : OverrideRoot;

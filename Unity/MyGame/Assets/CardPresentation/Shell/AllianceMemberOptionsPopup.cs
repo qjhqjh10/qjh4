@@ -600,23 +600,24 @@ namespace CardPresentation
             try { return WindowsManager.Get(); } catch (System.Exception) { return null; }
         }
 
-        /// <summary>Challenge：原版用成员名 + id 开 `MessagePopupWindowDuel`（`DuelPopupWindow`）后关选项面板。</summary>
+        /// <summary>Challenge：原版用成员名 + id 开 `MessagePopupWindowDuel`（`DuelPopupWindow`）后关选项面板。
+        /// 会话447：和好友行/聊天选项统一走 `ChallengeManager.OpenStartChallengeWindow`（它会给弹窗接上离线边界口）。</summary>
         void DoChallenge()
         {
             var wm = ResolveManager();
             if (wm == null) { Debug.LogWarning("[MemberOptions] Challenge：取不到 WindowsManager ⇒ 决斗窗开不了"); return; }
-            DuelPopupWindow.OpenStartChallengeWindow(wm, new DuelPopupWindow.DuelPopUpData(_view.Name ?? "", HasData ? _view.Id : null));
+            var duel = ChallengeManager.OpenStartChallengeWindow(_view.Name ?? "", wm, HasData ? _view.Id : null);
+            if (duel == null) { Debug.LogWarning("[MemberOptions] Challenge：挑战弹窗没开成（ChallengeManager 返回 null）；选项面板保持打开"); return; }
             CloseOptionsOnly();   // 只关选项面板，别把刚开的决斗窗关掉
         }
 
-        /// <summary>Profile：原版开对方资料窗（`viewProfileButton` → 对方 id 的 `PlayerProfileMenu`）。本地走既有
-        /// `PlayerProfileWindow.CreateFor(mgr, name)`（同 `LeaderboardRow` 的入口）；内容是远端公开档案的部分由资料域负责。</summary>
+        /// <summary>Profile：原版开对方资料窗（`viewProfileButton` → 对方 id 的 `PlayerProfileMenu`）。会话447：三处入口统一走
+        /// `SocialProfile.Open`（真实 PlayerProfileWindow + 离线资料快照/联盟邀请按钮）；带成员 id。</summary>
         void DoProfile()
         {
             var wm = ResolveManager();
             if (wm == null) { Debug.LogWarning("[MemberOptions] Profile：取不到 WindowsManager ⇒ 资料窗开不了"); return; }
-            string nm = _view.Name ?? "";
-            WindowsManager.OpenByRef(WindowsManager.PrefabRefProfile + "|" + nm, m => PlayerProfileWindow.CreateFor(m, nm));
+            SocialProfile.Open(wm, _view.Name ?? "", HasData ? _view.Id : null);
             CloseOptionsOnly();   // 只关选项面板，资料窗保持打开
         }
 

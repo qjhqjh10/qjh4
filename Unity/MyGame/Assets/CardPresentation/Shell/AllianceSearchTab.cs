@@ -301,7 +301,9 @@ namespace CardPresentation
             _onCreateTab = true;         // 原版 `ShowCreateAllianceMenu` 末句（`Initialize` 靠它恢复）
             SwapTabArt(1);
             Say("`Create` 页：Name / Desc 可真输入，两个下拉可真选（缺省 Global / Open）；点 `Continue` 走本地权威 "
-              + "`SocialData.AllianceCreateGroup`（🔶 离线模拟建盟，创建者 Leader，不扣费）。");
+              + "`SocialData.AllianceCreateGroup`（🔶 离线模拟建盟，创建者 Leader）。价格栏 `1000` 是 prefab 样例价："
+              + "原版建盟成功回调确实按 `AlliancesConfig.createAlliancePrice` 扣款（InventoryManager.Add(币种, -数额)），"
+              + "但该配置是运行时下发、本机查不到币种与数额 ⇒ 离线不扣费、也不校验余额（不拿样例数字扣真实钱包）。");
         }
 
         // ---------------------------------------------------------- `GeneralDetails`（未入盟支那一棵，act F）
@@ -642,7 +644,12 @@ namespace CardPresentation
             }
             // 🆕 2026-12-26（会话446 · 审计 A04 / S2.2）：本地补齐原版 `AlliancesController.FetchGroupList/Filtered` 的四段排序：
             //   ① `OrderBy(IsFull)`（未满在前）② `ThenByDescending(lastActivity 的日期)`（只取 UTC 日期，不取时刻）
-            //   ③ `ThenByDescending(rating)` ④ `ThenBy(memberCount)`；全程稳定（同键保留源序）。
+            //   ③ `ThenByDescending(rating)` ④ **`ThenBy(memberCount)` 升序**（不是降序！）；全程稳定（同键保留源序）。
+            //   🔴 会话447 订正（主对话实跑暴露）：原版 `AlliancesController.cs` 三处列表排序（`FetchGroupList` ilspy :474-513、
+            //      `FetchGroupListFiltered` :610-649、缓存刷新 :1749-1788）第四键都是 **`Enumerable.ThenBy(source4, /* memberCount */)`**，
+            //      前两键 `ThenByDescending(lastActivity.Date)` / `ThenByDescending(rating)`。会话446 据审计正文「成员数降序」写成了
+            //      `AlliancRowMemberCount(b).CompareTo(a)` ⇒ 成员数多的排前、与 `ThenBy` 相反（旧 MainMenuScene 的 Open 1…11 滚动
+            //      测试夹具因成员数递增而首尾倒置）。现改为 `a.CompareTo(b)` 升序，其余三键方向逐条复核不变（IsFull asc / 日期 desc / rating desc）。
             var keyIdx = new int[rows.Count];
             for (int i = 0; i < keyIdx.Length; i++) keyIdx[i] = i;
             System.Array.Sort(keyIdx, (x, y) =>
@@ -654,7 +661,7 @@ namespace CardPresentation
                 if (c != 0) return c;
                 c = AlliancRowRating(b).CompareTo(AlliancRowRating(a));
                 if (c != 0) return c;
-                c = AlliancRowMemberCount(b).CompareTo(AlliancRowMemberCount(a));
+                c = AlliancRowMemberCount(a).CompareTo(AlliancRowMemberCount(b));   // 会话447：原版第四键是 ThenBy（升序），不是降序
                 if (c != 0) return c;
                 return x.CompareTo(y);
             });
@@ -990,6 +997,15 @@ namespace CardPresentation
             // 🆕 **2026-10-16（A712 阶段 2）**：纵向那一半 —— 原版 `m_VerticalAlignment = 8192 (Capline)`
             //   （判据 = 上面 `Center/Capline` 那一条 dump）。
             MenuDraw.SetVAlign(lbPrice, Label.VAlign.Capline, priceTextR);
+            // 🆕 会话447（A11/A12 边界标注 · 🔶 自己设计的离线说明文字）：原版建盟成功回调确实扣款
+            //   （`AlliancesManager.<CreateGroup>b__0`：`InventoryManager.Add(price.currency.Reference, -price.amount)`，decomp 已核实），
+            //   但 `AlliancesConfig.createAlliancePrice`（币种 + 数额）是运行时下发配置，**本地资产/反编译/解包数据里都查不到**
+            //   （只搜到类定义；prefab 静态只有水晶图标 + 样例数字 1000）。所以这里保留 `1000` 原样（老断言按它断），
+            //   在旁边显式标出它是样例价、离线不扣费 —— 不拿样例数字去扣真实钱包。
+            Text(_createView, new PxRect(700f, 736f, 1340f, 794f),
+                 "离线边界：1000 为 prefab 样例价；原版价格/币种由运行时配置下发，本机查不到，建盟不扣费。",
+                 new Color(0.86f, 0.80f, 0.68f, 1f), "OfflinePriceBoundary", 26f, L_Text, 14f, wrap: true, alignLeft: true,
+                 autoMaxPx: 28f, autoBasePx: 20f);
             // ☝ A414（表 #13）：原版 `…/Price Display Button/…/Price Display/text`（`'1000'`）
             //   = `auto[13.46~40.0]` **`基准=39.0`** —— ⚠️ base **不是 36**，别按同族一刀切（铁律 5·c）
             // 🆕 A255：原版 `Center/Capline`（判据见文件头那张表）

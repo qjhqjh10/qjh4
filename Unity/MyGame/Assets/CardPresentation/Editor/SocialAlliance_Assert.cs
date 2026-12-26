@@ -122,10 +122,18 @@ public static class SocialAlliance_Assert
     static SocialData.AllianceGroupDto CloneGroup(SocialData.AllianceGroupDto g) { return JsonUtility.FromJson<SocialData.AllianceGroupDto>(JsonUtility.ToJson(g)); }
 
     // ============================================================ 入口
-    public static void Run(SocialWindow sw = null)
+    /// <summary>Unity `-executeMethod SocialAlliance_Assert.Run` 的无参入口（会话447：Unity 只认 0 参静态方法；
+    /// 旧写法 `Run(SocialWindow sw = null)` 带可选参数仍算 1 参，executeMethod 直接拒绝、断言根本没跑）。</summary>
+    public static void Run() { Run(null); }
+
+    /// <summary>宿主内复用已开着的社交窗：`SocialAlliance_Assert.Run(sw)`；独立命令行用上面的 `Run()`。</summary>
+    public static void Run(SocialWindow sw)
     {
         _sink.Pass = 0; _sink.Fail = 0;
         MenuCheck.Section(_sink, "SocialAlliance · 联盟全流程本地权威模拟（S0.3/S0.4/S0.5/S2/S4.1）");
+        // 会话447：本件独立跑（不经 MainMenuRuntime.Build）时红点 provider 还没人登记 ⇒ A7/B2/… 的 `_allianceBadgeCount()` 会恒 0。
+        // 在生产同一条登记口上幂等登记一次（MainMenuRuntime.Build 也调它；不改计数语义）。
+        SocialBadgeProviders.EnsureRegistered();
 
         string prevRoot = SaveCenter.OverrideRoot;
         string tmpRoot = Path.Combine(Path.GetTempPath(), "wf_s446_alliance_" + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -152,7 +160,7 @@ public static class SocialAlliance_Assert
             var seedCat = SocialData.AllianceSnapshotForTest().Catalog;
             C(seedInv != null ? seedInv.Count : -1, 1, "A2 🔶 首次种子：1 条本地邀请（Iron Tide）");
             C(seedCat != null ? seedCat.Count : -1, 3, "A2 🔶 首次种子：3 条本地目录（Open 未满 / Open 满员 / Private 只读）");
-            Tr(SaveCenter.Exists(SocialData.AllianceStateKey), "A3 种子/状态已写入独立键 `AllianceState`（不碰好友/聊天键）");
+            Tr(SaveCenter.Exists(SocialData.AllianceStateKey), "A3 种子/状态已写入独立键 `" + SocialData.AllianceStateKey + "`（`_ours_` 前缀是 SaveCenter 门槛；不碰好友/聊天键）");
 
             own = SocialWindow.Create(null);
             Tr(own != null, "A4 `SocialWindow.Create(null)` 建得出来");
@@ -261,11 +269,11 @@ public static class SocialAlliance_Assert
                 var chat = SocialData.ChatMessages;
                 SocialData.ChatMessage last = null; for (int i = chat.Count - 1; i >= 0; i--) if (chat[i] != null && chat[i].Channel == SocialData.AllianceChatChannel) { last = chat[i]; break; }
                 Tr(last != null && last.Type == SocialData.ChatMessage.TypeJoin && last.Sender == selfName, "C26 ★ 入盟成功 ⇒ 联盟频道追加 Join 系统事件（sender = 自己）");
-                Tr(last != null && SocialData.Text(last) == string.Format(Loc.T("SocialMenu/Alliances/Messages/Join"), selfName), "C27 事件按官方模板渲染：「{playerName} joined the Alliance」");
+                Tr(last != null && SocialData.Text(last) == AllianceEventText("SocialMenu/Alliances/Messages/Join", selfName, null, null), "C27 事件按官方模板渲染：「{playerName} joined the Alliance」");
                 Tr(memberTab.ChatPreviewVisible, "C28 ★ 联盟频道有消息 ⇒ ChatPreview 可见（S0.5）");
                 C(memberTab.AllianceChannelPreviewCount, 1, "C29 预览实际填入 1 行（仅 1 条消息）");
                 string row0 = memberTab.AlliancePreviewRowText(0) ?? "";
-                Tr(row0.Contains(selfName) && row0.Contains(string.Format(Loc.T("SocialMenu/Alliances/Messages/Join"), selfName)),
+                Tr(row0.Contains(selfName) && row0.Contains(AllianceEventText("SocialMenu/Alliances/Messages/Join", selfName, null, null)),
                    "C30 预览第 1 行 = 绿色名字 + `SocialData.Text(Join)` 摘要（实得：" + row0 + "）");
                 var cp = Deep(memberTab.transform, "ChatPreview");
                 var cpHit = cp != null ? Deep(Child(cp, "Button"), "Hit") : null;
@@ -317,7 +325,7 @@ public static class SocialAlliance_Assert
                 var chatD = SocialData.ChatMessages;
                 SocialData.ChatMessage lastD = null; for (int i = chatD.Count - 1; i >= 0; i--) if (chatD[i] != null && chatD[i].Channel == SocialData.AllianceChatChannel) { lastD = chatD[i]; break; }
                 Tr(lastD != null && lastD.Type == SocialData.ChatMessage.TypeLeave && lastD.Sender == selfName, "D16 退盟 ⇒ 联盟频道追加 Leave 系统事件（sender = 自己）");
-                C(lastD != null ? SocialData.Text(lastD) : null, string.Format(Loc.T("SocialMenu/Alliances/Messages/Leave"), selfName), "D17 Leave 事件走官方模板 {playerName} left the Alliance");
+                C(lastD != null ? SocialData.Text(lastD) : null, AllianceEventText("SocialMenu/Alliances/Messages/Leave", selfName, null, null), "D17 Leave 事件走官方模板 {playerName} left the Alliance");
                 SocialData.ReloadAllianceFromDiskForTest();
                 Tr(!SocialData.AllianceIsMember, "D18 重载后仍是未入盟（Quit 已落盘）");
                 Tr(search.gameObject.activeSelf && !memberTab.gameObject.activeSelf, "D19 重载刷新后 UI 仍是 Search");
@@ -433,7 +441,7 @@ public static class SocialAlliance_Assert
                     Tr(gb.Chrome != null && !gb.Chrome.Confirm.gameObject.activeSelf && !gb.Chrome.Cancel.gameObject.activeSelf && !gb.Chrome.Languages.gameObject.activeSelf && !gb.Chrome.Privacy.gameObject.activeSelf,
                        "F43 非编辑态：Confirm/Cancel/两个下拉隐藏，摘要可见");
                 }
-                Tr(SaveCenter.Exists(SocialData.AllianceStateKey), "F44 `AllianceState.json` 在盘上");
+                Tr(SaveCenter.Exists(SocialData.AllianceStateKey), "F44 `" + SocialData.AllianceStateKey + ".json` 在盘上");
                 // 落盘 → 重载
                 SocialData.ReloadAllianceFromDiskForTest();
                 Tr(SocialData.AllianceIsMember && SocialData.AllianceName == "My Test Guild", "F45 重载后仍在 My Test Guild");
@@ -518,11 +526,23 @@ public static class SocialAlliance_Assert
                     var rAdm = SocialData.AllianceUpdateCurrentGroup("Admin edit", 1, "Global");
                     C(rAdm.Ok, true, "G35 Admin(2) 可保存改盟设置");
                     C(SocialData.AllianceSnapshotForTest().Current.Desc, "Admin edit", "G36 Admin 的修改生效");
-                    stNow.Current.Members[0].RoleId = 0; stNow.Current.Members[0].Role = "Member";
-                    SocialData.AllianceInstallStateForTest(stNow, persist: true);
+                    // 🔴 会话447（实跑 G38 唯一红）：旧夹具拿 G32/G34 **之前**的 `stNow`（Desc="Updated description"）只改角色
+                    //   再 InstallState ⇒ 把 G35 刚保存成功的 "Admin edit" 回滚掉了；随后断言却拿 "Admin edit" 当「调用前状态」。
+                    //   产品 `AllianceUpdateCurrentGroup` 在 self.RoleId<2 时直接 Fail、未提交任何字段（rMem.Ok=false 正确）。
+                    //   夹具改为从**当下**（Admin 已保存后）取快照再降为 Member，并逐字段对比调用前后（Desc/Region/Privacy 都不得变）。
+                    var stMem = SocialData.AllianceSnapshotForTest();
+                    stMem.Current.Members[0].RoleId = 0; stMem.Current.Members[0].Role = "Member";
+                    SocialData.AllianceInstallStateForTest(stMem, persist: true);
                     Tr(!memberTab.GeneralBinding.Chrome.Edit.gameObject.activeSelf, "G37 Member(0) ⇒ Edit 不可见（审计 A14 修正）");
+                    var beforeMemEdit = SocialData.AllianceSnapshotForTest().Current;
                     var rMem = SocialData.AllianceUpdateCurrentGroup("hack2", 0, "Global");
-                    Tr(!rMem.Ok && SocialData.AllianceSnapshotForTest().Current.Desc == "Admin edit", "G38 Member(0) 调 UpdateCurrentGroup 被拒、状态不变");
+                    var afterMemEdit = SocialData.AllianceSnapshotForTest().Current;
+                    Tr(!rMem.Ok && !string.IsNullOrEmpty(rMem.Error)
+                       && afterMemEdit != null && beforeMemEdit != null
+                       && afterMemEdit.Desc == "Admin edit" && afterMemEdit.Desc == beforeMemEdit.Desc
+                       && afterMemEdit.Region == "Global" && afterMemEdit.Region == beforeMemEdit.Region
+                       && afterMemEdit.Privacy == 1 && afterMemEdit.Privacy == beforeMemEdit.Privacy,
+                       "G38 Member(0) 调 UpdateCurrentGroup 被拒、状态不变（实际 rMem.Ok=" + rMem.Ok + " · Error=" + (rMem.Error ?? "<空>") + " · 调用前 Desc=" + (beforeMemEdit != null ? beforeMemEdit.Desc : "<null>") + " · 调用后 Desc=" + (afterMemEdit != null ? afterMemEdit.Desc : "<null>") + "）");
                 }
             }
 
@@ -649,7 +669,7 @@ public static class SocialAlliance_Assert
                     C(LastAllianceMsgType(), SocialData.ChatMessage.TypePromoted, "I15 追加 Promoted 系统事件");
                     var pm = LastAllianceMsg();
                     Tr(pm != null && pm.Sender == selfName && pm.TargetPlayer == "Dan" && pm.LocData == "1", "I16 Promoted 事件：actor=自己, target=Dan, role=1");
-                    C(pm != null ? SocialData.Text(pm) : null, string.Format(Loc.T("SocialMenu/Alliances/Messages/Promoted"), selfName, "Dan", Loc.T("SocialMenu/Alliances/Role/Moderator")), "I17 事件文字走官方模板（含角色词条 Moderator）");
+                    C(pm != null ? SocialData.Text(pm) : null, AllianceEventText("SocialMenu/Alliances/Messages/Promoted", selfName, "Dan", Loc.T("SocialMenu/Alliances/Role/Moderator")), "I17 事件文字走官方模板（含角色词条 Moderator）");
                     var rowDan = FindMemberRow(memberTab.transform, "Dan");
                     C(rowDan != null ? LabelText(Child(rowDan, "member role")) : null, Loc.T("SocialMenu/Alliances/Role/Moderator"), "I18 成员行角色立刻刷新为 Moderator");
                     var afterPromote = ReloadAndGetCurrent();
@@ -668,7 +688,7 @@ public static class SocialAlliance_Assert
                         C(LastAllianceMsgType(), SocialData.ChatMessage.TypeDemoted, "I24 追加 Demoted 系统事件");
                         var dm = LastAllianceMsg();
                         Tr(dm != null && dm.Sender == selfName && dm.TargetPlayer == "Dan" && dm.LocData == "0", "I25 Demoted 事件：actor=自己, target=Dan, role=0");
-                        C(dm != null ? SocialData.Text(dm) : null, string.Format(Loc.T("SocialMenu/Alliances/Messages/Demoted"), selfName, "Dan", Loc.T("SocialMenu/Alliances/Role/Member")), "I26 Demoted 事件文字走官方模板（含 Member 词条）");
+                        C(dm != null ? SocialData.Text(dm) : null, AllianceEventText("SocialMenu/Alliances/Messages/Demoted", selfName, "Dan", Loc.T("SocialMenu/Alliances/Role/Member")), "I26 Demoted 事件文字走官方模板（含 Member 词条）");
                         var rDan = ReloadAndGetCurrent().Members.Find(m => m.Id == "m-dan");
                         Tr(rDan != null && rDan.RoleId == 0, "I27 Demote 已落盘（重载 Dan=Member）");
                     }
@@ -700,7 +720,7 @@ public static class SocialAlliance_Assert
                         C(LastAllianceMsgType(), SocialData.ChatMessage.TypeKickPlayer, "I39 追加 KickPlayer 系统事件");
                         var km = LastAllianceMsg();
                         Tr(km != null && km.Sender == selfName && km.TargetPlayer == "Eve", "I40 Kick 事件：{playerName}=自己（操作者）, {targetPlayer}=Eve");
-                        C(km != null ? SocialData.Text(km) : null, string.Format(Loc.T("SocialMenu/Alliances/Messages/KickPlayer"), "Eve", selfName), "I41 Kick 事件文字走官方模板 `{targetPlayer} has been kicked by {playerName}`（先 target 再 actor）");
+                        C(km != null ? SocialData.Text(km) : null, AllianceEventText("SocialMenu/Alliances/Messages/KickPlayer", selfName, "Eve", null), "I41 Kick 事件文字走官方模板 `{targetPlayer} has been kicked by {playerName}`（先 target 再 actor）");
                         C(memberTab.GeneralBinding.MembersLabel.Text, Loc.T("SocialMenu/Alliances/Members") + " 4/20", "I42 General 成员计数立刻变 4/20");
                         Tr(FindMemberRow(memberTab.transform, "Eve") == null, "I43 Eve 的成员行立刻消失");
                         var rAfterKick = ReloadAndGetCurrent();
@@ -761,7 +781,7 @@ public static class SocialAlliance_Assert
                         C(LastAllianceMsgType(), SocialData.ChatMessage.TypePromoted, "I70 追加 Promoted 系统事件");
                         var tm = LastAllianceMsg();
                         Tr(tm != null && tm.Sender == selfName && tm.TargetPlayer == "Bob" && tm.LocData == "3", "I71 转交事件：actor=原 Leader(自己), target=Bob, role=3");
-                        C(tm != null ? SocialData.Text(tm) : null, string.Format(Loc.T("SocialMenu/Alliances/Messages/Promoted"), selfName, "Bob", Loc.T("SocialMenu/Alliances/Role/Leader")), "I72 转交事件走官方 Promoted 模板（Leader 词条）");
+                        C(tm != null ? SocialData.Text(tm) : null, AllianceEventText("SocialMenu/Alliances/Messages/Promoted", selfName, "Bob", Loc.T("SocialMenu/Alliances/Role/Leader")), "I72 转交事件走官方 Promoted 模板（Leader 词条）");
                         Tr(!pop.gameObject.activeSelf, "I73 转交成功后选项面板关闭");
                         Tr(memberTab.GeneralBinding.Chrome.Edit.gameObject.activeSelf, "I74 自己现在是 Admin(2) ⇒ Edit 仍可见");
                         var rowBob2 = FindMemberRow(memberTab.transform, "Bob");
@@ -877,10 +897,273 @@ public static class SocialAlliance_Assert
                 Tr(!AllianceTrophyModel.HasDefs, "K4 复位会撤掉自动装的默认奖杯定义");
                 C(SocialData.Friends.Count, friendsBefore, "K5 联盟复位不动好友表（不越界）");
                 C(SocialData.ChatMessages.Count, chatBefore, "K6 联盟复位不删聊天历史（不越界）");
-                Tr(File.Exists(Path.Combine(tmpRoot, SocialData.AllianceStateKey + ".json")), "K7 联盟自己的存档键 `AllianceState.json` 在盘上");
+                Tr(File.Exists(Path.Combine(tmpRoot, SocialData.AllianceStateKey + ".json")), "K7 联盟自己的存档键 `" + SocialData.AllianceStateKey + ".json` 在盘上");
                 string allyRaw = SaveCenter.GetRaw(SocialData.AllianceStateKey) ?? "";
-                Tr(allyRaw.Contains("\"Current\"") && allyRaw.Contains("\"Catalog\"") && allyRaw.Contains("\"Invited\"") && !allyRaw.Contains("\"friends\""),
-                   "K8 联盟键 payload 只含联盟形状（Current/Catalog/Invited），不含好友/聊天字段（好友/聊天各写自己的键；系统事件经核心 TryPost 写聊天键）");
+                // 会话447：退盟后 Current=null，JsonUtility 不写 null 字段 ⇒ payload 里没有 "Current" 键是正常；必须有显式
+                // `"HasCurrent":false`（否则 FromJson 会把缺失的 Current 物化成非 null 空子树，重开又当在盟）+ Catalog/Invited，且无好友/聊天字段。
+                Tr(allyRaw.Contains("\"HasCurrent\":false") && allyRaw.Contains("\"Catalog\"") && allyRaw.Contains("\"Invited\"") && !allyRaw.Contains("\"friends\"") && !allyRaw.Contains("\"messages\""),
+                   "K8 联盟键 payload：未入盟时显式 `\"HasCurrent\":false` + Catalog/Invited，不含好友/聊天字段（实得前 200 字：" + (allyRaw.Length > 200 ? allyRaw.Substring(0, 200) : allyRaw) + "）");
+            }
+
+            // ======================================================== 会话447：邀请他人入盟（原版 ProfileTab.inviteToAllianceButton）
+            MenuCheck.Section(_sink, "L · 离线邀请他人入盟 / 取消邀请（AM-09/A22：角色门槛 · 已在盟/满员不可邀 · 落盘重载）");
+            string invSelfName = ProfileData.PlayerName;
+            {
+                var si = new SocialData.AllianceStateDto();
+                var gi = MakeGroup("wf-test-invite", "Invite Co", "invite tests", "English", 0, 100, 0, "Default_Badge", 1, 1766000000000L);
+                gi.Members.Add(MakeMember("local-player", invSelfName, 3, 100, 3, true));
+                gi.Members.Add(MakeMember("m-bob", "Bob", 2, 90, 3, false));
+                gi.Members.Add(MakeMember("m-cara", "Cara", 1, 80, 3, false));
+                gi.Members.Add(MakeMember("m-dan", "Dan", 0, 70, 3, false));
+                si.Current = gi;
+                // 未入盟：一律不可邀请
+                SocialData.ResetAllianceOfflineForTest();
+                Tr(!SocialData.AllianceCanInvitePlayer("x-stranger", "Stranger One") && SocialData.AllianceInviteEligibility("x-stranger", "Stranger One") == "viewer_not_in_alliance",
+                   "L1 未入盟 ⇒ 对方资料页不出现邀请按钮（原版 ProfileTab: `IsInGroup` 不成立）");
+                Tr(!SocialData.AllianceInvitePlayer("x-stranger", "Stranger One").Ok && SocialData.AllianceSentInviteCount == 0, "L2 未入盟调 AllianceInvitePlayer 被拒、无部分修改");
+
+                SocialData.AllianceInstallStateForTest(si, persist: true);
+                Tr(!SocialData.AllianceCanInvitePlayer("", ""), "L3 目标无 id 无名 ⇒ 不可邀（target_unknown）");
+                Tr(!SocialData.AllianceCanInvitePlayer("m-bob", "Bob") && SocialData.AllianceInviteEligibility("m-bob", "Bob") == "target_is_member",
+                   "L4 目标已在本盟成员表 ⇒ 不可邀（原版 `!Any(members, id)` 条件）");
+                Tr(!SocialData.AllianceCanInvitePlayer("local-player", invSelfName) && SocialData.AllianceInviteEligibility("local-player", invSelfName) == "target_is_self", "L5 不能邀请自己");
+                Tr(SocialData.AllianceCanInvitePlayer("x-stranger", "Stranger One"), "L6 ★ Leader(3) + 对方不在本盟 + 未满员 ⇒ 可邀请");
+                Tr(SocialData.AllianceInviteEligibility("x-stranger", "Stranger One") == "", "L6b 资格原因码为空串");
+
+                var rInv = SocialData.AllianceInvitePlayer("x-stranger", "Stranger One");
+                Tr(rInv.Ok, "L7 ★ AllianceInvitePlayer 成功（🔶 本地记入 SentInvites）");
+                Tr(SocialData.AllianceHasInvitedPlayer("x-stranger", "Stranger One") && SocialData.AllianceSentInviteCount == 1, "L8 已邀请：HasInvitedPlayer=true、发送名单 1 条（原版 HasBeenInvited ⇒ 按钮换 CancelInvitation）");
+                Tr(!SocialData.AllianceInvitePlayer("x-stranger", "Stranger One").Ok && SocialData.AllianceSentInviteCount == 1, "L9 重复邀请同一人 ⇒ 被拒、名单不重复");
+                SocialData.ReloadAllianceFromDiskForTest();
+                var invReload = SocialData.AllianceSnapshotForTest();
+                Tr(SocialData.AllianceIsMember && invReload.Current != null && invReload.Current.Name == "Invite Co", "L10 重载后仍在 Invite Co（HasCurrent 判定未被 JsonUtility 空子树骗过）");
+                Tr(invReload.SentInvites != null && invReload.SentInvites.Count == 1
+                   && invReload.SentInvites[0].TargetId == "x-stranger" && invReload.SentInvites[0].TargetName == "Stranger One" && SocialData.AllianceHasInvitedPlayer("x-stranger", "Stranger One"),
+                   "L11 ★ 已发出的邀请随 AllianceState 落盘 → 重开后仍在（按钮仍应显示 CancelInvitation）");
+                var rCan = SocialData.AllianceCancelInvitation("x-stranger", "Stranger One");
+                Tr(rCan.Ok && !SocialData.AllianceHasInvitedPlayer("x-stranger", "Stranger One") && SocialData.AllianceSentInviteCount == 0, "L12 ★ CancelInvitation 成功撤回、名单回 0（按钮换回 InvitePlayer）");
+                Tr(!SocialData.AllianceCancelInvitation("x-stranger", "Stranger One").Ok, "L13 没有对应邀请时取消 ⇒ 被拒");
+                SocialData.ReloadAllianceFromDiskForTest();
+                Tr(SocialData.AllianceSentInviteCount == 0 && !SocialData.AllianceHasInvitedPlayer("x-stranger", "Stranger One"), "L14 撤回已落盘（重载后仍未邀请）");
+
+                // 角色门槛：原版只要求 >= Moderator(1)（Admin 也可）；Member(0) 不行
+                var sAdm = SocialData.AllianceSnapshotForTest(); sAdm.Current.Members[0].RoleId = 2;
+                SocialData.AllianceInstallStateForTest(sAdm, persist: false);
+                Tr(SocialData.AllianceCanInvitePlayer("x-admin-target", "Admin Target"), "L15 Admin(2) 也可邀请（>= Moderator）");
+                var sMod = SocialData.AllianceSnapshotForTest(); sMod.Current.Members[0].RoleId = 1;
+                SocialData.AllianceInstallStateForTest(sMod, persist: false);
+                Tr(SocialData.AllianceCanInvitePlayer("x-mod-target", "Mod Target") && SocialData.AllianceInvitePlayer("x-mod-target", "Mod Target").Ok,
+                   "L16 ★ Moderator(1) 可邀请（原版 role >= GroupRole.Moderator）");
+                Tr(SocialData.AllianceCancelInvitation("x-mod-target", "Mod Target").Ok, "L16b Moderator 也可取消自己联盟发出的邀请");
+                var sMem = SocialData.AllianceSnapshotForTest(); sMem.Current.Members[0].RoleId = 0;
+                SocialData.AllianceInstallStateForTest(sMem, persist: false);
+                Tr(!SocialData.AllianceCanInvitePlayer("x-mem-target", "Mem Target") && SocialData.AllianceInviteEligibility("x-mem-target", "Mem Target") == "viewer_role_below_moderator",
+                   "L17 ★ Member(0) 不可邀请（按钮隐藏）");
+                Tr(!SocialData.AllianceInvitePlayer("x-mem-target", "Mem Target").Ok && SocialData.AllianceSentInviteCount == 0, "L18 Member(0) 调 AllianceInvitePlayer 被拒、名单不变");
+                Tr(!SocialData.AllianceCancelInvitation("x-none", "None").Ok, "L19 无权限/无记录时取消被拒");
+
+                // 满员（MemberMax）不可邀
+                var sFull = SocialData.AllianceSnapshotForTest(); sFull.Current.Members[0].RoleId = 3;
+                sFull.Current.MemberMax = 20;
+                for (int i = sFull.Current.Members.Count; i < 20; i++) sFull.Current.Members.Add(MakeMember("m-fill-" + i, "Fill " + i, 0, 10, 3, false));
+                SocialData.AllianceInstallStateForTest(sFull, persist: false);
+                Tr(SocialData.AllianceInviteEligibility("x-full-target", "Full Target") == "alliance_full" && !SocialData.AllianceCanInvitePlayer("x-full-target", "Full Target"),
+                   "L20 ★ 本盟已满员（20/20）⇒ 不可邀请（原版 memberCount < maxMemberCount 条件）");
+                Tr(!SocialData.AllianceInvitePlayer("x-full-target", "Full Target").Ok && SocialData.AllianceSentInviteCount == 0, "L21 满员时 AllianceInvitePlayer 被拒、名单不变");
+
+                // 退盟后「本盟发出的邀请」一并清掉（不是新联盟的）
+                SocialData.AllianceInstallStateForTest(si, persist: false);
+                Tr(SocialData.AllianceInvitePlayer("x-ghost", "Ghost") .Ok && SocialData.AllianceSentInviteCount == 1, "L22 前提：先发出一条邀请");
+                var rQuit = SocialData.AllianceLeave();
+                Tr(rQuit.Ok && !SocialData.AllianceIsMember && SocialData.AllianceSentInviteCount == 0 && !SocialData.AllianceHasInvitedPlayer("x-ghost", "Ghost"),
+                   "L23 退盟后 SentInvites 清空（未入盟 HasInvited=false；不把旧盟邀请带进下一个盟）");
+
+                // ---------------- 他人资料窗（真 PlayerProfileWindow + 🔶 离线资料卡）
+                MenuCheck.Section(_sink, "M · 他人资料窗（SocialProfile.Open：六页真窗 + 离线可得资料 + 原版 InvitePlayer/CancelInvitation 按钮）");
+                SocialData.AllianceInstallStateForTest(si, persist: true);
+                var pw = SocialProfile.Open(wm, "Stranger One", "x-stranger");
+                Tr(pw != null && pw.CurrentState == WindowState.Open && SocialProfile.LastOpenedWindow == pw, "M1 SocialProfile.Open ⇒ 真开 PlayerProfileWindow");
+                if (pw != null)
+                {
+                    var ps = SocialProfile.LastOpenedSnapshot;
+                    Tr(ps != null && ps.PlayerId == "x-stranger" && !ps.HasFriendRecord && !ps.IsSameAllianceMember && ps.ShowInviteButton && !ps.HasBeenInvited,
+                       "M2 离线快照：id=x-stranger、非本机好友、非本盟成员、可邀请、尚未邀请");
+                    var roots = pw.PageRoots;
+                    Tr(roots != null && roots.Length == 6, "M3 原版六页根都在");
+                    bool cards = roots != null && roots.Length == 6, notes = true;
+                    for (int i = 0; roots != null && i < roots.Length && i < 6; i++)
+                    {
+                        if (roots[i] == null || Deep(roots[i], "OfflineProfileCard") == null) cards = false;
+                        var nt = roots[i] != null ? Child(roots[i], "Stranger Note") : null;
+                        if (nt == null || LabelText(nt) != SocialProfile.OfflineBoundaryNote) notes = false;
+                    }
+                    Tr(cards && roots != null && roots[0] != null && Deep(roots[0], "OfflineProfilePlayerId") != null, "M4 ★ 六页都追加了离线资料卡；Profile 页有 PlayerId 行");
+                    Tr(notes, "M5 六页的离线边界文案替换为 OfflineBoundaryNote（不再只有旧的空态一句）");
+                    C(roots != null && roots.Length > 0 ? LabelText(Deep(roots[0], "OfflineProfilePlayerId")) : null,
+                      string.Format(Loc.T("PlayerProfile/PlayerIdDisplay"), "x-stranger"), "M6 Profile 页 PlayerId 行 = 官方 PlayerIdDisplay 填对方 id");
+                    string fs = roots != null && roots.Length > 0 ? LabelText(Deep(roots[0], "OfflineProfileFriendStatus")) : null;
+                    Tr(fs != null && fs.Contains("无本机好友记录"), "M7 非好友 ⇒ 本机好友状态如实写「无本机好友记录」（不冒充在线）");
+                    string al = roots != null && roots.Length > 0 ? LabelText(Deep(roots[0], "OfflineProfileAlliance")) : null;
+                    Tr(al != null && al.Contains("离线未记录"), "M8 非本盟成员 ⇒ 所在联盟写「离线未记录」，不编造别的盟");
+                    var ib = roots != null && roots.Length > 0 ? Child(roots[0], "InviteToAllianceButton") : null;
+                    Tr(ib != null && LabelText(Child(ib, "Button Text")) == Loc.T("SocialMenu/Alliances/InvitePlayer"),
+                       "M9 ★ Leader + 对方非成员 + 未满 ⇒ 出现邀请按钮，文案 = 官方 InvitePlayer「" + Loc.T("SocialMenu/Alliances/InvitePlayer") + "」");
+                    if (ib != null)
+                    {
+                        Click(Child(ib, "Hit"));
+                        Tr(SocialData.AllianceHasInvitedPlayer("x-stranger", "Stranger One") && LabelText(Child(ib, "Button Text")) == Loc.T("SocialMenu/Alliances/CancelInvitation"),
+                           "M10 ★ 点邀请 ⇒ 本地 SentInvites 记入、按钮文案切为官方 CancelInvitation");
+                        Click(Child(ib, "Hit"));
+                        Tr(!SocialData.AllianceHasInvitedPlayer("x-stranger", "Stranger One") && LabelText(Child(ib, "Button Text")) == Loc.T("SocialMenu/Alliances/InvitePlayer"),
+                           "M11 ★ 再点（取消邀请）⇒ 撤回、按钮文案切回 InvitePlayer");
+                    }
+                    // 其他五页：逐页官方字段名 + 离线不可得边界（不编内容）
+                    bool[] hasHead = new bool[6]; bool[] hasUnavailable = new bool[6];
+                    for (int i = 0; roots != null && i < roots.Length && i < 6; i++)
+                    {
+                        hasHead[i] = Deep(roots[i], "OfflineProfileHeading") != null;
+                        hasUnavailable[i] = Deep(roots[i], "OfflineProfileUnavailable") != null;
+                    }
+                    Tr(hasHead[1] && hasHead[2] && hasHead[3] && hasHead[4] && hasHead[5] && hasUnavailable[1] && hasUnavailable[2] && hasUnavailable[3] && hasUnavailable[4] && hasUnavailable[5],
+                       "M12 Avatar/Title/Battle Log/Trophies/Ranking 五页都有对应标题 + 「离线不可得」边界（不伪造服务器数据）");
+                    C(roots != null && roots.Length > 2 ? LabelText(Deep(roots[2], "OfflineProfileHeading")) : null, Loc.T("PlayerProfile/Title"),
+                      "M13 Title 页标题 = 官方 PlayerProfile/Title");
+                    C(roots != null && roots.Length > 5 ? LabelText(Deep(roots[5], "OfflineProfileHeading")) : null, Loc.T("PlayerProfile/CurrentRank"),
+                      "M14 Ranking 页标题 = 官方 PlayerProfile/CurrentRank");
+                    pw.Close();
+                }
+
+                // 看本盟成员 Bob（Admin）：显示同盟身份；不出现邀请按钮（已在本盟）
+                var pwB = SocialProfile.Open(wm, "Bob", "m-bob");
+                var psB = SocialProfile.LastOpenedSnapshot;
+                Tr(pwB != null && psB != null && psB.IsSameAllianceMember && psB.AllianceName == "Invite Co" && psB.AllianceRoleId == 2 && psB.AllianceRole == Loc.T("SocialMenu/Alliances/Role/Admin"),
+                   "M15 本盟成员资料：快照 = 同盟 Invite Co · 官方角色名 Admin");
+                if (pwB != null && pwB.PageRoots != null && pwB.PageRoots.Length > 0)
+                {
+                    string al2 = LabelText(Deep(pwB.PageRoots[0], "OfflineProfileAlliance"));
+                    Tr(al2 != null && al2.Contains("Invite Co") && al2.Contains(Loc.T("SocialMenu/Alliances/Role/Admin")), "M16 Profile 页所在联盟行 = Invite Co · 官方管理员角色名（实得：" + al2 + "）");
+                    Tr(Child(pwB.PageRoots[0], "InviteToAllianceButton") == null && !psB.ShowInviteButton, "M17 ★ 看本盟成员 ⇒ 不出现邀请按钮（原版「对方不在本盟」不成立）");
+                    pwB.Close();
+                }
+
+                // 看本机好友 Vesper（非盟员、离线样例）：好友状态 + 样例标记如实显示。
+                // 🔶 不依赖宿主是否已播种：若本机好友表里没有这条样例（例如宿主做过 BeginTestIsolation），就临时补一条、测完删掉。
+                bool tempFriend = !SocialData.Friends.Exists(f => f != null && f.Id == "offline-sample-vesper");
+                if (tempFriend) SocialData.Friends.Add(new SocialData.Friend { Name = "Vesper" + SocialOfflineStore.SampleMark, Id = "offline-sample-vesper", Status = 3, Online = true });
+                var pwF = SocialProfile.Open(wm, "Vesper" + SocialOfflineStore.SampleMark, "offline-sample-vesper");
+                var psF = SocialProfile.LastOpenedSnapshot;
+                Tr(pwF != null && psF != null && psF.IsOfflineSample && psF.HasFriendRecord && psF.FriendStatus == 3 && psF.FriendStatusText.Contains("Connected"),
+                   "M18 离线样例好友 Vesper：快照标注 IsOfflineSample、好友状态 Connected（不冒充真人）");
+                if (pwF != null && pwF.PageRoots != null && pwF.PageRoots.Length > 0)
+                {
+                    string fs2 = LabelText(Deep(pwF.PageRoots[0], "OfflineProfileFriendStatus"));
+                    string hd = LabelText(Deep(pwF.PageRoots[0], "OfflineProfileHeading"));
+                    Tr(fs2 != null && fs2.Contains("Connected") && hd != null && hd.Contains("离线样例"), "M19 ★ Profile 页显示好友状态 Connected 且标题明示「离线样例」");
+                    pwF.Close();
+                }
+                if (tempFriend) SocialData.Friends.RemoveAll(f => f != null && f.Id == "offline-sample-vesper");
+                SocialData.ResetAllianceOfflineForTest();
+            }
+
+            // ======================================================== 会话447：Duel 模式钮的离线边界（引擎侧口；按钮接线见交付回报）
+            MenuCheck.Section(_sink, "N · 挑战弹窗模式钮的离线边界口（ChallengeManager.HandleDuelModePressed）");
+            {
+                ChallengeManager.ClearDuelAttemptForTest();
+                ChallengeManager.Reset();
+                bool started = ChallengeManager.HandleDuelModePressed("Skirmish", "Vesper" + SocialOfflineStore.SampleMark, "offline-sample-vesper");
+                Tr(!started, "N1 离线点 Skirmish ⇒ 不发起（返回 false，不假装已发邀约）");
+                Tr(ChallengeManager.LastDuelBoundary == ChallengeManager.DuelOfflineBoundaryKey && ChallengeManager.LastDuelMode == "Skirmish" && ChallengeManager.LastDuelOpponent == "Vesper" + SocialOfflineStore.SampleMark,
+                   "N2 记录本次尝试：boundary=offline_no_transport / mode=Skirmish / 真实对手名");
+                Tr(ChallengeManager.State == DuelState.Idle, "N3 ★ 状态保持 Idle（不置假的 InviteSent）");
+                Tr(ChallengeManager.HandleDuelModePressed("Classic", "Kestrel" + SocialOfflineStore.SampleMark, "offline-sample-kestrel") == false && ChallengeManager.LastDuelMode == "Classic" && ChallengeManager.State == DuelState.Idle,
+                   "N4 Classic 同样只给离线边界、状态不变");
+
+                // N5+：经生产入口开挑战弹窗 ⇒ 两模式钮离线可见、可点，点了不再是「只写日志」：给边界提示并记状态
+                ChallengeManager.ClearDuelAttemptForTest();
+                var duel = ChallengeManager.OpenStartChallengeWindow("DuelTarget", wm, "offline-duel-target-id");
+                Tr(duel != null && duel.CurrentState == WindowState.Open && DuelPopupWindow.LastOpened == duel, "N5 `ChallengeManager.OpenStartChallengeWindow` ⇒ 真开 DuelPopupWindow");
+                if (duel != null)
+                {
+                    var bs = Deep(duel.transform, "Button Skirmish"); var bc = Deep(duel.transform, "Button Classic");
+                    Tr(bs != null && bc != null && bs.gameObject.activeSelf && bc.gameObject.activeSelf, "N6 ★ 离线适配：两个模式钮都可见（原版不在活动期会整颗隐藏 ⇒ 离线显式放开入口）");
+                    var skWb = bs != null && Child(bs, "Hit") != null ? ButtonOf(Child(bs, "Hit")) : null;
+                    var clWb = bc != null && Child(bc, "Hit") != null ? ButtonOf(Child(bc, "Hit")) : null;
+                    Tr(skWb != null && skWb.Interactable && !skWb.SoftDisabled, "N7 ★ Skirmish 钮可交互（不再因无活动卡组而灰）");
+                    if (skWb != null)
+                    {
+                        skWb.Click();
+                        Tr(ChallengeManager.LastDuelBoundary == ChallengeManager.DuelOfflineBoundaryKey && ChallengeManager.LastDuelMode == "Skirmish" && ChallengeManager.LastDuelOpponent == "DuelTarget" && ChallengeManager.State == DuelState.Idle,
+                           "N8 ★★ 点 Skirmish ⇒ 走离线边界口（boundary / mode / 真实对手名；State 仍 Idle，不置假的 InviteSent）");
+                    }
+                    if (clWb != null)
+                    {
+                        clWb.Click();
+                        Tr(ChallengeManager.LastDuelBoundary == ChallengeManager.DuelOfflineBoundaryKey && ChallengeManager.LastDuelMode == "Classic" && ChallengeManager.LastDuelOpponent == "DuelTarget" && ChallengeManager.State == DuelState.Idle,
+                           "N9 ★★ 点 Classic ⇒ 同样走离线边界口（不再是只打日志）");
+                    }
+                    Tr(duel.OpponentName == "DuelTarget" && duel.PlayerId == "offline-duel-target-id", "N10 文本/携带 id 仍是真实对手（未改写成调试名）");
+                    try { duel.Close(); } catch (Exception) { }
+                }
+                ChallengeManager.ClearDuelAttemptForTest();
+            }
+
+            // ======================================================== 会话447：AllianceEventScorePanel.RefreshFromLocalAlliance（DraftModeWindow 接线点）
+            MenuCheck.Section(_sink, "O · 联盟活动记分面板按本地离线联盟状态绑定（In Alliance / No Alliance；不编分数）");
+            {
+                var host = new GameObject("A103OfflineHost");
+                try
+                {
+                    SocialData.ResetAllianceOfflineForTest();
+                    var panel = AllianceEventScorePanel.Create(host.transform, 0f, 0f);
+                    Tr(panel != null, "O0 前提：`AllianceEventScorePanel.Create` 建得出来");
+                    if (panel != null)
+                    {
+                        panel.RefreshFromLocalAlliance();
+                        Tr(!panel.IsInAlliance && panel.NoAllianceGo.activeSelf && !panel.InAllianceGo.activeSelf, "O1 未入盟 ⇒ 走原版 No Alliance 支（Join Alliances Button 可见）");
+                        Tr(!panel.ViewLeaderboardButton.gameObject.activeSelf && !panel.NoAllianceLeaderboardButton.gameObject.activeSelf, "O2 榜 id 离线无源 ⇒ 原版两颗榜钮都隐藏（SetLeaderboardId(null)）");
+                        var sO = new SocialData.AllianceStateDto();
+                        var gO = MakeGroup("wf-test-scorepanel", "Score Panel Alli", "score", "English", 0, 77, 0, "Default_Badge", 1, 1766000000000L);
+                        gO.Members.Add(MakeMember("local-player", ProfileData.PlayerName, 3, 77, 3, true));
+                        sO.Current = gO;
+                        SocialData.AllianceInstallStateForTest(sO, persist: false);
+                        Tr(panel.IsInAlliance && panel.InAllianceGo.activeSelf && !panel.NoAllianceGo.activeSelf, "O3 ★ 入盟状态变更（AllianceChanged）⇒ 面板自动切到 In Alliance 支");
+                        Tr(LabelText(panel.AllianceName) == "Score Panel Alli", "O4 In Alliance 的 `Alliance Name` 来自本地当前联盟快照（实得：" + (LabelText(panel.AllianceName) ?? "<null>") + "）");
+                        Tr(!panel.ViewLeaderboardButton.gameObject.activeSelf, "O5 In Alliance 支的榜钮仍隐藏（榜 id 无源不伪造）");
+                        Tr(panel.ScoreInfo != null && panel.ScoreInfo.ScoreLabels.Count == 5 && panel.ScoreInfo.ScoreLabels[0] != null && panel.ScoreInfo.ScoreLabels[0].Text == "1256",
+                           "O6 活动分数/里程碑离线无源 ⇒ 记分条保持 prefab 出厂占位（不编活动分）");
+                        SocialData.AllianceLeave();
+                        Tr(!panel.IsInAlliance && panel.NoAllianceGo.activeSelf && !panel.InAllianceGo.activeSelf, "O7 退盟 ⇒ 面板自动回 No Alliance 支");
+                    }
+                }
+                finally { UnityEngine.Object.DestroyImmediate(host); }
+            }
+
+            // ======================================================== 会话447：公开联盟四段排序 · 第 4 键方向回归（实跑 MainMenuScene 抓到）
+            MenuCheck.Section(_sink, "P · 公开联盟列表四段排序：第 4 键 memberCount 是 ThenBy 升序（≠ 降序）");
+            {
+                // 原版真值（ilspy `AlliancesController.cs`：FetchGroupList :474-513 / FetchGroupListFiltered :610-649 / 缓存刷新 :1749-1788）：
+                //   ① OrderBy(IsFull) ② ThenByDescending(lastActivity.Date) ③ ThenByDescending(rating) ④ **ThenBy(memberCount) 升序**。
+                // 夹具：11 条全部未满、同活跃日(0)、同评分("")，只有成员数 1..11 递增 ⇒ 原版稳定排序 = Open1,Open2,…,Open11（升序）。
+                // 446 误按审计正文写成「成员数降序」⇒ 成员多的 Open11 反成第一行，旧 MainMenuScene 播到底只见 Open6..Open1（首尾倒置）。
+                var sortSrc = SocialData.OpenAlliances;
+                try
+                {
+                    sortSrc.Clear();
+                    for (int i = 1; i <= 11; i++)
+                        sortSrc.Add(new SocialData.AllianceListing { Name = "Sort " + i, Region = "Global", Members = i, MemberMax = 20, Rating = "", LastActivityMs = 0 });
+                    alloc.Search.RebuildForTest();
+                    int y1 = RowY(alloc.Search.transform, "Entry", "Title", "Sort 1");
+                    int y2 = RowY(alloc.Search.transform, "Entry", "Title", "Sort 2");
+                    int y3 = RowY(alloc.Search.transform, "Entry", "Title", "Sort 3");
+                    C(y1, 0, "P1 ★ 同满员/同日/同评分时，成员数最少的 Sort 1（1 人）排第 1 行（原版第四键 ThenBy 升序；旧降序实现此处为 -1/未建）");
+                    C(y2, 1, "P2 Sort 2（2 人）排第 2 行（升序）");
+                    C(y3, 2, "P3 Sort 3（3 人）排第 3 行（升序；不是 11/10/9 倒置）");
+                }
+                finally
+                {
+                    sortSrc.Clear();
+                    alloc.Search.RebuildForTest();
+                }
             }
         }
         catch (Exception e)
@@ -915,6 +1198,19 @@ public static class SocialAlliance_Assert
             catch (Exception) { }
             Debug.Log(_sink.P + "=== SocialAlliance 合计：" + _sink.Pass + " 通过 / " + _sink.Fail + " 失败 ===");
         }
+    }
+
+    /// <summary>官方联盟系统事件模板的期望串（= `SocialData.Text` 对 Join/Leave/KickPlayer/Promoted/Demoted 的同一套占位符替换：
+    /// 模板里是 `{playerName}` / `{targetPlayer}` / `{locData}` **命名占位符**，不是 `string.Format` 的 `{0}`）。
+    /// 会话447：旧断言把官方模板直接丢给 `string.Format(template, selfName)` ⇒ 实跑在 C27 抛 FormatException 把整段打断；
+    /// 这里独立按官方原文替换算期望，仍与产品 `SocialData.Text` 对拍（不是拿被测输出当期望）。</summary>
+    static string AllianceEventText(string termKey, string actor, string target, string roleText)
+    {
+        string t = Loc.T(termKey) ?? "";
+        if (actor != null) t = t.Replace("{playerName}", actor);
+        if (target != null) t = t.Replace("{targetPlayer}", target);
+        if (roleText != null) t = t.Replace("{locData}", roleText);
+        return t;
     }
 
     static void A(List<SocialData.AllianceGroupDto> inv, List<SocialData.AllianceGroupDto> cat) { }

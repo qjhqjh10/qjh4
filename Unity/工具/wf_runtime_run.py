@@ -20,6 +20,9 @@
     替换前备份并核对诊断 DLL md5，finally 无条件从生产归档写回并核对 md5；不碰 game_b。
   * 只杀自己 Popen 出来的进程树（taskkill /PID <own> /T /F），只停自己起的假服务端。
   * runner 不清存档、不改探针、不改游戏数据；状态隔离场景用顶层 env / env_by_side 传覆盖。
+  * 会话449：replica 侧默认在启动 Player 前把 HKCU\\Software\\QJHWarpforge\\WarpforgeReplica 整键导出到
+    <run>/backup/playerprefs_before.reg（不存在则记 existed=false，不建假键）；finally 杀进程后还原并回读校验，
+    失败进 cleanup.errors 并使 run 失败。--no-registry-restore 仅调试用；oracle 不碰注册表；--dry-run 不读写注册表。
   * --dry-run 只做场景校验与命令/env/控制序列规划，不探测/启动任何进程、不写文件。
 
 坐标：场景里的 xy / xy2 均为【目标窗口客户区相对像素】；实际注入前 win 置前并从
@@ -45,6 +48,11 @@ import sys
 import time
 import traceback
 
+try:                    # 会话449：replica 的 PlayerPrefs 落真实 HKCU 注册表；仅 Windows 有 winreg
+    import winreg
+except ImportError:     # pragma: no cover - 非 Windows 只做 pure plan 时给出明确错误
+    winreg = None
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 WF_CLICK = os.path.join(HERE, "wf_click.py")
 WF_AGENT = "E:/warpforge/05_工具/tools/wf_agent.py"
@@ -68,9 +76,53 @@ AGENT_PORT = 8767
 CONTROL_CMDS = ("marker", "snapshot", "watch_begin", "watch_end", "stop")
 INPUT_OPS = ("move", "click", "click_xy", "down", "up", "drag", "wheel", "key")
 OPS = ("wait_ms", "wait", "wait_until_trace", "marker", "snapshot", "shot",
-       "watch_begin", "watch_end", "send_control", "move", "click", "click_xy",
+       "watch_begin", "watch_end", "send_control", "state_checkpoint", "move", "click", "click_xy",
        "down", "up", "drag", "wheel", "key", "wait_window")
 BUTTONS = ("left", "right", "middle")
+# ---- 领域状态检查点（只读探针，源码 2026-12-26 会话447 核对）-------------------------------
+# 每个探针的实际控制通道/输出文件（以 .cs 源码为准，不改探针）：
+#   account    AccountSettingsStateProbe         <run>/account_control.jsonl   {"seq":N,"cmd":"state","name":"..."} → domain_state_account.jsonl
+#              kind=state + kind=ack(cmd=state,seq,name)（有回执）
+#   collection CollectionDeckPersistenceStateProbe <run>/collection_control.jsonl {"seq":N,"cmd":"state","name":"..."} → domain_state_collection.jsonl
+#              state 行 reason=transition,name=<name>；无 ack（seq 字段探针不读）
+#   social     SocialRuntimeStateProbe           <run>/state_request.txt（整文件内容变化触发；每个非空行一次 state reason=request:<line>）→ domain_state_social.jsonl
+#              不写 control.jsonl、无 ack；runner 每次用单行覆盖，重复同名用尾随空格让原文变化（trim 后同名）
+#   shop       ShopEconomyStateProbe             共享 <run>/control.jsonl 的 marker/snapshot（why=marker|snapshot, marker=<name>）→ domain_state_shop.jsonl
+#              runner 发 {"seq":N,"cmd":"marker","name":"..."}；副作用：runtime_trace/social 也会看到这个 marker
+#   mainmenu   MainMenuRuntimeStateProbe         无控制文件/无手动触发（逐帧变化 + 1000ms 心跳自动写 domain_state_mainmenu.jsonl）→ 不支持 state_checkpoint
+STATE_DEFAULT_DOMAIN = "account"
+STATE_DEFAULT_WAIT_ACK_MS = 1500
+STATE_MAX_WAIT_ACK_MS = 600000
+STATE_NAME_MAX_LEN = 120
+STATE_CONTROL_MAP = {
+    "account": {"channel": "account", "mode": "jsonl_state", "control_file": "account_control.jsonl",
+                "state_file": "domain_state_account.jsonl", "acks": True, "holds_state": False,
+                "probe": "AccountSettingsStateProbe"},
+    "collection": {"channel": "collection", "mode": "jsonl_state", "control_file": "collection_control.jsonl",
+                   "state_file": "domain_state_collection.jsonl", "acks": False, "holds_state": False,
+                   "probe": "CollectionDeckPersistenceStateProbe"},
+    "social": {"channel": "social", "mode": "text_request", "control_file": "state_request.txt",
+               "state_file": "domain_state_social.jsonl", "acks": False, "holds_state": False,
+               "probe": "SocialRuntimeStateProbe"},
+    "shop": {"channel": "shop", "mode": "shared_marker", "control_file": "control.jsonl",
+             "state_file": "domain_state_shop.jsonl", "acks": False, "holds_state": False,
+             "probe": "ShopEconomyStateProbe"},
+}
+STATE_DOMAIN_ALIASES = {"collection_deck_reward": "collection"}
+# ---- replica PlayerPrefs 注册表保护（会话449；仅 replica；oracle 不碰）-------------------------------
+# Unity Windows 独立版 PlayerPrefs 落真实注册表 HKCU\Software\<company>\<product>；复刻的 companyName=QJHWarpforge、productName=WarpforgeReplica。
+REG_PLAYERPREFS_HIVE_NAME = "HKCU"
+REG_PLAYERPREFS_SUBKEY = r"Software\QJHWarpforge\WarpforgeReplica"
+REG_PLAYERPREFS_KEY = REG_PLAYERPREFS_HIVE_NAME + "\\" + REG_PLAYERPREFS_SUBKEY
+REG_ALLOWED_SUBKEY_PREFIX = "Software\\QJHWarpforge\\"      # restore 只允许删/导入这个前缀下的键（真键或 _wf_selftest_* 测试键）
+REG_BACKUP_REL_REG = "backup/playerprefs_before.reg"
+REG_BACKUP_REL_JSON = "backup/playerprefs_before.json"
+REG_BACKUP_SCHEMA = "wf-playerprefs-backup/1"
+REG_RESTORE_RETRIES = 3
+REG_VIEW_LABEL = "64-bit (KEY_WOW64_64KEY / System32 reg.exe)"
+REG_VALUE_TYPE_NAMES = {0: "REG_NONE", 1: "REG_SZ", 2: "REG_EXPAND_SZ", 3: "REG_BINARY", 4: "REG_DWORD",
+                        5: "REG_DWORD_BIG_ENDIAN", 6: "REG_LINK", 7: "REG_MULTI_SZ", 8: "REG_RESOURCE_LIST",
+                        9: "REG_FULL_RESOURCE_DESCRIPTOR", 10: "REG_RESOURCE_REQUIREMENTS_LIST", 11: "REG_QWORD"}
 TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 RUN_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 SIDE_OVERRIDE_RE = re.compile(r"^[A-Za-z0-9_]+_by_side$")
@@ -240,6 +292,38 @@ def _raw_control(step, where):
     return raw
 
 
+def state_control_spec(domain, where="step"):
+    """state_checkpoint.domain → 探针控制通道映射（纯函数）。未知域/无控制通道的域直接报 ScenarioError。"""
+    raw = STATE_DEFAULT_DOMAIN if domain is None else domain
+    if not isinstance(raw, str) or not raw.strip():
+        raise ScenarioError("%s.domain 必须是非空字符串（可用：%s）" % (where, "/".join(sorted(STATE_CONTROL_MAP))))
+    key = raw.strip().lower()
+    key = STATE_DOMAIN_ALIASES.get(key, key)
+    if key in ("mainmenu", "main_menu"):
+        raise ScenarioError("%s.domain=%r：MainMenuRuntimeStateProbe 没有控制文件/手动触发（逐帧变化+1000ms 心跳自动写 domain_state_mainmenu.jsonl），"
+                            "不能发 state_checkpoint；请用 wait_ms 等它自动落盘" % (where, raw))
+    if key not in STATE_CONTROL_MAP:
+        raise ScenarioError("%s.domain=%r 不支持；state_checkpoint 可用：%s（mainmenu 探针无控制通道）" % (
+            where, raw, ", ".join(sorted(STATE_CONTROL_MAP))))
+    sp = dict(STATE_CONTROL_MAP[key])
+    sp["domain"] = key
+    return sp
+
+
+def validate_state_checkpoint_name(name, where):
+    """检查点名：非空单行字符串，strip 后 1..120 字（social state_request 行按 120 截断，trim 后作 name）。"""
+    if not isinstance(name, str):
+        raise ScenarioError("%s.name 必须是字符串，实为 %r" % (where, name))
+    if any(c in name for c in ("\r", "\n", "\x00")):
+        raise ScenarioError("%s.name 不能含换行/NUL" % where)
+    s = name.strip()
+    if not s:
+        raise ScenarioError("%s.name 不能为空" % where)
+    if len(s) > STATE_NAME_MAX_LEN:
+        raise ScenarioError("%s.name 过长（%d > %d 字；social 的 state_request 行会截断）" % (where, len(s), STATE_NAME_MAX_LEN))
+    return s
+
+
 def validate_step(step, where, side):
     """校验已经 apply_side_overrides 的单步（单一 side）。"""
     if not isinstance(step, dict):
@@ -296,6 +380,11 @@ def validate_step(step, where, side):
         return
     if op == "send_control":
         _raw_control(step, where)
+        return
+    if op == "state_checkpoint":
+        validate_state_checkpoint_name(step.get("name"), where)
+        state_control_spec(step.get("domain"), where)
+        _int_field(step, "wait_ack_ms", where, default=STATE_DEFAULT_WAIT_ACK_MS, minimum=0, maximum=STATE_MAX_WAIT_ACK_MS)
         return
     if op == "move":
         validate_xy(step.get("xy"), where)
@@ -481,7 +570,60 @@ def build_control_record(step, scenario_targets, seq):
             if k in step:
                 rec[k] = list(step[k]) if k in ("targets", "props") else step[k]
         return rec
+    if op == "state_checkpoint":
+        # 只有 shop 探针没有自己的控制文件，只读共享 control.jsonl 的 marker/snapshot；
+        # 对 shop 域把 state_checkpoint 规划成一条共享 marker 控制行（会同时进 runtime_trace）。
+        sp = state_control_spec(step.get("domain"), "step")
+        if sp["mode"] == "shared_marker":
+            return {"seq": seq, "cmd": "marker", "name": step["name"].strip()}
+        return None
     return None
+
+
+def build_control_plan(steps, scenario_targets):
+    """纯函数：把已解析 steps 规划成 (共享 control.jsonl 行, 领域状态检查点通道行)。
+
+    共享 control seq 与旧行为一致（只有 marker/snapshot/watch_*/send_control 占号；shop 的 state_checkpoint 占一条 marker）。
+    各域自己的 control seq 从 1 单调递增。dry-run 与实际运行共用本函数。
+    """
+    controls = []
+    state_controls = []
+    seq = 0
+    chan_seq = {}
+    for idx, step in enumerate(steps or []):
+        rec = build_control_record(step, scenario_targets, seq + 1)
+        if rec is not None:
+            seq += 1
+            controls.append(rec)
+        if not isinstance(step, dict) or step.get("op") != "state_checkpoint":
+            continue
+        sp = state_control_spec(step.get("domain"), "steps[%d]" % idx)
+        ch = sp["channel"]
+        nm = step["name"].strip()
+        wait_ms = step.get("wait_ack_ms", STATE_DEFAULT_WAIT_ACK_MS)
+        entry = {"step_index": idx, "domain": sp["domain"], "channel": ch, "mode": sp["mode"],
+                 "control_file": sp["control_file"], "state_file": sp["state_file"], "probe": sp["probe"],
+                 "wait_ack_ms": int(wait_ms)}
+        if sp["mode"] == "shared_marker":
+            entry.update({"seq": seq, "shared_control_seq": seq, "line": copy.deepcopy(rec),
+                          "side_effect": "共享 control.jsonl 的 marker：runtime_trace 也会记同名 marker（social 亦旁听）"})
+        elif sp["mode"] == "jsonl_state":
+            n = chan_seq.get(ch, 0) + 1
+            chan_seq[ch] = n
+            entry.update({"seq": n, "line": {"seq": n, "cmd": "state", "name": nm},
+                          "ack_supported": bool(sp["acks"])})
+            if sp["acks"]:
+                entry["confirm"] = "等 kind=ack(cmd=state,seq=%d,name=%s) 落盘；超时不致命" % (n, nm)
+            else:
+                entry["confirm"] = "无 ack：等新落盘 kind=state 且 name=%s（超时不致命）" % nm
+        elif sp["mode"] == "text_request":
+            n = chan_seq.get(ch, 0) + 1
+            chan_seq[ch] = n
+            content = nm + " " * (n - 1)      # 重复同名靠尾随空格让文件原文变化；探针 trim 后仍是同名
+            entry.update({"seq": n, "content": content, "write": "整文件覆盖为 content + \\n",
+                          "confirm": "无 ack：等新落盘 kind=state 且 reason=request:%s（超时不致命）" % nm})
+        state_controls.append(entry)
+    return controls, state_controls
 
 
 def trace_matches(rec, sel):
@@ -540,13 +682,9 @@ def build_plan(side, cfg, scenario_raw, run_dir):
     scenario = resolved_scenario(scenario_raw, side)
     targets = scenario.get("targets")
     extra_env = scenario_env_overrides(scenario)
-    controls = []
-    seq = 0
-    for step in scenario["steps"]:
-        rec = build_control_record(step, targets, seq + 1)
-        if rec is not None:
-            seq += 1
-            controls.append(rec)
+    controls, state_controls = build_control_plan(scenario["steps"], targets)
+    for sc in state_controls:
+        sc["target_path"] = os.path.join(os.path.abspath(run_dir), sc["control_file"]).replace("\\", "/")
     if side == "oracle":
         exe = cfg.oracle_exe
         cwd = cfg.oracle_game_dir
@@ -571,7 +709,8 @@ def build_plan(side, cfg, scenario_raw, run_dir):
             "dll": {"live": ORACLE_LIVE_DLL, "prod_archive": cfg.prod_dll, "probe_archive": cfg.probe_dll,
                     "game_b_readonly": ORACLE_GAME_B_DLL},
             "ready": {"mode": cfg.oracle_ready, "regex": cfg.oracle_ready_regex, "latest_log": cfg.oracle_log},
-            "controls": controls, "steps": scenario["steps"],
+            "controls": controls, "state_controls": state_controls, "steps": scenario["steps"],
+            "registry": {"enabled": False, "key": REG_PLAYERPREFS_KEY, "reason": "oracle 端不碰注册表（仅 replica 启用备份/还原）"},
         }
     exe = cfg.replica_exe
     ov = dict(extra_env)
@@ -586,11 +725,33 @@ def build_plan(side, cfg, scenario_raw, run_dir):
         "-wfwatchfile", os.path.join(run_abs, "watch.log"),
         "-logFile", os.path.join(run_abs, "player.log"),
     ]
+    reg_enabled = not bool(getattr(cfg, "no_registry_restore", False))
+    reg_plan = {
+        "enabled": reg_enabled, "key": REG_PLAYERPREFS_KEY, "hive": REG_PLAYERPREFS_HIVE_NAME, "view": REG_VIEW_LABEL,
+        "backup_dir": os.path.join(run_abs, "backup"),
+        "backup_file": os.path.join(run_abs, "backup", "playerprefs_before.reg"),
+        "snapshot_file": os.path.join(run_abs, "backup", "playerprefs_before.json"),
+        "backup_before_launch": True, "restore_in_finally_after_game_killed": True,
+        "if_present": "reg.exe export 整键 -> playerprefs_before.reg + 只读 snapshot json；还原：递归删整键 -> reg import 备份 -> 回读校验值集合/类型/数据摘要一致",
+        "if_absent": "existed=false：不建键、不导出 .reg，只写 snapshot json(exists=false)；还原：递归删整键（含 Unity 新建的 session id/SuperSampling 等）-> 回读校验键不存在",
+        "on_backup_failure": "RuntimeFailure：拒绝启动 replica（不假装有备份）",
+        "on_restore_failure": "记录 run_meta.registry_backup.restore.ok=false + 追加 cleanup.errors + run 非零失败（stderr 明确 warning，不静默）",
+        "reads_redirected": False,
+        "note": "仅保护运行结束后的注册表恢复；运行中探针/游戏读到的 PlayerPrefs 仍是真实 HKCU 值。dry-run 只显示计划，不读写注册表。",
+    }
+    if not reg_enabled:
+        reg_plan["planned_backup_file"] = reg_plan["backup_file"]
+        reg_plan["planned_snapshot_file"] = reg_plan["snapshot_file"]
+        reg_plan["backup_file"] = None
+        reg_plan["snapshot_file"] = None
+        reg_plan["disabled_by"] = "--no-registry-restore (debug only)"
+        reg_plan["disabled_note"] = "显式关闭：不备份、不还原，运行期间对真实 PlayerPrefs 的修改将保留"
     return {
         "side": "replica", "run_dir": run_abs,
         "environment_tags": ["replica_player"] + (["scenario_env_override"] if extra_env else []),
         "launch": {"argv": argv, "cwd": REPLICA_DIR, "env_overrides": ov},
-        "controls": controls, "steps": scenario["steps"],
+        "controls": controls, "state_controls": state_controls, "steps": scenario["steps"],
+        "registry": reg_plan,
     }
 
 
@@ -857,6 +1018,8 @@ class Runner:
         self.seq = 0
         self.current_marker = None
         self.control_records = []
+        self.state_seq = {}                 # 各域旁路控制文件自己的 seq（从 1 单调递增）
+        self.state_control_records = []     # 每次 state_checkpoint 的落盘/确认记录（也写 run_meta.state_controls）
         self.steps_log = []
         self.inputs_written = 0
         self.window = None
@@ -864,7 +1027,7 @@ class Runner:
         self.server_proc = None
         self.server_fp = None
         self.prod_before_signature = None
-        self.ready_info = meta.setdefault("ready", {})
+        self.ready_info = base_meta.setdefault("ready", {})    # 会话447 修：原写未定义的 meta（__init__ NameError，实跑/纯函数构造都会撞）
         self.step_times = []
 
     def update_meta(self):
@@ -890,6 +1053,8 @@ class Runner:
                               "bytes": b, "lines": n, "kinds": kinds}
         self.meta["inputs_written"] = self.inputs_written
         self.meta["controls_sent"] = len(self.control_records)
+        self.meta["state_checkpoints_sent"] = len(self.state_control_records)
+        self.meta["state_controls"] = self.state_control_records
         self.meta["current_marker"] = self.current_marker
         self.meta["window"] = self.window
         self.meta["steps"] = self.steps_log
@@ -1171,6 +1336,129 @@ class Runner:
             self.current_marker = rec.get("name")
         return rec
 
+    # ---------------- 领域状态检查点（只写 <run>/ 下的旁路控制文件，不碰真实存档）
+    def _state_file_offset(self, path):
+        try:
+            return os.path.getsize(path) if os.path.isfile(path) else 0
+        except OSError:
+            return 0
+
+    def _new_state_rows(self, path, offset):
+        """只读 offset 之后新追加的完整 JSON 行；半行/坏行跳过（下一轮重读同一起点仍能拿到）。"""
+        try:
+            if not os.path.isfile(path) or os.path.getsize(path) <= offset:
+                return []
+            with open(path, "rb") as f:
+                f.seek(offset)
+                data = f.read()
+        except OSError:
+            return []
+        rows = []
+        for line in data.decode("utf-8", "replace").split("\n"):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                r = json.loads(line)
+            except Exception:
+                continue
+            if isinstance(r, dict):
+                rows.append(r)
+        return rows
+
+    def _confirm_state_checkpoint(self, sp, seq, name, offset, wait_ms):
+        """等探针确认（只读轮询）；超时不抛错，只如实记录 received=false。"""
+        out = {"received": False, "via": sp["acks"] and "ack" or "state_row", "file": sp["state_file"],
+               "timeout_ms": int(wait_ms), "waited_ms": 0}
+        if wait_ms <= 0:
+            out["skipped"] = True
+            return out
+        path = os.path.join(self.run_dir, sp["state_file"])
+        t0 = time.monotonic()
+        deadline = t0 + float(wait_ms) / 1000.0
+        while True:
+            for row in self._new_state_rows(path, offset):
+                kind = row.get("kind")
+                if sp["acks"]:
+                    if (kind == "ack" and row.get("cmd") == "state" and row.get("seq") == seq
+                            and row.get("name") in (None, name)):
+                        out.update({"received": True, "via": "ack", "ok": bool(row.get("ok", True)),
+                                    "ack_seq": row.get("seq"), "ack_name": row.get("name"),
+                                    "waited_ms": round((time.monotonic() - t0) * 1000.0, 1)})
+                        return out
+                elif kind == "state":
+                    if sp["mode"] == "jsonl_state" and row.get("name") == name:
+                        out.update({"received": True, "via": "state_row", "probe_seq": row.get("seq"),
+                                    "waited_ms": round((time.monotonic() - t0) * 1000.0, 1)})
+                        return out
+                    if sp["mode"] == "text_request" and row.get("reason") == "request:" + name:
+                        out.update({"received": True, "via": "state_row", "probe_seq": row.get("seq"),
+                                    "reason": row.get("reason"),
+                                    "waited_ms": round((time.monotonic() - t0) * 1000.0, 1)})
+                        return out
+            now = time.monotonic()
+            if now >= deadline:
+                break
+            self._check_alive()
+            time.sleep(min(0.05, max(0.005, deadline - now)))
+        out["waited_ms"] = round((time.monotonic() - t0) * 1000.0, 1)
+        return out
+
+    def _do_state_checkpoint(self, step):
+        """追加领域状态检查点请求：按探针源码走各自通道；每次写 inputs.jsonl + run_meta.state_controls。"""
+        sp = state_control_spec(step.get("domain"), "step")
+        ch = sp["channel"]
+        name = step["name"].strip()
+        wait_ms = int(step.get("wait_ack_ms", STATE_DEFAULT_WAIT_ACK_MS))
+        t0 = time.monotonic()
+        if sp["mode"] == "shared_marker":
+            rec = build_control_record(step, self.targets, self.seq + 1)
+            sent = self._send_control(rec)
+            written_ms = utc_ms()
+            detail = {"domain": sp["domain"], "channel": ch, "mode": sp["mode"], "control_file": sp["control_file"],
+                      "state_file": sp["state_file"], "seq": sent["seq"], "cmd": "marker", "name": name,
+                      "line": sent, "confirm": None,
+                      "note": "ShopEconomyStateProbe 只读共享 control.jsonl 的 marker；runtime_trace 同时会记同名 marker(name=%s)" % name}
+            recin = {"op": "state_checkpoint", "domain": sp["domain"], "channel": ch, "mode": sp["mode"],
+                     "control_file": sp["control_file"], "seq": sent["seq"], "cmd": "marker", "name": name,
+                     "line": sent, "written": True, "written_utc_ms": written_ms, "utc_ms": written_ms, "confirm": None,
+                     "shared_control": True}
+            self._log_input(recin)
+            self.state_control_records.append(dict(detail, written_utc_ms=written_ms))
+            return detail
+        n = self.state_seq.get(ch, 0) + 1
+        self.state_seq[ch] = n
+        state_path = os.path.join(self.run_dir, sp["state_file"])
+        offset = self._state_file_offset(state_path)
+        ctl_path = os.path.join(self.run_dir, sp["control_file"])
+        detail = {"domain": sp["domain"], "channel": ch, "mode": sp["mode"], "control_file": sp["control_file"],
+                  "state_file": sp["state_file"], "seq": n, "name": name}
+        recin = {"op": "state_checkpoint", "domain": sp["domain"], "channel": ch, "mode": sp["mode"],
+                 "control_file": sp["control_file"], "state_file": sp["state_file"], "seq": n, "name": name}
+        if sp["mode"] == "jsonl_state":
+            line = {"seq": n, "cmd": "state", "name": name}
+            append_jsonl(ctl_path, line)
+            written_ms = utc_ms()
+            detail.update({"cmd": "state", "line": line})
+            recin.update({"cmd": "state", "line": line, "written": True, "written_utc_ms": written_ms, "utc_ms": written_ms})
+        else:  # text_request（social）：整文件覆盖成单行；第 n 次同名请求带 n-1 个尾随空格让原文变化
+            content = name + " " * (n - 1)
+            with open(ctl_path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(content + "\n")
+            written_ms = utc_ms()
+            detail.update({"cmd": "request", "content": content, "write": "overwrite state_request.txt = content + LF"})
+            recin.update({"cmd": "request", "content": content, "written": True, "written_utc_ms": written_ms, "utc_ms": written_ms})
+        confirm = self._confirm_state_checkpoint(sp, n, name, offset, wait_ms)
+        elapsed_ms = round((time.monotonic() - t0) * 1000.0, 1)
+        detail.update({"confirm": confirm, "wait_ack_ms": wait_ms, "elapsed_ms": elapsed_ms})
+        recin.update({"confirm": confirm, "wait_ack_ms": wait_ms, "confirm_utc_ms": utc_ms(), "elapsed_ms": elapsed_ms})
+        self._log_input(recin)
+        self.state_control_records.append({"domain": sp["domain"], "channel": ch, "mode": sp["mode"],
+                                           "control_file": sp["control_file"], "state_file": sp["state_file"],
+                                           "seq": n, "name": name, "written_utc_ms": written_ms,
+                                           "confirm": confirm, "wait_ack_ms": wait_ms, "elapsed_ms": elapsed_ms})
+        return detail
+
     def _wait_trace(self, step):
         deadline = time.monotonic() + float(step.get("timeout_ms", 15000.0)) / 1000.0
         poll = max(0.005, float(step.get("poll_ms", 50.0)) / 1000.0)
@@ -1223,6 +1511,8 @@ class Runner:
                     rec = build_control_record(step, self.targets, self.seq + 1)
                     sent = self._send_control(rec)
                     detail = {"seq": sent["seq"], "cmd": sent["cmd"], "name": sent.get("name")}
+                elif op == "state_checkpoint":
+                    detail = self._do_state_checkpoint(step)
                 elif op == "shot":
                     detail = self._do_shot(step)
                 elif op == "move":
@@ -1314,6 +1604,436 @@ def restore_production_dll(cfg, state, run_dir, backup_path=None):
     return rec
 
 
+# ------------------------------------------------------------------ replica PlayerPrefs 注册表备份/还原（会话449）
+def reg_exe_path():
+    """64 位注册表工具：优先 %SystemRoot%\\System32\\reg.exe（64 位 Python 下不被 WOW64 重定向）。"""
+    root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
+    cand = os.path.join(root, "System32", "reg.exe")
+    return cand if os.path.isfile(cand) else "reg.exe"
+
+
+def _registry_type_name(typ):
+    return REG_VALUE_TYPE_NAMES.get(int(typ), "REG_TYPE_%s" % typ)
+
+
+def _registry_value_canonical(data, typ):
+    """把 winreg.EnumValue 的 (data, type) 归一成可 JSON 化、可逐字节比较的规范形。"""
+    if isinstance(data, (bytes, bytearray, memoryview)):
+        b = bytes(data)
+        return {"encoding": "hex", "hex": b.hex(), "size": len(b)}
+    if isinstance(data, (list, tuple)):
+        return {"encoding": "multi_sz", "items": [str(x) for x in data]}
+    if isinstance(data, bool):
+        return {"encoding": "bool", "value": data}
+    if isinstance(data, int):
+        enc = "dword" if int(typ) in (4, 5) else ("qword" if int(typ) == 11 else "int")
+        return {"encoding": enc, "value": data}
+    if isinstance(data, str):
+        return {"encoding": "sz" if int(typ) in (1, 2, 6) else "str", "value": data}
+    if data is None:
+        return {"encoding": "none", "value": None}
+    return {"encoding": "repr", "value": repr(data)}
+
+
+def _registry_value_record(name, data, typ):
+    core = {"name": name, "type": int(typ), "type_name": _registry_type_name(typ), "data": _registry_value_canonical(data, typ)}
+    digest_src = json.dumps(core, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
+    core["data_md5"] = hashlib.md5(digest_src.encode("ascii")).hexdigest()
+    return core
+
+
+def _read_registry_node(key_handle):
+    """递归读一个已打开键（64 位视图）下的全部值/子键；值按 name 排序，确定性输出。"""
+    n_sub, n_val, _ = winreg.QueryInfoKey(key_handle)
+    vals = []
+    for i in range(n_val):
+        name, data, typ = winreg.EnumValue(key_handle, i)
+        vals.append(_registry_value_record(name, data, typ))
+    vals.sort(key=lambda r: r["name"])
+    subs = {}
+    for i in range(n_sub):
+        sub = winreg.EnumKey(key_handle, i)
+        with winreg.OpenKey(key_handle, sub, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as ck:
+            subs[sub] = _read_registry_node(ck)
+    return {"exists": True, "values": vals, "subkeys": subs}
+
+
+def read_registry_snapshot(subkey=REG_PLAYERPREFS_SUBKEY):
+    """只读快照（winreg 64 位视图）。键不存在返回 exists=false（不创建键）。读权限失败等 OSError 上抛。"""
+    if winreg is None:
+        raise RuntimeError("winreg 不可用（仅 Windows 支持）")
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, subkey, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+            return _read_registry_node(k)
+    except FileNotFoundError:
+        return {"exists": False, "values": [], "subkeys": {}}
+
+
+def _count_registry_subkeys(node):
+    subs = node.get("subkeys") or {}
+    return sum(1 + _count_registry_subkeys(v) for v in subs.values())
+
+
+def registry_tree_facts(snapshot):
+    """值集合/类型/数据的确定性摘要：value_names/value_count/digest_md5/digest_sha256/types/subkey_count。"""
+    lines = []
+    names = []
+    types = {}
+
+    def walk(node, prefix):
+        for v in node.get("values") or []:
+            core = {"path": prefix, "name": v.get("name"), "type": int(v.get("type")), "data": v.get("data")}
+            lines.append(json.dumps(core, ensure_ascii=True, sort_keys=True, separators=(",", ":")))
+            nm = v.get("name") or ""
+            if nm:
+                names.append((prefix + "\\" + nm) if prefix else nm)
+            else:
+                names.append((prefix + "\\(Default)") if prefix else "(Default)")
+            tn = v.get("type_name") or _registry_type_name(int(v.get("type")))
+            types[tn] = types.get(tn, 0) + 1
+        for sub in sorted(node.get("subkeys") or {}):
+            walk(node["subkeys"][sub], (prefix + "\\" + sub) if prefix else sub)
+
+    if snapshot.get("exists"):
+        walk(snapshot, "")
+    lines.sort()
+    blob = "\n".join(lines).encode("ascii")
+    return {"value_count": len(lines), "value_names": sorted(names), "types": {k: types[k] for k in sorted(types)},
+            "subkey_count": _count_registry_subkeys(snapshot) if snapshot.get("exists") else 0,
+            "digest_md5": hashlib.md5(blob).hexdigest(), "digest_sha256": hashlib.sha256(blob).hexdigest()}
+
+
+def compare_registry_snapshots(expected, actual):
+    """逐值比较 expected/actual（exists、值集合、类型、数据、子键递归）。返回 {equal, differences, difference_count}。"""
+    diffs = []
+
+    def cmp(exp, act, prefix):
+        where = prefix or "$root"
+        ee, ae = bool(exp.get("exists")), bool(act.get("exists"))
+        if ee != ae:
+            diffs.append("%s: exists expected=%s actual=%s" % (where, ee, ae))
+            return
+        if not ee:
+            return
+        em = {v["name"]: v for v in (exp.get("values") or [])}
+        am = {v["name"]: v for v in (act.get("values") or [])}
+        for nm in sorted(set(em) - set(am)):
+            diffs.append("%s: value missing after restore: %r" % (where, nm))
+        for nm in sorted(set(am) - set(em)):
+            diffs.append("%s: unexpected value after restore: %r" % (where, nm))
+        for nm in sorted(set(em) & set(am)):
+            ev, av = em[nm], am[nm]
+            if int(ev.get("type")) != int(av.get("type")):
+                diffs.append("%s: value %r type expected=%s(%s) actual=%s(%s)" % (
+                    where, nm, ev.get("type"), _registry_type_name(ev.get("type")), av.get("type"), _registry_type_name(av.get("type"))))
+            elif ev.get("data") != av.get("data"):
+                diffs.append("%s: value %r data differs (expected md5=%s actual md5=%s)" % (where, nm, ev.get("data_md5"), av.get("data_md5")))
+        es, as_ = exp.get("subkeys") or {}, act.get("subkeys") or {}
+        for sub in sorted(set(es) - set(as_)):
+            diffs.append("%s: subkey missing after restore: %r" % (where, sub))
+        for sub in sorted(set(as_) - set(es)):
+            diffs.append("%s: unexpected subkey after restore: %r" % (where, sub))
+        for sub in sorted(set(es) & set(as_)):
+            cmp(es[sub], as_[sub], (prefix + "\\" + sub) if prefix else sub)
+
+    cmp(expected, actual, "")
+    return {"equal": not diffs, "differences": diffs[:100], "difference_count": len(diffs)}
+
+
+def _delete_registry_children(key_handle):
+    while True:
+        try:
+            child = winreg.EnumKey(key_handle, 0)
+        except OSError:
+            break
+        try:
+            ck = winreg.OpenKey(key_handle, child, 0, winreg.KEY_READ | winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY)
+        except FileNotFoundError:
+            continue
+        try:
+            _delete_registry_children(ck)
+        finally:
+            ck.Close()
+        winreg.DeleteKey(key_handle, child)
+
+
+def delete_registry_key_tree(subkey=REG_PLAYERPREFS_SUBKEY):
+    """递归删除 HKCU\\<subkey>（64 位视图）。键不存在返回 existed=false（不视为失败）。只允许 QJHWarpforge 前缀。"""
+    if winreg is None:
+        raise RuntimeError("winreg 不可用（仅 Windows 支持）")
+    if not isinstance(subkey, str) or not subkey.startswith(REG_ALLOWED_SUBKEY_PREFIX) or ".." in subkey:
+        raise ValueError("拒绝删除白名单前缀之外的注册表键: %r" % (subkey,))
+    try:
+        k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, subkey, 0, winreg.KEY_READ | winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY)
+    except FileNotFoundError:
+        return {"existed": False, "deleted": False}
+    try:
+        _delete_registry_children(k)
+    finally:
+        k.Close()
+    deleter = getattr(winreg, "DeleteKeyEx", None)
+    if deleter is not None:
+        deleter(winreg.HKEY_CURRENT_USER, subkey, winreg.KEY_WOW64_64KEY, 0)
+    else:  # pragma: no cover
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, subkey)
+    return {"existed": True, "deleted": True}
+
+
+def registry_backup_paths(run_dir):
+    bdir = os.path.join(os.path.abspath(run_dir), "backup")
+    return {"backup_dir": bdir, "reg": os.path.join(bdir, "playerprefs_before.reg"),
+            "snapshot": os.path.join(bdir, "playerprefs_before.json")}
+
+
+def _reg_file_header_ok(raw):
+    try:
+        if raw[:2] == b"\xff\xfe" or raw[:2] == b"\xfe\xff":
+            txt = raw.decode("utf-16", errors="replace")
+        elif raw[:3] == b"\xef\xbb\xbf":
+            txt = raw.decode("utf-8-sig", errors="replace")
+        else:
+            txt = raw.decode("utf-16-le", errors="replace")
+    except Exception:
+        return False
+    head = txt.lstrip("\ufeff \t\r\n")
+    return head.startswith("Windows Registry Editor Version 5.00") or head.startswith("REGEDIT4")
+
+
+def backup_registry_key(run_dir, subkey=REG_PLAYERPREFS_SUBKEY):
+    """启动 Player 前备份：存在→reg.exe export 整键到 <run>/backup/playerprefs_before.reg + 只读 snapshot json；
+    不存在→existed=false，只写 snapshot json(exists=false)，不建键、不调用 export。失败返回 backup_ok=false（调用方必须拒绝启动）。"""
+    paths = registry_backup_paths(run_dir)
+    display_key = REG_PLAYERPREFS_HIVE_NAME + "\\" + subkey
+    rec = {"enabled": True, "key": display_key, "hive": REG_PLAYERPREFS_HIVE_NAME, "subkey": subkey, "view": REG_VIEW_LABEL,
+           "reg_exe": None, "backup_dir": paths["backup_dir"], "planned_backup_file": paths["reg"],
+           "planned_snapshot_file": paths["snapshot"], "backup_file": None, "snapshot_file": None, "snapshot_sha256": None,
+           "existed": None, "export_ok": None, "export_skipped": None, "export_skip_reason": None, "export_rc": None,
+           "export_output": None, "backup_ok": False, "sha256": None, "bytes": None, "value_count": None,
+           "value_names": [], "types": {}, "subkey_count": None, "values_md5": None, "values_sha256": None,
+           "started_utc": utc_now(), "done_utc": None, "error": None}
+    if winreg is None:
+        rec["error"] = "winreg 不可用（仅 Windows 支持）"
+        rec["done_utc"] = utc_now()
+        return rec
+    try:
+        os.makedirs(paths["backup_dir"], exist_ok=True)
+        snap = read_registry_snapshot(subkey)
+    except Exception as e:
+        rec["error"] = "读取注册表快照失败: %s: %s" % (type(e).__name__, e)
+        rec["done_utc"] = utc_now()
+        return rec
+    facts = registry_tree_facts(snap)
+    rec["existed"] = bool(snap["exists"])
+    rec.update({"value_count": facts["value_count"], "value_names": facts["value_names"], "types": facts["types"],
+                "subkey_count": facts["subkey_count"], "values_md5": facts["digest_md5"], "values_sha256": facts["digest_sha256"]})
+    doc = {"schema": REG_BACKUP_SCHEMA, "key": display_key, "hive": REG_PLAYERPREFS_HIVE_NAME, "subkey": subkey,
+           "registry_view": REG_VIEW_LABEL, "captured_utc": rec["started_utc"], "exists": bool(snap["exists"]),
+           "value_count": facts["value_count"], "value_names": facts["value_names"], "types": facts["types"],
+           "subkey_count": facts["subkey_count"], "digest_md5": facts["digest_md5"], "digest_sha256": facts["digest_sha256"],
+           "values": snap["values"], "subkeys": snap["subkeys"]}
+    try:
+        atomic_write_json(paths["snapshot"], doc)
+        rec["snapshot_file"] = paths["snapshot"]
+        rec["snapshot_sha256"] = sha256_file(paths["snapshot"])
+    except Exception as e:
+        rec["error"] = "写 playerprefs_before.json 失败: %s: %s" % (type(e).__name__, e)
+        rec["done_utc"] = utc_now()
+        return rec
+    if not snap["exists"]:
+        rec.update({"export_ok": None, "export_skipped": True,
+                    "export_skip_reason": "key absent: recorded existed=false in snapshot json; no key created, no .reg exported",
+                    "backup_ok": True, "backup_file": None, "bytes": 0, "done_utc": utc_now()})
+        return rec
+    reg_exe = reg_exe_path()
+    rec["reg_exe"] = reg_exe
+    argv = [reg_exe, "export", display_key, paths["reg"], "/y"]
+    try:
+        rc, out = run_capture(argv, timeout=30.0)
+    except Exception as e:
+        rc, out = -1, "%s: %s" % (type(e).__name__, e)
+    rec["export_rc"] = rc
+    rec["export_output"] = (out or "").strip()[:500]
+    if rc != 0:
+        rec["export_ok"] = False
+        rec["error"] = "reg.exe export rc=%s: %s" % (rc, (out or "").strip()[:300])
+        rec["done_utc"] = utc_now()
+        return rec
+    if not os.path.isfile(paths["reg"]) or os.path.getsize(paths["reg"]) <= 0:
+        rec["export_ok"] = False
+        rec["error"] = "reg.exe export rc=0 但备份文件不存在或为空: %s" % paths["reg"]
+        rec["done_utc"] = utc_now()
+        return rec
+    try:
+        with open(paths["reg"], "rb") as f:
+            raw_head = f.read(4096)
+    except OSError as e:
+        rec["export_ok"] = False
+        rec["error"] = "读取导出文件失败: %s" % e
+        rec["done_utc"] = utc_now()
+        return rec
+    if not _reg_file_header_ok(raw_head):
+        rec["export_ok"] = False
+        rec["error"] = "导出文件头不是 Windows Registry Editor 5.00/REGEDIT4: %s" % paths["reg"]
+        rec["done_utc"] = utc_now()
+        return rec
+    rec.update({"export_ok": True, "export_skipped": False, "backup_file": paths["reg"],
+                "sha256": sha256_file(paths["reg"]), "bytes": os.path.getsize(paths["reg"]),
+                "backup_ok": True, "done_utc": utc_now()})
+    return rec
+
+
+def backup_replica_registry(run_dir):
+    return backup_registry_key(run_dir, REG_PLAYERPREFS_SUBKEY)
+
+
+def restore_registry_key(run_dir, rb, retries=REG_RESTORE_RETRIES):
+    """还原到运行前原样并回读校验（幂等；失败重试 retries 次）。
+    existed=true：校验 .reg 完整性 → 递归删整键 → reg import → 回读比较 exists/值集合/类型/数据/子键/摘要。
+    existed=false：递归删整键 → 回读确认不存在。返回 restore 记录（ok/verified/method/attempts/...）。"""
+    t0 = time.monotonic()
+    rec = {"attempted": True, "ok": False, "verified": False, "method": None, "existed": bool(rb.get("existed")),
+           "error": None, "started_utc": utc_now(), "done_utc": None, "elapsed_ms": None, "retries_max": int(retries),
+           "attempt": None, "retries_used": None, "after_exists": None, "after_value_count": None,
+           "after_values_md5": None, "matches_backup": None, "backup_sha256_checked": False, "snapshot_digest_checked": False,
+           "attempts": [], "differences": []}
+    subkey = rb.get("subkey") or REG_PLAYERPREFS_SUBKEY
+    if winreg is None:
+        rec["error"] = "winreg 不可用（仅 Windows 支持）"
+        rec["done_utc"] = utc_now()
+        return rec
+    if not isinstance(subkey, str) or not subkey.startswith(REG_ALLOWED_SUBKEY_PREFIX) or ".." in subkey:
+        rec["error"] = "拒绝操作白名单前缀之外的注册表键: %r" % (subkey,)
+        rec["done_utc"] = utc_now()
+        return rec
+    snap_path = rb.get("snapshot_file") or registry_backup_paths(run_dir)["snapshot"]
+    try:
+        with open(snap_path, "r", encoding="utf-8") as f:
+            doc = json.load(f)
+        expected = {"exists": bool(doc["exists"]), "values": doc.get("values") or [], "subkeys": doc.get("subkeys") or {}}
+    except Exception as e:
+        rec["error"] = "读取备份快照失败（不碰当前注册表）: %s: %s" % (type(e).__name__, e)
+        rec["done_utc"] = utc_now()
+        return rec
+    if bool(doc.get("exists")) != bool(rb.get("existed")):
+        rec["error"] = "快照 exists=%r 与登记 existed=%r 不一致（不碰当前注册表）" % (doc.get("exists"), rb.get("existed"))
+        rec["done_utc"] = utc_now()
+        return rec
+    efacts = registry_tree_facts(expected)
+    if rb.get("values_md5") and efacts["digest_md5"] != rb["values_md5"]:
+        rec["error"] = "备份快照摘要与登记不一致（不碰当前注册表）: snapshot=%s meta=%s" % (efacts["digest_md5"], rb.get("values_md5"))
+        rec["done_utc"] = utc_now()
+        return rec
+    if doc.get("digest_md5") and doc["digest_md5"] != efacts["digest_md5"]:
+        rec["error"] = "备份快照内部 digest_md5 不一致（不碰当前注册表）"
+        rec["done_utc"] = utc_now()
+        return rec
+    rec["snapshot_digest_checked"] = True
+    backup_reg = rb.get("backup_file") or registry_backup_paths(run_dir)["reg"]
+    if expected["exists"]:
+        if not rb.get("backup_file") or not os.path.isfile(backup_reg):
+            rec["error"] = "备份 .reg 不存在（不删当前键）: %s" % backup_reg
+            rec["done_utc"] = utc_now()
+            return rec
+        sha_now = sha256_file(backup_reg)
+        if not rb.get("sha256") or sha_now != rb["sha256"]:
+            rec["error"] = "备份 .reg sha256 校验失败（不删当前键）: expected=%s actual=%s" % (rb.get("sha256"), sha_now)
+            rec["done_utc"] = utc_now()
+            return rec
+        try:
+            with open(backup_reg, "rb") as f:
+                if not _reg_file_header_ok(f.read(4096)):
+                    rec["error"] = "备份 .reg 文件头无效（不删当前键）: %s" % backup_reg
+                    rec["done_utc"] = utc_now()
+                    return rec
+        except OSError as e:
+            rec["error"] = "读取备份 .reg 失败（不删当前键）: %s" % e
+            rec["done_utc"] = utc_now()
+            return rec
+        rec["backup_sha256_checked"] = True
+    last_err = None
+    for attempt in range(1, max(1, int(retries)) + 1):
+        att = {"n": attempt, "started_utc": utc_now()}
+        try:
+            if expected["exists"]:
+                att["delete"] = delete_registry_key_tree(subkey)
+                rc, out = run_capture([rb.get("reg_exe") or reg_exe_path(), "import", backup_reg], timeout=45.0)
+                att["import_rc"] = rc
+                att["import_output"] = (out or "").strip()[:400]
+                if rc != 0:
+                    att["error"] = "reg.exe import rc=%s: %s" % (rc, (out or "").strip()[:300])
+                else:
+                    after = read_registry_snapshot(subkey)
+                    afacts = registry_tree_facts(after)
+                    cmp = compare_registry_snapshots(expected, after)
+                    att.update({"after_exists": after["exists"], "after_value_count": afacts["value_count"],
+                                "after_values_md5": afacts["digest_md5"], "matches_backup": cmp["equal"],
+                                "differences": cmp["differences"][:10]})
+                    if cmp["equal"] and afacts["digest_md5"] == efacts["digest_md5"]:
+                        att["ok"] = True
+                        rec.update({"ok": True, "verified": True, "method": "delete_key_tree+reg_import", "attempt": attempt,
+                                    "retries_used": attempt, "after_exists": after["exists"], "after_value_count": afacts["value_count"],
+                                    "after_values_md5": afacts["digest_md5"], "matches_backup": True, "differences": []})
+                        rec["attempts"].append(att)
+                        rec["done_utc"] = utc_now()
+                        rec["elapsed_ms"] = round((time.monotonic() - t0) * 1000.0, 1)
+                        return rec
+                    att["error"] = "回读校验不一致: %s" % ("; ".join(cmp["differences"][:5]) or "digest mismatch")
+                    rec["differences"] = cmp["differences"][:20]
+            else:
+                att["delete"] = delete_registry_key_tree(subkey)
+                after = read_registry_snapshot(subkey)
+                afacts = registry_tree_facts(after)
+                att.update({"after_exists": after["exists"], "after_value_count": afacts["value_count"],
+                            "after_values_md5": afacts["digest_md5"], "matches_backup": not after["exists"]})
+                if not after["exists"]:
+                    att["ok"] = True
+                    rec.update({"ok": True, "verified": True, "method": "delete_key_tree", "attempt": attempt,
+                                "retries_used": attempt, "after_exists": False, "after_value_count": 0,
+                                "after_values_md5": afacts["digest_md5"], "matches_backup": True})
+                    rec["attempts"].append(att)
+                    rec["done_utc"] = utc_now()
+                    rec["elapsed_ms"] = round((time.monotonic() - t0) * 1000.0, 1)
+                    return rec
+                att["error"] = "还原后键仍存在（或无法确认已删除）"
+        except Exception as e:
+            att["error"] = "%s: %s" % (type(e).__name__, e)
+        att["ok"] = False
+        last_err = att.get("error")
+        rec["attempts"].append(att)
+        if attempt < int(retries):
+            time.sleep(0.15 * attempt)
+    rec["error"] = last_err or "还原/校验失败"
+    rec["retries_used"] = len(rec["attempts"])
+    rec["done_utc"] = utc_now()
+    rec["elapsed_ms"] = round((time.monotonic() - t0) * 1000.0, 1)
+    return rec
+
+
+def restore_replica_registry(run_dir, rb):
+    return restore_registry_key(run_dir, rb, retries=REG_RESTORE_RETRIES)
+
+
+def format_registry_backup_summary(rb):
+    if not rb.get("enabled"):
+        return "[wf_runtime_run] WARNING replica PlayerPrefs registry protect DISABLED by --no-registry-restore (debug only); key=%s untouched by runner" % rb.get("key")
+    if not rb.get("backup_ok"):
+        return "[wf_runtime_run] replica PlayerPrefs registry backup FAILED: key=%s error=%s" % (rb.get("key"), rb.get("error"))
+    if rb.get("existed"):
+        return "[wf_runtime_run] replica PlayerPrefs registry backup: key=%s existed=True values=%s types=%s backup=%s bytes=%s sha256=%s" % (
+            rb.get("key"), rb.get("value_count"), rb.get("types"), rb.get("backup_file"), rb.get("bytes"), rb.get("sha256"))
+    return "[wf_runtime_run] replica PlayerPrefs registry backup: key=%s existed=False values=0 export_skipped=True snapshot=%s values_md5=%s" % (
+        rb.get("key"), rb.get("snapshot_file"), rb.get("values_md5"))
+
+
+def format_registry_restore_summary(rb):
+    rr = rb.get("restore") or {}
+    if not rr.get("attempted"):
+        return "[wf_runtime_run] replica PlayerPrefs registry restore: not attempted (%s)" % (rr.get("reason") or "n/a")
+    return "[wf_runtime_run] replica PlayerPrefs registry restore: ok=%s verified=%s existed=%s method=%s after_exists=%s values=%s values_md5=%s attempts=%s error=%s" % (
+        rr.get("ok"), rr.get("verified"), rb.get("existed"), rr.get("method"), rr.get("after_exists"),
+        rr.get("after_value_count"), rr.get("after_values_md5"), rr.get("retries_used"), rr.get("error"))
+
+
 # ------------------------------------------------------------------ 单 side 执行
 def run_side(cfg, side, scenario_raw, base):
     run_dir = reserve_run_dir(cfg.out_root, base, side)
@@ -1374,6 +2094,34 @@ def run_side(cfg, side, scenario_raw, base):
             meta["preflight"] = preflight_replica(cfg)
             meta["exe"] = cfg.replica_exe
             meta["exe_md5"] = md5_file(cfg.replica_exe) if os.path.isfile(cfg.replica_exe) else None
+            # ---- 会话449：PlayerPrefs 注册表保护。preflight 之后、launch 之前备份；失败即 fatal，不启动 Player。
+            reg_disabled = bool(getattr(cfg, "no_registry_restore", False))
+            rb = {"enabled": not reg_disabled, "key": REG_PLAYERPREFS_KEY, "subkey": REG_PLAYERPREFS_SUBKEY,
+                  "hive": REG_PLAYERPREFS_HIVE_NAME, "view": REG_VIEW_LABEL, "enabled_for_side": "replica",
+                  "oracle_touched": False, "backup_before_launch": True}
+            if reg_disabled:
+                rb.update({"disabled_by": "--no-registry-restore", "existed": None, "backup_ok": None, "export_ok": None,
+                           "backup_file": None, "snapshot_file": None, "sha256": None, "value_count": None, "value_names": [],
+                           "error": None, "restore": {"attempted": False, "ok": None, "verified": None, "reason": "disabled_by_--no-registry-restore", "error": None}})
+                meta["registry_backup"] = rb
+                print(format_registry_backup_summary(rb), file=sys.stderr)
+            else:
+                try:
+                    rb2 = backup_replica_registry(run_dir)
+                except BaseException as e:
+                    rb2 = {"backup_ok": False, "error": "%s: %s" % (type(e).__name__, e)}
+                rb.update(rb2)
+                rb["enabled"] = True
+                rb["enabled_for_side"] = "replica"
+                rb["oracle_touched"] = False
+                rb["backup_before_launch"] = True
+                meta["registry_backup"] = rb
+                if not rb.get("backup_ok"):
+                    print(format_registry_backup_summary(rb), file=sys.stderr)
+                    raise RuntimeFailure("replica PlayerPrefs 注册表备份失败，拒绝启动 Player：%s（key=%s; run_dir=%s）" % (
+                        rb.get("error"), REG_PLAYERPREFS_KEY, os.path.abspath(run_dir)))
+                state["registry_backup_ok"] = True
+                print(format_registry_backup_summary(rb), file=sys.stderr)
             runner.update_meta()
             runner.launch_replica()
             runner.wait_window()
@@ -1387,6 +2135,30 @@ def run_side(cfg, side, scenario_raw, base):
     finally:
         cleanup = runner.cleanup()
         meta["cleanup"] = cleanup
+        if side == "replica":
+            # ---- 会话449：先杀完 Player 进程树，再把 PlayerPrefs 注册表还原到运行前原样并回读校验；失败不静默。
+            rb = meta.get("registry_backup")
+            if isinstance(rb, dict):
+                if not rb.get("enabled"):
+                    rb["restore"] = {"attempted": False, "ok": None, "verified": None, "method": None,
+                                     "reason": "disabled_by_--no-registry-restore", "error": None}
+                elif state.get("registry_backup_ok"):
+                    try:
+                        reg_restore = restore_replica_registry(run_dir, rb)
+                    except BaseException as e:
+                        reg_restore = {"attempted": True, "ok": False, "verified": False, "method": None,
+                                       "error": "%s: %s" % (type(e).__name__, e), "attempts": []}
+                    rb["restore"] = reg_restore
+                    if reg_restore.get("ok"):
+                        print(format_registry_restore_summary(rb), file=sys.stderr)
+                    else:
+                        msg = "PlayerPrefs registry restore/verify failed: %s" % (reg_restore.get("error") or "unknown")
+                        cleanup["errors"].append(msg)
+                        print("[wf_runtime_run] WARNING " + msg + " (backup=%s)" % rb.get("backup_file"), file=sys.stderr)
+                else:
+                    rb["restore"] = {"attempted": False, "ok": None, "verified": None, "method": None,
+                                     "reason": "backup_failed_or_player_not_launched", "error": None}
+                meta["registry_backup"] = rb
         if side == "oracle" and state.get("dll_touched"):
             try:
                 rec = restore_production_dll(cfg, state, run_dir, backup_path)
@@ -1430,7 +2202,9 @@ def build_arg_parser():
     ap.add_argument("--oracle-exe", default=None)
     ap.add_argument("--replica-exe", default=None)
     ap.add_argument("--hwnd", default=None, help="显式锁定游戏窗 hwnd（可用 0x...）；平时自动排除 MelonLoader 控制台")
-    ap.add_argument("--dry-run", action="store_true", help="只校验场景并打印计划 JSON；不探测/启动/写任何文件")
+    ap.add_argument("--dry-run", action="store_true", help="只校验场景并打印计划 JSON；不探测/启动/写任何文件（也不读写注册表）")
+    ap.add_argument("--no-registry-restore", action="store_true",
+                    help="仅调试用：关闭 replica 的 PlayerPrefs 注册表自动备份/还原（默认开启保护：启动前导出 HKCU\\Software\\QJHWarpforge\\WarpforgeReplica，finally 清理进程后还原并校验）。关闭后运行期间对真实 PlayerPrefs 的改动会保留；oracle 本就不碰注册表；dry-run 不读写注册表")
     ap.add_argument("--ready-sec", type=float, default=22.0, help="窗口出现后的稳定等待秒数（默认 22）")
     ap.add_argument("--window-timeout-sec", type=float, default=90.0, help="等窗口/等原版就绪的超时（默认 90）")
     ap.add_argument("--server-ready-sec", type=float, default=20.0, help="等假服务端 8765 就绪超时（默认 20）")
@@ -1481,13 +2255,15 @@ def main(argv=None):
             server_ready_sec=args.server_ready_sec, oracle_ready=args.oracle_ready,
             oracle_ready_regex=args.oracle_ready_regex, oracle_log=args.oracle_log,
             oracle_game_dir=args.oracle_game_dir, dry_run=args.dry_run,
+            no_registry_restore=bool(args.no_registry_restore),
         )
         base = safe_run_name(args.run_name) if args.run_name else _dt.datetime.now().strftime("%Y%m%d_%H%M%S")
         cfg.session_base = base
         if args.dry_run:
             plan = make_dry_plan(cfg, scenario_raw, base)
-            plan["notes"] = ["dry-run: 未做进程/端口预检、未改 DLL、未启动服务端/游戏、未写任何文件",
-                             "首次实跑前需按真实坐标校准场景（客户区 1600x900，本计划不换算屏幕坐标）"]
+            plan["notes"] = ["dry-run: 未做进程/端口预检、未改 DLL、未启动服务端/游戏、未写任何文件、未读写注册表（仅按规划列出 registry 字段）",
+                             "首次实跑前需按真实坐标校准场景（客户区 1600x900，本计划不换算屏幕坐标）",
+                             "replica run 默认：preflight 后、launch 前备份 HKCU\\Software\\QJHWarpforge\\WarpforgeReplica 到 <run>/backup/playerprefs_before.reg；finally 杀进程后还原并回读校验；--no-registry-restore 仅调试关闭；oracle 不碰注册表"]
             print(json.dumps(plan, ensure_ascii=False, indent=2))
             return 0
         sides = ["oracle", "replica"] if args.side == "both" else [args.side]

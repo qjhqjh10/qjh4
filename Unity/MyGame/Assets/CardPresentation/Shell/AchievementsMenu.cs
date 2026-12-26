@@ -329,6 +329,11 @@ namespace CardPresentation
             if (_holder == null) return;
             for (int i = _holder.childCount - 1; i >= 0; i--) DestroyNow(_holder.GetChild(i).gameObject);
             BuildCells();
+            // 会话447：原版 `AchievementsMenu.Refresh()`（OnOpen 只转调它；切分类走的也是它）在清格重建之后**总会重写积分条**：
+            //   `num += achievement.CurrentPoints`（遍历全部成就、不受 filter 影响）→ `pointsCounter.text = num.ToString()`
+            //   （判据 `d:/2/tools/cpp2il/out_cpp2il_dev_ilspy/AchievementsMenu.cs:303-413` 的 Refresh 尾部）。
+            //   旧复刻只在 BuildCounter 时写一次；切分类/滚动/重开同页时右上角停在旧值。这里补同一跳（值仍取唯一口径 PointsText）。
+            if (_points != null) _points.SetText(PointsText());
         }
 
         /// <summary>按当前分类铺格子。**运行时个数 = 命中筛选的条数**（判据 ②）。</summary>

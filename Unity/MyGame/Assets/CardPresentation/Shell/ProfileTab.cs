@@ -609,9 +609,9 @@ namespace CardPresentation
                                       AvatarTab.ScaleAboutCenter(new PxRect(AvImL, AvImT, AvImR, AvImB),
                                                                  AvatarTab.ScaleImage),
                                       "Image", L_ArtOverFrame);
-            Rect(ic, AvatarTab.BorderArtName(),
+            _avatarBorder = Rect(ic, AvatarTab.BorderArtName(),
                  AvatarTab.ScaleAboutCenter(new PxRect(AvBdL, AvBdT, AvBdR, AvBdB), AvatarTab.ScaleBorder),
-                 "Border", L_Frame, null, true);
+                 "Border", L_Frame, null, true);   // 会话447：留住引用 —— 头像页换边框后切回本页要重贴（见 RefreshIdentity）
             // 出厂 F 的那行名（`AvatarDisplay.avatarName` 只 set_text、从不 SetActive，§A.1）⇒ 建成后关
             // 🔴 **2026-10-07（A62 子表 A · A4 / 判据文件 §③「碰巧对」）**：原版 `Avatar Name` 是 **`折行=1`**，
             //   而我们原来**没显式声明**（靠 `SetAutoFitBox` 顺带打开 = 碰巧对）⇒ 补 `wrap: true` 把它钉死
@@ -1332,7 +1332,11 @@ namespace CardPresentation
             if (pdTx != null) pdTx.SetWrapping(false);
             pd.gameObject.SetActive(false);    // 出厂 F（首次改名免费，判据见常量注释）
             // 🆕 A17：原版 `Profile Tab>ChooseNameWindow>Change Name Button>Generic UI Button` 是 SpriteSwap（普查 §块 5 第 6 行）
-            Hit(btn, "ChangeNameHit", new PxRect(CnbL, CnbT, CnbR, CnbB), L_NameHit, CommitNameWindow, cnQ, ArtButton);
+            // 会话447：留住这颗钮的 WindowButton —— 原版 `ChangeNameWindow.Open` 首句 `changeNameButton.interactable = false`，
+            //   之后每次 `ValidateInput` 都按「去标签/并双空格/≤25 字 / 长度>2 / 与当前名不同 / 付得起」重算可交互性。
+            var cnHit = Hit(btn, "ChangeNameHit", new PxRect(CnbL, CnbT, CnbR, CnbB), L_NameHit, CommitNameWindow, cnQ, ArtButton);
+            _nameCommitBtn = cnHit != null ? cnHit.GetComponent<WindowButton>() : null;
+            if (_nameCommitBtn != null) _nameCommitBtn.Interactable = false;
 
             // `Generic Close Button Green`（75×75 圆底 + `40k_bt_close`）
             // 🔴🔴 **2026-10-18（A1149 第一半）圆底盘【挂点】归真**（本件 = 第九会话 P7）：
@@ -1389,11 +1393,16 @@ namespace CardPresentation
             if (_nameWin == null) return;
             _nameWin.gameObject.SetActive(true);
             _nameWin.SetAsLastSibling();
+            // 原版 `Open()`：`changeNameButton.interactable = false`（尚未输入 ⇒ 确定/免费钮不可点）。
+            if (_nameCommitBtn != null) _nameCommitBtn.Interactable = false;
             BeginNameTyping();
             Debug.Log("[Profile] 打开 `ChooseNameWindow`（内嵌的全屏改名窗）—— 输入后**回车**确认、**ESC** 取消");
         }
 
-        /// <summary>把焦点交给输入框（原版 `ChangeNameWindow.Open` 会把当前名字填进 `nameInput`）。
+        /// <summary>把焦点交给输入框。会话447 订正：原版 `ChangeNameWindow.Open` **不填当前名** —— prefab `m_Text` 为空、
+        /// `Close()` 里还有 `nameInput.text = ""`，且 `Open()` 先把提交钮置灰；第一次打开是空输入框（占位符），
+        /// 只有输入了「清洗后长度&gt;2 且与当前名不同」的新名字，钮才可点。旧码把 `ProfileData.PlayerName` 当初始值，
+        /// 等于替玩家填好了原名（与 `text != playerName` 的可提交条件互相矛盾）。
         /// ⚠️ **已经在编辑中就不重开** —— 否则点一下输入框会把**改到一半的字丢掉**（`BeginText` 是用初值重来的）。</summary>
         public void BeginNameTyping()
         {
@@ -1402,31 +1411,63 @@ namespace CardPresentation
             if (pl != null)
             {
                 if (pl.TextEditing) return;
-                pl.BeginText(ProfileData.PlayerName, MaxNameLen,
-                             ApplyName,        // 回车 / 点 `Change Name Button`
-                             CloseNameWindow,  // ESC / 点关闭钮 / 点压暗层
-                             OnNameChanged);   // 每次改动
+                BeginNameEdit(pl, "");
             }
-            RefreshNameField();
+            RefreshNameField("");
+        }
+
+        /// <summary>会话447：把一次焦点的回调接到改名窗上（初始文本由调用方给：首次/点输入框为空；回车撞到无效草稿时
+        /// 把已清洗的草稿还回去继续编辑，对应原版 TMP 每次 `onValueChanged` 都把清洗后的串写回输入框）。</summary>
+        void BeginNameEdit(PointerLayer pl, string initial)
+        {
+            if (pl == null) return;
+            pl.BeginText(initial ?? "", MaxNameLen,
+                         OnNameCommit,     // 回车：先校验，有效才走 ApplyName；无效留在窗内续编
+                         CloseNameWindow,  // ESC / 点关闭钮 / 点压暗层
+                         OnNameChanged);   // 每次改动 ⇒ 重画清洗后的字 + 重算按钮可交互性
         }
 
         void OnNameChanged(string s) { RefreshNameField(s); }
 
-        /// <summary>把输入框那一行字刷出来（编辑中带一个下划线当光标）。</summary>
+        /// <summary>原版 `ChangeNameWindow.Awake` 里 `m_OnValueChanged` 的提交回调（TMP 每次改动后调 `changeNameButton.interactable = ...`）。
+        /// 本工程 `PointerLayer` 回车走 `EndText(true)`：有效 → 同一个 `ApplyName`；无效/未改动 → 原版钮是灰的点不到，
+        /// 我们等价地不提交、不关窗，并把已清洗的草稿重新交给输入框（原版 `inputField.text = cleaned` 的效果）。</summary>
+        void OnNameCommit(string raw)
+        {
+            string v = NormalizeNameDraft(raw);
+            if (!CanSubmitNameDraft(v))
+            {
+                Debug.Log("[Profile] 改名提交被拒：清洗后「" + v + "」不满足 "
+                        + "`len>2 && text != 当前名`（或只有空白，本地替身额外防线）⇒ 窗保持打开、名字不变");
+                RefreshNameField(raw);
+                var pl = PointerLayer.Instance;
+                if (pl != null && !pl.TextEditing && NameWindowOpen) BeginNameEdit(pl, v);
+                return;
+            }
+            ApplyName(raw);
+        }
+
+        /// <summary>把输入框那一行字刷出来（编辑中带一个下划线当光标）。未编辑 ⇒ 空串（原版 `Close()` 清空输入框）。</summary>
         public void RefreshNameField()
         {
             var pl = PointerLayer.Instance;
-            RefreshNameField((pl != null && pl.TextEditing) ? pl.TextBuffer : ProfileData.PlayerName);
+            RefreshNameField((pl != null && pl.TextEditing) ? pl.TextBuffer : "");
         }
         void RefreshNameField(string s)
         {
-            if (_nameField == null) return;
             var pl = PointerLayer.Instance;
             bool editing = pl != null && pl.TextEditing;
-            // 🆕 2026-10-24（E12 · P1-8）：**边打边去富文本** —— 原版 `ValidateInput` 每次变化都把
-            //   清洗过的串 `set_text` 回输入框（用户看到的就是洗干净的那一行）。我们这里只改**显示**，
-            //   `PointerLayer` 自己的缓冲区不动（提交时 `ApplyName` 再洗一次，两处同一份 `StripRichText`）。
-            _nameField.SetText(StripRichText(s ?? "") + (editing ? "_" : ""));
+            string normalized = NormalizeNameDraft(s ?? "");
+            if (_nameField != null)
+            {
+                // 🆕 2026-10-24（E12 · P1-8）：**边打边清洗** —— 原版 `ValidateInput` 每次变化都把清洗过的串
+                //   `set_text` 回输入框。会话447 补上原版另两步：`Replace("  ", " ")` 并空格 + 25 字上限（见 NormalizeNameDraft）。
+                //   ⚠️ `PointerLayer` 自己的缓冲区不动（它没有 setter）⇒ 显示已是清洗后的串；回车/点击提交时按同一函数再洗，
+                //   届时 `OnNameCommit` 会把清洗后的草稿写回缓冲区（释放被标签占掉的字符额度）。
+                _nameField.SetText(normalized + (editing ? "_" : ""));
+            }
+            // 原版 `ValidateInput` 末句 `changeNameButton.interactable = len>2 && canChangeNameBecauseOfCost && text != current`。
+            if (_nameCommitBtn != null) _nameCommitBtn.Interactable = editing && CanSubmitNameDraft(normalized);
         }
 
         /// <summary>点 `Change Name Button`：走**同一个提交函数**（`PointerLayer.EndText(true)`）。
@@ -1435,7 +1476,8 @@ namespace CardPresentation
         {
             var pl = PointerLayer.Instance;
             if (pl != null && pl.TextEditing) { pl.EndText(true); return; }
-            ApplyName(_nameField != null ? _nameField.Text.TrimEnd('_') : ProfileData.PlayerName);
+            // 批处理/无 PointerLayer：直接按输入框上屏的串提交（与 PointerLayer 的 onCommit 同一道校验 → ApplyName）。
+            ApplyName(_nameField != null ? _nameField.Text.TrimEnd('_') : "");
         }
 
         /// <summary>点关闭钮 / 点压暗层：取消（原版 `closeButton` + `BackgroundCloseButton`）。</summary>
@@ -1446,47 +1488,96 @@ namespace CardPresentation
             CloseNameWindow();
         }
 
-        /// <summary>提交那一跳（`PointerLayer.BeginText` 的 onCommit）—— **全工程只有这一处写玩家名**。
-        /// <para>🔴 **2026-10-24（E12 · P1-8）对齐原版 `ChangeNameWindow.ValidateInput` / `ChangeNameButtonClick`**：
-        /// ① **去富文本标签**（原版 `TextMessageValidationTools.RemoveRichTextTags`）；
-        /// ② **长度 3~25**（`len &lt; 3` ⇒ 钮不可点 · `len &gt; 24` ⇒ `Substring(0, 0x19)` = 截到 25）；
-        /// ③ **同名禁改**（`interactable = … &amp;&amp; text != PlayerDataManager.playerName`）。</para>
-        /// <para>⚠️ 原版这三条都落在**钮的 `interactable`** 上（灰钮 = 提交不了），我们没有那条灰钮链
-        /// ⇒ 在**唯一的写点**这里做同一组判断，并且**每次都出声**（⛔ 不许静默吞掉一次改名）。
-        /// ⚠️ `ValidateInput` 里还有一次 `string.Replace(x, y)`，那两个字面量（`DAT_1842c15b8` / `DAT_1842c11b8`）
-        /// **本地没解出** ⇒ 那一跳**没做**（如实记，别当我们做了）。</para></summary>
+        /// <summary>提交那一跳 —— **全工程只有这一处写玩家名**（`UiSetName` 自检口也走它）。
+        /// <para>🔴 **会话447 按原版 `ChangeNameWindow`（cpp2il dev ilspy 全文 + prefab）重核**：
+        /// ① `ValidateInput`：`RemoveRichTextTags` → `Replace("  ", " ")`（并连续双空格，原版 TMP 每次 set_text 回灌后事件链收敛到同一结果）
+        ///    → `if (len &gt;= 25) Substring(0, 25)`；`interactable = len &gt; 2 &amp;&amp; canChangeNameBecauseOfCost &amp;&amp; text != currentName`。
+        /// ② `Open()`：钮先置 `interactable=false`；`TimesNameChange&gt;0` 才走付费分支，否则 `freeText` 开、`PriceDisplay` 关、`canChangeNameBecauseOfCost=true`。
+        /// ③ `ChangeNameButtonClick()` → 服务器 `PlayerDataManager.ChangePlayerName`（CloudScript handle 0x44a / 1098 `{newName}`）；
+        ///    回包成功才写 `playerName` + `NameChangeRecord`，并按回包 `price` 扣钱包；失败只 `CustomDebug.LogError` + 关等待窗，**不关改名窗**。</para>
+        /// <para>🔶 **自己设计（非原版 · 服务器替身）**：离线无 PlayFab/钱包 ⇒ 本地校验通过后直接把清洗后的名字写进
+        /// `ProfileData.PlayerName`（唯一名字源；setter 走 `SaveIfAuto → SaveNow` 落 `profile.json`/中央档；顶栏每帧
+        /// `TopBar.RefreshPlayerNameIfChanged` 立即跟）。首次免费档恒成立（本地没有服务器的 `TimesNameChange` 记录、
+        /// ItemsConfig 价格与钱包余额）⇒ **不编价格/不扣费/不涨价**；付费档与服务器重名/敏感词拒绝（`CustomErrors/NameNotAvailable` 等）
+        /// 留作边界。清洗用本仓 `StripRichText`（按标签形状的超集，既有 E12 断言锁定）而不是原版 18 条前缀表。</para>
+        /// <para>⛔ 无效草稿（太短/只有空白/与当前名相同）**不改名、不关窗** —— 原版那时钮是灰的，玩家可以继续改。</para></summary>
         void ApplyName(string s)
         {
-            string v = StripRichText(s ?? "").Trim();
-            if (v.Length > MaxNameLen)
-            {
-                Debug.Log("[Profile] 名字超长（" + v.Length + " > " + MaxNameLen + "）⇒ 截到前 " + MaxNameLen
-                        + " 个字符（原版 `ChangeNameWindow.ValidateInput`：`Substring(0, 0x19)`，0x19 = 25）");
-                v = v.Substring(0, MaxNameLen);
-            }
+            string sanitized = SanitizeNameText(s ?? "");
+            if (sanitized.Length > MaxNameLen)
+                Debug.Log("[Profile] 名字超长（" + sanitized.Length + " > " + MaxNameLen + "）⇒ 截到前 " + MaxNameLen
+                        + " 个字符（原版 `ChangeNameWindow.ValidateInput`：`if (len >= 25) Substring(0, 25)`）");
+            string v = sanitized.Length > MaxNameLen ? sanitized.Substring(0, MaxNameLen) : sanitized;
             if (v.Length < MinNameLen)
             {
-                Debug.Log("[Profile] 名字至少要 " + MinNameLen + " 个字（现在是「" + v + "」）⇒ 不改"
-                        + "（原版同一处：`len < 3` ⇒ `Change Name Button.interactable = false`）");
-                CloseNameWindow();
+                Debug.Log("[Profile] 名字至少要 " + MinNameLen + " 个字（现在是「" + v + "」）⇒ 不改、窗保持打开"
+                        + "（原版同一处：`len > 2` 才可点；`Change Name Button.interactable = false`）");
+                RefreshNameField();
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(v))
+            {
+                // 🔶 非原版客户端规则：TMP 这扇窗 `CharacterValidation=None`，静态上三个空格也能把钮点亮；
+                //   但本地写盘替的是「服务器改名」，留一条纯空白防线（服务器是否拒绝无回包可证，不猜具体错误文案）。
+                Debug.Log("[Profile] 名字只有空白 ⇒ 本地替身拒绝（不改名、窗保持打开；原版由服务器裁决）");
+                RefreshNameField();
                 return;
             }
             if (v == ProfileData.PlayerName)
             {
                 Debug.Log("[Profile] 与当前名字相同 ⇒ 不改（原版：`interactable` 还要求 `text != 当前名`）");
-                CloseNameWindow();
+                RefreshNameField();
                 return;
             }
-            ProfileData.PlayerName = v;      // 🔴 唯一写点（联机层的显示名读的是同一个源）
+            ProfileData.PlayerName = v;      // 🔴 唯一写点（联机层的显示名读的是同一个源；setter 自带落盘）
             if (_playerName != null) _playerName.SetText(v);
             CloseNameWindow();
-            Debug.Log("[Profile] 玩家名改成「" + v + "」（🆕 2026-10-22 起**已落盘**："
-                    + "`persistentDataPath/WarpforgeProfile/profile.json`；原版这一步是上传服务器 + 扣改名费）");
+            // 顶栏/其它页即时刷新口径：顶栏由 MainMenuRuntime.Update → TopBar.RefreshTopAvatarIfChanged → RefreshPlayerNameIfChanged 每帧比对名字；
+            // 本窗焦点页的 `_playerName` 上面已写；其它页在切回时 OnOpen 重建读取 ProfileData.PlayerName。
+            Debug.Log("[Profile] 玩家名改成「" + v + "」（🔶 本地替身：原版这一步是 CloudScript ChangePlayerName + 回包后扣改名费；"
+                    + "本仓写 ProfileData.PlayerName → SaveIfAuto 落 `WarpforgeProfile/profile.json` + 中央档）");
         }
 
-        /// <summary>去掉 `&lt;…&gt;` 形状的富文本标签 —— 原版 `TextMessageValidationTools.RemoveRichTextTags`
-        /// 的**超集**：原版是拿一张**静态标签表**逐条 `StringBuilder.Replace(tag, "")`，而那张表**本地没解出**
-        /// （`TextMessageValidationTools__RemoveRichTextTags.c` 里是运行期静态数组）⇒ 我们按**形状**删。
+        /// <summary>会话447：原版 `ValidateInput` 的清洗前半段 —— `TextMessageValidationTools.RemoveRichTextTags` 后
+        /// `text.Replace("  ", " ")`（见 `d:/2/tools/cpp2il/out_cpp2il_dev_ilspy/ChangeNameWindow.cs` 的 `ValidateInput`/lambda）。
+        /// 原版一次 `Replace` 只并一对；TMP 把结果 `set_text` 回灌会再触发回调，连续空白最终并到单个空格 ⇒ 这里直接收敛到同一结果。
+        /// ⚠️ 不去首尾空格（原版这一跳没有 `Trim`）；不转小写、不做服务器敏感词/重名校验（那在回包里）。</summary>
+        public static string SanitizeNameText(string s)
+        {
+            string raw = s ?? "";
+            // 🔶 本地替身防线（非原版显式规则）：名字输入是单行（prefab m_LineType=0）；`PointerLayer.TypeChar` 本就拒控制字符，
+            //   但它的 `InsertText`（Ctrl+V，共用口）允许 `\n`（为导入卡组多行设计）⇒ 这里把控制字符全部丢掉，绝不把换行写进名字。
+            var clean = new System.Text.StringBuilder(raw.Length);
+            for (int i = 0; i < raw.Length; i++) if (!char.IsControl(raw[i])) clean.Append(raw[i]);
+            string v = StripRichText(clean.ToString());
+            while (v.IndexOf("  ", System.StringComparison.Ordinal) >= 0)
+                v = v.Replace("  ", " ");
+            return v;
+        }
+
+        /// <summary>会话447：清洗 + 上限 25（原版 `len &gt;= 25 ⇒ Substring(0, 25)` 的不动点；合法终值就是清洗后取前 25 字）。
+        /// 输入框上屏、提交、按钮可交互性判定三处共用这一份，别各写一套。</summary>
+        public static string NormalizeNameDraft(string s)
+        {
+            string v = SanitizeNameText(s ?? "");
+            return v.Length > MaxNameLen ? v.Substring(0, MaxNameLen) : v;
+        }
+
+        /// <summary>会话447：原版 `ValidateInput` 末句的可提交条件（输入此串时那颗钮亮不亮）。
+        /// `len &gt; 2 &amp;&amp; canChangeNameBecauseOfCost &amp;&amp; text != PlayerDataManager.playerName`。
+        /// `canChangeNameBecauseOfCost`：原版首次免费（`TimesNameChange&lt;1`）恒 true；后续付费档读 ItemsConfig 价格 + 钱包余额，
+        /// 这两份本地都不可得 ⇒ 恒走首次免费档（见 `ApplyName` 的 🔶 边界）；额外加「非纯空白」本地替身防线。</summary>
+        public static bool CanSubmitNameDraft(string draft)
+        {
+            string v = NormalizeNameDraft(draft);
+            return v.Length > 2 && !string.IsNullOrWhiteSpace(v) && v != ProfileData.PlayerName;
+        }
+
+        /// <summary>去掉 `&lt;…&gt;` 形状的富文本标签。原版 `TextMessageValidationTools.RemoveRichTextTags`
+        /// 用一张 18 项前缀表（`&lt;align= &lt;alpha= &lt;cspace= &lt;font= &lt;indent= &lt;line-height= &lt;line-indent= &lt;link= &lt;margin= &lt;mspace= &lt;nobr&gt; &lt;page&gt; &lt;pos= &lt;size= &lt;sprite= &lt;style= &lt;voffset= &lt;width=`，
+        /// 见 `d:/2/tools/cpp2il/out_cpp2il_dev_ilspy/TextMessageValidationTools.cs` 静态构造）逐条 `StringBuilder.Replace(tag, "")`。
+        /// 🔴 会话447 核对：原版表**不含** `&lt;b&gt;` / `&lt;i&gt;` / `&lt;color=…&gt;` 等闭合式标签；本方法按**形状**删是**超集**，
+        ///    既有断言 `ProfileWindowAssertE12`（要求 `&lt;b&gt;ab&lt;/b&gt;c → abc`）锁着这一档 ⇒ 保留不改（比原版更积极清洗，如实记边界）。
         /// ⚠️ 两条保守做法：`&lt;` 后面带空白的**不删**（多半是正文里的数学小于号）；没有闭合 `&gt;` 的**不删**。</summary>
         public static string StripRichText(string s)
         {
@@ -1580,6 +1671,20 @@ namespace CardPresentation
                     _avatarArt.gameObject.SetActive(false);
                     // 不许静默：立绘没取到就说出来
                     Debug.LogWarning("[Profile] `Player Info` 的立绘取不到（" + (art ?? "清单为空") + "）—— 那一层不画");
+                }
+            }
+            // 会话447：头像边框也跟着已装备那条刷（原版 `AvatarDisplay.ChangeBorder` 每次 Initialize 重设 border.sprite；
+            //   本页 `OnOpen → Initialize` 与头像页 `ToggleAvatarBorder → SetCurrentItem → RefreshDisplays` 同一口径）。
+            //   旧码只在 Build 时取一次 `AvatarTab.BorderArtName()` ⇒ 换边框后切回「个人资料」仍贴旧框，直到整窗重建。
+            if (_avatarBorder != null)
+            {
+                string bArt = AvatarTab.BorderArtName();
+                var bTex = string.IsNullOrEmpty(bArt) ? null : CardArt.MenuUi(bArt);
+                if (bTex != null) { _avatarBorder.SetTexture(bTex, true); _avatarBorder.gameObject.SetActive(true); }
+                else
+                {
+                    _avatarBorder.gameObject.SetActive(false);
+                    Debug.LogWarning("[Profile] `Player Info/Avatar Item Small` 的头像边框图取不到（" + (bArt ?? "<空>") + "）—— 那一层不画");
                 }
             }
             // 🆕 2026-10-26（批次 4 · F7 · 任务 ④）：等级那一格也跟着刷 —— 原版是
@@ -1993,5 +2098,16 @@ namespace CardPresentation
                           autoMaxPx: 40f, basePx: 31.3799991607666f, face: TmpFont.Face.LatinCardBody);
             if (lb != null) lb.SetSmallScreenFontSizes(45f, 0f);   // 小屏两格 = 45.0/0（TSV 现读）
         }
+
+        // ============================================================ 类尾追加（会话447 · 账户界面域 D4 · ChooseNameWindow 交互补全）
+        /// <summary>`ChooseNameWindow/Change Name Button/ChangeNameHit` 上的那颗 `WindowButton`（原版 `changeNameButton`）。
+        /// 原版 `ChangeNameWindow.Open` 首句 `changeNameButton.interactable = false`，`Awake` 的 `m_OnValueChanged` 每次按
+        /// 「清洗后 len&gt;2 ∧ 付得起 ∧ ≠ 当前名」写它；本字段就是我们的等价物（`Interactable=false` 时 `WindowButton.Click`
+        /// 不派发并走既有灰态）。声明在类尾：不挪本文件既有成员的账落点行号。</summary>
+        WindowButton _nameCommitBtn;
+
+        /// <summary>本页 `Player Info/Avatar Item Small/Image Container/Border` 的头像边框层（原版 `AvatarDisplay.avatarHolder` 同族）。
+        /// 会话447：`RefreshIdentity` 跟 `AvatarTab.BorderArtName()` 重贴（换边框后切回本资料页立即生效）。</summary>
+        ImageQuad _avatarBorder;
     }
 }

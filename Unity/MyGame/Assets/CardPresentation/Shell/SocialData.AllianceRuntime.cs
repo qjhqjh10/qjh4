@@ -12,7 +12,8 @@
 //
 // ============================ 与核心社交仓库的边界 ============================
 // ⛔ 本文件**不碰**好友 `_friends`、聊天 `_chat`、屏蔽名单、禁言键，也不写 `Shell/SocialData.cs` 本体。
-//   · 持久化走**独立新键** `AllianceState`（🔶 离线新增键，非原版 `PlayerDataKey`）—— 不覆盖好友/聊天数据；
+//   · 持久化走**独立新键** `_ours_AllianceState`（🔶 离线新增键，非原版 `PlayerDataKey`；`_ours_` 前缀是 `SaveCenter` 的硬门槛，
+//     会话447 订正：旧值 `"AllianceState"` 不在键表 ⇒ 读写全被拒）—— 不覆盖好友/聊天数据；
 //   · 唯一写 `ChatMessages` 的地方是联盟系统事件（Join / Leave / KickPlayer / Promoted / Demoted），
 //     追加进既有 `_chat` 列表（与 `SocialData.Text(m)` 的官方模板对齐）；不新建聊天仓库。
 //   · 自己那份状态全部带 `Alliance` 前缀（`_allianceStateDto` / `_allianceLoaded` / `AllianceChanged`…），
@@ -25,8 +26,8 @@
 //   · Leader 退出且还有成员 ⇒ 最高角色（同级取最早入盟）者继任 Leader；无人则联盟解散；
 //   · 退盟后若联盟仍有人且为 Open ⇒ 放回本地公开目录（Private 不再列出）；退盟者本人看不到后续；
 //   · 建盟校验：名称非空/≤32 字符、同名（忽略大小写）拒绝、描述 ≤200 字符、语言 ∈ `GroupLanguages`、隐私 ∈ {0,1}；
-//   · 建盟价格：prefab 样例 `1000` 水晶是占位（`AlliancesConfig` 实际配置/扣费细则服务端侧未取到）⇒
-//     **不扣费、不校验余额**，只做本地演示建盟；
+//   · 建盟价格：原版成功回调**会**按运行时配置 `AlliancesConfig.createAlliancePrice` 调 `InventoryManager.Add(currency,-amount)`
+//     （decomp 已核实）；但该配置的币种/数额本地查不到，prefab 的 `1000` 水晶只是样例 ⇒ **不扣费、不校验余额**（详见 `AllianceCreateGroup`）；
 //   · 在线状态：自己恒 Connected(3)；其他成员由种子/状态按 `Member.Status/Online` 给值；
 //   · 成员评分：本地组 `Rating`/`DraftRating` 只用于展示与排序，不是真实段位。
 //
@@ -46,8 +47,11 @@ namespace CardPresentation
     public static partial class SocialData
     {
         // ============================================================ 常量 / 键
-        /// <summary>🔶 离线新增存档键（非原版 `PlayerDataKey`）：联盟当前快照 + 本地目录 + 本地邀请。只存联盟。</summary>
-        public const string AllianceStateKey = "AllianceState";
+        /// <summary>🔶 离线新增存档键（非原版 `PlayerDataKey`）：联盟当前快照 + 本地目录 + 本地邀请 + 已发出的入盟邀请。只存联盟。
+        /// <para>🔴 会话447 修：键**必须**带 `SaveKeys.OursPrefix`（`_ours_AllianceState`）。`SaveCenter.ValidateKey` 只放行
+        /// 原版 51 键与 `_ours_` 前缀；旧值 `"AllianceState"` 会被 `Get/Set/Delete` 全部拒绝 ⇒ 联盟状态从来没有真正落过盘、
+        /// 重开也永远读不回（typecheck 看不出来的接缝缺陷）。</para></summary>
+        public const string AllianceStateKey = SaveKeys.OursPrefix + "AllianceState";
         /// <summary>联盟频道的 `Channel` 串（与 `ChatPanel.Channels[1]` = `"Alliance"` 同一值；原版是 `ChatRoom.Alliance`）。</summary>
         public const string AllianceChatChannel = "Alliance";
         /// <summary>🔶 离线本机玩家在联盟成员里的稳定 id（原版 `GroupMember.id` 来自 PlayFab 玩家数据）。</summary>
@@ -91,13 +95,29 @@ namespace CardPresentation
             public List<AllianceMemberDto> Members = new List<AllianceMemberDto>();
         }
 
+        /// <summary>会话447 · 原版 `GroupMember.HasBeenInvited` / `AlliancesManager.InvitePlayer·CancelInvitation`（1078/1080）
+        /// 的 🔶 本地等价：**当前联盟已向哪些玩家发出过邀请**（只记目标标识/名字；对方收没收到不在离线范围）。</summary>
+        [Serializable]
+        public class AllianceSentInviteDto
+        {
+            public string TargetId;
+            public string TargetName;
+        }
+
         [Serializable]
         public class AllianceStateDto
         {
             public int Schema = 1;
             public AllianceGroupDto Current;                 // 非 null = 当前玩家已入盟（CurrentGroupCached）
+            /// <summary>🆕 会话447（接缝必修）：**当前是否真的在盟**的显式布尔量。🔴 `JsonUtility.FromJson` 会把缺失/`null` 的
+            /// `[Serializable]` 类字段物化成非 null 的空子树（工程老坑：JsonUtility 把 null 物化成整棵子树）⇒ 只看 `Current != null`
+            /// 在读档后恒为真：退盟/解散写盘后重开又被当成「在盟（空集团）」。所以持久化/归一化一律以本字段 + 名字非空双判；
+            /// `ToJson` 不写 null 字段 ⇒ 不在盟时 payload 没有 `Current` 键，这里显式写 `"HasCurrent": false`。</summary>
+            public bool HasCurrent;
             public List<AllianceGroupDto> Catalog = new List<AllianceGroupDto>();   // 本地公开目录（Open 与 Private 都列；Private 行只展示不可加入）
             public List<AllianceGroupDto> Invited = new List<AllianceGroupDto>();   // 本地收到的入盟邀请（带目标 Group 快照）
+            /// <summary>🆕 会话447：当前联盟已发出、尚未取消的入盟邀请（旧档没有这一格 ⇒ 反序列化后为 null，由 Normalize 补空表）。</summary>
+            public List<AllianceSentInviteDto> SentInvites = new List<AllianceSentInviteDto>();
         }
 
         /// <summary>写命令的结果（不抛异常；失败带原因，UI 用它出提示）。</summary>
@@ -128,8 +148,10 @@ namespace CardPresentation
         {
             get
             {
-                // 批处理自检：没注入 OverrideRoot 时不读写玩家真档（与 SaveCenter.StoreOn 同口径，且保证旧自检卫生）。
-                return !Application.isBatchMode || !string.IsNullOrEmpty(SaveCenter.OverrideRoot);
+                // 🔴 会话447 订正：与 `SaveCenter.StoreOn` 同口径（= ② 注入了 OverrideRoot 临时根，或 ② 真在跑的一局 Player）。
+                // 旧写法 `!isBatchMode || OverrideRoot` 在「Editor 非批处理 EditMode」下为真 ⇒ 会往玩家真档写；
+                // 且 Seed 判断与 SaveCenter.Set 的 StoreOn 闸不一致。统一到 StoreOn：自检无根不读写真档、有临时根照常落盘。
+                return SaveCenter.StoreOn;
             }
         }
 
@@ -173,6 +195,11 @@ namespace CardPresentation
             c.Current = AllianceCloneGroupRaw(s.Current);
             if (s.Catalog != null) for (int i = 0; i < s.Catalog.Count; i++) if (s.Catalog[i] != null) c.Catalog.Add(AllianceCloneGroupRaw(s.Catalog[i]));
             if (s.Invited != null) for (int i = 0; i < s.Invited.Count; i++) if (s.Invited[i] != null) c.Invited.Add(AllianceCloneGroupRaw(s.Invited[i]));
+            if (s.SentInvites != null) for (int i = 0; i < s.SentInvites.Count; i++)
+            {
+                var inv = s.SentInvites[i]; if (inv == null) continue;
+                c.SentInvites.Add(new AllianceSentInviteDto { TargetId = inv.TargetId, TargetName = inv.TargetName });
+            }
             return c;
         }
 
@@ -237,6 +264,20 @@ namespace CardPresentation
             if (s.Schema <= 0) s.Schema = 1;
             if (s.Catalog == null) s.Catalog = new List<AllianceGroupDto>();
             if (s.Invited == null) s.Invited = new List<AllianceGroupDto>();
+            if (s.SentInvites == null) s.SentInvites = new List<AllianceSentInviteDto>();
+            for (int i = s.SentInvites.Count - 1; i >= 0; i--)
+            {
+                var inv = s.SentInvites[i];
+                if (inv == null || (string.IsNullOrEmpty(inv.TargetId) && string.IsNullOrEmpty(inv.TargetName))) { s.SentInvites.RemoveAt(i); continue; }
+                if (inv.TargetId == null) inv.TargetId = "";
+                if (inv.TargetName == null) inv.TargetName = "";
+            }
+            // 🔴 会话447：`JsonUtility` 读档会把缺失的 Current 物化成一个空对象（Name=null）⇒ 这里以「HasCurrent 且 Name 非空」为准，
+            // 否则把物化出来的空子树丢掉，回到真正的「未入盟」。自己构造/克隆后落盘的空对象同样按此归一。
+            bool realCurrent = s.Current != null && !string.IsNullOrEmpty(s.Current.Name);
+            if (!realCurrent) s.Current = null;
+            s.HasCurrent = realCurrent;
+            if (s.Current == null) s.SentInvites.Clear();      // 不在盟 ⇒ 不存在「本盟发出的邀请」
             for (int i = s.Catalog.Count - 1; i >= 0; i--) if (s.Catalog[i] == null) s.Catalog.RemoveAt(i);
             for (int i = s.Invited.Count - 1; i >= 0; i--) if (s.Invited[i] == null) s.Invited.RemoveAt(i);
             for (int i = 0; i < s.Catalog.Count; i++) NormalizeAllianceGroup(s.Catalog[i], s);
@@ -251,6 +292,7 @@ namespace CardPresentation
         {
             if (_allianceLoaded) return;
             _allianceLoaded = true;
+            SocialOfflineStore.EnsureAllianceFriendHookInstalled();   // 会话447：成员选项 Add as a friend 的钩子与载入顺序无关（幂等）
             AllianceStateDto dto = null;
             if (AllianceDiskUsable)
             {
@@ -262,6 +304,7 @@ namespace CardPresentation
                 _allianceStateDto = NormalizeAllianceState(dto);
                 ProjectAllianceStateToSocialData();
                 if (_allianceStateDto.Current != null) EnsureAllianceTrophyDefaults();
+                RaiseAllianceChanged();     // 会话447：读档完成即广播一次 ⇒ 主菜单 SOCIAL / 联盟键红点按盘上邀请数重算
                 return;
             }
             // 无档（新档）：先看核心社交仓库是否已经往静态表里播过料（沿用，不覆盖）。
@@ -275,10 +318,11 @@ namespace CardPresentation
             ProjectAllianceStateToSocialData();
             if (_allianceStateDto.Current != null) EnsureAllianceTrophyDefaults();
             // 种子也落一次（批处理/未注入 OverrideRoot 时不会走到这里写盘）。
-            if (AllianceDiskUsable && (hasLegacySeed || _allianceStateDto.Invited.Count + _allianceStateDto.Catalog.Count + (_allianceStateDto.Current != null ? 1 : 0) > 0))
+            if (AllianceDiskUsable && (hasLegacySeed || _allianceStateDto.Invited.Count + _allianceStateDto.Catalog.Count + (_allianceStateDto.Current != null ? 1 : 0) + _allianceStateDto.SentInvites.Count > 0))
             {
                 bool ok = SaveCenter.Set(AllianceStateKey, _allianceStateDto); AllianceLastPersistOk = ok;
             }
+            RaiseAllianceChanged();         // 会话447：新档种子 / 沿用旧静态表后同样广播一次（供红点及后续订阅者）
         }
 
         /// <summary>自检 / 换号：丢弃内存态并从盘重读（无档则重新播种）。</summary>
@@ -289,8 +333,7 @@ namespace CardPresentation
             _members.Clear(); _invitations.Clear(); _openAlliances.Clear();
             AllianceName = null; MyRoleId = 0; AllianceTrophies = 0; CachedAt = default(DateTime); InvitationsCachedAt = default(DateTime);
             AllianceTrophyModel.RemoveDefaultDefsIfAutoInstalled();
-            EnsureAllianceLoaded();
-            RaiseAllianceChanged();
+            EnsureAllianceLoaded();     // 内部已 RaiseAllianceChanged 一次（会话447：原来这里再调一次 ⇒ 双广播）
         }
 
         /// <summary>测试复位：内存回到「未入盟 · 空目录 · 空邀请」，**不删盘**；之后不会自动重读/重播种子。
@@ -942,7 +985,12 @@ namespace CardPresentation
 
         /// <summary>= 原版 `CreateAllianceMenu.TryCreateAlliance → AlliancesManager.CreateGroup`（1068）。
         /// 🔶 本地：校验（见文件头）→ 新 Group（创建者 Leader(3)）→ 成为当前联盟 → 落盘 → 联盟频道 Join 事件。
-        /// 🔶 不扣费（价格 1000 水晶是 prefab 样例占位，配置真值/扣费细则不可得）。</summary>
+        /// <para>🔶 不扣费（会话447 复核原版后仍维持）：原版**确实扣款** —— `AlliancesManager.<CreateGroup>b__0`
+        /// （`d:/2/tools/decomp_full/AlliancesManager.__c__DisplayClass41_0___CreateGroup_b__0.c`）在服务端建盟成功后调
+        /// `InventoryManager.Add(price.currency.Reference, -price.amount)`，price = `AlliancesConfig.createAlliancePrice`。
+        /// 但 `createAlliancePrice` 的**币种与数额是运行时下发配置**：本地反编译只有字段定义（默认 null），prefab 静态只有水晶图标 +
+        /// 数字 `1000`（样例）；在 `d:/2`（全盘搜 `createAlliancePrice` 仅命中代码/脚本）、解包资产、调查报告中都查不到运行值。
+        /// ⇒ 不擅自拿样例 `1000`/水晶去扣用户钱包、也不造余额校验；UI 上明示样例价与不扣费（`AllianceSearchTab` 的 `OfflinePriceBoundary`）。</para></summary>
         public static AllianceOpResult AllianceCreateGroup(string name, string desc, string language, int privacy)
         {
             EnsureAllianceLoaded();
@@ -1008,6 +1056,146 @@ namespace CardPresentation
             AppendAllianceEvent(ChatMessage.TypeLeave, actor, "", "");
             CommitAllianceState(st, raise: false);
             RaiseAllianceChanged();
+            return AllianceOpResult.Success;
+        }
+
+        // ============================================================ 写命令：邀请他人入盟 / 取消邀请（会话447 · AM-09/A22）
+        // 原版静态真值：`ProfileTab.Initialize`（d:/2/tools/cpp2il/out_cpp2il_dev_ilspy/ProfileTab.cs:131-188）只在
+        //   ① 对方没有联盟（`AllianceInfo.AllianceName` 为空）② 自己在盟 ③ 自己角色 >= `GroupRole.Moderator(1)`
+        //   ④ 对方不在本盟成员表 ⑤ 本盟人数 < `AlliancesConfig.maxMemberCount` 时显示 `inviteToAllianceButton`；
+        //   文案 = 未邀请过 ⇒ 官方 `SocialMenu/Alliances/InvitePlayer`，已邀请 ⇒ `SocialMenu/Alliances/CancelInvitation`；
+        //   点击 `HandleInviteToAlliance` → `AlliancesManager.InvitePlayer` / `CancelInvitation`（CloudHandle 1078/1080），
+        //   成功回调把按钮字改成另一条并 `HidePopUp(forceHide:true)`。
+        // 🔶 离线替身（服务器端不可知）：① 对方是否「已在别的联盟」公开档案不提供 ⇒ 只把**确知在本盟成员表里**的视为已在盟，
+        //   其余按「无联盟资料」；② 被邀请名单/取消只写本地 `AllianceState.SentInvites`，不会真的通知到任何账号；
+        //   ③ 角色门槛/满员校验沿用上面静态真值；未知目标 id 时以显示名定位。
+
+        /// <summary>把「目标」在成员表里找出来（id 优先；没有 id 时按名字忽略大小写）。</summary>
+        static AllianceMemberDto FindAllianceMemberByTarget(AllianceGroupDto g, string targetId, string targetName)
+        {
+            if (g == null || g.Members == null) return null;
+            if (!string.IsNullOrEmpty(targetId))
+            {
+                for (int i = 0; i < g.Members.Count; i++)
+                    if (g.Members[i] != null && string.Equals(g.Members[i].Id, targetId, StringComparison.Ordinal)) return g.Members[i];
+                return null;      // 有 id 就只认 id（同名不同 id 不能误判）
+            }
+            if (string.IsNullOrEmpty(targetName)) return null;
+            for (int i = 0; i < g.Members.Count; i++)
+                if (g.Members[i] != null && string.Equals((g.Members[i].Name ?? "").Trim(), targetName.Trim(), StringComparison.OrdinalIgnoreCase)) return g.Members[i];
+            return null;
+        }
+
+        static bool AllianceTargetIsSelf(AllianceMemberDto self, string targetId, string targetName)
+        {
+            if (!string.IsNullOrEmpty(targetId) && (targetId == AllianceSelfPlayerId || (self != null && self.Id == targetId))) return true;
+            string selfName = self != null ? (self.Name ?? "").Trim() : AllianceSelfDisplayName();
+            if (!string.IsNullOrEmpty(targetName) && string.Equals(selfName, targetName.Trim(), StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        static AllianceSentInviteDto FindAllianceSentInvite(AllianceStateDto st, string targetId, string targetName)
+        {
+            if (st == null || st.SentInvites == null) return null;
+            for (int i = 0; i < st.SentInvites.Count; i++)
+            {
+                var inv = st.SentInvites[i];
+                if (inv == null) continue;
+                if (!string.IsNullOrEmpty(targetId)) { if (string.Equals(inv.TargetId, targetId, StringComparison.Ordinal)) return inv; }
+                else if (!string.IsNullOrEmpty(targetName) && string.Equals((inv.TargetName ?? "").Trim(), targetName.Trim(), StringComparison.OrdinalIgnoreCase)) return inv;
+            }
+            return null;
+        }
+
+        /// <summary>当前联盟是否已经邀请过该玩家（原版 `GroupMember.HasBeenInvited` 的本地投影；决定按钮文案 Invite/Cancel）。</summary>
+        public static bool AllianceHasInvitedPlayer(string targetId, string targetName)
+        {
+            EnsureAllianceLoaded();
+            var st = _allianceStateDto;
+            if (st == null || st.Current == null) return false;
+            return FindAllianceSentInvite(st, targetId, targetName) != null;
+        }
+
+        /// <summary>当前本地联盟已发出、未取消的邀请数（自检读口）。</summary>
+        public static int AllianceSentInviteCount
+        {
+            get
+            {
+                EnsureAllianceLoaded();
+                var st = _allianceStateDto;
+                return st != null && st.Current != null && st.SentInvites != null ? st.SentInvites.Count : 0;
+            }
+        }
+
+        /// <summary>= 原版 `ProfileTab.Initialize` 里让 `inviteToAllianceButton` 保持可见的全部条件（见上）。
+        /// 返回空串 = 可邀请；否则为不显示的原因（给日志/断言）。</summary>
+        public static string AllianceInviteEligibility(string targetId, string targetName)
+        {
+            EnsureAllianceLoaded();
+            var st = _allianceStateDto;
+            var g = st != null ? st.Current : null;
+            if (g == null) return "viewer_not_in_alliance";
+            var self = FindAllianceSelf(g);
+            if (self == null) return "viewer_member_missing";
+            if (self.RoleId < 1) return "viewer_role_below_moderator";
+            if (AllianceTargetIsSelf(self, targetId, targetName)) return "target_is_self";
+            if (string.IsNullOrEmpty(targetId) && string.IsNullOrEmpty((targetName ?? "").Trim())) return "target_unknown";
+            int max = g.MemberMax > 0 ? g.MemberMax : (MemberCap > 0 ? MemberCap : 20);
+            if (g.Members.Count >= max) return "alliance_full";
+            if (FindAllianceMemberByTarget(g, targetId, targetName) != null) return "target_is_member";
+            return "";
+        }
+
+        /// <summary>原版 `ProfileTab` 的邀请按钮此刻是否该显示（= 上面五个静态条件全过）。</summary>
+        public static bool AllianceCanInvitePlayer(string targetId, string targetName)
+        {
+            return string.IsNullOrEmpty(AllianceInviteEligibility(targetId, targetName));
+        }
+
+        /// <summary>= 原版 `ProfileTab.HandleInviteToAlliance → AlliancesManager.InvitePlayer(playerId, cb)`（CloudHandle 1078）的
+        /// 🔶 本地权威替身：把目标记进 `AllianceState.SentInvites` → 落盘 → 回读 → 广播（按钮重画为 CancelInvitation）。</summary>
+        public static AllianceOpResult AllianceInvitePlayer(string targetId, string targetName)
+        {
+            string why = AllianceInviteEligibility(targetId, targetName);
+            if (!string.IsNullOrEmpty(why))
+            {
+                string msg;
+                switch (why)
+                {
+                    case "viewer_not_in_alliance": msg = "你不在任何联盟中，不能邀请玩家。"; break;
+                    case "viewer_role_below_moderator": msg = "只有版主、管理员或领袖可以邀请玩家。"; break;
+                    case "target_is_self": msg = "不能邀请自己。"; break;
+                    case "target_is_member": msg = "该玩家已经在本联盟中。"; break;
+                    case "alliance_full": msg = "联盟已满员，无法继续邀请。"; break;
+                    case "target_unknown": msg = "找不到要邀请的玩家。"; break;
+                    default: msg = "暂时无法邀请该玩家。"; break;
+                }
+                return AllianceOpResult.Fail(msg);
+            }
+            var st = AllianceCloneState(_allianceStateDto);
+            if (FindAllianceSentInvite(st, targetId, targetName) != null) return AllianceOpResult.Fail("已经向该玩家发出过邀请。");
+            st.SentInvites.Add(new AllianceSentInviteDto { TargetId = targetId ?? "", TargetName = (targetName ?? "").Trim() });
+            CommitAllianceState(st, raise: true);
+            Debug.Log("[Alliance] 🔶 本地邀请已发出（未跨账号投递）：" + (targetName ?? "") + " → 「" + (AllianceName ?? "") + "」");
+            return AllianceOpResult.Success;
+        }
+
+        /// <summary>= 原版 `ProfileTab.HandleInviteToAlliance → AlliancesManager.CancelInvitation(playerId, cb)`（CloudHandle 1080）的
+        /// 🔶 本地权威替身：撤掉 `SentInvites` 里的那一条 → 落盘 → 广播（按钮重画为 InvitePlayer）。</summary>
+        public static AllianceOpResult AllianceCancelInvitation(string targetId, string targetName)
+        {
+            EnsureAllianceLoaded();
+            var st = AllianceCloneState(_allianceStateDto);
+            var g = st != null ? st.Current : null;
+            if (g == null) return AllianceOpResult.Fail("你不在任何联盟中。");
+            var self = FindAllianceSelf(g);
+            if (self == null) return AllianceOpResult.Fail("当前联盟里找不到你自己的成员记录。");
+            if (self.RoleId < 1) return AllianceOpResult.Fail("只有版主、管理员或领袖可以取消邀请。");
+            var inv = FindAllianceSentInvite(st, targetId, targetName);
+            if (inv == null) return AllianceOpResult.Fail("没有找到可以取消的邀请。");
+            st.SentInvites.Remove(inv);
+            CommitAllianceState(st, raise: true);
+            Debug.Log("[Alliance] 🔶 本地邀请已取消（未跨账号投递）：" + (targetName ?? "") + " → 「" + (AllianceName ?? "") + "」");
             return AllianceOpResult.Success;
         }
 

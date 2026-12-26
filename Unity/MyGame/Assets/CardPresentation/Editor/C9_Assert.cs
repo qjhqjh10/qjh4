@@ -30,6 +30,7 @@
 //  · B 组会临时把 `UM2` 的等级设成 3，**finally 里恢复原值**（`CardProgress.Level` 是**落盘**的持久正本）。
 //  · D/G 组会 `CampaignData.ResetForTest()` + `SetPointsForTest`，**finally 里都还原**。
 //  · D/G 会真的开 `RewardWindow`（`ShowCollected`）——`EnsureHost` 在编辑模式下是安全的（它显式登记 `Instance`）。
+//  · 🆕 会话447：`C` 组那条 `C2 × 1` 现在会真进 `Wallet` 水晶桶（钱包键统一后 C2/C3/C5 都真发）⇒ 该格已加整表快照/还原，不留脏账。
 using UnityEngine;
 using CardPresentation;
 
@@ -146,19 +147,45 @@ public static class C9_Assert
          + "｜🧨 ④ 支直接 `CollectItemReward`（绕过卡解析口）⇒ 红");
 
         // C2：货币 code `C2` —— 本条要求「卡背包零变化」且「不抛」（`CollectSingleReward` 对它是货币/判不出那一档）
+        // 🆕 会话447 迁移（SHELL-SHOP-001 · 钱包键统一）：旧实现「出声、不发」（没有货币背包 ⇒ 不记 Wallet）。
+        //   新 `RewardService.CollectCurrencyRewardByCode` 把 `C2/C3/C5` 真发进 `Wallet` 权威桶（`Shell/DailyData.cs` `Wallet.Key*`）
+        //   ⇒ 这次 `C2 × 1` 会给水晶权威桶 +1。本条仍只验卡支（不抛 / 卡背包零变化），但**夹具必须还账**，
+        //   否则同一宿主后面的精确余额断言会被这 +1 弄脏。依据：`_tmp_view/s447_agents/shop/delivery.md` §⑥.4。
         int bagCount = Inventories.Cards.Count;
+        int crystalBefore = Wallet.Of(Wallet.KeyCrystals);          // 先摸一次 ⇒ 触发懒加载，再快照整张账
+        var walletSnapshot = new System.Collections.Generic.Dictionary<string, int>(Wallet.Gold);
+        // `Wallet.Grant` 会 `Save()` 落盘 ⇒ 本次发放只写自建临时根（`SaveCenter.OverrideRoot` 收尾还原并删目录），
+        // ⛔ 不把自检的 +1 水晶写进宿主/玩家档。
+        string prevRoot = SaveCenter.OverrideRoot;
+        string tmpRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wf_s447_c9_" + System.Guid.NewGuid().ToString("N").Substring(0, 8));
+        System.IO.Directory.CreateDirectory(tmpRoot);
         bool threw = false;
         try
         {
-            RewardService.CollectSingleReward(RewardInfo.FromSpec(new CampaignData.RewardSpec
-            { Id = "C2", Quantity = 1, Tier = CampaignData.TierBasic }));
-        }
-        catch (System.Exception e) { threw = true; Tr(false, "C2 收到异常：" + e.GetType().Name + "：" + e.Message); }
+            SaveCenter.OverrideRoot = tmpRoot;
+            try
+            {
+                RewardService.CollectSingleReward(RewardInfo.FromSpec(new CampaignData.RewardSpec
+                { Id = "C2", Quantity = 1, Tier = CampaignData.TierBasic }));
+            }
+            catch (System.Exception e) { threw = true; Tr(false, "C2 收到异常：" + e.GetType().Name + "：" + e.Message); }
 
-        Tr(!threw, "C2 ★ 货币 code `C2` 走 `CollectSingleReward` **不抛**（原版这一档走 `CollectCurrencyReward`；我们没有货币背包 ⇒ 出声、不发）");
-        C(Inventories.Cards.Count, bagCount,
-           "C3 ★ `C2` 之后**卡背包条目数不变**（" + bagCount + " → " + Inventories.Cards.Count + "）"
-         + "｜🧨 把非卡 id 也当卡加 ⇒ 红");
+            Tr(!threw, "C2 ★ 货币 code `C2` 走 `CollectSingleReward` **不抛**（原版这一档走 `CollectCurrencyReward`；会话447 起本地权威记进 `Wallet` 水晶桶，⛔ 不再「出声、不发」）");
+            C(Wallet.Of(Wallet.KeyCrystals), crystalBefore + 1,
+               "C2b ★（会话447 迁移新增）`C2 × 1` **真发**进 `Wallet` 水晶权威桶：+1（" + crystalBefore + " → " + Wallet.Of(Wallet.KeyCrystals) + "）"
+             + "｜🧨 保留旧「没有货币背包 ⇒ 只出声不加」⇒ 实得不变 ⇒ 红");
+            C(Inventories.Cards.Count, bagCount,
+               "C3 ★ `C2` 之后**卡背包条目数不变**（" + bagCount + " → " + Inventories.Cards.Count + "）"
+             + "｜🧨 把非卡 id 也当卡加 ⇒ 红");
+        }
+        finally
+        {
+            SaveCenter.OverrideRoot = prevRoot;
+            try { if (System.IO.Directory.Exists(tmpRoot)) System.IO.Directory.Delete(tmpRoot, true); } catch (System.Exception) { }
+            // 还账（自检不留脏）：整张 `Wallet.Gold` 原样还原（`Grant` 可能并走别名条目，故按整表快照还原）。
+            Wallet.Gold.Clear();
+            foreach (var kv in walletSnapshot) Wallet.Gold[kv.Key] = kv.Value;
+        }
     }
 
     // ============================================================ E · 反例：预组 / 异画包装不许当卡发

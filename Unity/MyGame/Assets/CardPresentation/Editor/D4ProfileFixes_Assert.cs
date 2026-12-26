@@ -65,6 +65,15 @@ public static class D4ProfileFixes_Assert
         }
         catch (System.Exception e) { Ok(false, "D(战斗记录行) 宿主抛出异常：" + e.GetType().Name + " " + e.Message); }
 
+        // 🆕 会话447（账户界面域 D4 补全）：改名窗交互→状态→落盘、成就积分条重写、Pin 兜底行落盘往返。独立文件，合计并入本宿主。
+        Debug.Log(P + "--- E · 会话447 ProfileDomain：改名窗操作/落盘 + 成就积分条重写 + Pin 兜底行持久化 ---");
+        try
+        {
+            ProfileDomain_Assert.Run();
+            Pass += ProfileDomain_Assert.Pass; Fail += ProfileDomain_Assert.Fail;
+        }
+        catch (System.Exception e) { Ok(false, "E(ProfileDomain) 宿主抛出异常：" + e.GetType().Name + " " + e.Message); }
+
         Debug.Log(P + "=== D4ProfileFixes 合计：" + Pass + " 通过 / " + Fail + " 失败 ===");
     }
 

@@ -262,7 +262,9 @@ namespace CardPresentation
             //     · `Owned(...) <= 0` / `Owned(...) > 0`（拥有 / 未拥有两分叉）
             //   谁把播种口径改掉，就必须回来重核这三处。
             var info = Inventories.Cards.Get(id);
-            if (info != null) info.SetAmount(System.Math.Max(0, info.Amount + n));
+            // 🆕 会话447（SHELL-SHOP-001 开包发卡）：卡在背包里时**同时**把新数量写进 `_owned` —— 否则 `Save()` 写出的 `WarpforgeCardLevels.json`
+            //   里这一张还是旧数（重启后全靠 `cards.json` 的 Load 兜底）；两份落盘一致才扛得住「重开保持」。
+            if (info != null) { int nowAmt = System.Math.Max(0, info.Amount + n); info.SetAmount(nowAmt); _owned[id] = nowAmt; }
             else _owned[id] = Owned(id, rarity) + n;          // 兜底：卡不在背包里
             // 背包也落一次（`InventoryStore` 自带「批处理不碰玩家存档」那道门 ⇒ 自检里是空操作）
             // 🆕 **2026-10-31（`B104_P3`）**：两个落盘口的返回值原来都丢掉 ⇒ 写失败也当成功。现在两个都判：
@@ -353,6 +355,14 @@ namespace CardPresentation
             _owned.Clear(); _lvl.Clear(); _wild.Clear();
             _persist = false;      // 本进程后续所有 `Save()` 变成空操作
             _loaded = true;        // 跳过 `EnsureLoaded()` 的读盘
+        }
+
+        /// <summary>🆕 会话447 自检专用（只给 `Editor/**`）：清内存 + 复位懒加载闩，**不改 `_persist`** —— 配合 `OverridePath` 指到隔离档时
+        /// = 「重开进程后从盘上重读 `WarpforgeCardLevels.json`」。⛔ 生产不调；调用方必须先设 `OverridePath`（否则会读开发机真档）。</summary>
+        public static void ReloadFromDiskForTest()
+        {
+            _owned.Clear(); _lvl.Clear(); _wild.Clear();
+            _loaded = false;
         }
 
         /// <summary>🆕 **2026-10-24**：自检用 —— 把某一档通配符库存**设成绝对值**
@@ -3539,7 +3549,7 @@ namespace CardPresentation
                 if (want <= 0) continue;
                 CardProgress.AddOwned(id, rarity, -want);       // 真扣副本
                 int gold = GoldFor(rarity) * want;
-                if (gold > 0) Wallet.Grant("gold", gold);       // 本地记账（边界②：不做真实经济）
+                if (gold > 0) Wallet.Grant(Wallet.KeyGold, gold);       // 🆕 会话447：入**顶栏金币权威桶** `Wallet.KeyGold`（原来是孤儿键 `"gold"`，顶栏读不到；`Wallet.CanonicalKey` 仍把旧 `"gold"` 当别名，旧档净额合并）
                 LastSoldCopies += want; LastSoldGold += gold;
             }
             Debug.Log("[CardSell] 卖掉 " + LastSoldCopies + " 张多余副本，记 " + LastSoldGold + " 金币");

@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""wf_runtime_diff.py - wf-runtime-trace/1 动态运行数据对拍器（状态 + watch 时序）。
+"""wf_runtime_diff.py - wf-runtime-trace/1 动态运行数据对拍器（状态 + watch 时序 + 领域状态）。
 
 用法：
   python -I -X utf8 D:/4/Unity/工具/wf_runtime_diff.py summarize <run_dir|runtime_trace.jsonl> [--json out.json]
   python -I -X utf8 D:/4/Unity/工具/wf_runtime_diff.py compare <oracle_run_dir> <replica_run_dir> \
-      --out diff.md --json diff.json [--spec tolerances.json] [--fail-on-diff]
+      --out diff.md --json diff.json [--spec tolerances.json] [--fail-on-diff] [--ignore-domain-state]
+  python -I -X utf8 D:/4/Unity/工具/wf_runtime_diff.py state <run_dir|domain_state_x.jsonl> [--out state.md] [--json state.json] [--domain account]
   python -I -X utf8 D:/4/Unity/工具/wf_runtime_diff.py selftest
+
+领域状态（domain_state_*.jsonl / wf-domain-state/1 及探针实际变体）：
+  * 按域（文件名后缀）对齐；域内按具名检查点 name 对齐；重名 → unresolved；缺检查点 → missing_replica/missing_oracle。
+  * 负载叶子：整数/布尔/字符串/枚举严格；浮点 |o-r| <= abs + rel*max(|o|,|r|)（默认 abs=1e-3, rel=1e-6；spec.state_tolerances/state_overrides）。
+  * null / unavailable / 负载内 _error(或 error) / 探针 error 行 / 坏行 / 未知 schema → unresolved；绝不当 equal。
+  * 只有一端有 domain_state → 域级 + 各具名检查点记 missing_<缺端>（如 replica-only L2 → missing_oracle），verdict 不可能 EQUAL；
+    --ignore-domain-state 才显式排除（报告仍列证据）。`state` 子命令只出单侧证据报告（verdict=SINGLE_SIDED_EVIDENCE，非 PASS）。
+  * 无 domain_state_*.jsonl 的 run 与旧行为完全一致。
 
 口径：
   * 状态：按 snapshot marker name 对齐，节点按 key，递归字段逐项判定。
@@ -24,10 +33,12 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import contextlib
 import copy
 import datetime as _dt
 import fnmatch
 import hashlib
+import io
 import json
 import math
 import os
@@ -51,6 +62,23 @@ DEFAULT_TOLERANCES = {
 }
 DEFAULT_TIMING = {"crossing_ms": 16.7}
 DEFAULT_IGNORE = ["path", "kind", "extra"]
+# ---- 领域状态（wf-domain-state/1 及探测源码实际在写的两种变体）-------------------------------
+DOMAIN_STATE_PREFIX = "domain_state_"
+DOMAIN_STATE_SUFFIX = ".jsonl"
+# account/collection/social = wf-domain-state/1；shop = wf-domain-state-shop/1；mainmenu = wf-runtime-domain-state/1
+DOMAIN_STATE_SCHEMAS = ("wf-domain-state/1", "wf-domain-state-shop/1", "wf-runtime-domain-state/1")
+DEFAULT_STATE_TOLERANCES = {"abs": 1e-3, "rel": 1e-6}      # 浮点：|o-r| <= abs + rel*max(|o|,|r|)；整数/布尔/字符串严格
+STATE_REPORT_SCHEMA = "wf-runtime-domain-state-report/1"
+STATE_REPORT_VERDICT = "SINGLE_SIDED_EVIDENCE"
+# 顶层负载（collection / shop 无 state/data 包裹，直接平铺在行里）要剥掉的元数据键/探针簿记键。
+# 时钟/帧号/seq/哈希/心跳/变更节名等是观测元数据，不属领域状态；`probe` 在 collection 里是探针内部计数对象。
+STATE_ROW_META_KEYS = frozenset([
+    "schema", "kind", "domain", "side", "probe", "probe_version", "probeVersion", "seq", "state_seq",
+    "name", "reason", "why", "marker", "ctl_seq", "scenario", "t_ms", "app_time_s", "frame", "utc", "utc_ms",
+    "scaled_dt_ms", "unscaled_dt_ms", "time_scale", "heartbeat", "changed", "changed_sections", "state_hash",
+    "errors", "error_count", "error", "unity", "platform", "is_editor", "interval_ms", "started_t_ms",
+    "started_app_time_s", "unavailable", "state", "data", "checkpoint", "checkpoint_name",
+])
 SAMPLE_META = {
     "kind", "group", "group_name", "watch", "watch_group", "marker_run", "marker", "target", "key",
     "target_key", "name", "frame", "t_ms", "app_time_s", "scaled_dt_ms", "unscaled_dt_ms", "time_scale",
@@ -351,6 +379,7 @@ def _parse_aliases(raw):
 def load_spec(raw=None, raw_path=None):
     spec = {"tolerances": copy.deepcopy(DEFAULT_TOLERANCES), "timing": copy.deepcopy(DEFAULT_TIMING),
             "ignore": list(DEFAULT_IGNORE), "overrides": [], "allow_material_alias": [],
+            "state_tolerances": copy.deepcopy(DEFAULT_STATE_TOLERANCES), "state_ignore": [], "state_overrides": [],
             "raw": raw, "path": raw_path, "sha256": (sha256_file(raw_path) if raw_path else None)}
     if raw is None:
         return spec
@@ -389,6 +418,43 @@ def load_spec(raw=None, raw_path=None):
             raise DiffError("spec.overrides[%d] tol 必须是非负数值" % i)
         spec["overrides"].append({"path": rule["path"], "tol": float(val)})
     spec["allow_material_alias"] = _parse_aliases(raw.get("allow_material_alias"))
+    # ---- 领域状态：state_tolerances{abs,rel} / state_ignore / state_overrides（只影响 domain_state 叶子）----
+    st = raw.get("state_tolerances")
+    if st is not None:
+        if not isinstance(st, dict):
+            raise DiffError("spec.state_tolerances 必须是对象 {abs,rel}")
+        for k, v in st.items():
+            if k not in ("abs", "rel"):
+                raise DiffError("spec.state_tolerances 只支持 abs/rel，未知键 %r" % (k,))
+            if not is_num(v) or not math.isfinite(float(v)) or float(v) < 0:
+                raise DiffError("spec.state_tolerances.%s 必须是非负有限数值，实为 %r" % (k, v))
+            spec["state_tolerances"][k] = float(v)
+    if "state_ignore" in raw:
+        if not isinstance(raw["state_ignore"], list) or not all(isinstance(x, str) and x for x in raw["state_ignore"]):
+            raise DiffError("spec.state_ignore 必须是非空字符串列表")
+        spec["state_ignore"] = list(dict.fromkeys(raw["state_ignore"]))
+    sov = raw.get("state_overrides", [])
+    if isinstance(sov, dict):
+        sov = [{"path": k, "tol": v} for k, v in sov.items()]
+    if not isinstance(sov, list):
+        raise DiffError("spec.state_overrides 必须是数组或 {path:tol} 对象")
+    for i, rule in enumerate(sov):
+        if not isinstance(rule, dict) or not isinstance(rule.get("path"), str) or not rule["path"]:
+            raise DiffError("spec.state_overrides[%d] 缺 path" % i)
+        norm = {"path": rule["path"], "abs": None, "rel": None}
+        val = rule.get("abs", rule.get("tol", rule.get("tolerance")))
+        if val is not None:
+            if not is_num(val) or not math.isfinite(float(val)) or float(val) < 0:
+                raise DiffError("spec.state_overrides[%d].abs/tol 必须是非负有限数值" % i)
+            norm["abs"] = float(val)
+        if rule.get("rel") is not None:
+            rv = rule["rel"]
+            if not is_num(rv) or not math.isfinite(float(rv)) or float(rv) < 0:
+                raise DiffError("spec.state_overrides[%d].rel 必须是非负有限数值" % i)
+            norm["rel"] = float(rv)
+        if norm["abs"] is None and norm["rel"] is None:
+            raise DiffError("spec.state_overrides[%d] 需要 abs/tol 或 rel" % i)
+        spec["state_overrides"].append(norm)
     return spec
 
 
@@ -1094,6 +1160,649 @@ def compare_state(state_o, state_r, spec):
     return {"entries": entries, "nodes": nodes_summary, "snapshots": snaps_summary}
 
 
+# ------------------------------------------------------------------ 领域状态 wf-domain-state/1（分域只读探针 → 通用消费）
+# 证据来源：<run>/domain_state_<通道>.jsonl（通道 = 文件名后缀，如 account/collection/social/shop/mainmenu）。
+# 各探针源码（2026-12-26 · Unity/MyGame/Assets/CardPresentation/Core/RuntimeProbes/）实际形态：
+#   account    schema wf-domain-state/1         kind meta/state/error/ack；state 行 name=<检查点>, state{...}, unavailable{路径:原因}
+#   collection schema wf-domain-state/1         kind meta/state/deck_event/log/ack/error；state 行 reason=startup|periodic|transition,
+#                                               name=旁路控制给的检查点名（空=自动采样）；负载平铺在行顶层（windows/collection/.../storage；probe 为探针簿记）
+#   social     schema wf-domain-state/1         kind meta/marker/state/ack/error；state 行 reason=boot|periodic|marker:<n>|snapshot:<n>|
+#                                               watch_begin:<n>|watch_end[:<n>]|request:<n>, data{...}, errors[]（可选）
+#   shop       schema wf-domain-state-shop/1    kind state/error；state 行 why=boot|periodic|marker|snapshot|stop|quit, marker=<n>, ctl_seq,
+#                                               errors[]/error_count + wallet/shop_pages/... 平铺；无 meta 行、无 domain 字段 → 通道取自文件名
+#   mainmenu   schema wf-runtime-domain-state/1 kind meta/state/error；state 行无 name（seq/hb 流）；state 实采为对象（源码路径也可能输出 JSON 字符串 → 两种都接受，对象直接用、字符串解析后比较）
+# 对齐：同一通道内按【检查点名】对齐；检查点名优先取显式 name，其次 social 的 reason 前缀、shop 的 why∈{marker,snapshot}+marker。
+#       无名行（boot/periodic/transition/心跳/帧流）= 背景流采样，只计数不配对；双端只有无名行 → UNRESOLVED（绝不 EQUAL）。
+#       重名 → UNRESOLVED(STATE_DUPLICATE_NAME)，不按位置猜配；缺检查点 → missing_replica/missing_oracle。
+# 单侧：只有一个端有该通道 → 域级 + 每个具名检查点都记 missing_<缺端>（missing_oracle=只有 replica，replica-only L2 证据），
+#       verdict 按既有优先级（missing → DIFF），绝不为 EQUAL；--ignore-domain-state 才显式排除（报告仍列出）。
+def domain_state_channel_from_path(path):
+    base = os.path.basename(str(path))
+    if base.startswith(DOMAIN_STATE_PREFIX) and base.endswith(DOMAIN_STATE_SUFFIX):
+        ch = base[len(DOMAIN_STATE_PREFIX):-len(DOMAIN_STATE_SUFFIX)]
+        if ch:
+            return ch
+    return None
+
+
+def discover_domain_state_files(run_dir):
+    out = []
+    if not run_dir or not os.path.isdir(run_dir):
+        return out
+    for fn in sorted(os.listdir(run_dir)):
+        ch = domain_state_channel_from_path(fn)
+        if ch and os.path.isfile(os.path.join(run_dir, fn)):
+            out.append((ch, os.path.join(run_dir, fn)))
+    return out
+
+
+def _json_safe_value(v):
+    if isinstance(v, float) and not math.isfinite(v):
+        return str(v)
+    return v
+
+
+def _json_type_name(v):
+    if v is None:
+        return "null"
+    if isinstance(v, bool):
+        return "bool"
+    if isinstance(v, int):
+        return "int"
+    if isinstance(v, float):
+        return "float"
+    if isinstance(v, str):
+        return "string"
+    if isinstance(v, dict):
+        return "object"
+    if isinstance(v, (list, tuple)):
+        return "array"
+    return type(v).__name__
+
+
+def _maybe_state_object(v):
+    if isinstance(v, dict):
+        return v
+    if isinstance(v, str):
+        s = v.strip()
+        if s.startswith("{") and s.endswith("}"):
+            try:
+                p = json.loads(s)
+            except Exception:
+                return None
+            if isinstance(p, dict):
+                return p
+    return None
+
+
+def derive_state_checkpoint_name(row):
+    """返回 (检查点名 or None, 来源)。显式 name 优先；其次 social reason 前缀 / shop marker；否则无名流。"""
+    v = row.get("name")
+    if isinstance(v, str) and v.strip():
+        return v.strip(), "name"
+    for key in ("checkpoint", "checkpoint_name"):
+        v = row.get(key)
+        if isinstance(v, str) and v.strip():
+            return v.strip(), key
+    r = row.get("reason")
+    if isinstance(r, str):
+        rs = r.strip()
+        for pre in ("request:", "marker:", "snapshot:", "watch_begin:", "watch_end:"):
+            if rs.startswith(pre):
+                rest = rs[len(pre):].strip()
+                if rest:
+                    return rest, "reason:" + pre[:-1]
+                break
+    why = row.get("why")
+    mk = row.get("marker")
+    if isinstance(why, str) and why.strip().lower() in ("marker", "snapshot") and isinstance(mk, str) and mk.strip():
+        return mk.strip(), "why:" + why.strip().lower() + "+marker"
+    return None, "unnamed"
+
+
+def extract_state_payload(row):
+    """返回 (payload dict, unavailable{路径:原因}, row_errors[{section,type,msg}], payload_source)。"""
+    avail = {}
+    raw_avail = row.get("unavailable")
+    if isinstance(raw_avail, dict):
+        for k, v in raw_avail.items():
+            avail[str(k)] = "" if v is None else (v if isinstance(v, str) else json.dumps(v, ensure_ascii=False))
+    elif isinstance(raw_avail, list):
+        for x in raw_avail:
+            if x not in (None, ""):
+                avail[str(x)] = ""
+    row_errors = []
+    ev = row.get("errors")
+    if isinstance(ev, list):
+        for e in ev:
+            if isinstance(e, dict):
+                row_errors.append({"section": e.get("section"), "type": e.get("type") or e.get("error_type"),
+                                   "msg": e.get("msg") if e.get("msg") is not None else e.get("message")})
+            elif e not in (None, ""):
+                row_errors.append({"section": None, "type": None, "msg": str(e)})
+    elif isinstance(ev, dict) and ev:
+        row_errors.append({"section": None, "type": None, "msg": json.dumps(ev, ensure_ascii=False)[:300]})
+    elif isinstance(ev, str) and ev.strip():
+        row_errors.append({"section": None, "type": None, "msg": ev[:300]})
+    if not row_errors and is_num(row.get("error_count")) and row.get("error_count") > 0:
+        row_errors.append({"section": None, "type": None, "msg": "error_count=%s" % row.get("error_count")})
+    if "state" in row:
+        p = _maybe_state_object(row.get("state"))
+        if p is None:
+            raise ValueError("\"state\" 既不是对象也不是可解析的 JSON 对象字符串")
+        return p, avail, row_errors, "state"
+    if "data" in row:
+        if not isinstance(row.get("data"), dict):
+            raise ValueError("\"data\" 不是对象")
+        return row["data"], avail, row_errors, "data"
+    p = {k: v for k, v in row.items() if k not in STATE_ROW_META_KEYS}
+    return p, avail, row_errors, "toplevel"
+
+
+def flatten_state_payload(obj, prefix="", out=None):
+    """递归展开负载叶子：a.b[0]。顶层空对象不算叶子；嵌套空对象/空数组保留为叶子（{} vs [] 可判）。"""
+    if out is None:
+        out = {}
+    if isinstance(obj, dict):
+        if not obj:
+            if prefix:
+                out[prefix] = {}
+            return out
+        for k, v in obj.items():
+            p = ("%s.%s" % (prefix, k)) if prefix else str(k)
+            flatten_state_payload(v, p, out)
+    elif isinstance(obj, (list, tuple)):
+        if not obj:
+            if prefix:
+                out[prefix] = []
+            return out
+        for i, v in enumerate(obj):
+            flatten_state_payload(v, "%s[%d]" % (prefix, i), out)
+    else:
+        out[prefix] = obj
+    return out
+
+
+def collect_state_error_prefixes(obj, prefix="", out=None):
+    """负载里 {_error: ...} / {error: ...} 的分区采集失败标记 → 该路径子树记 unresolved，不当数值差异。"""
+    if out is None:
+        out = {}
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            p = ("%s.%s" % (prefix, k)) if prefix else str(k)
+            if k in ("_error", "error") and v not in (None, "", False, 0, [], {}):
+                out[p] = v if isinstance(v, str) else json.dumps(_json_safe_value(v), ensure_ascii=False)
+            collect_state_error_prefixes(v, p, out)
+    elif isinstance(obj, (list, tuple)):
+        for i, v in enumerate(obj):
+            collect_state_error_prefixes(v, "%s[%d]" % (prefix, i), out)
+    return out
+
+
+def _covered_by_state_prefix(path, prefixes):
+    for p in prefixes:
+        if p and (path == p or path.startswith(p + ".") or path.startswith(p + "[")):
+            return True
+    return False
+
+
+def state_tolerance_for(path, spec):
+    base = spec.get("state_tolerances") or DEFAULT_STATE_TOLERANCES
+    abs_tol, rel_tol = float(base["abs"]), float(base["rel"])
+    for rule in spec.get("state_overrides") or []:
+        if path_matches(rule["path"], path, path):
+            if rule.get("abs") is not None:
+                abs_tol = float(rule["abs"])
+            if rule.get("rel") is not None:
+                rel_tol = float(rule["rel"])
+            break
+    return abs_tol, rel_tol
+
+
+def normalize_state_row(row, line_no, channel, source_file=None):
+    payload, unavailable, row_errors, src = extract_state_payload(row)
+    name, name_source = derive_state_checkpoint_name(row)
+    flat = flatten_state_payload(payload)
+    return {"line": line_no, "source_file": source_file, "seq": row.get("seq"), "name": name, "named": bool(name),
+            "name_source": name_source, "reason": row.get("reason", row.get("why")), "domain_declared": row.get("domain"),
+            "schema": row.get("schema"), "app_time_s": row.get("app_time_s"), "t_ms": row.get("t_ms"),
+            "frame": row.get("frame"), "utc_ms": row.get("utc_ms"), "utc": row.get("utc"),
+            "payload": payload, "payload_source": src, "top_keys": sorted(str(k) for k in payload.keys()),
+            "leaf_count": len(flat), "unavailable": unavailable, "row_errors": row_errors}
+
+
+def load_domain_state_file(path, channel):
+    res = {"channel": channel, "file": os.path.basename(path), "path": os.path.abspath(path), "md5": md5_file(path),
+           "rows_total": 0, "declared_domains": [], "schemas": [], "sides": [], "probes": [],
+           "counts": {"meta": 0, "state": 0, "error": 0, "ack": 0, "other": {}},
+           "metas": [], "states": [], "errors": [], "acks": [], "parse_errors": [], "schema_errors": []}
+
+    def uniq(key, val):
+        # 只收标量元数据并统一成 str：真实 collection state 行顶层 `probe` 是簿记对象（会覆盖同名 ProbeName 串），
+        # 不能当探针名塞进 probes[]（否则下游 join 崩）。对象/数组一律不进这些元数据列表。
+        if val is None:
+            return
+        if not isinstance(val, str):
+            if isinstance(val, (int, float, bool)):
+                val = str(val)
+            else:
+                return
+        val = val.strip()
+        if val and val not in res[key]:
+            res[key].append(val)
+
+    with open(path, "r", encoding="utf-8-sig", errors="replace") as f:
+        for ln, raw in enumerate(f, 1):
+            s = raw.strip()
+            if not s:
+                continue
+            res["rows_total"] += 1
+            try:
+                row = json.loads(s)
+            except Exception as e:
+                res["parse_errors"].append({"line": ln, "error": "JSON 解析失败: %s" % e, "raw": s[:200]})
+                continue
+            if not isinstance(row, dict):
+                res["parse_errors"].append({"line": ln, "error": "行不是 JSON 对象", "raw": s[:200]})
+                continue
+            schema = row.get("schema")
+            if schema is not None and schema not in DOMAIN_STATE_SCHEMAS:
+                res["schema_errors"].append({"line": ln, "schema": schema, "kind": row.get("kind")})
+                continue
+            if schema is not None:
+                uniq("schemas", schema)
+            uniq("declared_domains", row.get("domain"))
+            uniq("sides", row.get("side"))
+            uniq("probes", row.get("probe"))
+            kind = row.get("kind")
+            if kind == "meta":
+                res["counts"]["meta"] += 1
+                res["metas"].append({"line": ln, "source_file": res["file"], "row": row})
+            elif kind == "state":
+                try:
+                    st = normalize_state_row(row, ln, channel, res["file"])
+                except ValueError as e:
+                    res["parse_errors"].append({"line": ln, "error": "state 行负载不可解析: %s" % e, "raw": s[:200]})
+                    continue
+                res["counts"]["state"] += 1
+                res["states"].append(st)
+            elif kind == "error":
+                res["counts"]["error"] += 1
+                res["errors"].append({"line": ln, "source_file": res["file"], "seq": row.get("seq"),
+                                      "code": row.get("code") or row.get("type"), "where": row.get("where"),
+                                      "section": row.get("section"), "error_type": row.get("error_type"),
+                                      "msg": row.get("msg") if row.get("msg") is not None else row.get("message"),
+                                      "raw": row})
+            elif kind == "ack":
+                res["counts"]["ack"] += 1
+                res["acks"].append({"line": ln, "source_file": res["file"], "seq": row.get("seq"), "cmd": row.get("cmd"),
+                                    "ok": row.get("ok"), "name": row.get("name")})
+            else:
+                k = str(kind) if kind not in (None, "") else "<missing>"
+                res["counts"]["other"][k] = res["counts"]["other"].get(k, 0) + 1
+    return res
+
+
+def _merge_domain_state_files(channel, files):
+    m = {"channel": channel, "files": [], "file_md5": {}, "rows_total": 0, "declared_domains": [], "schemas": [],
+         "sides": [], "probes": [], "counts": {"meta": 0, "state": 0, "error": 0, "ack": 0, "other": {}},
+         "metas": [], "states": [], "errors": [], "acks": [], "parse_errors": [], "schema_errors": []}
+    for f in files:
+        m["files"].append(f["file"])
+        m["file_md5"][f["file"]] = f["md5"]
+        m["rows_total"] += f["rows_total"]
+        for key in ("declared_domains", "schemas", "sides", "probes"):
+            for v in f[key]:
+                if v not in m[key]:
+                    m[key].append(v)
+        for k in ("meta", "state", "error", "ack"):
+            m["counts"][k] += f["counts"][k]
+        for k, v in f["counts"]["other"].items():
+            m["counts"]["other"][k] = m["counts"]["other"].get(k, 0) + v
+        for k in ("metas", "states", "errors", "acks", "parse_errors", "schema_errors"):
+            m[k].extend(f[k])
+    return m
+
+
+def collect_domain_state_dir(run_dir):
+    """发现并读取 <run_dir>/domain_state_*.jsonl；返回 {run_dir, present, channels:{通道:合并结果}}。"""
+    out = {"run_dir": os.path.abspath(run_dir) if run_dir else None, "present": False, "channels": {}}
+    if not run_dir or not os.path.isdir(run_dir):
+        return out
+    try:
+        found = discover_domain_state_files(run_dir)
+    except OSError:
+        found = []
+    for ch, path in found:
+        try:
+            rec = load_domain_state_file(path, ch)
+        except OSError as e:
+            rec = {"channel": ch, "file": os.path.basename(path), "path": os.path.abspath(path), "md5": None,
+                   "rows_total": 0, "declared_domains": [], "schemas": [], "sides": [], "probes": [],
+                   "counts": {"meta": 0, "state": 0, "error": 0, "ack": 0, "other": {}}, "metas": [], "states": [],
+                   "errors": [], "acks": [], "schema_errors": [],
+                   "parse_errors": [{"line": 0, "error": "读取失败: %s" % e, "raw": None}]}
+        out["channels"].setdefault(ch, []).append(rec)
+    out["channels"] = {ch: _merge_domain_state_files(ch, files) for ch, files in out["channels"].items()}
+    out["present"] = bool(out["channels"])
+    return out
+
+
+def _state_row_summary(st):
+    return {"name": st["name"], "named": st["named"], "name_source": st["name_source"], "seq": st["seq"],
+            "reason": st["reason"], "payload_source": st["payload_source"], "app_time_s": st["app_time_s"],
+            "t_ms": st["t_ms"], "frame": st["frame"], "top_level_keys": st["top_keys"], "leaf_count": st["leaf_count"],
+            "unavailable": sorted(st["unavailable"].keys()),
+            "section_errors": len(st["row_errors"])}
+
+
+def summarize_domain_channel(ch, merged, unnamed_sample=20):
+    top = {}
+    for st in merged["states"]:
+        for k in st["top_keys"]:
+            info = top.setdefault(k, {"count": 0, "types": []})
+            info["count"] += 1
+            t = _json_type_name(st["payload"].get(k))
+            if t not in info["types"]:
+                info["types"].append(t)
+    named = [st for st in merged["states"] if st["named"]]
+    unnamed = [st for st in merged["states"] if not st["named"]]
+    return {"domain": ch, "files": list(merged["files"]), "file_md5": dict(merged["file_md5"]),
+            "rows_total": merged["rows_total"], "declared_domains": list(merged["declared_domains"]),
+            "schemas": list(merged["schemas"]), "sides": list(merged["sides"]), "probes": list(merged["probes"]),
+            "counts": {"meta": merged["counts"]["meta"], "state": merged["counts"]["state"],
+                       "error": merged["counts"]["error"], "ack": merged["counts"]["ack"],
+                       "other_total": sum(merged["counts"]["other"].values()), "other": dict(merged["counts"]["other"])},
+            "state_rows": len(merged["states"]), "named_checkpoint_rows": len(named),
+            "unnamed_state_rows": len(unnamed),
+            "checkpoints": [_state_row_summary(st) for st in named],
+            "unnamed_states_sample": [_state_row_summary(st) for st in unnamed[:unnamed_sample]],
+            "top_level_keys": top, "errors": list(merged["errors"]), "acks": list(merged["acks"]),
+            "parse_errors": list(merged["parse_errors"]), "schema_errors": list(merged["schema_errors"])}
+
+
+def summarize_domain_states(run_dir):
+    ds = collect_domain_state_dir(run_dir)
+    return {"present": ds["present"], "run_dir": ds["run_dir"],
+            "domains": {ch: summarize_domain_channel(ch, merged) for ch, merged in ds["channels"].items()}}
+
+
+def _state_entry(kind, verdict, domain, checkpoint=None, path=None, rule=None, **kw):
+    d = {"kind": kind, "domain": domain, "checkpoint": checkpoint, "path": path, "oracle": None, "replica": None,
+         "diff": None, "tolerance": None, "tolerance_category": None, "rule": rule or kind, "verdict": verdict}
+    d.update(kw)
+    return d
+
+
+def _state_field(domain, checkpoint, path, o, r, opresent, rpresent, diff, tol, cat, rule, verdict, extra=None):
+    d = {"kind": "state_field", "domain": domain, "checkpoint": checkpoint, "path": path, "oracle": o, "replica": r,
+         "oracle_present": opresent, "replica_present": rpresent, "diff": diff, "tolerance": tol,
+         "tolerance_category": cat, "rule": rule, "verdict": verdict}
+    if extra:
+        d.update(extra)
+    return d
+
+
+def compare_domain_payload(domain, checkpoint, payload_o, payload_r, unavailable_o, unavailable_r, spec):
+    """比较一个检查点的负载（纯函数）：递归叶子；返回统一条目列表。"""
+    entries = []
+    flat_o = flatten_state_payload(payload_o if isinstance(payload_o, dict) else {})
+    flat_r = flatten_state_payload(payload_r if isinstance(payload_r, dict) else {})
+    err_o = collect_state_error_prefixes(payload_o if isinstance(payload_o, dict) else {})
+    err_r = collect_state_error_prefixes(payload_r if isinstance(payload_r, dict) else {})
+    un_o = unavailable_o if isinstance(unavailable_o, dict) else {}
+    un_r = unavailable_r if isinstance(unavailable_r, dict) else {}
+    for side, un in (("oracle", un_o), ("replica", un_r)):
+        for key in sorted(un):
+            entries.append(_state_entry(
+                "state_unavailable", "unresolved", domain, checkpoint, path=key, rule="STATE_UNAVAILABLE", side=side,
+                oracle=(un_o.get(key) if side == "oracle" else None), replica=(un_r.get(key) if side == "replica" else None),
+                message="探针声明 unavailable[%s] %s：%s" % (side, key, un.get(key) or "(无原因)")))
+    for pkey in sorted(set(err_o) | set(err_r)):
+        entries.append(_state_entry(
+            "state_section_error", "unresolved", domain, checkpoint, path=pkey, rule="STATE_SECTION_ERROR",
+            oracle=err_o.get(pkey), replica=err_r.get(pkey),
+            message="负载内分区采集错误：oracle=%s replica=%s" % (err_o.get(pkey), err_r.get(pkey))))
+    un_prefixes = list(un_o.keys()) + list(un_r.keys())
+    err_prefixes = list(err_o.keys()) + list(err_r.keys())
+    ignore_pats = spec.get("state_ignore") or []
+    paths = list(dict.fromkeys(list(flat_o.keys()) + list(flat_r.keys())))
+    for path in paths:
+        if _covered_by_state_prefix(path, err_prefixes):
+            continue
+        in_o, in_r = path in flat_o, path in flat_r
+        if any(path_matches(pat, path, path) for pat in ignore_pats):
+            entries.append(_state_field(domain, checkpoint, path, flat_o.get(path), flat_r.get(path), in_o, in_r,
+                                        None, None, "ignored", "state_ignored", "ignored"))
+            continue
+        if _covered_by_state_prefix(path, un_prefixes):
+            continue
+        if not in_r:
+            entries.append(_state_field(domain, checkpoint, path, _json_safe_value(flat_o[path]), None, True, False,
+                                        None, None, None, "STATE_FIELD_MISSING_REPLICA", "missing_replica"))
+            continue
+        if not in_o:
+            entries.append(_state_field(domain, checkpoint, path, None, _json_safe_value(flat_r[path]), False, True,
+                                        None, None, None, "STATE_FIELD_MISSING_ORACLE", "missing_oracle"))
+            continue
+        o, r = flat_o[path], flat_r[path]
+        if o is None or r is None:
+            entries.append(_state_field(domain, checkpoint, path, o, r, True, True, None, None, None, "STATE_NULL_VALUE",
+                                        "unresolved", {"message": "null 不可比（oracle=%s replica=%s）" % (_vfmt(o), _vfmt(r))}))
+            continue
+        if isinstance(o, bool) or isinstance(r, bool):
+            if isinstance(o, bool) and isinstance(r, bool):
+                entries.append(_state_field(domain, checkpoint, path, o, r, True, True, None, 0.0, "exact", "STATE_BOOL_EXACT",
+                                            "equal" if o == r else "diff"))
+            else:
+                entries.append(_state_field(domain, checkpoint, path, _json_safe_value(o), _json_safe_value(r), True, True,
+                                            None, None, "exact", "STATE_TYPE_MISMATCH", "diff"))
+            continue
+        if is_num(o) and is_num(r):
+            fo, fr = float(o), float(r)
+            if not (math.isfinite(fo) and math.isfinite(fr)):
+                entries.append(_state_field(domain, checkpoint, path, _json_safe_value(o), _json_safe_value(r), True, True,
+                                            None, None, None, "STATE_NONFINITE", "unresolved",
+                                            {"message": "非有限浮点(NaN/Inf)不可比，判未决"}))
+                continue
+            if isinstance(o, int) and isinstance(r, int):
+                entries.append(_state_field(domain, checkpoint, path, o, r, True, True, o - r, 0.0, "exact", "STATE_INT_EXACT",
+                                            "equal" if o == r else "diff", {"rel_tolerance": 0.0, "effective_tolerance": 0.0}))
+                continue
+            abs_tol, rel_tol = state_tolerance_for(path, spec)
+            limit = abs_tol + rel_tol * max(abs(fo), abs(fr))
+            delta = fo - fr
+            ok = abs(delta) <= limit + 1e-15
+            entries.append(_state_field(domain, checkpoint, path, _json_safe_value(o), _json_safe_value(r), True, True,
+                                        delta, abs_tol, "state_numeric", "STATE_NUMERIC_TOL", "equal" if ok else "diff",
+                                        {"rel_tolerance": rel_tol, "effective_tolerance": limit}))
+            continue
+        if isinstance(o, str) and isinstance(r, str):
+            entries.append(_state_field(domain, checkpoint, path, o, r, True, True, None, 0.0, "exact", "STATE_STRING_EXACT",
+                                        "equal" if o == r else "diff"))
+            continue
+        same = type(o) is type(r) and o == r
+        entries.append(_state_field(domain, checkpoint, path, _json_safe_value(o), _json_safe_value(r), True, True, None, 0.0,
+                                    "exact", "STATE_VALUE_EXACT" if same else "STATE_TYPE_MISMATCH", "equal" if same else "diff"))
+    return entries
+
+
+def _fmt_row_error(e):
+    parts = []
+    if e.get("section"):
+        parts.append(str(e["section"]))
+    if e.get("type"):
+        parts.append(str(e["type"]))
+    s = ": ".join(parts)
+    msg = e.get("msg")
+    if msg not in (None, ""):
+        s = (s + " → " if s else "") + str(msg)
+    return s or "section error"
+
+
+def compare_domain_checkpoint(domain, ro, rr, spec):
+    entries = []
+    for side, r in (("oracle", ro), ("replica", rr)):
+        for e in r["row_errors"]:
+            entries.append(_state_entry("state_section_error", "unresolved", domain, r["name"], path=e.get("section"),
+                                        rule="STATE_SECTION_ERRORS", side=side, message="state 行自报分区采集错误[%s]：%s" % (side, _fmt_row_error(e))))
+    entries.extend(compare_domain_payload(domain, ro["name"], ro["payload"], rr["payload"], ro["unavailable"], rr["unavailable"], spec))
+    if not entries:
+        entries.append(_state_entry("state_checkpoint", "unresolved", domain, ro["name"], rule="STATE_EMPTY_PAYLOAD",
+                                    message="双方 state 负载均为空对象，且无 unavailable/错误标记：无叶子可比，判未决"))
+    return entries
+
+
+def compare_domain_states(ds_o, ds_r, spec, expected_sides=("oracle", "replica")):
+    """比较两端领域状态。返回 {schema, included_in_verdict, present, status, single_sided, domains, entries}。"""
+    entries = []
+    domains = {}
+    single = []
+    chans = list(ds_o["channels"].keys()) + [c for c in ds_r["channels"] if c not in ds_o["channels"]]
+    for ch in chans:
+        so, sr = ds_o["channels"].get(ch), ds_r["channels"].get(ch)
+        dom = {"domain": ch, "status": None, "oracle": summarize_domain_channel(ch, so) if so else None,
+               "replica": summarize_domain_channel(ch, sr) if sr else None,
+               "checkpoints": [], "duplicates": [], "missing": [], "single_sided": None,
+               "unnamed": {"oracle": 0, "replica": 0}}
+        domains[ch] = dom
+        # ---- 行级问题：解析错/未知 schema/error 行/ack.ok=false/meta.side 与端不符 → 一律 unresolved
+        for side_name, side in (("oracle", so), ("replica", sr)):
+            if side is None:
+                continue
+            for pe in side["parse_errors"]:
+                entries.append(_state_entry("state_parse_error", "unresolved", ch, rule="STATE_PARSE_ERROR", side=side_name,
+                                            source_file=pe.get("source_file"), raw_line=pe.get("line"),
+                                            message="%s 行 %s: %s" % (side["files"][0] if side["files"] else ch, pe.get("line"), pe.get("error")),
+                                            raw=pe.get("raw")))
+            for se in side["schema_errors"]:
+                entries.append(_state_entry("state_schema_error", "unresolved", ch, rule="STATE_SCHEMA_UNSUPPORTED", side=side_name,
+                                            raw_line=se.get("line"), message="未知领域状态 schema %r（支持 %s）" % (se.get("schema"), "/".join(DOMAIN_STATE_SCHEMAS))))
+            for er in side["errors"]:
+                entries.append(_state_entry("state_error", "unresolved", ch, rule="STATE_ERROR_ROW", side=side_name,
+                                            seq=er.get("seq"), code=er.get("code"), where=er.get("where"), section=er.get("section"),
+                                            message="探针 error 行[%s] code=%s where=%s：%s" % (side_name, er.get("code"), er.get("where") or er.get("section") or "-", er.get("msg")), raw=er.get("raw")))
+            for a in side["acks"]:
+                if a.get("ok") is False:
+                    entries.append(_state_entry("state_ack", "unresolved", ch, rule="STATE_ACK_NOT_OK", side=side_name,
+                                                seq=a.get("seq"), message="探针 ack ok=false cmd=%s seq=%s" % (a.get("cmd"), a.get("seq"))))
+            expected = expected_sides[0] if side_name == "oracle" else expected_sides[1]
+            for m in side["metas"]:
+                ms = m["row"].get("side")
+                if isinstance(ms, str) and ms and ms != expected:
+                    entries.append(_state_entry("state_meta", "unresolved", ch, rule="STATE_META_SIDE_MISMATCH", side=side_name,
+                                                message="%s 端 run 的 domain_state meta.side=%r 与期望 %r 不符" % (side_name, ms, expected)))
+        named_o, named_r = [], []
+        order_o, order_r = [], []
+        for side, named, order in ((so, named_o, order_o), (sr, named_r, order_r)):
+            if side is None:
+                continue
+            for st in side["states"]:
+                if st["named"]:
+                    named.append(st)
+                    if st["name"] not in order:
+                        order.append(st["name"])
+        dom["unnamed"] = {"oracle": sum(1 for s in (so["states"] if so else []) if not s["named"]),
+                          "replica": sum(1 for s in (sr["states"] if sr else []) if not s["named"])}
+        # ---- 单侧证据
+        if so is None or sr is None:
+            present_side = "replica" if so is None else "oracle"
+            missing = "missing_oracle" if present_side == "replica" else "missing_replica"
+            label = "replica-only L2" if present_side == "replica" else "oracle-only"
+            rule = "STATE_SINGLE_SIDED_REPLICA_ONLY" if present_side == "replica" else "STATE_SINGLE_SIDED_ORACLE_ONLY"
+            present = sr if present_side == "replica" else so
+            named_names = [s["name"] for s in (named_r if present_side == "replica" else named_o)]
+            dom["status"] = "SINGLE_SIDED_" + ("REPLICA_ONLY" if present_side == "replica" else "ORACLE_ONLY")
+            dom["single_sided"] = {"present_side": present_side, "missing_verdict": missing, "label": label,
+                                   "named_checkpoints": named_names, "state_rows": len(present["states"]),
+                                   "unnamed_state_rows": dom["unnamed"][present_side]}
+            single.append({"domain": ch, "present_side": present_side, "missing_verdict": missing, "label": label,
+                           "named_checkpoints": named_names, "state_rows": len(present["states"]),
+                           "unnamed_state_rows": dom["unnamed"][present_side]})
+            entries.append(_state_entry("state_domain", missing, ch, rule=rule, side=present_side,
+                                        **{"oracle_present": so is not None, "replica_present": sr is not None},
+                                        message=("单侧证据（%s） / %s：只有 %s 端有 domain_state_%s.jsonl（%d 个 state 行，其中 %d 个具名检查点、%d 个未命名流式行）；"
+                                                 "无对端证据，不可判 EQUAL" % (label, missing, present_side, ch, len(present["states"]), len(named_names), dom["unnamed"][present_side]))))
+            for nm in named_names:
+                rows = [s for s in (named_r if present_side == "replica" else named_o) if s["name"] == nm]
+                entries.append(_state_entry("state_checkpoint", missing, ch, nm, rule=rule + "_CHECKPOINT", side=present_side,
+                                            **{"oracle_present": so is not None, "replica_present": sr is not None},
+                                            oracle_seq=(rows[0]["seq"] if present_side == "oracle" else None),
+                                            replica_seq=(rows[0]["seq"] if present_side == "replica" else None),
+                                            message="单侧证据（%s） / %s：检查点 %s 只有 %s 端（seq=%s）" % (label, missing, nm, present_side, rows[0]["seq"])))
+                dom["missing"].append({"name": nm, "verdict": missing, "side": present_side, "seq": rows[0]["seq"]})
+                dom["checkpoints"].append({"name": nm, "status": missing.upper(),
+                                           "oracle_seq": rows[0]["seq"] if present_side == "oracle" else None,
+                                           "replica_seq": rows[0]["seq"] if present_side == "replica" else None,
+                                           "counts": None})
+            continue
+        # ---- 双端都有该通道
+        if not named_o and not named_r:
+            if not so["states"] and not sr["states"]:
+                dom["status"] = "UNRESOLVED_NO_STATE_ROWS"
+                entries.append(_state_entry("state_domain", "unresolved", ch, rule="STATE_NO_STATE_ROWS", snapshot=None,
+                                            message="双端均有 domain_state_%s.jsonl 但没有任何 state 行（仅 meta/ack/error 等），无可对拍检查点" % ch))
+            else:
+                dom["status"] = "UNRESOLVED_NO_NAMED_CHECKPOINTS"
+                entries.append(_state_entry("state_domain", "unresolved", ch, rule="STATE_NO_NAMED_CHECKPOINTS",
+                                            message="双端只有未命名流式 state 行（oracle=%d, replica=%d），无法按 name 对齐；需探针/runner 发具名检查点后才可对拍" % (
+                                                dom["unnamed"]["oracle"], dom["unnamed"]["replica"])))
+            continue
+        dom["status"] = "COMPARED"
+        names = order_o + [n for n in order_r if n not in order_o]
+        for nm in names:
+            lo = [s for s in named_o if s["name"] == nm]
+            lr = [s for s in named_r if s["name"] == nm]
+            if len(lo) > 1 or len(lr) > 1:
+                dom["duplicates"].append({"name": nm, "oracle_count": len(lo), "replica_count": len(lr)})
+                dom["checkpoints"].append({"name": nm, "status": "DUPLICATE_UNRESOLVED", "oracle_count": len(lo),
+                                           "replica_count": len(lr), "counts": None})
+                entries.append(_state_entry("state_checkpoint", "unresolved", ch, nm, rule="STATE_DUPLICATE_NAME",
+                                            oracle_count=len(lo), replica_count=len(lr),
+                                            message="检查点重名：oracle=%d 条、replica=%d 条；无法唯一对齐，不按出现次序猜配" % (len(lo), len(lr))))
+                continue
+            if not lr:
+                dom["missing"].append({"name": nm, "verdict": "missing_replica", "side": "oracle", "seq": lo[0]["seq"]})
+                dom["checkpoints"].append({"name": nm, "status": "MISSING_REPLICA", "oracle_seq": lo[0]["seq"],
+                                           "replica_seq": None, "counts": None})
+                entries.append(_state_entry("state_checkpoint", "missing_replica", ch, nm, rule="STATE_CHECKPOINT_MISSING_REPLICA",
+                                            side="oracle", oracle_seq=lo[0]["seq"], **{"oracle_present": True, "replica_present": False},
+                                            message="oracle 有检查点 name=%s（seq=%s），replica 缺" % (nm, lo[0]["seq"])))
+                continue
+            if not lo:
+                dom["missing"].append({"name": nm, "verdict": "missing_oracle", "side": "replica", "seq": lr[0]["seq"]})
+                dom["checkpoints"].append({"name": nm, "status": "MISSING_ORACLE", "oracle_seq": None,
+                                           "replica_seq": lr[0]["seq"], "counts": None})
+                entries.append(_state_entry("state_checkpoint", "missing_oracle", ch, nm, rule="STATE_CHECKPOINT_MISSING_ORACLE",
+                                            side="replica", replica_seq=lr[0]["seq"], **{"oracle_present": False, "replica_present": True},
+                                            message="replica 有检查点 name=%s（seq=%s），oracle 缺" % (nm, lr[0]["seq"])))
+                continue
+            ro, rr = lo[0], lr[0]
+            ck = compare_domain_checkpoint(ch, ro, rr, spec)
+            entries.extend(ck)
+            fc = _counts(ck)
+            if fc["diff"] or fc["missing_replica"] or fc["missing_oracle"]:
+                st = "DIFF"
+            elif fc["unresolved"]:
+                st = "UNRESOLVED"
+            else:
+                st = "EQUAL"
+            dom["checkpoints"].append({"name": nm, "status": st, "oracle_seq": ro["seq"], "replica_seq": rr["seq"],
+                                       "oracle_app_time_s": ro["app_time_s"], "replica_app_time_s": rr["app_time_s"],
+                                       "oracle_reason": ro["reason"], "replica_reason": rr["reason"],
+                                       "oracle_top_keys": ro["top_keys"], "replica_top_keys": rr["top_keys"], "counts": fc})
+    if not chans:
+        status = "absent"
+    elif single and len(single) == len(domains):
+        status = "single_sided"
+    elif single:
+        status = "partial_single_sided"
+    else:
+        status = "compared"
+    return {"schema": "wf-runtime-domain-state-compare/1", "included_in_verdict": True, "present": bool(chans),
+            "status": status, "single_sided": single, "domains": domains, "entries": entries}
+
+
 # ------------------------------------------------------------------ watch 时序
 def flatten_numeric(prefix, val, out):
     if isinstance(val, bool) or val is None:
@@ -1350,7 +2059,7 @@ def _counts(entries):
     return c
 
 
-def compare_runs(oracle_arg, replica_arg, spec=None):
+def compare_runs(oracle_arg, replica_arg, spec=None, include_domain_state=True):
     run_o = load_trace(oracle_arg)
     run_r = load_trace(replica_arg)
     if run_o["side"] != "oracle":
@@ -1380,7 +2089,15 @@ def compare_runs(oracle_arg, replica_arg, spec=None):
     watch_o, watch_r = collect_watch(run_o), collect_watch(run_r)
     state = compare_state(state_o, state_r, spec)
     watch = compare_watch(watch_o, watch_r, spec)
-    entries = state["entries"] + watch
+    # 领域状态：<run>/domain_state_*.jsonl（探针只读输出）；默认严格纳入 counts/verdict，--ignore-domain-state 才显式排除。
+    ds_o = collect_domain_state_dir(run_o["run_dir"])
+    ds_r = collect_domain_state_dir(run_r["run_dir"])
+    domain_state = compare_domain_states(ds_o, ds_r, spec)
+    domain_state["included_in_verdict"] = bool(include_domain_state)
+    domain_state["oracle_files"] = sorted(os.path.basename(p) for _, p in discover_domain_state_files(run_o["run_dir"]))
+    domain_state["replica_files"] = sorted(os.path.basename(p) for _, p in discover_domain_state_files(run_r["run_dir"]))
+    ds_entries = domain_state["entries"] if include_domain_state else []
+    entries = state["entries"] + watch + ds_entries
     counts = _counts(entries)
     if not entries:
         entries.append(_meta_entry("evidence", "unresolved", rule="no_comparable_data",
@@ -1400,10 +2117,14 @@ def compare_runs(oracle_arg, replica_arg, spec=None):
                     "meta": mr, "run_meta": run_r.get("run_meta")},
         "spec": {"path": spec.get("path"), "sha256": spec.get("sha256"), "tolerances": spec["tolerances"],
                  "timing": spec["timing"], "ignore": spec["ignore"], "overrides": spec["overrides"],
-                 "allow_material_alias": spec["allow_material_alias"], "raw": spec.get("raw")},
+                 "allow_material_alias": spec["allow_material_alias"],
+                 "state_tolerances": spec.get("state_tolerances", dict(DEFAULT_STATE_TOLERANCES)),
+                 "state_ignore": spec.get("state_ignore", []), "state_overrides": spec.get("state_overrides", []),
+                 "raw": spec.get("raw")},
         "snapshots": state["snapshots"], "nodes": state["nodes"],
         "watch": {"oracle_groups": watch_o["groups"], "replica_groups": watch_r["groups"],
                   "oracle_group_done": watch_o["group_done"], "replica_group_done": watch_r["group_done"]},
+        "domain_state": domain_state,
         "state_entries": state["entries"], "watch_entries": watch, "entries": entries,
     }
     return result
@@ -1523,6 +2244,120 @@ def render_markdown(result):
                     _code(e.get("key") or e.get("side") or ""), _code(e.get("path") or e.get("kind") or ""),
                     ov, rv, dv, tol, e["verdict"], _vfmt(e.get("rule", ""), 80)))
             add("")
+    # ---- 领域状态（domain_state_*.jsonl；按域/检查点/叶子）----
+    add("## 领域状态")
+    add("")
+    dsv = result.get("domain_state") or {}
+    dsdoms = dsv.get("domains") or {}
+    if not dsdoms:
+        add("无 `domain_state_*.jsonl` 领域状态证据（本项不参与判定）。")
+        add("")
+    else:
+        if dsv.get("included_in_verdict") is False:
+            add("> ⚠️ 本次以 `--ignore-domain-state` **显式排除**：以下领域状态只列证据，不计入 counts / verdict。")
+            add("")
+        for ss in dsv.get("single_sided") or []:
+            add("- ⚠️ **单侧证据（%s） / %s**：域 `%s` 只有 %s 端有 domain_state（%d 个 state 行，其中 %d 个具名检查点）；不得判 EQUAL，verdict 由 missing_%s 驱动。" % (
+                ss["label"], ss["missing_verdict"], ss["domain"], ss["present_side"], ss["state_rows"], len(ss["named_checkpoints"]),
+                "oracle" if ss["present_side"] == "replica" else "replica"))
+        if dsv.get("single_sided"):
+            add("")
+        add("口径：按域（文件 `domain_state_<域>.jsonl`）对齐；检查点以**具名 `name`** 对齐（social 取 `reason:request|marker|snapshot|watch_begin|watch_end:<名>`，shop 取 `why=marker|snapshot`+`marker`，mainmenu 无具名行）。"
+            "未命名的周期/心跳/transition 行只是背景流采样：计入摘要、不配对；双端都只有无名行 → UNRESOLVED。重名 → UNRESOLVED（不按位置猜配）。")
+        add("负载叶子递归比较：整数严格、布尔/字符串/枚举严格、浮点 `|o-r| ≤ abs + rel×max(|o|,|r|)`（默认 abs=1e-3、rel=1e-6，`spec.state_tolerances/state_overrides` 可调）；"
+            "`null`、`unavailable`、负载内 `_error/error`、探针 `error` 行、坏行/未知 schema 一律 unresolved；缺检查点/缺字段 → missing_replica/missing_oracle。")
+        add("")
+        for ch, dom in dsdoms.items():
+            add("### 域 `%s` — %s" % (ch, dom.get("status")))
+            add("")
+            add("| 端 | domain_state 文件 | meta | state（具名/无名） | error | ack | 其他 | 声明 domain / schema / probe |")
+            add("| --- | --- | ---: | --- | ---: | ---: | --- | --- |")
+            for side in ("oracle", "replica"):
+                b = dom.get(side)
+                if b is None:
+                    add("| %s | （无 domain_state_%s.jsonl） | — | — | — | — | — | — |" % (side, ch))
+                    continue
+                c = b["counts"]
+                add("| %s | %s | %d | %d（%d/%d） | %d | %d | %d%s | %s / %s / %s |" % (
+                    side, _vfmt(", ".join(b["files"])), c["meta"], c["state"], b["named_checkpoint_rows"], b["unnamed_state_rows"],
+                    c["error"], c["ack"], c["other_total"],
+                    (" " + _vfmt(c["other"])) if c["other"] else "",
+                    _vfmt(",".join(b["declared_domains"]) or "—"), _vfmt(",".join(b["schemas"]) or "—"), _vfmt(",".join(b["probes"]) or "—")))
+            add("")
+            ssd = dom.get("single_sided")
+            if ssd:
+                add("**单侧证据（%s） / %s**：只有 %s 端有该域数据 → 无对端可比，不可判 EQUAL。具名检查点：%s。" % (
+                    ssd["label"], ssd["missing_verdict"], ssd["present_side"],
+                    ", ".join("`%s`" % x for x in ssd["named_checkpoints"]) or "（无）"))
+                add("")
+            tops = {"oracle": (dom.get("oracle") or {}).get("top_level_keys") or {}, "replica": (dom.get("replica") or {}).get("top_level_keys") or {}}
+            if tops["oracle"] or tops["replica"]:
+                allk = list(tops["oracle"].keys()) + [k for k in tops["replica"] if k not in tops["oracle"]]
+                add("顶层键概况（各端出现于 state 行的次数）：")
+                add("")
+                add("| 顶层键 | oracle 次数/类型 | replica 次数/类型 |")
+                add("| --- | --- | --- |")
+                for k in allk:
+                    co = tops["oracle"].get(k)
+                    cr = tops["replica"].get(k)
+                    add("| %s | %s | %s |" % (_code(k), ("%d / %s" % (co["count"], ",".join(co["types"]))) if co else "（无）",
+                                            ("%d / %s" % (cr["count"], ",".join(cr["types"]))) if cr else "（无）"))
+                add("")
+            cps = dom.get("checkpoints") or []
+            if cps:
+                add("| 检查点 | oracle seq @app_time_s | replica seq @app_time_s | equal | diff | missing_oracle | missing_replica | unresolved | ignored | 判定 |")
+                add("| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |")
+                for cp in cps:
+                    fc = cp.get("counts") or {}
+
+                    def _seqcell(side):
+                        if side == "oracle":
+                            if cp.get("oracle_seq") is None:
+                                return "（缺）" if cp.get("status") not in ("DUPLICATE_UNRESOLVED",) else "—"
+                            return "seq=%s @%s" % (cp.get("oracle_seq"), _vfmt(cp.get("oracle_app_time_s")))
+                        if cp.get("replica_seq") is None:
+                            return "（缺）" if cp.get("status") not in ("DUPLICATE_UNRESOLVED",) else "—"
+                        return "seq=%s @%s" % (cp.get("replica_seq"), _vfmt(cp.get("replica_app_time_s")))
+
+                    add("| %s | %s | %s | %s | %s | %s | %s | %s | %s | **%s** |" % (
+                        _code(cp["name"]), _seqcell("oracle"), _seqcell("replica"),
+                        fc.get("equal", "—"), fc.get("diff", "—"), fc.get("missing_oracle", "—"), fc.get("missing_replica", "—"),
+                        fc.get("unresolved", "—"), fc.get("ignored", "—"), cp["status"]))
+                add("")
+            if dom.get("duplicates"):
+                add("重名检查点（单列，不猜配）：" + "；".join("`%s` oracle=%d replica=%d" % (d["name"], d["oracle_count"], d["replica_count"]) for d in dom["duplicates"]))
+                add("")
+            if dom.get("missing"):
+                add("缺项检查点：" + "；".join("`%s` → %s（%s 有 seq=%s）" % (m["name"], m["verdict"], m["side"], m.get("seq")) for m in dom["missing"]))
+                add("")
+            if not ssd:
+                add("未命名流式 state 行（不配对）：oracle=%d，replica=%d。" % (dom["unnamed"]["oracle"], dom["unnamed"]["replica"]))
+                add("")
+            rows = [e for e in (dsv.get("entries") or []) if e.get("domain") == ch]
+            field_rows = [e for e in rows if e.get("kind") == "state_field"]
+            shown = [e for e in field_rows if e.get("verdict") != "ignored"]
+            if shown:
+                add("| 检查点 | 字段 | oracle | replica | 差(o-r) | 容差(abs) | 判定 | 规则 |")
+                add("| --- | --- | --- | --- | --- | --- | --- | --- |")
+                for e in shown:
+                    ov = _vfmt(e.get("oracle")) if e.get("oracle_present", True) else "（缺）"
+                    rv = _vfmt(e.get("replica")) if e.get("replica_present", True) else "（缺）"
+                    dv = ("%+.7g" % e["diff"]) if is_num(e.get("diff")) else "—"
+                    if e.get("rule") == "STATE_NUMERIC_TOL":
+                        tol = "%s + rel %s" % (_vfmt(e.get("tolerance")), _vfmt(e.get("rel_tolerance")))
+                    else:
+                        tol = "—" if e.get("tolerance") is None else _vfmt(e.get("tolerance"))
+                    add("| %s | %s | %s | %s | %s | %s | **%s** | %s |" % (
+                        _code(e.get("checkpoint") or ""), _code(e.get("path") or ""), ov, rv, dv, tol, e["verdict"], _vfmt(e.get("rule", ""), 80)))
+                add("")
+            n_ign = len(field_rows) - len(shown)
+            if n_ign:
+                add("（另有 %d 条 state_ignore 显式忽略的叶子，见 JSON `domain_state.entries`。）" % n_ign)
+                add("")
+            nonfield = [e for e in rows if e.get("kind") != "state_field"]
+            if nonfield:
+                add("域级/非叶子条目 %d 条：%s" % (len(nonfield), "；".join("%s:%s(%s)" % (e.get("kind"), e.get("verdict"), e.get("rule")) for e in nonfield[:12])))
+                add("")
     add("## watch 时序（游戏时钟 app_time_s）")
     add("")
     wt = result.get("watch_entries") or []
@@ -1567,6 +2402,8 @@ def render_markdown(result):
                 loc = (loc + " " if loc else "") + str(e["snapshot"]) + ("/" + str(e.get("key")) if e.get("key") else "")
             if e.get("kind") == "watch_series":
                 loc = str(e.get("group")) + "/" + str(e.get("key"))
+            if e.get("domain"):
+                loc = (loc + " " if loc else "") + str(e["domain"]) + ("/" + str(e.get("checkpoint")) if e.get("checkpoint") else "")
             target = e.get("target") or e.get("path") or e.get("prop") or e.get("code") or ""
             msg = e.get("message")
             if msg is None and e.get("code") is not None:
@@ -1586,6 +2423,10 @@ def render_markdown(result):
     add("| ignore | %s |" % _vfmt(result["spec"]["ignore"]))
     add("| overrides | %s |" % _vfmt(result["spec"]["overrides"]))
     add("| allow_material_alias | %s |" % _vfmt(result["spec"]["allow_material_alias"]))
+    for k, v in (result["spec"].get("state_tolerances") or {}).items():
+        add("| state_tolerances.%s | %s |" % (k, _vfmt(v)))
+    add("| state_ignore | %s |" % _vfmt(result["spec"].get("state_ignore") or []))
+    add("| state_overrides | %s |" % _vfmt(result["spec"].get("state_overrides") or []))
     if result["spec"].get("path"):
         add("| spec 文件 | %s (sha256 `%s`) |" % (_vfmt(result["spec"]["path"]), result["spec"].get("sha256")))
     add("")
@@ -1641,6 +2482,7 @@ def summarize_run(arg):
            "unresolved_snapshot_nodes": sum(1 for s in state["snapshots"] for n in s["nodes"].values() if node_unresolved_reason(n)),
            "unresolved_snapshot_top": sum(len(s["unresolved"]) for s in state["snapshots"])}
     out["events_total"] = kinds.get("event", 0)
+    out["domain_state"] = summarize_domain_states(run["run_dir"])
     return out
 
 
@@ -1663,6 +2505,34 @@ def format_summary(s):
             g, v["samples"], len(v["targets"]), ",".join(v["props"])[:120], v["app_time_s"]))
     L.append("  events=%d trace_errors=%d unresolved_snapshot_nodes=%d unresolved_snapshot_top=%d" % (
         s["events_total"], s["trace_error_rows"], s["unresolved_snapshot_nodes"], s["unresolved_snapshot_top"]))
+    ds = s.get("domain_state") or {}
+    doms = ds.get("domains") or {}
+    L.append("  domain_state domains(%d):%s" % (len(doms), "" if doms else " —（无 domain_state_*.jsonl）"))
+    for ch, d in doms.items():
+        c = d["counts"]
+        L.append("    - [%s] files=%s schema=%s probe=%s declared=%s" % (
+            ch, ",".join(d["files"]), ",".join(d["schemas"]) or "—", ",".join(d["probes"]) or "—", ",".join(d["declared_domains"]) or "—"))
+        L.append("      counts: meta=%d state=%d(named=%d unnamed=%d) error=%d ack=%d other=%d%s%s" % (
+            c["meta"], c["state"], d["named_checkpoint_rows"], d["unnamed_state_rows"], c["error"], c["ack"], c["other_total"],
+            (" " + ",".join("%s=%d" % kv for kv in sorted(c["other"].items()))) if c["other"] else "",
+            (" parse_errors=%d" % len(d["parse_errors"])) if d["parse_errors"] else "") + ((" schema_errors=%d" % len(d["schema_errors"])) if d["schema_errors"] else ""))
+        tk = d.get("top_level_keys") or {}
+        if tk:
+            L.append("      top_level_keys: " + ", ".join("%s×%d(%s)" % (k, v["count"], "/".join(v["types"])) for k, v in tk.items()))
+        if d["checkpoints"]:
+            L.append("      checkpoints(%d):" % len(d["checkpoints"]))
+            for cp in d["checkpoints"]:
+                L.append("        - name=%s seq=%s reason=%s app_time_s=%s leaves=%d keys=[%s]%s%s" % (
+                    cp["name"], cp["seq"], cp["reason"], cp["app_time_s"], cp["leaf_count"], ",".join(cp["top_level_keys"]),
+                    (" unavailable=[%s]" % ",".join(cp["unavailable"])) if cp["unavailable"] else "",
+                    (" section_errors=%d" % cp["section_errors"]) if cp["section_errors"] else ""))
+        if d["unnamed_state_rows"]:
+            L.append("      unnamed_state_rows=%d (sample seq/reason: %s)" % (
+                d["unnamed_state_rows"], ", ".join("%s/%s" % (x["seq"], x["reason"]) for x in d["unnamed_states_sample"][:6])))
+        if d["errors"]:
+            L.append("      errors(%d): %s" % (len(d["errors"]), "; ".join("seq=%s code=%s %s" % (e.get("seq"), e.get("code"), (e.get("msg") or "")[:80]) for e in d["errors"][:6])))
+        if d["parse_errors"]:
+            L.append("      parse_errors: %s" % "; ".join("line %s: %s" % (e.get("line"), e.get("error")) for e in d["parse_errors"][:6]))
     return "\n".join(L)
 
 
@@ -1884,6 +2754,142 @@ def _raw_probe_fixture_nodes():
     return o, r, o2, r2
 
 
+# ---- 领域状态合成夹具（按 2026-12-26 各探针源码字段同形手写；非实采）----
+def _ds_clean_payload():
+    return {
+        "audio": {"music": 0.8, "soundFx": 0.6, "voiceOver": 0.7, "mixerLoaded": True,
+                  "mixerParams": {"VolumeMusic": -2.5, "VolumeFX": -4.25, "VolumeVoices": -3.0, "VolumeJingles": 0.0},
+                  "gameStaticData": {"musicVolumeMirror": 0.8, "soundFxVolumeMirror": 0.6, "voiceOversVolumeMirror": 0.7},
+                  "prefsRaw": {"MusicVolume": 0.8}},
+        "general": {"DisableBots": 0, "DisableNotifications": 0, "TouchInput": 0, "SmallScreenUI": 0, "AutoZoom": 0,
+                    "SuperSampling": 0, "CardsTextInHand": 1,
+                    "gameStaticData": {"touchInputMirror": False, "useCombatAutoZoomMirror": True,
+                                       "cardsTextInHandFormatMirror": "ShowInHand", "smallScreenUIEnabled": False,
+                                       "autoZoomEnabled": True}},
+        "graphics": {"graphicsQuality": "High", "graphicsQualityInt": 3, "vsync": True, "fpsLimitIndex": 1,
+                     "useSuperSampling": False, "hiFps": False, "qualitySettingsLevel": 3, "vSyncCount": 1,
+                     "targetFrameRate": 60, "screenWidth": 1600, "screenHeight": 900, "fullScreen": False,
+                     "fullScreenMode": "Windowed", "superSamplingAllowedByQuality": False,
+                     "superSamplingRequestedByPref": False, "superSamplingTargetRenderScale": 1.0,
+                     "superSamplingDirtyPendingApply": False},
+        "locale": {"current": "English", "currentRaw": 0, "effective": "English", "systemLanguage": "English"},
+        "account": {"stateLoaded": True, "registered": True, "email": "warden@example.invalid", "playerId": "OFFLINE0001"},
+        "profile": {"saveStateLoaded": True, "cosmeticsLoaded": True, "nameOverride": "Warden", "avatarIndex": 2,
+                    "avatarId": "AV_02", "avatarName": "Ultramarines", "titleIndex": 1, "titleId": "T_01", "titleName": "Hero"},
+        "system": {"appVersion": "1.35.0", "unityVersion": "6000.2.6f2", "platform": "WindowsPlayer", "isEditor": False,
+                   "isMobilePlatform": False, "timeScale": 1.0, "targetFrameRateMirror": 60},
+    }
+
+
+def _ds_account_rows(side, states, with_meta=True, with_acks=True, error_rows=None):
+    rows = []
+    if with_meta:
+        rows.append({"schema": "wf-domain-state/1", "kind": "meta", "domain": "account", "side": side,
+                     "probe": "AccountSettingsStateProbe/1", "probeVersion": 1, "scenario": "selftest.dummy",
+                     "utc": "2026-12-26T00:00:00.0000000Z", "app_time_s": 3.0, "frame": 180,
+                     "trigger": "append JSON lines to account_control.jsonl", "schemaNote": "synthetic fixture"})
+    for st in states:
+        seq = st["seq"]
+        rows.append({"schema": "wf-domain-state/1", "kind": "state", "domain": "account", "side": side,
+                     "probe": "AccountSettingsStateProbe/1", "seq": seq, "name": st["name"], "scenario": "selftest.dummy",
+                     "t_ms": round(9000.0 + seq * 1000.0, 3), "app_time_s": st.get("app_time_s", 10.0 + seq),
+                     "frame": 540 + seq * 60, "scaled_dt_ms": "16.666664", "unscaled_dt_ms": "16.666664", "time_scale": 1.0,
+                     "utc_ms": 1790000000000 + seq, "utc": "2026-12-26T00:00:00.0000000Z",
+                     "state": copy.deepcopy(st["payload"]), "unavailable": copy.deepcopy(st.get("unavailable") or {})})
+    if with_acks:
+        for st in states:
+            seq = st["seq"]
+            rows.append({"schema": "wf-domain-state/1", "kind": "ack", "domain": "account", "cmd": "state", "seq": seq,
+                         "ok": True, "name": st["name"], "t_ms": round(9000.0 + seq * 1000.0 + 5.0, 3),
+                         "app_time_s": st.get("app_time_s", 10.0 + seq), "frame": 540 + seq * 60,
+                         "utc_ms": 1790000000005 + seq})
+    if error_rows:
+        rows.extend(error_rows)
+    return rows
+
+
+def _ds_write_jsonl(path, rows):
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+
+def _ds_base_states():
+    p_open = _ds_clean_payload()
+    p_after = _ds_clean_payload()
+    p_after["audio"]["music"] = 0.35
+    p_after["audio"]["prefsRaw"]["MusicVolume"] = 0.35
+    p_after["graphics"]["vsync"] = False
+    p_after["locale"]["current"] = "Chinese (Simplified)"
+    p_after["locale"]["currentRaw"] = 12
+    p_after["profile"]["nameOverride"] = "Warden-2"
+    return [{"name": "settings_open", "seq": 1, "payload": p_open, "app_time_s": 11.5},
+            {"name": "after_toggle", "seq": 2, "payload": p_after, "app_time_s": 13.25}]
+
+
+def _ds_real_shape_rows(side):
+    """真实产物裁剪夹具（来源：会话447 主对话只读自证 run `_tmp_view/s447_probe/selfproof1_ro/domain_state_account.jsonl` 与
+    `domain_state_collection.jsonl`，2026-12-26；不是实采进仓库的大文件）。
+
+    - account：meta/state/ack 三行按真实落盘逐字段同值（仅 side 允许 oracle/replica 切换，用于合成自对比）。
+      真实值特征：audio/general 多个字段是 JSON int（1/0），general.SmallScreenUI/AutoZoom/SuperSampling/CardsTextInHand 为 null
+      且不在 unavailable；unavailable 只有 profile.nameOverride；profile.nameOverride=null；ack ok=true。
+    - collection：meta/log/state 各 1 行。**state 行顶层 `probe` 是对象**（探针簿记，覆盖了同名 ProbeName 串）——这就是真实 run 上
+      `state` 子命令 `TypeError: sequence item 1: expected str instance, dict found` 的触发形态；语义大数组已裁小，保留真实顶层键与类型
+      （collection/card_detail/deck_editor 为 null、windows={"available":false}、其余为对象）。
+    """
+    probe_obj = {"state_interval_ms": 500, "state_count": 1, "last_notice_polled": None, "last_notice_observed": None,
+                 "last_notice_observed_ms": None, "last_deck_log": None, "last_deck_log_ms": None,
+                 "last_deck_notice_from_log": None, "logs_hooked": True}
+    acct_meta = {"schema": "wf-domain-state/1", "kind": "meta", "domain": "account", "side": side, "probe": "AccountSettingsStateProbe/1",
+                 "probeVersion": 1, "scenario": "selfproof.ro", "utc": "2026-12-26T15:37:23.0190260Z", "app_time_s": 0, "frame": 0,
+                 "trigger": "append JSON lines to account_control.jsonl: {\"seq\":N,\"cmd\":\"state\",\"name\":\"<checkpoint>\"} | ping | stop",
+                 "schemaNote": "wf-domain-state/1 独立文件；不是 wf-runtime-trace/1 snapshot"}
+    acct_state = {"schema": "wf-domain-state/1", "kind": "state", "domain": "account", "side": side, "probe": "AccountSettingsStateProbe/1",
+                  "seq": 1, "name": "selfproof_mainmenu_state", "scenario": "selfproof.ro", "t_ms": 29016.72554016, "app_time_s": 20.94498444,
+                  "frame": 3554, "scaled_dt_ms": "5.884701", "unscaled_dt_ms": "5.884701", "time_scale": 1, "utc_ms": 1798299465637,
+                  "utc": "2026-12-26T15:37:45.6376805Z",
+                  "state": {
+                      "audio": {"music": 1, "soundFx": 1, "voiceOver": 1, "mixerLoaded": True,
+                                "mixerParams": {"VolumeMusic": -13.97940063, "VolumeFX": 0, "VolumeVoices": 0, "VolumeJingles": 0},
+                                "gameStaticData": {"musicVolumeMirror": 1, "soundFxVolumeMirror": 1, "voiceOversVolumeMirror": 1},
+                                "prefsRaw": {"MusicVolume": 1}},
+                      "general": {"DisableBots": 0, "DisableNotifications": 0, "TouchInput": 0, "SmallScreenUI": None, "AutoZoom": None,
+                                  "SuperSampling": None, "CardsTextInHand": None,
+                                  "gameStaticData": {"touchInputMirror": False, "useCombatAutoZoomMirror": False, "cardsTextInHandFormatMirror": "Default",
+                                                     "smallScreenUIEnabled": False, "autoZoomEnabled": False}},
+                      "graphics": {"graphicsQuality": "Ultra", "graphicsQualityInt": 4, "vsync": True, "fpsLimitIndex": 2, "useSuperSampling": False,
+                                   "hiFps": True, "qualitySettingsLevel": 0, "vSyncCount": 1, "targetFrameRate": -1, "screenWidth": 1600,
+                                   "screenHeight": 900, "fullScreen": False, "fullScreenMode": "Windowed", "superSamplingAllowedByQuality": True,
+                                   "superSamplingRequestedByPref": False, "superSamplingTargetRenderScale": 1, "superSamplingDirtyPendingApply": False},
+                      "locale": {"current": "Chinese", "currentRaw": 110, "effective": "Chinese", "systemLanguage": "ChineseSimplified"},
+                      "account": {"stateLoaded": False, "registered": False, "email": "", "playerId": ""},
+                      "profile": {"saveStateLoaded": True, "cosmeticsLoaded": True, "nameOverride": None, "avatarIndex": 0,
+                                  "avatarId": "bc95b722eeb0a4ad3b69858f5295237e", "avatarName": "侵略者士官", "titleIndex": 0,
+                                  "titleId": "ab395cbf3d80e6048bd75d3bc06dfe97", "titleName": "重型支援"},
+                      "system": {"appVersion": "0.15.5PREPROD-0", "unityVersion": "6000.3.23f1", "platform": "WindowsPlayer", "isEditor": False,
+                                 "isMobilePlatform": False, "timeScale": 1, "targetFrameRateMirror": -1}},
+                  "unavailable": {"profile.nameOverride": "ProfileData._nameOverride is null (product getter falls back to default name; raw override not stored yet)"}}
+    acct_ack = {"schema": "wf-domain-state/1", "kind": "ack", "domain": "account", "cmd": "state", "seq": 1, "ok": True,
+                "name": "selfproof_mainmenu_state", "t_ms": 29017.22335815, "app_time_s": 20.94498444, "frame": 3554, "utc_ms": 1798299465637}
+    coll_meta = {"schema": "wf-domain-state/1", "kind": "meta", "side": side, "probe": "CollectionDeckPersistenceStateProbe/1", "probeVersion": 1,
+                 "domain": "collection_deck_reward", "scenario": "selfproof.ro", "utc": "2026-12-26T15:37:23.0000000Z", "utc_ms": 1798299443000,
+                 "t_ms": 7370.0, "app_time_s": 0, "frame": 0, "unity": "6000.3.23f1", "platform": "WindowsPlayer", "state_interval_ms": 500, "logs_listened": True}
+    coll_log = {"schema": "wf-domain-state/1", "kind": "log", "domain": "collection_deck_reward", "probe": "CollectionDeckPersistenceStateProbe/1",
+                "seq": 4, "msg": "[Deck] cropped real-shape log row"}
+    coll_state = {"schema": "wf-domain-state/1", "kind": "state", "domain": "collection_deck_reward", "probe": copy.deepcopy(probe_obj),
+                  "seq": 5, "state_seq": 1, "reason": "startup", "name": "", "scenario": "selfproof.ro", "t_ms": 7370.875359, "app_time_s": 0,
+                  "frame": 1, "utc_ms": 1798299443991, "scaled_dt_ms": 19.999992, "unscaled_dt_ms": 7197.873047, "time_scale": 1,
+                  "windows": {"available": False}, "collection": None, "card_detail": None, "deck_editor": None,
+                  "card_progress": {"origin": "replica_adaptation_of_server_inventory", "persist_on": True, "loaded": False, "owned": {"count": 0}, "levels": {}, "level_count": 0},
+                  "wallet": {"origin": "self_designed_local_ledger", "persistence": "SaveCenter key _ours_Wallet (起始 2000)", "ledger_loaded": False, "ledger_entries": {}, "topbar": {"available": False}},
+                  "daily": {"origin": "self_designed_local_data", "persistence": "partial_local_store_plus_memory", "daily_tasks": [], "login": {"available": False}},
+                  "forge": {"origin": "self_designed_memory_only", "persist_supported": False, "selected": "Goff", "level": 3, "points": 400},
+                  "campaign": {"origin": "original_ultramarines_table_progress_adapted", "selected": "Ultramarines", "is_official_original_table": True, "node_count": 47},
+                  "storage": {"save_center_store_on": True, "save_center_root": "C:\\warpforgesave\\WarpforgeSave", "save_center_last_write_ok": True, "save_center_last_write_error": None, "wallet_key_exists": False}}
+    return [acct_meta, acct_state, acct_ack], [coll_meta, coll_log, coll_state]
+
+
 def selftest():
     tol = 1.0 / 255.0
     with tempfile.TemporaryDirectory(prefix="wf_runtime_diff_selftest_") as td:
@@ -2067,8 +3073,649 @@ def selftest():
         assert j["schema"] == DIFF_SCHEMA and j["verdict"] == "EQUAL" and j["counts"]["diff"] == 0
         print("selftest[cli] PASS: compare --out diff.md --json diff.json --fail-on-diff rc=0 (EQUAL)")
 
+        # ================= 领域状态 domain_state_*.jsonl（合成夹具，按各探针源码字段同形；非实采） =================
+        assert res["domain_state"]["present"] is False and res["domain_state"]["status"] == "absent", res["domain_state"]
+        assert res["domain_state"]["included_in_verdict"] is True and res["verdict"] == "EQUAL"
+        assert "## 领域状态" in md and "无 `domain_state_*.jsonl` 领域状态证据" in md, "无领域状态文件时旧结果不变，MD 仅注明无证据"
+
+        def ds_pair(tag, orows, rrows, channel="account"):
+            d = os.path.join(td, "ds_" + tag)
+            o = _selftest_write_run(os.path.join(d, "run"), "oracle")
+            r = _selftest_write_run(os.path.join(d, "run"), "replica")
+            if orows is not None:
+                _ds_write_jsonl(os.path.join(o, "domain_state_%s.jsonl" % channel), orows)
+            if rrows is not None:
+                _ds_write_jsonl(os.path.join(r, "domain_state_%s.jsonl" % channel), rrows)
+            return o, r
+
+        def ds_entries(rr):
+            return [e for e in rr["entries"] if isinstance(e.get("kind"), str) and e["kind"].startswith("state_")]
+
+        st_base = _ds_base_states()
+        rows_o = _ds_account_rows("oracle", st_base)
+        rows_r = _ds_account_rows("replica", st_base)
+
+        # 1) 完全相同 → EQUAL
+        o1, r1 = ds_pair("identical", rows_o, rows_r)
+        rd1 = compare_runs(o1, r1, load_spec())
+        assert rd1["verdict"] == "EQUAL" and rd1["counts"]["diff"] == 0 and rd1["counts"]["unresolved"] == 0, rd1["counts"]
+        ds1 = rd1["domain_state"]
+        assert ds1["present"] and ds1["status"] == "compared" and ds1["included_in_verdict"] is True
+        dom1 = ds1["domains"]["account"]
+        assert [c["name"] for c in dom1["checkpoints"]] == ["settings_open", "after_toggle"], dom1["checkpoints"]
+        assert all(c["status"] == "EQUAL" and c["counts"]["diff"] == 0 and c["counts"]["equal"] > 50 for c in dom1["checkpoints"]), dom1["checkpoints"]
+        assert dom1["oracle"]["counts"]["meta"] == 1 and dom1["oracle"]["counts"]["state"] == 2 and dom1["oracle"]["counts"]["error"] == 0 and dom1["oracle"]["counts"]["ack"] == 2
+        assert dom1["oracle"]["probes"] == ["AccountSettingsStateProbe/1"] and dom1["oracle"]["declared_domains"] == ["account"]
+        assert dom1["oracle"]["checkpoints"][0]["seq"] == 1 and dom1["oracle"]["checkpoints"][1]["seq"] == 2
+        assert "audio" in dom1["oracle"]["top_level_keys"] and "system" in dom1["oracle"]["top_level_keys"]
+        de1 = ds_entries(rd1)
+        dc1 = _counts(de1)
+        assert dc1["equal"] > 100 and dc1["diff"] == 0 and dc1["unresolved"] == 0 and dc1["ignored"] == 0, dc1
+        md1 = render_markdown(rd1)
+        assert "## 领域状态" in md1 and "域 `account` — COMPARED" in md1 and "after_toggle" in md1 and "顶层键概况" in md1
+        write_json(os.path.join(td, "ds_identical.json"), rd1)      # allow_nan=False：确认可序列化
+        s1 = summarize_run(r1)
+        assert s1["domain_state"]["present"] and s1["domain_state"]["domains"]["account"]["counts"]["state"] == 2
+        fs1 = format_summary(s1)
+        assert "domain_state domains(1)" in fs1 and "name=settings_open seq=1" in fs1 and "name=after_toggle seq=2" in fs1, fs1
+        print("selftest[domain-identical] PASS: 双端 account 2 个具名检查点 %d 叶子 equal、diff=0；meta=1/state=2/error=0/ack=2；verdict=EQUAL；MD「领域状态」+ summarize 域摘要齐" % dc1["equal"])
+
+        # 2) 数值容差内 → EQUAL（含 rel 项纯函数检查）
+        st_w = copy.deepcopy(st_base)
+        st_w[0]["payload"]["audio"]["music"] = 0.8008                         # Δ0.0008 ≤ 0.001 + 1e-6×0.8008
+        st_w[0]["payload"]["audio"]["mixerParams"]["VolumeMusic"] = -2.4992   # Δ0.0008
+        st_w[0]["payload"]["audio"]["gameStaticData"]["musicVolumeMirror"] = 0.8005
+        o2, r2 = ds_pair("within", rows_o, _ds_account_rows("replica", st_w))
+        rd2 = compare_runs(o2, r2, load_spec())
+        assert rd2["verdict"] == "EQUAL" and rd2["counts"]["diff"] == 0, rd2["counts"]
+        h2 = [e for e in rd2["entries"] if e.get("kind") == "state_field" and e.get("checkpoint") == "settings_open" and e.get("path") == "audio.music"]
+        assert h2 and h2[0]["verdict"] == "equal" and h2[0]["rule"] == "STATE_NUMERIC_TOL" and abs(abs(h2[0]["diff"]) - 0.0008) < 1e-9
+        assert h2[0]["tolerance"] == 0.001 and h2[0]["rel_tolerance"] == 1e-6 and h2[0]["diff"] != 0
+        pe_rel_ok = compare_domain_payload("account", "x", {"big": 5000000.0}, {"big": 5000001.0}, {}, {}, load_spec())
+        pe_rel_bad = compare_domain_payload("account", "x", {"big": 5000000.0}, {"big": 5000006.0}, {}, {}, load_spec())
+        assert pe_rel_ok[0]["verdict"] == "equal" and pe_rel_ok[0]["rule"] == "STATE_NUMERIC_TOL" and pe_rel_bad[0]["verdict"] == "diff"
+        print("selftest[domain-tolerance] PASS: audio.music Δ0.0008 / VolumeMusic Δ0.0008 / mirror Δ0.0005 均在 abs=1e-3+rel=1e-6 内 → equal（diff 非零但容差内）；rel 项 5e6±1 equal、±6 diff；verdict=EQUAL")
+
+        # 2b) 非有限浮点 NaN/Inf → unresolved（绝不算 equal/diff）；类型不一致（bool↔int、int↔str）→ diff
+        pe_nan = compare_domain_payload("account", "x", {"v": float("nan")}, {"v": 1.0}, {}, {}, load_spec())
+        pe_inf = compare_domain_payload("account", "x", {"v": float("inf")}, {"v": float("inf")}, {}, {}, load_spec())
+        assert pe_nan[0]["verdict"] == "unresolved" and pe_nan[0]["rule"] == "STATE_NONFINITE" and pe_nan[0]["oracle"] == "nan", pe_nan
+        assert pe_inf[0]["verdict"] == "unresolved" and pe_inf[0]["rule"] == "STATE_NONFINITE" and pe_inf[0]["oracle"] == "inf" and pe_inf[0]["replica"] == "inf", pe_inf
+        json.dumps({"nan": pe_nan, "inf": pe_inf}, allow_nan=False)
+        pe_bt = compare_domain_payload("account", "x", {"v": True}, {"v": 1}, {}, {}, load_spec())
+        pe_is = compare_domain_payload("account", "x", {"v": 1}, {"v": "1"}, {}, {}, load_spec())
+        pe_if = compare_domain_payload("account", "x", {"v": 1}, {"v": 1.0}, {}, {}, load_spec())
+        assert pe_bt[0]["verdict"] == "diff" and pe_bt[0]["rule"] == "STATE_TYPE_MISMATCH"
+        assert pe_is[0]["verdict"] == "diff" and pe_is[0]["rule"] == "STATE_TYPE_MISMATCH"
+        assert pe_if[0]["verdict"] == "equal" and pe_if[0]["rule"] == "STATE_NUMERIC_TOL", "int↔float 按数值容差（JSON 写出 1 与 1.0 同值）"
+        print("selftest[domain-nonfinite-types] PASS: NaN/Inf → unresolved(STATE_NONFINITE，值转字符串仍可 JSON 落盘)；bool↔int、int↔str → diff(STATE_TYPE_MISMATCH)；int↔float 同值走 STATE_NUMERIC_TOL equal")
+
+        # 3) 超差 → DIFF；并验 spec.state_tolerances / state_overrides / state_ignore
+        st_b = copy.deepcopy(st_base)
+        st_b[0]["payload"]["audio"]["music"] = 0.81                           # Δ0.01
+        st_b[1]["payload"]["audio"]["mixerParams"]["VolumeFX"] = -4.75        # Δ0.5
+        o3, r3 = ds_pair("beyond", rows_o, _ds_account_rows("replica", st_b))
+        rd3 = compare_runs(o3, r3, load_spec())
+        assert rd3["verdict"] == "DIFF" and rd3["counts"]["diff"] == 2 and rd3["counts"]["unresolved"] == 0, rd3["counts"]
+        h3 = [e for e in rd3["entries"] if e.get("kind") == "state_field" and e.get("verdict") == "diff"]
+        assert {e["path"] for e in h3} == {"audio.music", "audio.mixerParams.VolumeFX"} and all(e["rule"] == "STATE_NUMERIC_TOL" for e in h3), h3
+        assert any(e["checkpoint"] == "after_toggle" and e["path"] == "audio.mixerParams.VolumeFX" for e in h3)
+        assert compare_runs(o3, r3, load_spec({"state_tolerances": {"abs": 0.6}}))["verdict"] == "EQUAL"
+        assert compare_runs(o3, r3, load_spec({"state_tolerances": {"abs": 0.02}}))["verdict"] == "DIFF"      # 只放宽到 0.02：VolumeFX Δ0.5 仍超差
+        rd3_ov = compare_runs(o3, r3, load_spec({"state_overrides": [{"path": "audio.music", "abs": 0.02}, {"path": "audio.mixerParams.VolumeFX", "tol": 1.0}]}))
+        assert rd3_ov["verdict"] == "EQUAL" and [e["tolerance"] for e in rd3_ov["entries"] if e.get("rule") == "STATE_NUMERIC_TOL" and e.get("path") == "audio.music"][0] == 0.02
+        rd3_ig = compare_runs(o3, r3, load_spec({"state_ignore": ["audio.music", "audio.mixerParams.VolumeFX"]}))
+        assert rd3_ig["verdict"] == "EQUAL" and rd3_ig["counts"]["ignored"] >= 2, rd3_ig["counts"]
+        assert {e["path"] for e in rd3_ig["entries"] if e.get("verdict") == "ignored" and e.get("domain") == "account"} == {"audio.music", "audio.mixerParams.VolumeFX"}
+        print("selftest[domain-numeric-over] PASS: audio.music Δ0.01 / VolumeFX Δ0.5 超差 → diff=2 verdict=DIFF；spec.state_tolerances.abs=0.6 或 state_overrides(audio.music .02 / VolumeFX 1.0) 或 state_ignore 显式放宽/忽略后才 EQUAL（abs=0.02 仍 DIFF）")
+
+        # 4) 字符串 / 布尔 / 整数严格
+        for tag, mut, path, want_rule in [
+            ("string", lambda p: p["locale"].__setitem__("current", "French"), "locale.current", "STATE_STRING_EXACT"),
+            ("bool", lambda p: p["graphics"].__setitem__("vsync", False), "graphics.vsync", "STATE_BOOL_EXACT"),
+            ("int", lambda p: p["general"].__setitem__("DisableBots", 7), "general.DisableBots", "STATE_INT_EXACT"),
+        ]:
+            st_m = copy.deepcopy(st_base)
+            mut(st_m[0]["payload"])
+            om, rm = ds_pair("mut_" + tag, rows_o, _ds_account_rows("replica", st_m))
+            res_m = compare_runs(om, rm, load_spec())
+            hm = [e for e in res_m["entries"] if e.get("kind") == "state_field" and e.get("checkpoint") == "settings_open" and e.get("path") == path]
+            assert res_m["verdict"] == "DIFF" and res_m["counts"]["diff"] == 1 and hm and hm[0]["verdict"] == "diff" and hm[0]["rule"] == want_rule, (tag, res_m["counts"], hm)
+            print("selftest[domain-mut-%s] PASS: settings_open.%s → diff（规则 %s；diff=%s）verdict=DIFF counts.diff=1" % (tag, path, want_rule, _vfmt(hm[0].get("diff"))))
+
+        # 5) null / unavailable：即使两端一模一样也不得算 equal → UNRESOLVED
+        st_u = copy.deepcopy(st_base)
+        for st in st_u:
+            pf = st["payload"]["profile"]
+            pf["saveStateLoaded"] = False
+            pf["cosmeticsLoaded"] = False
+            pf["avatarIndex"] = -1
+            pf["titleIndex"] = -1
+            for k in ("nameOverride", "avatarId", "avatarName", "titleId", "titleName"):
+                pf[k] = None
+            st["unavailable"] = {"profile.identity": "ProfileData._saveTried=false: state not yet loaded by product; probe did not trigger lazy EnsureSave()",
+                                 "profile.nameOverride": "ProfileData._nameOverride is null",
+                                 "profile.avatar": "avatars not loaded or avatarIndex out of range",
+                                 "profile.title": "titles not loaded or titleIndex out of range"}
+            st["payload"]["audio"]["prefsRaw"]["MusicVolume"] = None         # 未写过的 pref：null 且不在 unavailable
+        o5, r5 = ds_pair("null_unavailable", _ds_account_rows("oracle", st_u), _ds_account_rows("replica", st_u))
+        rd5 = compare_runs(o5, r5, load_spec())
+        assert rd5["verdict"] == "UNRESOLVED" and rd5["counts"]["diff"] == 0 and rd5["counts"]["missing_replica"] == 0 and rd5["counts"]["missing_oracle"] == 0, rd5["counts"]
+        un5 = [e for e in rd5["entries"] if e.get("kind") == "state_unavailable" and e.get("verdict") == "unresolved"]
+        nul5 = [e for e in rd5["entries"] if e.get("kind") == "state_field" and e.get("rule") == "STATE_NULL_VALUE" and e.get("verdict") == "unresolved"]
+        nul_paths = sorted({e["path"] for e in nul5})
+        # 精确同路径的 unavailable 键（profile.nameOverride）已覆盖对应 null 叶子；unavailable 里的「组名」profile.avatar/profile.title
+        # 不是 avatarId 等兄弟字段的路径前缀 → 这些 null 叶子另行按 STATE_NULL_VALUE 计未决（宁可多列，绝不漏成 equal）。
+        expected_null_paths = sorted(["audio.prefsRaw.MusicVolume", "profile.avatarId", "profile.avatarName", "profile.titleId", "profile.titleName"])
+        assert len(un5) == 16 and len(nul5) == 10 and rd5["counts"]["unresolved"] == 26 and rd5["counts"]["equal"] > 0, (len(un5), len(nul5), rd5["counts"])
+        assert set(nul_paths) == set(expected_null_paths), nul_paths
+        assert any(e["side"] == "oracle" and e["path"] == "profile.identity" for e in un5) and any(e["side"] == "replica" and e["path"] == "profile.avatar" for e in un5)
+        assert all(e["checkpoint"] in ("settings_open", "after_toggle") for e in nul5)
+        assert not any(e.get("kind") == "state_field" and e.get("path") == "profile.nameOverride" for e in rd5["entries"]), "unavailable 精确覆盖的叶子不再重复计为 equal/diff/STATE_NULL_VALUE"
+        assert not any(e.get("verdict") in ("diff", "missing_oracle", "missing_replica") for e in rd5["entries"] if str(e.get("domain", "")) == "account")
+        md5u = render_markdown(rd5)
+        assert "state_unavailable" in md5u and "profile.identity" in md5u and "STATE_NULL_VALUE" in md5u
+        print("selftest[domain-null-unavailable] PASS: 两端相同的 unavailable(4 键×2 检查点×2 端=16) + null 叶子(5 路径×2 检查点=10：未写过的 prefsRaw.MusicVolume + 组名 unavailable 未按前缀覆盖的 4 个 null 兄弟) → unresolved=26 diff=0 仍 verdict=UNRESOLVED（绝不算 EQUAL）")
+
+        # 6) 探针 error 行 → unresolved（diff=0 也不放行）
+        er_rows = [{"schema": "wf-domain-state/1", "kind": "error", "domain": "account", "code": "exception", "msg": "synthetic boom",
+                    "t_ms": 9500.0, "utc_ms": 1790000000500}]
+        o6, r6 = ds_pair("error_row", rows_o, _ds_account_rows("replica", st_base, error_rows=er_rows))
+        rd6 = compare_runs(o6, r6, load_spec())
+        assert rd6["verdict"] == "UNRESOLVED" and rd6["counts"]["unresolved"] == 1 and rd6["counts"]["diff"] == 0, rd6["counts"]
+        h6 = [e for e in rd6["entries"] if e.get("kind") == "state_error"]
+        assert len(h6) == 1 and h6[0]["verdict"] == "unresolved" and h6[0]["rule"] == "STATE_ERROR_ROW" and h6[0]["side"] == "replica" and h6[0]["code"] == "exception", h6
+        md6 = render_markdown(rd6)
+        assert "state_error" in md6 and "synthetic boom" in md6
+        print("selftest[domain-error-row] PASS: replica 多一条 kind=error(code=exception) → unresolved=1 rule=STATE_ERROR_ROW；diff=0 仍 verdict=UNRESOLVED")
+
+        # 6b) 负载内分区采集失败 {_error:...} → unresolved（不因该错误串不同而误判 diff）
+        st_se = copy.deepcopy(st_base)
+        st_se[0]["payload"]["audio"]["mixerParams"]["_error"] = "synthetic partial read failure"
+        o6b, r6b = ds_pair("section_error", rows_o, _ds_account_rows("replica", st_se))
+        rd6b = compare_runs(o6b, r6b, load_spec())
+        assert rd6b["verdict"] == "UNRESOLVED" and rd6b["counts"]["diff"] == 0 and rd6b["counts"]["missing_oracle"] == 0 and rd6b["counts"]["missing_replica"] == 0, rd6b["counts"]
+        h6b = [e for e in rd6b["entries"] if e.get("kind") == "state_section_error"]
+        assert len(h6b) == 1 and h6b[0]["rule"] == "STATE_SECTION_ERROR" and h6b[0]["path"] == "audio.mixerParams._error" and h6b[0]["verdict"] == "unresolved", h6b
+        assert not any(e.get("kind") == "state_field" and str(e.get("path", "")).startswith("audio.mixerParams.") and e.get("verdict") != "equal" for e in rd6b["entries"] if e.get("path") != "audio.mixerParams._error")
+        print("selftest[domain-section-error] PASS: replica 负载 audio.mixerParams._error → 该子树 unresolved(rule=STATE_SECTION_ERROR)，同节其余叶子仍 equal；verdict=UNRESOLVED")
+
+        # 7) 检查点缺项 / 多出 → missing_replica / missing_oracle
+        st_extra = copy.deepcopy(st_base)
+        st_extra.append({"name": "replica_only_ck", "seq": 3, "payload": _ds_clean_payload(), "app_time_s": 15.0})
+        o7, r7 = ds_pair("ckpt_missing", rows_o, _ds_account_rows("replica", [st_extra[0], st_extra[2]]))
+        rd7 = compare_runs(o7, r7, load_spec())
+        assert rd7["verdict"] == "DIFF" and rd7["counts"]["missing_replica"] == 1 and rd7["counts"]["missing_oracle"] == 1 and rd7["counts"]["diff"] == 0, rd7["counts"]
+        hm7 = {e["checkpoint"]: e for e in rd7["entries"] if e.get("kind") == "state_checkpoint" and e["verdict"] in ("missing_replica", "missing_oracle")}
+        assert hm7["after_toggle"]["verdict"] == "missing_replica" and hm7["after_toggle"]["rule"] == "STATE_CHECKPOINT_MISSING_REPLICA"
+        assert hm7["replica_only_ck"]["verdict"] == "missing_oracle" and hm7["replica_only_ck"]["rule"] == "STATE_CHECKPOINT_MISSING_ORACLE"
+        dom7 = rd7["domain_state"]["domains"]["account"]
+        assert {m["name"]: m["verdict"] for m in dom7["missing"]} == {"after_toggle": "missing_replica", "replica_only_ck": "missing_oracle"}
+        assert {c["name"]: c["status"] for c in dom7["checkpoints"]} == {"settings_open": "EQUAL", "after_toggle": "MISSING_REPLICA", "replica_only_ck": "MISSING_ORACLE"}, dom7["checkpoints"]
+        md7 = render_markdown(rd7)
+        assert "缺项检查点" in md7 and "重名检查点" not in md7 and "after_toggle` → missing_replica" in md7
+        print("selftest[domain-checkpoint-missing] PASS: replica 缺 after_toggle → missing_replica=1；多 replica_only_ck → missing_oracle=1；verdict=DIFF")
+
+        # 8) 重名检查点 → UNRESOLVED（不按位置猜配）
+        st_dup = copy.deepcopy(st_base)
+        dup_ck = copy.deepcopy(st_base[0])
+        dup_ck["seq"] = 3
+        dup_ck["name"] = "settings_open"
+        dup_ck["payload"]["audio"]["music"] = 0.1
+        st_dup.append(dup_ck)
+        o8, r8 = ds_pair("ckpt_dup", rows_o, _ds_account_rows("replica", st_dup))
+        rd8 = compare_runs(o8, r8, load_spec())
+        assert rd8["verdict"] == "UNRESOLVED" and rd8["counts"]["unresolved"] == 1 and rd8["counts"]["diff"] == 0, rd8["counts"]
+        dom8 = rd8["domain_state"]["domains"]["account"]
+        assert dom8["duplicates"] == [{"name": "settings_open", "oracle_count": 1, "replica_count": 2}], dom8["duplicates"]
+        h8 = [e for e in rd8["entries"] if e.get("kind") == "state_checkpoint" and e.get("rule") == "STATE_DUPLICATE_NAME"]
+        assert len(h8) == 1 and h8[0]["verdict"] == "unresolved" and h8[0]["oracle_count"] == 1 and h8[0]["replica_count"] == 2, h8
+        assert "重名检查点" in render_markdown(rd8) and "DUPLICATE_UNRESOLVED" in render_markdown(rd8)
+        print("selftest[domain-duplicate-name] PASS: replica settings_open 出现 2 次 → 重名单列 unresolved=1(rule=STATE_DUPLICATE_NAME)，verdict=UNRESOLVED")
+
+        # 9) 单侧证据（replica-only L2）→ 不得 EQUAL；--fail-on-diff 自洽；显式 --ignore-domain-state 才排除
+        o9, r9 = ds_pair("replica_only", None, rows_r)
+        rd9 = compare_runs(o9, r9, load_spec())
+        assert rd9["verdict"] != "EQUAL" and rd9["verdict"] == "DIFF", rd9["verdict"]
+        assert rd9["counts"]["missing_oracle"] == 3 and rd9["counts"]["missing_replica"] == 0 and rd9["counts"]["diff"] == 0 and rd9["counts"]["unresolved"] == 0, rd9["counts"]
+        ds9 = rd9["domain_state"]
+        assert ds9["status"] == "single_sided" and len(ds9["single_sided"]) == 1 and ds9["included_in_verdict"] is True
+        ss9 = ds9["single_sided"][0]
+        assert ss9["present_side"] == "replica" and ss9["label"] == "replica-only L2" and ss9["missing_verdict"] == "missing_oracle" and ss9["named_checkpoints"] == ["settings_open", "after_toggle"], ss9
+        dom9 = ds9["domains"]["account"]
+        assert dom9["oracle"] is None and dom9["replica"]["counts"]["state"] == 2 and dom9["status"] == "SINGLE_SIDED_REPLICA_ONLY"
+        assert [c["status"] for c in dom9["checkpoints"]] == ["MISSING_ORACLE", "MISSING_ORACLE"]
+        md9 = render_markdown(rd9)
+        assert "单侧证据（replica-only L2） / missing_oracle" in md9 and "（无 domain_state_account.jsonl）" in md9 and "不得判 EQUAL" in md9
+        out9_md = os.path.join(td, "out_ro", "diff.md")
+        out9_js = os.path.join(td, "out_ro", "diff.json")
+        with contextlib.redirect_stdout(io.StringIO()) as cap9:
+            rc9 = main(["compare", o9, r9, "--out", out9_md, "--json", out9_js, "--fail-on-diff"])
+        assert rc9 == 1 and "单侧证据（replica-only L2） / missing_oracle" in cap9.getvalue(), (rc9, cap9.getvalue())
+        with open(out9_js, "r", encoding="utf-8") as f:
+            j9 = json.load(f)
+        assert j9["verdict"] == "DIFF" and j9["counts"]["missing_oracle"] == 3 and j9["domain_state"]["single_sided"][0]["label"] == "replica-only L2"
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert main(["compare", o9, r9, "--out", out9_md, "--json", out9_js]) == 0
+        out9_md2 = os.path.join(td, "out_ro", "ignored.md")
+        out9_js2 = os.path.join(td, "out_ro", "ignored.json")
+        with contextlib.redirect_stdout(io.StringIO()) as cap9b:
+            rc9b = main(["compare", o9, r9, "--out", out9_md2, "--json", out9_js2, "--fail-on-diff", "--ignore-domain-state"])
+        assert rc9b == 0, (rc9b, cap9b.getvalue())
+        with open(out9_js2, "r", encoding="utf-8") as f:
+            j9b = json.load(f)
+        assert j9b["verdict"] == "EQUAL" and j9b["domain_state"]["included_in_verdict"] is False and j9b["domain_state"]["present"] is True and j9b["counts"]["missing_oracle"] == 0
+        with open(out9_md2, "r", encoding="utf-8") as f:
+            assert "显式排除" in f.read()
+        print("selftest[domain-single-sided-replica] PASS: 仅 replica 有 account domain_state → 域级+2 检查点 missing_oracle=3 verdict=DIFF(≠EQUAL) --fail-on-diff rc=1；不带 --fail-on-diff rc=0(仍 DIFF)；显式 --ignore-domain-state 才 EQUAL rc=0 且报告标注排除")
+
+        o9c, r9c = ds_pair("oracle_only", rows_o, None)
+        rd9c = compare_runs(o9c, r9c, load_spec())
+        assert rd9c["verdict"] == "DIFF" and rd9c["counts"]["missing_replica"] == 3 and rd9c["counts"]["missing_oracle"] == 0, rd9c["counts"]
+        ss9c = rd9c["domain_state"]["single_sided"][0]
+        assert ss9c["present_side"] == "oracle" and ss9c["label"] == "oracle-only" and ss9c["missing_verdict"] == "missing_replica"
+        assert "单侧证据（oracle-only） / missing_replica" in render_markdown(rd9c)
+        print("selftest[domain-single-sided-oracle] PASS: 仅 oracle 有 domain_state → missing_replica=3 verdict=DIFF；MD 标「单侧证据（oracle-only） / missing_replica」")
+
+        # 9b) summarize 每域计数 + 单侧 `state` 子命令（replica-only L2 证据报告；固定 verdict=SINGLE_SIDED_EVIDENCE，不是 PASS）
+        st_md = os.path.join(td, "out_state", "state_account.md")
+        st_js = os.path.join(td, "out_state", "state_account.json")
+        with contextlib.redirect_stdout(io.StringIO()) as cap_st:
+            rc_st = main(["state", r9, "--out", st_md, "--json", st_js, "--domain", "account"])
+        assert rc_st == 0 and os.path.isfile(st_md) and os.path.isfile(st_js), rc_st
+        with open(st_js, "r", encoding="utf-8") as f:
+            jst = json.load(f)
+        assert jst["schema"] == STATE_REPORT_SCHEMA and jst["verdict"] == "SINGLE_SIDED_EVIDENCE" and jst["side"] == "replica" and jst["evidence_label"] == "replica-only L2", jst.get("verdict")
+        assert list(jst["domains"].keys()) == ["account"] and jst["domains"]["account"]["counts"] == {"meta": 1, "state": 2, "error": 0, "ack": 2, "other_total": 0, "other": {}}
+        assert [c["name"] for c in jst["domains"]["account"]["checkpoints"]] == ["settings_open", "after_toggle"]
+        with open(st_md, "r", encoding="utf-8") as f:
+            md_st = f.read()
+        assert "SINGLE_SIDED_EVIDENCE" in md_st and "replica-only L2" in md_st and "域 `account`" in md_st and "settings_open" in md_st and "after_toggle" in md_st and "EQUAL" not in md_st.split("口径")[0]
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert main(["state", os.path.join(r9, "domain_state_account.jsonl")]) == 0
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            assert main(["state", base_r]) == 2                    # 没有 domain_state_*.jsonl → 输入错误 2
+            assert main(["state", r9, "--domain", "shop"]) == 2    # 指定域无证据 → 2
+        print("selftest[domain-state-cli] PASS: state <replica_run> --domain account → verdict=SINGLE_SIDED_EVIDENCE（replica-only L2，非 PASS）；meta=1/state=2/error=0/ack=2；checkpoints=[settings_open, after_toggle]；无证据/无该域 rc=2")
+
+        # 10) 其它探针真实变体：social(data+reason) / shop(schema-shop+why/marker+toplevel) / collection(name+toplevel) / mainmenu(state字符串、无名流)
+        social_rows = [
+            {"schema": "wf-domain-state/1", "kind": "meta", "domain": "social", "side": "SIDE", "probe": "SocialRuntimeStateProbe/1",
+             "probe_version": 1, "interval_ms": 1000, "unity": "6000.2.6f2", "platform": "WindowsPlayer", "is_editor": False,
+             "control_file": "control.jsonl", "request_file": "state_request.txt", "output_file": "domain_state_social.jsonl",
+             "utc": "2026-12-26T00:00:00Z", "utc_ms": 1790000000000, "started_t_ms": 3000.0, "started_app_time_s": 3.0, "frame": 180},
+            {"kind": "marker", "schema": "wf-domain-state/1", "domain": "social", "probe": "SocialRuntimeStateProbe/1", "seq": 1,
+             "name": "social_open", "t_ms": 9100.0, "app_time_s": 11.5, "frame": 600, "utc_ms": 1790000000100},
+            {"kind": "state", "schema": "wf-domain-state/1", "domain": "social", "side": "SIDE", "probe": "SocialRuntimeStateProbe/1",
+             "seq": 2, "reason": "request:social_open", "t_ms": 9101.0, "app_time_s": 11.5001, "frame": 601, "utc_ms": 1790000000101,
+             "state_hash": "0f1e2d3c4b5a6978", "changed_sections": ["friends", "blocked"],
+             "data": {"storage": {"loaded": True, "version": 3}, "friends": {"count": 2, "rows": [{"name": "A", "online": True}, {"name": "B", "online": False}]},
+                      "blocked": {"ids": []}, "challenge": {"open": False}}, "errors": []},
+            {"kind": "ack", "schema": "wf-domain-state/1", "domain": "social", "probe": "SocialRuntimeStateProbe/1", "cmd": "ping", "seq": 3,
+             "t_ms": 9200.0, "frame": 650, "utc_ms": 1790000000200},
+        ]
+        so_rows = [dict(r, side="oracle") if r.get("side") == "SIDE" else copy.deepcopy(r) for r in social_rows]
+        sr_rows = [dict(r, side="replica") if r.get("side") == "SIDE" else copy.deepcopy(r) for r in social_rows]
+        sr_rows[2].update({"t_ms": 9307.5, "app_time_s": 11.61, "frame": 700, "utc_ms": 1790000000999, "state_hash": "ffffffffffffffff", "changed_sections": ["friends"]})
+        o10, r10 = ds_pair("variant_social", so_rows, sr_rows, channel="social")
+        rd10 = compare_runs(o10, r10, load_spec())
+        assert rd10["verdict"] == "EQUAL", (rd10["verdict"], [e for e in rd10["entries"] if e["verdict"] not in ("equal", "ignored")][:5])
+        dom10 = rd10["domain_state"]["domains"]["social"]
+        assert [c["name"] for c in dom10["checkpoints"]] == ["social_open"] and dom10["checkpoints"][0]["status"] == "EQUAL"
+        assert dom10["oracle"]["counts"] == {"meta": 1, "state": 1, "error": 0, "ack": 1, "other_total": 1, "other": {"marker": 1}}, dom10["oracle"]["counts"]
+        assert dom10["oracle"]["checkpoints"][0]["name_source"] == "reason:request" and dom10["oracle"]["checkpoints"][0]["payload_source"] == "data"
+        assert sorted(dom10["oracle"]["top_level_keys"].keys()) == ["blocked", "challenge", "friends", "storage"]
+        assert not any(e.get("path") in ("t_ms", "reason", "state_hash", "changed_sections", "errors") for e in ds_entries(rd10))
+        print("selftest[domain-variant-social] PASS: reason=request:social_open → name=social_open；负载取 data；时间/state_hash/changed_sections 不入判据；marker 行计入 other=1；verdict=EQUAL")
+
+        def shop_state(why, marker, ctl, seq, t_ms, errors=None):
+            row = {"schema": "wf-domain-state-shop/1", "kind": "state", "seq": seq, "why": why, "marker": marker, "ctl_seq": ctl,
+                   "t_ms": t_ms, "app_time_s": t_ms / 1000.0, "frame": int(t_ms / 16.7), "utc": "2026-12-26T00:00:00Z",
+                   "utc_ms": 1790000000000 + seq, "probe": "ShopEconomyStateProbe/1", "unity": "6000.2.6f2", "is_editor": False,
+                   "interval_ms": 1000.0, "error_count": len(errors or []), "errors": errors or [],
+                   "wallet": {"gold": 2000, "crystals": 9999, "source": "memory+disk"},
+                   "shop_pages": {"current_tab": "packs", "mounted": True, "offers": [{"id": "PK01", "price": 150, "owned": 1}]},
+                   "ledger": {"purchases": 2, "last": {"sku": "PK01", "ok": True}}, "inventory": {"packs": {"PK01": 1}}, "ui_shop": {"open": True}}
+            return row
+        shop_o = [shop_state("periodic", None, -1, 4, 8900.0), shop_state("marker", "shop_packs", 2, 5, 9100.0)]
+        shop_r = [shop_state("periodic", None, -1, 7, 8800.0), shop_state("marker", "shop_packs", 2, 8, 9333.0)]
+        o10s, r10s = ds_pair("variant_shop", shop_o, shop_r, channel="shop")
+        rd10s = compare_runs(o10s, r10s, load_spec())
+        assert rd10s["verdict"] == "EQUAL", (rd10s["verdict"], [e for e in rd10s["entries"] if e["verdict"] not in ("equal", "ignored")][:5])
+        dom10s = rd10s["domain_state"]["domains"]["shop"]
+        assert [c["name"] for c in dom10s["checkpoints"]] == ["shop_packs"] and dom10s["checkpoints"][0]["status"] == "EQUAL"
+        assert dom10s["oracle"]["checkpoints"][0]["name_source"] == "why:marker+marker" and dom10s["oracle"]["checkpoints"][0]["payload_source"] == "toplevel"
+        assert dom10s["oracle"]["unnamed_state_rows"] == 1 and dom10s["oracle"]["counts"] == {"meta": 0, "state": 2, "error": 0, "ack": 0, "other_total": 0, "other": {}}
+        assert sorted(dom10s["oracle"]["top_level_keys"].keys()) == ["inventory", "ledger", "shop_pages", "ui_shop", "wallet"], dom10s["oracle"]["top_level_keys"]
+        shop_r_err = copy.deepcopy(shop_r)
+        shop_r_err[1]["errors"] = [{"section": "ledger", "type": "NullReferenceException", "msg": "synthetic ledger read failed"}]
+        shop_r_err[1]["error_count"] = 1
+        o10e, r10e = ds_pair("variant_shop_err", shop_o, shop_r_err, channel="shop")
+        rd10e = compare_runs(o10e, r10e, load_spec())
+        h10e = [e for e in rd10e["entries"] if e.get("kind") == "state_section_error" and e.get("rule") == "STATE_SECTION_ERRORS"]
+        assert rd10e["verdict"] == "UNRESOLVED" and rd10e["counts"]["diff"] == 0 and len(h10e) == 1 and h10e[0]["side"] == "replica" and "ledger" in h10e[0]["message"], (rd10e["counts"], h10e)
+        print("selftest[domain-variant-shop] PASS: wf-domain-state-shop/1 无 meta/domain → 通道取自文件名；why=marker+marker=shop_packs 为具名检查点、periodic 无名只计数；toplevel 负载剥 probe/时钟/errors；errors[] 非空 → STATE_SECTION_ERRORS unresolved")
+
+        def coll_meta(side):
+            return {"schema": "wf-domain-state/1", "kind": "meta", "side": side, "probe": "CollectionDeckPersistenceStateProbe/1", "probeVersion": 1,
+                    "domain": "collection_deck_reward", "scenario": "selftest.dummy", "utc": "2026-12-26T00:00:00Z", "utc_ms": 1790000000000,
+                    "t_ms": 3000.0, "app_time_s": 3.0, "frame": 180, "unity": "6000.2.6f2", "platform": "WindowsPlayer", "state_interval_ms": 500.0,
+                    "logs_listened": True, "output": {"state_file": "domain_state_collection.jsonl", "control_file": "collection_control.jsonl"},
+                    "control": "append {\"seq\":N,\"cmd\":\"state|ping|stop\",\"name\":\"checkpoint\"} to collection_control.jsonl", "notes": "synthetic"}
+
+        def coll_state(seq, state_seq, reason, name, t_ms, deck_name="Aggro"):
+            return {"schema": "wf-domain-state/1", "kind": "state", "domain": "collection_deck_reward", "probe": "CollectionDeckPersistenceStateProbe/1",
+                    "seq": seq, "state_seq": state_seq, "reason": reason, "name": name, "scenario": "selftest.dummy", "t_ms": t_ms,
+                    "app_time_s": t_ms / 1000.0, "frame": int(t_ms / 16.7), "utc_ms": 1790000000000 + seq, "scaled_dt_ms": 16.666664,
+                    "unscaled_dt_ms": 16.666664, "time_scale": 1.0, "windows": {"open": ["DeckEditorWindow"], "current": "DeckEditorWindow"},
+                    "collection": {"tab": "decks", "cells": 12}, "card_detail": {"open": False, "card": {"id": "UM01"}},
+                    "deck_editor": {"attached": True, "dirty": True, "deck_name": deck_name, "cards": [{"id": "UM01", "count": 2}, {"id": "UM02", "count": 2}], "count": 4},
+                    "card_progress": {"owned": 100, "levels": {"UM01": 2}}, "wallet": {"gold": 2000, "crystals": 9999}, "daily": {"day": 1},
+                    "forge": {"points": 0}, "campaign": {"um_nodes": 3}, "storage": {"decks_file": "WarpforgeDecks.json", "digest": "abc123"},
+                    "probe": {"state_interval_ms": 500.0, "state_count": state_seq, "logs_hooked": True}}
+
+        def coll_rows(side, t_shift):
+            return [coll_meta(side), coll_state(1, 1, "periodic", "", 9000.0 + t_shift), coll_state(2, 2, "transition", "deck_editor_open", 9150.0 + t_shift),
+                    {"schema": "wf-domain-state/1", "kind": "ack", "domain": "collection_deck_reward", "probe": "CollectionDeckPersistenceStateProbe/1", "seq": 3, "cmd": "ping", "ok": True, "t_ms": 9200.0},
+                    {"schema": "wf-domain-state/1", "kind": "deck_event", "type": "dirty_changed", "domain": "collection_deck_reward", "probe": "CollectionDeckPersistenceStateProbe/1", "seq": 4, "t_ms": 9210.0, "from": False, "to": True}]
+
+        o10c, r10c = ds_pair("variant_collection", coll_rows("oracle", 0.0), coll_rows("replica", 137.0), channel="collection")
+        rd10c = compare_runs(o10c, r10c, load_spec())
+        assert rd10c["verdict"] == "EQUAL", (rd10c["verdict"], [e for e in rd10c["entries"] if e["verdict"] not in ("equal", "ignored")][:5])
+        dom10c = rd10c["domain_state"]["domains"]["collection"]
+        assert [c["name"] for c in dom10c["checkpoints"]] == ["deck_editor_open"] and dom10c["checkpoints"][0]["status"] == "EQUAL"
+        assert dom10c["oracle"]["checkpoints"][0]["name_source"] == "name" and dom10c["oracle"]["checkpoints"][0]["payload_source"] == "toplevel"
+        assert dom10c["oracle"]["counts"] == {"meta": 1, "state": 2, "error": 0, "ack": 1, "other_total": 1, "other": {"deck_event": 1}}, dom10c["oracle"]["counts"]
+        assert dom10c["oracle"]["unnamed_state_rows"] == 1 and dom10c["oracle"]["declared_domains"] == ["collection_deck_reward"]
+        assert sorted(dom10c["oracle"]["top_level_keys"].keys()) == ["campaign", "card_detail", "card_progress", "collection", "daily", "deck_editor", "forge", "storage", "wallet", "windows"], sorted(dom10c["oracle"]["top_level_keys"].keys())
+        assert not any(str(e.get("path", "")).startswith("probe") for e in ds_entries(rd10c))
+        # 回归：collection state 行顶层 probe 是簿记对象（不是字符串）→ probes[] 只能留 meta/log 的 ProbeName 串；所有下游 join 不得崩
+        assert dom10c["oracle"]["probes"] == ["CollectionDeckPersistenceStateProbe/1"] and dom10c["replica"]["probes"] == ["CollectionDeckPersistenceStateProbe/1"], (dom10c["oracle"]["probes"], dom10c["replica"]["probes"])
+        assert all(isinstance(x, str) for x in dom10c["oracle"]["probes"])
+        fs10c = format_summary(summarize_run(r10c))
+        assert "probe=CollectionDeckPersistenceStateProbe/1" in fs10c and "[collection]" in fs10c, fs10c
+        rep10c = build_state_report(r10c, domains=["collection"])
+        md_rep10c = render_state_report(rep10c)
+        assert "CollectionDeckPersistenceStateProbe/1" in md_rep10c and rep10c["domains"]["collection"]["probes"] == ["CollectionDeckPersistenceStateProbe/1"] and "SINGLE_SIDED_EVIDENCE" in md_rep10c
+        print("selftest[domain-variant-collection] PASS: domain=collection_deck_reward 但通道按文件名=collection；name=deck_editor_open 具名、periodic 无名不配对；toplevel 负载剥 probe 簿记与时钟（→10 个语义节）；probes[] 只剩 ProbeName 串（dict 簿记不入）且 summarize/state 报告渲染不崩；verdict=EQUAL")
+
+        mm_meta = lambda side: {"kind": "meta", "schema": "wf-runtime-domain-state/1", "domain": "mainmenu", "side": side, "probe": "MainMenuRuntimeStateProbe/1", "probeVersion": "1",
+                                "unity": "6000.2.6f2", "platform": "WindowsPlayer", "isEditor": "false", "screenWidth": 1600, "screenHeight": 900, "scenario": "selftest.dummy",
+                                "sections": ["mainMenu", "windows", "nav", "topBar", "modeCards", "badges", "messageToast", "toastNotifications", "eventBadges", "inbox"]}
+        mm_payload = {"mainMenu": {"open": True, "windowCount": 1}, "windows": [{"name": "MainMenu", "state": "Open"}], "nav": {"selected": "home", "hover": ""}, "topBar": {"gold": "2,000"}, "modeCards": {"count": 5}}
+        mm_payload_str = json.dumps(mm_payload, ensure_ascii=False, separators=(",", ":"))
+
+        def mm_state(side, seq, t_ms, payload_str, changed):
+            return {"kind": "state", "schema": "wf-runtime-domain-state/1", "side": side, "seq": seq, "t_ms": t_ms, "utc_ms": 1790000000000 + seq,
+                    "app_time_s": t_ms / 1000.0, "frame": int(t_ms / 16.7), "scaled_dt_ms": 16.666664, "unscaled_dt_ms": 16.666664, "time_scale": 1.0,
+                    "heartbeat": False, "changed": changed, "state": payload_str}
+
+        o10m, r10m = ds_pair("variant_mainmenu", [mm_meta("oracle"), mm_state("oracle", 3, 9100.0, mm_payload_str, ["mainMenu", "nav"])],
+                             [mm_meta("replica"), mm_state("replica", 7, 9333.0, mm_payload_str, ["mainMenu"])], channel="mainmenu")
+        rd10m = compare_runs(o10m, r10m, load_spec())
+        assert rd10m["verdict"] == "UNRESOLVED" and rd10m["counts"]["diff"] == 0 and rd10m["counts"]["unresolved"] == 1, rd10m["counts"]
+        h10m = [e for e in rd10m["entries"] if e.get("kind") == "state_domain"]
+        assert len(h10m) == 1 and h10m[0]["rule"] == "STATE_NO_NAMED_CHECKPOINTS" and h10m[0]["verdict"] == "unresolved", h10m
+        dom10m = rd10m["domain_state"]["domains"]["mainmenu"]
+        assert dom10m["status"] == "UNRESOLVED_NO_NAMED_CHECKPOINTS" and dom10m["oracle"]["unnamed_state_rows"] == 1 and dom10m["oracle"]["checkpoints"] == []
+        assert dom10m["oracle"]["checkpoints"] == [] and dom10m["oracle"]["probes"] == ["MainMenuRuntimeStateProbe/1"] and dom10m["oracle"]["declared_domains"] == ["mainmenu"]
+        assert sorted(dom10m["oracle"]["top_level_keys"].keys()) == ["mainMenu", "modeCards", "nav", "topBar", "windows"]
+        md10m = render_markdown(rd10m)
+        assert "UNRESOLVED_NO_NAMED_CHECKPOINTS" in md10m and "未命名流式 state 行" in md10m
+        mm_norm = normalize_state_row(mm_state("oracle", 3, 9100.0, mm_payload_str, ["mainMenu"]), 2, "mainmenu")
+        assert mm_norm["payload"]["nav"]["selected"] == "home" and mm_norm["payload_source"] == "state" and mm_norm["named"] is False
+        mm_bad = normalize_state_row(mm_state("replica", 7, 9333.0, mm_payload_str.replace('"home"', '"shop"'), ["nav"]), 2, "mainmenu")
+        mm_diff = compare_domain_payload("mainmenu", "(unnamed)", mm_norm["payload"], mm_bad["payload"], {}, {}, load_spec())
+        assert [e["path"] for e in mm_diff if e["verdict"] == "diff"] == ["nav.selected"], mm_diff
+        print("selftest[domain-variant-mainmenu] PASS: wf-runtime-domain-state/1 的 state 是 JSON 字符串（真实落盘也见过对象形态，两种都接受）→解析出 5 个顶层键；无具名行 → STATE_NO_NAMED_CHECKPOINTS unresolved（不因两端都不具名而 EQUAL）；纯函数载荷对比可检出 nav.selected diff")
+
+        # 其它变体也走一遍 summarize 文本 + state 单侧报告渲染（防同类 join/类型崩溃）
+        for rr_v, ch_v in ((r10s, "shop"), (r10, "social"), (r10m, "mainmenu")):
+            fs_v = format_summary(summarize_run(rr_v))
+            rep_v = build_state_report(rr_v, domains=[ch_v])
+            md_v = render_state_report(rep_v)
+            assert "SINGLE_SIDED_EVIDENCE" in md_v and ch_v in rep_v["domains"] and ("[%s]" % ch_v) in fs_v
+            json.dumps(rep_v, ensure_ascii=False, allow_nan=False)
+
+        # ================= 真实产物裁剪回归：selfproof1_ro 的 account（真实 7 section/unavailable/ack）+ collection（真实 probe 对象触发原崩溃） =================
+        acc_o, coll_o = _ds_real_shape_rows("oracle")
+        acc_r, coll_r = _ds_real_shape_rows("replica")
+        d_real = os.path.join(td, "ds_real_shape")
+        oo = _selftest_write_run(os.path.join(d_real, "run"), "oracle")
+        rr = _selftest_write_run(os.path.join(d_real, "run"), "replica")
+        _ds_write_jsonl(os.path.join(oo, "domain_state_account.jsonl"), acc_o)
+        _ds_write_jsonl(os.path.join(oo, "domain_state_collection.jsonl"), coll_o)
+        _ds_write_jsonl(os.path.join(rr, "domain_state_account.jsonl"), acc_r)
+        _ds_write_jsonl(os.path.join(rr, "domain_state_collection.jsonl"), coll_r)
+
+        rep_real = build_state_report(rr)
+        assert rep_real["side"] == "replica" and rep_real["evidence_label"] == "replica-only L2" and rep_real["verdict"] == STATE_REPORT_VERDICT
+        assert sorted(rep_real["domains"].keys()) == ["account", "collection"], sorted(rep_real["domains"].keys())
+        ra = rep_real["domains"]["account"]
+        assert ra["counts"] == {"meta": 1, "state": 1, "error": 0, "ack": 1, "other_total": 0, "other": {}}, ra["counts"]
+        assert ra["probes"] == ["AccountSettingsStateProbe/1"] and ra["declared_domains"] == ["account"] and ra["schemas"] == ["wf-domain-state/1"]
+        assert len(ra["checkpoints"]) == 1 and ra["unnamed_state_rows"] == 0
+        cpa = ra["checkpoints"][0]
+        assert cpa["name"] == "selfproof_mainmenu_state" and cpa["seq"] == 1 and cpa["name_source"] == "name" and cpa["leaf_count"] == 65, cpa
+        assert cpa["top_level_keys"] == ["account", "audio", "general", "graphics", "locale", "profile", "system"], cpa["top_level_keys"]
+        assert cpa["unavailable"] == ["profile.nameOverride"] and cpa["section_errors"] == 0
+        assert ra["top_level_keys"]["audio"] == {"count": 1, "types": ["object"]} and len(ra["top_level_keys"]) == 7
+        assert ra["acks"] == [{"line": 3, "source_file": "domain_state_account.jsonl", "seq": 1, "cmd": "state", "ok": True, "name": "selfproof_mainmenu_state"}], ra["acks"]
+        rc_ = rep_real["domains"]["collection"]
+        assert rc_["counts"] == {"meta": 1, "state": 1, "error": 0, "ack": 0, "other_total": 1, "other": {"log": 1}}, rc_["counts"]
+        assert rc_["probes"] == ["CollectionDeckPersistenceStateProbe/1"] and all(isinstance(x, str) for x in rc_["probes"]), rc_["probes"]
+        assert rc_["checkpoints"] == [] and rc_["unnamed_state_rows"] == 1 and rc_["unnamed_states_sample"][0]["reason"] == "startup"
+        assert rc_["unnamed_states_sample"][0]["payload_source"] == "toplevel"
+        assert sorted(rc_["top_level_keys"].keys()) == ["campaign", "card_detail", "card_progress", "collection", "daily", "deck_editor", "forge", "storage", "wallet", "windows"], sorted(rc_["top_level_keys"].keys())
+        assert rc_["top_level_keys"]["collection"] == {"count": 1, "types": ["null"]} and rc_["top_level_keys"]["card_detail"] == {"count": 1, "types": ["null"]}
+        assert rc_["top_level_keys"]["deck_editor"] == {"count": 1, "types": ["null"]} and rc_["top_level_keys"]["windows"] == {"count": 1, "types": ["object"]}
+        md_real = render_state_report(rep_real)
+        assert "SINGLE_SIDED_EVIDENCE" in md_real and "AccountSettingsStateProbe/1" in md_real and "CollectionDeckPersistenceStateProbe/1" in md_real
+        assert "selfproof_mainmenu_state" in md_real and "profile.nameOverride" in md_real and "域 `collection`" in md_real
+        write_json(os.path.join(td, "real_shape_state.json"), rep_real)
+        out_rmd = os.path.join(td, "real_shape_out", "state.md")
+        out_rjs = os.path.join(td, "real_shape_out", "state.json")
+        with contextlib.redirect_stdout(io.StringIO()) as cap_r:
+            rc_real_cli = main(["state", rr, "--out", out_rmd, "--json", out_rjs])
+        assert rc_real_cli == 0 and os.path.isfile(out_rmd) and os.path.isfile(out_rjs) and "SINGLE_SIDED_EVIDENCE" in cap_r.getvalue()
+        with open(out_rjs, "r", encoding="utf-8") as f:
+            jr_cli = json.load(f)
+        assert jr_cli["domains"]["account"]["checkpoints"][0]["leaf_count"] == 65 and jr_cli["domains"]["collection"]["probes"] == ["CollectionDeckPersistenceStateProbe/1"]
+
+        s_real = summarize_run(rr)
+        assert s_real["domain_state"]["present"] and sorted(s_real["domain_state"]["domains"].keys()) == ["account", "collection"]
+        fs_real = format_summary(s_real)
+        assert "[account]" in fs_real and "[collection]" in fs_real and "probe=AccountSettingsStateProbe/1" in fs_real and "probe=CollectionDeckPersistenceStateProbe/1" in fs_real
+        assert "name=selfproof_mainmenu_state seq=1" in fs_real and "counts: meta=1 state=1(named=1 unnamed=0) error=0 ack=1 other=0" in fs_real
+        assert "counts: meta=1 state=1(named=0 unnamed=1) error=0 ack=0 other=1 log=1" in fs_real, fs_real
+
+        rreal = compare_runs(oo, rr, load_spec())
+        assert rreal["verdict"] == "UNRESOLVED" and rreal["counts"] == {"equal": 149, "diff": 0, "missing_oracle": 0, "missing_replica": 0, "unresolved": 7, "ignored": 7}, (rreal["verdict"], rreal["counts"])
+        domr_a = rreal["domain_state"]["domains"]["account"]
+        assert domr_a["status"] == "COMPARED" and domr_a["oracle"]["probes"] == ["AccountSettingsStateProbe/1"]
+        assert domr_a["checkpoints"][0]["status"] == "UNRESOLVED" and domr_a["checkpoints"][0]["counts"] == {"equal": 60, "diff": 0, "missing_oracle": 0, "missing_replica": 0, "unresolved": 6, "ignored": 0}, domr_a["checkpoints"]
+        domr_c = rreal["domain_state"]["domains"]["collection"]
+        assert domr_c["status"] == "UNRESOLVED_NO_NAMED_CHECKPOINTS" and domr_c["oracle"]["probes"] == ["CollectionDeckPersistenceStateProbe/1"] and domr_c["oracle"]["counts"]["other"] == {"log": 1}
+        un_r = [e for e in rreal["entries"] if e.get("domain") == "account" and e["verdict"] == "unresolved"]
+        assert sorted((e["kind"], e["rule"], e.get("path")) for e in un_r) == sorted([
+            ("state_unavailable", "STATE_UNAVAILABLE", "profile.nameOverride"), ("state_unavailable", "STATE_UNAVAILABLE", "profile.nameOverride"),
+            ("state_field", "STATE_NULL_VALUE", "general.SmallScreenUI"), ("state_field", "STATE_NULL_VALUE", "general.AutoZoom"),
+            ("state_field", "STATE_NULL_VALUE", "general.SuperSampling"), ("state_field", "STATE_NULL_VALUE", "general.CardsTextInHand")]), un_r
+        assert not any(e.get("path") == "profile.nameOverride" for e in rreal["entries"] if e.get("kind") == "state_field"), "真实 unavailable 精确覆盖的 null 叶不再计 STATE_NULL_VALUE"
+        md_rr = render_markdown(rreal)
+        assert "域 `account` — COMPARED" in md_rr and "域 `collection` — UNRESOLVED_NO_NAMED_CHECKPOINTS" in md_rr and "STATE_NULL_VALUE" in md_rr and "STATE_NO_NAMED_CHECKPOINTS" in md_rr
+        write_json(os.path.join(td, "real_shape_diff.json"), rreal)
+        print("selftest[domain-real-shape-selfproof1] PASS: 真实裁剪夹具（account 真 7 section/65 叶/unavailable=profile.nameOverride×1/ack ok=true；collection state 顶层 probe 为对象）→ state 报告 rc=0 不崩（meta1/state1/ack1；collection probes 仅剩 ProbeName 串、10 顶层键含 3 null）；summarize 文本不崩；自对比 equal=149 diff=0 unresolved=7（account 60 equal + 6 unresolved：unavailable 2 端 + 4 个真实 null 叶；collection 无名行→STATE_NO_NAMED_CHECKPOINTS 1）ignored=7 verdict=UNRESOLVED")
+
     print("wf_runtime_diff selftest: ALL PASS")
     return 0
+
+
+# ------------------------------------------------------------------ 单侧领域状态报告（L2 证据用；不做跨端对比）
+def load_domain_state_evidence(arg, domains=None):
+    """读单个 run 目录的 domain_state_*.jsonl，或直接给一个 domain_state_*.jsonl 文件。"""
+    p = os.path.abspath(arg)
+    if os.path.isfile(p):
+        ch = domain_state_channel_from_path(p)
+        if not ch:
+            raise DiffError("不是 domain_state_*.jsonl 文件: %s" % p)
+        ds = {"run_dir": os.path.dirname(p), "present": True, "channels": {}}
+        try:
+            ds["channels"][ch] = _merge_domain_state_files(ch, [load_domain_state_file(p, ch)])
+        except OSError as e:
+            raise DiffError("读取失败 %s: %s" % (p, e))
+    elif os.path.isdir(p):
+        ds = collect_domain_state_dir(p)
+        if not ds["present"]:
+            raise DiffError("目录里没有 domain_state_*.jsonl: %s" % p)
+    else:
+        raise DiffError("找不到 run 目录/领域状态文件: %s" % arg)
+    if domains:
+        want = []
+        for d in domains:
+            k = str(d).strip().lower()
+            k = {"collection_deck_reward": "collection", "main_menu": "mainmenu"}.get(k, k)
+            if k not in want:
+                want.append(k)
+        missing = [k for k in want if k not in ds["channels"]]
+        if missing:
+            raise DiffError("指定域 %s 没有证据（现有通道：%s）: %s" % (missing, sorted(ds["channels"].keys()), p))
+        ds = {"run_dir": ds["run_dir"], "present": True, "channels": {k: ds["channels"][k] for k in want}}
+    return ds
+
+
+def build_state_report(arg, domains=None, expected_side=None):
+    """单侧领域状态报告（JSON 友好）。verdict 固定 SINGLE_SIDED_EVIDENCE：只陈述本端探针落盘，不是 EQUAL/PASS。"""
+    ds = load_domain_state_evidence(arg, domains)
+    side = expected_side
+    rm = _load_run_meta(ds["run_dir"])
+    if isinstance(rm, dict) and rm.get("side") in ("oracle", "replica"):
+        side = rm["side"]
+    if side is None:
+        # 回退：同目录 runtime_trace.jsonl 的 meta.side（单侧报告也常对着已有 run 目录出）
+        tp = os.path.join(ds["run_dir"], "runtime_trace.jsonl")
+        if os.path.isfile(tp):
+            try:
+                with open(tp, "r", encoding="utf-8", errors="replace") as f:
+                    for _ in range(50):
+                        ln = f.readline()
+                        if not ln:
+                            break
+                        try:
+                            rr = json.loads(ln)
+                        except Exception:
+                            continue
+                        if isinstance(rr, dict) and rr.get("kind") == "meta" and rr.get("side") in ("oracle", "replica"):
+                            side = rr["side"]
+                            break
+            except OSError:
+                pass
+    if side is None:
+        seen = []
+        for merged in ds["channels"].values():
+            for s in merged["sides"]:
+                if s not in seen:
+                    seen.append(s)
+        if len(seen) == 1:
+            side = seen[0]
+    if side == "replica":
+        evidence = "replica-only L2（复刻 Player 运行期单侧证据）"
+    elif side == "oracle":
+        evidence = "oracle-only（原版运行时观察；非双端对拍）"
+    else:
+        evidence = "single-sided（端别未知）"
+    doms = {ch: summarize_domain_channel(ch, merged, unnamed_sample=100000) for ch, merged in ds["channels"].items()}
+    return {"schema": STATE_REPORT_SCHEMA, "generated_utc": utc_now(), "tool": "wf_runtime_diff.py state",
+            "run_dir": ds["run_dir"], "side": side, "evidence": evidence, "evidence_label": ("replica-only L2" if side == "replica" else ("oracle-only" if side == "oracle" else "single-sided")),
+            "verdict": STATE_REPORT_VERDICT,
+            "note": "单侧领域状态证据报告：只列本端探针实际落盘的 state/meta/error/ack；不做跨端比较，不是 EQUAL/PASS 结论。双端对齐请用 compare。",
+            "domains": doms}
+
+
+def render_state_report(rep):
+    L = []
+    add = L.append
+    add("# 领域状态单侧报告 · %s（%s）" % (rep["verdict"], rep["evidence_label"]))
+    add("")
+    add("- 生成：%s · 工具：%s · schema %s" % (rep["generated_utc"], rep["tool"], rep["schema"]))
+    add("- run 目录：`%s` · 端：**%s** · 证据级别：**%s**" % (rep["run_dir"], rep.get("side"), rep["evidence"]))
+    add("- 口径：%s" % rep["note"])
+    add("")
+    add("## 域概况")
+    add("")
+    add("| 域 | 文件 (md5) | 声明 domain | schema | probe | meta | state（具名/无名） | error | ack | 其他 | 解析错 |")
+    add("| --- | --- | --- | --- | --- | ---: | --- | ---: | ---: | --- | ---: |")
+    for ch, d in rep["domains"].items():
+        c = d["counts"]
+        files = ", ".join("%s (`%s`)" % (fn, (d["file_md5"].get(fn) or "")[:12]) for fn in d["files"])
+        add("| %s | %s | %s | %s | %s | %d | %d（%d/%d） | %d | %d | %d%s | %d |" % (
+            _code(ch), files, _vfmt(",".join(d["declared_domains"]) or "—"), _vfmt(",".join(d["schemas"]) or "—"),
+            _vfmt(",".join(d["probes"]) or "—"), c["meta"], c["state"], d["named_checkpoint_rows"], d["unnamed_state_rows"],
+            c["error"], c["ack"], c["other_total"], (" " + _vfmt(c["other"])) if c["other"] else "", len(d["parse_errors"])))
+    add("")
+    for ch, d in rep["domains"].items():
+        add("## 域 `%s`" % ch)
+        add("")
+        tk = d.get("top_level_keys") or {}
+        if tk:
+            add("### 顶层键概况（state 负载）")
+            add("")
+            add("| 顶层键 | 出现次数 | 类型 |")
+            add("| --- | ---: | --- |")
+            for k, v in tk.items():
+                add("| %s | %d | %s |" % (_code(k), v["count"], ",".join(v["types"])))
+            add("")
+        add("### 具名检查点（name / seq）")
+        add("")
+        if not d["checkpoints"]:
+            add("无具名检查点（该探针只写了未命名流式行，或尚未触发 state）。")
+            add("")
+        else:
+            add("| 检查点 name | seq | 来源 | reason | app_time_s | 顶层键 | 叶子数 | unavailable | 分区错误 |")
+            add("| --- | ---: | --- | --- | ---: | --- | ---: | --- | ---: |")
+            for cp in d["checkpoints"]:
+                add("| %s | %s | %s | %s | %s | %s | %d | %s | %d |" % (
+                    _code(cp["name"]), _vfmt(cp["seq"]), _vfmt(cp["name_source"]), _vfmt(cp["reason"]), _vfmt(cp["app_time_s"]),
+                    _vfmt(", ".join(cp["top_level_keys"]), 240), cp["leaf_count"], _vfmt(", ".join(cp["unavailable"]) or "—", 200), cp["section_errors"]))
+            add("")
+        if d["unnamed_state_rows"]:
+            add("### 未命名流式 state 行（共 %d 条；不参与 name 对齐%s）" % (d["unnamed_state_rows"], "，下表全列" if len(d["unnamed_states_sample"]) == d["unnamed_state_rows"] else "，下表列前 %d 条" % len(d["unnamed_states_sample"])))
+            add("")
+            add("| seq | reason | app_time_s | 变化/顶层键 | 叶子数 |")
+            add("| ---: | --- | ---: | --- | ---: |")
+            for cp in d["unnamed_states_sample"]:
+                add("| %s | %s | %s | %s | %d |" % (_vfmt(cp["seq"]), _vfmt(cp["reason"]), _vfmt(cp["app_time_s"]), _vfmt(", ".join(cp["top_level_keys"]), 240), cp["leaf_count"]))
+            add("")
+        if d["errors"]:
+            add("### 探针 error 行（%d 条 → 对拍时 unresolved）" % len(d["errors"]))
+            add("")
+            for e in d["errors"]:
+                add("- line %s seq=%s code=%s where=%s section=%s：%s" % (e.get("line"), e.get("seq"), _vfmt(e.get("code")), _vfmt(e.get("where")), _vfmt(e.get("section")), _vfmt(e.get("msg"), 300)))
+            add("")
+        if d["acks"]:
+            add("### ack 行（%d 条）" % len(d["acks"]))
+            add("")
+            add("| seq | cmd | ok | name |")
+            add("| ---: | --- | --- | --- |")
+            for a in d["acks"]:
+                add("| %s | %s | %s | %s |" % (_vfmt(a.get("seq")), _vfmt(a.get("cmd")), _vfmt(a.get("ok")), _vfmt(a.get("name"))))
+            add("")
+        if d["parse_errors"] or d["schema_errors"]:
+            add("### 解析/schema 问题（对拍时 unresolved）")
+            add("")
+            for pe in d["parse_errors"]:
+                add("- line %s：%s %s" % (pe.get("line"), _vfmt(pe.get("error")), _vfmt(pe.get("raw"), 160)))
+            for se in d["schema_errors"]:
+                add("- line %s：未知 schema %s (kind=%s)" % (se.get("line"), _vfmt(se.get("schema")), _vfmt(se.get("kind"))))
+            add("")
+        un = [(cp["name"], u) for cp in d["checkpoints"] for u in cp["unavailable"]]
+        if un:
+            add("### 探针声明 unavailable 的字段（对拍时 unresolved）")
+            add("")
+            for nm, u in un:
+                add("- `%s` · `%s`" % (nm, u))
+            add("")
+    return "\n".join(L) + "\n"
 
 
 # ------------------------------------------------------------------ CLI
@@ -2086,6 +3733,14 @@ def build_arg_parser():
     pc.add_argument("--json", required=True, metavar="diff.json", help="机器可读对拍结果输出路径")
     pc.add_argument("--spec", default=None, help="容差/忽略/别名 JSON（可选）")
     pc.add_argument("--fail-on-diff", action="store_true", help="verdict 非 EQUAL 时退出 1（默认生成报告即 0）")
+    pc.add_argument("--ignore-domain-state", action="store_true",
+                    help="显式把 domain_state_*.jsonl 排除出 counts/verdict（报告仍列证据）；默认严格纳入，单侧证据不得 EQUAL")
+    pst = sub.add_parser("state", help="单侧领域状态摘要/报告（domain_state_*.jsonl；不做跨端对比，固定 verdict=SINGLE_SIDED_EVIDENCE）")
+    pst.add_argument("run", help="run 目录（含 domain_state_*.jsonl）或单个 domain_state_*.jsonl 文件")
+    pst.add_argument("--out", metavar="state.md", help="Markdown 单侧报告输出路径")
+    pst.add_argument("--json", metavar="state.json", help="JSON 单侧报告输出路径")
+    pst.add_argument("--domain", action="append", default=None, help="只看某域（可重复），如 account / collection / social / shop / mainmenu")
+    pst.add_argument("--side", choices=("replica", "oracle"), default=None, help="覆盖端别标注（默认取 run_meta.json 或探针 meta.side）")
     sub.add_parser("selftest", help="纯 Python 合成自测（不跑游戏）")
     return ap
 
@@ -2107,16 +3762,34 @@ def main(argv=None):
             return 0
         if args.cmd == "compare":
             spec = load_spec_file(args.spec) if args.spec else load_spec()
-            res = compare_runs(args.oracle, args.replica, spec)
+            res = compare_runs(args.oracle, args.replica, spec, include_domain_state=not getattr(args, "ignore_domain_state", False))
             md = render_markdown(res)
             write_text(args.out, md)
             write_json(args.json, res)
             c = res["counts"]
             print("[wf_runtime_diff] verdict=%s equal=%d diff=%d missing_oracle=%d missing_replica=%d unresolved=%d ignored=%d" % (
                 res["verdict"], c["equal"], c["diff"], c["missing_oracle"], c["missing_replica"], c["unresolved"], c["ignored"]))
+            ds = res.get("domain_state") or {}
+            if ds.get("present"):
+                for ss in ds.get("single_sided") or []:
+                    print("  [domain_state] 单侧证据（%s） / %s：域 %s 只有 %s 端有 evidence" % (
+                        ss["label"], ss["missing_verdict"], ss["domain"], ss["present_side"]))
+                print("  [domain_state] status=%s included_in_verdict=%s domains=%s" % (
+                    ds.get("status"), ds.get("included_in_verdict"), ",".join(sorted(ds.get("domains", {}).keys()))))
             print("  md=%s js=%s" % (os.path.abspath(args.out), os.path.abspath(args.json)))
             if args.fail_on_diff and res["verdict"] != "EQUAL":
                 return 1
+            return 0
+        if args.cmd == "state":
+            rep = build_state_report(args.run, domains=args.domain, expected_side=args.side)
+            md = render_state_report(rep)
+            if args.out:
+                write_text(args.out, md)
+            if args.json:
+                write_json(args.json, rep)
+            sys.stdout.write(md)
+            if args.out or args.json:
+                print("  md=%s js=%s" % (os.path.abspath(args.out) if args.out else "-", os.path.abspath(args.json) if args.json else "-"))
             return 0
         return 2
     except DiffError as e:

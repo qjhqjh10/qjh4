@@ -1,19 +1,141 @@
-// SocialProfile.cs — 会话446 · 社交三处「看对方资料」共用的开窗口（好友行 Show Profile / 聊天选项 Profile）。
+// SocialProfile.cs — 会话446 · 社交三处「看对方资料」共用的开窗口（好友行 Show Profile / 聊天选项 Profile / 成员选项 Profile）。
+// 会话447：他人资料窗不再只有空态 —— 在**真实** `PlayerProfileWindow`（原版 `PlayerProfileMenu`：同样的六页签外壳/压暗/关闭）
+// 之上，用本机离线存档里**确实有**的对方资料铺一张离线资料卡；离线拿不到的字段逐页如实标注边界（不拿本机玩家数据冒充、
+// 不伪造在线拉取/段位/战绩）。原版该页六页的数据来自 PlayFab 在线公开档案，关服后本地可得的只有我们自己仓库里存的那些。
 //
-// 原版：`FriendUIElementWarpforge.ClickProfile` 用 friend.id 开 `PlayerProfileMenu`；
-//       `ChatPlayerOptionsPanel.ShowProfile` 用 message.playerId 开同一扇窗。
-// 复刻：走既有的真实 `PlayerProfileWindow.CreateFor(mgr, playerName)`（ViewedPlayer = 对方名，六个页签都在），
-//       再用 `WindowsManager.OpenWindow` 打开（= MainMenuScene / 原版入口那条路）。
-// ⚠️ 如实边界：对方六页的真实资料（头像/头衔/战绩/成就/段位）全在已关服的 PlayFab；`PlayerProfileWindow.cs`
-//    本轮不在写手白名单、未改。这里打开的是真实窗体 + 原版「别人的资料本地没有」的既有空态分支，
-//    不拿本机玩家数据冒充对方，也不伪造快照数字。离线样例好友名字带「（离线样例）」后缀。
+// 判据（只读原版）：
+//   · `FriendUIElementWarpforge.ClickProfile` → 用 friend.id 开 `PlayerProfileMenu`；
+//   · `ChatPlayerOptionsPanel.ShowProfile` → 用 message.playerId 开同一扇窗；
+//   · `AllianceMemberOptionsPopup.OnViewProfileClicked` → 用成员 id/名字开同一扇窗后关选项面板；
+//   · `ProfileTab.Initialize`（ilspy `ProfileTab.cs:131-188`）：六页签中 Profile 页显示对方名字/称号/联盟等；查看他人且
+//     自己已入盟、角色 >= Moderator、对方不在本盟、本盟未满 ⇒ 显示 `inviteToAllianceButton`：文案按 `HasBeenInvited`
+//     二选一 `SocialMenu/Alliances/InvitePlayer` / `CancelInvitation`，点击走 `InvitePlayer` / `CancelInvitation`，
+//     成功回调改文案并关等待弹窗（`HandleInviteToAlliance`，同文件 :190-306）。离线替身见 `SocialData.AllianceInvitePlayer`。
+//
+// 🔶 自己设计（非原版，全部仅用于离线替身/边界呈现）：
+//   · `OfflineProfileSnapshot`：从本机 `SocialData.Friends`（离线好友仓库）与本地当前联盟成员表（`SocialData.Members`）汇总
+//     能确定的对方信息；查不到的字段一律 null/未知；
+//   · 铺在六页根节点下的 `OfflineProfileCard` 节点（渲染队列 = 原版该页的 Q+3…Q+7，不抢窗壳/压暗层）：原版 `StrangerProfilePage`
+//     在 `PlayerProfileWindow.cs`/`StrangerProfilePage.cs` 里只画了标题 + 一句空态；那两个文件本轮不在社交域白名单，
+//     所以资料卡由本文件在真窗建好之后追加，不改窗壳/页签/关闭逻辑；
+//   · 邀请按钮的离线可见性/写入规则、离线边界提示文案（`OfflineBoundaryNote` 等）是本仓自拟；位置/底图沿用仓内既有
+//     `40k_general_bt_yellow` 按钮族，不是原版 `ProfileTab` prefab 的几何（原版他人页那一版 prefab 无运行样本可量）。
+using System;
 using UnityEngine;
 
 namespace CardPresentation
 {
+    /// <summary>对方资料的「离线可得」快照（由本机离线仓库汇总；没有的字段保持默认值，表示离线未知）。</summary>
+    public sealed class OfflineProfileSnapshot
+    {
+        public string Name = "";
+        public string PlayerId = "";
+        /// <summary>本机离线好友表里查到这个人了吗。</summary>
+        public bool HasFriendRecord;
+        /// <summary>ChatPlayerStatus：1 Disconnected / 2 Away / 3 Connected（离线好友仓库存的本地状态）。</summary>
+        public int FriendStatus;
+        /// <summary>这个名字/id 是否来自 🔶 合成样例（种子好友/样例联盟成员）。</summary>
+        public bool IsOfflineSample;
+        /// <summary>这个人是不是本机当前所入联盟的成员（只认本地成员表，不猜别人在哪个联盟）。</summary>
+        public bool IsSameAllianceMember;
+        public string AllianceName = "";
+        /// <summary>已本地化的官方角色名（`SocialData.RoleText`：成员/版主/管理员/领袖）。</summary>
+        public string AllianceRole = "";
+        public int AllianceRoleId;
+        public string AvatarArt = "";
+        /// <summary>原版 `ProfileTab.inviteToAllianceButton` 此刻该不该显示（离线条件见 `AllianceInviteEligibility`）。</summary>
+        public bool ShowInviteButton;
+        public bool HasBeenInvited;
+
+        public string FriendStatusText
+        {
+            get
+            {
+                if (!HasFriendRecord) return "无本机好友记录";
+                switch (FriendStatus)
+                {
+                    case 3: return "Connected（在线）";
+                    case 2: return "Away（离开）";
+                    case 1: return "Disconnected（离线）";
+                    default: return "Default（未知）";
+                }
+            }
+        }
+    }
+
     /// <summary>社交入口 → 对方资料窗（唯一共用口）。🔶 离线模拟边界见文件头。</summary>
     public static class SocialProfile
     {
+        /// <summary>🔶 自拟边界文案：替换 `StrangerProfilePage` 原先那句「本地版只有你自己那一份」——现在好友/聊天/成员三处
+        /// 都会带上本机实际保存的对方资料；其余仍由服务器提供的字段如实标注不可得。</summary>
+        public const string OfflineBoundaryNote = "离线资料：这里只显示本机存档里实际保存的对方信息；原版其余资料由服务器下发，离线不可得、不伪造。";
+        public const string OfflineUnavailableText = "离线不可得（原版由服务器提供）";
+
+        /// <summary>最近一次由本口开出的资料窗与其快照（自检/探针读口）。</summary>
+        public static PlayerProfileWindow LastOpenedWindow { get; private set; }
+        public static OfflineProfileSnapshot LastOpenedSnapshot { get; private set; }
+
+        // ---------------------------------------------------------- 快照（只读本机离线数据，绝不触发播种）
+        public static OfflineProfileSnapshot BuildSnapshot(string playerName, string playerId = null)
+        {
+            string name = playerName ?? "";
+            string pid = string.IsNullOrEmpty(playerId) ? "" : playerId.Trim();
+            var s = new OfflineProfileSnapshot { Name = name, PlayerId = pid };
+
+            // ① 本机离线好友表（不 EnsureLoaded：旧自检手工喂夹具时不能因为「看一眼资料」被灌种子）
+            SocialData.Friend fr = null;
+            var friends = SocialData.Friends;
+            if (!string.IsNullOrEmpty(pid))
+                for (int i = 0; i < friends.Count; i++)
+                    if (friends[i] != null && friends[i].Id == pid) { fr = friends[i]; break; }
+            if (fr == null && !string.IsNullOrEmpty(name))
+                for (int i = 0; i < friends.Count; i++)
+                    if (friends[i] != null && string.Equals(friends[i].Name, name, StringComparison.OrdinalIgnoreCase)) { fr = friends[i]; break; }
+            if (fr != null)
+            {
+                s.HasFriendRecord = true;
+                s.FriendStatus = fr.Status > 0 ? fr.Status : (fr.Online ? 3 : 1);
+                if (string.IsNullOrEmpty(s.PlayerId)) s.PlayerId = fr.Id ?? "";
+            }
+
+            // ② 本地当前联盟成员表（只在联盟仓库已载入时读；不去懒加载，避免旧自检的无关入口被播种）
+            if (SocialData.AllianceLoaded)
+            {
+                var g = SocialData.AllianceCurrentGroupSnapshot();
+                if (g != null && g.Members != null)
+                {
+                    for (int i = 0; i < g.Members.Count; i++)
+                    {
+                        var m = g.Members[i]; if (m == null) continue;
+                        bool hit = !string.IsNullOrEmpty(pid) && !string.IsNullOrEmpty(m.Id) && m.Id == pid;
+                        if (!hit && !string.IsNullOrEmpty(name) && string.Equals((m.Name ?? "").Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase)) hit = true;
+                        if (!hit) continue;
+                        s.IsSameAllianceMember = true;
+                        s.AllianceName = g.Name ?? "";
+                        s.AllianceRoleId = m.RoleId;
+                        s.AllianceRole = SocialData.RoleText(m.RoleId);
+                        if (string.IsNullOrEmpty(s.PlayerId)) s.PlayerId = m.Id ?? "";
+                        s.AvatarArt = m.AvatarArt ?? "";
+                        break;
+                    }
+                }
+            }
+
+            // ③ 合成样例识别（种子好友/种子联盟成员一律明示；用户自己本地加的好友也属本地模拟来源）
+            string id = s.PlayerId ?? "";
+            s.IsOfflineSample = name.EndsWith(SocialOfflineStore.SampleMark, StringComparison.Ordinal)
+                                || id.StartsWith("offline-sample-", StringComparison.Ordinal)
+                                || id.StartsWith("wf-seed-", StringComparison.Ordinal)
+                                || id.StartsWith("seed-", StringComparison.Ordinal)
+                                || id.StartsWith("legacy-", StringComparison.Ordinal);
+
+            // ④ 原版 `inviteToAllianceButton` 的离线可见条件 + 是否已邀请（HasBeenInvited）
+            s.ShowInviteButton = SocialData.AllianceCanInvitePlayer(s.PlayerId, name);
+            s.HasBeenInvited = s.ShowInviteButton && SocialData.AllianceHasInvitedPlayer(s.PlayerId, name);
+            return s;
+        }
+
+        // ---------------------------------------------------------- 开窗
         public static PlayerProfileWindow Open(WindowsManager mgr, string playerName, string playerId = null)
         {
             if (mgr == null) mgr = WindowsManager.Instance;
@@ -26,8 +148,13 @@ namespace CardPresentation
             string who = playerName ?? "";
             var w = PlayerProfileWindow.CreateFor(mgr, who);
             mgr.OpenWindow(w);
-            Debug.Log("[SocialProfile] 开对方资料窗：name=" + who + " id=" + (playerId ?? "<无>")
-                    + "（原版 PlayerProfileMenu；真实对方页数据在服务器 ⇒ 走既有空态分支，不冒充本人数据）");
+            var snap = BuildSnapshot(who, playerId);
+            Augment(w, snap);
+            LastOpenedWindow = w; LastOpenedSnapshot = snap;
+            Debug.Log("[SocialProfile] 开对方资料窗：name=" + who + " id=" + (snap.PlayerId ?? "<无>")
+                    + "（原版 PlayerProfileMenu；真实对方在线档案在服务器 ⇒ 本窗 = 真窗体 + 🔶 离线资料卡："
+                    + "好友记录=" + snap.HasFriendRecord + " 好友状态=" + snap.FriendStatusText + " 同盟=" + snap.IsSameAllianceMember
+                    + " 可邀请=" + snap.ShowInviteButton + " 样例=" + snap.IsOfflineSample + "）");
             return w;
         }
 
@@ -39,6 +166,125 @@ namespace CardPresentation
         public static PlayerProfileWindow Open(WindowsManager mgr, SocialData.ChatMessage m)
         {
             return m == null ? null : Open(mgr, m.Sender, m.PlayerId);
+        }
+
+        // ---------------------------------------------------------- 追加离线资料卡（到真窗六个页根下）
+        /// <summary>把离线资料卡铺进已打开的 `PlayerProfileWindow` 六个页根。可重复调用（先清掉旧的 `OfflineProfileCard`）。</summary>
+        public static void Augment(PlayerProfileWindow w, OfflineProfileSnapshot s)
+        {
+            if (w == null) return;
+            if (s == null) s = BuildSnapshot(w.ViewedPlayer);
+            var roots = w.PageRoots;
+            if (roots == null) { Debug.LogWarning("[SocialProfile] 资料窗没有页根（PageRoots 为 null）⇒ 离线资料卡画不了"); return; }
+            for (int i = 0; i < roots.Length && i < 6; i++)
+            {
+                var page = roots[i]; if (page == null) continue;
+                for (int k = page.childCount - 1; k >= 0; k--)
+                {
+                    var ch = page.GetChild(k);
+                    if (ch != null && (ch.name == "OfflineProfileCard" || ch.name == "InviteToAllianceButton")) SocialWindow.DestroySafe(ch.gameObject);
+                }
+                var noteT = page.Find("Stranger Note");
+                if (noteT != null)
+                {
+                    var noteLb = noteT.GetComponent<Label>();
+                    if (noteLb != null) noteLb.SetText(OfflineBoundaryNote);
+                }
+                int q = PlayerProfileWindow.QPageBase + i * 10 + 3;
+                if (i == 0) BuildProfilePage(page, s, q);
+                else BuildUnknownPage(page, i, s, q);
+            }
+        }
+
+        static PxRect PageRectOf(int idx)
+        {
+            float l = (idx == 1 || idx == 2) ? PlayerProfileWindow.WideL : PlayerProfileWindow.ContentL;
+            return new PxRect(l, PlayerProfileWindow.RedT, PlayerProfileWindow.ContentR, PlayerProfileWindow.AreaB);
+        }
+
+        static readonly Color Gold = new Color(0.98f, 0.686f, 0.169f, 1f);
+
+        static Label Line(Transform parent, PxRect r, string text, Color color, string name, float fontPx, int q, bool left)
+        {
+            var lb = MenuDraw.Text(parent, r, text, color, name, fontPx, q, wrapPx: r.W, autoMinPx: 16f);
+            if (lb != null && left) { MenuDraw.AlignLeft(lb, r); MenuDraw.SetVAlign(lb, Label.VAlign.Midline, r); }
+            return lb;
+        }
+
+        /// <summary>第 1 页（Profile）：本机确实保存的对方信息 + 原版邀请入盟按钮（条件满足时）。</summary>
+        static void BuildProfilePage(Transform page, OfflineProfileSnapshot s, int q)
+        {
+            var r = PageRectOf(0);
+            float cx = r.CX, cy = r.CY;
+            float x1 = cx - 630f, x2 = cx + 630f, top = cy + 150f, w = x2 - x1;
+            var card = MenuDraw.Node(page, "OfflineProfileCard", new PxRect(x1, top, x2, top + 170f));
+            var head = Line(card, new PxRect(x1, top, x2, top + 40f),
+                            "离线可用资料（本机存档" + (s.IsOfflineSample ? " · 离线样例" : " · 本地模拟") + "）", Gold,
+                            "OfflineProfileHeading", 34f, q, true);
+            if (head != null) head.SetRenderQueue(q);
+
+            string idText = string.Format(Loc.T("PlayerProfile/PlayerIdDisplay"), string.IsNullOrEmpty(s.PlayerId) ? "—" : s.PlayerId);
+            Line(card, new PxRect(x1, top + 46f, x2, top + 84f), idText, Color.white, "OfflineProfilePlayerId", 32f, q + 1, true);
+            Line(card, new PxRect(x1, top + 86f, x2, top + 124f), "本机好友状态：" + s.FriendStatusText, Color.white, "OfflineProfileFriendStatus", 32f, q + 1, true);
+            string allianceText = s.IsSameAllianceMember
+                ? "所在联盟：" + (s.AllianceName ?? "") + " · " + (s.AllianceRole ?? "")
+                : "所在联盟：离线未记录（原版由服务器公开）";
+            Line(card, new PxRect(x1, top + 126f, x2, top + 164f), allianceText, Color.white, "OfflineProfileAlliance", 32f, q + 1, true);
+
+            if (!s.ShowInviteButton) return;
+            // ---- 原版 `ProfileTab.inviteToAllianceButton`：文字随 HasBeenInvited 在官方两条词条间切换 ----
+            float bw = 460f, bh = 68f, bx1 = cx - bw * 0.5f, bx2 = cx + bw * 0.5f, by1 = top + 184f, by2 = by1 + bh;
+            var br = new PxRect(bx1, by1, bx2, by2);
+            var btn = MenuDraw.Node(page, "InviteToAllianceButton", br);
+            Texture2D faceTex = CardArt.MenuUi("40k_general_bt_yellow");
+            var face = MenuDraw.Rect(btn, faceTex != null ? faceTex : CardArt.Solid(), br, "Image", q + 3, Color.white, false);
+            var textR = new PxRect(bx1 + 10f, by1 + 4f, bx2 - 10f, by2 - 4f);
+            string initialTerm = s.HasBeenInvited ? "SocialMenu/Alliances/CancelInvitation" : "SocialMenu/Alliances/InvitePlayer";
+            var label = MenuDraw.Text(btn, textR, Loc.T(initialTerm), new Color(0.13f, 0.08f, 0.02f, 1f), "Button Text", 36f, q + 4, wrapPx: textR.W, autoMinPx: 18f);
+            string targetId = s.PlayerId, targetName = s.Name;
+            MenuDraw.Hit(btn, "Hit", br, q + 6, () =>
+            {
+                bool invited = SocialData.AllianceHasInvitedPlayer(targetId, targetName);
+                var res = invited ? SocialData.AllianceCancelInvitation(targetId, targetName)
+                                  : SocialData.AllianceInvitePlayer(targetId, targetName);
+                if (res.Ok)
+                {
+                    bool after = SocialData.AllianceHasInvitedPlayer(targetId, targetName);
+                    string term = after ? "SocialMenu/Alliances/CancelInvitation" : "SocialMenu/Alliances/InvitePlayer";
+                    if (label != null) label.SetText(Loc.T(term));
+                    if (LastOpenedSnapshot != null && LastOpenedSnapshot.Name == targetName) LastOpenedSnapshot.HasBeenInvited = after;
+                    Debug.Log("[SocialProfile] 🔶 本地邀请状态已切换：" + targetName + " ⇒ " + (after ? "已邀请（CancelInvitation）" : "未邀请（InvitePlayer）"));
+                }
+                else
+                {
+                    string err = res.Error ?? "操作失败。";
+                    Debug.LogWarning("[SocialProfile] 邀请/取消邀请失败：" + err);
+                    try { MessageToast.Show(err, false); } catch (Exception) { }
+                }
+            }, face, "40k_general_bt_yellow", "40k_general_bt_yellow_hover", "40k_general_bt_yellow_pressed");
+            s.HasBeenInvited = SocialData.AllianceHasInvitedPlayer(targetId, targetName);
+        }
+
+        /// <summary>其余五页（Avatar/Title/Battle Log/Trophies/Ranking）：离线没有对方的这些数据 ⇒ 逐页用官方字段名 + 边界说明，不编内容。</summary>
+        static void BuildUnknownPage(Transform page, int pageIdx, OfflineProfileSnapshot s, int q)
+        {
+            var r = PageRectOf(pageIdx);
+            float cx = r.CX, cy = r.CY;
+            float x1 = cx - 630f, x2 = cx + 630f, top = cy + 150f;
+            string term, what;
+            switch (pageIdx)
+            {
+                case 1: term = "PlayerProfile/Avatar"; what = s.AvatarArt != null && s.AvatarArt.Length > 0 ? ("本机存档记录的对方头像资源名：" + s.AvatarArt + "（离线样例数据）") : "对方已装备的头像与头像框保存在服务器，本机没有记录。"; break;
+                case 2: term = "PlayerProfile/Title"; what = "对方已装备的称号保存在服务器，本机没有记录。"; break;
+                case 3: term = "PlayerProfile/BattleLog"; what = "对方的战斗记录保存在服务器，本机没有记录（不伪造战绩）。"; break;
+                case 4: term = "PlayerProfile/Trophies"; what = "对方的成就/奖杯进度保存在服务器，本机没有记录。"; break;
+                default: term = "PlayerProfile/CurrentRank"; what = "对方的段位与评级保存在服务器，本机没有记录（不伪造数值）。"; break;
+            }
+            var card = MenuDraw.Node(page, "OfflineProfileCard", new PxRect(x1, top, x2, top + 130f));
+            var head = Line(card, new PxRect(x1, top, x2, top + 44f), Loc.T(term), Gold, "OfflineProfileHeading", 36f, q, true);
+            if (head != null) head.SetRenderQueue(q);
+            Line(card, new PxRect(x1, top + 50f, x2, top + 96f), "离线边界：" + what, Color.white, "OfflineProfileBoundary", 32f, q + 1, true);
+            Line(card, new PxRect(x1, top + 96f, x2, top + 128f), "（" + OfflineUnavailableText + "）", new Color(0.78f, 0.78f, 0.78f, 1f), "OfflineProfileUnavailable", 28f, q + 1, true);
         }
     }
 }

@@ -202,5 +202,8 @@ public static class B1VanillaSettings_Assert
             SettingsWindow.AccountState.PersistOverride = accPersistWas;
             win.OpenTab(tabWas);
         }
+
+        // ---------------- ⑦ 🆕 2026-12-26（会话447 · 账号界面域）：设置控件「操作 → 生效 → 持久化/启动还原」接线 ----------------
+        SettingsDomain_Assert.Run(win, s);
     }
 }

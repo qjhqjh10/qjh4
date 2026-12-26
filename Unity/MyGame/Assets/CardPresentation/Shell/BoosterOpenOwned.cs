@@ -218,8 +218,11 @@ namespace CardPresentation
         }
 
         /// <summary>开包窗那一跳：**已拥有就开背包里的**、否则返回 false 让调用方走原来的 `RollPack`。
-        /// <para>两步式（先摇→再解卡→再扣）：任何一步失败都**不扣**，保证「开了就一定拿到 5 张」。</para>
-        /// <para>⚠️ `containerId == null`（本地没有该族的容器 SO）⇒ 出声一次并返回 false（⛔ 不静默）。</para></summary>
+        /// <para>🆕 会话447（SHELL-SHOP-001）：真实容器的开包是一个**本地事务**（`Shell/BoosterOpenLedger.cs` 的 `TryOpenRealContainer`）——
+        /// 先只读校验/摇卡，再扣容器 1 → **把 5 张卡逐张真发进库存**（`CardProgress.AddOwned` → `Inventories.Cards` + `CardProgress` 存档）→
+        /// 写保底计数 `SaveKeys.CrateCounters`；任一落盘失败逆序回滚并确认。返回的 `cards` 就是**已经发进库存的那 5 张**（展示 = 入库）。</para>
+        /// <para>原版判据：`ShopContainerV2.Open → UnlockContainerV2 → 回包先 RewardService.Collect(发卡) 再开 BoosterPackOpenWindow 展示`（文件头 → `BoosterOpenLedger.cs` ①）。</para>
+        /// <para>⚠️ `containerId == null/unmapped`（本地没有该族的容器 SO）⇒ 出声一次并返回 false（⛔ 不静默）。</para></summary>
         public static bool TryTakeOwnedCards(string containerId, int seed, out RuleEngine.CardDef[] cards, out string reason)
         {
             cards = null; reason = null;
@@ -231,30 +234,7 @@ namespace CardPresentation
                 UnmappedNoteCount++;
                 return false;
             }
-
-            string[] ids;
-            if (!TryRollOwned(containerId, seed, out ids, out reason)) return false;
-
-            var defs = new RuleEngine.CardDef[ids.Length];
-            for (int i = 0; i < ids.Length; i++)
-            {
-                defs[i] = CollectionData.Card(ids[i]);
-                if (defs[i] == null)
-                {
-                    // 一包都解不出来就别扣：原版这一档是服务端直接给 RewardInfo，不会出现「卡 id 认不出」
-                    reason = "容器 `" + containerId + "` 摇出了卡池里没有的 id `" + ids[i] + "` ⇒ 走原路 `RollPack`（不扣）";
-                    Debug.LogWarning("[BoosterOpenOwned] " + reason);
-                    return false;
-                }
-            }
-
-            if (!TryConsumeOwned(containerId, out reason))
-            {
-                Debug.LogWarning("[BoosterOpenOwned] `" + containerId + "` 扣减失败 ⇒ 走原路 `RollPack`：" + reason);
-                return false;
-            }
-            cards = defs;
-            return true;
+            return BoosterOpenLedger.TryOpenRealContainer(containerId, seed, out cards, out reason);
         }
     }
 }

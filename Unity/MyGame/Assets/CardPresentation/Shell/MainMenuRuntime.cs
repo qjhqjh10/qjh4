@@ -52,7 +52,12 @@ namespace CardPresentation
         public readonly List<string> MissingArt = new List<string>();
         Transform _root;
 
-        void Awake() { Instance = this; GameStaticData.LoadSharedDefaultValues(); LiveOpsManager.EnsureStarted(); ReadTextInHandFormatAtBoot(); }   // 账 460：原版 `PlayerDataManager.LoadPlayerData` 在**读玩家存档之前**先调 `LoadSharedDefaultValues()`（13 次写入的次序/默认值见 `Shell/GameStaticData.cs`）；这里 = 我们的等价调用点。⚠️ 它只把**默认值**灌进 `GameStaticData` 的静态量 —— 音量 / smallScreenUI 等有独立存档的那几格**不会**被冲掉（判据见那个文件头）
+        // 🆕 2026-12-27（会话449 真机残余 m004/m005 + g003）：`GameStaticData.LoadSharedDefaultValues()` 按原版语义写**默认值快照**
+        //   （三格音量镜像回 1.0、`graphicsQuality` 回 Ultra、`useCombatAutoZoom/touchInput/notificationsOn/cardsTextInHandFormat` 回出厂），
+        //   而各自真源已由 `WarpforgeAudio.AutoInit` / `LocalPlayerDataStore.LoadAtStartup→Apply` / 各自 Prefs 还原。
+        //   紧随其后 `SettingsStartup.ResyncAfterDefaults()` 统一从真源恢复公共静态格（含音量、画质档、AutoZoom/Touch/TextInHand 镜像）；
+        //   ⛔ 不改 `LoadSharedDefaultValues` 的纯默认快照语义；不写盘/不动 mixer/不改 URP 资产（实际渲染由启动 Post 钩子按恢复后的值应用）。
+        void Awake() { Instance = this; GameStaticData.LoadSharedDefaultValues(); SettingsStartup.ResyncAfterDefaults(); LiveOpsManager.EnsureStarted(); ReadTextInHandFormatAtBoot(); }   // 账 460：原版 `PlayerDataManager.LoadPlayerData` 在**读玩家存档之前**先调 `LoadSharedDefaultValues()`（13 次写入的次序/默认值见 `Shell/GameStaticData.cs`）；这里 = 我们的等价调用点。⚠️ 它只把**默认值**灌进 `GameStaticData` 的静态量 —— 音量 / smallScreenUI 等有独立存档的那几格**不会**被冲掉（判据见那个文件头）。🆕 但公共静态格（三格音量镜像、graphicsQuality、useCombatAutoZoom/touchInput/notificationsOn/cardsTextInHandFormat）会被写回默认 ⇒ 紧接 `SettingsStartup.ResyncAfterDefaults()` 从各自真源恢复（会话449）
 
         void Start()
         {
@@ -2127,24 +2132,31 @@ namespace CardPresentation
         /// `资料/历史/会话_2026-10-11_批次2.md:132` · `资料/索引与盘点/解包资源列表清单.md:125` 那句
         /// 「顶栏货币1(2000/2000)图标」）—— ⚠️ **不是从资产字段读来的**：`CampaignPoints` 那个 SO 本地导出里没有
         /// （全 `assets_full` 扫 `smallIcon` 只有 3 份 `Currency`，没有 `CampaignPoints`）。</summary>
+        // 🆕 会话447（SHELL-SHOP-001 · 钱包键统一）：`WalletKey` 一律取 `Wallet.Key*`（唯一权威表 = `Shell/DailyData.cs` 的 `Wallet.CanonicalKey`），
+        // 与 `ShopPriceRules.WalletKeyOf(GameCurrency)`、`CurrencyCatalogSeed.WalletKeyOf`、`RewardService.CollectCurrencyRewardByCode` **逐字相同**。
+        // 原版真值：`CurrencyExtensions.GetOwnedCount(manager, GameCurrency)` 按**枚举**读同一种货币（C2/C3/C5 是 `Inventory<ICurrency>` 的同一资产，
+        // 金/活动点/能量各按自己的来源）；图标小图/大图只是同一种币的两张图 ⇒ 以前「顶栏空键读 0、商店扣大图键默认 2000」的分歧在这里收口。
+        // ⚠️ 直接改 `Wallet.Gold[别名键]` 的旧自检夹具：`Wallet.Of/Grant` 会把别名与权威键归一（见 `Wallet.CanonicalKey` / `EnsureLoaded`）。
         public static readonly CounterSpec[] CounterSpecs =
         {
             new CounterSpec { Currency = CurCampaignPoints, Icon = "40K_genearl_icon_Campaign_points",
-                              WalletKey = "40K_genearl_icon_Campaign_points_big", MaxAmount = 2000 },
+                              WalletKey = Wallet.KeyCampaignPoints, MaxAmount = 2000 },
             new CounterSpec { Currency = CurGachaTickets,   Icon = "40k_topmarquee_currency_ticket",
-                              WalletKey = null, MaxAmount = 0 },
+                              WalletKey = Wallet.KeyGachaTickets, MaxAmount = 0 },
             // ⚠️ `raidMedals`（`0x3c`）：**原版图标本地没查到**（搜过全 `assets_full` 的
             //    `*/Sprite/` 与 `*/Texture2D/` 文件名里的 `medal` / `raid` / `league` / `rank` ——
             //    只有 5 张 `40k_Achievements_icon_medal{1..5}`（成就档位图）与一堆 `*_Raid_Background`，
             //    没有 `40k_topmarquee_currency_raidmedal*`）⇒ 如实写 `null`，⛔ 不猜一个名字。
+            //    🆕 会话447：图标仍缺，但记账键不再为空 —— 商店 `ShopPriceRules.WalletKeyOf(raidMedals)` 一直用 `Wallet.KeyRaidMedals`（默认 2000），
+            //    顶栏若不读同一个桶就会「扣了但顶栏不变」。原版「拥有 > 0 才显示」照旧经 `ShouldShow → OwnedOf` 生效。
             new CounterSpec { Currency = CurRaidMedals,     Icon = null,
-                              WalletKey = null, MaxAmount = 0 },
+                              WalletKey = Wallet.KeyRaidMedals, MaxAmount = 0 },
             new CounterSpec { Currency = CurCrystals,       Icon = "40k_topmarquee_currency_crystal",
-                              WalletKey = "40k_general_icon_currency_crystal", MaxAmount = 0 },
+                              WalletKey = Wallet.KeyCrystals, MaxAmount = 0 },
             new CounterSpec { Currency = CurBlackStones,    Icon = "40k_topmarquee_currency_blackstone",
-                              WalletKey = null, MaxAmount = 0 },
+                              WalletKey = Wallet.KeyBlackStones, MaxAmount = 0 },
             new CounterSpec { Currency = CurGold,           Icon = "40k_topmarquee_currency_gold",
-                              WalletKey = "40k_topmarquee_currency_gold", MaxAmount = 0 },
+                              WalletKey = Wallet.KeyGold, MaxAmount = 0 },
         };
 
         /// <summary>原版 ① 那条**条件支**插在最前的那一颗（`0x48` = energy）。
@@ -2158,7 +2170,7 @@ namespace CardPresentation
         /// <summary>同上，energy 那一颗的规格（🔴 **2026-10-17（B25）改 `public`**：`TopBar` 那条
         /// `Insert(0, EnergySpec)` 要用它 —— 建表在那边，规格在这里，⛔ 别两边各写一份）。</summary>
         public static readonly CounterSpec EnergySpec = new CounterSpec
-        { Currency = CurEnergy, Icon = "40k_topmarquee_currency_energy", WalletKey = null, MaxAmount = 0 };
+        { Currency = CurEnergy, Icon = "40k_topmarquee_currency_energy", WalletKey = Wallet.KeyEnergy, MaxAmount = 0 };   // 🆕 会话447：与 `ShopPriceRules.WalletKeyOf(energy)` 同一权威桶（原版能量走 `EnergyContext`，🔶 离线记 Wallet；是否插进资源条仍只看 `EnergyInResourcesBar`）
 
         /// <summary>原版 ② `ResourcesBarController..ctor` 的 `defaultCurrencies` —— **恒显**那三颗。</summary>
         public static readonly int[] DefaultCurrencies = { CurGold, CurCrystals, CurBlackStones };

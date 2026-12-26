@@ -268,7 +268,18 @@ public static class B102FRIEND_Assert
            "A2e `IsValidFriendName`：「我自己」的名字 ⇒ false（原版第二条；比较 = `OrdinalIgnoreCase`）");
         Tr(!FriendsTab.IsValidFriendName("gimli"),
            "A2f `IsValidFriendName`：好友表里已有 `Gimli` ⇒ \"gimli\" 也 false（第三支**忽略大小写**）");
-        Tr(FriendsTab.IsValidFriendName("Aragorn"), "A2g `IsValidFriendName`：陌生名 ⇒ true");
+        // 🔴 会话447（宿主实跑唯一红 A2g）：旧断言拿 "Aragorn" 当「陌生名」，但本节前面的 A1（加好友成功）已经把它
+        //   真的加进了离线好友表 ⇒ 按原版 `SupportMethods.IsValidFriendName` 第三条（好友表里已有同名、忽略大小写）它此时
+        //   理应 false。产品判据没错，是夹具用了不再陌生的名字。改：① 动态取一个**此刻既不是自己、也不在好友表**的陌生名验 true；
+        //   ② 反过来验刚加成功的 Aragorn 现在确实被第三支挡住（证明离线加好友后校验器读到的是真好友表，不是旧空表）。
+        string strangerName = "Faramir_Stranger_447";
+        while (string.Equals(strangerName, ProfileData.PlayerName, StringComparison.OrdinalIgnoreCase)
+               || SocialData.Friends.Exists(f => f != null && string.Equals(f.Name, strangerName, StringComparison.OrdinalIgnoreCase)))
+            strangerName += "_x";
+        Tr(FriendsTab.IsValidFriendName(strangerName),
+           "A2g `IsValidFriendName`：陌生名「" + strangerName + "」（非本人、不在好友表）⇒ true");
+        Tr(!FriendsTab.IsValidFriendName("Aragorn"),
+           "A2h `IsValidFriendName`：A1 刚离线加成功的 `Aragorn` 现在也在好友表里 ⇒ false（第三条读的是真好友表）");
     }
 
     // ============================================================ A3 立即决斗那一颗：原样（不 Trim）交给挑战窗

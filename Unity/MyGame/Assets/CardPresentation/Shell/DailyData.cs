@@ -3148,23 +3148,165 @@ namespace CardPresentation
         public static readonly System.Collections.Generic.Dictionary<string, int> Gold =
             new System.Collections.Generic.Dictionary<string, int>();
 
+        // ════════════════════════════════════════════════════════════════════════════════════
+        //  🆕 会话447 · SHELL-SHOP-001：**货币钱包的权威键（canonical）与旧键别名**（唯一映射表）
+        //
+        //  原版真值（会话447 现读 `d:/2/tools/cpp2il/out_il2csharp/Assembly-CSharp/`）：
+        //    · 货币的身份 = `GameCurrency` 枚举 / `ICurrency` 资产，**不是画出来的那张图标**：
+        //      `CurrencyExtensions.GetOwnedCount(manager, currencyType)`：campaignPoints 读 `CampaignHandler.NeutralPoints`；
+        //      energy 读 `EnergyContext.GetCurrentEnergy()`；其余 `InventoryManager.GetOwnedCount<ICurrency>(ToCurrency(type))`。
+        //      `CurrencyValue.HasEnoughCurrency()` 同样只看 `ToCurrency(Currency)` 那一种货币。
+        //      ⇒ 同一种币的「小图（`40k_topmarquee_currency_*`）/大图（`40…general_icon_currency_*`、`40K_icon_ticket_bundle`、`…_big`）/旧别名」是**同一本账**；
+        //        金 / 水晶 / 黑石 / 票券 / 活动点 / 能量 / 突袭奖章 在 `GameCurrency` 里各有独立枚举值 ⇒ **真不同**的货币，各记各的桶。
+        //      图标名实读：`CurrencyNames.cs`（C2 水晶 / C3 黑石 / C5 票券 的 `smallIcon` 与 `bigIcon`）；金/活动点/能量见 `ShopPrice.cs` 文件头。
+        //    · 我们的 `Wallet` 历史上按「发奖时画的那张图的名字」记账 ⇒ 同一种币被拆到多把键：
+        //      · 水晶：顶栏/商店/`AddCurrency` 记 `40k_general_icon_currency_crystal`（大图），连登 / 报名扣费记 `40k_topmarquee_currency_crystal`（小图）；
+        //      · 黑石/票券：商店报价记大图键、奖励记小图键、顶栏没有键（读数恒 0）；
+        //      · 金币：`CardSell` 写孤儿键 `gold`，顶栏/奖励读 `40k_topmarquee_currency_gold`；
+        //      · 活动点：小图 `40K_genearl_icon_Campaign_points` 没人记账；能量：顶栏空键，商店用 `shop_currency_sim_energy`。
+        //    ⇒ `Of / Grant` 一律先经本表归一：顶栏显示、商店报价/扣款、卖副本入账、开包扣款、奖励入账读写的都是**同一个桶**。
+        //    ⛔ 不在这张表里的键（`40k_main_bt_rewards` / `40K_missions_icon_Daily_skulls` / `40k_Achievements_icon_seal_points` 等
+        //       非 `GameCurrency` 的奖励计数图）原样保留各自独立的桶，⛔ 不并进任何货币。
+        //    🔶 自己设计（非原版）：权威键本身仍是历史沿用的图名字符串（= `CounterSpecs.WalletKey` / `ShopPriceRules.WalletKey*`），不是原版枚举名 ——
+        //       旧档 / 旧断言不丢；映射关系由上面的原版枚举语义决定，不另造货币、不改 `StartAmount`。
+        //    🔶 自己设计（非原版）：旧档合并规则见 `EnsureLoaded`（每个旧别名桶各按 `StartAmount` 起账 ⇒ 净额相加，不丢玩家钱）。
+        // ════════════════════════════════════════════════════════════════════════════════════
+
+        /// <summary>金币权威键（= 顶栏 `CounterSpecs` gold 键；= 奖励小图 / 旧商店 / `ShopPriceRules.WalletKeyGold`）。别名：`gold`、`40k_general_icon_currency_gold`。</summary>
+        public const string KeyGold = "40k_topmarquee_currency_gold";
+        /// <summary>水晶权威键（原版 C2；= 连登/报名扣费用的小图 = 顶栏键）。别名：`40k_general_icon_currency_crystal`（旧顶栏/大图）、`crystals`、`crystal`、`C2`。</summary>
+        public const string KeyCrystals = "40k_topmarquee_currency_crystal";
+        /// <summary>黑石权威键（原版 C3；= 连登小图 = 顶栏键）。别名：`40k_general_icon_currency_blackstone`（旧商店键）、`40K_general_icon_currency_blackstone`（大图真实资源名）、`blackStones`、`blackstone`、`C3`。</summary>
+        public const string KeyBlackStones = "40k_topmarquee_currency_blackstone";
+        /// <summary>抽卡票券权威键（原版 C5 的 `bigIcon` = 旧商店键；= 顶栏键）。别名：`40k_topmarquee_currency_ticket`（小图）、`gachaTickets`、`tickets`、`C5`。</summary>
+        public const string KeyGachaTickets = "40K_icon_ticket_bundle";
+        /// <summary>战役活动点权威键（= 顶栏 `…_big` = 奖励格图）。别名：`40K_genearl_icon_Campaign_points`（小图）、`campaignPoints`。</summary>
+        public const string KeyCampaignPoints = "40K_genearl_icon_Campaign_points_big";
+        /// <summary>能量权威键（🔶 离线沿用 `shop_currency_sim_energy`；原版能量在 `EnergyContext`，是独立于 `Inventory<ICurrency>` 的另一套，⛔ 不是金币）。别名：`40k_topmarquee_currency_energy`、`energy`。</summary>
+        public const string KeyEnergy = "shop_currency_sim_energy";
+        /// <summary>突袭奖章权威键（🔶 离线沿用 `shop_currency_sim_raidMedals`；原版 raidMedals 是独立货币，本地无图标）。别名：`raidMedals`。</summary>
+        public const string KeyRaidMedals = "shop_currency_sim_raidMedals";
+
+        static readonly System.Collections.Generic.Dictionary<string, string> CurrencyAliases = BuildCurrencyAliases();
+        static readonly System.Collections.Generic.HashSet<string> CurrencyCanonicals = BuildCurrencyCanonicals();
+
+        static System.Collections.Generic.HashSet<string> BuildCurrencyCanonicals()
+        {
+            return new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal)
+            {
+                KeyGold, KeyCrystals, KeyBlackStones, KeyGachaTickets, KeyCampaignPoints, KeyEnergy, KeyRaidMedals,
+            };
+        }
+
+        static System.Collections.Generic.Dictionary<string, string> BuildCurrencyAliases()
+        {
+            var m = new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.Ordinal);
+            // 金币（原版 gold）
+            m[KeyGold] = KeyGold;
+            m["40k_general_icon_currency_gold"] = KeyGold;
+            m["gold"] = KeyGold;
+            // 水晶（原版 C2）
+            m[KeyCrystals] = KeyCrystals;
+            m["40k_general_icon_currency_crystal"] = KeyCrystals;
+            m["crystals"] = KeyCrystals; m["crystal"] = KeyCrystals; m["C2"] = KeyCrystals;
+            // 黑石（原版 C3）
+            m[KeyBlackStones] = KeyBlackStones;
+            m["40k_general_icon_currency_blackstone"] = KeyBlackStones;
+            m["40K_general_icon_currency_blackstone"] = KeyBlackStones;
+            m["blackStones"] = KeyBlackStones; m["blackstone"] = KeyBlackStones; m["C3"] = KeyBlackStones;
+            // 抽卡票券（原版 C5）
+            m[KeyGachaTickets] = KeyGachaTickets;
+            m["40k_topmarquee_currency_ticket"] = KeyGachaTickets;
+            m["gachaTickets"] = KeyGachaTickets; m["tickets"] = KeyGachaTickets; m["C5"] = KeyGachaTickets;
+            // 战役活动点（原版 campaignPoints）
+            m[KeyCampaignPoints] = KeyCampaignPoints;
+            m["40K_genearl_icon_Campaign_points"] = KeyCampaignPoints;
+            m["campaignPoints"] = KeyCampaignPoints;
+            // 能量（原版 energy）
+            m[KeyEnergy] = KeyEnergy;
+            m["40k_topmarquee_currency_energy"] = KeyEnergy;
+            m["energy"] = KeyEnergy;
+            // 突袭奖章（原版 raidMedals）
+            m[KeyRaidMedals] = KeyRaidMedals;
+            m["raidMedals"] = KeyRaidMedals;
+            return m;
+        }
+
+        /// <summary>把任一名义键归一成权威键；不在货币别名表里的键（非货币奖励计数 / 未知键）原样返回。null ⇒ null。</summary>
+        public static string CanonicalKey(string key)
+        {
+            if (key == null) return null;
+            string c;
+            return CurrencyAliases.TryGetValue(key, out c) ? c : key;
+        }
+
+        /// <summary>这个键是不是某一种货币的权威键。</summary>
+        public static bool IsCurrencyKey(string key) { return key != null && CurrencyCanonicals.Contains(CanonicalKey(key)); }
+
+        /// <summary>自检读口：最近一次 `EnsureLoaded` 从旧档里并进来的**旧别名条数**（0 = 无旧别名需要迁移）。`ResetForTest` 清零。</summary>
+        public static int LegacyMigratedEntryCount { get; private set; }
+
         /// <summary>记账。**基准是 `StartAmount`（2000）** —— 用户定的「资源固定 2000」
         /// （⚠️ 2026-10-24 用户把固定值从 9999 改成 2000）。
+        /// 🆕 会话447：先归一到权威键（别名与权威键同一本账）；若 `Gold` 里被外部直接写进了旧的别名条目，先并入权威桶（净额相加，见 `FoldRawAliasesInto`）。
         /// ⚠️ 第一版从 **0** 起记，于是「领了 150 之后余额是 150」（比 2000 还少），
         ///    自检那条 `>= before` 当场变红 —— 判据没写错，是基准写错了。</summary>
         public static void Grant(string art, int n)
         {
             if (string.IsNullOrEmpty(art)) return;
             EnsureLoaded();
-            Gold[art] = Of(art) + n;
+            string c = CanonicalKey(art);
+            FoldRawAliasesInto(c);                 // 幂等：没有别名条目时是空操作；未知键同理
+            int cur;
+            if (!Gold.TryGetValue(c, out cur)) cur = StartAmount;
+            Gold[c] = cur + n;
             Save();
         }
 
+        /// <summary>余额（权威键或任一别名 ⇒ 同一个桶；未知的非货币键仍按自己的桶，未记过账 = `StartAmount`）。</summary>
         public static int Of(string art)
         {
+            if (art == null) throw new System.ArgumentNullException("art");   // 与旧实现 `Dictionary.TryGetValue(null)` 同一行为
             EnsureLoaded();
-            int cur;
-            return Gold.TryGetValue(art, out cur) ? cur : StartAmount;
+            string c = CanonicalKey(art);
+            int v;
+            // ① 外部（旧自检夹具）直接往 Gold 里写的**别名**条目：按该别名查时优先认它（下一次 Grant 会并入权威桶）
+            if (!string.Equals(c, art, System.StringComparison.Ordinal) && Gold.TryGetValue(art, out v)) return v;
+            // ② 权威桶（或未知键自己的桶）
+            if (Gold.TryGetValue(c, out v)) return v;
+            // ③ 权威桶还没落条目、但 Gold 里有该币的旧别名条目（直接写入/旧档未 Save）⇒ 净额合并视图（只读）
+            int merged;
+            if (TryLegacyMergedAmount(c, out merged)) return merged;
+            return StartAmount;
+        }
+
+        /// <summary>把 `Gold` 里该权威币名下的旧别名条目并进权威桶（净额相加：每朵旧桶各按 `StartAmount` 起账；结果夹在 [0, int.MaxValue]）。</summary>
+        static void FoldRawAliasesInto(string canonical)
+        {
+            System.Collections.Generic.List<string> aliasKeys = null;
+            foreach (var kv in Gold)
+                if (!string.Equals(kv.Key, canonical, System.StringComparison.Ordinal) && string.Equals(CanonicalKey(kv.Key), canonical, System.StringComparison.Ordinal))
+                    (aliasKeys ?? (aliasKeys = new System.Collections.Generic.List<string>())).Add(kv.Key);
+            if (aliasKeys == null) return;
+            int cur; long val = Gold.TryGetValue(canonical, out cur) ? cur : StartAmount;
+            for (int i = 0; i < aliasKeys.Count; i++)
+            {
+                val += (long)Gold[aliasKeys[i]] - StartAmount;
+                Gold.Remove(aliasKeys[i]);
+            }
+            Gold[canonical] = val < 0 ? 0 : (val > int.MaxValue ? int.MaxValue : (int)val);
+        }
+
+        /// <summary>只读：权威桶缺条目时，Gold 里的旧别名条目并起来是多少（没有别名条目 ⇒ false）。</summary>
+        static bool TryLegacyMergedAmount(string canonical, out int amount)
+        {
+            amount = 0; bool any = false; long val = StartAmount;
+            foreach (var kv in Gold)
+                if (!string.Equals(kv.Key, canonical, System.StringComparison.Ordinal) && string.Equals(CanonicalKey(kv.Key), canonical, System.StringComparison.Ordinal))
+                { any = true; val += (long)kv.Value - StartAmount; }
+            if (!any) return false;
+            amount = val < 0 ? 0 : (val > int.MaxValue ? int.MaxValue : (int)val);
+            return true;
         }
 
         // ════════════════════════════════════════════════════════════════════════════════════
@@ -3191,6 +3333,12 @@ namespace CardPresentation
         static bool _loaded;   // 懒加载过没有（无论读盘成功与否）
 
         /// <summary>懒加载（**每进程一次**）。旧档无键 ⇒ 什么都不做 ⇒ `Of()` 照旧返回 <see cref="StartAmount"/>。
+        /// <para>🆕 会话447：旧档里同一种币若同时存在多朵别名桶（例：金币 `40k_topmarquee_currency_gold` 是顶栏一直在读的账，
+        /// 孤儿键 `gold` 是 `CardSell` 写进去、顶栏从没显示过的账），**保守合并**：每朵旧桶各按 `StartAmount` 起账 ⇒
+        /// `新余额 = StartAmount + Σ(旧桶余额 − StartAmount)`（= 各桶净增减相加），结果夹在 `[0, int.MaxValue]`。
+        /// 例：顶栏可见金币 2100（+100）＋孤儿 `gold` 2050（+50）⇒ 2150（+150，一分不丢，也不凭空多出 2000 底金）。
+        /// 任意一桶被花到 0（净 −2000）都会如实扣减；只有合计为负（旧代码允许透支的异常档）才夹到 0 并出声。
+        /// 非货币的未知键原样保留。合并只在内存完成（下一次 `Grant` 落盘时写回权威键）；未落盘前每次启动都按同一算式重算，幂等。</para>
         /// <para>⚠️ `SaveCenter.Get` 缺 key 时会 `SpeakOnce` 说一句（第一次跑的正常态，⛔ 不是错误）。</para></summary>
         static void EnsureLoaded()
         {
@@ -3199,15 +3347,53 @@ namespace CardPresentation
             if (!SaveCenter.StoreOn) return;                       // 自检 / 批处理：不读玩家真档
             WalletSave dto = SaveCenter.Get<WalletSave>(SaveKey);
             if (dto == null || dto.gold == null) return;           // 第一次跑 / 坏档（`Get` 已出声）⇒ 出厂态
+            // ① 先按旧实现的「后者覆盖」折成一张原始表
+            var raw = new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal);
             for (int i = 0; i < dto.gold.Length; i++)
             {
                 WalletEntry e = dto.gold[i];
-                if (e != null && !string.IsNullOrEmpty(e.key)) Gold[e.key] = e.amount;
+                if (e != null && !string.IsNullOrEmpty(e.key)) raw[e.key] = e.amount;
             }
+            // ② 按权威键聚合：权威键自己的条目 + 全部旧别名条目（每种旧桶各带一份 StartAmount 底账）
+            var sum = new System.Collections.Generic.Dictionary<string, long>(System.StringComparer.Ordinal);
+            var cnt = new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal);
+            var legacyNames = new System.Collections.Generic.List<string>();
+            foreach (var kv in raw)
+            {
+                string c = CanonicalKey(kv.Key);
+                if (!CurrencyCanonicals.Contains(c))
+                {
+                    Gold[kv.Key] = kv.Value;                       // 非货币键 / 未知键：原样独立保存
+                    continue;
+                }
+                long s; int n;
+                sum.TryGetValue(c, out s); cnt.TryGetValue(c, out n);
+                sum[c] = s + kv.Value; cnt[c] = n + 1;
+                if (!string.Equals(c, kv.Key, System.StringComparison.Ordinal)) legacyNames.Add(kv.Key);
+            }
+            foreach (var kv in sum)
+            {
+                string c = kv.Key; long s = kv.Value; int n = cnt[c];
+                long merged = n <= 1 ? s : s + (long)StartAmount - (long)n * StartAmount;
+                if (merged < 0)
+                {
+                    UnityEngine.Debug.LogWarning("[Wallet] 旧档合并 `" + c + "` 的 " + n + " 朵桶净额为 " + merged + "（旧代码透支）⇒ 夹到 0");
+                    merged = 0;
+                }
+                if (merged > int.MaxValue) merged = int.MaxValue;
+                if (!CurrencyCanonicals.Contains(c)) { Gold[c] = (int)merged; continue; }
+                Gold[c] = (int)merged;
+            }
+            LegacyMigratedEntryCount = legacyNames.Count;
+            if (legacyNames.Count > 0)
+                UnityEngine.Debug.LogWarning("[Wallet] 旧档钱包键迁移（会话447 统一权威键）：并入 " + legacyNames.Count + " 朵旧别名桶 ["
+                    + string.Join(", ", legacyNames.ToArray()) + "] ⇒ 权威键：gold=" + Of(KeyGold) + " crystals=" + Of(KeyCrystals)
+                    + " blackStones=" + Of(KeyBlackStones) + " gachaTickets=" + Of(KeyGachaTickets)
+                    + " campaignPoints=" + Of(KeyCampaignPoints) + " energy=" + Of(KeyEnergy) + " raidMedals=" + Of(KeyRaidMedals));
         }
 
         /// <summary>落盘（`Grant` 之后调）。失败**必须出声**（红线：不许静默失败）。
-        /// <para>键按序数排序 ⇒ payload 可复现（自检能逐字节比）。</para></summary>
+        /// <para>键按序数排序 ⇒ payload 可复现（自检能逐字节比）。🆕 会话447：只写权威键 / 未知键（别名已在 `Grant` 里并入）。</para></summary>
         static void Save()
         {
             if (!SaveCenter.StoreOn) return;                       // 自检 / 批处理：设计上的空操作，⛔ 不是失败
@@ -3223,7 +3409,7 @@ namespace CardPresentation
 
         /// <summary>自检用：清内存 + 复位懒加载闩（**不删盘**）—— 等价于「重开一次进程」。
         /// <para>⚠️ 只有 `Editor/**` 的自检该调它（配合 `SaveCenter.OverrideRoot` 指到临时目录）。</para></summary>
-        public static void ResetForTest() { Gold.Clear(); _loaded = false; }
+        public static void ResetForTest() { Gold.Clear(); _loaded = false; LegacyMigratedEntryCount = 0; }
     }
 
     /// <summary>`Wallet` 存的**一条**（`JsonUtility` 不吃 `Dictionary` ⇒ 落成数组；容器放在**文件级**

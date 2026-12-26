@@ -633,17 +633,19 @@ namespace CardPresentation
         }
 
         /// <summary>`ClickPinButton` → 原版先 `pinButton.interactable=false`，再 `PinMatchRecording(…, !pinned, …)`，
-        /// 回来 `SetPinState` 把 `pinButton.image.color` 设成 **未钉 (1,1,1,1) / 已钉 (0,1,0,1)**（绿）。
-        /// ⚠️ 原版那一步要**上传服务器**；我们只有本地那一份 ⇒ 只在本地翻（如实出声）。</summary>
+        /// 回来 `SetPinState` 把 `pinButton.image.color` 设成 **未钉 (1,1,1,1) / 已钉 (0,1,0,1)**（绿）；失败回包不改色不改态。
+        /// ⚠️ 原版那一步要**上传服务器**；我们只有本地那一份 ⇒ 本地直接翻（同步成功替身，🔶 非原版；无等待窗/无失败分支）。
+        /// 会话447：落盘走 `BattleLogData.PersistPin(m)` —— 真实记录写 `_all` 的 `Pinned`；录像兜底行（FromDisk，不在 `_all`）
+        /// 按 `ReplayFile` 写 `StoreDto.pinnedFallbackFiles`，`FallbackRows` 读回时回灌 ⇒ 两类行重启/重开页都保持绿钮。</summary>
         static void OnPin(BattleLogData.Match m, ImageQuad icon)
         {
             m.Pinned = !m.Pinned;
             if (icon != null) icon.SetTint(m.Pinned ? BattleLogData.PinOn : BattleLogData.PinOff);
             // 🆕 2026-10-24（E13）：钉子状态是记录的一部分 ⇒ **跟着落盘**（原来纯内存，重启就丢）。
-            // ⚠️ 兜底行（`FromDisk`，来自录像文件而不是本表）**不在表里** ⇒ 存盘不会带上它（本来也没地方放）。
-            BattleLogData.SaveNow();
+            // 会话447：兜底行也持久化（见 PersistPin）。
+            BattleLogData.PersistPin(m);
             Debug.Log("[BattleLog] 这一局" + (m.Pinned ? "**已钉住**（钮变绿）" : "**取消钉住**")
-                    + " —— ⚠️ 只在本地：原版 `PinMatchRecording` 是上传服务器 + 回放要不要留档由它管。");
+                    + " —— ⚠️ 只在本地：原版 `PinMatchRecording(recordingIndex, …)` 是上传服务器 + 回放要不要留档由它管。");
         }
 
         /// <summary>点敌方那一块 → 原版 `BattleLogPlayerDisplay.OnPlayerClicked` 开他的档案

@@ -48,13 +48,14 @@ namespace CardPresentation
         /// <summary>最近一次探针失败的原因（成功时 `null`）。日志之外还能被自检读。</summary>
         public static string LastError { get; private set; }
 
-        /// <summary>存档根目录。解析顺序 = ① `Override` ② `C:\warpforgesave` ③ `%USERPROFILE%\warpforgesave`。
+        /// <summary>存档根目录。解析顺序 = ⓪ 显式隔离根（env `WF_REPLICA_SAVE_ROOT`，会话447）① `Override` ② `C:\warpforgesave` ③ `%USERPROFILE%\warpforgesave`。
         /// <para>⚠️ 全都写不进去时**仍返回首选路径**（`C:\warpforgesave`）—— 让各存档类自己的写盘失败链去大声报错，
         /// ⛔ 不在这里返回 null 把 NRE 甩给 14 个消费方。</para></summary>
         public static string Path
         {
             get
             {
+                if (!string.IsNullOrEmpty(IsolationRoot)) return IsolationRoot;   // 会话447：显式隔离根优先（env 未设 ⇒ null，下面逐字同旧）
                 if (!string.IsNullOrEmpty(Override)) return Override;
                 if (_resolved == null) Resolve();
                 return _resolved ?? PrimaryRoot;
@@ -67,7 +68,8 @@ namespace CardPresentation
         public static bool Ensure()
         {
             string root;
-            if (!string.IsNullOrEmpty(Override)) root = Override;
+            if (!string.IsNullOrEmpty(IsolationRoot)) { if (_resolved == null) Resolve(); root = _resolved; }   // 会话447：隔离根优先（env 未设 ⇒ 走原来两档，逐字同旧）
+            else if (!string.IsNullOrEmpty(Override)) root = Override;
             else { if (_resolved == null) Resolve(); root = _resolved; }
 
             if (string.IsNullOrEmpty(root))
@@ -89,9 +91,25 @@ namespace CardPresentation
 
         // ──────────────────────────────────────────────────────────────
 
-        /// <summary>真实解析（不碰 `Override`）：② `C:\warpforgesave` → ③ `%USERPROFILE%\warpforgesave`。</summary>
+        /// <summary>真实解析（不碰 `Override`）：⓪ 显式隔离根（env，会话447）→ ② `C:\warpforgesave` → ③ `%USERPROFILE%\warpforgesave`。</summary>
         static void Resolve()
         {
+            // 🆕 会话447：显式存档隔离（env `WF_REPLICA_SAVE_ROOT` 非空才启用；默认关）。
+            //   建目录 + 探针验可写；🔴 写不进去也**不回落**真实根 —— `_resolved` 仍是隔离根，让写盘失败出声。
+            if (!string.IsNullOrEmpty(IsolationRoot))
+            {
+                string iso = IsolationRoot;
+                if (!TryPrepare(iso) && !_isoErrSaid)
+                {
+                    _isoErrSaid = true;
+                    Debug.LogError("[SaveIsolation] 隔离根不可写「" + iso + "」：" + (LastError ?? "未知原因")
+                                 + " ⇒ 本进程的文件型存档会写失败；⛔ 绝不回落到真实存档根 " + PrimaryRoot
+                                 + "（env=" + ReplicaSaveIsolation.EnvVar + "）");
+                }
+                _resolved = iso;
+                return;
+            }
+
             if (TryPrepare(PrimaryRoot))
             {
                 _resolved = PrimaryRoot;
@@ -149,10 +167,86 @@ namespace CardPresentation
         {
             if (_logged) return;
             _logged = true;
-            Debug.Log("[SaveRoot] 存档根 = " + dir
-                    + "（" + (string.IsNullOrEmpty(Override) ? "解析结果" : "⚠️ 自检注入 Override") + "）");
+            string why = !string.IsNullOrEmpty(_isoRoot)
+                       ? "隔离根 · env " + ReplicaSaveIsolation.EnvVar    // 会话447：env 未设时 _isoRoot 恒 null ⇒ 下面两档逐字同旧
+                       : (string.IsNullOrEmpty(Override) ? "解析结果" : "⚠️ 自检注入 Override");
+            Debug.Log("[SaveRoot] 存档根 = " + dir + "（" + why + "）");
         }
 
         // ── 类尾追加区（新成员一律加在这里，⛔ 别插进上面既有成员之间 —— 账按 `文件:行号` 引用）──
+
+        // ══════════════════════════════════════════════════════════════════════════════════
+        //  🆕 会话447 · 显式存档隔离（默认关；环境变量 `WF_REPLICA_SAVE_ROOT` 非空才启用）
+        //
+        //  唯一 env 口径 = `ReplicaSaveIsolation`（`Core/ReplicaSaveIsolation.cs`）：
+        //    · 入口 ① `ReplicaSaveIsolation.AutoBoot()` = `[RuntimeInitializeOnLoadMethod(SubsystemRegistration)]`
+        //      （早于任何场景 Awake / 读档）；② `PlayerBoot.Boot()` 再补一道；③ 本类 `Path`/`Ensure` 的
+        //      `IsolationRoot` 自己会懒读一次 env —— 即使有人更早读档，也先命中隔离根。
+        //    · env 非空 ⇒ 隔离根 = 归一化后的绝对路径（自动建目录）；`Path` 恒返回它，**优先于**
+        //      `Override` / 批处理沙箱 / `C:\warpforgesave`。写不进去也不回落真实根。
+        //    · env 未设 / 空白 ⇒ `_isoRoot = null` ⇒ 上面每个分支、每条日志都与加本特性之前逐字节相同。
+        //    · 目录布局与真实根**同形**（不另套一层）：`<隔离根>/WarpforgeSave/`、`<隔离根>/WarpforgeDecks.json`、
+        //      `<隔离根>/WarpforgeReplays/` … 所以每个存档类不需要第二套路径。
+        //    · ⚠️ 本特性只管**文件型**存档；Unity `PlayerPrefs`（Windows 注册表）不在其内 ⇒ 见使用说明。
+        // ══════════════════════════════════════════════════════════════════════════════════
+
+        static bool _isoProbed;      // env 懒问过没有（只问一次；自检改 env 走 ApplyIsolationFromEnvironment）
+        static string _isoRoot;      // 归一化后的隔离根（null / 空 = 未启用 ⇒ 生产走旧路）
+        static bool _isoLogged;      // 「存档隔离已启用」每进程只打一次
+        static bool _isoErrSaid;     // 「隔离根不可写」只报一次（⛔ 不刷屏）
+
+        /// <summary>显式隔离根（env `WF_REPLICA_SAVE_ROOT`；未设 ⇒ `null`）。第一次读会懒问一次 env（只读，不建目录）。</summary>
+        public static string IsolationRoot
+        {
+            get { EnsureIsolationProbed(); return _isoRoot; }
+        }
+
+        /// <summary>本进程文件型存档是否被显式隔离（env 非空才为 true；默认 false ⇒ 旧行为）。</summary>
+        public static bool IsIsolationActive
+        {
+            get { return !string.IsNullOrEmpty(IsolationRoot); }
+        }
+
+        /// <summary>第一次用到就记住 env 值（归一化）。⚠️ 之后 env 再变无效 —— 只给自检的入口是
+        /// <see cref="ApplyIsolationFromEnvironment"/>（会重读并重置解析缓存）。</summary>
+        static void EnsureIsolationProbed()
+        {
+            if (_isoProbed) return;
+            _isoProbed = true;
+            _isoRoot = ReplicaSaveIsolation.NormalizeRoot(ReplicaSaveIsolation.ReadEnvRaw());
+        }
+
+        /// <summary>重新读 env `WF_REPLICA_SAVE_ROOT` 并应用（启动最早时机调一次；自检改 env 后也调它）。
+        /// <para>返回 `true` = 隔离生效（目录已建；建不出来时仍为 `true` 并已 `LogError`，⛔ 不回落真实根）。</para>
+        /// <para>返回 `false` = env 未设 / 空白 ⇒ 清掉隔离状态，回到原有解析（默认 `C:\warpforgesave`）。</para>
+        /// <para>⚠️ env 未设时本方法**不写任何日志、不建任何目录**。</para></summary>
+        public static bool ApplyIsolationFromEnvironment()
+        {
+            string root = ReplicaSaveIsolation.NormalizeRoot(ReplicaSaveIsolation.ReadEnvRaw());
+            _isoProbed = true;
+            if (!string.Equals(_isoRoot, root, StringComparison.OrdinalIgnoreCase))
+            {
+                _isoRoot = root;
+                _resolved = null;        // 重新解析：启用 ⇒ 算隔离根；清 env ⇒ 不残留旧隔离根
+                _isoLogged = false;
+                _isoErrSaid = false;
+                LastError = null;
+            }
+            if (string.IsNullOrEmpty(_isoRoot)) return false;
+
+            Resolve();                   // 建目录 + 探针验可写（失败 ⇒ 只出声一次，_resolved 仍是隔离根）
+            LogIsolationOnce();
+            return true;
+        }
+
+        /// <summary>隔离启用时打一行清楚的取证日志（含 env 名与隔离根）；env 未设时一句都不打。</summary>
+        static void LogIsolationOnce()
+        {
+            if (_isoLogged) return;
+            _isoLogged = true;
+            if (_isoErrSaid) return;     // 不可写的 Error 已在 Resolve 里报过
+            Debug.Log("[SaveIsolation] 存档隔离已启用 · env=" + ReplicaSaveIsolation.EnvVar + " · 隔离根=" + _isoRoot
+                    + " · 真实根=" + PrimaryRoot + "（本进程文件型存档不读不写真实根；布局与真实根同形：WarpforgeSave/、WarpforgeDecks.json … 直接位于隔离根下。PlayerPrefs 不在本开关范围）");
+        }
     }
 }

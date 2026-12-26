@@ -216,6 +216,29 @@ namespace CardPresentation
         //    2026-09-23 加键盘时一度各写了一份 ⇒ `error CS0111: already defines a member`。
         void OnEnable()
         {
+            // 🆕 2026-12-27（会话447 追修 · 真鼠标一次单击把勾选行翻了两次）：**指针层必须全场只有一台**。
+            //   症状（s448 Player 实跑）：点「超采样」一行，`ToggleSuperSampling` 连续跑两次（开→关），净结果不变；
+            //   同次点页签只记一次。页签 `WindowButton` 有 `allowClickWhenAlreadySelected=false` + `isOn` 守卫：
+            //   第一台把 `Current` 切过去后，第二台的重复派发被守卫吃掉 ⇒ 日志只一条；勾选行没有这道守卫，于是两台的
+            //   `Update()` 各派发一次 `Click()`。
+            //   根因（静态 + Player 日志 `[PL] OnEnable 场景=DontDestroyOnLoad` 后又一条 `场景=MainMenu`）：
+            //   ① `Instance` 在启动期 `new GameObject("Pointer Layer") + DontDestroyOnLoad` 建的第一台常驻；
+            //   ② `Assets/CardPresentation/Scenes/MainMenu.unity` 里还烘着一台**序列化的 `PointerLayer`**（运行时惰性建的
+            //      对象被存进场景），场景加载后它也 `OnEnable` 并逐帧 `Update()`；旧 `OnEnable` 只打日志不认 `_inst`
+            //      ⇒ 两台同时派发。`ShowDropdown`/`HideAllDropdowns` 等幂等动作看不出，非幂等开关一按就暴露。
+            //   修法：**只在真 Play**（编辑态自检允许 `AddComponent<PointerLayer>()` 做文本夹具，行为不变）——
+            //   第一台在 `OnEnable` 就认领 `_inst`；后来者发现 `_inst` 已是别人 ⇒ 立刻 `enabled=false` 停掉自己的
+            //   `Update`，并 `Destroy(this)` 摘掉这个重复组件（⛔ 不销毁它所在的整个 GameObject）。不依赖场景资产清理。
+            if (Application.isPlaying && _inst != null && _inst != this)
+            {
+                Debug.LogWarning("[PL] 检测到重复的 `PointerLayer`（场景=" + gameObject.scene.name + " 父="
+                               + (transform.parent != null ? transform.parent.name : "<null>")
+                               + "）⇒ 本台**停用并摘除**，派发只由常驻那一台做（防一次真点被两路 Update 各点一次）。");
+                enabled = false;
+                Destroy(this);
+                return;
+            }
+            if (Application.isPlaying && _inst == null) _inst = this;
             // ✅ 已复刻（2026-11-05 · B144-A · 迁旧输入后**没有** `onTextInput` 事件）：打字改由 `InputTextFrame` 每帧取 `Input.inputString`，见 `BeginText`/`HandleTyping`
             // 🩺 2026-10-11 临时诊断（`A1491` 收口前删）：指针层什么时候活起来、挂在谁下面
             Debug.Log($"[PL] OnEnable 父={(transform.parent != null ? transform.parent.name : "<null>")} 场景={gameObject.scene.name}");

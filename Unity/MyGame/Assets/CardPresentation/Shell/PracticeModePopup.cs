@@ -3027,6 +3027,12 @@ namespace CardPresentation
                 NetMatchmaking.ExplainNotTakingOver(netWhy);
             }
             if (_search == null) AttachSearch();
+            // 🆕 会话447（Disable Bots 消费链）· **故意不套** `SearchFallbackPolicy`：原版 `PracticeModePopup__BattleButtonOnClick`
+            //   → `MatchMakerManager.StartMatch(PlayModes.OfflinePractice, …, enemyDeck = null, difficulty = 5, waitLoadTime = 1f)`
+            //   是「直接打 bot」那条入口（`Everguild/MatchMakerManager.cs:220-275`）—— 全程不读 `GameStaticData.noBotsModeOn`、
+            //   不经过 `ChangeToBotBattle` / `WaitForHumanOpponent`（全量反编译里 `ChangeToBotBattle` 的调用方只有 `SearchOpponentManager`）。
+            //   ⇒ 下面 `BeginSearch()` / `BeginSearch(seconds:1f)` **不传**第三个实参（matchmakingPlayMode），General 页的
+            //   「Disable Bots」不开除练习局；⛔ 别给它补上策略（否则勾上开关后连人机练习都开不了）。
             _search.OnSearchDone = StartBotBattle;
             // 🔴 **2026-10-25（E4 · 联机账 79）：带 `enemyDeck` 的练习赛**不走那 12 秒搜索。
             //   判据 = 原版 `MatchMakerManager.StartMatch(playMode, playerBattleData, playerDeck, **enemyDeck**, …,

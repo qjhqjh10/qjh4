@@ -110,9 +110,10 @@ public static class ShopB2Price_Assert
         Wallet.Of("__b2price_warm__");                              // 先让 Wallet 懒加载定态，再快照（下面只改内存字典，判完原样放回；⛔ 不 Grant/不落盘）
         var savedWallet = new Dictionary<string, int>(Wallet.Gold);
         // 本段判「固定 2000 钱包」的边界/图标/可交互：先把相关键**显式钉成 2000**（前面几十节可能发过奖，⛔ 不拿现场余额当期望）；外层 finally 原样还原。
+        // 🆕 会话447：权威键改为「发奖小图 / 顶栏 / 商店」同一朵桶（`Wallet.Key*`）；旧大图键仍作别名，这里用**字面量权威键**钉余额。
         Wallet.Gold["40k_topmarquee_currency_gold"] = 2000;
-        Wallet.Gold["40k_general_icon_currency_crystal"] = 2000;
-        Wallet.Gold["40k_general_icon_currency_blackstone"] = 2000;
+        Wallet.Gold["40k_topmarquee_currency_crystal"] = 2000;
+        Wallet.Gold["40k_topmarquee_currency_blackstone"] = 2000;
         Wallet.Gold["40K_icon_ticket_bundle"] = 2000;
         Wallet.Gold["40K_genearl_icon_Campaign_points_big"] = 2000;
         ShopWindow host = null;
@@ -213,12 +214,13 @@ public static class ShopB2Price_Assert
 
             // B2P-06 离线钱包键（🔶 自设计，按枚举；保旧行为）
             C(ShopPriceRules.WalletKeyOf(GameCurrency.gold), "40k_topmarquee_currency_gold", "B2P-06 gold 钱包键 = `40k_topmarquee_currency_gold`（= CounterSpecs，旧行为）");
-            C(ShopPriceRules.WalletKeyOf(GameCurrency.crystals), "40k_general_icon_currency_crystal", "B2P-06 crystals 钱包键 = `40k_general_icon_currency_crystal`（= CounterSpecs）");
-            C(ShopPriceRules.WalletKeyOf(GameCurrency.blackStones), "40k_general_icon_currency_blackstone", "B2P-06 blackStones 钱包键 = `40k_general_icon_currency_blackstone`（旧 ShopTabPage.CurrencyKeyFor 对黑石用的同一键 ⇒ 余额不变）");
+            // 🆕 会话447（钱包键统一）：权威键 = 发奖时画的小图名（= 顶栏 `CounterSpecs.WalletKey`）；旧大图键由 `Wallet.CanonicalKey` 归一到同一桶。
+            C(ShopPriceRules.WalletKeyOf(GameCurrency.crystals), "40k_topmarquee_currency_crystal", "B2P-06 crystals 钱包键 = `40k_topmarquee_currency_crystal`（= Crystals SO smallIcon = CounterSpecs；旧大图键 `40k_general_icon_currency_crystal` 是别名）");
+            C(ShopPriceRules.WalletKeyOf(GameCurrency.blackStones), "40k_topmarquee_currency_blackstone", "B2P-06 blackStones 钱包键 = `40k_topmarquee_currency_blackstone`（= Blackstone SO smallIcon = CounterSpecs；旧大图键是别名）");
             C(ShopPriceRules.WalletKeyOf(GameCurrency.gachaTickets), "40K_icon_ticket_bundle", "B2P-06 gachaTickets 钱包键 = `40K_icon_ticket_bundle`（旧键 ⇒ 余额不变）");
             C(ShopPriceRules.WalletKeyOf(GameCurrency.campaignPoints), "40K_genearl_icon_Campaign_points_big", "B2P-06 campaignPoints 钱包键 = CounterSpecs 的 `40K_genearl_icon_Campaign_points_big`");
-            C(ShopPriceRules.WalletKeyOf(GameCurrency.energy), "shop_currency_sim_energy", "B2P-06 energy 无既有记账路 ⇒ 🔶 离线模拟键 `shop_currency_sim_energy`（默认 2000）");
-            C(ShopPriceRules.WalletKeyOf(GameCurrency.raidMedals), "shop_currency_sim_raidMedals", "B2P-06 raidMedals 无既有记账路 ⇒ 🔶 离线模拟键 `shop_currency_sim_raidMedals`（默认 2000）");
+            C(ShopPriceRules.WalletKeyOf(GameCurrency.energy), "shop_currency_sim_energy", "B2P-06 energy 🔶 离线权威键 `shop_currency_sim_energy`（= CounterSpecs.EnergySpec.WalletKey，默认 2000；小图名是别名）");
+            C(ShopPriceRules.WalletKeyOf(GameCurrency.raidMedals), "shop_currency_sim_raidMedals", "B2P-06 raidMedals 🔶 离线权威键 `shop_currency_sim_raidMedals`（= CounterSpecs，默认 2000）");
             C(ShopPriceRules.WalletKeyOf(GameCurrency.realMoney), null, "B2P-06 realMoney ⛔ 没有钱包键（不拿游戏币抵真钱）");
             C(ShopPriceRules.WalletKeyOf(GameCurrency.free), null, "B2P-06 free 不需要钱包键");
             C(ShopPriceRules.WalletKeyOf(GameCurrency.unavailable), null, "B2P-06 unavailable 无钱包键");

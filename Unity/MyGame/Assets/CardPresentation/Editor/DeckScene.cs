@@ -8971,12 +8971,20 @@ public static class DeckScene
                         //    ⚠️ 2026-10-24 用户把 `Wallet.StartAmount` 由 9999 改为 2000（本行原来写 9999）——
                         //       只改数值，判据是 `> 0` ⇒ 格数仍是 **4**。
                         //    判据（与主菜单那条**逐字同源**的锚）：`Editor/MainMenuScene.cs` 的
-                        //    「★ 生产态 = 4 颗：恒显 3 颗（gold/crystals/blackStones）+ 活动点」那一条。
-                        //    ⚠️ 期望值写成**字面量 4**（⛔ 不从实现里算出来 —— 那是同义反复）。
+                        //    「★ 生产态 = 6 颗（会话447 迁移）：恒显 3 颗 + 活动点 + 票券 + 突袭奖章」那一条。
+                        //    🆕 **会话447 迁移（SHELL-SHOP-001 · 钱包键统一）**：旧期望字面量 **4** 是改造前的 wallet 键读数
+                        //       （当时只有恒显三颗 + 活动点挂得上记录；黑石 / 票券 / 突袭奖章在 `CounterSpecs` 里
+                        //       `WalletKey == null` ⇒ `OwnedOf` 给 0 ⇒ 不显示）。现在六条 `WalletKey` 全取
+                        //       `Shell/DailyData.cs` 的 `Wallet.Key*` 权威键（`Shell/MainMenuRuntime.cs:2135-2155`），
+                        //       六种币都从同一 `Wallet` 读出 `StartAmount = 2000 > 0` ⇒ **6** 颗；
+                        //       energy 仍由 `EnergyInResourcesBar == false` 不插（`Shell/TopBar.cs:872`）。
+                        //       依据：`_tmp_view/s447_agents/shop/delivery.md` §⑥.2。
+                        //    ⚠️ 期望值写成**字面量 6**（⛔ 不从实现里算出来 —— 那是同义反复）。
                         int n = 0;
                         foreach (var t in tb.Root.GetComponentsInChildren<Transform>(true))
                             if (t.name == "Resource Counter Item") n++;
-                        Check(n, 4, "★ D14：资源计数器 **4** 项（恒显 3 颗 + 活动点「拥有 > 0」）");
+                        Check(n, 6, "★ D14：资源计数器 **6** 项（**会话447 迁移**，旧期望 4 项）：恒显 3 颗（gold/crystals/blackStones）"
+                                  + " + 活动点 / 票券 / 突袭奖章三颗「拥有 > 0」（权威 wallet 桶各 2000）");
 
                         // 🔴 **🆕 2026-10-17（B25①）：次序 = 原版【建表序】** —— **本件原来就是错在这里**：
                         //    它当时按 `DefaultCurrencies`（= `{gold, crystals, blackStones}`）建 ⇒ 画出来

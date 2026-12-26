@@ -89,6 +89,16 @@ namespace CardPresentation
         /// 用 `工具/read_literal.py` 读出 `DAT_1834b3160` = **12.0**（能匹配真人那一支走远端配置，本地没有）。
         /// 轮询间隔 = `DAT_1834b2bb8` = **1.0 秒**。</summary>
         public const float WaitForOpponentSeconds = 12f;
+        /// <summary>🆕 会话447（Disable Bots 消费链）：原版 `SearchOpponentManager._WaitForHumanOpponent_d__35.MoveNext`
+        /// 等满且 `noBotsModeOn`（禁用转人机生效）时传给 `OnError` 的 I2 键
+        /// (`LocalizationManager.GetTranslation("MainMenu/MatchMaking/noPlayers")`)；
+        /// `MatchMakerManager.MatchMakingError(errorText)` 把它原样交给 `WindowsManager.ShowPopUp`。
+        /// 文案**不在这里抄**：`Loc.T(本键)` 走官方 13 语言表（`Resources/official_loc_13lang.json`）——
+        /// 英文 `Matchmaking Failed.\nYou can turn "Disable Bots" off on the settings to match against a bot.` · 官方中文 `匹配失败。`。</summary>
+        public const string NoPlayersTerm = "MainMenu/MatchMaking/noPlayers";
+        /// <summary>原版 `MatchMakerManager` 序列化字段 `SubmitButton` 的 `mTerm`（`Intro.unity` MonoBehaviour &amp;385 =
+        /// `MainMenu/General/OK`；同一实例 `MatchFound`/`SearchingMatch`/`CancelButton` 是另几条）。`MatchMakingError` 的单钮就是它。</summary>
+        public const string SubmitTerm = "MainMenu/General/OK";
         /// <summary>被逐字打出来的那句话 —— 🔴 **带三个点：`Searching...`**。
         ///
         /// <para>**判据（三条，逐条实读）**：
@@ -160,8 +170,14 @@ namespace CardPresentation
 
         /// <summary>点取消 / 点背板时回调（宿主窗口用来把状态复位）。</summary>
         public System.Action OnCancel;
-        /// <summary>**匹配等满了**（= 该去打 bot 了）。宿主窗口在这里接「开战」。</summary>
+        /// <summary>**匹配等满了**（= 该去打 bot 了）。宿主窗口在这里接「开战」。
+        /// ⚠️ 🆕 会话447：带策略的搜索（`BeginSearch(..., matchmakingPlayMode:)`，即原版 `FindMatch` 这一族）在
+        /// **Disable Bots 拦下 bot 回落**时**不会**调它 —— 改调 <see cref="OnSearchNoPlayers"/>。</summary>
         public System.Action OnSearchDone;
+        /// <summary>🆕 会话447：原版 `SearchOpponentManager` 等满 → `OnError(LocalizationManager.GetTranslation("MainMenu/MatchMaking/noPlayers"))`
+        /// → `MatchMakerManager.MatchMakingError` 的等价回调（只给带策略的搜索用）。宿主在这里收掉搜索态 + 弹原版单钮提示，
+        /// **不许**去 `StartBotBattle`。没接回调时 `Tick` 只出声、不转 bot（⛔ 不静默走 `OnSearchDone`）。</summary>
+        public System.Action OnSearchNoPlayers;
 
         Transform _root, _skull, _cog;
         Label _msg;
@@ -173,6 +189,11 @@ namespace CardPresentation
         /// <summary>这一次倒计时的**起点秒数**（`BeginSearch(seconds:)` 传进来的那个值；只给日志用 ——
         /// `SecondsLeft` 归零之后就看不出「本来等了几秒」了）。默认 = 原版 12 秒那一档。</summary>
         float _startSeconds = WaitForOpponentSeconds;
+        /// <summary>🆕 会话447：这一次搜索是不是原版 `FindMatch → WaitForHumanOpponent → ChangeToBotBattle` 那一族
+        /// （只有 `LiveOpsEventWindow.StartMatch` 传 `matchmakingPlayMode` ⇒ true）。false = 练习窗等「不读 noBotsModeOn」的既有流程。</summary>
+        bool _policySearch;
+        /// <summary>原版 `MatchData.playMode`：小冲突 = `Skirmish(13)`；排位/经典窗 = `Classic(0)`。只在 `_policySearch` 时有意义。</summary>
+        PlayModes _policyPlayMode;
 
         public bool IsShowing { get { return _root != null && _root.gameObject.activeSelf; } }
         /// <summary>正在匹配中（自检用）。</summary>
@@ -361,6 +382,7 @@ namespace CardPresentation
         {
             _waiting = false;
             Searching = false;
+            _policySearch = false;
             SecondsLeft = 0f;
             Hide();                       // 内含 `SearchOpponentManager.End`
         }
@@ -376,24 +398,59 @@ namespace CardPresentation
 
         /// <summary>**开始匹配** —— 照原版 `MatchMakerManager.StartMatch`：显示这扇窗、起打字机、等 12 秒。
         /// 🔴 **等待秒数与轮询间隔都是原版值**（见 `WaitForOpponentSeconds` 的注释）——
-        ///    「等不到真人就打 bot」正是原版**离线时**自己的走法，不是我们编的。</summary>
+        ///    「等不到真人就打 bot」正是原版**离线时**自己的走法，不是我们编的。
+        /// <para>🆕 **会话447（Disable Bots 消费链）**：多一个可选的 `matchmakingPlayMode`（原版 `MatchData.playMode`）。
+        /// 传了它 = 这次走的是原版 `FindMatch → SearchOpponentManager.WaitForHumanOpponent` 那一族（`LiveOpsEventWindow`：
+        /// 小冲突 `Skirmish(13)` / 排位 `Classic(0)`）⇒ 起手照 `SearchFallbackPolicy` 判 `noBotsModeOn`：被拦时把等待改成
+        /// 原版的 **100000 秒**（`WaitForHumanOpponent.MoveNext` 的 `real2 = 1e+05f`），到点不转 bot 而走 `OnSearchNoPlayers`。
+        /// ⛔ 不传（练习窗 `BeginSearch()` / `BeginSearch(seconds:1f)`）= 原来的流程一字不动 —— 原版 `PracticeModePopup`
+        /// 的 `StartMatch(PlayModes.OfflinePractice, …)` 是直连 bot，根本不读 `noBotsModeOn`。</para></summary>
         /// <param name="show">要不要把这扇弹窗**显示出来**。排位那条路走的是
         /// **全屏** `SearchingOpponentWindow`（本地入口是我们定的）⇒ 那边传 `false`：
         /// 倒计时还是这一份（**别写两遍**），只是画面由全屏那扇负责。</param>
-        public void BeginSearch(bool show = true, float seconds = WaitForOpponentSeconds)
+        /// <param name="seconds">复刻原本的等待秒数（小冲突/排位 = 12；练习带指定对手 = 1）。策略只在「被 Disable Bots 拦下」时覆盖它。</param>
+        /// <param name="matchmakingPlayMode">原版 `MatchData.playMode`；`null` = 不套 `SearchFallbackPolicy`（练习窗）。</param>
+        public void BeginSearch(bool show = true, float seconds = WaitForOpponentSeconds, PlayModes? matchmakingPlayMode = null)
         {
             if (show) Show();
             Searching = true;
-            SecondsLeft = seconds > 0f ? seconds : WaitForOpponentSeconds;
+            float want = seconds > 0f ? seconds : WaitForOpponentSeconds;
+            _policySearch = matchmakingPlayMode.HasValue;
+            _policyPlayMode = matchmakingPlayMode ?? PlayModes.Classic;
+            bool blocked = false;
+            if (_policySearch)
+            {
+                // 🆕 原版 `_WaitForHumanOpponent_d__35.MoveNext` 起手那一段：被拦 ⇒ 100000 秒；否则保持原等待（复刻 = 12）。
+                blocked = SearchFallbackPolicy.RuntimeIsBotFallbackBlocked(_policyPlayMode);
+                if (blocked)
+                {
+                    want = SearchFallbackPolicy.NoBotsWaitSeconds;
+                    Debug.Log("[Searching] Disable Bots 开 ⇒ 原版 `WaitForHumanOpponent` 走 `noBotsModeOn` 支："
+                              + "`CanMatchWithHumans`(" + _policyPlayMode + ") = true ⇒ 等待 " + want + "s（原版 100000f），"
+                              + "到点不转 bot 而走 `OnError(MainMenu/MatchMaking/noPlayers)`（`ChangeToBotBattle` 会打 NO BOTS MODE ON 并 return）");
+                }
+                else if (SettingsWindow.GeneralFlags.DisableBots)
+                {
+                    Debug.Log("[Searching] Disable Bots 开，但原版 `CanMatchWithHumans`(" + _policyPlayMode + ") = false"
+                              + "（Classic 且 `GameModes.IsHuman` = false）⇒ 仍等 " + want + "s 后转 bot"
+                              + "（原版 `ChangeToBotBattle` / `WaitForHumanOpponent` 的 Classic 非人支仍放行 bot）");
+                }
+            }
+            SecondsLeft = want;
             _startSeconds = SecondsLeft;
             _waiting = true;
             // 🔴 **注册**（= 原版 `StartCoroutine(WaitForHumanOpponent)`）。⚠️ `show == false`（排位那条：
             //    画面由全屏窗负责）也**必须**注册 —— 否则这一份没有 `Update` 可依，12 秒一条都不推。
             SyncTicker();
-            Debug.Log("[Searching] 匹配开始：最多等 " + SecondsLeft + "s（原版 `GetTimeToWaitForOpponent` 的"
-                      + "「不能匹配真人」分支 = 12；⚠️ `1` 那一档 = 原版 `MatchMakerManager.StartMatch` 带 `enemyDeck` 时"
-                      + "的 `StartBattleWithDelay(waitLoadTime = 1)`，见联机账 79）；轮询间隔原版 1s；推进方 = "
-                      + (HostDrivesItself ? "宿主窗口自己 (`Update`)" : "常驻 `SearchOpponentManager`"));
+            if (blocked)
+                Debug.Log("[Searching] 匹配开始：最多等 " + SecondsLeft + "s（原版 `GetTimeToWaitForOpponent` / `WaitForHumanOpponent`："
+                          + "`noBotsModeOn` 且 `CanMatchWithHumans` ⇒ 100000f；到点 OnError(noPlayers)）；轮询间隔原版 1s；推进方 = "
+                          + (HostDrivesItself ? "宿主窗口自己 (`Update`)" : "常驻 `SearchOpponentManager`"));
+            else
+                Debug.Log("[Searching] 匹配开始：最多等 " + SecondsLeft + "s（原版 `GetTimeToWaitForOpponent` 的"
+                          + "「不能匹配真人」分支 = 12；⚠️ `1` 那一档 = 原版 `MatchMakerManager.StartMatch` 带 `enemyDeck` 时"
+                          + "的 `StartBattleWithDelay(waitLoadTime = 1)`，见联机账 79）；轮询间隔原版 1s；推进方 = "
+                          + (HostDrivesItself ? "宿主窗口自己 (`Update`)" : "常驻 `SearchOpponentManager`"));
         }
 
         /// <summary>🆕 **2026-10-03：联机等待态** —— 只显示这扇窗（含打字机），**不跑那 12 秒 bot 倒计时**
@@ -459,6 +516,25 @@ namespace CardPresentation
             _waiting = false;
             Searching = false;
             SecondsLeft = 0f;
+            // 🆕 会话447（Disable Bots 消费链）：带策略的搜索（原版 FindMatch 一族）到点那一刻**实时再判一次**
+            //   —— 照原版 `_WaitForHumanOpponent_d__35.MoveNext` 末段：`noBotsModeOn` 且 `CanMatchWithHumans` 为真 ⇒
+            //   `OnError(MainMenu/MatchMaking/noPlayers)`，**不调** `ChangeToBotBattle` / `FinishedLeavingBattleSearchRoom`；
+            //   其余组合（含 Classic 且 `!IsHuman`、或开关已关）⇒ 照旧 `ChangeToBotBattle → StartBotBattle`。
+            bool policy = _policySearch;
+            PlayModes policyMode = _policyPlayMode;
+            _policySearch = false;
+            if (policy && SearchFallbackPolicy.RuntimeActionWhenWaitExpires(policyMode) == SearchFallbackPolicy.WaitExpiryAction.NoPlayersError)
+            {
+                var onNoPlayers = OnSearchNoPlayers;
+                Debug.Log("[Searching] 等满了 " + _startSeconds + "s，没等到真人；Disable Bots 开且 `CanMatchWithHumans`(" + policyMode + ") = true ⇒ **不转 bot**"
+                          + "（原版 `_WaitForHumanOpponent_d__35.MoveNext`: \"Finished waiting for human opponent\" → "
+                          + "\"Couldn't find a human opponent and no bots mode is on\" → `OnError(MainMenu/MatchMaking/noPlayers)`"
+                          + " → `MatchMakerManager.MatchMakingError` 单钮弹窗；`ChangeToBotBattle` 那条\"Trying to change to bot battle but NO BOTS MODE ON\"不会被执行）");
+                Hide();
+                if (onNoPlayers != null) onNoPlayers();
+                else Debug.LogWarning("[Searching] 没等到真人且 Disable Bots 拦下 bot 回落，但宿主**没有接 `OnSearchNoPlayers`** ⇒ 停在已收起的结束态，⛔ 不转 bot（不是静默去开 bot 局）");
+                return;
+            }
             Debug.Log("[Searching] 等满了 " + _startSeconds + "s，没等到真人 ⇒ 转 bot 对局"
                       + "（原版 `_WaitForHumanOpponent → ChangeToBotBattle → StartBotBattle`）");
             Hide();

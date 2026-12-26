@@ -182,7 +182,7 @@ namespace CardPresentation
         /// <summary>保底进度条的出厂占位值（原版 prefab 静态模板；运行时 `BoosterInfoPopup.ToFocus` 必用真实计数覆盖，见 `RealGuaranteeCounter`）。</summary>
         public const string CounterSample = "100/200";
         /// <summary>🆕 会话447：原版 `BoosterInfoPopup.ToFocus` 的保底阈值字面量 —— `createCounterSliderText.text = CratesSinceLastLegendary + "/30"`（`BoosterInfoPopup__ToFocus.c` 的 `"/30"` 常量）。</summary>
-        public const int GuaranteeThreshold = 30;
+        public const int GuaranteeThreshold = BoosterOpenLedger.GuaranteeThreshold;   // = 30；唯一字面量在 BoosterOpenLedger（原版 `BoosterInfoPopup__ToFocus.c` 的 "/30"）
         /// <summary>🆕 会话447：原版真实计数文本 `"{n}/30"`（无 `PlayerDataManager.crateCounters` 记录 ⇒ n=0 ⇒ `0/30`）。</summary>
         public static string RealGuaranteeCounter(int cratesSinceLastLegendary)
         {
@@ -441,7 +441,7 @@ namespace CardPresentation
                                  + " —— 导入器：`工具/import_original_art.py` 的 `MENU_IMAGES`");
             Debug.Log("[BoosterInfo] 开了「" + o.Name + "」的卡包详情窗"
                       + (realOffer
-                         ? "（真实容器条：原版 BoosterInfoPopup 版式 + 官方派生标题/类型/说明；无价 `--` 硬禁；保底计数无本地记录 ⇒ 0/30）"
+                         ? "（真实容器条：原版 BoosterInfoPopup 版式 + 官方派生标题/类型/说明；无价 `--` 硬禁；保底计数读 `BoosterOpenLedger` 实时值 ⇒ " + ShownCounter + "）"
                          : "（旧自编 fixture 条：Title/Category/Descripton/保底计数为历史占位/拼接）"));
             HintGaps();
         }
@@ -516,10 +516,10 @@ namespace CardPresentation
             // 🆕 会话447（真实容器货架条）：原版 `BoosterInfoPopup.ToFocus` 把 `createCounterSliderText.text` 写成
             //   `CratesSinceLastLegendary + "/30"`；计数来自 `PlayerDataManager.crateCounters[首个 ShopContainerBase 奖励物的 itemId]`，
             //   无记录时原版走 null 分支 → `0` → 屏上 `0/30`（prefab 静态 `100/200` 只是出厂模板，运行时必被覆盖）。
-            //   离线本地没有该远端开包计数 ⇒ 真实条按原版无记录档显 `0/30`、填充比例 0（⛔ 不拿假 100/200 当真实进度）。
-            //   旧自编 fixture 条保持历史出厂占位（旧断言仍覆盖 100/200 与 203.29px）。
+            //   🆕 会话447：离线本地计数正本 = `BoosterOpenLedger`（`SaveKeys.CrateCounters`，与开包事务同一份）；真实条按 `o.ContainerId` 读**实时**计数
+            //   （无记录 ⇒ 原版 null 档 0 ⇒ `0/30`、填充比例 0；开包成功一次后重开本窗即 +1 / 出传奇归 0）。旧自编 fixture 条保持历史出厂占位（旧断言仍覆盖 100/200 与 203.29px）。
             bool realOffer = o.IsRealContainerOffer;
-            string counterText = realOffer ? RealGuaranteeCounter(0) : CounterSample;
+            string counterText = realOffer ? RealGuaranteeCounter(BoosterOpenLedger.CratesSinceLastLegendary(o.ContainerId)) : CounterSample;
             ShownCounter = counterText;
             float frac = ValueFraction(counterText);
             var fillArea = Node(slider, "Fill Area", SliderFillAreaR);

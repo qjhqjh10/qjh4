@@ -7,6 +7,7 @@
 //    · 聊天  → SaveCenter `_ours_SocialChat`（🔶 离线新增 key；按频道存整份历史，上限沿用 ChatCache 100 条/频道）
 //    · 禁言  → SaveCenter `_ours_SocialLocalState`（🔶 离线新增 key；按频道模拟 IsBannedFromChat，默认全 false）
 //    · 屏蔽  → 沿用 `ChatCache.BlockPlayer` / `SaveKeys.BlockedPlayers`（既有落盘，不改形状）
+//    · 联盟  → 不归本类写：`EnsureLoaded` 末尾委托 `SocialData.EnsureAllianceLoaded()`（键 `_ours_AllianceState`，见 `SocialData.AllianceRuntime.cs`）
 //  跨账号真实同步**没有做**，也不声称做了；E:/warpforge 的离线 mod 不是本实现的判据。
 //
 //  S0.2 合成种子（同样 🔶）：清数据新档第一次载入时，若盘上没有对应 key，则写入最小一组**明确标注
@@ -118,7 +119,8 @@ namespace CardPresentation
             if (_loaded) return;
             _loaded = true;
 
-            // 单表：先把内存表清成干净状态再灌盘上的数据（盟友表 / 邀请表不归本类管，绝不碰）。
+            // 单表：先把内存表清成干净状态再灌盘上的数据（本类只写好友/聊天/禁言三张表；联盟的成员/邀请/目录归
+            // `SocialData.AllianceRuntime.cs` 的本地权威仓库，下面末尾只**委托它载入**，⛔ 不在这里直接写那些表）。
             SocialData.Friends.Clear();
             SocialData.ChatMessages.Clear();
             _muteGlobal = false; _muteAlliance = false;
@@ -127,17 +129,27 @@ namespace CardPresentation
             LoadLocalState();
             LoadChatHistory();
             // 联盟代理留的集成钩子（SocialData.AllianceRuntime.cs `AllianceAddFriendHandler`：成员选项 Add as a friend → 本仓库持久化加好友）
-            if (SocialData.AllianceAddFriendHandler == null)
-            {
-                SocialData.AllianceAddFriendHandler = delegate (string name, string id)
-                {
-                    var r = AddFriend(string.IsNullOrEmpty(id) ? null : id, name);
-                    return r.Ok || r.Outcome == AddFriendOutcome.AlreadyFriend;
-                };
-            }
+            EnsureAllianceFriendHookInstalled();
+            // 🆕 会话447（接缝修复）：主菜单 Build 最开头就载入**联盟**离线仓库（读盘 / 新档种子），不再等玩家第一次点开社交窗：
+            //   否则重开应用后、社交窗未打开前 `SocialData.Invitations` 还是空表 ⇒ 主菜单 SOCIAL 角标 / 联盟键红点数不到待处理邀请。
+            //   幂等；EnsureAllianceLoaded 自己会 RaiseAllianceChanged 一次（红点按新数据重算）。
+            SocialData.EnsureAllianceLoaded();
             UnityEngine.Debug.Log("[SocialStore] 🔶 离线社交仓库已载入：好友 " + SocialData.Friends.Count + " 条 · 聊天 "
                                 + SocialData.ChatMessages.Count + " 条 · 禁言 Global=" + _muteGlobal + " Alliance=" + _muteAlliance
+                                + " · 联盟已入盟=" + SocialData.AllianceIsMember
                                 + "（本地模拟后端，非跨账号同步）");
+        }
+
+        /// <summary>把联盟「成员选项 → Add as a friend」的持久化钩子挂到本仓库（幂等；仅在还没人挂时挂）。
+        /// 无论谁先载入（EnsureAllianceLoaded / EnsureLoaded / 旧测试隔离）都保证钩子在位，不会退回「只写内存不落盘」那条旧兜底。</summary>
+        public static void EnsureAllianceFriendHookInstalled()
+        {
+            if (SocialData.AllianceAddFriendHandler != null) return;
+            SocialData.AllianceAddFriendHandler = delegate (string name, string id)
+            {
+                var r = AddFriend(string.IsNullOrEmpty(id) ? null : id, name);
+                return r.Ok || r.Outcome == AddFriendOutcome.AlreadyFriend;
+            };
         }
 
         /// <summary>自检隔离（不改盘）：把社交内存清空并**禁止**本进程再自动播种 —— 旧宿主（MainMenuScene 等）
@@ -152,6 +164,7 @@ namespace CardPresentation
             ChatCache.ResetForTest();
             // 旧宿主也假设联盟邀请/公开目录为空：把联盟离线仓库一并按「未入盟空表」隔离（不删盘；联盟代理提供的测试钩子）
             SocialData.ResetAllianceOfflineForTest();
+            EnsureAllianceFriendHookInstalled();
         }
 
         /// <summary>自检复位：清内存 + 清掉本仓落过的盘（**只在 `SaveCenter.OverrideRoot` 已指向临时目录时删文件**，
@@ -165,12 +178,16 @@ namespace CardPresentation
             SocialData.Friends.Clear();
             SocialData.ChatMessages.Clear();
             ChatCache.ResetForTest();
+            // 会话447：联盟离线仓库的内存态也一并复位成「未入盟空表」（不删盘的那一半走 ResetAllianceOfflineForTest）；
+            // 同时保留 _allianceLoaded=true ⇒ 同进程后续 EnsureLoaded 不会又把它当新档播种（与旧自检的隔离口径一致）。
+            SocialData.ResetAllianceOfflineForTest();
             if (!string.IsNullOrEmpty(SaveCenter.OverrideRoot))
             {
                 WipeKeyFile(SaveKeys.FriendsData);
                 WipeKeyFile(ChatHistoryKey);
                 WipeKeyFile(LocalStateKey);
                 WipeKeyFile(SaveKeys.BlockedPlayers);
+                WipeKeyFile(SocialData.AllianceStateKey);   // 🆕 会话447：临时根里的联盟档也清掉（只动 OverrideRoot 指向的目录）
                 SaveCenter.ResetForTest();
             }
             else
@@ -475,10 +492,13 @@ namespace CardPresentation
                     if (r == null) continue;
                     if (!string.IsNullOrEmpty(r.playerId) && ChatCache.CheckBlockedList(r.playerId)) continue;   // 重启后屏蔽仍过滤
                     if (string.IsNullOrEmpty(r.channel)) r.channel = "Global";
+                    // 会话447：翻译请求是内存态（原版 `TranslationService.Translate` 的回调只改内存字段）；若上次退出/阻断时
+                    // 恰好停在 `Translating(1)`，重启后不能永远挂着「正在转换」⇒ 载入时归回 Normal(0)。离线也绝不会有 Translated 存档。
+                    int trans = r.translationStatus == 1 ? 0 : r.translationStatus;
                     SocialData.ChatMessages.Add(new SocialData.ChatMessage
                     {
                         Type = r.type, Channel = r.channel, Sender = r.sender ?? "", Time = r.time ?? "", TimestampMs = r.timestampMs,
-                        LocData = r.locData, TargetPlayer = r.targetPlayer, TranslationStatus = r.translationStatus, Text = r.text ?? "",
+                        LocData = r.locData, TargetPlayer = r.targetPlayer, TranslationStatus = trans, Text = r.text ?? "",
                         Mine = r.mine, PlayerId = r.playerId, AvatarArt = r.avatarArt, Height = r.height, TranslatedText = r.translatedText,
                     });
                 }
@@ -517,7 +537,9 @@ namespace CardPresentation
                 dto.messages.Add(new ChatRecord
                 {
                     type = m.Type, channel = m.Channel ?? "Global", sender = m.Sender ?? "", time = m.Time ?? "", timestampMs = m.TimestampMs,
-                    locData = m.LocData, targetPlayer = m.TargetPlayer, translationStatus = m.TranslationStatus, text = m.Text ?? "",
+                    locData = m.LocData, targetPlayer = m.TargetPlayer,
+                    // 会话447：瞬态 `Translating(1)` 不写进档（请求随进程/界面消失，原版只在内存里翻三态）
+                    translationStatus = m.TranslationStatus == 1 ? 0 : m.TranslationStatus, text = m.Text ?? "",
                     mine = m.Mine, playerId = m.PlayerId, avatarArt = m.AvatarArt, height = m.Height, translatedText = m.TranslatedText,
                 });
             }
@@ -580,12 +602,13 @@ namespace CardPresentation
         }
 
         /// <summary>= 原版 `ChatGlobalManager.BlockPlayer`（沿用 `ChatCache.BlockPlayer` 落盘屏蔽名单）+ 🔶 离线为可验证
-        /// **立即**把该玩家的历史从本地表/预览里清掉（原版只影响之后收到的消息；这是本地演示口径）。</summary>
-        public static void BlockPlayer(string playerId)
+        /// **立即**把该玩家的历史从本地表/预览里清掉（原版只影响之后收到的消息；这是本地演示口径）。
+        /// 返回 false ⇔ 没有可用的玩家 id（离线夹具的残缺消息）：此时**什么都没屏蔽**，调用方必须如实提示而不能报成功。</summary>
+        public static bool BlockPlayer(string playerId)
         {
             EnsureLoaded();
+            if (string.IsNullOrEmpty(playerId)) { UnityEngine.Debug.LogWarning("[SocialStore] BlockPlayer：该消息没有 PlayerId ⇒ 原版按 playerId 拉黑，离线无法定位到玩家，未屏蔽。"); return false; }
             ChatCache.BlockPlayer(playerId);
-            if (string.IsNullOrEmpty(playerId)) return;
             var all = SocialData.ChatMessages;
             bool removed = false;
             for (int i = all.Count - 1; i >= 0; i--)
@@ -596,6 +619,7 @@ namespace CardPresentation
             if (removed) PersistChatHistory();
             RefreshAfterChatChange(null);
             UnityEngine.Debug.Log("[SocialStore] 已屏蔽玩家 id=" + playerId + "（本地落盘；历史清除 " + (removed ? "是" : "否") + " · 🔶 离线立即隐藏口径）");
+            return true;
         }
 
         static void RefreshAfterChatChange(string channel)
@@ -607,12 +631,16 @@ namespace CardPresentation
                 if (cp != null && cp.CurrentState == WindowState.Open) cp.RefreshMessages();
             }
             catch (Exception e) { UnityEngine.Debug.LogWarning("[SocialStore] 刷新聊天窗失败：" + e.Message); }
-            try
+            // 主菜单那块 ChatPreview 只订阅 Global（`channelType = 0`）；Alliance 频道的消息由联盟页自己的预览（ChatUpdated 订阅者）刷新。
+            if (channel == null || channel == "Global")
             {
-                var menu = MainMenuRuntime.InstanceOrFind();
-                if (menu != null) menu.UpdateChatPreviews();
+                try
+                {
+                    var menu = MainMenuRuntime.InstanceOrFind();
+                    if (menu != null) menu.UpdateChatPreviews();
+                }
+                catch (Exception e) { UnityEngine.Debug.LogWarning("[SocialStore] 刷新主菜单预览失败：" + e.Message); }
             }
-            catch (Exception e) { UnityEngine.Debug.LogWarning("[SocialStore] 刷新主菜单预览失败：" + e.Message); }
         }
     }
 }

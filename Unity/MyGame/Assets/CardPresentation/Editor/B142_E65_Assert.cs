@@ -14,9 +14,14 @@
 //            把 `Wallet` 拨到 1777 ⇒ 两个读口**同时**是 1777（灭自证：任一侧写死 0/2000 ⇒ 红）。
 //  C 卖卡阈值：`ShouldSellCardsFromCrate()` 跟着真账走 —— 2000 ⇒ false · 1601 ⇒ false（严格小于）· 1600 ⇒ true。
 //            **改前它恒真**（`GetOwnedCount` 恒 0）。
-//  D 分币种隔离：动水晶**不动**黑石/票据；C3/C5 与顶栏一致（今天 `CounterSpecs` 没给它们 `WalletKey` ⇒ 两边都 0）。
+//  D 分币种隔离：动水晶**不动**黑石/票据；C3/C5 与顶栏一致。
+//             🆕 会话447 迁移（SHELL-SHOP-001 · 钱包键统一）：`CounterSpecs` 已给 C3/C5 配 `Wallet` 权威键
+//             （`Wallet.KeyBlackStones` / `KeyGachaTickets`，`Shell/MainMenuRuntime.cs:2139-2152`）⇒ 两边读同一桶的 2000（旧注释写「两边都 0」，作废）。
 //  E 写口同账：`AddCurrency(ToCurrency(crystals), 456)` ⇒ `Wallet` 与 `GetOwnedCount` **同步 +456**；
-//             `AddCurrency(黑石, 5)`（没有记账路）⇒ 三个读口**全不动**（⛔ 不是静默写进水晶那一格）。
+//             🆕 会话447 迁移：`AddCurrency(黑石, 5)` 现在也入**黑石自己的权威桶**（`Wallet.KeyBlackStones`）⇒
+//             `GetOwnedCount(blackStones)` / `Wallet.Of(黑石键)` / 顶栏 `OwnedOf(CurBlackStones)` 同步 +5，且**水晶那一格不动**
+//             （⛔ 不会串到水晶 / 票券）；旧期望「黑石没有记账路 ⇒ 加不上、读数不动」随钱包键统一作废。
+//             依据：`_tmp_view/s447_agents/shop/delivery.md` §②/§⑥.3 + `Shell/Inventory.cs:1788-1794`。
 //  F 回归：`campaignPoints` / `energy` 两条**注入钩子**照旧优先（我的改动没把它们挤掉）。
 //
 // ============================ 🔴 灭自证（每条怎么才能红）============================
@@ -27,7 +32,9 @@
 //  · 保留改前的 `AddCurrency`（无背包 ⇒ 只出声、不加）⇒ E1 红。
 //
 // ============================ ⚠️ 顺序与副作用（接宿主时必读）============================
-//  · 本件**会写 `Wallet`**（内存字典，不落盘）⇒ 进 `try/finally`，`RestoreWallet()` 逐键还原（原本不存在的键会被**删掉**）。
+//  · 本件**会写 `Wallet`** ⇒ 进 `try/finally`，`RestoreWallet()` 逐键还原（原本不存在的键会被**删掉**）。
+//    🆕 会话447 迁移：`Wallet.Grant` 自 B142-E73 起会落盘（`Save()`）⇒ 本件另把 `SaveCenter.OverrideRoot` 临时指到自建临时目录、
+//    finally 还原并删；内存账按整表快照还原（`Run()` 处两段注释）。
 //  · 本件开头 `MainMenuRuntime.ClearCounterForTest()` 清两个自检拨盘（`_ownedForTest/_maxForTest`）——
 //    否则残余拨盘会让 `OwnedOf` 绕过 `Wallet`，B 组会假红。
 //  · **前提**：进程里**没有**登记 `Inventory<ICurrency>`（登记了就走原版背包支，与 `Wallet` 无关）。有 ⇒ B–E 如实跳过并计一条前提失败。
@@ -96,8 +103,21 @@ public static class B142_E65_Assert
         MenuCheck.Section(_sink, "B142-E65 · 货币名册播种 + `GetOwnedCount` 与顶栏读同一账（判据 `判据/B142_R18_CHK05块6.md` §二·1）");
 
         MainMenuRuntime.ClearCounterForTest();     // 见文件头「顺序与副作用」
+        // 🆕 会话447 迁移（夹具隔离加强）：
+        //   ① 整张 `Wallet.Gold` 先快照、finally 原样还原（先 `Wallet.Of` 触发懒加载，把宿主已读进来的账一并保住）。
+        //      理由：新 `Wallet.Grant` 会把 `Gold` 里该币的旧别名条目并进权威桶（`FoldRawAliasesInto` 会 Remove 别名键，
+        //      `Shell/DailyData.cs:3284-3298`）⇒ 旧的 `RestoreWallet`（只记 `SetWallet` 拨过的键）兜不住被并走的别名条目与
+        //      E 组新写入的黑石权威键。整表快照/还原保证本件不留脏账。
+        //   ② E 组的 `AddCurrency(水晶,456)` / `AddCurrency(黑石,5)` 走 `Wallet.Grant → Save()`，而 `Wallet` 自 B142-E73 起**会落盘**；
+        //      本件临时把 `SaveCenter.OverrideRoot` 指到自建临时目录（finally 还原并删），⛔ 不把自检的 +456/+5 写进宿主/玩家档。
+        Wallet.Of(Wallet.KeyCrystals);             // 只触发懒加载（读宿主原有账），值不参与断言
+        var walletSnapshot = new Dictionary<string, int>(Wallet.Gold);
+        string prevRoot = SaveCenter.OverrideRoot;
+        string tmpRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wf_s447_b142e65_" + System.Guid.NewGuid().ToString("N").Substring(0, 8));
+        System.IO.Directory.CreateDirectory(tmpRoot);
         try
         {
+            SaveCenter.OverrideRoot = tmpRoot;
             SectionA_Seeded();
             SectionB_SameLedger();
             SectionC_SellThreshold();
@@ -105,7 +125,14 @@ public static class B142_E65_Assert
             SectionE_WritePath();
             SectionF_HookRegression();
         }
-        finally { RestoreWallet(); }
+        finally
+        {
+            SaveCenter.OverrideRoot = prevRoot;
+            try { if (System.IO.Directory.Exists(tmpRoot)) System.IO.Directory.Delete(tmpRoot, true); } catch (System.Exception) { }
+            RestoreWallet();
+            Wallet.Gold.Clear();
+            foreach (var kv in walletSnapshot) Wallet.Gold[kv.Key] = kv.Value;
+        }
 
         Debug.Log(_sink.P + "B142-E65 合计：" + _sink.Pass + " 通过 / " + _sink.Fail + " 失败");
     }
@@ -242,19 +269,44 @@ public static class B142_E65_Assert
         C(CurrencyExtensions.GetOwnedCount(GameCurrency.crystals), o0 + 456,
            "E2 ★ 读口同步 **+456**（写与读同一格，⛔ 不是两处记账）");
 
-        // 没有记账路的币种：三个读口都不许动（⛔ 不许「顺手记进水晶」）
+        // 🆕 会话447 迁移（SHELL-SHOP-001 · 钱包键统一）：旧断言断 `CurBlackStones` 没有 `WalletKey`、「黑石加不上、读数不动」。
+        //   现在 `CounterSpecs` 给黑石配了独立权威键 `Wallet.KeyBlackStones`（`Shell/MainMenuRuntime.cs:2151-2152`），
+        //   `AddCurrency(C3, +5)` 走 `Wallet.Grant(KeyBlackStones, 5)` ⇒ 真入**黑石自己的桶**（`Shell/Inventory.cs:1788-1794`）。
+        //   迁成**正向判据**（判据更严，不是删断言）：键就是黑石的权威键；加 5 后黑石三个读口同步 +5；
+        //   水晶那一格分毫不差；票券那一格也不动（分币种隔离，⛔ 不是静默写进别人的格）。
+        //   依据：`_tmp_view/s447_agents/shop/delivery.md` §⑥.3 + `Shell/DailyData.cs:3175-3188`（权威键）。
         ICurrency black = CurrencyCatalog.Find(GameCurrency.blackStones);
+        Tr(black != null, "E3a **前提**：`ToCurrency(blackStones)` 查得到（= A 组播种成功）");
         string blackKey = WalletKeyOf(MainMenuRuntime.CurBlackStones);
-        Tr(blackKey == null,
-           "E3b **前提**：`CurBlackStones` 今天**没有** `WalletKey`（= 我们没有这一路记账；哪天配上了，E3/E4 的期望值要跟着改）");
-        if (blackKey == null)
+        C(blackKey, Wallet.KeyBlackStones,
+           "E3b ★（**会话447 迁移**；旧期望 `blackKey == null`）`CounterSpecs` 给 `CurBlackStones` 配的 `WalletKey` = 黑石权威键 `"
+         + Wallet.KeyBlackStones + "`（实得 `" + (blackKey ?? "<null>") + "`；字面量独立给出，⛔ 不是从被测实现里算出来的）");
+        if (black != null && blackKey != null)
         {
-            int c0 = Wallet.Of(key), stone0 = CurrencyExtensions.GetOwnedCount(GameCurrency.blackStones);
-            if (black != null) CurrencyExtensions.AddCurrency(black, 5);   // 会让 `cur-add:nokey` 出一次声（预期）
+            int c0 = Wallet.Of(key), c1 = CurrencyExtensions.GetOwnedCount(GameCurrency.crystals);
+            int stone0 = CurrencyExtensions.GetOwnedCount(GameCurrency.blackStones);
+            int stoneW0 = Wallet.Of(blackKey);
+            C(stone0, stoneW0,
+               "E3c ★（前提）加之前黑石两个读口一致：`GetOwnedCount(blackStones)` == `Wallet.Of(黑石权威键)`（各 " + stone0 + "）");
+            string ticketKey = WalletKeyOf(MainMenuRuntime.CurGachaTickets);
+            int ticket0 = string.IsNullOrEmpty(ticketKey) ? 0 : Wallet.Of(ticketKey);
+            CurrencyExtensions.AddCurrency(black, 5);   // 会话447 起：真发进黑石权威桶（不再走 `cur-add:nokey`）
             C(Wallet.Of(key), c0,
-               "E3 ★ 加黑石 **不动水晶那一格**（" + c0 + "）｜🧨 映射写错种 ⇒ 红");
-            C(CurrencyExtensions.GetOwnedCount(GameCurrency.blackStones), stone0,
-               "E4 ★ 黑石读数也不动（它没有 `WalletKey` ⇒ 加不上；⛔ 不是静默假装加上）");
+               "E3 ★ 加黑石 **不动水晶那一格**（" + c0 + "）｜🧨 映射写错种（把黑石记进水晶）⇒ 红");
+            C(CurrencyExtensions.GetOwnedCount(GameCurrency.crystals), c1,
+               "E3d ★ 同上：`GetOwnedCount(crystals)` 也不动（" + c1 + "）");
+            C(CurrencyExtensions.GetOwnedCount(GameCurrency.blackStones), stone0 + 5,
+               "E4 ★（**会话447 迁移**；旧期望「黑石读数不动、加不上」）`AddCurrency(黑石, 5)` ⇒ `GetOwnedCount(blackStones)` **+5**"
+             + "（" + stone0 + " → " + CurrencyExtensions.GetOwnedCount(GameCurrency.blackStones) + "）｜🧨 保留旧「只出声、不加」⇒ 红");
+            C(Wallet.Of(blackKey), stoneW0 + 5,
+               "E4b ★ `Wallet.Of(黑石权威键)` 同步 **+5**（写口与读口同一格：`Wallet.KeyBlackStones`）");
+            C(MainMenuRuntime.OwnedOf(MainMenuRuntime.CurBlackStones), stoneW0 + 5,
+               "E4c ★ 顶栏那个读口 `MainMenuRuntime.OwnedOf(CurBlackStones)` 也是 **" + (stoneW0 + 5) + "**（三处读数收成一处）");
+            if (!string.IsNullOrEmpty(ticketKey))
+                C(Wallet.Of(ticketKey), ticket0,
+                   "E4d ★ 同一次加黑石 **不动票券那一格**（`" + ticketKey + "` 仍 " + ticket0 + "）｜🧨 三种币共用一个键 ⇒ 红");
+            else
+                Tr(false, "E4d **前提**：`CurGachaTickets` 配了 `WalletKey`（实得 <null> ⇒ 没法验票券不受影响）");
         }
 
         SetWallet(key, 2000);

@@ -184,6 +184,7 @@ namespace CardPresentation
         public override void Open()
         {
             LastOpened = this;
+            ChatMessageRow.RecoverPendingTranslations();   // 会话447：上次在途的翻译请求不跨开窗残留
             Build();
             if (tabButtons != null) tabButtons.Click(StartTabIndex());      // #N92：`ChatPanelContext.startingChannel` 有值就落那个页，否则 Global（视觉第 1 个）
             RefreshHighlights();
@@ -606,9 +607,20 @@ namespace CardPresentation
                 {
                     if (act == "Block player")
                     {
-                        SocialOfflineStore.BlockPlayer(m != null ? m.PlayerId : null);
-                        if (_options != null) _options.gameObject.SetActive(false);
-                        OptionsFor = null;
+                        // 会话447：消息缺 PlayerId（只可能是离线夹具/残缺远端数据）时原版按 playerId 拉黑无从定位 ⇒
+                        // 不静默假装已屏蔽：保留面板、给出边界提示。
+                        bool blocked = SocialOfflineStore.BlockPlayer(m != null ? m.PlayerId : null);
+                        if (blocked)
+                        {
+                            if (_options != null) _options.gameObject.SetActive(false);
+                            OptionsFor = null;
+                        }
+                        else
+                        {
+                            LastOfflineNotice = OfflineBlockNoIdNotice;
+                            try { MessageToast.Show(OfflineBlockNoIdNotice, false); } catch (System.Exception) { }
+                            Debug.LogWarning("[Chat] `Block player` 未执行：当前消息没有 PlayerId ⇒ 无法定位要屏蔽的玩家；已提示用户。");
+                        }
                     }
                     else if (act == "Add as a friend")
                     {
@@ -629,10 +641,13 @@ namespace CardPresentation
                     }
                     else
                     {
-                        // 原版：gameAnalytics.SendReportMessage(playerId, msg+data) —— 分析上报走后端，离线无对等物，只出声、不假装已上报。
-                        Debug.Log("[Chat] `Report message`：基于离线边界，不会上报（原版走 gameAnalytics.SendReportMessage）：playerId="
-                                + (m != null ? m.PlayerId : "<null>") + " sender=" + who);
-                        LogServerOnly(act);
+                        // 原版：`Report` 确认后走 `gameAnalytics.SendReportMessage(playerId, msg+data)`（分析/后台上报，无本地可见状态改变）。
+                        // 会话447：离线无后端 ⇒ **不上报、不伪造成功**；但确认后不能毫无反应 ⇒ 给一条明确的离线边界提示（🔶 自拟文案）。
+                        Debug.LogWarning("[Chat] `Report message`：离线边界 —— 未上报（原版走 `gameAnalytics.SendReportMessage`，需在线后端）。"
+                                + " 待上报内容：playerId=" + (m != null ? m.PlayerId : "<null>") + " sender=" + who
+                                + " text=\"" + (m != null ? (m.Text ?? "") : "") + "\"");
+                        try { MessageToast.Show(OfflineReportNotice, false); } catch (System.Exception) { }
+                        LastOfflineNotice = OfflineReportNotice;
                     }
                 });
                 return;
@@ -730,9 +745,9 @@ namespace CardPresentation
                 _optAddFriend.Interactable = !alreadyFriend;
             }
             _options.gameObject.SetActive(true); if (!float.IsNaN(rowCenterY)) { float dy = rowCenterY - (OptPanelR.y1 + OptPanelR.y2) * 0.5f; MenuDraw.ApplyPxRect(_options, _options.parent, new PxRect(OptPanelR.x1, OptPanelR.y1 + dy, OptPanelR.x2, OptPanelR.y2 + dy)); }
-            Debug.Log("[Chat] 开选项面板：对着「" + (m != null ? m.Sender : "?") + "」"
+            Debug.Log("[Chat] 开选项面板：对着「" + (m != null ? m.Sender : "?") + "」（id=" + (m != null ? (m.PlayerId ?? "<无>") : "<无>") + "）"
                     + "（原版 `ChatPanel.ShowOptionsPanel → ChatPlayerOptionsPanel.ShowOptionsFor(message)`；"
-                    + "5 个钮的落地仍要服务器）");
+                    + "Add/Block/Profile/Challenge 走离线本地权威，Report 仅离线边界提示）");
         }
 
         /// <summary>好友表里有没有这个 id（原版 `FriendsManager` 的本地等价）。
@@ -760,6 +775,13 @@ namespace CardPresentation
             OptionsFor = null;
             CheckChatBan();
         }
+
+        /// <summary>🔶 自己设计（非原版文案）：离线无法上报时的明确边界提示（`Report message` 确认之后弹；⛔ 不写「举报已提交」）。</summary>
+        public const string OfflineReportNotice = "离线边界：当前未连接服务器，举报不会上报。";
+        /// <summary>🔶 自己设计（非原版文案）：消息缺少玩家标识时的屏蔽边界提示（原版一定带 playerId）。</summary>
+        public const string OfflineBlockNoIdNotice = "离线边界：这条消息没有玩家标识，无法屏蔽。";
+        /// <summary>会话447：最近一次给用户看的离线边界提示（Report / 无 id 屏蔽 / 翻译收口）；自检读口（也允许自检清空）。</summary>
+        public static string LastOfflineNotice { get; set; }
 
         /// <summary>= 原版 `ChatPanel.CheckChatBan()`（判据 `ChatPanel.cs:472-530`，逐句）：
         /// 按**当前页那个频道**问一次禁言 —— 禁言 ⇒ 发送键 / 输入框 `interactable = false` + 输入框写那句禁言文案；
@@ -1009,9 +1031,11 @@ namespace CardPresentation
             if (win == null || m == null) return;
             if (m.Type == SocialData.ChatMessage.TypeMessage || m.Type == SocialData.ChatMessage.TypeAnnouncement)
             {
-                if (_saidOnce.Add("translate"))
-                    Debug.LogWarning("[Chat] 点消息行 = 原版 `TranslateMessage()` —— 它走**远端 `TranslationService`**，"
-                                   + "本地没有对等物 ⇒ **不翻译、保持原文**（⛔ 不假装翻译过；三态字段 `TranslationStatus` 已留）。");
+                // 会话447（C18）：原版 `TranslateMessage()` 的三态机照原样走 —— `Normal → Translating`（官方「正在转换」尾注 +
+                // 绿材质）→ 调 `TranslationService.Translate(msg, onSuccess, onError)`。离线没有翻译服务（请求不可达）⇒
+                // **只可能走 onError 那支**：稍后自动回 `Normal`、保持原文，并给一条明确的离线边界提示。
+                // ⛔ 绝不把状态置成 `Translated(2)` / 不编译文（不伪装成功）。
+                BeginTranslate(win, m);
                 return;
             }
             if (m.Type != SocialData.ChatMessage.TypeDeckShare)
@@ -1344,11 +1368,18 @@ namespace CardPresentation
         /// 执行代理 B107_W13 2026-10-31。发送那一路另有一道（`ChatSend.Send` 里同一次剥离），⛔ 两道不能少任何一道。</summary>
         void Update()
         {
+            ChatMessageRow.TickTranslations();   // 会话447：到期的离线翻译请求按 onError 收口（无请求时是一次空表早退）
             var input = ChatSend.InputOf(this);
             if (input == null || !input.Editing) return;
             string v = input.Value ?? "";
             string s = StripRichTextTags(v);
             if (!string.Equals(s, v, System.StringComparison.Ordinal)) input.SetValue(s);
+        }
+
+        /// <summary>会话447：窗被关掉/销毁时把在途的离线翻译请求回 Normal（请求是内存态，不留在消息上装「正在转换」）。</summary>
+        void OnDisable()
+        {
+            ChatMessageRow.RecoverPendingTranslations();
         }
     }
 
@@ -1457,5 +1488,83 @@ namespace CardPresentation
             _transMats[i] = m;
             return m;
         }
+
+        // ============================================================ 🆕 会话447（C18）：翻译请求的离线边界（三态机照原版，只走失败支）
+        // 🔶 自己设计（非原版数值）：离线「请求在途」的停留时长。原版 `TranslationService.Translate` 是远端异步调用，
+        //    `Normal → Translating`（绿材质 + 官方 `MainMenu/Messages/Translating` 尾注）后等回调；成功才 `Translated`（米色 + 译文），
+        //    失败（`onError`）把 `translationStatus` 写回 `Normal` 再刷新。离线无服务可调 ⇒ 用一段短暂的本地在途窗口模拟
+        //    「已发出、等回包」，到点**只能按 onError 回到 Normal**，并提示用户这是离线边界。选 450 ms 只为让 Translating
+        //    这一帧在 60fps 下看得见；不改变任何原版语义（成功支不可达、不伪造译文）。
+        public const int OfflineTranslatePendingMs = 450;
+        /// <summary>🔶 自己设计（非原版文案）：离线无翻译服务时的明确边界提示（不冒充「已翻译/翻译失败」的服务器错误）。</summary>
+        public const string OfflineTranslateNotice = "离线边界：翻译服务不可用，未翻译，保持原文。";
+
+        sealed class PendingTranslation { public SocialData.ChatMessage Message; public long DeadlineMs; }
+        static readonly List<PendingTranslation> _translating = new List<PendingTranslation>();
+        static long _transClockMs;
+        /// <summary>自检用：最近一次点行翻译的模拟时钟（毫秒；只在没给 nowMs 的自检推进时使用）。</summary>
+        public static long TranslateClockForTest { get { return _transClockMs; } set { _transClockMs = value; } }
+        /// <summary>离线在途的翻译请求数（自检读口）。</summary>
+        public static int PendingTranslationCount { get { return _translating.Count; } }
+
+        static long WallMs() { return (long)(System.DateTime.UtcNow - new System.DateTime(1970, 1, 1, 0, 0, 0, System.DateTimeKind.Utc)).TotalMilliseconds; }
+
+        /// <summary>= 原版 `ChatMessageUI.OnMessageClicked → TranslateMessage()` 的入口：只有 `Normal(0)` 才发起（其余状态早退，原版第一句）。
+        /// 置 `Translating(1)` → 重画当前页（正文尾注 + 字体材质）→ 记录一笔离线在途请求；结果只能由 <see cref="TickTranslations"/> 按失败收口。</summary>
+        public static bool BeginTranslate(ChatPanel win, SocialData.ChatMessage m)
+        {
+            if (m == null) return false;
+            if (m.Type != SocialData.ChatMessage.TypeMessage && m.Type != SocialData.ChatMessage.TypeAnnouncement) return false;
+            if (m.TranslationStatus != TransNormal) return false;       // 原版：非 Normal 直接 return（不重复提交）
+            m.TranslationStatus = TransTranslating;
+            long baseNow = _transClockMs > 0 ? _transClockMs : WallMs();     // 自检可钉时钟（TranslateClockForTest）；生产走真实墙钟
+            _translating.Add(new PendingTranslation { Message = m, DeadlineMs = baseNow + OfflineTranslatePendingMs });
+            if (win != null) win.RefreshMessages();
+            ChatPanel.LastOfflineNotice = OfflineTranslateNotice;
+            Debug.Log("[Chat] 点消息行 = 原版 `TranslateMessage()`：已置 `Translating`（官方「" + Loc.T(TranslatingTipTerm) + "」尾注）并「发出」翻译请求。"
+                    + "⚠️ 离线边界：没有 `TranslationService` 远端 ⇒ 不会译出任何文字，约 " + OfflineTranslatePendingMs + "ms 后按原版 onError 支回 `Normal`、保持原文。");
+            return true;
+        }
+
+        /// <summary>推进离线翻译请求：到期的请求一律按原版 `onError` 收口（状态回 `Normal`、重画当前页）并提示离线边界。
+        /// 生产由 `ChatPanel.Update` 每帧调用；批处理自检可传 <paramref name="nowMs"/> 手动推进（没有帧循环）。</summary>
+        public static void TickTranslations(long nowMs = 0)
+        {
+            if (_translating.Count == 0) return;
+            long now = nowMs > 0 ? nowMs : (_transClockMs > 0 ? _transClockMs : WallMs());
+            if (nowMs > 0) _transClockMs = nowMs;
+            bool any = false;
+            for (int i = _translating.Count - 1; i >= 0; i--)
+            {
+                var p = _translating[i];
+                if (p == null || p.Message == null) { _translating.RemoveAt(i); continue; }
+                if (now < p.DeadlineMs) continue;
+                p.Message.TranslationStatus = TransNormal;       // = 原版 onError：translationStatus = Normal
+                _translating.RemoveAt(i); any = true;
+            }
+            if (!any) return;
+            var cp = ChatPanel.LastOpened;
+            if (cp != null && cp.CurrentState == WindowState.Open) cp.RefreshMessages();
+            ChatPanel.LastOfflineNotice = OfflineTranslateNotice;
+            try { MessageToast.Show(OfflineTranslateNotice, false); } catch (System.Exception) { }
+            Debug.LogWarning("[Chat] 翻译请求收口：离线无 `TranslationService`（原版远端）⇒ 按 onError 回到 `Normal`，原文未改；已提示用户：" + OfflineTranslateNotice);
+        }
+
+        /// <summary>把仍在途的翻译请求全部按失败回 `Normal`（关窗/重建时调用：请求本身是内存态，不该跨关闭残留成永久「正在转换」）。
+        /// 不弹提示（用户已离开）。</summary>
+        public static void RecoverPendingTranslations()
+        {
+            if (_translating.Count == 0) return;
+            for (int i = 0; i < _translating.Count; i++)
+            {
+                var p = _translating[i];
+                if (p != null && p.Message != null && p.Message.TranslationStatus == TransTranslating) p.Message.TranslationStatus = TransNormal;
+            }
+            _translating.Clear();
+            Debug.Log("[Chat] 翻译请求随聊天窗关闭/重建而取消 ⇒ 在途项全部回 `Normal`（原版请求也是内存态）。");
+        }
+
+        /// <summary>自检用：重置翻译在途表（不动消息数据）。</summary>
+        public static void ResetTranslationStateForTest() { _translating.Clear(); _transClockMs = 0; }
     }
 }

@@ -463,8 +463,34 @@ namespace CardPresentation
             else ShowTrophies();                 // 原版：`trophiesButton.isOn = true` + 显示 Trophies + `onTrophyTab = true`
         }
 
-        /// <summary>见 <see cref="Initialize"/>。幂等（只切显隐 + 重填一次）。</summary>
-        void OnEnable() { Initialize(); }
+        /// <summary>见 <see cref="Initialize"/>。幂等（只切显隐 + 重填一次）。
+        /// 🆕 会话447：同时订阅离线聊天仓库的更新 —— 联盟频道的普通消息（聊天窗里发的）也会让本页 ChatPreview 重算；
+        /// 只收到 Commit/AllianceChanged 才刷新的话，关掉聊天窗回来看到的是旧预览。</summary>
+        void OnEnable()
+        {
+            EnsureAllianceChatSubscription();
+            Initialize();
+        }
+
+        void OnDisable()
+        {
+            if (_allianceChatSubscribed) { SocialOfflineStore.ChatUpdated -= OnAllianceChatUpdated; _allianceChatSubscribed = false; }
+        }
+
+        bool _allianceChatSubscribed;
+        void EnsureAllianceChatSubscription()
+        {
+            if (_allianceChatSubscribed) return;
+            SocialOfflineStore.ChatUpdated += OnAllianceChatUpdated;
+            _allianceChatSubscribed = true;
+        }
+
+        void OnAllianceChatUpdated(string channel)
+        {
+            if (this == null) return;
+            if (!string.IsNullOrEmpty(channel) && channel != SocialData.AllianceChatChannel) return;
+            RefreshChatPreview();
+        }
 
         public void ShowGeneral()
         {
@@ -535,12 +561,12 @@ namespace CardPresentation
         {
             if (_chatPreview == null) return;
             bool inAlliance = SocialData.AllianceIsMember;
-            if (!inAlliance) { SetChatPreviewVisible(false); return; }
+            if (!inAlliance) { AllianceChannelPreviewCount = 0; SetChatPreviewVisible(false); return; }
             var all = SocialData.ChatMessages;
             var picked = new System.Collections.Generic.List<SocialData.ChatMessage>();
             for (int i = all.Count - 1; i >= 0 && picked.Count < 2; i--)
                 if (all[i] != null && all[i].Channel == SocialData.AllianceChatChannel) picked.Insert(0, all[i]);
-            if (picked.Count == 0) { SetChatPreviewVisible(false); return; }
+            if (picked.Count == 0) { AllianceChannelPreviewCount = 0; SetChatPreviewVisible(false); return; }
             string t0 = SocialData.Text(picked[0]);
             if (_previewRow1 != null) MainMenuRuntime.SetPreviewRow(_previewRow1, picked[0].Sender, t0);
             if (_previewRow2 != null)

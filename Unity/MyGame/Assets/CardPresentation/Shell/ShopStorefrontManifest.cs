@@ -27,7 +27,7 @@
 //   旧断言（会话 444/445/446 迁移后的 Catalog 通用机制：Grid/滚动/软边/倒计时/限购/传奇确认/购买落盘/图标遮挡…）继续在
 //   **显式夹具模式**下实跑：`SetLegacyFixturePagesForTest(true)` 把 Pages 换回旧的 4 条清单（与改前逐字段相同）。
 //
-//   🔶 自己设计（非原版 · 仅测试接缝）：`Application.isBatchMode` 下默认用旧样例夹具清单，使既有 Editor 批处理断言（ShopScene/ShellScene/CollectionScene…）
+//   🔶 自己设计（非原版 · 仅测试接缝）：Editor **批处理**（会话447 热修起：`#if UNITY_EDITOR` 下按进程命令行 `-batchmode` 纯托管判定，⛔ 不在静态初始化期调 `Application.isBatchMode`）默认用旧样例夹具清单，使既有 Editor 批处理断言（ShopScene/ShellScene/CollectionScene…）
 //   在未改动的情况下继续覆盖通用机制；**构建出的 Player / Editor 非批处理运行一律是生产清单**。新断言 `ShopGoldCatalog_Assert`
 //   显式 `SetLegacyFixturePagesForTest(false)` 切到生产清单并验收 Gold 真页，结束时 `finally` 还原。
 //   ⛔ 生产清单里没有 Daily 自造样例；Items/VIP 仍是显式 `OfflineFixtureSample`，不冒充原版。
@@ -172,19 +172,60 @@ namespace CardPresentation
         };
 
         // 默认：Editor 批处理（旧断言宿主）走显式夹具清单；Player / Editor 非批处理 = 生产清单。理由/边界见文件头。
-        static bool _legacyFixturePages = UnityEngine.Application.isBatchMode;
+        // 🆕 会话447 热修（MainMenuScene.Run 实跑抓到）：**⛔ 绝不能在静态字段初始化器 / .cctor 里调 `Application.isBatchMode`** ——
+        //   `ShopData` 的静态字段 `Pages = ShopStorefrontManifest.BuildPages()` 首次被触碰是在 `ShopWindow` 的 MonoBehaviour 构造函数里
+        //   （`AddComponent<ShopWindow>()` → `new ShopWindow()` → `ShopData.Pages`）⇒ Unity 抛
+        //   `UnityException: get_isBatchMode is not allowed to be called from a MonoBehaviour constructor` → `ShopStorefrontManifest..cctor` 失败
+        //   → `ShopData..cctor` TypeInitializationException → 商店窗没有 Tab，随后切页 NRE。ShopScene 宿主先碰 ShopData 于非构造路径所以没炸。
+        //   修法：字段只给托管默认值（零 Unity API）；**首次读属性时**才判定，且判定本身也**不碰任何 UnityEngine.Application 实例 API**：
+        //   · `#if UNITY_EDITOR`（仅编辑器编译；Player 构建里整段不编入 ⇒ 真 Player 永远走生产清单，含 headless/-batchmode）：
+        //     读 `System.Environment.GetCommandLineArgs()` 里的 `-batchmode`（Unity Editor 批处理宿主 `Unity.exe -batchmode -quit -executeMethod …`
+        //     的实际启动参数；纯托管，静态初始化 / MonoBehaviour 构造期调用合法）。等价于旧 `Application.isBatchMode` 的 Editor 批处理语义：
+        //     Editor 批处理 ⇒ true（旧样例夹具清单）；Editor 非批处理 ⇒ false（生产清单）。
+        //   · 显式测试接缝 `SetLegacyFixturePagesForTest` 仍可强制切换（先写值并置已解析，不再探测）。
+        static bool _legacyFixturePages;        // 解析后的值（字段初始化器 = 托管默认 false，⛔ 不调 Unity API）
+        static bool _legacyFixtureResolved;     // 是否已解析 / 已被测试接缝显式赋值
 
-        /// <summary>当前生效的是不是旧样例夹具清单（仅 Editor 批处理默认 true；Player 恒 false）。</summary>
-        public static bool LegacyFixturePagesForTest { get { return _legacyFixturePages; } }
+        /// <summary>Editor 批处理默认判定（纯托管，懒解析一次）。⛔ 别改回 `UnityEngine.Application.isBatchMode` 的字段初始化器/cctor 调用。</summary>
+        static bool ResolveLegacyFixtureDefault()
+        {
+#if UNITY_EDITOR
+            try
+            {
+                string[] args = System.Environment.GetCommandLineArgs();
+                if (args != null)
+                    for (int i = 0; i < args.Length; i++)
+                    {
+                        string a = args[i];
+                        if (!string.IsNullOrEmpty(a) && string.Equals(a, "-batchmode", System.StringComparison.OrdinalIgnoreCase)) return true;
+                    }
+            }
+            catch (System.Exception) { }
+            return false;
+#else
+            return false;   // Player 构建（含正常启动 / headless / -batchmode）恒生产清单；旧样例夹具只由 Editor 批处理或显式测试接缝启用
+#endif
+        }
+
+        /// <summary>当前生效的是不是旧样例夹具清单（仅 Editor 批处理默认 true；Player 恒 false；测试接缝可显式覆盖）。</summary>
+        public static bool LegacyFixturePagesForTest
+        {
+            get
+            {
+                if (!_legacyFixtureResolved) { _legacyFixturePages = ResolveLegacyFixtureDefault(); _legacyFixtureResolved = true; }
+                return _legacyFixturePages;
+            }
+        }
 
         /// <summary>当前生效清单（生产 4 条 / 夹具 4 条）。既有读口名字保持不变。</summary>
-        public static ShopStorefrontEntry[] Entries { get { return _legacyFixturePages ? LegacyFixtureEntries : ProductionEntries; } }
+        public static ShopStorefrontEntry[] Entries { get { return LegacyFixturePagesForTest ? LegacyFixtureEntries : ProductionEntries; } }
 
         /// <summary>🆕 会话447（🔶 仅测试接缝）：切换 Pages 用生产清单还是旧样例夹具清单，并原地重写 `ShopData.Pages`。
         /// 只应在自建商店窗之前调用；新 Gold/Catalog 断言在 try/finally 里切生产再还原。Player 构建永不走这里。</summary>
         public static void SetLegacyFixturePagesForTest(bool legacy)
         {
             _legacyFixturePages = legacy;
+            _legacyFixtureResolved = true;     // 会话447：显式接缝优先级最高，不再做批处理默认探测
             var built = BuildPages();
             var pages = ShopData.Pages;
             if (pages == null) return;

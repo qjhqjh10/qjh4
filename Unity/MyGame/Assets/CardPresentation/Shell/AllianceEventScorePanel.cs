@@ -100,6 +100,11 @@ namespace CardPresentation
             // 根自己也带矩形（原版根框 **383.59 × 511.52**；子件坐标都是「面板帧 + (x1,y1)」的绝对 px）
             MenuDraw.ApplyPxRect(go.transform, parent, new PxRect(x1, y1, x1 + RootW, y1 + RootH));
             c.Build(x1, y1);
+            // 🆕 会话447（离线接线）：真实运行（Player / PlayMode）里 `Create` 的宿主只有 `DraftModeWindow.BuildAlliancePage` ——
+            // 它建完会固定调 `SetInAlliance(false)`（旧口径「本地不在盟」）。这里在运行态自动按本地离线联盟绑定，
+            // 并让之后的显式 `SetInAlliance` 跟随本地权威（见下），于是 Draft 联盟页在已入盟时显示真实盟名、未入盟走 No Alliance，
+            // 无需改 `DraftModeWindow.cs`。⚠️ Editor 批处理（isPlaying=false）不自动绑 ⇒ 旧 A103 自检的「出厂 In Alliance」原样保留。
+            if (Application.isPlaying) c.RefreshFromLocalAlliance();
             return c;
         }
 
@@ -193,10 +198,22 @@ namespace CardPresentation
         /// （出厂 = `true`，照 prefab 实测值），⛔ 不假装我们从服务器读到了它。</para></summary>
         public void SetInAlliance(bool inAlliance)
         {
+            // 会话447：运行态一旦由 `RefreshFromLocalAlliance` 绑定（`Create` 自动 / 调用方显式），联盟内/外只认本地权威仓库 ——
+            // 旧调用点 `DraftModeWindow` 写死的 `SetInAlliance(false)` 不再能把已入盟玩家压成 No Alliance 空态（带一次日志）。
+            if (_allianceWatch && Application.isPlaying)
+            {
+                bool actual = SocialData.AllianceIsMember;
+                if (inAlliance != actual)
+                {
+                    if (!_warnedOverride) { _warnedOverride = true; Debug.Log("[Alliance] `Alliance Event Score Panel.SetInAlliance(" + inAlliance + ")`：面板已绑定本地联盟状态（实际在盟=" + actual + "）⇒ 以本地权威为准。"); }
+                    inAlliance = actual;
+                }
+            }
             _inAllianceState = inAlliance;
             if (_inAlliance != null) _inAlliance.gameObject.SetActive(inAlliance);
             if (_noAlliance != null) _noAlliance.gameObject.SetActive(!inAlliance);
         }
+        bool _warnedOverride;
 
         /// <summary>联盟名那一格（原版 `allianceNameText`；`Initialize(string allianceName, …)` 里灌）。
         /// 出厂态 = **prefab 原文 `PlaceholderName`**（本地没有联盟名 ⇒ ⛔ 不编一个名字）。
@@ -303,6 +320,55 @@ namespace CardPresentation
             if (_noLb != null && _noLb.gameObject.activeSelf != on) _noLb.gameObject.SetActive(on);
             Debug.Log("[Alliance] `SetLeaderboardId(" + (leaderboardId ?? "null") + ")` ⇒ 两颗 `Leaderboard Button` "
                     + (on ? "**开**（点击开 id = " + _leaderboardToOpen + " 那张榜）" : "**都关**（原版：id 空 ⇒ 两钮 SetActive(false)）"));
+        }
+
+        // ============================================================ 🆕 会话447：按本地离线联盟状态绑定（原版 `Initialize` 的 `IsInGroup` 分叉）
+        // 原版 `AlliancesEventScorePanel.Initialize`（`decomp_full/AlliancesEventScorePanel__Initialize.c` /
+        // ilspy `AlliancesEventScorePanel.cs:56-162`）：`AlliancesManager.IsInGroup` 真 ⇒ 开 `In Alliance`、关 `No Alliance`、
+        // `allianceNameText = allianceName`、`scoreBar.Initialize(currentScore, scoringThresholds)`；假 ⇒ 反之。
+        //   · `IsInGroup` / `allianceName` 的离线等价有据可做：`SocialData.AllianceIsMember` / 当前 Group 快照的盟名；
+        //   · `currentScore = AlliancesManager.GetEventScore(draftData.eventId)`、`scoringThresholds = draftData.milestones` 是
+        //     **活动下发数据 + 服务器记分**：本地活动目录里没有联盟轮抽的实时分数/里程碑 ⇒ **不编数字、不调 `SetScore`**
+        //     （记分条保持出厂占位值，并出声）；`leaderboardId` 同样无源 ⇒ `SetLeaderboardId(null)` 两钮隐藏。
+        // 调用方 = 轮抽结算/联盟页的宿主（`DraftModeWindow.BuildAlliancePage`）。该文件本轮不在白名单 ⇒ 见交付回报的接线点；
+        // 老宿主（MainMenuScene / B109_E12）继续走显式 `SetInAlliance` 原语义，不受影响。
+        bool _allianceWatch;
+
+        /// <summary>按本机离线联盟仓库铺 `In Alliance / No Alliance`（之后随 `SocialData.AllianceChanged` 自动重铺）。</summary>
+        public void RefreshFromLocalAlliance()
+        {
+            if (!_allianceWatch) { _allianceWatch = true; SocialData.AllianceChanged += OnLocalAllianceChanged; }
+            ApplyLocalAllianceState();
+        }
+
+        void OnLocalAllianceChanged()
+        {
+            if (this == null) { SocialData.AllianceChanged -= OnLocalAllianceChanged; return; }
+            ApplyLocalAllianceState();
+        }
+
+        void OnDestroy()
+        {
+            if (_allianceWatch) { SocialData.AllianceChanged -= OnLocalAllianceChanged; _allianceWatch = false; }
+        }
+
+        void ApplyLocalAllianceState()
+        {
+            try { SocialData.EnsureAllianceLoaded(); }
+            catch (System.Exception e) { Debug.LogWarning("[Alliance] Alliance Event Score Panel：离线联盟仓库读取异常：" + e.Message); }
+            bool inAlliance = SocialData.AllianceIsMember;
+            if (inAlliance)
+            {
+                var g = SocialData.AllianceCurrentGroupSnapshot();
+                string name = g != null ? (g.Name ?? "") : (SocialData.AllianceName ?? "");
+                SetAllianceName(name);
+                SetInAlliance(true);
+            }
+            else SetInAlliance(false);
+            SetLeaderboardId(null);     // 原版 id 来自活动下发；离线无源 ⇒ 两钮关（不是漏接）
+            Debug.Log("[Alliance] `Alliance Event Score Panel` 按本地离线联盟绑定：InAlliance=" + inAlliance
+                    + (inAlliance ? " · 盟名=" + (SocialData.AllianceName ?? "") : "")
+                    + "。⚠️ 活动分数/里程碑/榜 id 在服务器与活动下发数据里，离线无源 ⇒ 记分条保持 prefab 出厂占位、不上编数字。");
         }
 
         // ============================================================ 助手

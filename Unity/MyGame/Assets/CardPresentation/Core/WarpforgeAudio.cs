@@ -50,6 +50,13 @@ namespace CardPresentation
             _music = _fx = _vo = 1f;
             // 只有音乐有存档（原版行为）
             if (PlayerPrefs.HasKey(MusicPrefKey)) _music = Mathf.Clamp01(PlayerPrefs.GetFloat(MusicPrefKey, 1f));
+            // 🆕 2026-12-26（会话447）：三个 `GameStaticData` 音量格是活镜像（原版滑块写的就是它们）。本类
+            // `Ensure()` 在 `BeforeSceneLoad` 自启时把音乐从 `PlayerPrefs` 读回来，但旧码没同步镜像 ⇒ 第一拍
+            // 读 `GameStaticData.MusicVolume` 仍是出厂 1.0（FX/语音的持久值由启动后 `LocalPlayerDataStore.Apply`
+            // 灌进来，这里先对齐出厂/本地值）。真源仍是本类 `_music/_fx/_vo`，⛔ 不反向读镜像。
+            GameStaticData.MusicVolume = _music;
+            GameStaticData.SoundFxVolume = _fx;
+            GameStaticData.VoiceOversVolume = _vo;
 
             _mixer = Resources.Load<AudioMixer>(MixerResource);
             if (_mixer == null)
@@ -211,6 +218,42 @@ namespace CardPresentation
             _vo = Mathf.Clamp01(v);
             GameStaticData.VoiceOversVolume = _vo;           // 镜像（`MediaTab.VoiceOversValueChange` 同一形状）
             Write("VolumeVoices", _vo);                     // 原版：**不落盘**
+        }
+
+        // ══════════════════════════════════════════════════════════════════════════════════════
+        //  🆕 2026-12-27（会话449 真机验收残余 · m004_restart）：把三个 `GameStaticData` 音量**活镜像**重新对齐到本类真值
+        //  症状：拖三条音量 → 关窗（总档写 music18/fx16/vo19）→ 新进程同隔离根重启：
+        //    `LocalPlayerDataStore.LoadAtStartup → Apply` 已把 `_music/_fx/_vo` 与 mixer 还原成 .18/.16/.19（audible/UI 持久化正常），
+        //    但随后 `MainMenuRuntime.Awake` 第 2 句 `GameStaticData.LoadSharedDefaultValues()` 又把三格静态镜像写回出厂 1.0/1.0/1.0
+        //    （`GameStaticData.cs` 那是原版「默认值快照」语义，⛔ 不改它）⇒ 重启后探针读到 `gameStaticData.*VolumeMirror = 1`
+        //    与真值不符。`Apply` 若晚于 Awake 跑则本来就会把镜像写对；只在「Apply 先、Awake 后」这一时序出现。
+        //  修法：本类是真源（`_music/_fx/_vo`，每个 setter 与 `Ensure()` 都写镜像）。公开本方法，由 `MainMenuRuntime.Awake`
+        //    在 `LoadSharedDefaultValues()` **之后**调用一次 ⇒ 无论 LoadSharedDefaultValues 在 Apply 前/后，启动完成后三镜像恒等真值。
+        //  ⚠️ 本方法只做三句 `GameStaticData.<X>Volume = _x` + 变化时一条日志：
+        //    ⛔ 不写 PlayerPrefs / 不改 mixer 浮点 / 不碰存档与文件 / 不调用任何 setter（只 `Ensure()` 幂等确保初值已读）。
+        //    批处理/自检/编辑态安全（`Ensure()` 只在首次加载 `Resources/Audio/Main Mixer`）。
+        //  ══════════════════════════════════════════════════════════════════════════════════════
+        /// <summary>把 `GameStaticData.MusicVolume / SoundFxVolume / VoiceOversVolume` 三个活镜像重新对齐到
+        /// <see cref="WarpforgeAudio"/> 真值（`_music/_fx/_vo`）。启动时 `LoadSharedDefaultValues()` 写回出厂快照后调用；
+        /// 不写盘、不动 mixer、不改真源。返回是否发生过对齐（镜像原本有偏差 ⇒ true）。</summary>
+        public static bool ResyncGameStaticMirrors()
+        {
+            Ensure();                                          // 幂等：首启已由 AutoInit(BeforeSceneLoad) 跑过；这里只保证真值已就绪
+            float m0 = GameStaticData.MusicVolume, fx0 = GameStaticData.SoundFxVolume, vo0 = GameStaticData.VoiceOversVolume;
+            GameStaticData.MusicVolume = _music;
+            GameStaticData.SoundFxVolume = _fx;
+            GameStaticData.VoiceOversVolume = _vo;
+            bool changed = !Mathf.Approximately(m0, _music) || !Mathf.Approximately(fx0, _fx) || !Mathf.Approximately(vo0, _vo);
+            if (changed)
+                Debug.Log("[Audio] ResyncGameStaticMirrors：GameStaticData 音量镜像 "
+                        + m0.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "/"
+                        + fx0.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "/"
+                        + vo0.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + " → 真值 "
+                        + _music.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "/"
+                        + _fx.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "/"
+                        + _vo.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+                        + "（源 = WarpforgeAudio 真源；不写盘、不动 mixer）");
+            return changed;
         }
 
         /// <summary>四个暴露参数认不认得（自检用）。**名字对不上 `GetFloat` 会返回 false** ——

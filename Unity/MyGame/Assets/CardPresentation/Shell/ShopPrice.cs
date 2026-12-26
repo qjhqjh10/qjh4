@@ -48,9 +48,10 @@
 //  · **离线钱包**：原版 `HasEnoughCurrency` 查 `InventoryManager` 真实库存（已关服，无来源）；本工程既有口径 = `Wallet`（`Shell/DailyData.cs`：
 //    每键未记账都给 `StartAmount = 2000`，用户 2026-09-17 / 2026-10-24 边界②；已记账/发放会经 `SaveCenter` 落 `_ours_Wallet` 持久）。
 //    🆕 会话446：`Wallet` 同时是 Phase C 真实交易的扣款/退款对象；`OfflineShopLedger` 严格用 `Wallet.Grant(key, -Amount)` + `+Amount` 回退并回读盘。
-//    旧 `ShopTabPage.CurrencyKeyFor` 已废；本文件按枚举决定钱包键 `WalletKeyOf`：gold / crystals / campaignPoints 用既有 `MainMenuRuntime.CounterSpecs.WalletKey`；
-//    blackStones / gachaTickets 沿用旧商店已在用的两个键（保持余额与买得起判定不变）；其余本地本来没有记账路的币种给
-//    `shop_currency_sim_<名>` 的离线模拟键（同样未记账 ⇒ 默认 2000）。`ShopPriceRules.CanAfford` 只判不扣；旧 fixture 购买仍不扣款，真实容器由账本扣。
+//    旧 `ShopTabPage.CurrencyKeyFor` 已废；本文件按枚举决定钱包键 `WalletKeyOf` = `Wallet.Key*`（会话447 起与 `MainMenuRuntime.CounterSpecs.WalletKey` 同一权威表、逐字相同）。
+//    ⚠️ 历史（会话446 及以前）：gold / crystals / campaignPoints 用顶栏键，blackStones / gachaTickets 另用大图键（顶栏读不到 ⇒ 扣了顶栏不变），
+//    energy / raidMedals 用 `shop_currency_sim_<名>` 且顶栏无键。会话447 已统一：旧大图键/孤儿键全部作为 `Wallet.CanonicalKey` 的别名并入同一桶，旧档按净额保守合并。
+//    `ShopPriceRules.CanAfford` 只判不扣；旧 fixture 购买仍不扣款，真实容器由账本扣。
 //  · **真钱离线边界**：原版有 IAP 明细时可点并走真实支付 SDK；离线版**没有真实支付通道** ⇒ 任何 realMoney 报价一律不可购：
 //    未知 IAP 串 ⇒ 印 `--` + 硬禁；已知本地化串 ⇒ 只按原版显示该串，仍硬禁、`Buy`/`DoBuy` 在数据层拒绝，⛔ 绝不调用真实支付。
 
@@ -199,12 +200,15 @@ namespace CardPresentation
         public const string CampaignPointsSmallIcon = "40K_genearl_icon_Campaign_points";
 
         // ---- 🔶 离线钱包键（非原版；原版查 InventoryManager 真实库存）----
-        public const string WalletKeyGold = "40k_topmarquee_currency_gold";                  // = MainMenuRuntime.CounterSpecs（gold）
-        public const string WalletKeyCrystals = "40k_general_icon_currency_crystal";          // = MainMenuRuntime.CounterSpecs（crystals）
-        public const string WalletKeyCampaignPoints = "40K_genearl_icon_Campaign_points_big"; // = MainMenuRuntime.CounterSpecs（campaignPoints）
-        public const string WalletKeyBlackStones = "40k_general_icon_currency_blackstone";    // 旧 ShopTabPage.CurrencyKeyFor 已在用的键（保持余额）
-        public const string WalletKeyGachaTickets = "40K_icon_ticket_bundle";                 // 旧 ShopTabPage.CurrencyKeyFor 已在用的键（保持余额）
-        public const string OfflineWalletKeyPrefix = "shop_currency_sim_";                    // 本地无既有记账路的币种（未记账 ⇒ Wallet.Of 给 StartAmount）
+        // 🆕 会话447（SHELL-SHOP-001 钱包键统一）：**唯一权威表 = `Wallet.Key*`（`Shell/DailyData.cs`）**；这里只转引，⛔ 不再各自写字面量。
+        // 原版真值：币种身份 = `GameCurrency` / `ICurrency`（`CurrencyExtensions.GetOwnedCount` / `CurrencyValue.HasEnoughCurrency`），
+        // 图标名只是表现 ⇒ 同币异名（小图/大图/旧孤儿键）全部经 `Wallet.CanonicalKey` 归到同一桶；各 `GameCurrency` 彼此独立。
+        public const string WalletKeyGold = Wallet.KeyGold;                           // 40k_topmarquee_currency_gold
+        public const string WalletKeyCrystals = Wallet.KeyCrystals;                   // 40k_topmarquee_currency_crystal（旧大图键 40k_general_icon_currency_crystal 是别名）
+        public const string WalletKeyCampaignPoints = Wallet.KeyCampaignPoints;       // 40K_genearl_icon_Campaign_points_big（小图 …_Campaign_points 是别名）
+        public const string WalletKeyBlackStones = Wallet.KeyBlackStones;             // 40k_topmarquee_currency_blackstone（旧大图键/真实资源名是别名）
+        public const string WalletKeyGachaTickets = Wallet.KeyGachaTickets;           // 40K_icon_ticket_bundle（小图 40k_topmarquee_currency_ticket 是别名）
+        public const string OfflineWalletKeyPrefix = "shop_currency_sim_";            // 本地无既有记账路的币种（未记账 ⇒ Wallet.Of 给 StartAmount）
 
         static readonly HashSet<GameCurrency> _missingIconNoted = new HashSet<GameCurrency>();
 
@@ -294,19 +298,20 @@ namespace CardPresentation
         /// <summary>自检用：清掉缺图记录（让下一次缺图重新出声一次，供日志硬断言）。生产不调用。</summary>
         public static void ResetMissingIconNoticesForTest() { _missingIconNoted.Clear(); }
 
-        /// <summary>🔶 自己设计（非原版）：币种枚举 ⇒ `Wallet` 记账键（原版 `InventoryManager.HasEnough` 的离线等价物；未记账键默认 2000，已发/已扣则读持久账）。
+        /// <summary>🔶 自己设计（非原版）：币种枚举 ⇒ `Wallet` **权威记账键**（原版 `InventoryManager.HasEnough` 的离线等价物；未记账键默认 2000，已发/已扣则读持久账）。
+        /// 🆕 会话447：七种软币全部映射到 `Wallet.Key*`，与 `MainMenuRuntime.CounterSpecs.WalletKey` **逐字相同**（顶栏/商店/奖励/卖卡同一账）。
         /// 不属于「可付币种」的（realMoney/free/unavailable/未定义）返回 null。</summary>
         public static string WalletKeyOf(GameCurrency currency)
         {
             switch (currency)
             {
-                case GameCurrency.gold: return WalletKeyGold;
-                case GameCurrency.crystals: return WalletKeyCrystals;
-                case GameCurrency.campaignPoints: return WalletKeyCampaignPoints;
-                case GameCurrency.blackStones: return WalletKeyBlackStones;
-                case GameCurrency.gachaTickets: return WalletKeyGachaTickets;
-                case GameCurrency.energy: return OfflineWalletKeyPrefix + "energy";
-                case GameCurrency.raidMedals: return OfflineWalletKeyPrefix + "raidMedals";
+                case GameCurrency.gold: return Wallet.KeyGold;
+                case GameCurrency.crystals: return Wallet.KeyCrystals;
+                case GameCurrency.campaignPoints: return Wallet.KeyCampaignPoints;
+                case GameCurrency.blackStones: return Wallet.KeyBlackStones;
+                case GameCurrency.gachaTickets: return Wallet.KeyGachaTickets;
+                case GameCurrency.energy: return Wallet.KeyEnergy;
+                case GameCurrency.raidMedals: return Wallet.KeyRaidMedals;
                 default: return null;
             }
         }

@@ -13,6 +13,8 @@
 //   ③ 批处理 **且** 注入了 `OverridePath`    ⇒ `OverridePath/<sub>`（自检自己的临时档，优先级最高）。
 //   另有 `DisableForTest` 一档，**只给断言「灭自证」用**：打开它 ⇒ 恒回 `SaveRoot.Path`
 //   （断言据此证明「A 组那条判据不是同义反复」）。⛔ 生产路径永远不设它。
+//   🆕 会话447：若显式设置了 env `WF_REPLICA_SAVE_ROOT`（`ReplicaSaveIsolation`，默认关），则 `Dir()` 直接返回
+//   `SaveRoot.Path/<sub>`（= 隔离根，已由 SaveRoot 建目录）—— 批处理也落同一隔离根。env 未设 ⇒ 上面三档逐字不变。
 //
 // 🔴 建目录失败 ⇒ `LogError` **出声**、`Dir()` 回 `null`（调用方据此**跳过本次保存**）
 //   —— ⛔ **绝不因此回落到玩家真存档根**（那正是这条闸要防的事）。
@@ -61,11 +63,15 @@ namespace CardPresentation
 
         /// <summary>存档根（或它下面的一个相对路径）。
         /// <para>三档见文件头；🔴 **返回 `null` = 批处理沙箱建不出来** ⇒ 调用方必须**跳过本次保存**（已 `LogError`）。</para>
-        /// <para>⚠️ 非批处理这一档**只拼字符串、不建目录** —— 与原来各处 `Path.Combine(SaveRoot.Path, …)` 逐字节同。</para></summary>
+        /// <para>⚠️ 非批处理这一档**只拼字符串、不建目录** —— 与原来各处 `Path.Combine(SaveRoot.Path, …)` 逐字节同。</para>
+        /// <para>🆕 会话447：显式存档隔离（env `WF_REPLICA_SAVE_ROOT`，见 <see cref="ReplicaSaveIsolation"/>）启用时，
+        /// 无论批处理与否都先落隔离根 `<root>/<sub>`（隔离根已由 SaveRoot 建好）。env 未设 ⇒ 下面逐字同旧。</para></summary>
         public static string Dir(string sub = null)
         {
             // ① 灭自证档（只给断言用）
             if (DisableForTest) return Combine(SaveRoot.Path, sub);
+            // ①·5 🆕 会话447：显式存档隔离（env 非空才为 true）—— 整次运行（含批处理）统一落隔离根，优先于批处理沙箱与自检 Override
+            if (SaveRoot.IsIsolationActive) return Combine(SaveRoot.Path, sub);
             // ② 自检自己注入的临时根（优先级最高，既有自检全靠它）
             if (!string.IsNullOrEmpty(OverridePath)) return Combine(OverridePath, sub);
             // ③ 非批处理：与加这道闸之前**完全一样**

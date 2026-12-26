@@ -166,6 +166,14 @@ namespace CardPresentation
             public ImageQuad TopAvatar;
             /// <summary>立绘画的是第几号头像（`ProfileData.AvatarIndex` 的快照；`-1` = 没画）。</summary>
             public int AvatarIndex = -1;
+            /// <summary>🆕 会话447：`Avatar Item Small` 上那面盾（`Border` 那一格；建不出来时是 `null`）。
+            /// 原版顶栏 `Player Profile` 上的 `PlayerProfileUIController` 持有 `AvatarDisplay`，换边框时走
+            /// `OnAvatarBorderChanged → SetProfileAvatarBorder → AvatarDisplay.ChangeBorder` **就地换 `avatarHolder.sprite`**
+            /// （判据 → `TopBar.RefreshTopBorderIfChanged` 的 doc）⇒ 这里留住同一颗 quad，换装后只换贴图、不重建。</summary>
+            public ImageQuad TopAvatarBorder;
+            /// <summary>顶栏盾框**当前贴着的那张图的 art 名**（`ProfileData.EquippedBorderArtName` / `AvatarTab.BorderArtName()` 的快照；
+            /// `null` = 还没画）。与 `AvatarIndex` 同一条「每帧比一次、变了才写」的缓存口径。</summary>
+            public string BorderArtShown;
 
             // ---- 🆕 2026-10-24（E12 · P1-8）：左上那块**玩家名**（改名后要跟着换）----
             /// <summary>`Player Profile/Player Name` 那颗字（建不出来时是 `null`）。</summary>
@@ -487,7 +495,14 @@ namespace CardPresentation
 
             var av = New(p, "Avatar Item Small", 138.42f, 139.568f);
             // 盾框：**保宽高比**（原版 `m_PreserveAspect = 1`，39/39 都带）—— 拉伸会宽 1.6 倍
-            Rect(av, "Player_Profile_Border", AvatarBorderBox, "Border", QBarAvatarFrame, null, true, onMissing);
+            // 🆕 会话447：首建就读**已装备的那条边框**（`AvatarTab.BorderArtName()` = 已装备条目的 art、取不到回落
+            //   `ArtBorder` 常量）—— 原版 `PlayerProfileUIController.Initialize` 先读 `PlayerAvatarDataManager.PlayerAvatarBorder`，
+            //   非空就 `avatar.ChangeBorder(playerAvatarBorder)`（`out_cpp2il_dev_ilspy/PlayerProfileUIController.cs:73-78`；
+            //   `decomp_full/PlayerProfileUIController__Initialize.c:79-98`）⇒ 重启读档后首屏直接是已装备的那张，不是写死的 Default。
+            //   贴图仍走本件既有的 `Rect → Art → CardArt.MenuUi` + `onMissing`；节点名仍叫 `Border`（`BorderQuad` 深查找靠它）。
+            string borderArt = AvatarTab.BorderArtName();
+            var topBorder = Rect(av, borderArt, AvatarBorderBox, "Border", QBarAvatarFrame, null, true, onMissing);
+            if (topBorder != null) { parts.TopAvatarBorder = topBorder; parts.BorderArtShown = borderArt; }
             BuildTopAvatar(av, parts, onMissing);
 
             // ============================================================ 等级徽章（头像右下那颗圆牌）
@@ -734,12 +749,53 @@ namespace CardPresentation
             //   （原来的第一句 `if (parts.TopAvatar == null) return;` 会把「没取到头像图」时本页
             //    整块跳过 ⇒ 名字永远刷不到）。
             RefreshPlayerNameIfChanged(parts);
+            RefreshTopBorderIfChanged(parts, onMissing);   // 🆕 会话447：盾框跟已装备边框走（与头像/名牌同一拍；⛔ 别放到 `TopAvatar == null` 那道早退后面 —— 没取到立绘时盾框仍要跟）
             if (parts.TopAvatar == null) return;
             if (parts.AvatarIndex == ProfileData.AvatarIndex) return;
             var tex = LoadAvatar(ProfileData.AvatarArt, onMissing);
             if (tex == null) return;
             parts.TopAvatar.SetTexture(tex);
             parts.AvatarIndex = ProfileData.AvatarIndex;
+        }
+
+        /// <summary>🆕 会话447：玩家换了头像边框 ⇒ 顶栏那一面盾跟着换（**每帧比一个 art 名**，变了才动；同头像那条口径）。
+        ///
+        /// <para>【原版依据】顶栏 `Upper bar/Player Profile` 上的 `PlayerProfileUIController` 持有 `AvatarDisplay avatar`
+        /// （`PlayerProfileUIController.cs:6`；本仓同址记录 → `BuildPlayerProfile` 里 `PlayerProfileUIController` 那段）。三条：
+        /// ① `Initialize`：读 `PlayerAvatarDataManager.PlayerAvatarBorder`，非空 ⇒ `avatar.ChangeBorder(playerAvatarBorder)`
+        ///    （`out_cpp2il_dev_ilspy/PlayerProfileUIController.cs:73-78`；`decomp_full/PlayerProfileUIController__Initialize.c:79-98`）；
+        /// ② 订阅 `PlayerAvatarDataManager.OnAvatarBorderChanged += SetProfileAvatarBorder`（同 ILSpy `:87-90` / `.c:113-118`）；
+        /// ③ `SetProfileAvatarBorder(newBorder)`：`if (newBorder != null && this != null) avatar.ChangeBorder(newBorder)`
+        ///    （同 ILSpy `:170-176`；`decomp_full/PlayerProfileUIController__SetProfileAvatarBorder.c:14-26`）。
+        /// `OnAvatarBorderChanged` 由 `SaveAvatarBorder` 在服务器回执成功后 `m_OnAvatarBorderChanged?.Invoke(border)`
+        /// （`out_cpp2il_dev_ilspy/PlayerAvatarDataManager.cs:1743-1753`；整段 `SaveAvatarBorder` `:1724-1765`）；
+        /// `AvatarDisplay.ChangeBorder(border)` 对非空 border 做 `avatarHolder.sprite = border.Image; avatarHolder.enabled = (sprite != null)`
+        /// （同 ILSpy `AvatarDisplay.cs:262-282`）。⇒ 原版顶栏**就是跟着已装备的边框换图的**（含换回 Default）。
+        ///
+        /// <para>【我们的等价物】状态源 = `AvatarTab.BorderArtName()`（= `ProfileData.EquippedBorderArtName`，空则回落
+        /// `AvatarTab.ArtBorder` 常量；与档案大图/资料页同一份解析，⛔ 不另写一套）；贴图 = `CardArt.MenuUi(art)`；
+        /// 载体 = `Build` 时建的那**同一颗** `Parts.TopAvatarBorder`（`ImageQuad`），只 `SetTexture(tex, keepAspect: true)`
+        /// —— 两张边框图同为 256×286 ⇒ 比例不变；`keepAspect: true` 同时保住几何、渲染队列 `QBarAvatarFrame`，
+        /// 挂在它上面的 `ProfileHit` 也不换（原版也只 `set_sprite`，不碰 transform/按钮）。
+        /// 刷新时机：`RefreshTopAvatarIfChanged` 每帧被 `MainMenuRuntime.Update` / `DeckRuntime.Update` 调用（原版事件订阅的等价拍）；
+        /// 批处理没有帧循环 ⇒ 自检直接调本方法（或 `RefreshTopAvatarIfChanged`）。
+        ///
+        /// <para>【缺图兜底】与 <see cref="LoadAvatar"/> / 头像刷新那条同口径：`CardArt.MenuUi` 取不到 ⇒ 走 `onMissing`（出声，
+        /// 宿主那张登记表会去重）+ **保留当前已画的那张**、`BorderArtShown` 不推进（下一帧再试）；⛔ 不静默画白块/不拿别的图顶替。
+        /// 首建时若取不到图 ⇒ `Rect` 返回 null、`Parts.TopAvatarBorder` 为 null（与 `Build` 前既有缺图行为一致），本方法空转。</para></summary>
+        public static void RefreshTopBorderIfChanged(Parts parts, Action<string> onMissing)
+        {
+            if (parts == null || parts.TopAvatarBorder == null) return;
+            string want = AvatarTab.BorderArtName();
+            if (string.Equals(parts.BorderArtShown, want, StringComparison.Ordinal)) return;
+            var tex = CardArt.MenuUi(want);
+            if (tex == null)
+            {
+                if (onMissing != null) onMissing(want);
+                return;
+            }
+            parts.TopAvatarBorder.SetTexture(tex, true);   // 只换贴图：_aspect / WorldW / WorldH / 渲染队列 / 网格一个字节都不动（ImageQuad.SetTexture 的 keepAspect=true 档）
+            parts.BorderArtShown = want;
         }
 
         /// <summary>玩家名变了 ⇒ 顶栏那块字跟着换（🆕 2026-10-24 E12 · P1-8）。

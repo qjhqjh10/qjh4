@@ -124,4 +124,146 @@ namespace CardPresentation
 
         void OnDestroy() { if (_inst == this) _inst = null; }
     }
+
+    /// <summary>🆕 会话447：General 页 **Disable Bots**（`SettingsWindow.GeneralFlags.DisableBots`）的消费判据 ——
+    /// 原版 `GameStaticData.noBotsModeOn`（+0xeb）在匹配链上的**全部**读取点，逐条静态取证后收在这一份纯函数里。
+    ///
+    /// <para>🔴 **原版真值**（`d:/2/tools/cpp2il/out_cpp2il_dev_ilspy/` + `d:/2/tools/decomp_full/`）：
+    /// <list type="bullet">
+    /// <item>`Everguild/MatchMakerManager.cs:438-464 ChangeToBotBattle`：`modTools.CantMatchWithBots || GameStaticData.noBotsModeOn`
+    ///   时，**只有 `playMode == Classic &amp;&amp; !GameModes.IsHuman`** 还允许转 bot（`goto IL_0099`）；其余一律
+    ///   `CustomDebug.Log("Trying to change to bot battle but NO BOTS MODE ON")` 后 **return**（不 `ShowLoading`、不换房）。
+    ///   也就是说 **Classic 且 IsHuman=false 时 Disable Bots 并不拦 bot** —— 不能一刀切。</item>
+    /// <item>`SearchOpponentManager.cs:1518-1568 GetTimeToWaitForOpponent` 与 `:189-450 _WaitForHumanOpponent_d__35.MoveNext`：
+    ///   ① `!CanMatchWithHumans(matchData)` ⇒ **12.0f**（Classic 且 `!IsHuman`）；
+    ///   ② 否则 `modTools.CantMatchWithBots || noBotsModeOn` ⇒ **100000f 秒**（不是立刻取消，也不是 12 秒）；
+    ///   ③ 否则才走 `FeatureConfig.GetMatchmakingWaitingTime`（远端配置）。</item>
+    /// <item>`WaitForHumanOpponent.MoveNext` 等满（`:333` 起）：`noBotsModeOn`（或 modTools）时，若
+    ///   `CanMatchWithHumans(matchData)` 为真 ⇒ 打 `Couldn't find a human opponent and no bots mode is on`，
+    ///   调 `OnError(LocalizationManager.GetTranslation("MainMenu/MatchMaking/noPlayers"))`，**不调 `ChangeToBotBattle`**；
+    ///   为假（Classic 且 `!IsHuman`）⇒ 照旧 `ChangeToBotBattle` → `FinishedLeavingBattleSearchRoom → StartBotBattle`。</item>
+    /// <item>`SearchOpponentManager.cs:69`（`_SearchOpponent_b__0`）：`noBotsModeOn` 只是让「不搜索直接打 bot」
+    ///   那条 `FeatureConfig.ShouldMatchBotWithoutSearch` 捷径**不成立**，落到「`MoveToBattleRoom` 找真人 + 起
+    ///   `WaitForHumanOpponent`」；复刻本仓没有 `ShouldMatchBotWithoutSearch` 捷径（本来就先等），无需另改。</item>
+    /// <item>`SearchOpponentManager._WaitForHumanOpponent_d__35.MoveNext` 的 `OnError("MainMenu/MatchMaking/noPlayers")`
+    ///   落到 `Everguild/MatchMakerManager.cs:518+ MatchMakingError(errorText)`：`WindowsManager.ShowPopUp(errorText, …单钮…)`，
+    ///   钮文案 = 序列化字段 `SubmitButton`（`assetripper_out/ExportedProject/Assets/Data/Scenes/Intro.unity` &amp;385：
+    ///   `mTerm: MainMenu/General/OK`）、`searchState = inactive`、`OnSearchCancelled`。文案由官方 13 语言表给出
+    ///   （`Resources/official_loc_13lang.json` 的 `MainMenu/MatchMaking/noPlayers`；英：`Matchmaking Failed.\nYou can turn "Disable Bots" off on the settings to match against a bot.` ·
+    ///   官方 zh：`匹配失败。`）—— 本类不抄文案，只留键名。</item>
+    /// </list></para>
+    ///
+    /// <para>⚠️ **复刻仓边界**：本仓没有 `ModTools.CantMatchWithBots` / 远端 `FeatureConfig` 定时；`IsHuman` 读既有
+    /// `GameModesHandler.RankedSharedData.isHuman`（原版 `GameModes.IsHuman`）。离线没有 P3 服务器共享数据回包时该格
+    /// 保持默认 `false` ⇒ 排位（Classic）走的是原版「Classic 且 !IsHuman 仍允许 bot」那一支；小冲突（Skirmish，非 Classic）
+    /// 永远 `CanMatchWithHumans = true` ⇒ Disable Bots 开着一律不转 bot。练习（`OfflinePractice`）走原版 `StartMatch`
+    /// 直连 bot，根本不读 `noBotsModeOn` ⇒ 不在本策略内。</para>
+    /// </summary>
+    public static class SearchFallbackPolicy
+    {
+        /// <summary>原版 `GetTimeToWaitForOpponent` / `_WaitForHumanOpponent_d__35.MoveNext` 在 `noBotsModeOn` 那一支的等待秒数（`100000f`）。</summary>
+        public const float NoBotsWaitSeconds = 100000f;
+
+        /// <summary>等满之后该做什么（= 原版 `_WaitForHumanOpponent_d__35.MoveNext` 的末段分叉）。</summary>
+        public enum WaitExpiryAction
+        {
+            /// <summary>`ChangeToBotBattle` → `FinishedLeavingBattleSearchRoom` → `StartBotBattle`（复刻 = `OnSearchDone`）。</summary>
+            BotFallback = 0,
+            /// <summary>`OnError(LocalizationManager.GetTranslation("MainMenu/MatchMaking/noPlayers"))` → 原版 MatchMakingError 单钮弹窗，不转 bot。</summary>
+            NoPlayersError = 1,
+        }
+
+        /// <summary>原版 `MatchMakerManager.CanMatchWithHumans(MatchData)`（`Everguild/MatchMakerManager.cs:466-489`）：
+        /// `Classic` ⇒ 返回 `GameModes.IsHuman`；其余模式（Skirmish / ClosedDeck / Duel …）恒 `true`。</summary>
+        public static bool CanMatchWithHumans(PlayModes playMode, bool isHuman)
+        {
+            if (playMode == PlayModes.Classic) return isHuman;
+            return true;
+        }
+
+        /// <summary>原版 `ChangeToBotBattle` 的闸 + `WaitForHumanOpponent` 末段的分叉合起来：
+        /// **Disable Bots 开 且 `CanMatchWithHumans` 为真** ⇒ 禁止静默转人机。其余三组组合都照旧允许。</summary>
+        public static bool IsBotFallbackBlocked(PlayModes playMode, bool isHuman, bool disableBots)
+        {
+            return disableBots && CanMatchWithHumans(playMode, isHuman);
+        }
+
+        /// <summary>等太久时该等多少秒：
+        /// 被拦 ⇒ `NoBotsWaitSeconds`（100000）；否则保持复刻原有的等待（真值见 <see cref="IsBotFallbackBlocked"/> 的说明——
+        /// 原版在没有被拦且非强制等待时走远端 `FeatureConfig`，本仓离线沿用既有的 12 秒）。</summary>
+        public static float EffectiveWaitSeconds(PlayModes playMode, bool isHuman, bool disableBots, float existingSeconds)
+        {
+            return IsBotFallbackBlocked(playMode, isHuman, disableBots) ? NoBotsWaitSeconds : existingSeconds;
+        }
+
+        /// <summary>等满那一拍的去向（原版 `_WaitForHumanOpponent_d__35.MoveNext`：`noBotsModeOn` 且 `CanMatchWithHumans` ⇒
+        /// `OnError(noPlayers)`；其余 ⇒ `ChangeToBotBattle` → `StartBotBattle`）。</summary>
+        public static WaitExpiryAction ActionWhenWaitExpires(PlayModes playMode, bool isHuman, bool disableBots)
+        {
+            return IsBotFallbackBlocked(playMode, isHuman, disableBots)
+                 ? WaitExpiryAction.NoPlayersError
+                 : WaitExpiryAction.BotFallback;
+        }
+
+        static bool _warnedNoHandler, _warnedNoSharedData;
+
+        /// <summary>复刻仓里原版 `GameModes.IsHuman` 的真源 = `GameModesHandler.RankedSharedData.isHuman`
+        /// （`Shell/GameModesHandler.cs`，持久化自共享数据 `Classic`→`Ranked` 回落链）。
+        /// 取不到 handler / 共享数据尚未下发（离线没有 P3 服务器回包）⇒ 出声一次并按 `false`（原版此处在 null 上 NRE；不照崩）。
+        /// 只有 `Classic` 且 Disable Bots 开时才需要读它。</summary>
+        public static bool ReadIsHuman()
+        {
+            var h = LiveOpsManager.GetHandler<GameModesHandler>();
+            if (h == null)
+            {
+                LiveOpsManager.EnsureStarted();
+                h = LiveOpsManager.GetHandler<GameModesHandler>();
+            }
+            if (h == null)
+            {
+                if (!_warnedNoHandler)
+                {
+                    _warnedNoHandler = true;
+                    Debug.LogWarning("[Searching] Disable Bots：取不到 `GameModesHandler`（原版 `LiveOpsManager.GetHandler<GameModes>()`）"
+                                   + " ⇒ `IsHuman` 按 false 处理");
+                }
+                return false;
+            }
+            var d = h.RankedSharedData;
+            if (d == null)
+            {
+                if (!_warnedNoSharedData)
+                {
+                    _warnedNoSharedData = true;
+                    Debug.LogWarning("[Searching] Disable Bots：`GameModesHandler.RankedSharedData` 是 null（本机没有 P3 服务器共享数据回包）"
+                                   + " ⇒ 原版 `GameModes.IsHuman` 按 false 处理（原版此处会 NRE）。"
+                                   + "影响仅限 Classic/排位：原版 `ChangeToBotBattle` 对「Classic 且 !IsHuman」本来就允许转 bot；"
+                                   + "小冲突（Skirmish，非 Classic）不看这一格");
+                }
+                return false;
+            }
+            return d.isHuman;
+        }
+
+        /// <summary>生产读口：直接读实时开关 `SettingsWindow.GeneralFlags.DisableBots`（= 原版 `GameStaticData.noBotsModeOn` 的复刻真源）。
+        /// 非 Classic 不需要读 `IsHuman`；只有 Classic + 开关开着才去读（避免无谓噪音）。</summary>
+        public static bool RuntimeIsBotFallbackBlocked(PlayModes playMode)
+        {
+            if (!SettingsWindow.GeneralFlags.DisableBots) return false;
+            if (playMode == PlayModes.Classic) return ReadIsHuman();
+            return true;
+        }
+
+        /// <summary>生产读口：这一次等待的秒数（被拦 ⇒ 100000；否则沿用 `existingSeconds`）。</summary>
+        public static float RuntimeWaitSeconds(PlayModes playMode, float existingSeconds)
+        {
+            return RuntimeIsBotFallbackBlocked(playMode) ? NoBotsWaitSeconds : existingSeconds;
+        }
+
+        /// <summary>生产读口：等满那一拍的去向（在 Tick 到点那一刻实时读开关/IsHuman，照原版协程到点再判一次）。</summary>
+        public static WaitExpiryAction RuntimeActionWhenWaitExpires(PlayModes playMode)
+        {
+            return RuntimeIsBotFallbackBlocked(playMode) ? WaitExpiryAction.NoPlayersError : WaitExpiryAction.BotFallback;
+        }
+    }
 }

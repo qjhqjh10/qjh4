@@ -4044,7 +4044,16 @@ namespace CardPresentation
         static void SetFullScreen(bool on)
         {
             if (FullScreenSetter != null) FullScreenSetter(on);
-            else UnityEngine.Screen.fullScreen = on;
+            else if (!on) UnityEngine.Screen.fullScreen = false;     // = 原版 `ResolutionManager.SetFullScreen(false)`：`Screen.fullScreen = false`
+            else
+            {
+                // = 原版 `ResolutionManager.SetFullScreen(true)`（ILSpy `ResolutionManager.cs:33-38`）：
+                //   取 `Screen.currentResolution` 的宽高 → `Screen.SetResolution(width, height, fullscreen: true)`。
+                //   旧码只写 `Screen.fullScreen = true`（用的是当前窗口尺寸而非显示器分辨率）⇒ 改成原版那两步。
+                UnityEngine.Resolution res = UnityEngine.Screen.currentResolution;
+                if (res.width > 0 && res.height > 0) UnityEngine.Screen.SetResolution(res.width, res.height, true);
+                else UnityEngine.Screen.fullScreen = true;
+            }
             Debug.Log($"[Settings] 窗口模式 → **{(on ? "全屏" : "窗口化")}**"
                     + "（原版 `MediaTab__OnWindowModeChanged` → `ResolutionManager.SetFullScreen(value == 0)`）");
         }
@@ -4053,6 +4062,17 @@ namespace CardPresentation
             bool wantFull = i == 0;
             if (wantFull == IsFullScreen()) { Debug.Log("[Settings] 窗口模式没变 —— 不变"); return; }
             SetFullScreen(wantFull);
+            // 🆕 2026-12-26（会话447）：原版 `GameStaticData.noFullScreen`（= `LocalPlayerData.noFfullScreen`）跨会话保留。
+            //   旧码只调了 `SetFullScreen` ⇒ 进程重开后回到启动参数那一档（「窗口化」选完就丢）。这里落 `PlayerPrefs`
+            //   （🔶 介质自定，同 GraphicQuality；`noFfullScreen` 三个 f 是原版落盘名），启动时由
+            //   `ApplySavedSettingsAtStartup` 还原。批处理自检不写盘（同 `PersistOverride` 纪律）。
+            if (!WindowModePersistOverride && !Application.isBatchMode)
+            {
+                PlayerPrefs.SetInt(WindowModePrefKey, wantFull ? 0 : 1);
+                PlayerPrefs.Save();
+                Debug.Log("[Settings] 窗口模式已落盘：" + WindowModePrefKey + " = " + (wantFull ? 0 : 1)
+                        + "（0 = 全屏 · 1 = 窗口化；对应原版 `noFfullScreen`）");
+            }
             if (_winCap != null) _winCap.SetText(WindowModeOptionLabels()[WindowModeOptionIndex()]);
         }
 
@@ -4097,7 +4117,12 @@ namespace CardPresentation
             {
                 if (_loaded) return;
                 _loaded = true;
-                _value = Mathf.Clamp(PlayerPrefs.GetInt(PrefKey, 0), 0, 2); CardView.SetHandTextFormat(_value);
+                // 🆕 2026-12-26（会话447）：原版 `BasicCardUI.SetCardTextInHand` 读的是 `GameStaticData.cardsTextInHandFormat`。
+                //   本仓真源 = `_value`（PlayerPrefs `CardsTextInHand`），`CardView.HandTextFormat` 是真消费者；
+                //   `GameStaticData.cardsTextInHandFormat` 是同名活镜像（旧码从不写它 ⇒ 探针读到出厂 Default）。
+                _value = Mathf.Clamp(PlayerPrefs.GetInt(PrefKey, 0), 0, 2);
+                GameStaticData.cardsTextInHandFormat = (GameStaticData.CardTextsInHandOptions)_value;
+                CardView.SetHandTextFormat(_value);
             }
             public static int Value
             {
@@ -4107,11 +4132,22 @@ namespace CardPresentation
                     Load();
                     _value = Mathf.Clamp(value, 0, 2);
                     if (!PersistOverride) { PlayerPrefs.SetInt(PrefKey, _value); PlayerPrefs.Save(); }
+                    GameStaticData.cardsTextInHandFormat = (GameStaticData.CardTextsInHandOptions)_value;
                     CardView.SetHandTextFormat(_value);      // 改设置即改卡面（见类注释）
                 }
             }
-            public static void ResetForTest() { _loaded = true; _value = 0; }
-            public static void RestoreForTest(int v) { _loaded = true; _value = Mathf.Clamp(v, 0, 2); }
+            public static void ResetForTest()
+            {
+                _loaded = true; _value = 0;
+                GameStaticData.cardsTextInHandFormat = GameStaticData.CardTextsInHandOptions.Default;
+            }
+            public static void RestoreForTest(int v)
+            {
+                _loaded = true; _value = Mathf.Clamp(v, 0, 2);
+                GameStaticData.cardsTextInHandFormat = (GameStaticData.CardTextsInHandOptions)_value;
+            }
+            /// <summary>🆕 会话447：幂等加载 + 应用到 `CardView`（启动还原钩子用；已载过 ⇒ 直接返回，不重复刷）。</summary>
+            public static void EnsureLoaded() { Load(); }
         }
 
         Label _winCap, _tihCap;
@@ -4235,6 +4271,12 @@ namespace CardPresentation
                 _bots = PlayerPrefs.GetInt(BotsPrefKey, 0) != 0;
                 _notif = PlayerPrefs.GetInt(NotifyPrefKey, 0) != 0;
                 _touch = PlayerPrefs.GetInt(TouchPrefKey, 0) != 0;
+                // 🆕 2026-12-26（会话447）：原版这三颗写的就是 `GameStaticData` 的同名字段；本仓真源在 PlayerPrefs，
+                //   把 `GameStaticData` 的可镜像格同步成**活镜像**（旧码只写 `_bots/_notif/_touch`，镜像停在零值 ⇒
+                //   探针/别的模块读 `GameStaticData.touchInput` / `notificationsOn` 会读到旧值）。
+                //   ⚠️ 本仓 `GameStaticData` 没有 `noBotsModeOn` 这一格（文件不在本笔白名单）⇒ DisableBots 只有真源 + Prefs，无镜像。
+                GameStaticData.notificationsOn = _notif;
+                GameStaticData.touchInput = _touch;
             }
 
             public static bool DisableBots
@@ -4245,12 +4287,12 @@ namespace CardPresentation
             public static bool DisableNotifications
             {
                 get { Load(); return _notif; }
-                set { Load(); _notif = value; Save(NotifyPrefKey, value); }
+                set { Load(); _notif = value; GameStaticData.notificationsOn = value; Save(NotifyPrefKey, value); }
             }
             public static bool TouchInput
             {
                 get { Load(); return _touch; }
-                set { Load(); _touch = value; Save(TouchPrefKey, value); }
+                set { Load(); _touch = value; GameStaticData.touchInput = value; Save(TouchPrefKey, value); }
             }
 
             static void Save(string key, bool on)
@@ -4262,11 +4304,18 @@ namespace CardPresentation
 
             /// <summary>自检用：放回**出厂值**（原版 `GameStaticData__cctor` **没有**写这三格 ⇒ 零初始化）。
             /// ⛔ 不动 `PlayerPrefs`。</summary>
-            public static void ResetForTest() { _loaded = true; _bots = _notif = _touch = false; }
+            public static void ResetForTest()
+            {
+                _loaded = true; _bots = _notif = _touch = false;
+                GameStaticData.notificationsOn = false; GameStaticData.touchInput = false;
+            }
 
             /// <summary>自检用：**按给定值**放回内存态（`ResetForTest` 放不回玩家的原值）。⛔ 不动 `PlayerPrefs`。</summary>
             public static void RestoreForTest(bool bots, bool notif, bool touch)
-            { _loaded = true; _bots = bots; _notif = notif; _touch = touch; }
+            {
+                _loaded = true; _bots = bots; _notif = notif; _touch = touch;
+                GameStaticData.notificationsOn = notif; GameStaticData.touchInput = touch;
+            }
         }
 
         // ============================================================ 页 1：图像（原版 `Graphics Tab`）
@@ -4298,6 +4347,11 @@ namespace CardPresentation
                                  null, 0f, 18f, 40f, 14f, 45f, 10f);   // B106_W15：小屏档 45/10（§3·11 画质下拉 caption）
             if (_qualityLabel != null)
                 AlignLeft(_qualityLabel, new PxRect(QualL + GenCapInset, QualLabelT, QualBoxR - GenCapInset, QualLabelB));
+            // 🆕 2026-12-26（会话447 · 账号界面域）：原版 `GraphicsTab` 换语言时 caption 跟着选项文本重算
+            //   （`Quality DropDown > Label` 是选中项 `Settings/Graphics/<档名>` 的本地化译文）。旧码只在
+            //   `ChooseQualityOption` 里改这行字，没登记 `_onLabels` ⇒ 开着窗切语言后画质帽字停在旧语言面
+            //   （`_tihCap` / `_winCap` 早已登记，只有这一颗漏了）。登记后 `RefreshTexts` 会重新 `QualityName()`。
+            OnLangText(_qualityLabel, QualityName);
             // 🔴 **2026-10-10（`A1210①`）就地更正（铁律 5）**：这一颗原来传 `FontLabel`（40）+ **白** +
             //   框 `QualL + 20 … QualBoxR − 40`（= 571.52…912.18，宽 **340.66**）—— **三样都不是原版的**，
             //   而且那三个数**没有出处**（`FontLabel` 自己的注释就写着「判据未定」）。
@@ -5956,6 +6010,10 @@ namespace CardPresentation
             if (_loaded) return;
             _loaded = true;
             _enabled = PlayerPrefs.GetInt(PrefKey, 0) != 0;   // 没设过 ⇒ 0 = 原版 cctor 的出厂值
+            // 🆕 2026-12-26（会话447）：原版 `GraphicsTab.AutoZoomClick` 写的是 `GameStaticData.useCombatAutoZoom`，
+            //   本仓真源在 `AutoZoom._enabled`，`GameStaticData.useCombatAutoZoom` 是给原版同字段名留的**活镜像**。
+            //   旧码只改 `_enabled`，镜像停在出厂 false（`AccountSettingsStateProbe` 读到的就是它）⇒ 这里同步。
+            GameStaticData.useCombatAutoZoom = _enabled;
         }
 
         /// <summary>= 原版 `GameStaticData.useCombatAutoZoom`(+0x125)。</summary>
@@ -5970,6 +6028,7 @@ namespace CardPresentation
         {
             Load();
             _enabled = on;
+            GameStaticData.useCombatAutoZoom = on;   // 镜像（原版写的就是这一格；消费者 CombatAutoZoom 读 `AutoZoom.Enabled`）
             ChosenManually = true;
             if (PersistOverride) return;
             PlayerPrefs.SetInt(PrefKey, on ? 1 : 0);
@@ -5983,6 +6042,7 @@ namespace CardPresentation
             _loaded = true;
             _enabled = false;
             ChosenManually = false;
+            GameStaticData.useCombatAutoZoom = false;
         }
 
         /// <summary>🆕 自检用：**按给定值**放回内存态（`ResetForTest` 只能放回出厂值，收尾还原不了玩家原值）。
@@ -5995,6 +6055,7 @@ namespace CardPresentation
             _loaded = true;
             _enabled = enabled;
             ChosenManually = chosenManually;
+            GameStaticData.useCombatAutoZoom = enabled;
         }
     }
 
@@ -6058,6 +6119,7 @@ namespace CardPresentation
             if (_loaded) return;
             _loaded = true;
             _enabled = PlayerPrefs.GetInt(PrefKey, 0) != 0;   // 没设过 ⇒ 0 = 原版 cctor 的出厂值
+            GameStaticData.useSuperSampling = _enabled;        // 🆕 会话447：原版 +0x124 的活镜像（见 `Set`）
         }
 
         /// <summary>当前画质档（= 原版 `GameStaticData.graphicsQuality`(+0x120)，我们画质下拉写的就是这一格）。</summary>
@@ -6096,6 +6158,7 @@ namespace CardPresentation
         {
             Load();
             _enabled = on;
+            GameStaticData.useSuperSampling = on;   // 镜像：原版 `SuperSamplingToggleClick` 写的就是 `GameStaticData` +0x124
             _dirty = true;                       // = 原版 +0xc0 = 1（真正应用要等 `ApplyIfDirty`）
             if (PersistOverride) return;
             PlayerPrefs.SetInt(PrefKey, on ? 1 : 0);
@@ -6150,6 +6213,7 @@ namespace CardPresentation
             if (!AllowedByQuality && Enabled)
             {
                 _enabled = false;
+                GameStaticData.useSuperSampling = false;   // 镜像同步（原版 `ApplyGraphicsQuality.c:73-78` 清的正是 `GameStaticData` +0x124）
                 if (!PersistOverride) { PlayerPrefs.SetInt(PrefKey, 0); PlayerPrefs.Save(); }
                 Debug.LogWarning("[Settings] 当前画质档不允许超采样 ⇒ 已把 `Use super sampling` 关掉"
                                + "（= 原版 `ApplyGraphicsQuality.c:73-78` 那一句）。");
@@ -6199,6 +6263,7 @@ namespace CardPresentation
             _loaded = true;
             _enabled = false;
             _dirty = false;
+            GameStaticData.useSuperSampling = false;
         }
     }
 
@@ -6534,25 +6599,31 @@ namespace CardPresentation
         /// 也各自只写值 + 置同一个脏位（`GraphicsTab__VSyncToggleClick.c` / `__FPSLimitValueChanged.c` 逐句实读），
         /// 真正落 `QualitySettings.vSyncCount` 与 `Application.targetFrameRate` 就在本方法
         /// （原版在 `QualitySettingsManager.ApplyGraphicsQuality` 里那两句 `set_vSyncCount` +
-        /// `PlayerDataManager.ApplyGraphicsQuality` → `SetTargetFramerate`）。</para></summary>
+        /// `PlayerDataManager.ApplyGraphicsQuality` → `SetTargetFramerate`）。</para>
+        /// <para>🆕 <b>2026-12-26（会话447）订正上面那段「只有 renderScale 能落地」</b>：当时直接 `SetQualityLevel(2)` 会被夹到
+        /// 本工程两档上、且四份 URP 资产不存在 ⇒ 选择不应用。现在由 `GraphicsQualityRuntime.Apply` 把唯一桌面 URP 资产的
+        /// HDR / Depth / 主光阴影 / 阴影图分辨率调到当前档在原版资产里的真值 + 落桌面 `PC` 档号（表与边界见那个类）⇒
+        /// 画质下拉不再只是写值/换关键字。批处理自检下 `GraphicsQualityRuntime` 仍跳过共享资产写入。</para></summary>
         public static void ApplyGraphicsQualityOnClose()
         {
             if (!ApplyGraphicsChangesOnClose) return;      // 原版那一句 `if (+0xc0 != 0)`
             ApplyGraphicsChangesOnClose = false;
 
+            // 🆕 2026-12-26（会话447 · 账号界面域）：原版 `QualitySettingsManager.ApplyGraphicsQuality()` 逐句顺序 ——
+            //   ① 选档对应的渲染设置（原版换 URP 资产 + `QualitySettings.SetQualityLevel(qualityNumber)`）
+            //   ② `ChangeResolution()`（renderScale）③ `SUPERSAMPLING_ON` 关键字 ④ `vSyncCount` ⑤ `targetFrameRate`。
+            //   本工程只有一份桌面 URP 资产 `PC_RPAsset`、没有原版那四份 ⇒ ① 的等价物 = 把该资产的**原版逐档差异字段**
+            //   调成当前档真值（`GraphicsQualityRuntime.Apply`，表与出处见那个类）；②③ 仍在 `SuperSampling.Apply`。
+            GraphicsQualityRuntime.Apply(GameStaticData.graphicsQuality);
             SuperSampling.Apply();                          // = 原版 `d.ChangeResolution()`（写 URP `renderScale`）
             ApplyVSync(GameStaticData.vsync ? 1 : 0);       // = `QualitySettingsManager__ApplyGraphicsQuality.c` 的 `QualitySettings.vSyncCount`
             Application.targetFrameRate = FpsOfIndex(GameStaticData.FPSLimit);   // = `PlayerDataManager__ApplyGraphicsQuality.c` → `SetTargetFramerate`（0→30 · 1→60 · 2→−1）
 
-            // ⚠️ 剩下那几样**照实说**（不是不做，是判据落在工程资产层、且写了会被静默夹取；见 R-G §五①）
-            Debug.Log("[Settings] `ApplyGraphicsQuality`（原版 `QualitySettingsManager` 那一跳）的**可落地部分**已应用"
-                    + "（`ChangeResolution()` 的等价物 = 超采样 renderScale；`SUPERSAMPLING_ON` 关键字 = "
-                    + (SuperSampling.CardsAntiAliasingAllowed ? "开（本档 `enableCardsAntiAliasing = 1`）" : "关（本档 `enableCardsAntiAliasing = 0`）")
-                    + "，见 `SuperSampling.ApplyCardAntiAliasingKeyword`）；**未应用**的两样在本工程没有对应物："
-                    + "① `GraphicsSettings.defaultRenderPipeline` 换 URP 资产、"
-                    + "② `QualitySettings.SetQualityLevel(qualityNumber)`（原版 6 档 / 我们 2 档 ⇒ 写了会被静默夹取）。"
-                    + "判据 → `资料/完全复刻/判据/B94_R-G_画质档位映射.md` §三 / §五①。"
-                    + "当前档 = " + GameStaticData.graphicsQuality + "。");
+            Debug.Log("[Settings] `ApplyGraphicsQuality` 已应用：当前档 = " + GameStaticData.graphicsQuality
+                    + "；渲染设置 = " + GraphicsQualityRuntime.LastAppliedSummary
+                    + "；超采样 renderScale = " + SuperSampling.TargetRenderScale().ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                    + "；`SUPERSAMPLING_ON` = " + (SuperSampling.CardsAntiAliasingAllowed ? "开（本档 `enableCardsAntiAliasing = 1`）" : "关（本档 `enableCardsAntiAliasing = 0`）")
+                    + "；vSyncCount = " + QualitySettings.vSyncCount + "；targetFrameRate = " + Application.targetFrameRate + "。");
         }
 
         // ============================================================ 🆕 2026-10-29（第九十七会话 · 代理 B97_W14）：`Cog` 那颗齿轮的驱动
@@ -6720,6 +6791,16 @@ namespace CardPresentation
         public static bool PersistOverride;
 
         static bool _loaded;
+        // 🆕 2026-12-27（会话449 真机残余 g003_restart）：画质档的**已解析真值**（与 `GameStaticData.graphicsQuality` 分开记）。
+        //   原因：`MainMenuRuntime.Awake → GameStaticData.LoadSharedDefaultValues()` 会把公共静态格写回出厂 `Ultra`（那是默认值快照语义，
+        //   不改它）；而 `GameStaticData.graphicsQuality` 同时又是 `SuperSampling.AllowedByQuality`/材质/探针的**直接读源** ⇒ 光靠它
+        //   一旦被 Awake 重置，已加载的 Medium 就丢了（真机 g003：下拉/探针回 Ultra、超采样行多出来，再关窗会写回 Ultra）。
+        //   现在本类自己持有解析后的值：`Load` 读 Prefs（无键 = 出厂 Ultra / 当前注入值）、`Save` 记选定值、`LocalPlayerDataStore.Apply`
+        //   也经 `Save` 写回；`ResyncAfterDefaults()` 在 Awake 的默认值快照之后把 `GameStaticData.graphicsQuality` 恢复成本值。
+        static GameStaticData.EverguildQualitySetting _resolved = GameStaticData.EverguildQualitySetting.Ultra;
+
+        /// <summary>最近一次从持久化/存档解析出的画质档真值（不读被 Awake 重置过的 `GameStaticData` 镜像）。</summary>
+        public static GameStaticData.EverguildQualitySetting Resolved { get { return _resolved; } }
 
         /// <summary>读回玩家的选择（原版 `LoadPlayerData` 第 1 跳）。**没选过 ⇒ 不动** ——
         /// 保持 `GameStaticData` 里的出厂值（= `DefaultQualitySetting` = `Ultra`）。</summary>
@@ -6727,9 +6808,15 @@ namespace CardPresentation
         {
             if (_loaded) return;
             _loaded = true;
-            if (!PlayerPrefs.HasKey(PrefKey)) return;      // 原版 = `chosenManually == false` 那一支 ⇒ 用默认档
+            if (!PlayerPrefs.HasKey(PrefKey))
+            {
+                // 原版 = `chosenManually == false` 那一支 ⇒ 用默认档（保持当前出厂/注入值，例如自检的 VeryLow 前提）。
+                _resolved = GameStaticData.graphicsQuality;
+                return;
+            }
             int v = PlayerPrefs.GetInt(PrefKey, (int)GameStaticData.DefaultQualitySetting);
-            GameStaticData.graphicsQuality = (GameStaticData.EverguildQualitySetting)Mathf.Clamp(v, 0, 4);
+            _resolved = (GameStaticData.EverguildQualitySetting)Mathf.Clamp(v, 0, 4);
+            GameStaticData.graphicsQuality = _resolved;
         }
 
         /// <summary>启动那一次读回来（= 原版 `PlayerDataManager.Awake → LoadPlayerData` 的等价时机；
@@ -6742,15 +6829,32 @@ namespace CardPresentation
         public static void Save(GameStaticData.EverguildQualitySetting q)
         {
             _loaded = true;                                 // 已经载过/写过 ⇒ 不再让 `Load` 覆盖回去
+            _resolved = q;                                  // 解析真值跟着存值走（会话449）
+            GameStaticData.graphicsQuality = q;             // 🆕 会话447：镜像恒等于存值（`LocalPlayerDataStore.Apply` 也经这里写回）
             if (PersistOverride) return;
             PlayerPrefs.SetInt(PrefKey, (int)q);
             PlayerPrefs.Save();
+        }
+
+        /// <summary>🆕 会话447：幂等加载 `PlayerPrefs["GraphicsQuality"]`（启动还原钩子用；已载过 ⇒ 直接返回）。</summary>
+        public static void EnsureLoaded() { Load(); }
+
+        /// <summary>🆕 会话449：`GameStaticData.LoadSharedDefaultValues()`（默认值快照把公共格写回 Ultra）之后，把
+        /// `GameStaticData.graphicsQuality` 恢复成**已解析/已保存的真值** <see cref="Resolved"/>。返回是否真的被改回。
+        /// ⛔ 不读不写 Prefs、不碰 URP 资产/mixer/存档（纯内存字段恢复；真正渲染由启动 Post 钩子/关窗应用）。</summary>
+        public static bool ResyncAfterDefaults()
+        {
+            _loaded = true;
+            bool changed = GameStaticData.graphicsQuality != _resolved;
+            GameStaticData.graphicsQuality = _resolved;
+            return changed;
         }
 
         /// <summary>自检用：把内存态放回**出厂值**（`Ultra`）、并且**不**去碰 `PlayerPrefs`。</summary>
         public static void ResetForTest()
         {
             _loaded = true;
+            _resolved = GameStaticData.DefaultQualitySetting;
             GameStaticData.graphicsQuality = GameStaticData.DefaultQualitySetting;
         }
     }
@@ -6931,6 +7035,409 @@ namespace CardPresentation
             var win = LastRedeemPromptForTest;
             if (win != null) win.SetError(err, false);
             Debug.LogWarning("[Settings] 兑换码已提交；离线无 PlayFab ⇒ 原 PromptPopup 错误行 = " + err);
+        }
+    }
+
+    // ============================================================ 🆕 2026-12-26（会话447 · 账号界面域 · 设置五页「操作 → 生效 → 持久化」收口）
+    //
+    // 本段补的都是会话446 交接点名的「只有静态外观 / 只写值不落地 / 重开丢」的缺口（⛔ 不动上半已有的几何/状态机）：
+    //   ① 画质下拉：原来只在关窗时写 `SUPERSAMPLING_ON` 关键字 + 超采样 renderScale，**渲染档位本身一点没变**
+    //      （`ApplyGraphicsQualityOnClose` 的日志自己写着「未应用」）。现在按原版 `QualitySettingsManager.ApplyGraphicsQuality`
+    //      的真正落点去调 `QualitySettings` / URP 资产（见 `GraphicsQualityRuntime`）。
+    //   ② 窗口模式：`Screen.fullScreen` 只改当前进程，且全屏那半没照原版 `ResolutionManager.SetFullScreen` 走
+    //      `Screen.currentResolution → Screen.SetResolution(w, h, true)`；重开游戏回落启动档。现在照原版 + 落盘 + 启动还原。
+    //   ③ 启动还原：`Vsync` / `FPS Limit` 只有在总档存在时由 `LocalPlayerDataStore` 还原；新档（无总档）出厂值不生效，
+    //      且 `TextInHand`（PlayerPrefs 持久）从没在启动时灌进 `CardView`（要打开过 Graphics 页才生效）。现在统一在启动后第一拍还原。
+    //   ④ `GameStaticData` 的同名静态格（`useCombatAutoZoom` / `touchInput` / `cardsTextInHandFormat` / `useSuperSampling` /
+    //      `notificationsOn` / 音量三格 / `graphicsQuality`）改为**活镜像**：旧码只写真源，镜像停在出厂值。
+    //      （真源仍是 `AutoZoom` / `GeneralFlags` / `TextInHand` / `SuperSampling` / `WarpforgeAudio` / `GraphicQuality`，⛔ 不另存第二份。）
+    //   ⑤ General 页画质下拉的帽字（`Quality DropDown > Label`）漏登记 `_onLabels` ⇒ 切语言后帽字停在旧语言（已补）。
+    public partial class SettingsWindow
+    {
+        // ------------------------------------------------------------ 窗口模式（原版 `GameStaticData.noFullScreen` / `LocalPlayerData.noFfullScreen`）
+        /// <summary>🔶 持久化键（介质自定：原版进 `LocalPlayerData.noFfullScreen` 总档；本仓总档 `Collect()` 不在本笔白名单，
+        /// 故直接落 `PlayerPrefs`）。值语义照原版 `noFullScreen`：**0 = 全屏 · 1 = 窗口化**。</summary>
+        public const string WindowModePrefKey = "NoFullScreen";
+        /// <summary>自检注入点：true ⇒ `ChooseWindowModeOption` 不写 `PlayerPrefs`。</summary>
+        public static bool WindowModePersistOverride;
+        public static bool HasSavedWindowMode { get { return PlayerPrefs.HasKey(WindowModePrefKey); } }
+        public static int EncodeNoFullScreen(bool fullScreen) { return fullScreen ? 0 : 1; }
+        public static bool DecodeNoFullScreen(int noFullScreen) { return noFullScreen == 0; }
+        /// <summary>存盘值 → 「是否全屏」。没存过 ⇒ 出厂 = 全屏（原版 `noFullScreen` 零初始化 = false）。</summary>
+        public static bool SavedFullScreen { get { return DecodeNoFullScreen(PlayerPrefs.GetInt(WindowModePrefKey, 0)); } }
+
+        /// <summary>启动还原（= 原版 `LoadPlayerData` 灌 `GameStaticData.noFullScreen` 后由 `MediaTab.SetupVideoSettings` 读回）。
+        /// 没存过 ⇒ 不动（保持启动参数那一档）。</summary>
+        static void RestoreSavedWindowMode()
+        {
+            if (!HasSavedWindowMode) return;
+            ApplySavedWindowMode(SavedFullScreen);
+        }
+
+        /// <summary>把「是否全屏」真正写进窗口（原版 `ResolutionManager.SetFullScreen` 的两条分支）。
+        /// 自检经 <see cref="ApplySavedWindowModeForTest"/> 走同一段（用 `FullScreenSetter` 注入拦下真实改窗）。</summary>
+        static void ApplySavedWindowMode(bool full)
+        {
+            try
+            {
+                if (FullScreenSetter != null) FullScreenSetter(full);
+                else if (!full) UnityEngine.Screen.fullScreen = false;
+                else
+                {
+                    UnityEngine.Resolution res = UnityEngine.Screen.currentResolution;
+                    if (res.width > 0 && res.height > 0) UnityEngine.Screen.SetResolution(res.width, res.height, true);
+                    else UnityEngine.Screen.fullScreen = true;
+                }
+                Debug.Log("[Settings] 还原窗口模式 → " + (full ? "全屏" : "窗口化") + "（`" + WindowModePrefKey + "`）");
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Settings] 还原窗口模式时出错（不崩宿主）：" + e.GetType().Name + ": " + e.Message);
+            }
+        }
+
+        /// <summary>自检口：走启动还原同一条落窗路径（`FullScreenSetter` 注入了就只记参数）。</summary>
+        public static void ApplySavedWindowModeForTest(bool full) { ApplySavedWindowMode(full); }
+
+        /// <summary>启动后第一拍把「存了档的显示设置」重新应用出去（原版 `PlayerDataManager.Awake → LoadPlayerData →
+        /// QualitySettingsManager.Initialize / ApplyGraphicsQuality` 的等价时机）。
+        /// <para>为什么不是直接 `[RuntimeInitializeOnLoadMethod]` 里同步跑：`LocalPlayerDataStore.LoadAtStartup`（总档 → 音量/vsync/FPS）
+        /// 与 `SuperSampling.ApplyAtStartup` 都是同一批 `AfterSceneLoad` 钩子，彼此先后没有契约；`AfterSceneLoad` 之后
+        /// `Post` 一拍（主线程消息泵）保证三边都跑完，再以最终 `GameStaticData` 为准应用一次。钩子只在真 Play 非批处理跑。</para></summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void ScheduleSavedSettingsApply()
+        {
+            if (!Application.isPlaying || Application.isBatchMode) return;
+            // 每次 Play 开头重新捕获「改之前」的工程资产基线（编辑器关域重载时静态量可能还在，资产却已回到序列化值）。
+            GraphicsQualityRuntime.ResetBaselineForTest();
+            try
+            {
+                var sc = System.Threading.SynchronizationContext.Current;
+                if (sc != null) { sc.Post(_ => ApplySavedSettingsAtStartup(), null); return; }
+            }
+            catch (Exception e) { Debug.LogWarning("[Settings] 启动还原调度 Post 失败 ⇒ 同步执行：" + e.Message); }
+            ApplySavedSettingsAtStartup();
+        }
+
+        static void ApplySavedSettingsAtStartup()
+        {
+            try
+            {
+                GraphicQuality.EnsureLoaded();                                // PlayerPrefs["GraphicsQuality"] → GameStaticData.graphicsQuality
+                GraphicsQualityRuntime.Apply(GameStaticData.graphicsQuality);  // 档位 → URP 资产字段 + 桌面 QualitySettings 档
+                SuperSampling.Apply();                                        // 关键字 + renderScale（含「不允许的档清开关」）
+                TextInHand.EnsureLoaded();                                    // PlayerPrefs["CardsTextInHand"] → CardView.SetHandTextFormat
+                ApplySavedDisplayStatic();
+                Debug.Log("[Settings] 启动还原设置完成：quality=" + GameStaticData.graphicsQuality + "；" + GraphicsQualityRuntime.LastAppliedSummary
+                        + "；vsync=" + GameStaticData.vsync + "；fpsLimit=" + GameStaticData.FPSLimit
+                        + "；handText=" + TextInHand.Value + "；autoZoom=" + AutoZoom.Enabled + "；smallUI=" + SmallScreenUI.Enabled
+                        + "；superSampling=" + SuperSampling.Enabled + "；touchInput=" + GeneralFlags.TouchInput + "；lang=" + Loc.Current);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Settings] 启动还原设置时出错（不崩宿主）：" + e.GetType().Name + ": " + e.Message);
+            }
+        }
+
+        /// <summary>= 原版 `PlayerDataManager.Awake` 在 `LoadPlayerData` 后那一跳（`vSyncCount` + `targetFrameRate`）+
+        /// 窗口模式。`ApplySavedDisplayForTest` 给自检直调（只走内存态，不读盘）。</summary>
+        static void ApplySavedDisplayStatic()
+        {
+            ApplyVSync(GameStaticData.vsync ? 1 : 0);
+            Application.targetFrameRate = FpsOfIndex(GameStaticData.FPSLimit);
+            RestoreSavedWindowMode();
+        }
+
+        public static void ApplySavedDisplayForTest() { ApplySavedDisplayStatic(); }
+    }
+
+    /// <summary>画质档 → **运行时渲染设置**的落地面（= 原版 `QualitySettingsManager.ApplyGraphicsQuality` 在本工程的对应物）。
+    ///
+    /// <para><b>原版真值</b>（`d:/2/tools/assetripper_out/ExportedProject/Assets/Data/Scenes/Intro.unity` `qualityDefinitions` 五档 +
+    /// `R-G` §三.2 四份 URP 资产表 + `decomp_full/QualitySettingsManager__ApplyGraphicsQuality.c`）：
+    /// `VeryLow→URP Low 资产 / qualityNumber=1`；`Low、Medium→URP Medium 资产 / 2`；`High→URP High / 2`；`Ultra→URP Ultra / 2`。
+    /// 四份资产逐字段差异（`m_RenderScale=1`、`m_MSAA=1` 五档同值）：HDR Low0/Medium0/High1/Ultra1 · Depth Low0/Medium0/High1/Ultra1 ·
+    /// MainLightShadowsSupported Low0/Medium0/High1/Ultra1 · ShadowmapRes Low1024/Medium512/High2048/Ultra4096 · ShadowDistance 15 全同。</para>
+    ///
+    /// <para>🔶 <b>本工程的适配（非原版一一对应，如实记）</b>：本工程只有 **一份**桌面 URP 资产 `Assets/Settings/PC_RPAsset.asset`
+    /// 与 **两档** Unity QualitySettings（`Mobile`(0) / `PC`(1)，见 R-G §三.3）；原版那四份资产不能直接搬进本工程。
+    /// 等价落法 = ① `QualitySettings.SetQualityLevel(1)`（桌面 `PC` 档；原版 `qualityNumber` 的 1 与 Low 同值，2 在只有两档的工程里
+    /// 被 Unity 夹到末档 = 同一档 `PC`）② 把 `PC_RPAsset` 的上述差异字段调到该档在原版四份资产里的真值。</para>
+    ///
+    /// <para>⚠️ <b>Ultra 的 4096</b>：本工程资产序列化基线 shadowmap = 2048（= 原版 High 的值），而原版 Ultra 资产是 4096；
+    /// 应用 Ultra 时按原版真值写 4096（内存态 + `EditorUtility.ClearDirty`，不落盘改仓库资产）。自检/换回其它档后可经
+    /// <see cref="RestoreBaselineForTest"/> 写回首次捕获的基线。</para>
+    ///
+    /// <para>⚠️ 批处理（`Application.isBatchMode`，如 Editor 自检）下**不碰**共享工程资产（同 `LocalPlayerDataStore` 对 `vSyncCount`
+    /// 的既有纪律）⇒ 返回 false；真 Play（编辑器 Play / 构建版）照常应用。自检要验真写入时临时置 `BatchApplyForTest = true` 并在收尾还原。</para>
+    ///
+    /// <para>⛔ 没能复刻的：原版 High/Ultra 另换了一份 renderer 资产（`3b341e1b…` vs Low/Medium `11e1fde5…`），本工程只有 `PC_Renderer`
+    /// 一份；`MaterialChangerByQuality` 的 5 个场景实例照原版只在 `Initialize()` 读一次档位，运行中改档不重跑（原版行为，未改）。</para></summary>
+    public static class GraphicsQualityRuntime
+    {
+        /// <summary>一档的运行时渲染设置（字段名 ↔ URP 资产公开属性）。</summary>
+        public struct Tier
+        {
+            public bool Hdr;
+            public bool DepthTexture;
+            public bool MainLightShadows;
+            public int ShadowmapResolution;
+            public float ShadowDistance;
+        }
+
+        /// <summary>`VeryLow` 那档的 ShadowmapResolution（原版 URP **Low** 资产 1024）。</summary>
+        public const int VeryLowShadowmap = 1024;
+        /// <summary>`Low` / `Medium` 那档（原版 URP **Medium** 资产 512）。</summary>
+        public const int MediumShadowmap = 512;
+        /// <summary>`High` 那档（原版 URP **High** 资产 2048）。</summary>
+        public const int HighShadowmap = 2048;
+        /// <summary>`Ultra` 那档（原版 URP **Ultra** 资产 4096）。</summary>
+        public const int UltraShadowmap = 4096;
+        /// <summary>四份原版资产的 `m_ShadowDistance` 全是 15。</summary>
+        public const float TierShadowDistance = 15f;
+
+        /// <summary>原版四份 URP 资产的逐档真值（出处见类注释表）。</summary>
+        public static Tier TierOf(GameStaticData.EverguildQualitySetting q)
+        {
+            switch (q)
+            {
+                case GameStaticData.EverguildQualitySetting.VeryLow:
+                    return new Tier { Hdr = false, DepthTexture = false, MainLightShadows = false, ShadowmapResolution = VeryLowShadowmap, ShadowDistance = TierShadowDistance };
+                case GameStaticData.EverguildQualitySetting.Low:
+                case GameStaticData.EverguildQualitySetting.Medium:
+                    return new Tier { Hdr = false, DepthTexture = false, MainLightShadows = false, ShadowmapResolution = MediumShadowmap, ShadowDistance = TierShadowDistance };
+                case GameStaticData.EverguildQualitySetting.High:
+                    return new Tier { Hdr = true, DepthTexture = true, MainLightShadows = true, ShadowmapResolution = HighShadowmap, ShadowDistance = TierShadowDistance };
+                default:
+                    return new Tier { Hdr = true, DepthTexture = true, MainLightShadows = true, ShadowmapResolution = UltraShadowmap, ShadowDistance = TierShadowDistance };
+            }
+        }
+
+        /// <summary>自检用：true ⇒ 批处理里也真写 URP 资产字段（自检收尾必须 `RestoreBaselineForTest` 还原）。</summary>
+        public static bool BatchApplyForTest;
+
+        static bool _baseCaptured;
+        static bool _baseHdr, _baseDepth, _baseMainShadows;
+        static int _baseShadowRes;
+        static float _baseShadowDist;
+
+        /// <summary>最近一次 `Apply` 是否真的写到了运行时对象上（批处理跳过 / 找不到资产 ⇒ false）。</summary>
+        public static bool LastAppliedOk { get; private set; }
+        /// <summary>最近一次 `Apply` 之后从运行时对象**回读**的摘要（日志 / 自检用）。</summary>
+        public static string LastAppliedSummary { get; private set; } = "";
+        public static int ApplyCount { get; private set; }
+        public static bool BaselineCaptured { get { return _baseCaptured; } }
+
+        static UniversalRenderPipelineAsset CurrentAsset()
+        {
+            return GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+        }
+
+        /// <summary>本工程桌面档在 `QualitySettings.names` 里的下标（名字 `PC`；找不到则取末档）。</summary>
+        public static int DesktopQualityLevel()
+        {
+            string[] names = QualitySettings.names;
+            if (names != null)
+                for (int i = 0; i < names.Length; i++) if (names[i] == "PC") return i;
+            int n = names != null ? names.Length : 0;
+            return Mathf.Max(0, n - 1);
+        }
+
+        static void CaptureBaseline(UniversalRenderPipelineAsset rp)
+        {
+            if (_baseCaptured || rp == null) return;
+            _baseHdr = rp.supportsHDR;
+            _baseDepth = rp.supportsCameraDepthTexture;
+            _baseMainShadows = rp.supportsMainLightShadows;
+            _baseShadowRes = rp.mainLightShadowmapResolution;
+            _baseShadowDist = rp.shadowDistance;
+            _baseCaptured = true;
+        }
+
+        static void ClearAssetDirty(UniversalRenderPipelineAsset rp)
+        {
+#if UNITY_EDITOR
+            try { UnityEditor.EditorUtility.ClearDirty(rp); } catch { }
+#endif
+        }
+
+        static readonly System.Reflection.PropertyInfo MainShadowsProp =
+            typeof(UniversalRenderPipelineAsset).GetProperty("supportsMainLightShadows",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+
+        /// <summary>URP 17 的 `supportsMainLightShadows` 是 public get + **internal set**（资产编辑器专用的开关）；
+        /// 原版换资产时这个位随资产走，我们单资产适配只能经反射调那个 setter（它同时维护编辑器 `m_AnyShadowsSupported`）。
+        /// 反射不可用时退回写私有序列化字段并出声，⛔ 不静默假称成功。</summary>
+        static bool WriteMainLightShadows(UniversalRenderPipelineAsset rp, bool on)
+        {
+            if (rp.supportsMainLightShadows == on) return false;
+            try
+            {
+                var setter = MainShadowsProp != null ? MainShadowsProp.GetSetMethod(true) : null;
+                if (setter != null) setter.Invoke(rp, new object[] { on });
+                else
+                {
+                    var f = typeof(UniversalRenderPipelineAsset).GetField("m_MainLightShadowsSupported",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    if (f == null)
+                    {
+                        Debug.LogWarning("[Settings] URP 资产：找不到 `supportsMainLightShadows` 的 setter / 私有字段 ⇒ 主光阴影开关这一项没写进去。");
+                        return false;
+                    }
+                    f.SetValue(rp, on);
+                    var fa = typeof(UniversalRenderPipelineAsset).GetField("m_AnyShadowsSupported",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    if (fa != null) fa.SetValue(rp, rp.supportsMainLightShadows || rp.supportsAdditionalLightShadows);
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Settings] URP 资产：写 `supportsMainLightShadows=" + on + "` 失败（主光阴影开关这一项保持原值）："
+                               + e.GetType().Name + ": " + e.Message);
+                return false;
+            }
+            return rp.supportsMainLightShadows == on;
+        }
+
+        /// <summary>= 原版 `ApplyGraphicsQuality()` 里「按档选渲染配置」这一跳。返回真 = 真写到了运行时对象上。
+        /// <para>`force` = 批处理/编辑态下也强制写（自检用；正常调用一律默认 false）。</para></summary>
+        public static bool Apply(GameStaticData.EverguildQualitySetting q, bool force = false)
+        {
+            var rp = CurrentAsset();
+            if (rp == null)
+            {
+                LastAppliedOk = false;
+                LastAppliedSummary = "URP 资产取不到（GraphicsSettings.currentRenderPipeline 不是 UniversalRenderPipelineAsset）";
+                Debug.LogWarning("[Settings] 画质档应用失败：" + LastAppliedSummary + "（不静默）");
+                return false;
+            }
+            if (Application.isBatchMode && !force && !BatchApplyForTest)
+            {
+                LastAppliedOk = false;
+                LastAppliedSummary = "batch 跳过（不写共享工程资产）";
+                return false;
+            }
+
+            Tier t = TierOf(q);
+            CaptureBaseline(rp);
+
+            // ① 原版 `QualitySettings.SetQualityLevel(d.qualityNumber)`。本工程两档（Mobile/PC）⇒ 桌面档 `PC`。
+            //    ⚠️ 这一步在我们工程里是**幂等落到同一档**（基线已是 PC）——原版的档差由下面 ② 的资产字段表达。
+            try
+            {
+                int lvl = DesktopQualityLevel();
+                if (QualitySettings.GetQualityLevel() != lvl) QualitySettings.SetQualityLevel(lvl);
+            }
+            catch (Exception e) { Debug.LogWarning("[Settings] QualitySettings.SetQualityLevel 失败：" + e.GetType().Name + ": " + e.Message); }
+
+            // ② 原版四份 URP 资产的逐档差异字段 → 本工程唯一桌面资产上按真值写。
+            bool changed = false;
+            if (rp.supportsHDR != t.Hdr) { rp.supportsHDR = t.Hdr; changed = true; }
+            if (rp.supportsCameraDepthTexture != t.DepthTexture) { rp.supportsCameraDepthTexture = t.DepthTexture; changed = true; }
+            if (rp.mainLightShadowmapResolution != t.ShadowmapResolution) { rp.mainLightShadowmapResolution = t.ShadowmapResolution; changed = true; }
+            if (Mathf.Abs(rp.shadowDistance - t.ShadowDistance) > 0.001f) { rp.shadowDistance = t.ShadowDistance; changed = true; }
+            bool shadowWriteOk = WriteMainLightShadows(rp, t.MainLightShadows);
+            changed |= shadowWriteOk;
+            ClearAssetDirty(rp);
+
+            // 回读（判据只认对象上的真值，不认我们传进去的实参）
+            LastAppliedOk = true;
+            ApplyCount++;
+            LastAppliedSummary = q + " → hdr=" + rp.supportsHDR + " depth=" + rp.supportsCameraDepthTexture
+                + " mainShadows=" + rp.supportsMainLightShadows + " shadowmap=" + rp.mainLightShadowmapResolution
+                + " shadowDistance=" + rp.shadowDistance.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)
+                + " qualityLevel=" + QualitySettings.GetQualityLevel() + " (desktop=" + DesktopQualityLevel() + ")"
+                + (changed ? "" : " [已是该档值，无改动]");
+            Debug.Log("[Settings] GraphicsQualityRuntime.Apply ⇒ " + LastAppliedSummary);
+            return true;
+        }
+
+        /// <summary>把首次 `Apply` 之前捕获的工程资产基线写回去（自检/收尾用）。⛔ 不改 `QualitySettings` 档号、不碰 renderScale。</summary>
+        public static bool RestoreBaselineForTest()
+        {
+            var rp = CurrentAsset();
+            if (!_baseCaptured || rp == null) { LastAppliedOk = false; LastAppliedSummary = "no-baseline"; return false; }
+            rp.supportsHDR = _baseHdr;
+            rp.supportsCameraDepthTexture = _baseDepth;
+            rp.mainLightShadowmapResolution = _baseShadowRes;
+            rp.shadowDistance = _baseShadowDist;
+            WriteMainLightShadows(rp, _baseMainShadows);
+            ClearAssetDirty(rp);
+            LastAppliedOk = false;
+            LastAppliedSummary = "已还原基线：hdr=" + rp.supportsHDR + " depth=" + rp.supportsCameraDepthTexture
+                + " mainShadows=" + rp.supportsMainLightShadows + " shadowmap=" + rp.mainLightShadowmapResolution
+                + " shadowDistance=" + rp.shadowDistance.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+            Debug.Log("[Settings] GraphicsQualityRuntime.RestoreBaseline ⇒ " + LastAppliedSummary);
+            return true;
+        }
+
+        /// <summary>自检用：忘掉已捕获的基线（下一次 `Apply` 重新捕获当前值）。⛔ 不改资产。</summary>
+        public static void ResetBaselineForTest()
+        {
+            _baseCaptured = false;
+            LastAppliedOk = false;
+            LastAppliedSummary = "";
+        }
+    }
+
+    // ============================================================ 🆕 2026-12-27（会话449 真机残余 g003_restart）：Awake 默认值快照之后的统一重对齐
+    //
+    // 真机证据：选「中」→ 关窗（URP 字段/总档/探针当场全对）→ 新进程重启：启动 Post 钩子一开始应用 Medium（日志确有一条），
+    //   但随后 `MainMenuRuntime.Awake → GameStaticData.LoadSharedDefaultValues()` 把公共静态格写回出厂值：
+    //   `graphicsQuality = Ultra`、`useCombatAutoZoom = false`、`touchInput = false/isMobile`、`notificationsOn = false`、
+    //   `cardsTextInHandFormat = Default`、三格音量 = 1（`vsync/FPSLimit` 不写，Post 钩子对它们的应用不会被这次 reset 覆盖）。
+    //   `GameStaticData.graphicsQuality` **不只是镜像** —— `SuperSampling.AllowedByQuality/RowVisible`、`MaterialChangerByQuality`、
+    //   探针都直接读它 ⇒ g003 里下拉回「超高」、超采样行多出来、再关窗会把 Medium 写回 Ultra（用户设置静默丢失）。
+    // 原版 `LoadSharedDefaultValues` 的「默认值快照」语义保留不动（`GameStaticData.cs` 未改）；改为在它之后紧接调用本方法，
+    //   从**各自真源**把公共静态格恢复回来：
+    //     graphicsQuality      ← `GraphicQuality.Resolved`（Load 读 Prefs / Save 记选定与存档 Apply；见该类 `_resolved`）
+    //     MusicVolume/SoundFx/VoiceOvers ← `WarpforgeAudio._music/_fx/_vo`（`ResyncGameStaticMirrors`）
+    //     useCombatAutoZoom    ← `AutoZoom.Enabled`（Prefs `AutoZoom` / 存档 Apply）
+    //     touchInput / notificationsOn ← `SettingsWindow.GeneralFlags.TouchInput / DisableNotifications`
+    //     cardsTextInHandFormat ← `SettingsWindow.TextInHand.Value`（Prefs `CardsTextInHand`；同时确保 CardView 已应用）
+    //     useSuperSampling     ← `SuperSampling.Enabled`（镜像；本就不被 LoadShared 写）
+    //   ⛔ 不写任何 PlayerPrefs / 存档；不调 mixer/setter；不改 URP 资产（实际渲染由启动 Post 钩子或关窗的 `ApplyGraphicsQualityOnClose`
+    //      按恢复后的 `GameStaticData.graphicsQuality` 应用）。纯内存字段恢复，批处理/编辑态安全。
+    public static class SettingsStartup
+    {
+        /// <summary>最近一次 `ResyncAfterDefaults` 是否把 `GameStaticData.graphicsQuality` 从被重置的值恢复回真值（日志/自检用）。</summary>
+        public static bool LastGraphicsRestored { get; private set; }
+        /// <summary>最近一次 `ResyncAfterDefaults` 是否把音量镜像从被重置的 1 恢复回真值。</summary>
+        public static bool LastAudioRestored { get; private set; }
+
+        /// <summary>在 `GameStaticData.LoadSharedDefaultValues()` 之后调用：把各已持久化设置的真值重新同步回 `GameStaticData` 公共格。
+        /// 返回是否发生过任一偏差对齐。见上方长注释的真源表。</summary>
+        public static bool ResyncAfterDefaults()
+        {
+            bool gfxChanged = GraphicQuality.ResyncAfterDefaults();
+            bool audioChanged = WarpforgeAudio.ResyncGameStaticMirrors();
+
+            bool autoZoom = AutoZoom.Enabled;
+            GameStaticData.useCombatAutoZoom = autoZoom;
+
+            bool touch = SettingsWindow.GeneralFlags.TouchInput;
+            bool notif = SettingsWindow.GeneralFlags.DisableNotifications;
+            GameStaticData.touchInput = touch;
+            GameStaticData.notificationsOn = notif;
+
+            int hand = SettingsWindow.TextInHand.Value;       // getter 幂等 Load（Prefs → CardView.SetHandTextFormat）+ 同步镜像
+            GameStaticData.cardsTextInHandFormat = (GameStaticData.CardTextsInHandOptions)Mathf.Clamp(hand, 0, 2);
+
+            bool ss = SuperSampling.Enabled;
+            GameStaticData.useSuperSampling = ss;
+
+            LastGraphicsRestored = gfxChanged;
+            LastAudioRestored = audioChanged;
+            Debug.Log("[Settings] ResyncAfterDefaults（MainMenuRuntime.Awake → LoadSharedDefaultValues 之后）：graphicsQuality="
+                    + GameStaticData.graphicsQuality + "（resolved=" + GraphicQuality.Resolved + " restored=" + gfxChanged + "）"
+                    + "；audioResynced=" + audioChanged + "（" + WarpforgeAudio.Music.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "/"
+                    + WarpforgeAudio.SoundFx.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "/"
+                    + WarpforgeAudio.VoiceOver.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "）"
+                    + "；useCombatAutoZoom=" + autoZoom + "；touchInput=" + touch + "；notificationsOn=" + notif
+                    + "；cardsTextInHandFormat=" + GameStaticData.cardsTextInHandFormat + "；useSuperSampling=" + ss
+                    + "；vsync=" + GameStaticData.vsync + "；FPSLimit=" + GameStaticData.FPSLimit
+                    + "（LoadSharedDefaultValues 不写 vsync/FPSLimit，未被覆盖；不写盘/不动 mixer/不改 URP 资产）");
+            return gfxChanged || audioChanged;
         }
     }
 }

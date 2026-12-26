@@ -18,13 +18,13 @@
 //     · 为什么必须自己定：原版这两份背包的唯一真源是 PlayFab 用户库存，关服后判据在远端、本地永远拿不到。
 //       我们的等价物 = `InventoryStore`（`Shell/Inventory.cs:374-470`，与 `Inventories.Shop` 同一套）。
 //     · 调度台 2026-11-05 裁定（`B143-R4` 报告）。
-//  🔶 自己设计（非原版）：**全解锁口径下不做「重复卡 spares / 卖卡」**
-//     · 原版：开包多出来的张数记 `spares`（`CardCounterDisplay.SetDuplicateCounter`，`CardCounterDisplay.cs:91-108`），
-//       玩家再 `PlayerDataManager.SellSpareCards`（`PlayerDataManager.cs:13776-13796`）→ `SellBulkCard` → PlayFab 换币。
-//     · 为什么不做：用户 2026-09-17 边界「卡牌全解锁」⇒ `CardProgress.Owned` 恒给足，开出的卡**永远不是新卡**，
-//       spares 恒等于开出的张数、卖它也没有意义（而且卖卡本身就是服务器调用）。
-//     · 落地：本层**不建 spares 计数、不接卖卡**；开包窗也不画重复标记。
-//     · 调度台 2026-11-05 裁定（`B143-R4` 报告）。
+//  🔁 会话447（SHELL-SHOP-001）就地对账：本条原来写「全解锁口径下不做重复卡 spares / 卖卡」。
+//     · 原版：重复卡**照常计入拥有数**；超过卡组上限的部分是 `spares`（`CardCounterDisplay.SetDuplicateCounter` / `Initialize`，`CardCounterDisplay.cs:29-108`），
+//       玩家再 `PlayerDataManager.SellSpareCards` → `SellBulkCard` → PlayFab `sellCard` 换资源（服务端定价）。
+//     · 现状：**真实开包已真发卡** —— `BoosterOpenOwned.TryTakeOwnedCards → BoosterOpenLedger.TryOpenRealContainer` 对开出的每张卡 `CardProgress.AddOwned(+1)`
+//       （`Inventories.Cards` + `CardProgress` 存档），重复卡自然累加；`CardProgress.Spares` 即原版算式；`CardDetailPopup.CardSell` 可把 spares 卖掉换成
+//       `Wallet.KeyGold`（🔶 单价表 5/10/25/50 仍是自定），顶栏金币同桶可见。本层（容器/掉落表背包持久化）职责不变。
+//     · 开包窗的 `New Card Badge`（首张才亮）在全解锁口径下仍恒不显示（既有注释保留）。
 using System;
 
 namespace CardPresentation

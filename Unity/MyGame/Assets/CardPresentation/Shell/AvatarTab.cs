@@ -644,14 +644,41 @@ namespace CardPresentation
             Refresh();
         }
 
-        /// <summary>切「显不显示头像边框」。原版 `AvatarTab.ToggleAvatarBorder` → `SetCurrentItem(border, cb)`。
-        /// 🆕 2026-10-22：结果落盘（`ProfileData.AvatarBorderOn`）。</summary>
+        /// <summary>切头像边框 —— 原版 `AvatarTab.ToggleAvatarBorder`（`d:/2/tools/cpp2il/out_cpp2il_dev_ilspy/AvatarTab.cs:634-685`）：
+        /// <code>
+        /// var active = FindActiveAvatarBorder(); if (active == null) return;
+        /// var item = PlayerAvatarDataManager.IsDefaultBorderEquipped() ? active : DefaultAvatarBorderItem;
+        /// PlayerAvatarDataManager.SetCurrentItem(item, callback: 若本页 activeInHierarchy 则 RefreshDisplays);
+        /// </code>
+        /// ⇒ 它是**在「当前可用（父活动进行中）的边框」与「Default」之间换装**，不是显示/隐藏开关：
+        ///   `IsDefaultBorderEquipped` = `PlayerAvatarBorder == null || id == "36ae26bb6bd304e79bd17fe02fbd3725"`（同文件 `:1800-1816`）。
+        /// <para>🔴 会话447 订正：旧码翻 `ProfileData.AvatarBorderOn`（自设的显隐开关）并只 `Refresh()`，从未调 `SetEquippedBorder`，
+        ///    与反编译不符。现在走唯一的落盘写口 <see cref="ProfileData.SetEquippedBorder"/>(0/activeIdx)，随后本页在层级中则 Refresh。</para>
+        /// <para>⚠️ 边界：`FindActiveAvatarBorder` 末尾的「活动优先 + Default 兜底」仍是既有 🔶 自设计（B93S4Assert G3 锁着其非空口径）；
+        ///    真原版在没有任何活动边框时它返回 null、`CheckEnableAvatarBorder` 会把这颗钮 SetActive(false)。今天四条限时边框父活动均已过期，
+        ///    ⇒ 这里拿到的是 Default 兜底、再点是无操作（不会再把边框隐藏掉）。`AvatarBorderOn` 只留作旧档/旧渲染口径，不再由本钮翻转。</para></summary>
         public void ToggleBorder()
         {
-            BorderOn = !BorderOn;
-            Refresh();
-            Debug.Log("[Profile] 头像边框 = " + (BorderOn ? "显示" : "隐藏")
-                    + "（已落盘：`ProfileData.AvatarBorderOn`；原版这一步是 `PlayerAvatarDataManager.SaveAvatarBorder`）");
+            var active = ProfileData.FindActiveAvatarBorder();
+            if (active == null) return;                      // 原版 `if (!cosmeticItemAvatarBorder) return;`
+            var list = ProfileData.Borders;
+            int activeIdx = list != null ? list.IndexOf(active) : -1;
+            if (activeIdx < 0) return;
+            var equipped = ProfileData.EquippedBorder;
+            bool defaultEquipped = equipped == null || (list.Count > 0 && equipped.id == list[0].id);   // 原版 IsDefaultBorderEquipped
+            if (!defaultEquipped)
+            {
+                ProfileData.SetEquippedBorder(0);            // 原版 equip DefaultAvatarBorderItem
+            }
+            else if (activeIdx != 0)
+            {
+                ProfileData.SetEquippedBorder(activeIdx);    // 原版 equip 当前活动边框
+            }
+            // 原版 callback：`if (this != null && gameObject.activeInHierarchy) RefreshDisplays();`
+            if (this != null && gameObject.activeInHierarchy) Refresh();
+            Debug.Log("[Profile] `ToggleAvatarBorder`：当前装备「" + (equipped != null ? equipped.n : "<空>")
+                    + "」→ 可用边框「" + active.n + "」(#" + activeIdx + ") ⇒ 现在已装备「"
+                    + (ProfileData.EquippedBorder != null ? ProfileData.EquippedBorder.n : "<空>") + "」（落盘走 SetEquippedBorder）");
         }
 
         /// <summary>把「当前预览的头像」刷一遍：大图那块（立绘 + 名）+ 格子上的选中高亮 + 边框显隐 + 那颗钮。
