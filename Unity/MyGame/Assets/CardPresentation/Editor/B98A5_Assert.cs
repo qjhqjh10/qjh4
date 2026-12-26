@@ -62,15 +62,39 @@ public static class B98A5_Assert
         _ok = 0; _bad = 0;
         Debug.Log(P + "=== 卡包实物 `BoosterPackVisualItem` 自检 开始（账 `锻造:23`）===");
 
-        Section1_Data();
-        Section2_Build();
-        Section3_Initialize();
-        Section4_OpenAnimationEvent();      // ⚠️ 必须在第 5 段之前（它要 `WindowOpenDone == false`）
-        Section5_ShakeAndParticles();       // 这一段会把时间线 Advance 跑完
-        Section6_NoReplay();
-
-        if (_win != null) { Object.DestroyImmediate(_win.gameObject); _win = null; }
-        if (_camGo != null) { Object.DestroyImmediate(_camGo); _camGo = null; }
+        // 🆕 会话444（B2 Phase B 第一片）迁移说明：本文件第 2~6 段原先借「第0页第4件 = 自编 Leviathan Booster」测原版 Leviathan 专属
+        //   prefab / `Armies/Leviathan` / `Booster Open Tyranid` cue 的**真机制**。该假卡包已随旧第0页下线，真实 11 容器里也
+        //   **没有** Leviathan/Tyranid 容器（只有 UM/UM 扩/Beast Snaggas/Goff/EC/SW）⇒ Leviathan 分支在现真实货架不可达。
+        //   按主代理授权：**只在测试期内存里**把 `ShopData.Offers(0)[3]` 这个夹具槽临时替换为带原版立绘名
+        //   `40K_shop_offer_booster_leviathan` 的显式夹具（ContainerId 置 null ⇒ 走窗口自带 RollPack，不碰真实库存），
+        //   仍通过产品公开入口 `BoosterPackOpenWindow.Show(0,3)` 驱动 → 断言强度/字面量全部保留；finally 原样还原真实第4件。
+        //   ⛔ 产品代码不改、不伪造 Leviathan 容器；这只是 B98A5 专属测试夹具。
+        ShopOffer[] realOffers = null; int fixIdx = 3; ShopOffer savedFix = default(ShopOffer); bool fixPatched = false;
+        try
+        {
+            realOffers = ShopData.Offers(0);
+            if (realOffers != null && realOffers.Length > fixIdx)
+            {
+                savedFix = realOffers[fixIdx];
+                var fx = savedFix;
+                fx.Art = "40K_shop_offer_booster_leviathan";   // `ArmyOfArt` 唯一输入：原版 Leviathan 立绘名
+                fx.ContainerId = null;                          // 夹具：不消耗真实 BoosterInventory（RollPack Leviathan 池出 5 张）
+                fx.TradeBlockReason = null;
+                realOffers[fixIdx] = fx; fixPatched = true;
+            }
+            Section1_Data();
+            Section2_Build();
+            Section3_Initialize();
+            Section4_OpenAnimationEvent();      // ⚠️ 必须在第 5 段之前（它要 `WindowOpenDone == false`）
+            Section5_ShakeAndParticles();       // 这一段会把时间线 Advance 跑完
+            Section6_NoReplay();
+        }
+        finally
+        {
+            if (fixPatched && realOffers != null) realOffers[fixIdx] = savedFix;   // 还原真实第4件（Leviathan 假夹具绝不外泄）
+            if (_win != null) { Object.DestroyImmediate(_win.gameObject); _win = null; }
+            if (_camGo != null) { Object.DestroyImmediate(_camGo); _camGo = null; }
+        }
 
         Debug.Log(P + "=== 小结：✓ " + _ok + " · ✗ " + _bad + " ===");
         if (_bad > 0) Debug.LogError(P + "有 " + _bad + " 条失败");

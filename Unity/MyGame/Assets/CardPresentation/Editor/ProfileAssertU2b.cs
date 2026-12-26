@@ -15,7 +15,7 @@
 //    （批处理下 `ProfileData` 不写盘 —— 见 `ProfileData` 的「本地存档」那一节）。
 //
 // ============================ 覆盖哪五件（判据逐条写在断言消息里） ============================
-//  V1 头衔空态：没装备过 ⇒ **默认装备清单第 1 条**（原版开局必有装备项，服务器下发；本地用已有数据兜）
+//  V1 新档默认（会话445 D4-006 用户拍板）：没装备过 ⇒ 照原版默认「仲裁者＋招募」；旧档已有下标（含旧默认 0）原样保留
 //  V2 `Top4` 两支：**无数据 ⇒ 四格整格不画**（`SetActive(false)`，⛔ 不留空框/双箭头/破折号）；
 //                  **有数据 ⇒ 四格照原版画**（阵营徽记 + 大分 + 最高分）
 //  V3 战斗记录页右上那颗自建钮：**整颗落在面板可见轮廓之内**（≥ 138）、**不压列表**（≤ 162.84）、
@@ -100,16 +100,32 @@ public static class ProfileAssertU2b
         int keep = ProfileData.TitleIndex;
         try
         {
-            // ① 没装备过 ⇒ 兜底成第 1 条
+            // ① 没装备过 ⇒ 会话445 D4-006 用户拍板：新档默认照原版 starterTitleId「招募」（不再落清单第 0 条重型支援）
+            int starterIdx = ProfileData.IndexOfTitleId(ProfileData.StarterTitleId);
+            Ok(starterIdx >= 0 && titles[starterIdx].Name == "招募",
+               "(V1) 前提：规范表能按原版 starterTitleId 找到「招募」（实得下标 " + starterIdx + " · 名字「" + (starterIdx >= 0 ? titles[starterIdx].Name : "?") + "」）");
             ProfileData.TitleIndex = -1;
             bool seeded = ProfileTab.EnsureLocalDefaultTitle();
-            Ok(seeded && ProfileData.TitleIndex == 0,
-               "(V1) 没装备过（−1）⇒ **默认装备清单第 1 条**（实得 `TitleIndex` = " + ProfileData.TitleIndex + "）"
-             + "｜🧨 把 `ProfileTab.EnsureLocalDefaultTitle()` 里那句 `ProfileData.TitleIndex = 0` 删掉"
-             + "（= 改回「空态」旧写法）⇒ 本条红");
-            Ok(ProfileData.TitleName == titles[0].Name,
-               "(V1) 兜底后 `TitleName` = 第 1 条的名字「" + titles[0].Name + "」（实得「" + ProfileData.TitleName + "」）"
+            Ok(seeded && ProfileData.TitleIndex == starterIdx && starterIdx != 0,
+               "(V1) 没装备过（−1）⇒ **默认装备原版 starterTitleId「招募」**（实得 `TitleIndex` = " + ProfileData.TitleIndex + "，原版默认下标 " + starterIdx + "；旧错值 0=重型支援）"
+             + "｜🧨 把 `ProfileTab.EnsureLocalDefaultTitle()` 改回写 0 ⇒ 本条红");
+            Ok(ProfileData.TitleName == "招募" && ProfileData.TitleName == titles[starterIdx].Name,
+               "(V1) 兜底后 `TitleName` = 原版初始头衔「招募」（实得「" + ProfileData.TitleName + "」）"
              + " —— 头衔页左栏那行橙色称号名就是印它");
+            // ①b 头像：新档哨兵 −1 解析为原版 DEFAULT_AVATAR_ID「仲裁者」；旧档已有 0（含旧默认侵略者士官）原样保留
+            var avList = ProfileData.Avatars;
+            int defAv = ProfileData.IndexOfAvatarId(ProfileData.DefaultAvatarId);
+            Ok(avList != null && defAv >= 0 && avList[defAv].Name == "仲裁者" && defAv != 0,
+               "(V1) 头像规范表能按原版 DEFAULT_AVATAR_ID 找到「仲裁者」（实得下标 " + defAv + " · 名字「" + (avList != null && defAv >= 0 ? avList[defAv].Name : "?") + "」；旧错值 0=侵略者士官）");
+            Ok(ProfileData.ResolveNewSaveAvatarIndex(-1) == defAv,
+               "(V1) 新档头像哨兵 −1 ⇒ 解析为原版默认「仲裁者」下标 " + defAv + "（实得 " + ProfileData.ResolveNewSaveAvatarIndex(-1) + "）｜🧨 改回恒 0 ⇒ 红");
+            Ok(ProfileData.ResolveNewSaveAvatarIndex(0) == 0,
+               "(V1) 旧档已存头像下标 0（侵略者士官，哪怕来自旧默认）⇒ **原样保留不覆盖**（实得 " + ProfileData.ResolveNewSaveAvatarIndex(0) + "）｜🧨 无条件改默认 ⇒ 红");
+            Ok(ProfileData.ResolveNewSaveTitleIndex(-1) == starterIdx && ProfileData.ResolveNewSaveTitleIndex(0) == 0,
+               "(V1) 头衔：哨兵 −1 才落原版「招募」(" + starterIdx + ")；旧档既有下标 0（重型支援）原样保留（实得 " + ProfileData.ResolveNewSaveTitleIndex(-1) + "/" + ProfileData.ResolveNewSaveTitleIndex(0) + "）");
+            var dto = new ProfileData.SaveDto();
+            Ok(dto.avatarIndex == -1 && dto.titleIndex == -1,
+               "(V1) 新档 SaveDto 哨兵 avatarIndex=" + dto.avatarIndex + " / titleIndex=" + dto.titleIndex + "（−1 = 未存过 ⇒ 解析原版默认；旧档 JSON 明确写 0 则保留）");
 
             // ② 已经装备着 ⇒ 一个字节都不动（⛔ 别无条件写 0）
             const int keepIdx = 5;

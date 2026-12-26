@@ -90,30 +90,33 @@ public static class B97SHOP2Assert
         ShopData.ResetForTest();
         try
         {
-            // 前提（硬检查）：出厂表 —— 第 1 件 1/5（有限购）、第 4 件 0/0（**无**限购）
-            C(ShopData.AvailableOf(0, 0), 1, "A1 前提：第 1 件出厂限购剩 **1**（本地商品表 `_cards[0]`，值是我们挑的）");
-            C(ShopData.Offers(0)[0].AvailableMax, 5, "A1b 前提：第 1 件限购上限 **5**");
-            C(ShopData.Offers(0)[3].AvailableMax, 0, "A1c 前提：第 4 件 `AvailableMax = 0`（**没有**限购信息）");
+            // 🆕 会话444（B2 Phase B 第一片）迁移：旧夹具第0页 `_cards[0]`（自编 UM Booster，1/5、gold1800）已随假卡包页下线。
+            //   限购售罄闸本身没变 —— 改挂仍挂载的可买 Catalog fixture `Daily Gold Cache`（pageIndex=1, slot=0：出厂 Available=1 / AvailableMax=1、Owned=0、gold1200），
+            //   无限制对照取自同一页 slot=2 `Daily Skulls`（AvailableMax=0）。期望值按该 fixture 真值重写（1/1 → 0/1），闸逻辑/判别力不变。
+            const int Pg = 1, Idx = 0, NoLimit = 2;
+            C(ShopData.AvailableOf(Pg, Idx), 1, "A1 前提：fixture `Daily Gold Cache`（page 1）出厂限购剩 **1**");
+            C(ShopData.Offers(Pg)[Idx].AvailableMax, 1, "A1b 前提：该件限购上限 **1**");
+            C(ShopData.Offers(Pg)[NoLimit].AvailableMax, 0, "A1c 前提：fixture `Daily Skulls`（same page slot2）`AvailableMax = 0`（**没有**限购信息）");
 
             // ① 判据本身
-            C(ShopData.SoldOut(0, 0), false, "A2 ★ 1/5 ⇒ **没售罄**（还能买）");
-            C(ShopData.SoldOut(0, 3), false,
+            C(ShopData.SoldOut(Pg, Idx), false, "A2 ★ 1/1 ⇒ **没售罄**（还能买）");
+            C(ShopData.SoldOut(Pg, NoLimit), false,
               "A3 ★★ **0/0 ≠ 售罄**（`AvailableMax = 0` 是「这一件没有限购信息」，原版 `max < 1 ⇒ bVar12 = true`）"
               + "｜🧨 把 `SoldOut` 写成 `Available <= 0`（漏掉 `AvailableMax > 0`）⇒ 本条红");
-            C(ShopData.SoldOut(0, 99), false, "A4 ★ 越界下标 ⇒ **false**（那是 `BuyNotFound` 那一档，⛔ 别和售罄混成一句）");
+            C(ShopData.SoldOut(Pg, 99), false, "A4 ★ 越界下标 ⇒ **false**（那是 `BuyNotFound` 那一档，⛔ 别和售罄混成一句）");
 
             // ② 买到最后一支 ⇒ 售罄
-            int owned0 = ShopData.OwnedOf(0, 0);
-            string got1 = ShopData.Buy(0, 0);
-            Tr(ShopData.PurchaseSucceeded(got1), "A5 前提：还有 1 支 ⇒ `ShopData.Buy` 成功（S1 那句「名字 ×N」）");
-            C(ShopData.AvailableOf(0, 0), 0, "A5b 前提：限购剩 0");
-            C(ShopData.SoldOut(0, 0), true, "A6 ★★ 剩 0/5 ⇒ **售罄**（原版 `已购数 >= max`）");
+            int owned0 = ShopData.OwnedOf(Pg, Idx);
+            string got1 = ShopData.Buy(Pg, Idx);
+            Tr(ShopData.PurchaseSucceeded(got1), "A5 前提：还有 1 支 ⇒ `ShopData.Buy(1,0)` 成功（fixture：S1 那句「名字 ×N」）");
+            C(ShopData.AvailableOf(Pg, Idx), 0, "A5b 前提：限购剩 0");
+            C(ShopData.SoldOut(Pg, Idx), true, "A6 ★★ 剩 0/1 ⇒ **售罄**（原版 `已购数 >= max`；旧夹具 0/5 同为余量归零）");
 
-            int owned1 = ShopData.OwnedOf(0, 0);
-            string got2 = ShopData.Buy(0, 0);
+            int owned1 = ShopData.OwnedOf(Pg, Idx);
+            string got2 = ShopData.Buy(Pg, Idx);
             C(got2, ShopData.BuySoldOut,
               "A7 ★★ 售罄后再买 ⇒ `ShopData.Buy` 回 **`BuySoldOut`**（⛔ 不许再回「名字 ×N」谎报买到了）");
-            C(ShopData.OwnedOf(0, 0), owned1, "A8 ★ …拥有数**不变**（`OwnedOf` 仍 = " + owned1 + "，改前会 +1）");
+            C(ShopData.OwnedOf(Pg, Idx), owned1, "A8 ★ …拥有数**不变**（`OwnedOf` 仍 = " + owned1 + "，改前会 +1）");
             C(owned1, owned0 + 1, "A8b 前提：之前那次真买成功了一次（" + owned0 + " → " + owned1 + "）");
 
             // ③ 两个哨兵的分工（⛔ 别混成一句）
@@ -127,21 +130,21 @@ public static class B97SHOP2Assert
             var pg = go.AddComponent<ShopTabPage>();
             try
             {
-                pg.SetHost(null, null, 0);
+                pg.SetHost(null, null, Pg);                        // 🆕 会话444：夹具页 = fixture Daily（Catalog 族）
                 ShopTabPage.ResetSoldOutForTest();
                 ShopTabPage.ResetPurchaseFailForTest();
-                int owned2 = ShopData.OwnedOf(0, 0);
+                int owned2 = ShopData.OwnedOf(Pg, Idx);
                 string got3;
                 using (var tap = new WarnTap("已售罄"))
                 {
-                    got3 = pg.Buy(0);
+                    got3 = pg.Buy(Idx);
                     C(tap.Count, 1, "A14 ★ 售罄被点 ⇒ **出声 1 次**（红线：不许静默失败）");
                 }
                 C(got3, ShopData.BuySoldOut, "A13 ★★ `ShopTabPage.Buy` 的**第一句**就挡（原版那道闸在按钮 `interactable` 上，早于传奇确认/等待框）");
                 C(ShopTabPage.SoldOutRefusals, 1, "A13b ★ 读口计数 = 1（自检读口没接错）");
-                C(ShopTabPage.LastSoldOutPage, 0, "A13c 读口：页号 = 0");
+                C(ShopTabPage.LastSoldOutPage, Pg, "A13c 读口：页号 = 1（fixture Daily）");
                 C(ShopTabPage.LastSoldOutIndex, 0, "A13d 读口：件号 = 0");
-                C(ShopData.OwnedOf(0, 0), owned2, "A15 ★ …拥有数**仍不变**");
+                C(ShopData.OwnedOf(Pg, Idx), owned2, "A15 ★ …拥有数**仍不变**");
                 C(ShopTabPage.PurchaseFailedCalls, 0,
                   "A15b ★★ 售罄**不走** `OnPurchaseFailed`（原版这一档没有任何弹窗；错误窗只属于服务端回包失败）"
                   + "｜🧨 把售罄塞进 `OnPurchaseFailed` ⇒ 本条红");
@@ -151,7 +154,7 @@ public static class B97SHOP2Assert
             // ⑤ 复位 ⇒ 又买得动（两态对照：⛔ 别把闸做成「一次性」）
             ShopData.ResetForTest();
             ShopTabPage.ResetSoldOutForTest();
-            C(ShopData.SoldOut(0, 0), false, "A16 ★★ 两态对照：`ResetForTest()` 之后第 1 件又回到 1/5 ⇒ **不再售罄**");
+            C(ShopData.SoldOut(Pg, Idx), false, "A16 ★★ 两态对照：`ResetForTest()` 之后 fixture 第 1 件又回到 1/1 ⇒ **不再售罄**");
             C(ShopTabPage.SoldOutRefusals, 0, "A16b 读口也清零（`ResetSoldOutForTest`）");
         }
         finally

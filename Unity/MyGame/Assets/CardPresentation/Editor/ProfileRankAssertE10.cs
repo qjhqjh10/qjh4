@@ -20,8 +20,9 @@
 //  (B) 主菜单 `Draft Game Mode Container 1x2` 的 **`State` 条**（轮抽胜场/阶段印在模式卡上）
 //
 // ============================ 期望值从哪来（防自证） ============================
-//  (A) 槽矩形 = **prefab 现读**（`资料/普查产出_0927/档案窗_Profile页.md` §A 第 61/92 行），
-//      画出来的正方形 = 由**槽宽**推（512² 方图 + `preserveAspect` ⇒ 内接正方形），⛔ 不回读 `ProfileTab` 的常量。
+//  (A) 会话445（SHELL-D4-011）：期望值 = **原版运行期 VLG 结果**（`取证/会话440/D4_p2/原版P2静态取证.md` §A.3.3 徽章表 / §A.2.4 段位图 512² PPU50）：
+//      Current 实绘方图 347.958 中心(562.041,597.088)；默认演示号7=传奇支 Highest 实绘 249.536 中心(955.831,544.685)。
+//      ⛔ 不再用旧自定「卡宽×0.72」（306.186 / 258.768），也不回读产品 `ProfileRankLayout` 的常量。
 //  (B) `State` / `Victory Counter Icon` / `Victories` 三格的矩形与字号 = **prefab 现读**
 //      （`工具/menu_dump.py bundle_menus_assets_all "Draft Game Mode Container 1x2" --depth 6`），
 //      文案 = 反编译口径 `String.Format("{0}/{1}", 胜场, draftRounds)`
@@ -69,10 +70,6 @@ public static class ProfileRankAssertE10
     // ============================================================ (A) 两张卡上的段位大图
     static void CheckProfileDivisionArt()
     {
-        // prefab 现读的**槽**（高度 0 是布局伪值 ⇒ 只取宽度与中心；见 `ProfileTab.CrDivR` 的 doc）
-        var crSlot = new PxRect(366.58f, 457.65f, 757.50f, 457.65f);
-        var hrSlot = new PxRect(760.37f, 448.49f, 1151.30f, 448.49f);
-
         var pp = PlayerProfileWindow.LastOpened;
         if (pp == null) pp = MainMenuRuntime.OpenProfile();
         var prof = pp != null ? pp.Page(WindowTabType.ProfileInfo) as ProfileTab : null;
@@ -87,11 +84,14 @@ public static class ProfileRankAssertE10
            "(A) 两张卡**各画了一张**段位大图（`DivisionArtUsed` = 「" + prof.DivisionArtUsed
            + "」· `DivisionArtDrawn` = " + prof.DivisionArtDrawn + "）");
 
-        // 卡宽也取 prefab 真值（`Current Rank` 776.28−351.03 · `Highest Rank` 1137.12−777.72）
+        // 会话445 · SHELL-D4-011：期望值改为**原版运行期 VLG** 结果（取证 `D4_p2/原版P2静态取证.md` §A.3.3 徽章表），
+        // ⛔ 不再用旧的「卡宽×0.72」。演示段位号 7 = 07-Legend ⇒ `RankedDivisionV2.IsLegendary=true` ⇒ Highest 走**传奇支**
+        // （绘方图 249.536、中心 955.831,544.685）；Current 两分支同形（347.958、中心 562.041,597.088）。
+        // 期望值来源 = 512²/PPU50→prefH1024 + Content VLG Lerp + localScale 1.25/1.2（原版公式），独立于产品 `ProfileRankLayout` 常量。
         CheckOneDivisionQuad(prof.transform, "Ranking/Current Rank/Content/DivisionImage",
-                             crSlot, 776.28f - 351.03f, art, "Current Rank");
+                             347.958f, 562.041f, 597.088f, art, "Current Rank");
         CheckOneDivisionQuad(prof.transform, "Ranking/Highest Rank/Content/DivisionImage",
-                             hrSlot, 1137.12f - 777.72f, art, "Highest Rank");
+                             249.536f, 955.831f, 544.685f, art, "Highest Rank（传奇支）");
 
         // ---- 段位名（`DivisionText`）：官方词条 `Ranked/Division/<演示号>`，两张卡同字 ----
         string wantName = Loc.OfficialCurrent("Ranked/Division/" + RankedDivisionInfo.DemoDivisionNumber);
@@ -114,8 +114,11 @@ public static class ProfileRankAssertE10
         }
     }
 
-    /// <summary>一张卡上的段位大图：画了没 · 是哪张图 · 正方形 · 位置/尺寸对不对 · 层级对不对。</summary>
-    static void CheckOneDivisionQuad(Transform profRoot, string divPath, PxRect slot, float cardW,
+    /// <summary>一张卡上的段位大图：画了没 · 是哪张图 · 正方形 · 运行期 VLG 得出的中心/边长对不对 · 层级对不对。
+    /// 🧨 改坏法（会话445 · SHELL-D4-011）：把 `ProfileTab.DrawDivisionArt` 的尺寸改回 `卡宽×0.72` ⇒ Current 实绘 306.186
+    /// （应 347.958）、Highest 实绘 258.768（应 249.536）⇒ 「边长/中心」两条当场红；把 `DrawnTop` 改回按槽顶向下铺 ⇒ 中心偏低 ~34px ⇒ 红；
+    /// 把 `ProfileRankLayout.Compute` 的 DivisionImage prefH1024 改回 0 ⇒ 边长 0 画不出 ⇒ 「真的画了/量得到」红。</summary>
+    static void CheckOneDivisionQuad(Transform profRoot, string divPath, float wantSide, float wantCx, float wantCy,
                                      string art, string cardName)
     {
         var div = FindChild(profRoot, divPath);
@@ -131,37 +134,33 @@ public static class ProfileRankAssertE10
         Ok(sameTex, "(A) `" + cardName + "` 画的是 `" + art + "`（实得「"
                    + (q.Texture != null ? q.Texture.name : "<null>") + "」）");
 
-        // 期望矩形 = **边长 0.72 × 卡宽**（实拍反算，见 `ProfileTab.DivArtSideRatio` 的 doc）、
-        // 中心对齐槽中心、上沿 = 槽的 y（512² 方图 + preserveAspect = 内接正方形）
-        float side = cardW * 0.72f, cx = slot.CX;
-        float wx1 = cx - side * 0.5f, wx2 = cx + side * 0.5f, wy1 = slot.y1, wy2 = slot.y1 + side;
         float x1 = 0f, y1 = 0f, x2 = 0f, y2 = 0f;
-        // 🔴 量法 = `MenuDraw.QuadRectPx`（`Editor/MainMenuScene.cs` 的 `QuadPxRect` 转调的那一份；
-        //    = `ImageQuad.WorldW/WorldH × 108` + 设计帧节点位置）—— **直接量那颗 quad**，
-        //    ⛔ 不对父节点用 `MenuCheck.NodeRectPx`（它会**优先取子树里的 Label**；本轮 (B) 就栽在那一支）。
+        // 🔴 量法 = `MenuDraw.QuadRectPx`（直接量那颗 quad 的渲染矩形；⛔ 不对父节点用 NodeRectPx —— 它会优先取子树 Label）。
         bool got = MenuDraw.QuadRectPx(q, out x1, out y1, out x2, out y2);
         Ok(got && Sane(x1, y1, x2, y2),
            "(A) `" + cardName + "` 的段位大图量得到**渲染矩形**且是有限值（实得 " + Box(x1, y1, x2, y2) + "）"
            + " —— 🧨 量成哨兵 / 未生成 mesh ⇒ 本条红");
         if (got && Sane(x1, y1, x2, y2))
         {
-            Ok(Near(x2 - x1, side, 0.6f) && Near(y2 - y1, side, 0.6f),
-               "(A) `" + cardName + "` 边长 = **0.72 × 卡宽 " + F(cardW) + " = " + F(side)
-               + "**（正方形；实得 " + F(x2 - x1) + "×" + F(y2 - y1) + "）");
-            // 🧨 灭自证 ①：徽记**不许比卡还宽**（照派单「取 prefab 槽宽 390.92」的写法，右卡会溢 15.7/侧）
-            Ok(x2 - x1 < cardW,
-               "(A) `" + cardName + "` 徽记不溢出卡宽（" + F(x2 - x1) + " < " + F(cardW)
-               + "）—— 🧨 拿 `DivisionImage` 槽宽 390.92 当边长的写法 ⇒ 本条红");
-            Ok(Near(x1, wx1, 0.6f) && Near(x2, wx2, 0.6f) && Near(y1, wy1, 0.6f) && Near(y2, wy2, 0.6f),
-               "(A) `" + cardName + "` 矩形 = (" + F(wx1) + "," + F(wy1) + ")→(" + F(wx2) + "," + F(wy2)
-               + ")（实得 (" + F(x1) + "," + F(y1) + ")→(" + F(x2) + "," + F(y2) + ")）");
-            // 🧨 灭自证 ②：两张卡的徽记**不等大**（实拍量到右卡是左卡的 0.806）；
-            //    写死一个常量的实现（例如两张都 390.92，或都 960 居中）⇒ 这里与下面那条会红
-            Ok(!Near(x2 - x1, 390.92f, 2f),
-               "(A) `" + cardName + "` 的边长**不是** `DivisionImage` 槽宽 390.92（实得 " + F(x2 - x1) + "）");
+            float w = x2 - x1, h = y2 - y1, cx = (x1 + x2) * 0.5f, cy = (y1 + y2) * 0.5f;
+            Ok(Near(w, wantSide, 0.3f) && Near(h, wantSide, 0.3f),
+               "(A) `" + cardName + "` 实绘方图边长 = **" + F(wantSide) + "**（原版 VLG：局部 H×localScale；实得 "
+               + F(w) + "×" + F(h) + "）—— 🧨 退回旧 0.72 比例或作者态坐标 ⇒ 红");
+            Ok(Near(cx, wantCx, 0.3f) && Near(cy, wantCy, 0.3f),
+               "(A) `" + cardName + "` 实绘中心 = **(" + F(wantCx) + "," + F(wantCy) + ")**（Content 中线 × DivisionImage 运行框中心；实得 ("
+               + F(cx) + "," + F(cy) + ")）—— 🧨 旧实现按槽顶向下铺：Current 中心应低约 34px ⇒ 红");
+            Ok(Near(x1, wantCx - wantSide * 0.5f, 0.3f) && Near(x2, wantCx + wantSide * 0.5f, 0.3f)
+               && Near(y1, wantCy - wantSide * 0.5f, 0.3f) && Near(y2, wantCy + wantSide * 0.5f, 0.3f),
+               "(A) `" + cardName + "` 四边 = (" + F(wantCx - wantSide * 0.5f) + "," + F(wantCy - wantSide * 0.5f) + ")→("
+               + F(wantCx + wantSide * 0.5f) + "," + F(wantCy + wantSide * 0.5f) + ")（实得 (" + F(x1) + "," + F(y1) + ")→(" + F(x2) + "," + F(y2) + ")）");
+            // 🧨 灭自证：旧自定比例值必须被排除（Current 0.72 ⇒ 306.186；Highest 0.72 ⇒ 258.768）
+            Ok(!Near(w, 306.186f, 2f) && !Near(w, 258.768f, 2f),
+               "(A) `" + cardName + "` 不是旧的 `卡宽×0.72` 边长（旧值 Current 306.186 / Highest 258.768；实得 " + F(w) + "）");
+            // 宽槽 390.9218 只在「局部 H>宽」时才成为内接上限；两张运行图都仍小于槽宽
+            Ok(w < 390.9218f, "(A) `" + cardName + "` 实绘方图 " + F(w) + " < 槽宽 390.9218（preserveAspect 内接）");
         }
 
-        // 层级：徽记压在卡片红底之上、页内文字之下（原版兄弟序 `DivisionImage` 在 `footer` 之前）
+        // 层级：徽记压在卡片红底之上、页内文字之下（原版兄弟序 `DivisionImage` 在 `footer` 之前；复刻以渲染队列分层）
         var title = FindChild(profRoot, divPath.Replace("/DivisionImage", "/Title"));
         var titleLb = title != null ? title.GetComponent<Label>() : null;
         Ok(titleLb != null && q.RenderQueue < titleLb.RenderQueue,

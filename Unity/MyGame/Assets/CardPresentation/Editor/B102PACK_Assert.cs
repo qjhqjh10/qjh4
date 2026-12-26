@@ -57,10 +57,13 @@ public static class B102PACK_Assert
         S("B102_PACK：卡包 `Army Text` 两颗必须带可用的世界空间 TMP（账 `商店:345`）");
 
         // ── A0 前提（硬断言，⛔ 不用 `if (x != null) Check(...)` —— 那会让前提不成立时整段静默跳过）──
+        // 🆕 会话444（B2 Phase B 第一片）迁移：旧夹具 `Show(0,3)` 取已撤自编第0页`Leviathan Booster`（Art `…_leviathan`）。
+        //   现在 `Offers(0)[0]` 是真实货架 `Booster Pack Ultramarines`（Art `40K_shop_offer_booster_UM` ⇒ ArmyOfArt=Ultramarines）⇒
+        //   本段要验的「Army Text 两颗世界空间 TMP 写入 `Loc.T(Armies/<Army>)` 且可渲染」改在该真实第 1 件上验（Armies/Ultramarines）。
         string prefabName = null;
         GameObject prefab = null;
-        bool gotName = BoosterPackAssets.TryGetPrefabForArmy("Leviathan", out prefabName);
-        T(gotName && !string.IsNullOrEmpty(prefabName), "（A0 前提）阵营 Leviathan 能查到 prefab 名");
+        bool gotName = BoosterPackAssets.TryGetPrefabForArmy("Ultramarines", out prefabName);
+        T(gotName && !string.IsNullOrEmpty(prefabName), "（A0 前提）阵营 Ultramarines 能查到 prefab 名");
         T(gotName && BoosterPackAssets.TryGetPrefab(prefabName, out prefab) && prefab != null,
           "（A0 前提）卡包 prefab 取得回来（`BoosterPackAssets.TryGetPrefab`）");
 
@@ -109,8 +112,8 @@ public static class B102PACK_Assert
         // ── A2 ★ 文字真的写得上去、且**渲得出宽度**（不是只断组件在）──
         if (tA != null) { string d; bool ok = RendersNonEmpty(tA, out d); T(ok, "★ A2 `Army Text` 写上了字且**渲出非空网格**（" + d + "）"); }
         if (tB != null) { string d; bool ok = RendersNonEmpty(tB, out d); T(ok, "★ A2 `Army Text 2` 写上了字且**渲出非空网格**（" + d + "）"); }
-        string want = Loc.T("Armies/Leviathan");
-        T(tA != null && tA.text == want, "A2 `Army Text`.text = `Loc.T(\"Armies/Leviathan\")`（原版全数组写同一串）");
+        string want = Loc.T("Armies/Ultramarines");
+        T(tA != null && tA.text == want, "A2 `Army Text`.text = `Loc.T(\"Armies/Ultramarines\")`（真实货架首件立绘 UM ⇒ ArmyOfArt=Ultramarines；原版全数组写同一串）");
         T(tB != null && tB.text == want, "A2 `Army Text 2`.text 同上");
 
         // ── A3 灭自证：这两颗 TMP 确实是**我们按原版值建的那一颗**（见文件头 🧨 第二条）──
@@ -151,7 +154,7 @@ public static class B102PACK_Assert
 
         var go = new GameObject("Booster Pack Open Window (B102PACK)");
         _win = go.AddComponent<BoosterPackOpenWindow>();
-        _win.Show(0, 3);            // 第 0 页第 4 件 = Leviathan（与 `Editor/ShopScene.cs` 那件同一件）
+        _win.Show(0, 0);            // 🆕 会话444：真实 Packs 第 1 件 `Booster Pack Ultramarines`（立绘 `…_UM` ⇒ ArmyOfArt=Ultramarines；旧第4件 Leviathan 自编包已撤）
     }
 
     static void Cleanup()

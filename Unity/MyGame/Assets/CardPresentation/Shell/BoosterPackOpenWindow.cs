@@ -228,6 +228,24 @@ namespace CardPresentation
         /// <summary>这一包装的是哪个阵营（空 = 全卡池；判据 → `ArmyOfArt`）。</summary>
         public string Army { get; private set; }
 
+        // ============================================================ 🆕 会话445（SHELL-SHOP-003）：真实已拥有容器的严格开包
+        //   · 原 bug：`Create→Manager.OpenWindow(w)` 先触发 `Open→Build()`（Page/Index 还是 0/0），随后 `w.Show(page,idx)` 再 Build；
+        //     真实容器在第一次 Build 被 `TryTakeOwnedCards` 扣掉、第二次 Build 库存 0 ⇒ 回退自拟 `RollPack`。
+        //   · 修法：`Create` 出来的窗带 `_awaitingInitialShow`，`Open()` 只记成就/登记不 Build；`Show`/`ShowOwnedContainer` 设好真实 Page/Index 后**只 Build 一次**。
+        //   · `ShowOwnedContainer` = 真实已拥有 Open 的专用严格入口：**只接受** `BoosterOpenOwned.TryTakeOwnedCards`（真实 `Inventories.Containers` 扣 1 + `BoosterTables.RollPackIds` 真容器五槽）；
+        //     失败时该函数内部已保证不扣库存；本窗不生成任何自拟卡、不进入正常展示，并由调用方关闭 → 不谎报、不扣了又回退假包。
+        //   · 既有自检/旧样例的 `AddComponent→Show(page,index)` 与无库存的 `Show` 仍走原行为（`_strictOwnedOnly=false`），不影响 B109_E2/B102PACK/B117 等。
+        bool _awaitingInitialShow;
+        bool _strictOwnedOnly;
+        /// <summary>自检读口：本次 Build 是否经 `ShowOwnedContainer` 成功从**真实原版容器库存**开出。</summary>
+        public bool OpenedFromRealContainer { get; private set; }
+        /// <summary>自检读口：本次严格 Open 的目标原版容器 uniqueId（仅 `ShowOwnedContainer`；否则 null）。</summary>
+        public string OpenedContainerId { get; private set; }
+        /// <summary>自检读口：本次严格 Open 用的随机种子（`unchecked(Page*1000+Index)`，与 `BoosterOpenOwned.TryTakeOwnedCards` 一致）。</summary>
+        public int OpenedSeed { get; private set; }
+        /// <summary>自检读口：严格 Open 失败原因（成功/非严格 = null）。</summary>
+        public string OpenFailureReason { get; private set; }
+
         /// <summary>最近一次开出来的那一扇（自检用）。</summary>
         public static BoosterPackOpenWindow LastOpened { get; private set; }
 
@@ -390,6 +408,7 @@ namespace CardPresentation
             win.closeOnEsc = false;                            // 实证 closeOnESC = **0**
             win.extraScaleSmallScreen = 1f;                    // 实证 1.0
             win.Manager = mgr;
+            win._awaitingInitialShow = true;   // 🆕 会话445：Create 后必须由 Show/ShowOwnedContainer 先给真实 Page/Index，再唯一一次 Build（OpenWindow 的默认 Build 让路）
             WindowsManager.AttachToAnchor(win);
             return win;
         }
@@ -406,14 +425,31 @@ namespace CardPresentation
             //   所以「进了这扇窗」就等于「开了一个卡包」，不再多一道容器类型判据。
             //   ⚠️ 对局外动作 ⇒ `GainAchievementOutsideMatch`（没有模式闸；`tut=1` 与它无关）。
             ProfileData.GainAchievementOutsideMatch(ProfileData.IdAchContainersOpen, 1);
+            // 🆕 会话445：Create 而来且尚未 Show ⇒ 不在这里用默认 0/0 Build（否则真实容器先扣一次、Show 再 Build 落 RollPack）。
+            if (_awaitingInitialShow) return;
             Build();
         }
 
-        /// <summary>开哪一件（照 `BoosterInfoPopup.Show` 那条先例：先 `OpenWindow` 再喂数据）。</summary>
+        /// <summary>开哪一件（照 `BoosterInfoPopup.Show` 那条先例：先 `OpenWindow` 再喂数据）。
+        /// 🆕 会话445：先设 Page/Index 再 Build；配合 `Open()` 的延迟 ⇒ 经 `Create→OpenWindow→Show` 也只 Build **一次**。</summary>
         public void Show(int page, int index)
         {
             Page = page; Index = index;
+            _awaitingInitialShow = false;
+            _strictOwnedOnly = false;
             Build();
+        }
+
+        /// <summary>🆕 会话445（SHELL-SHOP-003）：真实已拥有容器的严格开包入口。
+        /// 先设真实 Page/Index，再只 Build 一次；卡只来自 `BoosterOpenOwned.TryTakeOwnedCards`（真实库存扣 1 + 原版容器五槽权重）。
+        /// 返回 true = 成功开出来自真实容器的 5 张；false = 无库存/非真实条/摇表/扣减落盘任一步失败（`OpenFailureReason` 非空，内部不扣或已回滚，不生成自拟卡）。</summary>
+        public bool ShowOwnedContainer(int page, int index)
+        {
+            Page = page; Index = index;
+            _awaitingInitialShow = false;
+            _strictOwnedOnly = true;
+            Build();
+            return OpenedFromRealContainer;
         }
 
         /// <summary>🆕 **2026-10-17（音效线 `W_G`）**：`Tap to close` / 整屏 `Collider` 那一下。
@@ -433,6 +469,7 @@ namespace CardPresentation
         public void Build()
         {
             MenuDraw.ClearChildren(transform);
+            OpenedFromRealContainer = false; OpenedContainerId = null; OpenedSeed = 0; OpenFailureReason = null;   // 🆕 会话445：每次重建归零严格开包读口
             MissingArt.Clear();
             PlayedFx.Clear();
             TimeAlive = 0f;
@@ -467,7 +504,36 @@ namespace CardPresentation
             }
             var o = offers[Index];
             Army = ArmyOfArt(o.Art);
-            Cards = BoosterOpenOwned.TryTakeOwnedCards(o.ContainerId, unchecked(Page * 1000 + Index), out var _ownedCards, out var _ownedWhy) ? _ownedCards : RollPack(Army, unchecked(Page * 1000 + Index));   // 🆕 2026-11-05（B143-R4 · 调度台授权本文件）：**已拥有 ⇒ 开背包里的那一包**（原版 `ShopOfferContainer.OpenContainer` 那条「有实例就开、没有才买」的等价物；本工程没有 instanceId 概念 ⇒ 判据 = `ShopOffer.ContainerId` + `Inventories.Containers`，全文 → `资料/完全复刻/判据/B143_奖励背包与待裁四项.md` §6·9）。没有存货 / 没映射 ⇒ 返 false ⇒ 走原来的 `RollPack`（= 原版「买完即开」那条，⛔ 未删）
+            int openSeed = unchecked(Page * 1000 + Index);
+            if (_strictOwnedOnly)
+            {
+                // 🆕 会话445（SHELL-SHOP-003）：真实已拥有容器 Open —— 只认真库存 + 原版五槽，失败不回退 RollPack。
+                OpenedContainerId = o.ContainerId; OpenedSeed = openSeed;
+                if (!o.IsRealContainerOffer || string.IsNullOrEmpty(o.ContainerId))
+                {
+                    OpenFailureReason = "严格 Open 只能用于真实容器货架条（该件非 OriginalContainerDerived 或 ContainerId 空）";
+                    Debug.LogError("[BoosterPack] " + OpenFailureReason + "：`" + o.Name + "` ⇒ 不生成任何卡、不扣库存");
+                    Cards = new RuleEngine.CardDef[0]; CardsLeft = 0; BindBlink(null); return;
+                }
+                RuleEngine.CardDef[] ownedCards; string ownedWhy;
+                if (!BoosterOpenOwned.TryTakeOwnedCards(o.ContainerId, openSeed, out ownedCards, out ownedWhy) || ownedCards == null || ownedCards.Length == 0)
+                {
+                    OpenFailureReason = ownedWhy ?? "TryTakeOwnedCards 返回空卡组";
+                    Debug.LogError("[BoosterPack] 真实容器 `" + o.ContainerId + "` 严格 Open 失败：" + OpenFailureReason
+                                   + " ⇒ 不生成自拟 RollPack、不谎报开包（TryTakeOwnedCards 失败时未扣或已回滚库存）");
+                    Cards = new RuleEngine.CardDef[0]; CardsLeft = 0; BindBlink(null); return;
+                }
+                Cards = ownedCards;
+                OpenedFromRealContainer = true;
+                Debug.Log("[BoosterPack] 真实容器 Open `" + o.ContainerId + "`（页 " + Page + " 件 " + Index + " · seed " + openSeed
+                          + "）⇒ 真实库存扣 1，五槽来自 BoosterTables：" + string.Join(",", System.Array.ConvertAll(Cards, c => c != null ? c.Id : "<null>")));
+            }
+            else
+            {
+                // 既有路径（旧样例/直接 Show 的窗口本体测试/无库存自拟兜底）原样保留：
+                // `TryTakeOwnedCards` 有真库存则同样走真实五槽；无库存或非真实映射才 RollPack（B109_E2/B102PACK/B117 等既有测试依赖）。
+                Cards = BoosterOpenOwned.TryTakeOwnedCards(o.ContainerId, openSeed, out var _ownedCards, out var _ownedWhy) ? _ownedCards : RollPack(Army, openSeed);   // 🆕 2026-11-05（B143-R4 · 调度台授权本文件）：**已拥有 ⇒ 开背包里的那一包**（原版 `ShopOfferContainer.OpenContainer` 那条「有实例就开、没有才买」的等价物；本工程没有 instanceId 概念 ⇒ 判据 = `ShopOffer.ContainerId` + `Inventories.Containers`，全文 → `资料/完全复刻/判据/B143_奖励背包与待裁四项.md` §6·9）。没有存货 / 没映射 ⇒ 返 false ⇒ 走原来的 `RollPack`（= 原版「买完即开」那条，⛔ 未删）
+            }
             CardsLeft = Cards.Length;
 
             // 🆕 **T19：防连开延迟**（原版 `BoosterPackOpenWindow.Initialize` 里那句

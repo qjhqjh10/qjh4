@@ -296,6 +296,71 @@ namespace CardPresentation
         public const string DefaultAvatarId = "d151b0956783643be93696e46e711de6";
         /// <summary>原版初始头衔 id（`GameStaticData.starterTitleId`；`Title_All_Starter_Recruit`＝招募）。</summary>
         public const string StarterTitleId = "370bd66e623781d42a1e39cad3563a7f";
+
+        // 🆕 2026-12-26（会话445 · 用户拍板 SHELL-D4-006：新档默认照原版「仲裁者＋招募」）
+        //   原版新档 = DEFAULT_AVATAR_ID / starterTitleId；旧复刻新档落到清单第 0 条（侵略者士官／重型支援）。
+        //   ⇒ 新档（无档 / SaveDto 哨兵 −1）才解析成原版默认；**旧档已有 0..n−1 下标（含旧默认 0）原样保留**，不覆盖既有选择。
+        //   下标仍用规范表（AvatarIndex/TitleIndex 旧存档兼容序），不是显示序。
+        public static int IndexOfAvatarId(string id)
+        {
+            var list = Avatars;
+            if (list == null || string.IsNullOrEmpty(id)) return -1;
+            for (int i = 0; i < list.Count; i++) if (list[i].Id == id) return i;
+            return -1;
+        }
+        public static int IndexOfTitleId(string id)
+        {
+            var list = Titles;
+            if (list == null || string.IsNullOrEmpty(id)) return -1;
+            for (int i = 0; i < list.Count; i++) if (list[i].Id == id) return i;
+            return -1;
+        }
+        /// <summary>原版新档默认头像下标（Avatar_UM_Starter_Intercessor「仲裁者」）；清单缺项回 −1 并出声。</summary>
+        public static int OriginalDefaultAvatarIndex
+        {
+            get
+            {
+                int i = IndexOfAvatarId(DefaultAvatarId);
+                if (i < 0) Debug.LogWarning("[Profile] 头像规范表缺原版默认 " + DefaultAvatarId + "（仲裁者）⇒ 无法解析原版默认");
+                return i;
+            }
+        }
+        /// <summary>原版新档默认头衔下标（Title_All_Starter_Recruit「招募」）；清单缺项回 −1 并出声。</summary>
+        public static int OriginalDefaultTitleIndex
+        {
+            get
+            {
+                int i = IndexOfTitleId(StarterTitleId);
+                if (i < 0) Debug.LogWarning("[Profile] 头衔规范表缺原版初始 " + StarterTitleId + "（招募）⇒ 无法解析原版默认");
+                return i;
+            }
+        }
+        /// <summary>新档头像哨兵（−1 = 没存过）；旧档已有合法下标一律不动（含旧默认 0＝侵略者士官）。</summary>
+        public static int ResolveNewSaveAvatarIndex(int stored)
+        {
+            var list = Avatars;
+            if (list != null && stored >= 0 && stored < list.Count) return stored;
+            int d = OriginalDefaultAvatarIndex;
+            return d >= 0 ? d : 0;
+        }
+        /// <summary>新档头衔：只把未选哨兵 −1 解析为原版「招募」；旧档任何合法下标原样保留。</summary>
+        public static int ResolveNewSaveTitleIndex(int stored)
+        {
+            var list = Titles;
+            if (list != null && stored >= 0 && stored < list.Count) return stored;
+            int d = OriginalDefaultTitleIndex;
+            return d >= 0 ? d : (list != null && list.Count > 0 ? 0 : -1);
+        }
+        static void ResolveNewSaveAvatarDefaultOnce()
+        {
+            int r = ResolveNewSaveAvatarIndex(_avatarIndex);
+            if (r != _avatarIndex)
+            {
+                _avatarIndex = r;
+                string nm = (Avatars != null && r >= 0 && r < Avatars.Count) ? Avatars[r].Name : "?";
+                Debug.Log("[Profile] 新档默认头像 = 原版 DEFAULT_AVATAR_ID「" + nm + "」（下标 " + r + "）；旧档既有下标不覆盖");
+            }
+        }
         /// <summary>原版 `ShowInCollectionOptions.OnlyIfOwned`。</summary>
         public const int ShowOnlyIfOwned = 10;
 
@@ -363,6 +428,34 @@ namespace CardPresentation
         {
             if (isUnlocked == null || it.Id == alwaysId) return 0;
             return isUnlocked(it) ? 0 : 1;
+        }
+
+        // ============================================================ 🆕 会话445 · SHELL-D4-007：部分拥有/未解锁态的「解锁探针」
+        // 原版：`PlayerItem.IsUnlocked` = `InventoryManager.Instance.HasItem(this)`（账号背包 `RawInventory`，服务器下发）；
+        //   `PlayerAvatar.IsUnlocked` 仅 `uniqueId==d151…`（DefaultAvatarId）恒真；`CosmeticItemTitle.IsUnlocked` 仅
+        //   `uniqueId==370b…`（StarterTitleId）恒真（`取证/会话440/D4_order/原版排序取证.md` §一 第 8 条、§四）。
+        // 🔶 离线口径（服务器相关，自设计）：没有账号背包 ⇒ 用户 2026-09-17 定「头像/头衔全解锁」，`UnlockProbeOverrideForTest == null`
+        //   ⇒ 全部视为已解锁（生产默认，首屏不出现任何锁格）。该静态探针**只给 Editor 自检夹具**注入「部分拥有」，
+        //   与 `AvatarViewIndices/TitleViewIndices` 的 `isUnlocked` 形参共用同一判定（`UnlockedRank` 已对默认/初始项恒真）。
+        // 改坏法：把 AvatarTab/TitleTab 里的视图调用改回 `AvatarViewIndices(null, …)` ⇒ 夹具下所有格解锁、B 段锁格断言红。
+        public static System.Func<Item, bool> UnlockProbeOverrideForTest;
+
+        /// <summary>头像 `PlayerAvatar.IsUnlocked` 的离线等价物（默认头像恒真；探针 null = 全解锁）。</summary>
+        public static bool IsAvatarUnlocked(Item it)
+        {
+            if (it == null) return false;
+            if (it.Id == DefaultAvatarId) return true;
+            var f = UnlockProbeOverrideForTest;
+            return f == null || f(it);
+        }
+
+        /// <summary>头衔 `CosmeticItemTitle.IsUnlocked` 的离线等价物（初始头衔恒真；探针 null = 全解锁）。</summary>
+        public static bool IsTitleUnlocked(Item it)
+        {
+            if (it == null) return false;
+            if (it.Id == StarterTitleId) return true;
+            var f = UnlockProbeOverrideForTest;
+            return f == null || f(it);
         }
 
         // ---- 🔴 **当前选中的头像 —— 全工程唯一一份**（2026-09-27 收口）----
@@ -1094,7 +1187,7 @@ namespace CardPresentation
             public int ver = 1;
             /// <summary>`PlayerName` 的**覆盖值**（空串 = 用默认占位名）。</summary>
             public string playerName = "";
-            public int avatarIndex = 0;
+            public int avatarIndex = -1;   // 会话445 D4-006：−1 = 新档未存过 ⇒ 解析为原版默认「仲裁者」；旧档 JSON 里的 0（含旧默认侵略者士官）原样保留
             /// <summary>−1 = 没选（与 `TitleIndex` 同义）。</summary>
             public int titleIndex = -1;
             public bool avatarBorderOn = true; public int equippedBorderIndex = 0;   // 🆕 2026-10-28（B90-N1 · FP-PROFILE-02）：已装备边框下标（`borders[]`；0 = `Default`，越界由读口按 0 处理）。⚠️ 与 `avatarBorderOn` 同一行是为了**零行数变化**（`SaveDto` 在文件中段，加行会让下游 ~45 处账落点整体下移）
@@ -1142,7 +1235,7 @@ namespace CardPresentation
             _save = new SaveDto();
             _achProgress = new Dictionary<string, int>(); _achHighest = new Dictionary<string, int>();
             if (Application.isBatchMode) return;      // 自检不碰真存档
-            LoadFromDisk(); EnsureLocalDefaultTitleOnce();   // 🔶 自己设计（非原版）：未装备时默认装「清单第 1 条」· 原版称号来自服务器 `PlayerDataManager.get_PlayerTitle`、本地拿不到 · 调度台 2026-10-27 裁定。⚠️ 只在**非批处理**装载期跑一次（自检那一路在同一行前面 return ⇒「没选」这个状态对断言仍可达）
+            LoadFromDisk(); ResolveNewSaveAvatarDefaultOnce(); EnsureLocalDefaultTitleOnce();   // 会话445 D4-006 用户拍板：新档默认照原版「仲裁者＋招募」；旧档已有合法下标原样保留（不覆盖既有选择）026-10-27 裁定。⚠️ 只在**非批处理**装载期跑一次（自检那一路在同一行前面 return ⇒「没选」这个状态对断言仍可达）
             // 🆕 **2026-10-25（执行代理 `X18`）**：`Ach_24` 的**唯一写点** —— 真实档案加载完之后
             //   把「卡池张数」记一次（幂等，见 `RecordCardPoolCollectedOnce`）。
             //   ⚠️ **只在这一支（非批处理）调**：自检不碰真存档、也不该被这个「全解锁口径」污染
@@ -1202,7 +1295,7 @@ namespace CardPresentation
             {
                 if (_titleIndex < -1 || _titleIndex >= _titles.Count) _save.titleIndex = -1;
                 else _save.titleIndex = _titleIndex;
-                if (_avatarIndex < 0 || _avatarIndex >= _avatars.Count) _save.avatarIndex = 0;
+                if (_avatarIndex < 0 || _avatarIndex >= _avatars.Count) { int nd = ResolveNewSaveAvatarIndex(-1); _save.avatarIndex = nd; }
                 else _save.avatarIndex = _avatarIndex;
             }
             _save.playerName = _nameOverride ?? ""; _save.equippedBorderIndex = EquippedBorderIndex;   // 🆕 2026-10-28（B90-N1 · FP-PROFILE-02）：边框下标随整份 payload 一起写（双写中央档 + `profile.json`）
@@ -1401,9 +1494,10 @@ namespace CardPresentation
         /// <para>⚠️ 内存内兜底（⛔ 不走 setter ⇒ 不写盘）；与 `ProfileTab.EnsureLocalDefaultTitle()` 并存不冲突（那边会顺手落盘）。</para></summary>
         static void EnsureLocalDefaultTitleOnce()
         {
-            if (_titleIndex >= 0) return;          // 已有装备 ⇒ 一个字节都不动
+            if (_titleIndex >= 0) return;          // 已有装备（含旧默认 0）⇒ 一个字节都不动
             EnsureLoad();                          // 清单是懒加载的（`_titles` 可能还没读）
-            if (_titles != null && _titles.Count > 0) _titleIndex = 0;
+            int d = ResolveNewSaveTitleIndex(_titleIndex);
+            if (d != _titleIndex) { _titleIndex = d; Debug.Log("[Profile] 新档默认头衔 = 原版 starterTitleId「" + (Titles != null && d >= 0 && d < Titles.Count ? Titles[d].Name : "?") + "」（下标 " + d + "）；旧档既有下标不覆盖"); }
         }
 
         // ============================================================ 头像边框（`borders` 键）

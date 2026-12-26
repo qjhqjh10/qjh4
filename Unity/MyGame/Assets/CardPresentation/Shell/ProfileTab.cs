@@ -223,8 +223,8 @@ namespace CardPresentation
         const float DvPx = 36f, DvAutoMin = 18f, DvPxHighest = 31.35f;
         /// <summary>`RankTitleBG` 的 `m_Color.a`（两份都是 0.918）。</summary>
         const float RankBgA = 0.918f;
-        /// <summary>🔶 自己设计（非原版）：注释里那个「四个」是兜底颗数 · 原版运行期颗数来自远端 `RankedDivisionV2.TotalSeals`，关服拿不到 · 调度台 2026-11-02 追认（单颗 48.30×60.33 / 步进 48.2967 是原版实测几何，不是自设计）｜原注：四个 `RankedSealStep`：48.30×60.33，从 368.85 起、步进 48.2967。</summary>
-        const float SealW = 48.2967f, SealH = 60.325f, SealStep = 48.2967f;
+        // （旧 `SealW/SealH/SealStep` = 作者态 48.2967×60.325 已删：封印运行几何改由 `ProfileRankLayout` 的 steps HLG 算，
+        //   颗数仍 🔶 复用 `MainMenuRuntime.RankedSealFallbackCount`。）
         /// <summary>`Individual rating value`：fs 40 · auto[18~40] · Left/Middle。</summary>
         const float RvPx = 40f, RvAutoMin = 18f;
         /// <summary>`LeaderboardButton`（出厂 F · 全包无字段引用，§A.1）—— 我们按「键里 40K_button 系列」摆位。</summary>
@@ -251,61 +251,16 @@ namespace CardPresentation
         //     作者态量出来就是 0 ⇒ 宽度是字段真值、**高度得另找依据**（见 `DrawDivisionArt` 的 doc）。
         //   · 两个 y（457.65 / 448.49）**正好是各自 `RankTitleBG` 的下沿**（Current 还多 10 = 中间那颗
         //     `spacing` 槽）⇒ VLG 里 `DivisionImage` 槽的**上沿**就是它。
-        static readonly PxRect CrDivR = new PxRect(366.58f, 457.65f, 757.50f, 457.65f);
-        static readonly PxRect HrDivR = new PxRect(760.37f, 448.49f, 1151.30f, 448.49f);
-        /// <summary>段位大图的**边长 = 卡宽 × 本系数**（512² 方图 + `preserveAspect` ⇒ 画出来是正方形）。
-        /// <para>🔶 自己设计（非原版）：DivArtSideRatio=0.72 · 判据为空（prefab `DivisionImage` 高度 0.00 伪值，宽度 390.922 才是真值），用实拍反算左 0.722/右 0.688 · 调度台 2026-11-04 定 —— 三段判据照实写在这里：
-        /// ① prefab 那个 `DivisionImage` **只有宽度是真值（390.922）、高度是 0.00**（布局伪值，见上）
-        ///    ⇒ 「画多大」在原版本来就不是这个矩形说了算，而是运行时 `set_sprite` 之后
-        ///    `Image.preferredHeight` 参与 VLG 重排的结果 ⇒ **字段里查不到**（铁律 2：查不到就说查不到）。
-        /// ② 用户实拍 `账户-个人资料参考图.png` 反算（本轮亲量，脚本量的是**紫色圆盘**的 bbox，
-        ///    再拿 `04-Admiral` 的同一块圆盘当尺子；屏幕→设计的比例由**两张卡自身的宽度**标定）：
-        ///      · 左（`当前排名`）徽记视觉 ≈ **307** 设计 px ÷ 卡宽 425.26 = **0.722**
-        ///      · 右（`最高排名`）徽记视觉 ≈ **247** 设计 px ÷ 卡宽 359.40 = **0.688**
-        ///    ⇒ 两格**不是等大**（比值 0.806，远超声噪）⇒ 边长**跟卡宽成比例**，取 **0.72**。
-        /// ③ 若照派单那句话「尺寸照 prefab 那两颗 `DivisionImage` 的 rect」取**槽宽 390.92** 当边长，
-        ///    右卡那张会**比卡还宽 31.5px、两侧各溢 15.7**（卡 359.40，实拍里从未出现）⇒ 不取。
-        ///    ⚠️ 真要切回字段档：把本系数改成 `1f`、并把下面 `slot.W *` 换成 `slot.W` 的语义
-        ///    （`DrawDivisionArt` 里那两行已按「卡宽」写，切回去只改这一个常量 + 一处取宽）。</para></summary>
-        const float DivArtSideRatio = 0.72f;
-        /// <summary>建完记下**这次画的是哪张图**（自检读口；`null` = 一张都没画成）。</summary>
-        public string DivisionArtUsed { get; private set; }
-        /// <summary>本页画成功的段位大图**张数**（正常 = 2；自检读它，⛔ 别让断言去数子节点）。</summary>
-        public int DivisionArtDrawn { get; private set; }
-        /// <summary>同上（`Highest Rank/Timer` 的原始四值，建的时候按 `Content` 推）。</summary>
-        const float HrTmT = 792.70f, HrTmB = 825.70f, HrTmTL = 781.25f, HrTmTB = 837.16f;
-        const float HrFtL = 750.84f, HrFtT = 448.49f, HrFtR = 1160.84f, HrFtB = 589.39f;
-        const float HrMrL = 762.65f, HrMrT = 497.39f, HrMrR = 1149.02f, HrMrB = 540.49f;
-        const float HrGlL = 762.65f, HrGlT = 501.74f, HrGlR = 1149.02f, HrGlB = 536.14f;
-        // ---- `Highest Rank` 卡里那两件「传奇点数」（`legendary title` + `Legendarey Counter`）----
-        // 🔴 **2026-10-24（E12 · P0-2）**：这两件**原版在非传奇支也是 ON 的**
-        //   （`ProfileRankingSection.Initialize:103-111`：非传奇支只关 `Legendary Display Profile`，
-        //   `Highest Rank` 那棵整棵保持 T；参考图 `账户-个人资料参考图.png` 里「最高排名」卡下方就印着
-        //   「传奇点数」+ 图标 + `0`）。我们原来**根本没建它们** —— 唯一的 Counter 在**隐藏的**
-        //   `Legendary Display Profile` 里（`BuildLegendaryCard`）⇒ 那格永远看不见。
-        //
-        // 🔴 **坐标/字号判据 = `--no-layout` 那一份（作者态）**，并且**就地订正**了这里原来的四个数（铁律 5）：
-        //   原来 `HrLgT/B = 589.39/619.39`、`HrLcTT/B = 601.25/637.54` 抄自 `menu_dump` **带布局**那一版，
-        //   而那一版把 `Legendarey Counter` 的子件 `Rating Text` 算到了**父块上沿之外**
-        //   （601.25 < 619.39 = 父块顶）—— 自相矛盾：该父块此刻 `activeInHierarchy = false`，
-        //   工具自己在那两行标着 `⛔GRP-off`（「本表给的是激活之后的值」，即**算出来的伪值**）。
-        //   `--no-layout` 那版自洽：counter `624.59..784.40`（332.80×159.81，与序列化 `m_SizeDelta` 同量级）、
-        //   `Rating Text` **正在它正中**（中心 704.5 = 父块中心）、`legendary title` 紧贴其上方
-        //   （590.33..624.59，VLG spacing 0）—— 与参考图「『传奇点数』下一行才是图标 + 0」逐形吻合。
-        //   命令：`python 工具/menu_dump.py bundle_menus_assets_all "Player Profile Window" --depth 25 --md --no-sprite --no-layout`
-        const float HrLgL = 818.74f, HrLgT = 590.33f, HrLgR = 1092.94f, HrLgB = 624.59f;   // legendary title（274.20×34.26）
-        /// <summary>`Legendarey Counter`（⚠️ 原版拼写就是 `Legendarey`）：`789.43,624.59 → 1122.24,784.40`。
-        /// ⚠️ 它那块底图的 `m_Sprite` = **`<未解出 3837025018791853890>`**（`menu_dump` 现读原文；
-        /// 本地没有一张图对得上）⇒ **只建节点、不画底图**，并在日志里出声（⛔ 不许画白块 ——
-        /// `Rect(..., null, ...)` 会落到 `CardArt.Solid()`，同 `RankedTab` 那两处白块的病）。</summary>
-        const float HrLcL = 789.43f, HrLcT = 624.59f, HrLcR = 1122.24f, HrLcB = 784.40f;
-        /// <summary>counter 里的 `Rating Text`：`790.50,686.35 → 1121.17,722.64`（330.67×36.29）。</summary>
-        const float HrLcTL = 790.50f, HrLcTT = 686.35f, HrLcTR = 1121.17f, HrLcTB = 722.64f;
-        /// <summary>`Main Icon`：60×45 @ `912.42,682.00 → 972.42,727.00` —— HLG `align 4`（MiddleCenter）
-        /// 算出来的居中位（行宽 330.67、图标 60 + 值 26.83 = 86.83 居中 ⇒ 起点 912.42），
-        /// ⛔ 不是「行左沿 + 60」（那是本工程别的几族的写法，这一族不是）。</summary>
-        const float HrLcIcL = 912.42f, HrLcIcT = 682.00f, HrLcIcR = 972.42f, HrLcIcB = 727.00f;
-        const float HrLcValL = 972.42f;     // 值左沿 = 图标右沿（HLG 推进出来）
+        // 会话445 · SHELL-D4-011：旧 `CrDivR/HrDivR`（作者态零高槽）、`DivArtSideRatio=0.72`（自定比例）、
+        // `HrTm*/HrFt*/HrMr*/HrGl*/CrFt*/CrMr*/CrMs*/CrGl*`（作者态作者坐标）全部删除 ——
+        // 两卡的运行期矩形一律由 `Shell/ProfileRankLayout` 按原版 VerticalLayoutGroup 公式现算。
+        // 下面只剩 **x 宽度/隐藏结构** 用到的 prefab 真值：
+        /// <summary>`Highest Rank/Content/legendary title`：x 818.74..1092.94（宽274.20）；y 取 VLG 运行值 `lay.LegendTitleTop/H`。</summary>
+        const float HrLgL = 818.74f, HrLgR = 1092.94f;
+        /// <summary>`Legendarey Counter`（⚠️ 原版拼写就是 `Legendarey`）：x 789.43..1122.24（宽332.805）。
+        /// y/高取 VLG 运行值 `lay.CounterTop/H`（非传奇 42.706 / 传奇 41.918）；底图 = `40K_main_rank_display`（旧注释称未解出是误判）。
+        /// 下面 `HrLcL/R` 也供**隐藏的**独立奖杯卡 `Legendary Display Profile` 复用同一 x。</summary>
+        const float HrLcL = 789.43f, HrLcR = 1122.24f;
         /// <summary>counter 的值：fs 32 · 基准 31.38 · auto[18~32] · **Left/Midline** · 折行 1 · 白。</summary>
         const float HrLcValPx = 32f, HrLcValAutoMin = 18f;
         /// <summary>值 = `0` —— 本地没有传奇点数（服务器数据）。⚠️ prefab 那颗 TMP 的 `m_text` 是**示例** `'32'`
@@ -510,6 +465,23 @@ namespace CardPresentation
         /// 由 `BuildRanking` 算**一次**、两张卡共用 —— 同一件事不留第二份算法）。</summary>
         string _rankDivisionName;
 
+        // ============================================================ 🆕 会话445 · SHELL-D4-011：排名卡运行期布局读口
+        // 原版 `DivisionImageDisplay.Initialize` 只 set_sprite；几何全部来自 Content 的 VerticalLayoutGroup 运行期压缩
+        // （取证 `取证/会话440/D4_p2/原版P2静态取证.md` §A.1–A.3）。公式/输入表/出处全部收口在 `Shell/ProfileRankLayout.cs`。
+        // 这两个快照 = `BuildRanking` 这一拍真正落进节点的矩形（自检读它 + 量实节点双边核对；⛔ 不再有 `DivArtSideRatio`）。
+        public ProfileRankLayout CurrentRankLayout { get; private set; }
+        public ProfileRankLayout HighestRankLayout { get; private set; }
+        /// <summary>本拍画成功的段位大图名（`null` = 一张都没画成；E10 读口）。</summary>
+        public string DivisionArtUsed { get; private set; }
+        /// <summary>本拍画成功的段位大图张数（两卡各一次 ⇒ 正常 = 2；E10 读口）。</summary>
+        public int DivisionArtDrawn { get; private set; }
+        /// <summary>本拍 BuildRanking 实际采用的段位号（生产 = `DemoDivisionNumber`；自检可临时覆盖）。</summary>
+        public int RankDivisionUsed { get; private set; }
+
+        /// <summary>🔶 仅 Editor 自检用：把「演示段位号」临时换成别的号以真实重建**非传奇支**的节点（生产恒 null ⇒ 用
+        /// `RankedDivisionInfo.DemoDivisionNumber`=7=传奇）。测试在 `finally` 里还原并重 `Setup()`；⛔ 产品路径不读它。</summary>
+        public static int? RankDivisionOverrideForTest;
+
         /// <summary>改名窗开着没有（自检用）。</summary>
         public bool NameWindowOpen { get { return _nameWin != null && _nameWin.gameObject.activeSelf; } }
 
@@ -541,7 +513,7 @@ namespace CardPresentation
         //    这是**复刻原版的开局状态**：原版玩家一进游戏就有已装备称号。
         // ⚠️ 已有装备（`0 ≤ TitleIndex < Count`）⇒ **一个字节都不动**；清单为空 ⇒ **出声**（判据/数据不足）。
 
-        /// <summary>没装备过（`TitleIndex &lt; 0`）且清单非空 ⇒ 默认装备**第 1 条**。
+        /// <summary>没装备过（`TitleIndex &lt; 0`）且清单非空 ⇒ 默认装备**原版 starterTitleId「招募」**（会话445 D4-006；旧档已有合法下标不动）。
         /// <returns>`true` = 这次真的兜了底；`false` = 已经有装备 / 清单为空（什么都没改）。</returns>
         /// <para>⚠️ 写 `ProfileData.TitleIndex` 会走它的 setter（正常游戏里落 `profile.json`；批处理不写盘 ——
         /// 见 `ProfileData` 的「本地存档」那一节）。</para></summary>
@@ -555,11 +527,13 @@ namespace CardPresentation
                 return false;
             }
             int cur = ProfileData.TitleIndex;
-            if (cur >= 0 && cur < list.Count) return false;          // 已经装备着 ⇒ 不碰
-            ProfileData.TitleIndex = 0;
-            Debug.Log("[Profile] 头衔空态兜底（`U2` V1）：没装备过 ⇒ 默认装备清单第 1 条「"
-                    + list[0].Name + "」—— 原版开局必有已装备项（服务器下发），本地没有来源，"
-                    + "这里用**已有数据**兜、⛔ 不编占位文案");
+            if (cur >= 0 && cur < list.Count) return false;          // 已经装备着（含旧档旧默认）⇒ 不碰
+            // 会话445 D4-006 用户拍板：新档默认照原版 starterTitleId「招募」；旧档已有合法下标原样保留
+            int defIdx = ProfileData.IndexOfTitleId(ProfileData.StarterTitleId);
+            if (defIdx < 0) { Debug.LogWarning("[Profile] 缺原版初始头衔 StarterTitleId ⇒ 回退清单第 1 条（出声，非原版默认）"); defIdx = 0; }
+            ProfileData.TitleIndex = defIdx;
+            Debug.Log("[Profile] 头衔新档默认（原版 starterTitleId）：没装备过 ⇒ 默认装备「"
+                    + list[defIdx].Name + "」（规范下标 " + defIdx + "）；旧档既有下标不覆盖");
             return true;
         }
 
@@ -778,45 +752,32 @@ namespace CardPresentation
         {
             var rk = Node("Ranking", new PxRect(RkL, RkT, RkR, RkB));
 
-            // 段位名（官方词条 `Ranked/Division/<演示号>`）+ 段位大图（`DivisionArtName(<演示号>)`）：
-            // **两张卡共用同一个演示段位** —— 原版这两格是「当前段位」与「历史最高段位」，本地两条都没有；
-            // 取同一个演示号是**我们挑的**（用户 2026-09-26 口径「数据和排名可以空着」，而
-            // 2026-10-24 用户又点名要段位徽章 ⇒ 走演示值）。⛔ 别在这里另建第二张「号 → 图/名」表。
-            _rankDivisionName = RankedDivisionInfo.DivisionName(RankedDivisionInfo.DemoDivisionNumber);
+            // 会话445 · SHELL-D4-011：两张排名卡改按原版**运行期 VerticalLayoutGroup** 落节点（公式/输入表见 `Shell/ProfileRankLayout.cs`）。
+            // 演示段位号仍是复刻挑的（真值在服务器）；`RankDivisionOverrideForTest` 只让 Editor 自检把同一套节点真实重建成非传奇支。
+            int divNo = RankDivisionOverrideForTest ?? RankedDivisionInfo.DemoDivisionNumber;
+            RankDivisionUsed = divNo;
+            _rankDivisionName = RankedDivisionInfo.DivisionName(divNo);
+            string artName = RankedDivisionInfo.DivisionArtName(divNo);
+            // 原版 `RankingDisplay.Initialize`：`division` 是 `RankedDivisionV2` 且 `IsLegendary=true`（7=07-Legend）⇒ 另一支：
+            // 两卡 MainRating/Global Rating ON、Mission Milestones 封印 OFF。⛔ 不能再「画传奇图却按非传奇 displaySeals 摆」。
+            bool legendary = ProfileRankLayout.IsLegendaryDivision(divNo);
             DivisionArtDrawn = 0; DivisionArtUsed = null;   // 重进 `Build` 时计数从 0 起（自检读口不能累加）
+            CurrentRankLayout = ProfileRankLayout.ComputeCurrent(legendary);
+            HighestRankLayout = ProfileRankLayout.ComputeHighest(legendary);
 
-            // `Current Rank`：`MainRating` 出厂 **T**（`displaySeals=1`）⇒ 带四个封印格
-            BuildRankCard(rk, "Current Rank", CrL, CrT, CrR, CrB, CrCtL, CrCtT, CrCtR, CrCtB,
-                          CrTtL, CrTtT, CrTtR, CrTtB, TermOr(RankTermCurrent, "Current Rank"),
-                          CrBgL, CrBgT, CrBgR, CrBgB,
-                          CrDtL, CrDtR, DvPx,
-                          CrFtL, CrFtT, CrFtR, CrFtB, CrMrL, CrMrT, CrMrR, CrMrB,
-                          CrGlL, CrGlT, CrGlR, CrGlB, CrMsL, CrMsT, CrMsR, CrMsB,
-                          CrDivR, ArtCardRedSimple, RedSimpleBorder, true);
+            BuildRankCard(rk, true, legendary, CurrentRankLayout, artName);
+            var hrContent = BuildRankCard(rk, false, legendary, HighestRankLayout, artName);
 
-            // `Highest Rank`：`MainRating` 出厂 **F**（`displaySeals=0`）⇒ 不建那四个格子
-            var hrContent = BuildRankCard(rk, "Highest Rank", HrL, CrT, HrR, CrB, HrCtL, HrCtT, HrCtR, HrCtB,
-                          HrTtL, HrTtT, HrTtR, HrTtB, TermOr(RankTermHighest, "Highest Rank"),
-                          HrBgL, HrBgT, HrBgR, HrBgB,
-                          HrDtL, HrDtR, DvPxHighest,
-                          HrFtL, HrFtT, HrFtR, HrFtB, HrMrL, HrMrT, HrMrR, HrMrB,
-                          HrGlL, HrGlT, HrGlR, HrGlB, 0f, 0f, 0f, 0f,
-                          HrDivR, ArtCardRed, RedBorder, false);
+            // `Highest Rank` 里那两件「传奇点数」（`legendary title` + `Legendarey Counter`）在**两支都 ON**（`ProfileRankingSection`
+            // 非传奇支只关独立的奖杯卡 `Legendary Display Profile`）；它们与外层同一轮 VLG 结果一起下移（旧实现钉作者态 ⇒ 压字约120px）。
+            BuildLegendaryPointsRow(hrContent, HighestRankLayout);
 
-            // 🆕 2026-10-24（E12 · P0-2）：非传奇支里 `Highest Rank` **还带「传奇点数」那一行**
-            //   （`legendary title` + `Legendarey Counter`）—— 我们原来没建（见常量区那一段判据）。
-            BuildLegendaryPointsRow(hrContent);
-
+            // 独立的奖杯卡 `Legendary Display Profile`：只由 `ProfileRankingSection.Initialize` 的 SeasonPositions 分支决定，本地无数据 ⇒ 保持关。
             BuildLegendaryCard(rk);
 
-            // 🔴 **2026-10-24（`E10`）就地订正（铁律 5）**：这句原来写「**段位** / 评分 / 封印 / 荣誉**全是**服务器的
-            //   ⇒ 整块空态」—— **「段位」那一半已过期**：段位**图**与段位**名**现在按演示段位号画
-            //   （`DivArtSideRatio` / `DrawDivisionArt` / `_rankDivisionName` 三处的 doc 里写着「哪些是原版值、
-            //   哪些是我们挑的」）。评分 / 封印 / 里程碑 / 荣誉仍然一条数据都没有 ⇒ 仍旧空态。
-            Debug.Log("[Profile] `Ranking`：段位**图 + 名**按演示段位号 "
-                    + RankedDivisionInfo.DemoDivisionNumber + " 画（**号是我们挑的演示值**，真值在服务器）；"
-                    + "评分 / 封印 / 里程碑 / 荣誉仍然空态；按判据 ② 只走**非传奇支**"
-                    + "（`Legendary Display Profile` 关）。");
+            Debug.Log("[Profile] `Ranking`：演示段位号 " + divNo + "（" + (_rankDivisionName ?? "") + " · " + (artName ?? "<无图>")
+                    + "）⇒ 原版 " + (legendary ? "**传奇支**（两卡 MainRating/Global Rating ON、封印 OFF）" : "**非传奇支**（Current 封印 ON/Global OFF；Highest MainRating OFF）")
+                    + "；徽章/文字/footer 全按 Content 的 VLG 运行值落位（非作者态）；评分与传奇点数值仍无服务器数据。");
         }
 
         /// <summary>点 `Ranking/{Current,Highest} Rank/LeaderboardButton` ⇒ 开**经典榜**
@@ -841,204 +802,151 @@ namespace CardPresentation
                     + "（⚠️ 动作是我们的判断：原版这两颗无接线，见本方法 doc）");
         }
 
-        /// <summary>一张 `RankingDisplay` 卡（`Current Rank` 与 `Highest Rank` 同构，只有几个数不同）。
-        /// 🔴 两份的**互斥参数**（§A.1）：`Current Rank` 的 `MainRating` 出厂 **T**（`displaySeals=1`）、
-        /// `Highest Rank` 的出厂 **F**（`displaySeals=0`）—— `Mission Milestones Progress` 只在 `MainRating` 下面。
-        /// <para>🆕 2026-10-24（E12）：**返回 `Content` 那棵**，好让 `Highest Rank` 再挂自己的
-        /// 「传奇点数」两件（P0-2）。</para></summary>
-        Transform BuildRankCard(Transform parent, string name, float l, float t, float r, float b,
-                           float ctL, float ctT, float ctR, float ctB,
-                           float ttL, float ttT, float ttR, float ttB, string title,
-                           float bgL, float bgT, float bgR, float bgB, float dtL, float dtR, float dvPx,
-                           float ftL, float ftT, float ftR, float ftB,
-                           float mrL, float mrT, float mrR, float mrB,
-                           float glL, float glT, float glR, float glB,
-                           float msL, float msT, float msR, float msB,
-                           PxRect divR,
-                           string cardArt, Vector4 cardBorder, bool sealsOn)
+        /// <summary>一张 `RankingDisplay` 卡（`Current Rank` / `Highest Rank` 同构）—— 会话445 · SHELL-D4-011 改按
+        /// **原版运行期布局快照** <paramref name="lay"/> 落节点，不再吃作者态坐标。
+        /// <para>分支判据 = 原版 `RankingDisplay.Initialize`（OI `RankingDisplay.cs:24-212` / OG `RankingDisplay__Initialize.c`；
+        /// 取证 §A.1.2）：V2 传奇 ⇒ 两卡 `MainRating` ON、`Global Rating` ON、`Mission Milestones Progress` OFF；
+        /// V2 非传奇 ⇒ Current `MainRating`/封印 ON、`Global Rating` OFF；Highest `MainRating` OFF、封印 OFF。
+        /// 非传奇 Highest 仍会建 `MainRating`/`Global`/`Mission Milestones Progress` 节点（原版 prefab 里也在），只是 `activeSelf=false`。</para>
+        /// <para>跑起来的值（1920×1080 design px）：Current 徽章绘方图 347.958 中心(562.041,597.088)、footer y736.271..829.129；
+        /// Highest 非传奇徽章 284.480 中心(955.831,559.556)、footer 空高32.620、legendary title y710.710..741.696；
+        /// Highest 传奇徽章 249.536 中心(955.831,544.685)、footer y648.658..711.619、legendary title y711.619..742.484。
+        /// <see cref="ProfileRankLayout"/> 的「改坏法」列出回退旧 0.72/作者态时哪条断言会红。</para>
+        /// <returns>`Content` 那棵（给 `Highest Rank` 再挂「传奇点数」两件用）。</returns></summary>
+        Transform BuildRankCard(Transform parent, bool isCurrent, bool legendary, ProfileRankLayout lay, string artName)
         {
+            string name = isCurrent ? "Current Rank" : "Highest Rank";
+            float l = isCurrent ? CrL : HrL, t = isCurrent ? CrT : CrT, r = isCurrent ? CrR : HrR, b = CrB;
+            string title = isCurrent ? TermOr(RankTermCurrent, "Current Rank") : TermOr(RankTermHighest, "Highest Rank");
+            float dvPx = isCurrent ? DvPx : DvPxHighest;
+            string cardArt = isCurrent ? ArtCardRedSimple : ArtCardRed;
+            Vector4 cardBorder = isCurrent ? RedSimpleBorder : RedBorder;
+
             var card = Node(parent, name, new PxRect(l, t, r, b));
             Nine(card, cardArt, new PxRect(l, t, r, b), cardBorder, "Generic Window Red Background Small", L_Bg);
 
-            // `LeaderboardButton`（出厂 **F** · 全包反查无字段引用 —— `资料/普查产出_0927/档案窗_Profile页.md` §A.1 / §C·10）。
-            // 🔴 **2026-10-18（音效缺口批）：rect 改成【原版逐值】**（原来按卡片顶部对齐摆一小块，「只求结构在」）。
-            //   原版实读（`档案窗_Profile页.md` §A 表，两棵各一行）：
-            //     · `Current Rank/LeaderboardButton` = **418.18,189.56 → 709.13,242.79**（290.95×53.23）
-            //     · `Highest Rank/LeaderboardButton` = **811.95,189.56 → 1102.90,242.79**（同尺寸）
-            //   ⇒ 两张卡**各自水平居中**（偏移 = (卡宽 − 290.95)/2：Current 67.155 · Highest 34.225）、
-            //     **y 恒 189.56..242.79**（在卡片**之上**那一条空带里 —— 不是「模板位」，两棵同 y 就是作者态）。
-            //   `Button Text` = 431.51,194.78→694.86,237.58（框内缩 13.33 / 5.22 / 14.27 / 5.21，两棵同值）。
+            // `LeaderboardButton`（出厂 **F** · 全包反查无字段引用；两棵同 y=189.56..242.79 各自水平居中，保持原样不激活）。
             float lbCx = (l + r) * 0.5f;
             var lbR = new PxRect(lbCx - 290.9464f * 0.5f, 189.56f, lbCx + 290.9464f * 0.5f, 242.79f);
             var lb = Node(card, "LeaderboardButton", lbR);
             var lbBg = Nine(lb, ArtMulligan, lbR, MulliganBorder, "Image", L_Frame);
-            // 🔴 **2026-10-07（A62 子表 A · A12）**：原版 `Button Text`（`'Leaderboard'`）= **`折行=0`**
-            //   （判据 = `md "Player Profile Window" --depth 25 --md`，该行 `折行=0 auto[10~36]`）⇒ 关掉。
-            // 🔴 **A406**：`Ranking/{Current,Highest} Rank/LeaderboardButton/Button Text` 原版
-            //   `auto[10.0~36.0] 基准=12.0` ⇒ 上限 36（= 标称）· base **12.0**（两棵同值，逐棵读过）。
+            // 原版 `…/LeaderboardButton/Button Text`：auto[10~36] 基准12.0 · 折行0 · 白。A406 逐棵实读。
             var lbTxt = Text(lb, LeaderboardLabel, new PxRect(lbR.x1 + 13.33f, lbR.y1 + 5.22f, lbR.x2 - 14.27f, lbR.y2 - 5.21f),
                              Color.white, "Button Text", 36f, L_Text2, autoFit: true, autoMinPx: 10f, alignLeft: false, wrap: false,
                              autoMaxPx: 36f, basePx: 12f, face: TmpFont.Face.LatinCardBody);
             if (lbTxt != null) lbTxt.SetWrapping(false);
-            // 🆕 **2026-10-18（音效线转来的界面缺口）**：补**命中区 + 点击音**。
-            //   原版值（`bundle_menus_assets_all` MB 实读，两棵各一份、逐值相同）：
-            //     `EverguildButton.m_onClickSound` = pid **8549838806721213354** = **`ButtonClick Positive`**
-            //     · `useDefaultAudioClipIfNull = 1` · `m_Interactable = 1` · `m_OnClick.m_Calls` **空**
-            //     （Current 那颗 MB `3930931442171673138` · Highest 那颗 MB `-2929059975558170062`）。
-            //   ⚠️ **原版这两颗是 `m_IsActive = 0`**（prefab 实读；`档案窗_Profile页.md` §C·10 如实记着
-            //     「**查不到激活点**」—— 搜过 `SetActive` / `set_enabled` / `Transform.Find` / `GetChild` /
-            //     `GetComponentsInChildren` + 全包组件反向引用扫描，这些节点只被 `m_Children`/`m_Father` 引用）
-            //     ⇒ **我们也不擅自激活**（激活 = 多出一颗原版运行时看不到的钮）。命中与音先接好：
-            //     哪天真找到激活点，一颗 `SetActive(true)` 就能用。
-            //   动作**判据缺失**（原版无接线）：按**同名钮**的用途接**经典榜**（同 `Shell/RankedEventWindow.cs`）。
+            // 原版这两颗按钮 `m_OnClick` 空、`m_IsActive=0`、点击音 `ButtonClick Positive`；命中先接经典榜、保持出厂关。
             var lbQ = lbBg != null ? lbBg.GetComponentInChildren<ImageQuad>() : null;
             Hit(lb, "Hit", lbR, L_Hit, OpenLeaderboard, lbQ, ArtMulligan, clickCue: WindowSounds.PositiveCue);
             lb.gameObject.SetActive(false);
 
-            var ct = Node(card, "Content", new PxRect(ctL, ctT, ctR, ctB));
-            // 🔴 **A62 · A13**：`Title`（`'Current Rank'`）原版 `折行=0 auto[18~40]` ⇒ 关掉。
-            // 🔴 **A406**：`Ranking/{Current,Highest} Rank/Content/Title` 原版
-            //   `auto[18.0~40.0] 基准=23.0` ⇒ 上限 40（= 标称）· base **23.0**（`Current Rank`/`Highest Rank` 两棵同值）。
-            var ctTitle = Text(ct, title, new PxRect(ttL, ttT, ttR, ttB), RankInk, "Title",
-                               RkTitlePx, L_Title, autoFit: true, autoMinPx: RkTitleAutoMin, alignLeft: false, wrap: false,
+            // `Content`：高 489.4792 / 466.2119（运行期 VLG 的 size）。矩形本身不被压缩，只决定子件怎么排。
+            var ct = Node(card, "Content", new PxRect(lay.ContentLeft, lay.ContentTop, lay.ContentRight, lay.ContentBottom));
+
+            // ---- Content/Title：VLG Lerp 后的高（Current 48.256 / Highest 非传奇48.218·传奇48.191），不再是作者态固定48.0 ----
+            var ctTitle = Text(ct, title,
+                               new PxRect(isCurrent ? CrTtL : HrTtL, lay.TitleTop, isCurrent ? CrTtR : HrTtR, lay.TitleTop + lay.TitleH),
+                               RankInk, "Title", RkTitlePx, L_Title, autoFit: true, autoMinPx: RkTitleAutoMin, alignLeft: false, wrap: false,
                                autoMaxPx: 40f, basePx: 23f, face: TmpFont.Face.LatinUi);
             if (ctTitle != null) ctTitle.SetWrapping(false);
 
-            // `RankTitleBG`（`40K_main_rank_display` · Simple · a=0.918）> `DivisionText`
-            Rect(ct, ArtRankBg, new PxRect(bgL, bgT, bgR, bgB), "RankTitleBG", L_Bg2,
+            // ---- Content/RankTitleBG：高随 VLG 压缩（Current 仍60；Highest 非传奇52.315 / 传奇52.031）· x 宽照 prefab（Highest 比卡宽）----
+            float bgL = isCurrent ? CrBgL : HrBgL, bgR = isCurrent ? CrBgR : HrBgR;
+            Rect(ct, ArtRankBg, new PxRect(bgL, lay.RankBgTop, bgR, lay.RankBgTop + lay.RankBgH), "RankTitleBG", L_Bg2,
                  new Color(1f, 1f, 1f, RankBgA));
-            // `DivisionText`：段位名。🔴 **2026-10-24（`E10`）就地订正（铁律 5）**：
-            //   原来这一格恒印空串（`DivisionEmpty`），理由是「段位全是服务器数据、不编」。那条**已过期** ——
-            //   同一批（`A1` + `E19`）已经把「号 → 图」与「号 → 官方词条」落进 `RankedDivisionInfo`，
-            //   排位窗/排名页都按**演示段位号 7** 画了 ⇒ 本页再留空就会「两个窗口显示的段位不一样」。
-            //   用户实拍 `账户-个人资料参考图.png` 这两格也印着段位名（那边是「金 II」= 段位名 + 名次数字）。
-            //   ⚠️ **名次（罗马数字）仍不印**：名次号在服务器（`RankImage` 也仍关着，见下）。
-            // 🔴 **A62 · A14**：`DivisionText`（`'Division V'`）原版 `折行=0 auto[18~36]` ⇒ 关掉。
-            // 🔴 **A406**：`Ranking/{Current,Highest} Rank/Content/RankTitleBG/DivisionText` 原版
-            //   `auto[18.0~36.0] 基准=23.0` ⇒ 上限 **36**（两棵同值）· base **23.0**。
-            //   ⚠️ 两棵的 `m_fontSize` **不同**（`Current` 36.0 / `Highest` 31.35 —— 本文件 `DvPx`/`DvPxHighest`），
-            //      但 **上限与 base 逐位相同** —— 逐棵读过才敢这么填（铁律 5·c）。
-            var ctDiv = Text(ct, _rankDivisionName, new PxRect(dtL, bgT, dtR, bgB), RankInk, "DivisionText",
-                             dvPx, L_Title, autoFit: true, autoMinPx: DvAutoMin, alignLeft: false, wrap: false,
+
+            // ---- DivisionText：官方段位名；父 `RankTitleBG` 运行高只作居中基准（TMP 自身仍是 prefab 的 60 / 38.4 高）----
+            // ⚠️ 结构差异（E10 已登记）：原版它是 `RankTitleBG/DivisionText`，复刻平铺在 `Content` 下（避免动 MainMenuScene 的树量法）。
+            float dvW = 355.3932f, dvH = isCurrent ? 60f : 38.4f;
+            float dvTop = lay.RankBgTop + (lay.RankBgH - dvH) * 0.5f;
+            var ctDiv = Text(ct, _rankDivisionName,
+                             new PxRect(lay.ContentCenterX - dvW * 0.5f, dvTop, lay.ContentCenterX + dvW * 0.5f, dvTop + dvH),
+                             RankInk, "DivisionText", dvPx, L_Title, autoFit: true, autoMinPx: DvAutoMin, alignLeft: false, wrap: false,
                              autoMaxPx: 36f, basePx: 23f, face: TmpFont.Face.LatinUi);
             if (ctDiv != null) ctDiv.SetWrapping(false);
 
-            // `Timer`（出厂 F · `RankingDisplay.timerDisplay` 只填内容、**从不 SetActive 它** —— §A.1）
-            // 里面两件照预制体建（`Timer Icon` + `Timer` 文本），父关着 ⇒ 看不见。
-            // 🔴 它整棵子树的坐标**两份卡逐位相同**（都相对 `Content` 的左上：图标 x −103.24 y −14.00，
-            //    文本 x −64.40 y −25.45，高 45.90 —— 两份卡只差 Content 自己在哪）⇒ 按 `ctL/ctB` 推。
-            var tm = Node(ct, "Timer", new PxRect(ctL, ctB, ctR, ctB));
+            // ---- Content/Timer（出厂 F · RankingDisplay.timerDisplay 只填内容、从不 SetActive）—— 结构照旧，整棵关 ----
+            var tm = Node(ct, "Timer", new PxRect(lay.ContentLeft, lay.ContentBottom, lay.ContentRight, lay.ContentBottom));
             tm.gameObject.SetActive(false);
-            var tmIc = new PxRect(ctL - 103.24f, ctB - 14.00f, ctL - 70.24f, ctB + 19.00f);
+            var tmIc = new PxRect(lay.ContentLeft - 103.24f, lay.ContentBottom - 14.00f, lay.ContentLeft - 70.24f, lay.ContentBottom + 19.00f);
             Rect(tm, "WF_icon_clock", tmIc, "Timer Icon", L_Art);
-            // 🔴 **A62 · A15**：`Timer`（`'Ends in: 23d 5h'`）原版 `折行=0 auto[18~32]` ⇒ 关掉
-            //   （那棵子树出厂关着，但模式与别的件一样是**判据**，不是「看不见就能不管」）。
-            // 🔴 **A406**：`Ranking/{Current,Highest} Rank/Content/Timer/Timer` 原版
-            //   `auto[18.0~32.0] 基准=**50.0**` ⇒ 上限 32（= 标称）· base **50.0**（两棵同值）。
-            var tmTx = Text(tm, "", new PxRect(ctL - 64.40f, ctB - 25.45f, ctL + 103.24f, ctB + 30.45f), Color.white,
-                            "Timer", 32f, L_Text, autoFit: true, autoMinPx: 18f, alignLeft: false, wrap: false,
+            var tmTx = Text(tm, "", new PxRect(lay.ContentLeft - 64.40f, lay.ContentBottom - 25.45f, lay.ContentLeft + 103.24f, lay.ContentBottom + 30.45f),
+                            Color.white, "Timer", 32f, L_Text, autoFit: true, autoMinPx: 18f, alignLeft: false, wrap: false,
                             autoMaxPx: 32f, basePx: 50f, face: TmpFont.Face.LatinCardBody);
-            if (tmTx != null) { tmTx.SetWrapping(false); tmTx.SetSmallScreenFontSizes(38f, 10f); }   // ✅ 已复刻（2026-11-04 · B142-E74 · 判据 `B90_N2_小屏字号实例.tsv`：Player Profile Window `Ranking/{Current,Highest} Rank/Content/Timer/Timer` = 38/10）
+            if (tmTx != null) { tmTx.SetWrapping(false); tmTx.SetSmallScreenFontSizes(38f, 10f); }   // B142-E74：Timer/Timer = 38/10
 
-            // `DivisionImage`：**槽的矩形照 prefab 真值**（见 `CrDivR`/`HrDivR` 的 doc —— 宽度 390.92 是字段值、
-            // 高度 0.00 是「布局组 + 图还没喂」的伪值，所以这里把槽建成**零高**、图由 `DrawDivisionArt` 画）。
-            // 🔴 **2026-10-24（`E10`）**：原来这里写死 `ctL−9.19 / ctR+9.18`（只对 `Current Rank` 成立，
-            //    `Highest Rank` 的真实溢出是两侧各 37.89 ⇒ 会窄 57.4）—— 已换成逐卡传入的 `divR`。
-            var di = Node(ct, "DivisionImage", divR);
-            // `RankImage`（罗马数字名次，128²）**仍关着**：名次号也在服务器，且「最高段位叠不叠名次」
-            // 参考图判不了（S4 §缺数据）。矩形照 prefab（那一格本身是负高，原样保留、只是不出图）。
-            // 🔴 **2026-10-24（第七十三会话 E12 · 账 `A1 B·3b` 同族）**：同文件下面 `legendary display` 那颗
-            //   （`var ri = Node(di, "RankImage", …)` 后紧跟 `SetActive(false)`）、`RankedTab.cs:440-441`、
-            //   `RankedDivisionInfo.cs` 的 `RankImage` **都关着**，只有这一颗漏了 ——
-            //   「不出图」靠「没挂 `ImageQuad`」凑不住（`activeSelf` 仍是真的）。
-            var riCur = Node(di, "RankImage", new PxRect(dtL + 138.61f, bgB + 14f, dtL + 216.79f, bgB + 6f));
+            // ---- Content/DivisionImage：布局框 = 宽390.9218 × VLG 压缩后的高 H（矩形不再零高）；绘制方图由 DrawDivisionArt 按 preserveAspect×scale 画 ----
+            var di = Node(ct, "DivisionImage", new PxRect(lay.DivNodeLeft, lay.DivTop, lay.DivNodeRight, lay.DivTop + lay.DivH));
+            // `RankImage`（罗马名次图）：原版只在「非传奇 V2 且 RankNumber 的 sprite 非空」时显示；本地名次号在服务器 ⇒ 两分支都关（E10 仍断）。
+            var riCur = Node(di, "RankImage", new PxRect(lay.DivCenterX - 39f, lay.DivCenterY - 20f, lay.DivCenterX + 39f, lay.DivCenterY + 8f));
             riCur.gameObject.SetActive(false);
-            DrawDivisionArt(di, divR, r - l);
-            float dy = (r - l) * DivArtSideRatio;   // `Content` 的 VLG 把 footer 及以下整体推下去这么多（见 `UI-22`）
-            var ft = Node(ct, "footer", new PxRect(ftL, ftT + dy, ftR, ftB + dy));
-            // `Highest Faction Rating`（出厂 F · 无字段引用 —— §A.1）⇒ 关
-            var hf = Node(ft, "Highest Faction Rating",
-                          new PxRect(ftL - 177.72f, ftT + 160.10f + dy, ftR - 232.28f, ftT + 199.90f + dy)); if (hf != null) BuildHighestFactionRatingValue(hf, new PxRect(ftL - 177.72f, ftT + 160.10f + dy, ftR - 232.28f, ftT + 199.90f + dy));   // ✅ 已复刻（2026-11-05 · B143-W9 · 判据 `判据/B90_N2_小屏字号实例.tsv`：`Ranking/{Current,Highest} Rank/Content/footer/Highest Faction Rating/Rating Text/Individual rating value` = 45.0/0）
+            DrawDivisionArt(di, lay, artName);
+
+            // ---- Content/footer：**运行框**由 VLG 给出（Current h92.858 底829.129 不再越卡底；Highest 非传奇 h32.620 / 传奇 h62.961）----
+            var ft = Node(ct, "footer", new PxRect(lay.FooterLeft, lay.FooterTop, lay.FooterRight, lay.FooterTop + lay.FooterH));
+            // `Highest Faction Rating`（出厂 F · 全包无字段引用）⇒ 关；内部 Rating Text/value 照旧建（ShellScene 小屏字号表要能找到它）。
+            float hfW = 355.4387f;
+            var hfR = new PxRect(lay.ContentCenterX - hfW * 0.5f, lay.FooterTop, lay.ContentCenterX + hfW * 0.5f, lay.FooterTop + 39.7997f);
+            var hf = Node(ft, "Highest Faction Rating", hfR);
+            BuildHighestFactionRatingValue(hf, hfR);
             hf.gameObject.SetActive(false);
-            // `MainRating`（逐卡 T/F）> `Mission Milestones Progress` / `Global Rating`
-            // 🔴 **2026-10-24（U2 · 父链归真）**：`Global Rating` 原版挂在 **`MainRating` 下面**
-            //   （`…/Content/footer/MainRating/Global Rating`，`menu_dump` 现读），**不是** `footer` 的直接子件。
-            //   改前它建在 `footer` 上 ⇒ `Highest Rank` 那句 `MainRating.SetActive(false)`（出厂 F）**关不到它**
-            //   ⇒ 实拍 `09_档案窗_Profile页.png` 里「最高排名」卡**左外侧**浮着一颗小图标 + 一条破折号
-            //   （用户参考图那张卡只有「传奇点数 ⚙ 0」，没有这一行）—— 这就是那个残件的来源。
-            //   ⇒ 现在整块连 `Global Rating` 一起受 `MainRating` 的开关管。
-            var mr = Node(ft, "MainRating", new PxRect(mrL, mrT + dy, mrR, mrB + dy));
-            if (sealsOn)
+
+            // ---- footer/MainRating：位置由 footer 自己的 VLG 算（Current 顶对齐 footer 顶；Highest 传奇 MiddleCenter）----
+            var mr = Node(ft, "MainRating", new PxRect(lay.MainRatingLeft, lay.MainRatingTop, lay.MainRatingRight, lay.MainRatingTop + lay.MainRatingH));
+
+            // `Mission Milestones Progress`（挂在 MainRating 下）⚠️ 不论哪一支都建：原版 prefab 两卡都有它，
+            // 可见性按 `displaySeals≠0 且非传奇`（只有非传奇 Current；传奇/Highest 用 SetActive(false) 关，不是不建）。
+            var ms = Node(mr, "Mission Milestones Progress", new PxRect(lay.MsLeft, lay.MsTop, lay.MsRight, lay.MsBottom));
+            var steps = Node(ms, "steps", new PxRect(lay.StepsLeft, lay.StepsTop, lay.StepsRight, lay.StepsBottom));
+            for (int i = 0; i < lay.SealCount; i++)
             {
-                var ms = Node(mr, "Mission Milestones Progress", new PxRect(msL, msT + dy, msR, msB + dy));
-                var steps = Node(ms, "steps", new PxRect(msL, msT + dy, msR, msB + dy));
-                for (int i = 0; i < MainMenuRuntime.RankedSealFallbackCount; i++)   // 🔶 自己设计（非原版）：颗数 = 兜底颗数（值来自 `MainMenuRuntime.RankedSealFallbackCount`，⛔ 别再写死 4）· 原版运行期颗数来自远端 `RankedDivisionV2.TotalSeals`，关服拿不到 · 调度台 2026-11-02 追认
-                {
-                    float x = msL + SealStep * i;
-                    // 🔴 **2026-10-24（U2）就地订正（铁律 5）**：这里原来写「原版这四格是 `Rank Skull` +
-                    //   **色 (1,1,1,0)（透明，出厂本来就看不见）**」—— **那条判据读错了对象**（铁律 5·c：
-                    //   一个值 ≠ 全部情况）：
-                    //   · `(1,1,1,0)` 是**根** `RankedSealStep` 自己那颗 `Image`（它**没有 sprite**、只是容器）；
-                    //   · 真正上屏的是它的两个子件 —— `Empty` = sprite **`Rank Skull Empty`**
-                    //     （pid -7214020762604782334）· `Fill` = sprite **`Rank Skull`**（pid -300467167438017286），
-                    //     两颗的 `m_Color` **都是 (1,1,1,1)**（判据 = `menu_dump` 该两行的「贴图模式/颜色」列；
-                    //     pid→名 = `_tmp_view/sprite_pids_ALL.json`）。
-                    //   ⇒ 用户实拍 `账户-个人资料参考图.png` 里「当前排名」卡底部**确实有一排灰色封印**（未达成态），
-                    //     所以「出厂看不见」是错的。
-                    //   ✅ **2026-11-01（`B115_W8` · `UI-22`）已按这条画**：footer 已按 VLG 重算到卡底（见上面 `dy`），
-                    //     封印那排落在实拍那一带（`Current Rank` 763.8..824.2）· 颗数本波仍画 **4**（= 作者态实例数）。
-                    //     🔴 **2026-11-01（`B115_W18`）就地订正**：原文「实拍那 5 颗 = 另一个版本」**不成立** ⇒ 原版运行期颗数 = `RankedDivision.TotalSeals`（见 `报告/B115_W18_指针层与战役格.md` §三·3），5 颗 = 另一个**段位**。
-                    //   · 每颗画它的 `Empty` 子件：**stretch 锚 + sizeDelta 0** ⇒ 与 `RankedSealStep` **同矩形**；
-                    //     sprite `Rank_Skull_Empty`（pid −7214020762604782334 = `Rank Skull Empty`）· `m_Color=(1,1,1,1)`
-                    //     · `m_PreserveAspect=1`（判据 = `Player Profile Window.prefab` 的 `Empty` `114003750907562392`）。
-                    var sealR = new PxRect(x, msT + dy + 13.09f, x + SealW, msT + dy + 13.09f + SealH);
-                    var seal = Node(steps, i == 0 ? "RankedSealStep" : "RankedSealStep (" + (i + 1) + ")", sealR);
-                    Rect(seal, "Rank_Skull_Empty", sealR, "Empty", L_Art, null, true);
-                }
+                // 🔶 自己设计（非原版颗数）：复刻兜底 4 颗 = `MainMenuRuntime.RankedSealFallbackCount`（原版 = 远端 TotalSeals，关服拿不到）。
+                // 几何 = 原版 steps HLG 运行值：4×(prefW100) 压进被撑满的 MainRating 宽386.3734 ⇒ 每颗布局宽96.593；
+                // 子件 Empty/Fill 铺满 step 局部框后 × RankedSealStep.m_LocalScale 1.3（prefab）⇒ 实绘框见 lay.SealDraw*。
+                // 旧实现是作者态 48.2967 宽 + 整体加 dy（④ 无嵌套重排）—— 实拍 orig/09 的封印正是被撑大的大纹章，不是作者态小格。
+                var sealR = new PxRect(lay.SealLeft[i], lay.SealTop[i], lay.SealRight[i], lay.SealBottom[i]);
+                var seal = Node(steps, i == 0 ? "RankedSealStep" : "RankedSealStep (" + (i + 1) + ")", sealR);
+                var dr = new PxRect(lay.SealDrawLeft[i], lay.SealDrawTop[i], lay.SealDrawRight[i], lay.SealDrawBottom[i]);
+                // 队列 L_Art+i：原版同级按兄弟序后建者在上；复刻靠渲染队列分层 ⇒ 四颗相互重叠（中心距96.59 < 实绘宽125.57），必须分号且后一颗更大。
+                Rect(seal, "Rank_Skull_Empty", dr, "Empty", L_Art + i, null, true);
             }
-            var gl = Node(mr, "Global Rating", new PxRect(glL, glT + dy, glR, glB + dy));
-            // `Secondary Icon`（出厂 F）+ `Main Icon` + 数值
-            var gs = Rect(gl, ArtRankIcon, new PxRect(glL, glB + dy, glL, glB + dy), "Secondary Icon", L_Art, null, true);
+            ms.gameObject.SetActive(lay.SealsOn);
+
+            // `Global Rating`（同样挂在 MainRating 下；原版父链 footer/MainRating/Global Rating）。非传奇 OFF；传奇 ON。
+            var gl = Node(mr, "Global Rating", new PxRect(lay.GlobalLeft, lay.GlobalTop, lay.GlobalRight, lay.GlobalBottom));
+            // `Secondary Icon`（出厂 F）+ `Main Icon`（60×57.356 Current / 60×45 Highest）+ 值。原版传奇支若活动带 RankingIcon 会换图，本地无 → 用通用段位图标。
+            var gs = Rect(gl, ArtRankIcon, new PxRect(lay.GlobalIconLeft, lay.GlobalBottom, lay.GlobalIconLeft, lay.GlobalBottom), "Secondary Icon", L_Art, null, true);
             if (gs != null) gs.gameObject.SetActive(false);
-            Rect(gl, ArtRankIcon, new PxRect(glL, glT + dy - 14.84f, glL + 60f, glT + dy + 30.16f), "Main Icon", L_Art, null, true);
-            // 🔴 **A406**：`Ranking/{Current,Highest} Rank/Content/footer/MainRating/Global Rating/Individual rating value`
-            //   原版 `auto[18.0~40.0] 基准=31.3799991607666` ⇒ 上限 40（= 标称）· base **31.38**
-            //   （⚠️ 两颗的 `m_fontSize` 不同：`Current` 40.0 / `Highest` 36.3 —— 上限与 base 仍逐位相同）。
-            var glLb = Text(gl, Dash6, new PxRect(glL + 60f, glT + dy, glR, glB + dy), Color.white, "Individual rating value",
-                 RvPx, L_Text, autoFit: true, autoMinPx: RvAutoMin, alignLeft: true, wrap: true,
-                 autoMaxPx: 40f, basePx: 31.3799991607666f, face: TmpFont.Face.LatinCardBody); if (glLb != null) glLb.SetSmallScreenFontSizes(45f, 0f);   // ✅ 已复刻（2026-11-04 · B142-E74 · 判据 `B90_N2_小屏字号实例.tsv`：Player Profile Window `Ranking/{Current,Highest} Rank/Content/footer/MainRating/Global Rating` = 45/0）
-            // 🔴 **2026-10-24（U2 · 父链归真）**：`MainRating` 出厂 **F** 的那一份（`Highest Rank`，`displaySeals=0`）
-            //   ⇒ **整块关**（连 `Global Rating` 一起关）。这句**必须放在 `Global Rating` 建完之后** ——
-            //   改前 `Global Rating` 建在 `footer` 上、不归 `MainRating` 管 ⇒ 关不掉
-            //   （症状 = 实拍里「最高排名」卡左外侧那颗小图标 + 破折号）。判据 =
-            //   `Ranking Display` 的 `displaySeals` 逐卡 T/F（`ProfileTab.cs` 的 `BuildRankCard(… sealsOn)` 实参）。
-            if (!sealsOn) mr.gameObject.SetActive(false);
+            Rect(gl, ArtRankIcon, new PxRect(lay.GlobalIconLeft, lay.GlobalIconTop, lay.GlobalIconRight, lay.GlobalIconBottom), "Main Icon", L_Art, null, true);
+            // 值：原版 `AllianceRatingDisplay.Initialize(points,…)` → 无活动事件时 `ratingText.text = points.ToString()`。
+            // 🔶 复刻本地没有服务器排位分 ⇒ 沿用 prefab 作者空态串 `------`（Dash6）；⛔ 不编一个分数。非传奇支整块 Global Rating 被关 ⇒ 不再多画这行白破折号。
+            // A406：Current fs40 / Highest fs36.3（两卡作者态不同）；auto[18~40] 基准31.38；Left/Midline；两卡都吃小屏 45/0。
+            float gvPx = isCurrent ? RvPx : 36.3f;
+            var glLb = Text(gl, Dash6, new PxRect(lay.GlobalValueLeft, lay.GlobalTop, lay.GlobalValueRight, lay.GlobalBottom), Color.white,
+                            "Individual rating value", gvPx, L_Text, autoFit: true, autoMinPx: RvAutoMin, alignLeft: true, wrap: true,
+                            autoMaxPx: 40f, basePx: 31.3799991607666f, face: TmpFont.Face.LatinCardBody);
+            if (glLb != null) glLb.SetSmallScreenFontSizes(45f, 0f);   // B142-E74：Global Rating/Individual rating value = 45/0
+            gl.gameObject.SetActive(lay.GlobalRatingOn);
+            mr.gameObject.SetActive(lay.MainRatingOn);
             return ct;
         }
 
-        /// <summary>把**段位大图**画进 `DivisionImage` 那一格（两张排名卡各调一次）。
-        /// <para>🔴 **2026-10-24（`E10`）**：改前这两格**只有结构、不画图**，注释理由是「段位图那一族我们
-        /// 没有段位数据，画出来就是编一个段位」—— 那条**已过期**：`RankedDivisionInfo.DivisionArt`
-        /// 已有两档实测钉死的映射（4/7，判据 → `资料/普查产出_1024c/A1_段位图案映射.md`），
-        /// 排位窗与排名页都已按它画 ⇒ 本页只是**接上同一份判据**（⛔ 不在这里另建第二张表）。</para>
-        /// <para>🔴 **几何**（三句话，判据都在 `CrDivR`/`HrDivR`/`DivArtSideRatio` 的 doc 里）：
-        /// ① **边长 = 卡宽 × 0.72**（实拍反算，见 `DivArtSideRatio` —— 两张卡因此**不等大**，与实拍一致）；
-        /// ② **横向中心 = 槽的中心**（Current 562.04 / Highest 955.84 —— ⛔ 不是屏幕中线 960，
-        ///    传奇卡那一支写死 960 是因为那张卡本来就居中，两张排名卡**不是**）；
-        /// ③ **上沿 = 槽的 y**（VLG 里那颗零高槽的 `y` 就是槽的上沿 ⇒ 图往下长；实拍量到的图顶
-        ///    比槽高 ~10px，差在这一档的可接受范围）。</para>
-        /// <para>⚠️ **压暗**：用户实拍里「最高排名」那张明显更暗，但**是恒压暗还是别的机制没查清**
-        /// （`A1` §五·4 如实记着）⇒ 两张都按 **prefab `m_Color` 字段值 (1,1,1,1)、不压暗**
-        /// —— 「按左图同参数」是**我们挑的**，⛔ 别自己编一个 alpha。传奇卡那支的 `a=0.306` 是
-        /// **那颗节点自己的**字段值，⛔ 不要套到这里（同族不同站，`RankedDivisionInfo` 里那条
-        /// 「四处的 a 各不相同、别统一」就是这一条）。</para></summary>
-        void DrawDivisionArt(Transform di, PxRect slot, float cardW)
+        /// <summary>把**段位大图**画进 `DivisionImage` 那一格（两张排名卡各调一次）—— 会话445 · SHELL-D4-011。
+        /// <para>出处：原版 `DivisionImageDisplay.Initialize`（OI `DivisionImageDisplay.cs:17-56` / OG `.c:24-88`）**只 set_sprite**，
+        /// 不写 rect/scale；高度来自 Content 的 VerticalLayoutGroup 压缩（取证 §A.1.3 / §A.3）。原版段位图 512²、PPU=50 ⇒
+        /// preferredHeight=1024（取证 §A.2.4，`SP/Sprite/07-Legend.json`）。</para>
+        /// <para>几何（全在 <see cref="ProfileRankLayout"/>）：`H = Lerp(0,1024,t)`；`Image preserveAspect` 把方图内接进
+        /// `390.9218×H` ⇒ 局部绘方图=min(390.9218,H)（本处恒 H）；`DivisionImage.localScale` Current **1.25** / Highest **1.2**
+        /// 绕 pivot(.5,.5) 放大 ⇒ **实绘方图** Current 347.958 · Highest 非传奇284.480 / 传奇249.536；中心=(Content 中线,
+        /// DivisionImage 运行框中心)。⛔ 旧 `卡宽×0.72` 已删：那让 Current 306.186 又小又低、Highest 反常大小。</para>
+        /// <para>⚠️ **不压暗**：两卡 `m_Color` 字段值 (1,1,1,1)（取证 §A.4 末）；传奇独立奖杯卡的 a=0.306 是那颗节点自己的值，别套来。</para>
+        /// <para>⚠️ **队列**：复刻用 `Q + L_Bg2`(1) 自绘分层 —— 压在卡片红底(0)之上、footer 图标/文字(≥2/4)之下；
+        /// 原版同一 Canvas 按兄弟序（DivisionImage 在 RankTitleBG 后、footer 前）。分层实现不同，结论（可读间隙）由几何保证，非队列撞号。</para></summary>
+        void DrawDivisionArt(Transform di, ProfileRankLayout lay, string artName)
         {
-            string artName = RankedDivisionInfo.DivisionArtName(RankedDivisionInfo.DemoDivisionNumber);
             if (string.IsNullOrEmpty(artName))
             {
-                Debug.LogWarning("[Profile] 段位大图**没画** —— `RankedDivisionInfo.DivisionArtName("
-                               + RankedDivisionInfo.DemoDivisionNumber + ")` 返回空（表长 "
+                Debug.LogWarning("[Profile] 段位大图**没画** —— `RankedDivisionInfo.DivisionArtName` 返回空（表长 "
                                + RankedDivisionInfo.DivisionArtCount + "）；⛔ 不拿别的段位顶替");
                 return;
             }
@@ -1049,10 +957,13 @@ namespace CardPresentation
                                + "（`Resources/Art/ui_menu/` 里没有？）；⛔ 不拿别的段位顶替");
                 return;
             }
-            float side = cardW * DivArtSideRatio, cx = slot.CX;
-            var quadR = new PxRect(cx - side * 0.5f, slot.y1, cx + side * 0.5f, slot.y1 + side);
-            // 队列 `Q + L_Bg2`(1)：压在卡片红底(0)之上、页内所有字(≥4)与 footer 的图标(2)之下
-            // ⇒ 与原版兄弟序（`DivisionImage` 在 `footer` 之前）一致。
+            float side = lay.DrawnSide;
+            if (side <= 0f)
+            {
+                Debug.LogWarning("[Profile] 段位大图**没画** —— 运行期布局给出边长 " + side.ToString("F2") + " ≤ 0（Content 高过小？）");
+                return;
+            }
+            var quadR = new PxRect(lay.DrawnLeft, lay.DrawnTop, lay.DrawnRight, lay.DrawnBottom);
             var q = MenuDraw.Rect(di, tex, quadR, "Image", Q + L_Bg2, null, true);
             if (q == null)
             {
@@ -1061,50 +972,60 @@ namespace CardPresentation
             }
             DivisionArtUsed = artName;
             DivisionArtDrawn++;
-            Debug.Log("[Profile] 段位大图：`" + artName + "`（演示段位号 " + RankedDivisionInfo.DemoDivisionNumber
-                    + "，**我们挑的演示值**）画在 (" + quadR.x1.ToString("F2") + "," + quadR.y1.ToString("F2")
-                    + ")→(" + quadR.x2.ToString("F2") + "," + quadR.y2.ToString("F2") + ") 边长 "
-                    + side.ToString("F2") + "；⚠️ 边长 = 卡宽×" + DivArtSideRatio.ToString("F2")
-                    + "（实拍反算，**我们挑的**）、不压暗（见本方法 doc）");
+            Debug.Log("[Profile] 段位大图：`" + artName + "` 按原版 VLG 运行值绘制 —— 布局框 H=" + lay.DivH.ToString("F3")
+                    + " · localScale " + lay.DivScale.ToString("F2") + " ⇒ 实绘方图 " + side.ToString("F3")
+                    + " · 中心(" + lay.DivCenterX.ToString("F3") + "," + lay.DivCenterY.ToString("F3") + ") · 绘框 ("
+                    + quadR.x1.ToString("F2") + "," + quadR.y1.ToString("F2") + ")→(" + quadR.x2.ToString("F2") + "," + quadR.y2.ToString("F2") + ")");
         }
 
-        /// <summary>`Highest Rank` 卡里的「传奇点数」那一行：`legendary title` + `Legendarey Counter`。
-        /// 判据/坐标 → 本文件常量区 `HrLgT/Htt`、`HrLcT/Hcb` 那两段的长注释（含 `--no-layout` 的理由）。
-        /// <para>🔴 原版拼写是 **`Legendarey`**（`a` 不是 `e`）—— 节点名照抄，别顺手「修正」，
-        /// 否则形态与 `资料/普查产出_0927/档案窗_Profile页.md` §A 对不上（同 `Warlord  Mastery` 的双空格）。</para></summary>
-        void BuildLegendaryPointsRow(Transform content)
+        /// <summary>`Highest Rank` 卡里的「传奇点数」那一行：`legendary title` + `Legendarey Counter`（+ 内含 `Rating Text`）。
+        /// 会话445 · SHELL-D4-011：两者都是 Content 的 VLG **直接子件**，必须用同一轮 <paramref name="lay"/> 的运行矩形
+        /// （取证 §A.3.3 / §A.3.4）。旧实现把它们钉在作者态 `y590.33..624.59 / 624.59..784.40`，同时徽章画到707.26
+        /// ⇒ 「传奇点数」被徽章包住纵叠约120px。现在非传奇支 title y710.710..741.696 / Counter y741.696..784.402；
+        /// 传奇支 title y711.619..742.484 / Counter y742.484..784.402（徽章不透明底约585屏，字顶约592屏，恢复间隙）。
+        /// <para>⚠️ 原版拼写 `Legendarey`（a 不是 e）照抄节点名。`Rating Text` 的位置由 Counter 的 HLG 居中推出。</para></summary>
+        void BuildLegendaryPointsRow(Transform content, ProfileRankLayout lay)
         {
             if (content == null)
             {
                 Debug.LogWarning("[Profile] `Highest Rank/Content` 没建出来 ⇒ 「传奇点数」那一行也建不了（不许静默）");
                 return;
             }
-            // 标题：官方词条 `PlayerProfile/LegendaryRank` = `Legendary Points` / `传奇点数`（参考图那格就是中文）。
-            // ⚠️ 这条词条**不是**自拟：prefab 那颗 TMP 的 `m_text` 逐字就是 `'Legendary Points'`。
-            var lgdR = new PxRect(HrLgL, HrLgT, HrLgR, HrLgB);
+            // 标题：官方词条 `PlayerProfile/LegendaryRank` = `Legendary Points` / `传奇点数`（prefab TMP 作者串逐字同）。
+            var lgdR = new PxRect(HrLgL, lay.LegendTitleTop, HrLgL + lay.LegendTitleW, lay.LegendTitleTop + lay.LegendTitleH);
             var lgdLb = Text(content, TermOr(LegendaryRankTerm, LegendaryPointsLabel), lgdR, RankInk, "legendary title",
                              28f, L_Title, autoFit: true, autoMinPx: 18f, alignLeft: false, wrap: false,
                              autoMaxPx: 28f, basePx: 23f, face: TmpFont.Face.LatinUi);
             if (lgdLb != null) lgdLb.SetWrapping(false);
 
-            var cn = Node(content, "Legendarey Counter", new PxRect(HrLcL, HrLcT, HrLcR, HrLcB));
-            // ⛔ **不画那块 332.80×159.81 的底图**：原版它的 sprite `<未解出 3837025018791853890>`（本地无图）⇒
-            //    只建节点（同 `Badge` 的处置），并出声。⛔ 别用 `Rect(cn, null, …)` —— 那会落到白图。
-            Debug.Log("[Profile] `Highest Rank/Legendarey Counter` 的底图：原版 `m_Sprite` = "
-                    + "`<未解出 3837025018791853890>`（本地没有对应图）⇒ 只建节点、不画底图");
+            // `Legendarey Counter`：原版节点自身挂 Image（`40K_main_rank_display`，guid a1a9cdeb…，315×64 PPU100，Simple+拉伸）
+            // + HorizontalLayoutGroup(MiddleCenter)。旧注释称 sprite「未解出」是误判（取证 §A.4/A.5.2：d:/2 prefab 实读已解出），现照画底图。
+            // 运行高被 VLG 压到 42.706（非传奇）/41.918（传奇），底图随之压扁（Image 拉伸到运行 rect）。
+            var cnR = new PxRect(lay.CounterLeft, lay.CounterTop, lay.CounterRight, lay.CounterTop + lay.CounterH);
+            ImageQuad cnQ = Rect(content, ArtRankBg, cnR, "Legendarey Counter", L_Art);
+            if (cnQ == null)
+                Debug.LogWarning("[Profile] `Highest Rank/Legendarey Counter` 的底图 `" + ArtRankBg + "` 取不到 ⇒ 只建容器节点（⛔ 不画白块）");
+            Transform cn = cnQ != null ? cnQ.transform : Node(content, "Legendarey Counter", cnR);
 
-            var rtR = new PxRect(HrLcTL, HrLcTT, HrLcTR, HrLcTB);
+            // Counter 的 HLG：MiddleCenter / spacing0 / forceExpand W,H=1 / controlW,H=0 ⇒ 唯一可见子件 Rating Text 在运行高内上下居中。
+            var rtR = new PxRect(lay.CounterRatingLeft, lay.CounterRatingTop, lay.CounterRatingLeft + lay.CounterRatingW, lay.CounterRatingTop + lay.CounterRatingH);
             var rt = Node(cn, "Rating Text", rtR);
-            // `Secondary Icon`（出厂 F · 无 ratingIcon）+ `Main Icon` + 值
-            var si = Rect(rt, ArtRankIcon, new PxRect(HrLcTL, HrLcTB, HrLcTL, HrLcTB), "Secondary Icon", L_Art, null, true);
+            // `Secondary Icon`（出厂 F · 无 ratingIcon）+ `Main Icon` + 值。
+            var si = Rect(rt, ArtRankIcon, new PxRect(lay.CounterRatingLeft, lay.CounterRatingTop + lay.CounterRatingH, lay.CounterRatingLeft, lay.CounterRatingTop + lay.CounterRatingH), "Secondary Icon", L_Frame, null, true);
             if (si != null) si.gameObject.SetActive(false);
-            Rect(rt, ArtRankIcon, new PxRect(HrLcIcL, HrLcIcT, HrLcIcR, HrLcIcB), "Main Icon", L_Art, null, true);
-            var valR = new PxRect(HrLcValL, HrLcTT, HrLcTR, HrLcTB);
+            // Main Icon：Rating Text 内部 HLG(controlW,H=1 / MiddleCenter) 运行位 —— 60×45 居中溢出上下各4.3546；旧实现钉在作者态 682..727。
+            Rect(rt, ArtRankIcon,
+                 new PxRect(lay.CounterIconLeft, lay.CounterIconTop, lay.CounterIconLeft + lay.CounterIconW, lay.CounterIconTop + lay.CounterIconH),
+                 "Main Icon", L_Frame, null, true);
+            // 值框左沿=图标右沿，垂直用 Rating Text 运行框（中心与 prefab 值框中心一致 18.1454）。prefab 示例串 '32' 不采用；本地传奇点数=0（与 E12 口径一致）。
+            float iconRight = lay.CounterIconLeft + lay.CounterIconW;
+            var valR = new PxRect(iconRight, lay.CounterRatingTop, lay.CounterRatingLeft + lay.CounterRatingW, lay.CounterRatingTop + lay.CounterRatingH);
             var val = Text(rt, LegendaryPointsValue, valR, Color.white, "Individual rating value",
                            HrLcValPx, L_Text, autoFit: true, autoMinPx: HrLcValAutoMin, alignLeft: true, wrap: true,
                            autoMaxPx: 32f, basePx: 31.3799991607666f, face: TmpFont.Face.LatinCardBody);
-            // 原版这一格是 `Left/**Midline**`（dump 那一行），`Text(...)` 只表达左右 ⇒ 纵向另接一次。
-            MenuDraw.SetVAlign(val, Label.VAlign.Midline, valR); if (val != null) val.SetSmallScreenFontSizes(45f, 0f);   // ✅ 已复刻（2026-11-04 · B142-E74 · 判据 `B90_N2_小屏字号实例.tsv`：Player Profile Window `Ranking/{Current,Highest} Rank/…/Legendary Counter/Rating Text` = 45/0）
+            // 原版这一格 `Left/**Midline**`（dump 行），纵向另设；小屏 45/0（B142-E74）。
+            MenuDraw.SetVAlign(val, Label.VAlign.Midline, valR);
+            if (val != null) val.SetSmallScreenFontSizes(45f, 0f);
         }
 
         /// <summary>`Legendary Display Profile`（传奇支）—— **出厂 T，但与 `Highest Rank` 互斥**（判据 ②）。
@@ -1816,18 +1737,26 @@ namespace CardPresentation
         }
 
         // ============================================================ 账 `个人资料_成就_排行:1367` · `WarlordMasteryContainer.OnInitialize`
-        // 判据（🥇 `decomp_full/WarlordMasteryContainer__OnInitialize.c` 全文 2026-10-29 现读 ＋
-        //       `out_cpp2il_dev_ilspy/WarlordMasteryContainer.cs:81-230` 交叉）六句：
+        // 判据（会话445 复核：`decomp_full/WarlordMasteryContainer__OnInitialize.c:35-137` ＋
+        //       `cpp2il/out_il2csharp/Assembly-CSharp/WarlordMasteryContainer.cs:27-57` ＋
+        //       `取证/会话440/D4_p2/原版P2静态取证.md` §B）：
         //   ① `components.title.text = Loc("PlayerProfile/HighestWarlordMastery")`（`BuildEventContainer` 已写，本法不重复）
-        //   ② `highestGroup = context.GetVictoryCounters()`
-        //        .OrderByDescending(kv => kv.Value.totalVictories).FirstOrDefault()`
-        //   ③ `id = Logs.FirstOrDefault(x => x != null && x.ownHeroName != null
-        //             && highestGroup.Value.victoriesById.ContainsKey(x.ownHeroName))?.ownHeroName
-        //          ?? highestGroup.Value.HighestCardId`   （`.c:78-84` 的 `FirstOrDefault` + `HighestCardId` 两支）
+        //   ② `highestGroup = ListExtensions.GetMax(context.GetVictoryCounters(), kv => kv.Value.totalVictories)`
+        //        —— **不是** `OrderByDescending().FirstOrDefault()`：GetMax 的 Aggregate 比较器 `f(i1).CompareTo(f(i2)) > 0 ? i1 : i2`
+        //        ⇒ 平手取**后枚举到**的那一项；空字典 ⇒ `default(KeyValuePair)`（或 GetMax 自身先抛）。
+        //   ③ 原版随后 `logs.FirstOrDefault(x => … highestGroup.Value.victoriesById.ContainsKey(x.ownHeroName))?.ownHeroName
+        //          ?? highestGroup.Value.HighestCardId`（Value 为 null 时谓词/取值直接解引用 null）。
         //   ④ `asset = AssetLocator.GetAsset<RawCardScript>(id); 取不到 ⇒ GetAsset<RawCardScript>("UM47")`
+        //        —— `"UM47"` 只兜底「Value 非空但 id 查不到」，**不是零数据兜底**（零数据到不了这一步）。
         //   ⑤ `asset` 非空 ⇒ `armyIcon.sprite = asset.fullHeroSprite` + `armyName.text = asset.GetLocalizedCardName()`
-        //   ⑥ `level.text = string.Format(Loc("PlayerProfile/VictoriesDisplay"), Math.Max(totalVictories, 1))`
-        //        —— ⑥ **无条件**写（`.c` 尾段在 `asset == null` 的那一支也会走到，见 `LAB_180754cc0`）
+        //   ⑥ `if (highestGroup.Value != null)` 内才写 `level.text = string.Format(Loc("PlayerProfile/VictoriesDisplay"),
+        //        Math.Max(totalVictories, 1))` —— `asset == null` 时仍写 level（`LAB_180754cc0`），但 Value 为 null 时早已 NRE。
+        //   ⇒ **原版真正零数据（counters 空 / 全 null Value）= NullReferenceException（或 GetMax 更早抛），没有任何空态 UI。**
+        //
+        // 🔶 自己设计（非原版）：原版空表 NRE、无空态 UI；复刻保留克制降级（仅标题/空）
+        //    `counters==null / Count==0 / 全 null Value` 时 `ResolveWarlordMastery` 返回 `default(view)`，`FillWarlordMasteryContainer`
+        //    把 Badge/ArmyName/Level 全关，只留 `BuildEventContainer` 的官方标题「战将精通」。**不崩是复刻自选的善意行为，⛔ 不是原版行为**；
+        //    不显示 UM47 / 胜利：1 等任何伪造数据（也没有新造「暂无战绩」之类原版不存在的文案）。若产品以后想要可见降级态，须另行标 🔶 并拍板。
         // 🔶 自己设计（非原版）：**数据来源** = 本地 `VictoryCountersStore`（`PlayerDataKey` 第 44 项）+ `BattleLogData`
         //    （原版读的是 `PlayerInfo` —— 那是**服务端下发的玩家对象**，关服后本地永远拿不到）·
         //    为什么必须自定：判据在服务端，本地只有「我们自己累计的」那一份 ·
@@ -1841,36 +1770,43 @@ namespace CardPresentation
         /// <para>`cardExists` = 原版 `AssetLocator.GetAsset&lt;RawCardScript&gt;(id) != null` 的等价物（注入 ⇒ 不依赖卡池）。</para></summary>
         public struct WarlordMasteryView
         {
-            /// <summary>原版 `highestGroup` 有没有取到（表空 / 全是 null 值 ⇒ false ⇒ 整段什么都不写）。</summary>
+            /// <summary>是否得到一组**非空**的最高胜场记录（= 复刻进入原版 ⑤⑥ 展示分支的条件）。
+            /// ⚠️ `false` 只表示复刻的 🔶 安全降级（原版空表/全 null 不是「什么都不写」，而是在此之前抛 NRE）；⛔ 别写成原版空态。</summary>
             public bool Has;
-            /// <summary>原版 `asset` 解析到的卡 id（= ③ 的结果，④ 的兜底已应用）；没解析出来 = null。</summary>
+            /// <summary>原版 `asset` 解析到的卡 id（= ③ 的结果，④ 的兜底已应用）；没解析出来或 🔶 安全降级 = null。</summary>
             public string CardId;
-            /// <summary>`Math.Max(highestGroup.Value.totalVictories, 1)`（原版 ⑥ 的实参）。</summary>
+            /// <summary>`Math.Max(highestGroup.Value.totalVictories, 1)`（原版 ⑥ 的实参）；🔶 安全降级时为 0 且 `Has=false`，调用方不得据此写「胜利：1」。</summary>
             public int Victories;
             /// <summary>`AssetLocator.GetAsset` 取到没有（= 原版 ⑤ 的 `bVar10`）。</summary>
             public bool CardResolved;
         }
 
-        /// <summary>②③④ 三句的等价实现（判据见本节头）。⛔ 期望值一律由调用方/自检给，本函数不读全局态。</summary>
+        /// <summary>②③④ 三句的等价实现（判据见本节头）。⛔ 期望值一律由调用方/自检给，本函数不读全局态。
+        /// <para>🔶 自己设计（非原版）：原版空表 NRE、无空态 UI；复刻保留克制降级（仅标题/空）—— `counters` 为 null/空/全 null Value
+        /// 时返回 `default(view)` 而不抛；这不是原版返回 default，只是产品选择不崩宿主且不伪造内容。</para></summary>
         public static WarlordMasteryView ResolveWarlordMastery(
             System.Collections.Generic.Dictionary<string, VictoryCounter> counters,
             System.Collections.Generic.IList<string> logOwnHeroNames,
             System.Func<string, bool> cardExists)
         {
             var view = default(WarlordMasteryView);
-            if (counters == null || counters.Count == 0 || cardExists == null) return view;   // 原版：`FirstOrDefault` 给 default ⇒ 后段 NRE；我们不崩宿主
+            // 🔶 自己设计（非原版）：原版空表 NRE、无空态 UI；复刻保留克制降级（仅标题/空）。
+            // 原版：`GetMax` 空序列得 default(null,null)（或自身抛）→ 后段 `highestGroup.Value...` 解引用 null。这里直接回 default(view)。
+            if (counters == null || counters.Count == 0 || cardExists == null) return view;
 
-            // ② `OrderByDescending(kv => kv.Value.totalVictories).FirstOrDefault()`
-            //    ⚠️ 平手取**枚举顺序第一个**（原版 `OrderByDescending` 是稳定排序，字典序未定 —— 同形，不额外排序）
+            // ② 原版 `ListExtensions.GetMax(data, kv => kv.Value.totalVictories)`（Aggregate：`f(i1).CompareTo(f(i2)) > 0 ? i1 : i2`）
+            //    ⇒ 平手取**后枚举到**的那一项（`>=` 更新）；旧注释写 `OrderByDescending().FirstOrDefault()` + 取先枚举项是误述，已订正。
+            //    宽容偏离：原版 selector 对 `kv.Value==null` 直接 NRE，复刻跳过该条并标非原版（不故意复刻崩溃）。
             System.Collections.Generic.KeyValuePair<string, VictoryCounter> best = default(System.Collections.Generic.KeyValuePair<string, VictoryCounter>);
             bool got = false; int bestN = int.MinValue;
             foreach (var kv in counters)
             {
                 if (kv.Value == null) continue;                       // 原版这一格会 NRE（`kv.Value.totalVictories`）
-                if (!got || kv.Value.totalVictories > bestN) { best = kv; bestN = kv.Value.totalVictories; got = true; }
+                if (!got || kv.Value.totalVictories >= bestN) { best = kv; bestN = kv.Value.totalVictories; got = true; }   // 平手取后枚项 = GetMax 比较器
             }
-            if (!got) return view;
+            if (!got) return view;                                  // 🔶 全 null Value：原版 GetMax selector 已 NRE；复刻安全降级
 
+            // 以下 = 原版 ⑤⑥ 的「Value 非空」分支（`if (*(longlong*)(displayContext+0x18) != 0)` 才进入）。
             view.Has = true;
             view.Victories = Mathf.Max(best.Value.totalVictories, 1);   // ⑥ `Math.Max(totalVictories, 1)`
 
@@ -1944,7 +1880,8 @@ namespace CardPresentation
                 var lb = nameT.GetComponent<Label>();
                 if (lb != null) lb.SetText(hasIcon ? ((def.NameZh ?? def.Name) ?? "") : "");
             }
-            // ⑥ **无条件**写（原版尾段在 `asset == null` 那一支也走 `LAB_180754cc0`）
+            // ⑥ 原版在 `Value != null` 分支内写；`asset == null` 那一支也走到（`LAB_180754cc0`），但空表早在 ③ 之前就 NRE，不存在「空表也写1」。
+            //    复刻 `view.Has` 只在这条非空分支为 true ⇒ 空表不会显示伪造的「胜利：1」/UM47；这是 🔶 克制降级，不是原版空态。
             if (levelT != null && view.Has)
             {
                 levelT.gameObject.SetActive(true);

@@ -246,7 +246,9 @@ public static class B104_P3_Assert
     // ============================================================ P3-4 ShopData
     static void CheckShop(string root)
     {
-        MenuCheck.Section(_sink, "P3-4 ShopData：购买落盘失败 ⇒ 不谎报「买到了」");
+        // 🆕 会话444（B2 Phase B 第一片）迁移：旧夹具 `ShopData.Buy(0,0)` 买已撤第0页自编 UM Booster（1/5）。真实货架一律硬禁不走 PersistShop ⇒
+        //   改挂仍挂载、可买的离线 fixture `Daily Gold Cache`（pageIndex=1 slot=0：Owned0 · Available1/1 · gold1200）。P3-4 两方向（写盘失败→BuyPersistFailed 且内存回滚；成功→拥有+1/落盘）断言/临时目录/落盘门原样保留。
+        MenuCheck.Section(_sink, "P3-4 ShopData：购买落盘失败 ⇒ 不谎报「买到了」（会话444 夹具迁移到 fixture Daily Gold Cache）");
         string prevDir = ShopData.OverrideDir;
         try
         {
@@ -255,17 +257,17 @@ public static class B104_P3_Assert
             ShopData.OverrideDir = BlockerFile(root);
             Tr(InventoryStore.StoreOn, "P3-4 前提：背包落盘门**开着** ⇒ 下面那次 false 是**真失败**");
 
-            int o0 = ShopData.OwnedOf(0, 0), a0 = ShopData.AvailableOf(0, 0);
-            string got = ShopData.Buy(0, 0);
+            int o0 = ShopData.OwnedOf(1, 0), a0 = ShopData.AvailableOf(1, 0);
+            string got = ShopData.Buy(1, 0);
             C(got, ShopData.BuyPersistFailed, "P3-4a ★★ 写盘失败 ⇒ `Buy` 回 **`BuyPersistFailed`**（原来回「名字 ×N」= 谎报买到）");
             Tr(!ShopData.PurchaseSucceeded(got), "P3-4a' 那个哨兵算**失败**（调用方走原版 `OnPurchasedFailed`）");
-            C(ShopData.OwnedOf(0, 0), o0, "P3-4a'' 拥有数**已撤回**（盘上那份没变，内存也回原样）");
-            C(ShopData.AvailableOf(0, 0), a0, "P3-4a''' 限购剩余**已撤回**");
+            C(ShopData.OwnedOf(1, 0), o0, "P3-4a'' 拥有数**已撤回**（盘上那份没变，内存也回原样）");
+            C(ShopData.AvailableOf(1, 0), a0, "P3-4a''' 限购剩余**已撤回**");
 
             ShopData.OverrideDir = root;
-            got = ShopData.Buy(0, 0);
+            got = ShopData.Buy(1, 0);
             Tr(ShopData.PurchaseSucceeded(got), "P3-4b 正常目录 ⇒ 购买成功（成功支没被误杀）");
-            C(ShopData.OwnedOf(0, 0), o0 + 1, "P3-4b' 拥有数 +1");
+            C(ShopData.OwnedOf(1, 0), o0 + 1, "P3-4b' 拥有数 +1");
         }
         finally
         {

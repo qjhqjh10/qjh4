@@ -105,9 +105,15 @@ public static class ShopFamilyAssertB94S1
         {
             System.DateTime due;
 
-            t.SetHost(null, null, 0);                       // Cards 页 = `CardShopTab`
-            C(t.PageShowsTimer(out due), true,
-               "B1 ★★ Cards 页（`CardShopTab` 的 9 点规则：目标时刻恒在将来 ⇒ `TotalMinutes > 0`）⇒ **显示刷新计时器**");
+            // 🆕 会话444（B2 Phase B 第一片）迁移：旧页0 `Card Shop Tab`（CardShopTab 9 点）假卡包页已撤；生产页0 = 真实 Packs（原版 `BoosterShopTab`）。
+            //   `BoosterShopTab` 不 override `CheckTimer` ⇒ 基类恒 false ⇒ 真实 Packs 页**不显示**页头刷新计时（且 header 都不建）。
+            //   「9 点规则」在本生产页表里只剩 VIP fixture 页（`VIPCardShopTab : CardShopTab` 不 override）继续覆盖（B2）。
+            t.SetHost(null, null, 0);                       // 真实 Packs 页 = `BoosterShopTab`
+            C(t.PageShowsTimer(out due), false,
+               "B1 ★★ 真实 Packs 页（index0 = `BoosterShopTab`，不 override `CheckTimer` ⇒ 基类恒 false）⇒ **不显示刷新计时器 / 不建 header**");
+            t.SetHost(null, null, 1);                       // fixture Daily（旧自创壳，非 CardShopTab）
+            C(t.PageShowsTimer(out due), false,
+               "B1b fixture Daily 页（index1，离线样例·非 CardShopTab）⇒ 基类 false ⇒ 不显示刷新计时器");
 
             t.SetHost(null, null, ShopTabPage.VipPage);     // VIP 页 = `VIPCardShopTab : CardShopTab`（不 override）
             C(t.PageShowsTimer(out due), true,
@@ -115,8 +121,8 @@ public static class ShopFamilyAssertB94S1
 
             t.SetHost(null, null, 2);                       // Items 页 = 基类
             C(t.PageShowsTimer(out due), false,
-               "B3 ★★ Items 页（基类 `ShopTab.CheckTimer` 全文 = `out = Now; return false;`）⇒ **整块隐藏**"
-             + "｜🧨 把 `_page==0 || _page==VipPage` 那道闸放宽成「恒 true」⇒ 本条红");
+               "B3 ★★ fixture Items 页（index2，基类 `ShopTab.CheckTimer` 全文 = `out = Now; return false;`）⇒ **整块隐藏**"
+             + "｜🧨 把 `PageShowsTimer` 放宽成「恒 true」或把真实 Packs 页判成 CardShopTab ⇒ B1/B3 红");
         }
         finally { Object.DestroyImmediate(go); }
     }

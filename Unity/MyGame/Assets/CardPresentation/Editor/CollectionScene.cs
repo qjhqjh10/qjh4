@@ -11812,11 +11812,15 @@ public static class CollectionScene
                 //    （`WindowsManager.OpenWindow` 那条原版判定）—— 所以这一段放在**最后**。
                 var shop = ShopWindow.Create(win.Manager);
                 win.Manager.OpenWindow(shop);
-                shop.tabButtons.Click(0);
-                var shopPage = FindChild(shop.transform, ShopData.Pages[0].Prefab);
+                // 🆕 会话444（B2 Phase B 第一片）迁移：旧 `Click(0)` + `Pages[0].Prefab` 曾把页0 `Card Shop Tab` 当 Grid（softness 25）。
+                //   现页0 = 真实 Packs = 原版 `Packs Tab`（Flexible 两行、Viewport softness (0,0)、初始只建8件货架）⇒ 不再是本段 Grid 软边夹具。
+                //   本段仍测「Grid 族 Catalog 页 Viewport softness=(0,25) ⇒ 上内沿 152.62 一条横切线、无竖切线 + TimeCounter/价签四格」，
+                //   改挂仍挂载且同为 Grid/Catalog 的离线 fixture `Daily`（index 1，`Daily Shop Tab`，3 件一行，几何与原4件一行相同）。
+                shop.tabButtons.Click(1);
+                var shopPage = FindChild(shop.transform, ShopData.Pages[1].Prefab);
                 // ⚠️ 本文件没有 `FindPath`（`FindChild` 是**按名字**找的、不认识 `A/B/C`）⇒ 用 `Transform.Find`
                 var shopContent = shopPage != null ? shopPage.Find("Packs Scroll View/Viewport/Content") : null;
-                CheckTrue(shopContent != null, "商店 `Card Shop Tab/Packs Scroll View/Viewport/Content` 在");
+                CheckTrue(shopContent != null, "商店 `Daily Shop Tab/Packs Scroll View/Viewport/Content` 在（会话444：Grid fixture Daily 承接原页0软边夹具；真实 Packs 页 softness0 由 ShopScene/PHB-05 断）");
                 // 视口 = 329.76,127.62 → 1920.00,1080.00（原版实测）
                 // ⇒ 带内沿：上 127.62 + 25 = **152.62**、下 1080.00 − 25 = **1055.00**
                 // 🔴 **2026-10-30（`B103_D4` 订正 · 铁律 5）**：原来这里写「第 1 行格底与第 2 行格底各压一条 ⇒ 两条都该出现」，
@@ -11843,6 +11847,19 @@ public static class CollectionScene
                            15f, 30f, 25f, 0);
                 CheckA1212(shop.transform, "Available Counter", "ShopWindow ▸ … ▸ Available Counter",
                            16f, 31.5f, 39f, 0);
+                // 🆕 会话444（B2 Phase B 第一片）：原页0 的 Grid 软边由 Daily fixture 承接后，补一条**真实 Packs 页**的对照判定（不删旧断言，反而加强迁移覆盖）：
+                //   真实 Packs 页 = `Packs Tab`（Flexible 两行横滚、Viewport softness (0,0)）⇒ 其 `BoosterOfferCell` 格子不应有任何软切边（旧 (0,25) 只属 Grid 族）。
+                //   同时断该页首屏确有 8 个真实货架格 `BoosterOfferContainer_*`（非空扫切线，防「空内容⇒0 切线」假绿）。
+                shop.tabButtons.Click(ShopTabPage.PacksPage);
+                var packsPage = FindChild(shop.transform, "Packs Tab");
+                var packsContent = packsPage != null ? packsPage.Find("Packs Scroll View/Viewport/Content") : null;
+                var packsVp = packsPage != null ? packsPage.Find("Packs Scroll View/Viewport") : null;
+                var packsVc = packsVp != null ? packsVp.GetComponent<ViewportClip>() : null;
+                int packsCells = packsContent != null ? packsContent.childCount : 0;
+                bool packsNamed = packsContent != null && packsContent.Find("BoosterOfferContainer_0") != null && packsContent.Find("BoosterOfferContainer_7") != null && packsContent.Find("BoosterOfferContainer_8") == null;
+                CheckTrue(packsPage != null && packsContent != null && packsCells == 8 && packsNamed && packsVc != null && packsVc.softness.x == 0 && packsVc.softness.y == 0
+                          && ScanSoftCuts(packsContent, false, ShopTabPage.FlexScrollView).Count == 0 && ScanSoftCuts(packsContent, true, ShopTabPage.FlexScrollView).Count == 0,
+                          $"★ 真实 Packs Tab（Flexible/BoosterOfferCell）对照：首屏 8 格 · ViewportClip softness = (0,0) · 横/竖向软切边均为 0（会话444：Grid (0,25) 只在 fixture Daily 上；实测格数 {packsCells} · softness ({(packsVc != null ? packsVc.softness.x : -9)},{(packsVc != null ? packsVc.softness.y : -9)})）");
                 shop.Close();
             }
 

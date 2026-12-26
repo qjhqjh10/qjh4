@@ -10,16 +10,15 @@ namespace CardPresentation
     /// **四个页共用这一份 View**（🆕 2026-10-27：第 4 页 = VIP，原版 `VIPCardShopTab : CardShopTab`；前三页逐节点同构、只差时间条的第一个子件，VIP 页多一行 `VIP Status` 与一块非 VIP 遮罩 —— 见类尾）。</summary>
     public class ShopTabPage : WindowTabBase
     {
+        /// <summary>🆕 会话444：页类型由离线 storefront 清单（`ShopData.Pages[_page].Tab`）驱动，⛔ 不再按固定页号 switch。
+        /// 生产页：0 Packs = `ShopCrates`（原版 BoosterShopTab）· 1 Daily fixture = `ShopDaily` · 2 Items fixture = `ShopItems` · 3 VIP fixture = `ShopVip`。</summary>
         public override WindowTabType Type
         {
             get
             {
-                switch (_page)
-                {
-                    case 0: return WindowTabType.ShopCards;
-                    case 1: return WindowTabType.ShopDaily;
-                    default: return _page == VipPage ? WindowTabType.ShopVip : (_page == CratesPage ? WindowTabType.ShopCrates : WindowTabType.ShopItems);   // 第 4 页 = VIP（见类尾那一段）· 🆕 2026-10-28（B91_W5）第 5 页 = Crates/Boosters（枚举门槛在 `RewardsWindow.cs`）
-                }
+                var pages = ShopData.Pages;
+                if (pages != null && _page >= 0 && _page < pages.Length) return pages[_page].Tab;
+                return WindowTabType.ShopItems;
             }
         }
 
@@ -153,6 +152,13 @@ namespace CardPresentation
         /// ⛔ 别再退回「把整条抬进格子里」（452..474 那一版）；它也⛔ 不再算 `资料/阶段二_商店_原版规格.md` §六 的那条偏离。</summary>
         public static readonly PxRect CellAvail = new PxRect(18.87f, 465f, 315.33f, 487f);
         public static readonly PxRect CellPrice = new PxRect(79.69f, 412.73f, 255.91f, 446.17f);
+        /// <summary>🆕 会话445（SHELL-SHOP-002）：Catalog `Price Display > icon` 的**原版布局锚点**。
+        /// 判据 = `取证/会话441/shop/menu_dump_Catalog_Item_Shop_Container.txt`：`icon 104.5,413.2 → 137.5,446.2`（33.06×33.06 · ARF 高控宽1:1 · 全高同 Price Display 33.06）。
+        /// ⚠️ prefab 该 icon 另有 `m_LocalScale = 1.2`（dump 标「视觉框×1.2 → 39.68²」，上下各溢出钮面约 3px）。本工程按用户验收口径「最终 icon 渲染矩形完整落在价钮可见区内」以**布局框原尺寸 33.06²** 绘制（不再乘 1.2）：中心/锚点仍是原版 `(121.0,429.7)`，只是避免溢出钮面；⛔ 不改文字去躲图标。</summary>
+        public static readonly PxRect CellPriceIcon = new PxRect(104.5f, 413.2f, 137.5f, 446.2f);
+        /// <summary>🆕 会话445：Catalog `Price Display > text` 原版布局框：dump `140.8,413.2 → 233.1,446.2`（92.22×33.06 · Center/Capline · auto[13.46~40] base39 · 白）。
+        /// 旧码用 112.04..247.86，宽度/起点与 dump 不符且与旧 icon 位重叠；恢复成原版 HLG 排出来的位置（icon 右沿 137.5 → 文字框左沿 140.8）。</summary>
+        public static readonly PxRect CellPriceText = new PxRect(140.8f, 413.2f, 233.1f, 446.2f);
         public static readonly PxRect CellCount = new PxRect(-1f, 372.23f, 336.60f, 404.78f);
         public static readonly PxRect CellCountText = new PxRect(58.48f, 381.47f, 277.12f, 403.28f);
         public static readonly PxRect CellDrawer = new PxRect(-1f, 52.05f, 336.60f, 381.53f);
@@ -232,14 +238,19 @@ namespace CardPresentation
         public static readonly Color WarnColor = new Color(0f, 0f, 0f, 1f);                  // 原版那行是**纯黑字**
 
         // 渲染队列：**这一层是「页」**（窗外壳 3005…3014 之下，弹窗 3110+ 之上）
+        // 🆕 会话445（SHELL-SHOP-002 修复）：Catalog 价签内部改为三层严格递增：
+        //   `QCellPrice(3026)` 价钮底图（及透明命中） < `QCellPriceIcon(3027)` 价格币种小图 < `QCellPriceText(3032)` 价格文字。
+        //   旧码把 `Price Icon` 与底图同在 3026 且 icon 先建后画 ⇒ 被后画的 `40K_button` 压在下面（实拍只露左缘 5px 楔形）。
+        //   3028..3031 维持 Counter/CounterText/Empty/InfoHit 原档；文字提到 3032 后仍低于上层弹窗/VIP 遮罩（3033+）。
         public const int QHeader = 3020, QHeaderText = 3021, QGrid = 3022,
                          QCellBg = 3023, QCellArt = 3024, QCellText = 3025,
-                         QCellPrice = 3026, QCellPriceText = 3027, QCellCount = 3028, QCellCountText = 3029,
+                         QCellPrice = 3026, QCellPriceIcon = 3027, QCellCount = 3028, QCellCountText = 3029,
                          QEmpty = 3030,
                          /// <summary>🔶 自己设计（非原版）：主图上那颗「开卡包详情窗」的命中区（`InfoHit`，矩形 = 主图框 `CellArtBox`）· 为什么必须自己定：原版那颗是 `ShopOfferContainer.OnClick → OpenContainer`（从 offer 取 AssetGroup 0xc 的窗口），而我们用的这族 `CatalogItemContainer` 只画抽屉、不开窗 —— 判据链在这一格断了（`阶段二_商店_原版规格.md` §五·二 末尾）· 调度台 2026-10-31 裁定
                          /// 比价格钮的命中区（`QCellPrice`）**低** —— 两块矩形本来不重叠，
                          /// 真叠上时让**购买**优先（`PointerLayer` 取队列最高的那个）。</summary>
-                         QCellInfoHit = 3031;
+                         QCellInfoHit = 3031,
+                         QCellPriceText = 3032;   // 🆕 会话445：价格文字在 Price Icon(3027) 之上（原 3027 与图标同档）
 
         // ============================================================ 建
 
@@ -250,9 +261,14 @@ namespace CardPresentation
             var page = PageRect;
             var spec = ShopData.Pages[_page];
 
-            // ---- ① `daily shop header`（`Line` 出厂 INACT ⇒ 不建）----
-            var hdr = MainMenuSubmenuWindow.Node(_root, "daily shop header", Header);
-            BuildTimeCounter(hdr, spec.TimerAsText); if (_page == VipPage && ShopData.IsVip) BuildVipStatus(hdr);   // VIP 页多一行（原版 `daily shop header/VIP Status`；非 VIP 时整行 `SetActive(false)` ⇒ 不建，见类尾那一段）
+            // ---- ① `daily shop header`（Grid 族才建；`Line` 出厂 INACT ⇒ 不建）----
+            // 🆕 会话444：原版 `Packs Tab` 的 `Header` 出厂 INACT / 无计时器（dump：Header act 空、无 timer PPtr）⇒ 真实 Packs 页**不建整天头**。
+            //   Grid 族 fixture 页（Daily/Items/VIP）照旧建头 + TimeCounter；VIP 多一行 VIP Status（非 VIP 整行不建）。
+            if (!spec.Flexible)
+            {
+                var hdr = MainMenuSubmenuWindow.Node(_root, "daily shop header", Header);
+                BuildTimeCounter(hdr, spec.TimerAsText); if (_page == VipPage && ShopData.IsVip) BuildVipStatus(hdr);   // VIP 页多一行（原版 `daily shop header/VIP Status`；非 VIP 时整行 `SetActive(false)` ⇒ 不建，见类尾那一段）
+            }
 
             // ---- ② `Packs Scroll View` → `Viewport` → `Content`（GridLayoutGroup）----
             // 🆕 **2026-10-31（`B106_W14`）**：两族的 `Packs Scroll View` **矩形不同**（判据 `AUD05_state_matrix_商店窗.md`
@@ -421,8 +437,9 @@ namespace CardPresentation
         void BuildGrid(Transform content)
         {
             var offers = ShopData.Offers(_page);
+            var pageSpec = (_page >= 0 && _page < ShopData.Pages.Length) ? ShopData.Pages[_page] : default(ShopData.PageSpec);
             // 🆕 A8：两条路的计数**每次重建都归零**（`Setup` 与滚动回调都会走到这儿）
-            DrawerCells = 0; FallbackCells = 0;
+            DrawerCells = 0; FallbackCells = 0; OfferCells = 0;
             bool flex = IsFlexiblePage;
             float cw = PageCellW, ch = PageCellH;
             // 列 / 行 / 内容两端（两族各一套式子；Grid 族 = 原来的算式，逐位未变）
@@ -496,8 +513,58 @@ namespace CardPresentation
                 var rc = new PxRect(x1, y1, x1 + cw, y1 + ch);
                 var r = _gridScroll.Shift(rc);                        // 内容坐标 → 屏幕坐标（**只做偏移**）
                 if (!_gridScroll.Intersects(r)) continue;             // 整格在视口外 ⇒ 不建（点击区也没了）
-                BuildCell(MainMenuSubmenuWindow.Node(content, "CatalogItemShopContainer_" + i, r), r, i, offers[i]);
+                // 🆕 会话444：真实 Packs 页 → 独立 builder `BoosterOfferCell`（原版 Booster Offer Container）；Catalog `BuildCell` 只留 fixture 页。
+                if (pageSpec.Builder == ShopCellBuilder.BoosterOfferCell)
+                    BuildOfferCell(MainMenuSubmenuWindow.Node(content, "BoosterOfferContainer_" + i, r), r, i, offers[i]);
+                else
+                    BuildCell(MainMenuSubmenuWindow.Node(content, "CatalogItemShopContainer_" + i, r), r, i, offers[i]);
             }
+        }
+
+        // ============================================================ 🆕 2026-12-26（会话444 · B2 Phase B 第一片）：真实 Packs 页
+        //  原版 `Packs Tab`（`BoosterShopTab`）的每个 offer 挂一颗 `Booster Offer Container`（`Shell/BoosterOfferCell.cs`）。
+        //  与 Catalog `BuildCell` 彻底分家：Catalog 常量/几何/旧断言（fixture 页）一个字没动。
+
+        /// <summary>本页是不是真实卡包货架页（清单 `Builder == BoosterOfferCell`）。</summary>
+        public bool IsRealOfferPage { get { return _page >= 0 && _page < ShopData.Pages.Length && ShopData.Pages[_page].Builder == ShopCellBuilder.BoosterOfferCell; } }
+
+        /// <summary>自检读口：最近一页重建时真实货架 builder 建了几格。</summary>
+        public int OfferCells { get; private set; }
+        /// <summary>自检读口：真实货架页缺图（底图/立绘）出声次数（每次重建累计）。</summary>
+        public static int OfferMissingArtWarnings { get; private set; }
+        public static void ResetOfferCountersForTest() { OfferMissingArtWarnings = 0; }
+
+        void BuildOfferCell(Transform cell, PxRect r, int idx, ShopOffer o)
+        {
+            OfferCells++;
+            if (!string.IsNullOrEmpty(o.Art) && BoosterOfferShelf.OfferArtTexture(o.Art) == null)
+            {
+                OfferMissingArtWarnings++;
+                if (!NoArtOffers.Contains(o.Name)) NoArtOffers.Add(o.Name);
+            }
+            // 价签文字 = 与 `PriceTextForTest` 同一份 `PriceTextOf`；价钮硬禁 = `PriceButtonBlocked`（真实未接线恒真，除非已拥有走 Open）。
+            int captured = idx;
+            string txt = PriceTextOf(idx);
+            bool blocked = PriceButtonBlocked(idx);
+            bool owned = IsOwnedCell(idx);
+            BoosterOfferCell.Build(_win, cell, r, idx, o, txt, blocked, owned,
+                                   () => OpenBoosterInfo(captured),
+                                   () => ClickOfferPrice(captured));
+        }
+
+        /// <summary>自检读口：真实货架页每格 `(WindowButton whole, WindowButton price)`（找不到对应节点给 null）。
+        /// whole = `BoosterOfferContainer_i/raycast target` 上的 `WindowButton`；price = `…/name-bg/Price Display Button/Hit` 上的 `WindowButton`。</summary>
+        public void OfferButtonsForTest(int idx, out WindowButton whole, out WindowButton price)
+        {
+            whole = null; price = null;
+            var content = _root != null ? _root.Find("Packs Scroll View/Viewport/Content") : null;
+            var cell = content != null ? content.Find("BoosterOfferContainer_" + idx) : null;
+            if (cell == null) return;
+            var rt = cell.Find("raycast target");
+            whole = rt != null ? rt.GetComponent<WindowButton>() : null;
+            var pb = cell.Find("name-bg/Price Display Button");
+            var hit = pb != null ? pb.Find("Hit") : null;
+            price = hit != null ? hit.GetComponent<WindowButton>() : null;
         }
 
         /// <summary>滚动回调（`MenuScroll.OnChanged`）—— 只重画栅格，不重建整页
@@ -722,9 +789,23 @@ namespace CardPresentation
                 //   我们按固定矩形摆、不做重排）—— 这半句是我们挑的，如实记在报告里。
                 int ownedN = ShopData.OwnedOf(_page, idx);
                 bool ownedShown = IsOwnedCell(idx);
-                var iconR = CellRect(r, new PxRect(86.36f, 416.86f, 112.04f, 442.54f));
-                var iconQ = ownedShown ? null : _win.Rect(cell, "40k_topmarquee_currency_gold", iconR, "Price Icon", QCellPrice, null, true);   // 接住那颗 icon：售罄时它要**跟着价签钮一起灰**（原版它在 `Generic UI Button` 子树里、挂 `EverguildButtonMaterialModifier`，见 `wb.TintOn` 那句）
-                var textR = CellRect(r, new PxRect(112.04f, 416.86f, 247.86f, 442.54f));
+                var iconR = CellRect(r, CellPriceIcon);   // 🆕 会话445：原版 HLG 左件锚点 104.5..137.5 / 413.2..446.2（旧 86.36..112.04 是错位的小方框）
+                // 🆕 2026-12-26（会话443 · B2 A4）：价格图标 = 原版 `PriceDisplay.Setup(CurrencyValue)` 的 `currency.GetIcon(IconSize.Small)`
+                //   ⇒ **由 `o.Price.Currency` 枚举决定**（`ShopPriceRules.IconArtForDisplay`），不再恒画金图标：
+                //   gold→`40k_topmarquee_currency_gold` · crystals→`…_crystal` · blackStones→`…_blackstone` · gachaTickets→`…_ticket` ·
+                //   energy→`…_energy` · campaignPoints→`40K_genearl_icon_Campaign_points`。各名字的原版出处/证据档位见 `Shell/ShopPrice.cs` 文件头。
+                //   · 原版**不画**图标的档：已拥有（`Setup(string)` icon=null）· 真钱（`PriceDisplayButton` 走 `Setup(buttonText)`）· 免费（`SetupFree` → `Setup(translation)`）· `--`。
+                //   · 缺图（raidMedals 本地无对应小图 / 清单里的贴图在工程里取不到）⇒ `ShopPriceRules` **出声一次 + 记录**，这里**不画**
+                //     （显式兜底；⛔ 不再退回金图标顶替）。`Price Icon` 节点只在真画时建（既有断言 `Find("Price Icon") == null` 继续成立）。
+                //   · 仍接住那颗 quad：售罄/买不起时它要**跟着价签钮一起灰**（原版它在 `Generic UI Button` 子树里、挂 `EverguildButtonMaterialModifier`，见 `wb.TintOn`）。
+                ImageQuad iconQ = null;
+                if (!ownedShown)
+                {
+                    string iconArt = ShopPriceRules.IconArtForDisplay(o.Price);
+                    if (!string.IsNullOrEmpty(iconArt))
+                        iconQ = _win.Rect(cell, iconArt, iconR, "Price Icon", QCellPriceIcon, null, true);   // 🆕 会话445：严格在价钮底图(3026)之上、价格文字(3032)之下
+                }
+                var textR = CellRect(r, CellPriceText);   // 🆕 会话445：恢复原版 dump Price Display/text 框 140.8..233.1 / 413.2..446.2
                 // 🆕 **2026-10-10（A1212 块 6）接上自适应**：原版那一颗（价格）四格 = `13.46 / 40 / 39 / 0`
                 //   （出处 = `RA1212_切块表.md` 块 6 #19）。闸三条全真（`30 > 13.46`）。
                 //   🔴 **同层另有【一颗也叫 `Button Text`】**（`INACT`/空串/`fs12·base12·auto[12~38]`）
@@ -745,11 +826,11 @@ namespace CardPresentation
                 //     （判据 = `PriceDisplayButton.cs:91-101`：`Interactable = true; priceDisplay.Setup(Format(Loc("MenuShop/ShopContainer/OpenButton"), n));`）。
                 //   🔶 自己设计（非原版）：**「哪一页走哪一族」这个接线**——原版由服务端 item 的派生类型决定（`ShopOfferDataV2` vs `ContainerOfferData`），
                 //     我们这一侧商品表是自编的（没有那个类型）⇒ 按**页**分（第 4 页 = offer 族，其余 = catalog 族）· 调度台 2026-10-31 裁定。
-                string ptxt = ownedShown ? OwnedPriceText(ownedN)
-                            : o.Free ? Loc.T("MainMenu/Free")
-                            : string.IsNullOrEmpty(o.Price) ? "--"
-                            : o.Price;
-                if (!ownedShown && o.StrikeThrough) ptxt = "<s>" + ptxt;   // 已拥有档不插删除线（原版那两个分支互斥）
+                // 🆕 2026-12-26（会话443 · B2 A4）：价签文本走**唯一**的 `PriceTextOf(idx)`（与 `PriceTextForTest` 同一份）；
+                //   原版三支：已拥有 ⇒ `Owned` / `Open ({n})`；否则 `ShopPriceRules`：
+                //   · 普通币种 ⇒ `Amount.ToString("N0", 当前文化)`（旧硬编码 "1 800"/"300,00" 等展示串已废）；· 免费 ⇒ 官方 `MainMenu/Free`；
+                //   · 真钱 ⇒ 有本地化 IAP 串印该串，没有印 `--`；· unavailable/未定义 ⇒ `--`；· `StrikeThrough` ⇒ 开头插原版 `<s>`（不闭合）。
+                string ptxt = PriceTextOf(idx);
                 var lt = _win.Text(cell, ptxt, textR.x1, textR.x2, textR.y1, textR.y2, 5, PriceInk,
                                    "Button Text", 30f, textR.W, 13.46f, 40f, 39f,
                                    face: TmpFont.Face.LatinCardBody);
@@ -787,7 +868,24 @@ namespace CardPresentation
         /// 确认了才走 `ShopItemContainer.TryPurchase`）。⚠️ 取消 = **什么都不做**（原版那条 `Cancel` 分支就是返回）。🆕 2026-10-29（`B97_SHOP2` · 账 `商店:297`）**限购售罄比这两道都早** —— 原版那道闸在 `CatalogItemContainer.Refresh` 的 `interactable = false` 上，见函数体第一句与 `RefuseSoldOut`。</summary>
         public string Buy(int idx)
         {
-            if (ShopData.SoldOut(_page, idx)) return RefuseSoldOut(idx); else if (IsOwnedCell(idx) && IsOfferFamily) return OpenOwnedOffer(idx); else if (IsOwnedCell(idx)) return RefuseOwned(idx); else if (!CanAfford(_page, idx)) return RefuseCannotAfford(idx); if (ShopData.NeedsLegendaryConfirm(_page, idx))   // 🔴 原版「限购售罄」闸；两句合占一行 ⇒ 行号零漂移。🆕 2026-10-31（`B106_W14`）：售罄之后补原版另两道闸（已拥有 / 买不起，判据 → 类尾 `PriceButtonBlocked`）—— 顺序照 `CatalogItemContainer__Refresh.c` 那一个布尔式，售罄最先
+            // 🔴 原版「限购售罄」闸；🆕 2026-10-31（`B106_W14`）：售罄之后补原版另两道闸（已拥有 / 买不起，判据 → `PriceButtonBlocked`）—— 顺序照 `CatalogItemContainer__Refresh.c` 那一个布尔式，售罄最先。
+            // 🆕 2026-12-26（会话443 · B2 A4）：买不起之前再加**可付闸**（真钱任何档 / unavailable / 未定义币种 ⇒ 离线不可购；`Buy`/`DoBuy` 数据路径都拒，⛔ 绝不发起真实支付）。
+            //   `PriceButtonBlocked` 同一口径 ⇒ 该格价钮硬禁 `Interactable=false`（不派发、不弹窗）；这里挡的是绕过按钮的直调（脚本/旧入口/弹窗）。
+            // 🆕 2026-12-26（会话444 · B2 Phase B 第一片）：**真实卡包货架页**单独分叉（先于一切旧自拟购买闸）。
+            //   · 未拥有 ⇒ 交易账本 Phase C 未接线；已拥有 ⇒ 「开真实容器」接线尚不安全（见 PriceButtonBlocked 注释）⇒ **一律拒绝**：
+            //     出声 + 计数 + 回 `ShopData.BuyTradeNotWired`。⛔ 不弹等待窗、不扣款、不入库、不扣假 Available、不进旧自拟 RollPack。
+            if (IsRealOfferPage)
+            {
+                // 🆕 会话445：已拥有真实容器走原版 `Open ({n})` 开包（不买卖、不扣币）；未拥有才拒绝。
+                if (ShopData.OwnedOf(_page, idx) > 0) return OpenOwnedOffer(idx);
+                return RefuseTradeNotWired(idx);
+            }
+            if (ShopData.SoldOut(_page, idx)) return RefuseSoldOut(idx);
+            else if (IsOwnedCell(idx) && IsOfferFamily) return OpenOwnedOffer(idx);
+            else if (IsOwnedCell(idx)) return RefuseOwned(idx);
+            else if (!PricePayable(idx)) return RefusePriceNotPayable(idx);
+            else if (!CanAfford(_page, idx)) return RefuseCannotAfford(idx);
+            if (ShopData.NeedsLegendaryConfirm(_page, idx))
             {
                 Debug.Log("[Shop] 这一件是**传奇（Rarity 4）且已拥有 1 张** ⇒ 照原版先弹确认框"
                           + "（`MenuShop/ExtraLegendaryWarning`）—— 确认了才买");
@@ -837,6 +935,13 @@ namespace CardPresentation
         /// <para>🆕 **2026-10-12（A439）：买到手 ⇒ 弹领奖窗**（非容器档那几件）。判据见下面那一段注释。</para></summary>
         string DoBuy(int idx)
         {
+            // 🆕 会话444：真实卡包货架**永远不走 DoBuy**（哪怕被反射/旧回调直调）：回 `ShopData.BuyTradeNotWired` 并出声；不弹等待窗/领奖窗/开包窗。
+            if (IsRealOfferPage) return RefuseTradeNotWired(idx);
+            // 🆕 2026-12-26（会话443 · B2 A4）：数据层最后一道闸 —— 进任何弹窗/记账之前，**不可付的报价一律拒绝**
+            //   （真钱无论 IAP 串有无、unavailable、未定义币种）。`Buy` 已先挡一次；这里挡传奇确认回调/任何绕过 `Buy` 的直调。
+            //   拒绝 = 出声 + 计数，**不开等待窗**、不弹错误窗、不碰拥有数/限购、⛔ 不调用真实支付。
+            var offersPre = ShopData.Offers(_page);
+            if (offersPre != null && idx >= 0 && idx < offersPre.Length && !ShopPriceRules.IsPurchasable(offersPre[idx].Price)) return RefusePriceNotPayable(idx);
             // ---- 🆕 2026-10-28（B88_B5）：**原版那一扇「正在处理您的购买…」等待框** ----
             // 判据（🥇 VA 级反汇编 + 源码级还原 + 官方词条，三源一致）→
             //   `资料/完全复刻/判据/B88_R6_ShopStore购买链_VA判定.md` §一/§二。
@@ -937,9 +1042,27 @@ namespace CardPresentation
                 Debug.LogWarning("[Shop] 没有 `WindowsManager` ⇒ 开不了 `Booster Pack Open Window`");
                 return null;
             }
+            // 🆕 会话445（SHELL-SHOP-003）：`Create` 的窗在 `Open()` 里只记成就、**延迟首次 Build**；这里设好真实 Page/Index 后才 Build 一次。
+            //   · 真实货架条 + 真实库存 >0 ⇒ 严格入口 `ShowOwnedContainer`：只认 `BoosterOpenOwned.TryTakeOwnedCards` 的真实五槽，失败绝不回退 RollPack，关窗返回 null。
+            //   · 其余（真实未拥有条仅自检直调窗口本体 / 旧样例）⇒ 既有 `Show` 行为不变（B109_E2/B102PACK/B117/A7 窗口夹具仍靠它）。
+            var offers = ShopData.Offers(_page);
+            bool realOwnedStrict = IsRealOfferPage && offers != null && idx >= 0 && idx < offers.Length
+                                   && offers[idx].IsRealContainerOffer && ShopData.OwnedOf(_page, idx) > 0;
             var w = BoosterPackOpenWindow.Create(_win.Manager);
             _win.Manager.OpenWindow(w);
-            w.Show(_page, idx);
+            if (realOwnedStrict)
+            {
+                bool ok = w.ShowOwnedContainer(_page, idx);
+                if (!ok)
+                {
+                    Debug.LogWarning("[Shop] 真实已拥有容器 `" + (idx >= 0 && idx < offers.Length ? offers[idx].ContainerId : "?") + "` 严格 Open 失败："
+                                     + (w.OpenFailureReason ?? "未知") + " ⇒ 关窗、不扣第二次、不回退自拟 RollPack、不谎报开包");
+                    try { w.Close(); } catch (System.Exception) { }
+                    LastBoosterPack = null;
+                    return null;
+                }
+            }
+            else w.Show(_page, idx);
             LastBoosterPack = w;
             return w;
         }
@@ -989,7 +1112,7 @@ namespace CardPresentation
         /// · `GoldShopTab` / `BoosterShopTab` **不 override** ⇒ 走基类 = false。</para></summary>
         public bool PageShowsTimer(out System.DateTime due)
         {
-            if (_page == 0 || _page == VipPage)   // Cards = 原版 `CardShopTab`（9 点规则）；VIP = 原版 `VIPCardShopTab : CardShopTab`，**它不 override `CheckTimer`** ⇒ 同一条 9 点规则
+            if (_page == VipPage)   // 🆕 会话444：只剩 VIP fixture 页（原版 `VIPCardShopTab : CardShopTab`，不 override CheckTimer ⇒ 9 点规则）。Packs 真实页（`BoosterShopTab`）无计时（header 都不建）；Daily/Items fixture 页恒隐藏。
             {
                 due = TimerDisplay.ShopRefreshAt(System.DateTime.Now);
                 return (due - System.DateTime.Now).TotalMinutes > 0.0;
@@ -1241,8 +1364,12 @@ namespace CardPresentation
         // ============================================================ 🆕 2026-10-28（B91_W5）：Crates/Boosters 页（原版 `BoosterShopTab : ShopTab`）
         // ⚠️ 一律追加在类尾（本文件有十几条账按 `文件:行号` 钉着）。
 
-        /// <summary>Crates/Boosters 页在 `ShopData.Pages` 里的下标（**第 5 页**，原版 `ShopTabType.CratesShop = 0`）。</summary>
-        public const int CratesPage = 4;
+        /// <summary>Crates/Boosters 页（真实 Packs 页）在 `ShopData.Pages` 里的下标。🆕 会话444：旧第 5 页（index 4）已撤；
+        /// 真实 Packs 页移到 **index 0**（原版 `BoosterShopTab` / `ShopTabType.CratesShop = 0`）。沿用的符号名 `CratesPage` 仍指「卡包页」。</summary>
+        public const int CratesPage = 0;
+
+        /// <summary>🆕 会话444：真实 Packs 页下标别名（与 <see cref="CratesPage"/> 同值；语义更直白）。</summary>
+        public const int PacksPage = CratesPage;
 
         /// <summary>自检读口：本页是不是 Crates/Boosters 页。</summary>
         public bool IsCratesPageForTest { get { return _page == CratesPage; } }
@@ -1278,9 +1405,20 @@ namespace CardPresentation
             var offers = ShopData.Offers(_page);
             for (int i = 0; i < offers.Length; i++)                     // ② 逐件比阵营
             {
-                string fac = BoosterPackOpenWindow.ArmyOfArt(offers[i].Art);
-                if (string.IsNullOrEmpty(fac)) continue;                // 非「按阵营分」的卡包（如 generic）⇒ 不匹配
-                if (ArmyIcons.Id(fac) != ctx.army) continue;
+                bool realOffer = ShopData.IsRealShelfOffer(offers[i]);
+                string fac = null;
+                if (realOffer)
+                {
+                    // 🆕 会话444：真实容器货架直接用原版容器行的 `cardArmy`（`ContainerArmy` = CardArmy 枚举整数；比图名反查更硬）。
+                    //   `ContainerArmy==0`（传奇变体行/未标）不匹配任何非 Neutral 提示。
+                    if (offers[i].ContainerArmy != ctx.army) continue;
+                }
+                else
+                {
+                    fac = BoosterPackOpenWindow.ArmyOfArt(offers[i].Art);
+                    if (string.IsNullOrEmpty(fac)) continue;                // 非「按阵营分」的卡包（如 generic）⇒ 不匹配
+                    if (ArmyIcons.Id(fac) != ctx.army) continue;
+                }
                 LastAutoOpenedOffer = i;
                 OpenBoosterInfo(i);                                     // ③ 原版 `ShopOfferContainer.OpenContainer()`
                 Debug.Log("[Shop] crates 页：按 `OpenData.army = " + ctx.army + "`（" + (ArmyIcons.Faction(ctx.army) ?? "认不出")
@@ -1476,12 +1614,12 @@ namespace CardPresentation
 
         /// <summary>本页是不是 **Flexible 族**（原版 `Packs Tab` / `Generic Shop Tab`）。
         /// 我们的第 5 页（`CratesPage`）= Crates/Boosters ⇒ 原版 `BoosterShopTab` ⇔ prefab `Packs Tab` ⇒ **是**。</summary>
-        public bool IsFlexiblePage { get { return _page == CratesPage; } }
+        public bool IsFlexiblePage { get { return _page >= 0 && _page < ShopData.Pages.Length && ShopData.Pages[_page].Flexible; } }
 
         /// <summary>本页属 **offer 族**（`ShopOfferContainer` / `PriceDisplayButton.Setup(IShopOffer)` 那一族）。
         /// 与 <see cref="IsFlexiblePage"/> 同一批（原版 `Packs Tab` 里的格子是 `Booster Offer Container`）。
         /// ⚠️ 「页 → 族」这层映射**是我们接的线**（原版看服务端 item 的派生类型，我们商品表没有那栏）—— 已标 `🔶 自己设计`。</summary>
-        public bool IsOfferFamily { get { return IsFlexiblePage; } }
+        public bool IsOfferFamily { get { return IsRealOfferPage; } }
 
         /// <summary>Grid 族的**有效格宽**（= 335.6 × 小屏 1.18，静态：`GridCols` 要用）。</summary>
         public static float CellWNow { get { return CellW * (SmallScreenUI.Enabled ? SmallGridScale : 1f); } }
@@ -1524,85 +1662,69 @@ namespace CardPresentation
         public bool IsOwnedCell(int idx) { var o = ShopData.Offers(_page); return idx >= 0 && idx < o.Length && ShopData.OwnedOf(_page, idx) > 0 && (IsOfferFamily || o[idx].Type == "Cosmetic"); }
 
         /// <summary>价格区这一格现在**该不该灰 / 该不该拦**（原版 `CatalogItemContainer__Refresh.c:45-77` 那一个布尔
-        /// + `PriceDisplayButton.cs:91-101` 的已拥有支）。
+        /// + `PriceDisplayButton.cs:52-145` 的已拥有/真钱支）。
         /// <para>· 已拥有 + **offer 族** ⇒ `Open ({n})`，**强制可点**（原版 `Interactable = true`）⇒ **不拦**；
         /// · 已拥有 + catalog 族 ⇒ `interactable` 里 AND 掉 `!已拥有` ⇒ **拦**；
-        /// · 未拥有 ⇒ 售罄 或 买不起 ⇒ **拦**。</para></summary>
+        /// · 未拥有 + **离线不可付的报价**（🆕 会话443 B2 A4：真钱任何档 / unavailable / 未定义币种）⇒ **拦**（硬禁 + 灰材质）；
+        /// · 未拥有 + 普通币种 ⇒ 售罄 或 买不起 ⇒ **拦**；免费 ⇒ 不拦（原版 `HasEnoughCurrency` 对 free 恒真）。</para></summary>
         public bool PriceButtonBlocked(int idx)
         {
+            // 🆕 会话444/445：真实卡包货架 —— **已拥有真实容器 >0 ⇒ 按原版 `PriceDisplayButton.Setup` 可点 `Open ({n})`（不拦）**；
+            //   未拥有 ⇒ 仍硬禁（原版 store 价格/限购本地查不到、Phase C 购买/扣币/入库未接线 ⇒ `--` 灰+硬禁）。
+            //   （会话444 曾因 `BoosterPackOpenWindow` 双 Build 先扣后退 RollPack 临时一律硬禁；会话445 已修开包窗为单次延迟 Build + 严格真容器入口。）
+            if (IsRealOfferPage) return !(ShopData.OwnedOf(_page, idx) > 0);
             if (IsOwnedCell(idx)) return !IsOfferFamily;
+            var o = ShopData.Offers(_page);
+            if (o == null || idx < 0 || idx >= o.Length) return false;
+            if (!ShopPriceRules.IsPurchasable(o[idx].Price)) return true;   // 🆕 A4：真钱无 IAP ⇒ 原版 `--` + `Interactable=false`；有 IAP 串离线仍无支付通道 ⇒ 同样硬禁
             return ShopData.SoldOut(_page, idx) || !CanAfford(_page, idx);
         }
 
-        /// <summary>自检读口：这一格的价格文本**现在应该是什么**（与 `BuildCell` 同一份判断，⛔ 不另写一遍）。
-        /// ⚠️ 它**不读节点** —— 要读屏上那颗字用 `FindChild(cell,"Button Text")`。</summary>
-        public string PriceTextForTest(int idx)
+        /// <summary>这一格的报价在离线版**可不可付**（`ShopPriceRules.IsPurchasable`；越界回 true —— 越界交回原来的 `BuyNotFound` 失败支）。
+        /// `Buy` / `DoBuy` 的「真钱/不可用一律拒绝」闸与 `PriceButtonBlocked` 共用同一判据。</summary>
+        bool PricePayable(int idx)
         {
             var o = ShopData.Offers(_page);
-            if (idx < 0 || idx >= o.Length) return null;
-            int n = ShopData.OwnedOf(_page, idx);
-            if (IsOwnedCell(idx)) return OwnedPriceText(n);
-            string t = o[idx].Free ? Loc.T("MainMenu/Free")
-                     : string.IsNullOrEmpty(o[idx].Price) ? "--"
-                     : o[idx].Price;
-            return o[idx].StrikeThrough ? "<s>" + t : t;
+            if (o == null || idx < 0 || idx >= o.Length) return true;
+            return ShopPriceRules.IsPurchasable(o[idx].Price);
         }
 
-        // ---- 余额闸（原版 `Price.HasEnoughCurrency()`）----
-        //
-        // 🔶 自己设计（非原版）：**价格文本 → 数值 / 币种键** 这一层换算 ·
-        //   为什么必须自己定：原版价格是**服务端** `CurrencyValue { Currency 枚举, Amount }`（`Premium Campaign Store.json` 那条真记录的形状），
-        //   我们这一侧商品表是自编的（只有显示串 `ShopOffer.Price`，如 `"1 800"` / `"300,00"`）· 调度台 2026-10-31 裁定。
-        //   口径：`"1 800"`（空格千分位）⇒ 1800；`"300,00"`（葡式小数逗号）⇒ 300；`"1.800"`（点千分位）⇒ 1800。
-        //   币种键：`Ticket` ⇒ 票券图；`Currency` 且名字含 `Blackstone` ⇒ 黑石图；其余 ⇒ 金图（`Wallet.Of` 对任何未记账键都给 `StartAmount`）。
-        //   ⚠️ 用户边界②「资源固定 2000」⇒ 余额**恒 = 2000 + 已发放**；因此**高于 2000 的两件**（`2 400` / `2 200`）会真的显示成「买不起」那一档。
+        /// <summary>这一格价签**应显的文本**（`BuildCell` 与 <see cref="PriceTextForTest"/> 共用这一份，⛔ 不两处各写）。
+        /// 已拥有 ⇒ `Owned` / `Open ({n})`；否则走 `ShopPriceRules.Text(Price, StrikeThrough)`（原版 N0 / Free 词条 / 真钱 IAP 串或 `--` / `<s>`）。</summary>
+        public string PriceTextOf(int idx)
+        {
+            var o = ShopData.Offers(_page);
+            if (o == null || idx < 0 || idx >= o.Length) return null;
+            ShopOffer off = o[idx];
+            if (IsOwnedCell(idx))
+            {
+                string owned = OwnedPriceText(ShopData.OwnedOf(_page, idx));
+                // 原版 `PriceDisplay.Setup(string)` 对传入文本（含 Owned / Open）无条件按 `useStrikeThrough` 开头插 `<s>` ⇒ 统一同一语义。
+                return off.StrikeThrough ? ShopPriceRules.StrikePrefix + owned : owned;
+            }
+            return ShopPriceRules.Text(off.Price, off.StrikeThrough);
+        }
 
-        /// <summary>这一件买得起吗（原版 `price.HasEnoughCurrency()`）。
+        /// <summary>自检读口：这一格的价格文本**现在应该是什么**（直接转调 <see cref="PriceTextOf"/>，与 `BuildCell` 同一份判断，⛔ 不另写一遍）。
+        /// ⚠️ 它**不读节点** —— 要读屏上那颗字用 `FindChild(cell,"Button Text")`。</summary>
+        public string PriceTextForTest(int idx) { return PriceTextOf(idx); }
+
+        // ---- 余额闸（原版 `CurrencyValue.HasEnoughCurrency()` 的离线对位）----
+        //
+        // 🆕 2026-12-26（会话443 · B2 A4 + 数据模型最小步）：**旧「展示串 → 数值 / 币种键」整段已撤**
+        //   （`ParsePriceAmount` / `CurrencyKeyFor` / `PriceAmountOf` 不再存在；⛔ 运行时不得再从展示串反解金额、按 Type/Name 猜币种）。
+        //   现在：金额 = `ShopPrice.Amount`（int），币种 = `ShopPrice.Currency`（原版 GameCurrency 枚举），判据 = `ShopPriceRules.CanAfford`。
+        //   🔶 自己设计（非原版）：余额仍是既有离线固定钱包 `Wallet`（每种键未记账都给 `StartAmount = 2000`，用户边界②；
+        //   原版查 `InventoryManager` 真实库存/扣款 = Phase C 未做）。`ShopPriceRules.WalletKeyOf(枚举)` 决定查哪个键（gold/crystals/campaignPoints 同顶栏，黑石/票券沿用旧商店键）。
+        //   ⇒ 行为保持：gold 2000 / gold 2200 买不起（>2000）；blackStones 300 / gachaTickets 1000 / gold ≤2000 买得起。
+
+        /// <summary>这一件买得起吗（原版 `price.HasEnoughCurrency()` 的离线对位；`ShopPriceRules.CanAfford`）。
         /// <para>⚠️ **不扣钱**（用户 2026-09-17 边界②）：这里只判「够不够」，`ShopData.Buy` 照旧不动钱包。</para></summary>
         public static bool CanAfford(int pageIndex, int i)
         {
             var o = ShopData.Offers(pageIndex);
             if (o == null || i < 0 || i >= o.Length) return true;
-            if (o[i].Free) return true;
-            int need = ParsePriceAmount(o[i].Price);
-            if (need < 0) return true;      // 解析不出（空串 / 纯文字）⇒ 不设闸（原版 `null` 价格那档是 `--`，也不是「买不起」）
-            return Wallet.Of(CurrencyKeyFor(o[i])) >= need;
-        }
-
-        /// <summary>价格显示串 ⇒ 整数金额（认不出回 `-1`）。见上面那段 `🔶 自己设计` 的换算口径。</summary>
-        public static int ParsePriceAmount(string s)
-        {
-            if (string.IsNullOrEmpty(s)) return -1;
-            var sb = new System.Text.StringBuilder(s.Length);
-            for (int i = 0; i < s.Length; i++)
-            {
-                char c = s[i];
-                if (char.IsDigit(c)) { sb.Append(c); continue; }
-                if (c == ',') break;        // 葡式小数逗号 ⇒ 整数部分到此为止（`"300,00"` ⇒ 300）
-                if (c == '.') continue;     // 点号千分位 ⇒ 跳过（`"1.800"` ⇒ 1800）
-                // 空格 / 其它分隔符 ⇒ 跳过
-            }
-            if (sb.Length == 0) return -1;
-            int v;
-            return int.TryParse(sb.ToString(), out v) ? v : -1;
-        }
-
-        /// <summary>`Wallet` 的记账键（见上面那段 `🔶 自己设计`）。</summary>
-        public static string CurrencyKeyFor(ShopOffer o)
-        {
-            string t = o.Type ?? "";
-            if (t == "Ticket") return "40K_icon_ticket_bundle";
-            if (t == "Currency" && !string.IsNullOrEmpty(o.Name)
-                && o.Name.IndexOf("Blackstone", System.StringComparison.OrdinalIgnoreCase) >= 0)
-                return "40K_general_icon_currency_blackstone";
-            return "40k_topmarquee_currency_gold";
-        }
-
-        /// <summary>自检读口：这一件要多少钱（`-1` = 价格串解析不出）。</summary>
-        public static int PriceAmountOf(int pageIndex, int i)
-        {
-            var o = ShopData.Offers(pageIndex);
-            return o == null || i < 0 || i >= o.Length ? -1 : ParsePriceAmount(o[i].Price);
+            return ShopPriceRules.CanAfford(o[i].Price);
         }
 
         // ---- 两条新的拒绝支（与 `RefuseSoldOut` 同形：拒绝 + 出声，⛔ 不弹错误窗、⛔ 不谎报买到了）----
@@ -1626,13 +1748,37 @@ namespace CardPresentation
         public static int OwnedOpens { get; private set; }
         /// <summary>自检读口：最近一次 `Open ({n})` 的页 / 件下标。</summary>
         public static int LastOwnedOpenPage = -1, LastOwnedOpenIndex = -1;
+        /// <summary>🆕 会话443（B2 A4）自检读口：「价格离线不可付（真钱/不可用）」被拒了几次（`RefusePriceNotPayable`）。</summary>
+        public static int PriceRefusals { get; private set; }
+        /// <summary>🆕 自检读口：最近一次「价格离线不可付」拒绝的页 / 件下标（`-1` = 没发生过）。</summary>
+        public static int LastPriceRefusedPage = -1, LastPriceRefusedIndex = -1;
 
-        /// <summary>自检收尾：把这五档读口清零（否则跨段污染，同 `ResetSoldOutForTest`）。</summary>
+        /// <summary>自检收尾：把这六档读口清零（否则跨段污染，同 `ResetSoldOutForTest`；🆕 会话443 增 `PriceRefusals`）。</summary>
         public static void ResetOwnedAffordForTest()
         {
             OwnedRefusals = 0; LastOwnedPage = -1; LastOwnedIndex = -1;
             AffordRefusals = 0; LastAffordPage = -1; LastAffordIndex = -1;
             OwnedOpens = 0; LastOwnedOpenPage = -1; LastOwnedOpenIndex = -1;
+            PriceRefusals = 0; LastPriceRefusedPage = -1; LastPriceRefusedIndex = -1;
+        }
+
+        /// <summary>🆕 会话443（B2 A4）：「价格离线不可付」拒绝支（真钱任何档 / `unavailable` / 未定义币种）。
+        /// 原版这一档做在 `PriceDisplayButton.Interactable = false`（真钱无 IAP ⇒ `--` 且禁用）；我们另在数据层再挡一次
+        /// （绕过按钮直调 `Buy` / `DoBuy` / 确认回调）⇒ 回 <see cref="ShopData.BuyRealMoney"/> 或 <see cref="ShopData.BuyPriceUnavailable"/>：
+        /// **出声 + 计数；⛔ 不弹窗、⛔ 不开等待窗、⛔ 不动拥有数/限购、⛔ 不调用任何真实支付**。</summary>
+        string RefusePriceNotPayable(int idx)
+        {
+            PriceRefusals++;
+            LastPriceRefusedPage = _page; LastPriceRefusedIndex = idx;
+            var offs = ShopData.Offers(_page);
+            ShopPrice p = idx >= 0 && idx < offs.Length ? offs[idx].Price : default(ShopPrice);
+            bool real = p.IsRealMoney;
+            Debug.LogWarning("[Shop] 第 " + (_page + 1) + " 页第 " + (idx + 1) + " 件**离线不可购**：币种 " + p.Currency + "（" + (int)p.Currency
+                             + "）· 状态 " + p.Status + " · 价签 `" + ShopPriceRules.PlainText(p) + "` ⇒ **不买**"
+                             + (real ? "（原版真钱靠 IAP 明细 + 真实支付；离线没有支付通道，⛔ 绝不发起真实支付"
+                                     : "（原版 `unavailable`/无价 ⇒ `--`，不可点）")
+                             + "（⛔ 不静默、⛔ 不弹窗、⛔ 不谎报买到了）");
+            return real ? ShopData.BuyRealMoney : ShopData.BuyPriceUnavailable;
         }
 
         /// <summary>catalog 族「已拥有 ⇒ 不许再买」的拒绝支（原版这一格 `interactable = false`）。
@@ -1653,10 +1799,13 @@ namespace CardPresentation
             AffordRefusals++;
             LastAffordPage = _page; LastAffordIndex = idx;
             var offs = ShopData.Offers(_page);
-            int need = idx >= 0 && idx < offs.Length ? ParsePriceAmount(offs[idx].Price) : -1;
-            int have = idx >= 0 && idx < offs.Length ? Wallet.Of(CurrencyKeyFor(offs[idx])) : 0;
-            Debug.LogWarning("[Shop] 第 " + (_page + 1) + " 页第 " + (idx + 1) + " 件**买不起**（要 " + need
-                             + "，钱包 " + have + "）⇒ 原版这一格 `Selectable.interactable = false`"
+            bool inRange = offs != null && idx >= 0 && idx < offs.Length;
+            ShopPrice price = inRange ? offs[idx].Price : default(ShopPrice);
+            int need = inRange ? price.Amount : -1;      // 🆕 会话443：直接读数值 `ShopPrice.Amount`（⛔ 不再从展示串解析）
+            string key = inRange ? ShopPriceRules.WalletKeyOf(price.Currency) : null;
+            int have = !string.IsNullOrEmpty(key) ? Wallet.Of(key) : 0;
+            Debug.LogWarning("[Shop] 第 " + (_page + 1) + " 页第 " + (idx + 1) + " 件**买不起**（要 " + need + " " + price.Currency
+                             + "，钱包[" + key + "] " + have + "）⇒ 原版这一格 `Selectable.interactable = false`"
                              + "（`CatalogItemContainer__Refresh.c:45-77`）⇒ **不买**（⛔ 不静默、⛔ 不谎报买到了）");
             return BuyCannotAfford;
         }
@@ -1669,11 +1818,99 @@ namespace CardPresentation
         {
             OwnedOpens++;
             LastOwnedOpenPage = _page; LastOwnedOpenIndex = idx;
+            // 🆕 会话445（SHELL-SHOP-003）：真实已拥有容器 → 走 `OpenRealOwnedContainer`（原版 Open(n) 点开真实容器五槽开包），失败出声回失败哨兵；旧样例仍开详情窗。
+            if (IsRealOfferPage)
+            {
+                bool ok = OpenRealOwnedContainer(idx);
+                return ok ? "" : ShopData.BuyTradeNotWired;
+            }
             Debug.Log("[Shop] 第 " + (_page + 1) + " 页第 " + (idx + 1) + " 件已拥有 "
                       + ShopData.OwnedOf(_page, idx) + " 份 ⇒ 原版印 `Open ({n})` 且强制可点，点了走 "
                       + "`ShopOfferContainer.OnClick → OpenContainer` ⇒ 我们开卡包详情/开包入口（`OpenBoosterInfo`）");
             OpenBoosterInfo(idx);
             return "";
+        }
+
+        // ============================================================ 🆕 2026-12-26（会话444 · B2 Phase B 第一片）：真实卡包货架的价钮 / 交易硬禁 / Open
+        // ⚠️ 新成员集中在这里（本文件多处账按 `文件:行号` 钉着；新逻辑不改既有成员行号）。
+
+        /// <summary>自检读口：真实卡包货架被离线拒绝了几次（交易未接线 + 已拥有 Open 亦未接线）。</summary>
+        public static int TradeRefusals { get; private set; }
+        /// <summary>自检读口：最近一次离线交易拒绝的页 / 件下标（`-1` = 没发生）。</summary>
+        public static int LastTradeRefusedPage = -1, LastTradeRefusedIndex = -1;
+        /// <summary>自检读口：真实「已拥有 → Open」实际发起开真实容器的次数。本轮恒 0（接线不安全，见下）；留读口供 Phase C 对照。</summary>
+        public static int RealContainerOpens { get; private set; }
+        /// <summary>自检读口：已拥有 Open 被拒的次数（⛔ 不扣库存、不开窗、不退 RollPack）。</summary>
+        public static int RealOpenRefusals { get; private set; }
+        /// <summary>自检收尾：把真实货架读口清零（跨段不污染）。</summary>
+        public static void ResetTradeStateForTest() { TradeRefusals = 0; LastTradeRefusedPage = -1; LastTradeRefusedIndex = -1; RealContainerOpens = 0; RealOpenRefusals = 0; }
+
+        /// <summary>真实卡包货架「价钮」的唯一入口（`BoosterOfferCell` 的价钮 onClick 调它；自检也可直调模拟绕过按钮）。
+        /// · 🆕 会话445：已拥有真实容器（`ShopData.OwnedOf > 0`＝真实 `BoosterInventory` 库存）⇒ 原版 `Open ({n})` → `OpenOwnedOffer → OpenRealOwnedContainer` 真开包；
+        /// · 未拥有 ⇒ `RefuseTradeNotWired`（`--` 灰+硬禁；⛔ 不扣款/不入库/不扣假限购/不进自拟 RollPack/不谎报买到）。</summary>
+        public string ClickOfferPrice(int idx)
+        {
+            if (!IsRealOfferPage) return Buy(idx);
+            if (ShopData.OwnedOf(_page, idx) > 0) return OpenOwnedOffer(idx);
+            return RefuseTradeNotWired(idx);
+        }
+
+        /// <summary>🆕 会话445（SHELL-SHOP-003）：真实已拥有容器的 `Open ({n})` 开包路径。
+        /// 前置：真实货架条 · 容器 id 非空 · 真实 `Inventories.Containers` 库存 >0；随后 `OpenBoosterPack(idx)` 以严格模式
+        /// `ShowOwnedContainer` 只 Build 一次：`BoosterOpenOwned.TryTakeOwnedCards`（扣真实库存 1 + `BoosterTables.RollPackIds` 原版五槽）
+        /// 成功才算开包，随即 `Setup()` 把价签刷新为 `Open (n−1)` 或 `--`（库存0）。失败 ⇒ 不扣/已回滚、关窗、出声计数 `RealOpenRefusals`，不回退自拟 RollPack。</summary>
+        bool OpenRealOwnedContainer(int idx)
+        {
+            var offs = ShopData.Offers(_page);
+            if (offs == null || idx < 0 || idx >= offs.Length || !offs[idx].IsRealContainerOffer) { RealOpenRefusals++; Debug.LogWarning("[Shop] 真实 Open 被拒：非法真实货架条下标 " + idx); return false; }
+            string cid = offs[idx].ContainerId;
+            int have = ShopData.OwnedOf(_page, idx);
+            if (string.IsNullOrEmpty(cid) || have <= 0)
+            {
+                RealOpenRefusals++;
+                Debug.LogWarning("[Shop] 真实容器 Open 被拒：报价 #" + idx + " 容器 id=`" + (cid ?? "<空>") + "` 真实库存=" + have + " ⇒ 不开窗、不扣库存、不谎报");
+                return false;
+            }
+            int invBefore = BoosterOpenOwned.OwnedCount(cid);
+            var w = OpenBoosterPack(idx);
+            if (w == null || !w.OpenedFromRealContainer)
+            {
+                RealOpenRefusals++;
+                Debug.LogWarning("[Shop] 真实容器 `" + cid + "` Open 失败：" + ((w != null ? w.OpenFailureReason : null) ?? "窗口未成功建出/严格开包未成功")
+                                 + " ⇒ 现有库存 " + BoosterOpenOwned.OwnedCount(cid) + "（原 " + invBefore + "）· 已回滚/未扣、不生成自拟卡");
+                LastBoosterPack = null;
+                return false;
+            }
+            RealContainerOpens++;
+            Debug.Log("[Shop] 真实容器 `" + cid + "` 已拥有 " + have + " 份 ⇒ 原版 Open：真实库存 " + invBefore + " → "
+                      + BoosterOpenOwned.OwnedCount(cid) + "（扣 1），BoosterPackOpenWindow 严格五槽开出 "
+                      + (w.Cards != null ? w.Cards.Length : 0) + " 张；随后刷新货架价签");
+            Setup();   // 价签按新库存刷新：n>1 ⇒ `Open (n−1)`；n=0 ⇒ `--` + 灰硬禁
+            return true;
+        }
+
+        /// <summary>真实货架离线交易未接线拒绝支（与真钱 `RefusePriceNotPayable` / 买不起 / 已拥有各档分开计数）。</summary>
+        string RefuseTradeNotWired(int idx)
+        {
+            TradeRefusals++;
+            LastTradeRefusedPage = _page; LastTradeRefusedIndex = idx;
+            var offs = ShopData.Offers(_page);
+            string nm = idx >= 0 && offs != null && idx < offs.Length ? offs[idx].Name : ("#" + idx);
+            string cid = idx >= 0 && offs != null && idx < offs.Length ? offs[idx].ContainerId : null;
+            int ownedN = idx >= 0 && offs != null && idx < offs.Length ? ShopData.OwnedOf(_page, idx) : 0;
+            if (ownedN > 0)
+            {
+                // 🆕 会话445：正常情况下已拥有会走 OpenOwnedOffer；只有上层绕过正路时才会落到这里，仍安全拒绝。
+                RealOpenRefusals++;
+                Debug.LogWarning("[Shop] 真实卡包货架「" + nm + "」（容器 `" + (cid ?? "<无>") + "`）已拥有 " + ownedN + " 份 ⇒ 应走 Open ({n}) 开包，不进入购买/拒绝支（本次被直接调用 ⇒ 安全拒绝，不扣库存、不谎报）");
+            }
+            else
+            {
+                Debug.LogWarning("[Shop] 真实卡包货架「" + nm + "」（容器 `" + (cid ?? "<无>") + "`）**离线交易未接线**："
+                                 + "Phase C（扣款→入真实容器→回滚）未实现，旧自拟 RollPack 不算真开包 ⇒ **不买**"
+                                 + "（⛔ 不扣款、不入库、不扣假 Available、不弹等待窗、不谎报买到、不进 RollPack）");
+            }
+            return ShopData.BuyTradeNotWired;
         }
 
         // ============================================================ B106_W79（2026-10-31）：宿主只读口

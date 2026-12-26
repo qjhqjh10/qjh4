@@ -25,7 +25,7 @@
 //    —— 点那颗钮才 `PlayerDataManager.set_PlayerTitle` + `UploadOnlineDemoData`）。
 //   ⇒ 点格子 = **只预览**；点 `Select Avatar Button` = **装备**；
 //      预览的那条 == 已装备的那条 ⇒ 钮文案换成 `PlayerProfile/InUse`（`In use` / `正在使用`）且**不可点**
-//      （`ProfileItemDisplay__ToggleButton.c` 的三分支：相等 ⇒ InUse · 未解锁 ⇒ Locked · 否则 ⇒ Select）。
+//      （`ProfileItemDisplay.ToggleButton` 三分支：item==PlayerTitle ⇒ InUse · item==null 或 !IsUnlocked ⇒ PlayerProfile/Unavailable「不可用」 · 否则 Select；会话445 补第三态）。
 //   ⚠️ 原版那两条占位串（`Selected Item Panel/Avatar Name` 的 `'Warrior of the Raging Winds'`、
 //      `Image` 的 `40k_DeckSelection_icon_FactionUM`）**只在 prefab 里、运行期会被覆盖** ⇒ 我们**不画占位**。
 using UnityEngine;
@@ -142,7 +142,9 @@ namespace CardPresentation
         //   · `Image` + `Image Top` = **阵营徽记**（两层叠印，见下）。
         //   · `Army`（阵营名 TMP）出厂 **`m_IsActive = 0`** 且 `ItemDrawer.Draw` 只 `set_text`、**从不 SetActive`
         //     ⇒ 原版**不画** ⇒ 我们**不建**（参考图里那格也只有名字和徽记，没有阵营名）。
-        //   · `Lock`：原版 `ToggleLock` 按「有没有解锁」切；本项目**全解锁**（用户边界）⇒ 不建。
+        //   · `Lock`：原版 `TitleDrawerHorizontal.ToggleLock(!IsUnlocked && !isCurrent)` 只显隐锁图（无灰化）。
+        //     会话445 SHELL-D4-007 起**每格照建**（贴图 `40K_general_icon_lock`）；离线全解锁默认下全员 inactive（首屏无锁），
+        //     `ProfileData.UnlockProbeOverrideForTest` 注入部分拥有夹具时才按原版显现。
         const float TplContentW = 1028f, TplContentH = 370f;
         /// <summary>石板底（原版 `Background`）。</summary>
         public const string ArtPlate = "40k_Profile_display_title";
@@ -160,6 +162,15 @@ namespace CardPresentation
         static readonly Vector2 FacA = new Vector2(0.765251f, 0.046f), FacB = new Vector2(0.976665f, 0.617596f);
         static readonly Color FacTint = new Color(0.519f, 0.519f, 0.519f, 0.282f);
         static readonly Color FacTopTint = new Color(1f, 1f, 1f, 0.416f);
+        // ---- 🆕 会话445 · SHELL-D4-007：`Lock` 锁图标（`TitleDrawerHorizontal.lockImage`）----
+        // 原版 prefab `Title Drawer Horizontal Variant.prefab`：Content 最后一个子件 GO `Lock`，Image sprite guid
+        // `59a52db5c07b98645abe3adbbd493ecf`（`Sprite/40K_general_icon_lock_0.asset`；同目录 `40K_general_icon_lock.asset` 是另一张，别拿错）、
+        // m_Color (1,1,1,1)、m_PreserveAspect=1、m_RaycastTarget=0；复刻导入贴图 `Resources/Art/ui_menu/40K_general_icon_lock.png`。
+        // RectTransform（相对 Content）：anchorMin (-0.029,-0.12) → anchorMax (0.14,0.42310575)，pos0，sizeDelta0，pivot(.5,.5) ⇒ 用 `UguiRect.Child`。
+        public const string ArtLockIcon = "40K_general_icon_lock";
+        static readonly Vector2 LockA = new Vector2(-0.029f, -0.12f), LockB = new Vector2(0.14f, 0.42310575f);
+        /// <summary>`TitleDrawerHorizontal.ToggleLock(bool)` 只管 `lockImage.gameObject.SetActive(toggle)`；石板/字**不灰**、不加锁图到别处。</summary>
+        const int QLock = 5;   // 画在 highlight1 < Background2 < 阵营徽3/4 < Title3 之后（原版 Lock 是 Content 最后一个子件 = 最上层）
         /// <summary>`highlight`（选中态）：`Highlight Rounded Square`（九宫 73,75,73,75）· 色 (0.981,0.589,0.31,1)。
         /// 模板里它比 Content **大一圈**：Content 视觉 1920×691 时 highlight 是 2028.68×775.39
         /// ⇒ 每边 +54.7/+54.0（x）、+42.9/+41.4（y）；折算到本格（325.9×117.3，比例 0.16974）
@@ -171,6 +182,9 @@ namespace CardPresentation
         /// <summary>「正在使用」词条（原版 `ProfileItemDisplay.ToggleButton` 里那个分支的官方键 ——
         /// 官方表 `PlayerProfile/InUse` = `In use` / `正在使用`；参考图两颗钮都印这个）。</summary>
         public const string InUseTerm = "PlayerProfile/InUse";
+        /// <summary>🆕 会话445 · SHELL-D4-007：`ProfileItemDisplay.ToggleButton` 未解锁/无预览第三态官方词条
+        /// `PlayerProfile/Unavailable` = Unavailable / **不可用**（取证 §4.2 §4.3）。</summary>
+        public const string UnavailableTerm = "PlayerProfile/Unavailable";
 
         MenuScroll _scroll;
         Label _nameLabel;
@@ -318,7 +332,8 @@ namespace CardPresentation
             // 🆕 2026-12-26（会话440）：显示顺序走原版视图（`ProfileData.TitleViewIndices`：全解锁夹具下 = cardArmy 升序，
             //   Neutral(0) 19 条在先、再 UM(10)…；同阵营按 catalog `ord` 升序）。`items` 仍是规范表（下标 = `TitleIndex`/旧存档兼容）。
             //   `view[i]` = 第 i 个显示格对应的规范下标；节点名 `TitleDrawer_<i>` 仍按**显示行位**编号（版面断言按行列取）。
-            var view = ProfileData.TitleViewIndices(null, null);
+            // 会话445 · SHELL-D4-007：解锁探针接进产品路径（默认 null = 离线全解锁不变；部分拥有夹具时未解锁排后并真实出锁格）。
+            var view = ProfileData.TitleViewIndices(ProfileData.UnlockProbeOverrideForTest, null);
             int n = view.Count;
             int cols = Mathf.Max(1, Mathf.FloorToInt((GridW - PadL + GapX) / (CellW + GapX)));
             int rows = n == 0 ? 0 : (n + cols - 1) / cols;
@@ -331,6 +346,10 @@ namespace CardPresentation
             {
                 int canonical = view[i];                // 规范下标（= `Titles` 位置 = `TitleIndex` 语义）
                 var item = items[canonical];            // ← 本格真正显示的那一条（⛔ 不是 `items[i]`）
+                // 原版 `TitleTab.Initialize`（RAW `TitleTab__Initialize.c:218-247`）：`ToggleLock(!IsUnlocked && !isCurrent)`；
+                // 当前已装备永不显示锁（初始头衔由 `IsTitleUnlocked` 恒真解锁）。全解锁默认下恒 false ⇒ 首屏只多一颗 inactive 节点。
+                bool isCurrentTitle = canonical == ProfileData.TitleIndex;
+                bool titleLocked = !ProfileData.IsTitleUnlocked(item) && !isCurrentTitle;
                 int col = i % cols, row = i / cols;
                 float x, y; CellXY(col, row, out x, out y);
                 var r = _scroll.Shift(new PxRect(x, y, x + CellW, y + CellH));
@@ -392,6 +411,12 @@ namespace CardPresentation
                                   autoMaxPx: TtlPxDesign * s, basePx: TtlBaseDesign * s, face: TmpFont.Face.LatinUi);
                 MenuDraw.SetVAlign(lbCell, Label.VAlign.Midline, tr);
 
+                // `Lock`：只显隐锁图（原版 `TitleDrawerHorizontal.ToggleLock`）—— 石板/阵营徽/标题字一律不灰、不变色。
+                // 白图、preserveAspect、最后绘制（QLock=5 > Title3/ImageTop4）；未解锁且非当前才 SetActive(true)。
+                var lockR = UguiRect.Child(cr, LockA, LockB, UguiRect.P50c, Vector2.zero, Vector2.zero);
+                var lockQ = Rect(content, ArtLockIcon, lockR, "Lock", QLock, null, true);
+                if (lockQ != null) lockQ.gameObject.SetActive(titleLocked);
+
                 int captured = canonical;            // 点格 = 选中规范下标（`PreviewIndex`/`TitleIndex` 同一语义）
                 // 点格子 = **只预览**（原版 `TitleTab.OnItemClick` → `ProfileItemDisplay.Initialize` + `ToggleButton`，
                 // **不**写 `PlayerDataManager.PlayerTitle`；装备在 `SelectHit` 那颗钮上）。
@@ -443,6 +468,14 @@ namespace CardPresentation
             if (PreviewIndex < 0 || PreviewIndex >= Titles.Count)
             {
                 Debug.Log("[Profile] `Select`（称号页）：**还没预览任何一条称号** —— 先在右边格子里点一个");
+                return;
+            }
+            // 原版 `TitleTab.OnSelect` 只在 `ProfileItemDisplay.selectButton` 可交互（`item.IsUnlocked && item != PlayerTitle`）时触发；
+            // 锁格可点开预览，但装备必须被拒（会话445 SHELL-D4-007）。探针 null（离线全解锁）恒放行。
+            if (!ProfileData.IsTitleUnlocked(Titles[PreviewIndex]))
+            {
+                Debug.LogWarning("[Profile] `Select`（称号页）：预览的「" + Titles[PreviewIndex].Name
+                               + "」未解锁 ⇒ 不可装备（原版 `ProfileItemDisplay.ToggleButton` 的 Unavailable 闸；TitleIndex 未改）");
                 return;
             }
             ProfileData.TitleIndex = PreviewIndex;
@@ -503,9 +536,10 @@ namespace CardPresentation
             }
             // 钮：预览 == 已装备 ⇒ `PlayerProfile/InUse`（In use / 正在使用）**且不可点**；
             //     否则 ⇒ `Demo/AvatarMenu/SelectAvatarButton`（Select / 选择）、可点。
-            //     判据 = `ProfileItemDisplay__ToggleButton.c` 的三分支（相等 / 未解锁 / 其他 ⇒ InUse / Locked / Select）。
+            //     判据 = `ProfileItemDisplay.ToggleButton` 三分支（相等 / 未解锁或空 ⇒ PlayerProfile/Unavailable / 其他 ⇒ Select）；会话445 补齐第三态。
             if (_btnLabel != null) _btnLabel.SetText(ButtonLabel());
-            if (_btnHit != null) _btnHit.Interactable = has && PreviewIndex != ProfileData.TitleIndex;
+            // 原版 `ProfileItemDisplay.ToggleButton`：`interactable = item != null && item.IsUnlocked && item != PlayerTitle`（取证 §4.2）。
+            if (_btnHit != null) _btnHit.Interactable = has && PreviewIndex != ProfileData.TitleIndex && ProfileData.IsTitleUnlocked(Titles[PreviewIndex]);
         }
 
         /// <summary>当前预览那条的**阵营徽记**图名（`Army = 0` / 认不出 ⇒ `null`）。
@@ -519,11 +553,17 @@ namespace CardPresentation
         public string ButtonLabel()
         {
             bool has = PreviewIndex >= 0 && PreviewIndex < Titles.Count;
+            // 三分支，顺序照原版 `ProfileItemDisplay.ToggleButton`：item==PlayerTitle → InUse；item==null || !IsUnlocked → Unavailable；否则 Select。
             if (has && PreviewIndex == ProfileData.TitleIndex)
             {
                 string v = Loc.T(InUseTerm);
                 // 词条取不到 ⇒ 回官方英文原文（⛔ 不许把键名印上屏）
                 return string.IsNullOrEmpty(v) || v == InUseTerm ? "In use" : v;
+            }
+            if (!has || !ProfileData.IsTitleUnlocked(Titles[PreviewIndex]))
+            {
+                string v = Loc.T(UnavailableTerm);
+                return string.IsNullOrEmpty(v) || v == UnavailableTerm ? "Unavailable" : v;   // 官方中文 = 不可用（会话445 SHELL-D4-007 补第三态）
             }
             string sel = Loc.T(BtnLabelTerm);
             return string.IsNullOrEmpty(sel) || sel == BtnLabelTerm ? BtnLabel : sel;

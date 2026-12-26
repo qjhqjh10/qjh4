@@ -215,6 +215,8 @@ namespace CardPresentation
         {
             if (string.IsNullOrEmpty(n)) return null;
             var t = CardArt.MenuUi(n);
+            // 🆕 会话444：真实卡包立绘在 `Resources/Art/boosterpack/`（`CardArt.MenuUi` 只走 ui_menu/ui_deck/ui 三批）⇒ 补一档只读回退。
+            if (t == null) t = BoosterOfferShelf.OfferArtTexture(n);
             if (t == null && !MissingArt.Contains(n)) MissingArt.Add(n);
             return t;
         }
@@ -607,7 +609,9 @@ namespace CardPresentation
             var pd = Node(row, "Price Display", PriceR);
             var gb = Node(pd, "Generic UI Button", PriceR);
             var priceQ = Rect(gb, "40K_button", PriceR, "Image", QBtn, PriceTint, true);
-            ShownPrice = o.Price;
+            // 🆕 2026-12-26（会话443 · B2 A4）：价签文本走 `ShopPriceRules`（数值 N0 / 官方 Free / 真钱 IAP 本地化串或 `--`；旧展示串已删）。
+            //   本窗的价签在原版里也是 `Price Display` 文本重载（不带货币图标），所以这里只要文本；真钱未知 ⇒ `--`。
+            ShownPrice = ShopPriceRules.Text(o.Price);
             // 🔴 **2026-10-09（A1126 · A2 档）**：这一处原来**没传 autosize 实参** ⇒ 固定 40px。
             //   判据 = 原版那一颗（`bundle_menus_assets_all` ▸ `Booster Info Popup` ▸
             //   `Purchase buttons/Price Display/Generic UI Button/Price Display/text`，逐颗现读 MB）：
@@ -632,6 +636,9 @@ namespace CardPresentation
             var buyHit = MenuDraw.Hit(pd, "Hit", PriceR, QHit, () => Buy(), priceQ, "40K_button",
                                       clickCue: WindowSounds.PurchaseCue);
             _buyBtn = buyHit != null ? buyHit.GetComponent<WindowButton>() : null;
+            // 🆕 2026-12-26（会话443 · B2 A4）：离线不可付的报价（真钱任何档 / unavailable / 未定义币种）⇒ 价签**硬禁用 + 原版灰材质**，
+            //   沿 A3 口径（`Interactable=false` ⇒ `WindowButton.Click` 早退，不派发 `onClick`、不进 `Buy()`）；`Buy()`/`ShopData.Buy` 另有数据层闸。
+            if (!ShopPriceRules.IsPurchasable(o.Price) && _buyBtn != null) { _buyBtn.SetSoftDisabled(true); _buyBtn.Interactable = false; }
 
             // `WebShop Button`：自己的 HLG（spacing 0）⇒ 三个子件摆放照实测
             var ws = Node(row, "WebShop Button", WebShopR);
@@ -675,6 +682,23 @@ namespace CardPresentation
         public void Buy()
         {
             BuyCallsForTest++;                                           // 🆕 自检读口：这一下**真的进了购买入口**（把「没点」与「点了没生效」分开）
+            // 🆕 2026-12-26（会话443 · B2 A4）：数据层闸 —— 离线不可付（真钱任何档 / unavailable / 未定义）直调 `Buy()` 也不买，
+            //   不置 loading、不改价签、不弹窗、不调用真实支付；⛔ 不依赖按钮层硬禁（脚本/旧入口绕过按钮也安全）。
+            var offsPre = ShopData.Offers(Page);
+            // 🆕 会话444：真实容器货架条在弹窗里也**一律不可购买**（Phase C 未接线；即使夹具给它注入软币价也不放行）。
+            //   已拥有时原版 `Open ({n})` 不经过本弹窗的购买钮；本弹窗的价签 `ShownPrice` 仍为原版 `--` 并硬禁。
+            if (offsPre != null && Index >= 0 && Index < offsPre.Length && offsPre[Index].IsRealContainerOffer)
+            {
+                Debug.LogWarning("[BoosterInfo] 「" + offsPre[Index].Name + "」是真实容器货架条 ⇒ 离线交易未接线（Phase C），"
+                               + "不购买、不扣款、不入库、不进自拟 RollPack（价签硬禁）");
+                return;
+            }
+            if (offsPre != null && Index >= 0 && Index < offsPre.Length && !ShopPriceRules.IsPurchasable(offsPre[Index].Price))
+            {
+                Debug.LogWarning("[BoosterInfo] 「" + offsPre[Index].Name + "」报价离线不可付（" + offsPre[Index].Price.Status
+                               + "，价签 `" + ShownPrice + "`）⇒ 不购买、⛔ 绝不调用真实支付");
+                return;
+            }
             if (_loading)
             {
                 // 原版这一档是 `interactable = false`（点了**什么都不发生**）；我们走软禁用（灰了仍点得动）
@@ -719,11 +743,20 @@ namespace CardPresentation
         /// `Rarity == 4` ⇒ 原文那档 `Legendary Booster Pack`，否则用商品表的 `Type`。</summary>
         public static string CategoryFor(ShopOffer o)
         {
+            // 🆕 会话444：真实容器货架条的 `Type` 已是官方类型词（`MenuShop/ShopItemType/BoosterPack` 现取）⇒ 直接显示；fixture 仍按旧规则。
+            if (o.IsRealContainerOffer) return o.Type;
             return o.Rarity == 4 ? "Legendary Booster Pack" : o.Type;
         }
 
-        /// <summary>`Descripton` 那一栏 —— **prefab 的出厂文本**（见文件头；要换真文案只改这一处）。</summary>
-        public static string DescFor(ShopOffer o) { return DescSample; }
+        /// <summary>`Descripton` 那一栏 —— fixture 仍用 **prefab 的出厂文本**（见文件头；要换真文案只改这一处）。
+        /// 🆕 会话444：真实容器货架条改用**官方说明词条** `Item_Description/BoosterPackExplanation*`（`o.DescriptionTerm`，按家族映射见 BoosterOfferShelf），
+        /// 去掉 `<br>`/`<b>` 后按当前语档显示（⛔ 不再把点名 Sautekh 的出厂占位文案套到 11 个真实卡包上）。</summary>
+        public static string DescFor(ShopOffer o)
+        {
+            if (o.IsRealContainerOffer && !string.IsNullOrEmpty(o.DescriptionTerm) && Loc.HasAnyTerm(o.DescriptionTerm))
+                return BoosterOfferShelf.CleanOfficialText(Loc.T(o.DescriptionTerm));
+            return DescSample;
+        }
 
         /// <summary>`"100/200"` → `0.5`（`ProgressBar` 的填充比例；原版由 `m_Value` 给）。</summary>
         public static float ValueFraction(string counter)

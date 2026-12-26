@@ -72,28 +72,24 @@ namespace CardPresentation
         /// 🔴 **这张表是我们定的**（原版由服务端 store 列表驱动）—— 见文件头。 ✅ 已复刻（2026-11-04 · B141 · 判据 = `工具/menu_rect.py bundle_menus_assets_all "Shop Icon"` 现读：`Badge Highlight` 201.37,1014.60→236.37,1049.60（中心 y 1032.10）、`Shop Icon` 990→1170（键心 1080）⇒ 红点中心 = **键心 −47.9 px（偏上）**；基类按 `cy − BadgeDy` 摆 ⇒ `BadgeDy = +47.9`）：5 个真实页签全部补 `badgeDy: 47.9f`，与母版同值（原来不传 ⇒ 落缺省 −27.2 = 键心 +27.2 偏下，差 75.1 px）。⛔ 别改 `TabBtnSpec` 的缺省（奖励/收藏那几扇真页签的原版值就是 −27.2）。</summary>
         public static TabBtnSpec[] ButtonsNow()
         {
-            // 🔴 **2026-10-18（N59）**：页签文案补 `Term`（`BuildBar` 非空即走 `Loc.T`）——
-            //   三个页签的**显示名**照内容取官方 `MenuShop/ShopItemType/*`（Boosters/Gold/Cosmetics），
-            //   `Label` 仍留英文原名（诊断/自检用，别改）。原版的页签名本来由**服务端 store 列表**下发
-            //   （本地没有），这三个 term 是**按页内容挑的** —— 如实记，不冒充原版。
-            return new[]
-            {
-                new TabBtnSpec(ShopData.Pages[0].Icon, ShopData.Pages[0].Label, 36f, 5f, 36f,
-                               "ShopMenu_CardsButton", badgeDy: 47.9f, term: "MenuShop/ShopItemType/BoosterPacks"),
-                new TabBtnSpec(ShopData.Pages[1].Icon, ShopData.Pages[1].Label, 36f, 5f, 36f,
-                               "ShopMenu_DailyButton", badgeDy: 47.9f, term: "MenuShop/ShopItemType/Gold"),
-                new TabBtnSpec(ShopData.Pages[2].Icon, ShopData.Pages[2].Label, 36f, 5f, 36f,
-                               "ShopMenu_ItemsButton", badgeDy: 47.9f, term: "MenuShop/ShopItemType/Cosmetics"),
-                // 🆕 **2026-10-27（B88_E12）第 4 颗键 = VIP 页**（原版 `VIPCardShopTab`）。
-                //   图标 `40K_shop_bt_cards_vip`（原版 `bundle_liveopsicons` 里那张，名字自带 vip ⇒ **不是我们挑的**）；
-                //   文案走官方词条 `MenuShop/VIPCardStore/Title`（en `VIP Card store` / zh `VIP 张牌商店`）。
-                new TabBtnSpec(ShopData.Pages[3].Icon, ShopData.Pages[3].Label, 36f, 5f, 36f,
-                               "ShopMenu_VipButton", badgeDy: 47.9f, term: "MenuShop/VIPCardStore/Title"),
-                // 🆕 **2026-10-28（`B91_W5`）第 5 颗键 = Boosters/Crates 页**（原版 `BoosterShopTab : ShopTab`）：图标/文案照 `Pages[4]`，文案走官方词条 `MenuShop/ShopItemType/Boosters`（en `Boosters` / zh `增强包`）；实例 ID 是我们的诊断名（`BadgeWiring` 里没有它的徽记定义）。
-                new TabBtnSpec(ShopData.Pages[4].Icon, ShopData.Pages[4].Label, 36f, 5f, 36f, "ShopMenu_BoostersButton", badgeDy: 47.9f, term: "MenuShop/ShopItemType/Boosters"),
-                // 第 5 个 = 母版（原版 `TabButtons.tabButtonPrefab`）：**照建但关着**。// ✅ 已复刻（2026-11-04 · B141 · 判据 = 原版 `Shop Icon/Badge Highlight` 键心 −47.9 px ⇒ BadgeDy +47.9；5 个真实页签同值，见上一条 doc）
-                new TabBtnSpec(ShopData.MasterKeyIcon, "Booster Packs", 25.65f, 12f, 33f, "", 47.9f),
-            };
+            // 🆕 会话444：**页签由带来源的离线 storefront 清单驱动**（`ShopStorefrontManifest.Entries` → `ShopData.Pages`）：
+            //   每颗真页签的 icon / label / instId / term 都来自对应条目（⛔ 不再固定索引猜词条；旧第 0 页假卡包页与重复 Boosters 页已撤）。
+            //   母版（`TabButtons.tabButtonPrefab` 的 `Shop Icon`）照旧追加一颗、照建但关着。
+            var pages = ShopData.Pages;
+            if (pages == null || pages.Length != 4) { Debug.LogError("[Shop] storefront 清单页数不是 4（实得 " + (pages != null ? pages.Length : 0) + "）⇒ `ButtonsNow` 按前 4 项仍会如实少键"); }
+            var list = new System.Collections.Generic.List<TabBtnSpec>(5);
+            // 四颗生产页签：**全部取自清单字段**（icon/label/instId/term）；每颗显式 `badgeDy: 47.9f`（原版 5 颗键同值；另 1 处是下面的母版）。
+            var p0 = pages[0];
+            list.Add(new TabBtnSpec(p0.Icon, p0.Label, 36f, 5f, 36f, p0.InstId, badgeDy: 47.9f, term: p0.Term));
+            var p1 = pages[1];
+            list.Add(new TabBtnSpec(p1.Icon, p1.Label, 36f, 5f, 36f, p1.InstId, badgeDy: 47.9f, term: p1.Term));
+            var p2 = pages[2];
+            list.Add(new TabBtnSpec(p2.Icon, p2.Label, 36f, 5f, 36f, p2.InstId, badgeDy: 47.9f, term: p2.Term));
+            var p3 = pages[3];
+            list.Add(new TabBtnSpec(p3.Icon, p3.Label, 36f, 5f, 36f, p3.InstId, badgeDy: 47.9f, term: p3.Term));
+            // 母版：文案 `Booster Packs`（原版 prefab 静态占位）/ 图标 `40K_shop_bt_boosters` / badgeDy +47.9（原版 `Shop Icon/Badge Highlight` 键心 −47.9 px）。
+            list.Add(new TabBtnSpec(ShopData.MasterKeyIcon, "Booster Packs", 25.65f, 12f, 33f, "", badgeDy: 47.9f));
+            return list.ToArray();
         }
 
         // ============================================================ 左栏 VLG（原版逐窗不同）
@@ -114,13 +110,12 @@ namespace CardPresentation
 
         public ShopWindow()
         {
-            // 左栏的**视觉顺序** = 四个页 + 母版（母版那格是 None ⇒ 点它走 `NotifyNotBuilt`）
+            // 🆕 会话444：左栏视觉顺序 = 离线 storefront 清单逐页的 `Tab`（0 Packs/ShopCrates · 1 Daily · 2 Items · 3 VIP）+ 末格母版 `None`。
+            //   （旧顺序 [Cards,Daily,Items,VIP,Crates,None] 已撤：假卡包 Cards 页下线、重复的 Boosters 页撤掉。）
             visualTypes.Clear();
-            visualTypes.Add(WindowTabType.ShopCards);
-            visualTypes.Add(WindowTabType.ShopDaily);
-            visualTypes.Add(WindowTabType.ShopItems);
-            visualTypes.Add(WindowTabType.ShopVip);      // 🆕 2026-10-27（B88_E12）第 4 颗 = VIP 页（枚举成员在 `RewardsWindow.cs` 的 `WindowTabType`）
-            visualTypes.AddRange(new[] { WindowTabType.ShopCrates, WindowTabType.None });   // 🆕 2026-10-28（B91_W5）第 5 颗 = Boosters/Crates 页（枚举门槛在 `RewardsWindow.cs`）；最后一格仍是母版那一格（`None`）
+            var pages = ShopData.Pages;
+            for (int i = 0; i < pages.Length; i++) visualTypes.Add(pages[i].Tab);
+            visualTypes.Add(WindowTabType.None);   // 母版那一格（原版 `tabButtonPrefab`；点它走 `NotifyNotBuilt`）
         }
 
         public static ShopWindow Create(WindowsManager mgr)
@@ -408,7 +403,8 @@ namespace CardPresentation
             {
                 var t = tabs[i];
                 if (t == null) continue;
-                bool on = i < PageEnabled.Length ? PageEnabled[i] : true;
+                // 清单 `Enabled`（原版 store.enabled）∧ 自检覆盖位（`PageEnabled[]` 默认全 true）。
+                bool on = (i >= ShopData.Pages.Length || ShopData.Pages[i].Enabled) && (i >= PageEnabled.Length || PageEnabled[i]);
                 tabButtons.ToggleInteractable(t, on);
             }
         }

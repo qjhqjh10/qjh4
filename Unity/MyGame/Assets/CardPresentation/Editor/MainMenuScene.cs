@@ -7410,14 +7410,16 @@ public static class MainMenuScene
                         CheckAtWorld(FindChild(crN, "Generic Window Red Background Small"), 351.03f, 776.28f, 327.71f, 857.22f,
                                      "卡片底（`UI_Deck_Selection_Back_simple` · 九宫 197,0,199,0）");
                         var crCt = FindChild(crN, "Content");
-                        CheckAtWorld(FindChild(crCt, "Title"), 381.55f, 742.53f, 339.65f, 387.65f, "`Current Rank/Title`");
+                        // 会话445（D4-011）：Title 高改由原版 Content VLG Lerp 得 48.2555（旧作者态写死48.0）⇒ 底 387.9055；x 不变。
+                        CheckAtWorld(FindChild(crCt, "Title"), 381.55f, 742.53f, 339.65f, 387.9055f, "`Current Rank/Title`（运行高48.2555=VLG Lerp(48,48.94,t=.27184)）");
                         // 🔴 **2026-10-24 订正（铁律 5 · `E12` P0-3）**：原来期望英文硬编码 `Current Rank`；
                         //   E12 已按原版改走**官方词条** `PlayerProfile/CurrentRank`（中文「当前排名」）
                         //   ⇒ 期望值取官方表（判据源），⛔ 不用产品侧的 `TermOr`。
                         CheckText(TextOf(FindChild(crCt, "Title")), Loc.OfficialCurrent("PlayerProfile/CurrentRank"),
                                   "标题 = 官方词条 `PlayerProfile/CurrentRank`｜🧨 退回硬编码英文 ⇒ 红");
-                        CheckAtWorld(FindChild(crCt, "RankTitleBG"), 374.42f, 749.67f, 387.65f, 447.65f,
-                                     "`RankTitleBG`（`40K_main_rank_display` · a=0.918）");
+                        // 会话445（D4-011）：运行 y = Content顶339.65 + Title48.2555 .. +60（旧断言 387.65..447.65 是作者态）。
+                        CheckAtWorld(FindChild(crCt, "RankTitleBG"), 374.42f, 749.67f, 387.9055f, 447.9055f,
+                                     "`RankTitleBG`（`40K_main_rank_display` · a=0.918 · 运行高60）｜🧨 退回作者态 y387.65 ⇒ 红");
                         CheckTrue(FindChild(crCt, "Timer") != null && !FindChild(crCt, "Timer").gameObject.activeSelf,
                                   "`Current Rank/Timer` **关着**（原版 `RankingDisplay` 只填内容、从不 SetActive 它）");
                         var msN = FindChild(FindChild(FindChild(crCt, "footer"), "MainRating"), "Mission Milestones Progress");
@@ -7428,11 +7430,15 @@ public static class MainMenuScene
                         CheckAtWorld(hrN, 777.72f, 1137.12f, 327.71f, 857.22f, "`Highest Rank`（359.40×529.51）");
                         CheckAtWorld(FindChild(hrN, "Generic Window Red Background Small"), 777.72f, 1137.12f, 327.71f, 857.22f,
                                      "卡片底（`UI_Deck_Selection_Back` · 九宫 0,325,0,35）");
-                        CheckAtWorld(FindChild(FindChild(hrN, "Content"), "RankTitleBG"), 727.24f, 1184.44f, 388.49f, 448.49f,
-                                     "`Highest Rank/RankTitleBG`（⚠️ **比卡片还宽、右溢出 47.32** —— 真值）");
+                        // 会话445（D4-011）：Highest 徽章运行高 207.947（传奇支）⇒ Title 48.1909 → RankTitleBG 388.6809..440.7116 高52.0307
+                        // （非传奇支为 388.7076..441.0227 高52.3151；旧断言 388.49..448.49 高60 是作者态）。x 宽仍 457.2（比卡宽）。
+                        CheckAtWorld(FindChild(FindChild(hrN, "Content"), "RankTitleBG"), 727.24f, 1184.44f, 388.6809f, 440.7116f,
+                                     "`Highest Rank/RankTitleBG`（⚠️ 宽457.2 比卡片还宽、右溢出 —— 真值；运行高52.03 被 VLG 压缩）｜🧨 退回作者态高60 ⇒ 红");
                         var hrMr = FindChild(FindChild(FindChild(hrN, "Content"), "footer"), "MainRating");
-                        CheckTrue(hrMr != null && !hrMr.gameObject.activeSelf,
-                                  "`Highest Rank/MainRating` **关**（出厂 F：`displaySeals=0` —— 两份卡逐项不同）");
+                        // 原版 `RankingDisplay.Initialize` 传奇支：`ratingHolder.SetActive(true)`（演示号7=07-Legend ⇒ IsLegendary=true）。
+                        // 旧断言按非传奇 displaySeals=0 关掉 = 混合态，已订正（非传奇支 OFF 由 D4ProfileFixes 双分支夹具断）。
+                        CheckTrue(hrMr != null && hrMr.gameObject.activeSelf,
+                                  "`Highest Rank/MainRating` **开**（V2 传奇支原版显式 SetActive(true)）｜🧨 改回「一律关」⇒ 红");
                         var lgN = FindChild(rkN, "Legendary Display Profile");
                         CheckTrue(lgN != null && !lgN.gameObject.activeSelf,
                                   "`Legendary Display Profile` **关**（与 `Highest Rank` 互斥的两支；出厂两份都是 T ⇒ 出厂态不是运行态）");
@@ -10633,7 +10639,7 @@ public static class MainMenuScene
         //   主菜单轮抽模式卡的 `State` 条（胜场/阶段，回壳即见）。
         //   ⚠️ 它会临时喂 `DraftModeWindow.SetRunForTest`，`finally` 原样放回（不清玩家真进度）。
         ProfileRankAssertE10.Run();
-        _sink.Pass += ProfileRankAssertE10.Pass; _sink.Fail += ProfileRankAssertE10.Fail;
+        _sink.Pass += ProfileRankAssertE10.Pass; _sink.Fail += ProfileRankAssertE10.Fail; D4ProfileFixes_Assert.Run(); _sink.Pass += D4ProfileFixes_Assert.Pass; _sink.Fail += D4ProfileFixes_Assert.Fail;   // 🆕 会话445（施工子代理）：D4-011 排名卡 VLG 双分支实节点 + D4-007 头像/头衔 部分拥有锁态与第三态 + D4-012 空表口径（同一行追加 ⇒ 行数零变化）
 
         // ============================================================ 四个排行榜 + 段位信息块
         //   （2026-09-27 建 · 多人界面那一批 第 3 件 + 第 5 件）

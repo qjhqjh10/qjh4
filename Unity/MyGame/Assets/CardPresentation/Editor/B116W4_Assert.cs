@@ -173,12 +173,15 @@ public static class B116W4_Assert
             //   ⚠️ **不点页签**：`BuildPages()` 里 `foreach (var t in tabs) t.Setup();` ⇒ 五页的树在 `OpenWindow` 时
             //   就**全都建好**了（`Shell/ShopWindow.cs:249-260`）⇒ 按 `PageOf` 直读，⛔ 别用 `Click` 制造副作用。
             MenuCheck.Section(_sink, "B116_W4 · B：`Counter` chip（`background/Counter`，`UIFlippable` H=0 / V=1）");
-            var pg0 = shop.PageOf(0);
-            Tr(pg0 != null, "（前提 · B）商店第 1 页（`Card Shop Tab`）拿到");
+            // 🆕 会话444（B2 Phase B 第一片）迁移：旧页0 `Card Shop Tab` 的 Catalog 假卡包已下线，现实页0 = 真实 Packs（`BoosterOfferCell`，无 Catalog `Counter`）。
+            //   `Counter`（UIFlippable H=0/V=1 垂直翻）是 **Catalog 格**的件 ⇒ 改取仍挂载的 Catalog fixture `Daily`（index 1，Grid，`CatalogItemShopContainer_0`）。
+            //   被断言的东西（底图 `40K_main_deck_card_counter` / 画心 32.5419×104.857 / uv=(?,1,1,−1) / mesh 真翻 / 负宽互斥）一字未改。
+            var pg0 = shop.PageOf(1);
+            Tr(pg0 != null, "（前提 · B）fixture Daily 页（index 1，Catalog 族）拿到（旧页0 假卡包已撤，Counter 属 Catalog 格）");
             if (pg0 != null)
             {
                 var cell = pg0.transform.Find("Packs Scroll View/Viewport/Content/CatalogItemShopContainer_0");
-                Tr(cell != null, "（前提 · B）第 1 格 `CatalogItemShopContainer_0` 在");
+                Tr(cell != null, "（前提 · B）Catalog fixture 第 1 格 `CatalogItemShopContainer_0` 在");
                 var counter = cell != null ? cell.Find("Counter") : null;
                 Tr(counter != null, "★ B320-①：格里有 **`Counter`** 节点（原版 `…/background/Counter`）—— 节点级闭合的那一条");
                 var q = counter != null ? counter.GetComponent<ImageQuad>() : null;

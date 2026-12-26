@@ -25727,9 +25727,10 @@ public static class BattleScene
                             Check(bodyEn.IndexOf(wantEn, System.StringComparison.Ordinal) >= 0,
                                   $"★ ③ 英文档 `{pid}`：卡面正文 = **官方 `_new`**（`{keyNew}` 渲染后）｜实得「{bodyEn}」");
                             Loc.RestoreForTest(AvailableLanguages.Chinese);
-                            // ⚠️ 闸与生产逐字一致：`FaceTextFull` 只有在「中文档 **且** 这张卡有 `descZh`」时才取
-                            //    官方 zh 列；没有 `descZh` 的那一档它取的是**官方英文列**（本支不测，另立账）。
-                            if (CardText.Zh && !string.IsNullOrEmpty(pc.DescZh))
+                            // ⚠️ 闸与生产逐字一致：🆕 2026-12-26（会话444 · `SHELL-CARDTEXT-004`）起 `FaceTextFull` 的渲染语档 = `CardText.Zh`
+                            //    （⛔ 不再夹带「这张卡有 `descZh`」）；中文档只要官方 zh 列非空就按 zh 渲染。本支这 5 张 `DescZh` 现读都非空
+                            //    ⇒ 执行条数与改前相同，只是去掉陈旧条件、别让它继续误导成生产闸（GOF8 那类 `descZh` 空的原版卡见 ③·c）。
+                            if (CardText.Zh)
                             {
                                 string rawZh = Loc.OfficialCurrent(keyNew) ?? "";
                                 string wantZh = CardIcons.Rewrite(pid, CardIcons.DescZhField, rawZh);
@@ -25770,6 +25771,480 @@ public static class BattleScene
                                 Check(wantAm72Zh.Length > 0 && am72z.IndexOf(wantAm72Zh, System.StringComparison.Ordinal) >= 0,
                                       $"★ ③ 中文档 `AM72`：卡面正文 = 官方 `Card_Description/AM72` 渲染后（消灭）｜实得「{am72z}」");
                             }
+                        }
+                    }
+
+                    // ---------- ③·b 🆕 2026-12-26（会话443 · `SHELL-CARDTEXT-003`）余项硬对比 ----------
+                    //   口径同前：期望值从官方表/原版规则**独立现算**（不读被测的合成段），逐条钉四件 + 两个全池计数：
+                    //   ① 官方正文路径不再前置 `KeywordSegment` 合成段：GOF76（Stomp/践踏）、
+                    //      GOF27 zh（会话445 起中文走离线最终文本，才前自带 `[[talent]]`、不得再被旧合成 `才能。` 抢前）、
+                    //      以及 P0 摘白名单后同样会多出 `Strike:`/`攻击：` 的 AM72 —— 三张中英都不得再出现那枚合成前缀/链接；
+                    //   ② BL1 卡面兵种行走原版 `keyword=40`：显示键 `Daemon` → 恶魔/Daemon，而规则侧 `CardDef.Subtype` 仍是 `Infantry`（零改动）；
+                    //   ③ SAU57 英文名走官方 `Card_Name/SAU57` 原值（含 1 个尾随 U+0020）；中文名不动；`CardData.id` 仍是 `c.Name`；
+                    //   ④ 全池：英文 `CardText.Name(CardDef)` 与引擎名不同者的**唯一一张** = SAU57；`CardFaceSubtype` 与 `c.Subtype` 不同者的**唯一一张** = BL1。
+                    {
+                        var ct003am72 = FindA1945("AM72");
+                        Loc.RestoreForTest(AvailableLanguages.English);
+                        if (ct003am72 != null)
+                        {
+                            string ct003aEn = BattleDriver.FaceTextFull(ct003am72).body ?? "";
+                            string ct003wEn = CardIcons.Rewrite("AM72", "desc", Loc.OfficialEnglish("Card_Description/AM72") ?? "");
+                            Check(ct003wEn.Length > 0 && ct003aEn.StartsWith(ct003wEn, System.StringComparison.Ordinal)
+                                  && ct003aEn.IndexOf("<link=strike>", System.StringComparison.Ordinal) < 0
+                                  && ct003aEn.IndexOf("Strike", System.StringComparison.Ordinal) < 0,
+                                  "★ ③·b AM72 EN：官方正文路径不再补合成段（去 P0 摘白名单后冒出的 `Strike:`，以官方渲染串开头）｜实得「" + ct003aEn + "」");
+                        }
+                        var ct003gof76 = FindA1945("GOF76");
+                        if (ct003gof76 != null)
+                        {
+                            string ct003gEn = BattleDriver.FaceTextFull(ct003gof76).body ?? "";
+                            string ct003wGEn = CardIcons.Rewrite("GOF76", "desc", Loc.OfficialEnglish("Card_Description/GOF76") ?? "");
+                            Check(ct003wGEn.Length > 0 && ct003gEn.StartsWith(ct003wGEn, System.StringComparison.Ordinal)
+                                  && ct003gEn.IndexOf("<link=stomp>", System.StringComparison.Ordinal) < 0
+                                  && ct003gEn.IndexOf("Stomp", System.StringComparison.Ordinal) < 0,
+                                  "★ ③·b GOF76 EN：只留官方 `Talent: …`，不再多补 PnP 的 `Stomp.`｜实得「" + ct003gEn + "」");
+                        }
+                        Loc.RestoreForTest(AvailableLanguages.Chinese);
+                        if (CardText.Zh && ct003am72 != null)
+                        {
+                            string ct003aZh = BattleDriver.FaceTextFull(ct003am72).body ?? "";
+                            string ct003wZh = CardIcons.Rewrite("AM72", CardIcons.DescZhField, Loc.OfficialCurrent("Card_Description/AM72") ?? "");
+                            Check(ct003wZh.Length > 0 && ct003aZh.StartsWith(ct003wZh, System.StringComparison.Ordinal)
+                                  && ct003aZh.IndexOf("<link=strike>", System.StringComparison.Ordinal) < 0
+                                  && ct003aZh.IndexOf("攻击", System.StringComparison.Ordinal) < 0,
+                                  "★ ③·b AM72 ZH：官方正文路径不再补合成段（去 `攻击：`，以官方渲染串开头；官方 Slay=消灭）｜实得「" + ct003aZh + "」");
+                        }
+                        if (ct003gof76 != null)
+                        {
+                            Loc.RestoreForTest(AvailableLanguages.Chinese);
+                            if (CardText.Zh)
+                            {
+                                string ct003gZh = BattleDriver.FaceTextFull(ct003gof76).body ?? "";
+                                Check(ct003gZh.IndexOf("<link=stomp>", System.StringComparison.Ordinal) < 0 && ct003gZh.IndexOf("践踏", System.StringComparison.Ordinal) < 0
+                                      && ct003gZh.IndexOf("才能", System.StringComparison.Ordinal) >= 0,
+                                      "★ ③·b GOF76 ZH：官方只有 `才能: 他们越大...`，不再多补 `践踏。`｜实得「" + ct003gZh + "」");
+                            }
+                        }
+                        var ct003gof27 = FindA1945("GOF27");
+                        if (ct003gof27 != null)
+                        {
+                            Loc.RestoreForTest(AvailableLanguages.Chinese);
+                            if (CardText.Zh)
+                            {
+                                string ct003z27 = BattleDriver.FaceTextFull(ct003gof27).body ?? "";
+                                // 🆕 2026-12-26（会话445 · 用户新口径，**翻面旧期望**）：官方 zh 坏行**不再上屏** —— GOF27 中文改走离线版最终修改文本
+                                //   `[[talent]]：$$8425…$$` → 「才能：最差的脾气」（安卓 A 机实拍见报告 `用户11条…_修女才能_1207.md:15`）。旧断言「坏行原样保留」作废。
+                                //   逐卡原文 / 渲染硬断言 / 模式 / 英文档见下面 ③·d。
+                                Check(ct003z27.IndexOf("<link=talent>", System.StringComparison.Ordinal) >= 0 && ct003z27.IndexOf("才能", System.StringComparison.Ordinal) >= 0
+                                      && ct003z27.IndexOf("最差的脾气", System.StringComparison.Ordinal) >= 0
+                                      && ct003z27.IndexOf("[[", System.StringComparison.Ordinal) < 0 && ct003z27.IndexOf("盔甲", System.StringComparison.Ordinal) < 0
+                                      && ct003z27.IndexOf("才能。", System.StringComparison.Ordinal) < 0,
+                                      "★ ③·b GOF27 ZH（会话445 翻面）：离线最终修改文本（才能→最差的脾气），不再显示官方 zh 坏行、不再前置旧合成 `才能。`｜实得「" + ct003z27 + "」");
+                            }
+                            Loc.RestoreForTest(AvailableLanguages.English);
+                            string ct003e27 = BattleDriver.FaceTextFull(ct003gof27).body ?? "";
+                            Check(ct003e27.IndexOf("Talent", System.StringComparison.Ordinal) >= 0 && ct003e27.IndexOf("Worst Temper", System.StringComparison.Ordinal) >= 0,
+                                  "★ ③·b GOF27 EN：仍为官方 `Talent: Worst Temper`（原本就一致）｜实得「" + ct003e27 + "」");
+                        }
+                        var ct003bl1 = FindA1945("BL1");
+                        Check(ct003bl1 != null, "（前提 ③·b）卡池里有 `BL1 Chaos Spawn`");
+                        if (ct003bl1 != null)
+                        {
+                            Check(ct003bl1.Subtype == "Infantry" && ct003bl1.KeywordId == 40 && ct003bl1.CardType == RuleEngine.CardDef.CardTypeMinion,
+                                  $"（前提 ③·b）BL1：规则 `CardDef.Subtype` 仍是 `Infantry`（⛔ 未动规则输入）· `KeywordId`={ct003bl1.KeywordId}（原版 SO keyword=40 Daemon）· `CardType`={ct003bl1.CardType}");
+                            Loc.RestoreForTest(AvailableLanguages.Chinese);
+                            var ct003bdZh = BattleDriver.ToCardData(ct003bl1, ct003bl1.Faction);
+                            Check(ct003bdZh.subtype == "Daemon" && CardView.RaceDisplayName(ct003bdZh.subtype) == "恶魔",
+                                  $"★ ③·b BL1 中文卡面兵种行 = `Daemon` → `恶魔`（原版 `CardRaceToString`：cardType=0 取 keyword 枚举名）｜实得 subtype=`{ct003bdZh.subtype}` 显示=`{CardView.RaceDisplayName(ct003bdZh.subtype)}`");
+                            Loc.RestoreForTest(AvailableLanguages.English);
+                            var ct003bdEn = BattleDriver.ToCardData(ct003bl1, ct003bl1.Faction);
+                            Check(ct003bdEn.subtype == "Daemon" && CardView.RaceDisplayName(ct003bdEn.subtype) == "Daemon",
+                                  $"★ ③·b BL1 英文卡面兵种行 = `Daemon`（不是 `Infantry`）｜实得 subtype=`{ct003bdEn.subtype}` 显示=`{CardView.RaceDisplayName(ct003bdEn.subtype)}`");
+                        }
+                        var ct003sau57 = FindA1945("SAU57");
+                        Check(ct003sau57 != null, "（前提 ③·b）卡池里有 `SAU57 Tomb World`");
+                        if (ct003sau57 != null)
+                        {
+                            Loc.RestoreForTest(AvailableLanguages.English);
+                            string ct003nameEn = CardText.Name(ct003sau57);
+                            var ct003sdEn = BattleDriver.ToCardData(ct003sau57, ct003sau57.Faction);
+                            Check(ct003nameEn == "Tomb World" + " " && ct003nameEn.EndsWith(" ", System.StringComparison.Ordinal)
+                                  && ct003sdEn.title == "Tomb World" + " " && ct003sdEn.id == "Tomb World",
+                                  $"★ ③·b SAU57 英文名 = 官方 `Card_Name/SAU57` 原值（含 1 个尾随 U+0020）；`CardData.id` 仍=引擎名 `Tomb World`｜实得 Name=`「{ct003nameEn}」`(len {ct003nameEn.Length}) title=`「{ct003sdEn.title}」` id=`「{ct003sdEn.id}」`");
+                            Loc.RestoreForTest(AvailableLanguages.Chinese);
+                            if (CardText.Zh)
+                            {
+                                string ct003nameZh = CardText.Name(ct003sau57);
+                                Check(ct003nameZh == "墓穴世界" && ct003nameZh == ct003sau57.NameZh,
+                                      $"★ ③·b SAU57 中文名不动 = `墓穴世界`｜实得「{ct003nameZh}」");
+                            }
+                        }
+                        Loc.RestoreForTest(AvailableLanguages.English);
+                        int ct003nameDiff = 0; string ct003nameOnly = "";
+                        foreach (var ct003c in poolA1945)
+                        {
+                            if (ct003c == null || !ct003c.FromOriginalPool || string.IsNullOrEmpty(ct003c.Id)) continue;
+                            string ct003got = CardText.Name(ct003c);
+                            if (!string.Equals(ct003got, ct003c.Name, System.StringComparison.Ordinal))
+                            {
+                                ct003nameDiff++; ct003nameOnly = ct003c.Id;
+                            }
+                        }
+                        Check(ct003nameDiff == 1 && ct003nameOnly == "SAU57",
+                              $"★ ③·b 全池英文名（`CardText.Name(CardDef)`）：与引擎名 `c.Name` 不同者**只许 1 张 = SAU57**（1129 原版卡，另 13 自建恒走旧路）｜实得 {ct003nameDiff} 张，唯一=`{ct003nameOnly}`");
+                        int ct003subDiff = 0; string ct003subOnly = "";
+                        foreach (var ct003c in poolA1945)
+                        {
+                            if (ct003c == null || !ct003c.FromOriginalPool || string.IsNullOrEmpty(ct003c.Id)) continue;
+                            string ct003sub = BattleDriver.CardFaceSubtype(ct003c);
+                            if (!string.Equals(ct003sub, ct003c.Subtype, System.StringComparison.Ordinal))
+                            {
+                                ct003subDiff++; ct003subOnly = ct003c.Id;
+                                Check(ct003c.Id == "BL1" && ct003sub == "Daemon",
+                                      $"★ ③·b 兵种行显示串与规则 `Subtype` 不同者只许 BL1 且显示 `Daemon`｜实得 {ct003c.Id}: `{ct003c.Subtype}` → `{ct003sub}`");
+                            }
+                        }
+                        Check(ct003subDiff == 1 && ct003subOnly == "BL1",
+                              $"★ ③·b 全池兵种显示串（`CardFaceSubtype`）：与规则 `Subtype` 不同者**只许 1 张 = BL1**（其余 1128 原版卡零回归；规则字段一字未动）｜实得 {ct003subDiff} 张，唯一=`{ct003subOnly}`");
+                    }
+
+                    // ---------- ③·c 🆕 2026-12-26（会话444 · `SHELL-CARDTEXT-004`）GOF8 中文档：官方命中链按玩家语档渲 trait ----------
+                    //   病灶（既有）：`BattleDriver.FaceTextFull` 旧 `zh = CardText.Zh && !IsNullOrEmpty(c.DescZh)` 把「玩家渲染语档」与
+                    //     「旧 OCR 中文回退列 `DescZh` 有没有字」混成一个闸。`GOF8 Hornhelmz' Boy` 的 `cards_engine.descZh` 为空（`desc` 也空；
+                    //     `keywords=["Tide 2"]`）只是**回退源**缺失，不等于玩家不在中文档 ⇒ 旧码 `zh=false`，中文档命中官方后按 en 列渲成 `Tide 2`。
+                    //   原版判据（只读 `d:/2/tools/decomp_full/`）：`BasicCardUI__SetCardTextsExcludingStats.c:15-25` 只把
+                    //     `GetLocalizedCardDescWithLineBreak` 的**当前语档**串整段灌给卡面；`ModifyLocalization.c:440-456` 的 `[[tide]]`
+                    //     → `GameStaticData.TraitNameToString` → I2 `GetTermTranslation("Card_Trait/tide")`，取词同样跟当前语档。
+                    //   官方真值（`Resources/official_loc_13lang.json`，独立现读，⛔ 不从被测的 `FaceTextFull` 输出回读）：
+                    //     `Card_Description/GOF8` zh=en=`[[tide]] 2`；`Card_Trait/tide` zh=`潮汐` / en=`Tide`。⇒ 中文档 `潮汐 2`，英文档 `Tide 2`。
+                    //   判据只认**可见纯文本**：去掉 `<link=…>`/`<nobr>`/`<b>`/`<sprite …>` 标签后判 —— `<link=tide>` 的 link id 与
+                    //     `Atlas_trait_icon_tide` 图名里的小写 `tide` 是标记、不是可见英文，⛔ 不能拿原始 markup 里有没有 `Tide` 字母来判。
+                    //   🧨 改坏法：把 `zhRender` 换回 `zhDesc`（或中文档取官方英文列）⇒ GOF8 中文档回 `Tide 2`，下面 ③·c 的 ZH 三条 + 全池中文检查全红；
+                    //     把英文档也按中文渲 ⇒ EN 断言 + 全池英文检查红；全池任一官方 `[[tide]]` 正文按错语档渲 ⇒ 全池计数红。
+                    //   ⛔ 不许改官方表 / `cards_engine.desc`·`descZh` / 规则解析来换绿（本轮只动显示层的语档闸）。
+                    {
+                        System.Func<string, string> ct004Visible = mk => System.Text.RegularExpressions.Regex.Replace(mk ?? "", "<[^>]+>", "");
+                        var ct004gof8 = FindA1945("GOF8");
+                        Check(ct004gof8 != null, "（前提 ③·c）卡池里有 `GOF8 Hornhelmz' Boy`");
+                        if (ct004gof8 != null)
+                        {
+                            Check(ct004gof8.FromOriginalPool && string.IsNullOrEmpty(ct004gof8.DescZh) && string.IsNullOrEmpty(ct004gof8.Desc),
+                                  "（前提 ③·c）GOF8 是原版池内卡且旧 OCR `desc`/`descZh` 双空（回退源缺失，⛔ 不是玩家语言缺失；改数据换绿即红）｜实得 FromOriginalPool="
+                                  + ct004gof8.FromOriginalPool + " DescZh=" + (ct004gof8.DescZh == null ? "null" : "len " + ct004gof8.DescZh.Length)
+                                  + " Desc=" + (ct004gof8.Desc == null ? "null" : "len " + ct004gof8.Desc.Length));
+                            Loc.RestoreForTest(AvailableLanguages.Chinese);
+                            string ct004rawZh = Loc.OfficialCurrent("Card_Description/GOF8") ?? "";
+                            Check(CardText.Zh && ct004rawZh == "[[tide]] 2",
+                                  "（前提 ③·c）中文档（`CardText.Zh`）且官方 `Card_Description/GOF8` zh 列原值 = `[[tide]] 2`（官方 en 列同值）｜实得 CardText.Zh="
+                                  + CardText.Zh + " raw=「" + ct004rawZh + "」");
+                            string ct004mkZh = BattleDriver.FaceTextFull(ct004gof8).body ?? "";
+                            string ct004plainZh = ct004Visible(ct004mkZh);
+                            Check(ct004plainZh.Contains("潮汐") && ct004plainZh == "潮汐 2",
+                                  "★ ③·c GOF8 ZH（`SHELL-CARDTEXT-004`）：中文档官方命中链的可见纯文本 = `潮汐 2`（官方 `[[tide]]` 按当前语档取 `Card_Trait/tide` zh=`潮汐`；旧码按 en 列渲成 `Tide 2`）｜实得纯文本「"
+                                  + ct004plainZh + "」原文「" + ct004mkZh + "」");
+                            Check(ct004plainZh.IndexOf("Tide", System.StringComparison.Ordinal) < 0 && ct004plainZh.IndexOf("tide", System.StringComparison.Ordinal) < 0,
+                                  "★ ③·c GOF8 ZH：**可见纯文本**不含英文 `Tide`（去掉标签后判；原始 markup 仍带 `<link=tide>` 的 link id 与小写图名，那不是可见英文）｜实得纯文本「"
+                                  + ct004plainZh + "」");
+                            Check(ct004plainZh.Contains("2") && ct004mkZh.IndexOf("<b>潮汐</b>", System.StringComparison.Ordinal) >= 0
+                                  && ct004mkZh.IndexOf("<b>Tide</b>", System.StringComparison.Ordinal) < 0
+                                  && ct004mkZh.IndexOf("<link=tide>", System.StringComparison.Ordinal) >= 0
+                                  && ct004mkZh.IndexOf("[[", System.StringComparison.Ordinal) < 0,
+                                  "★ ③·c GOF8 ZH：数值 `2` 保留；官方 `[[tide]]` 已渲染成带 tooltip link 的粗体 `潮汐`（`<b>潮汐</b>`、无 `<b>Tide</b>`、无原始 `[[` 残留）｜实得「"
+                                  + ct004mkZh + "」");
+                            Loc.RestoreForTest(AvailableLanguages.English);
+                            string ct004rawEn = Loc.OfficialEnglish("Card_Description/GOF8") ?? "";
+                            string ct004mkEn = BattleDriver.FaceTextFull(ct004gof8).body ?? "";
+                            string ct004plainEn = ct004Visible(ct004mkEn);
+                            Check(ct004rawEn == "[[tide]] 2" && ct004plainEn == "Tide 2" && ct004plainEn.Contains("Tide")
+                                  && ct004plainEn.IndexOf("潮汐", System.StringComparison.Ordinal) < 0,
+                                  "★ ③·c GOF8 EN：英文档仍 `Tide 2`（官方 `Card_Trait/tide` en=`Tide`；⛔ 不被中文档修复带成中文）｜实得纯文本「"
+                                  + ct004plainEn + "」原文「" + ct004mkEn + "」");
+
+                            // 全池（原版池内卡）：官方正文里带 `[[tide]]` 记号的卡，中文档可见纯文本必须含官方中文词条 `潮汐`、不得含可见英文 `Tide`；英文档对称。
+                            //   现读静态复算：中英各 24 张（含 GOF8）；改前中文档 23/24，唯一例外 GOF8（`Tide 2`）。门槛写 ≥20 只防「循环空转假绿」，⛔ 不钉死 24。
+                            Loc.RestoreForTest(AvailableLanguages.Chinese);
+                            if (CardText.Zh)
+                            {
+                                int ct004tideMarked = 0, ct004tideOk = 0; string ct004tideBad = "";
+                                foreach (var ct004c in poolA1945)
+                                {
+                                    if (ct004c == null || !ct004c.FromOriginalPool || string.IsNullOrEmpty(ct004c.Id)) continue;
+                                    string ct004oraw = Loc.OfficialCurrent(A1945DescKeyOf(ct004c.Id)) ?? "";
+                                    if (ct004oraw.IndexOf("[[tide]]", System.StringComparison.Ordinal) < 0) continue;
+                                    ct004tideMarked++;
+                                    string ct004cplain = ct004Visible(BattleDriver.FaceTextFull(ct004c).body ?? "");
+                                    if (ct004cplain.IndexOf("潮汐", System.StringComparison.Ordinal) >= 0 && ct004cplain.IndexOf("Tide", System.StringComparison.Ordinal) < 0
+                                        && ct004cplain.IndexOf("tide", System.StringComparison.Ordinal) < 0) ct004tideOk++;
+                                    else if (ct004tideBad.Length == 0) ct004tideBad = ct004c.Id + " → 「" + ct004cplain + "」";
+                                }
+                                Check(ct004tideMarked >= 20 && ct004tideOk == ct004tideMarked,
+                                      "★ ③·c 全池中文档：官方 `Card_Description` 含 `[[tide]]` 记号的卡，可见纯文本**全部**含官方中文 `潮汐`、**全部**无可见英文 `Tide`（现读 24 张含 GOF8；改前唯一例外 GOF8 ⇒ 23/24 红）｜实得 "
+                                      + ct004tideOk + "/" + ct004tideMarked + (ct004tideBad.Length == 0 ? "" : "，首例 " + ct004tideBad));
+                            }
+                            Loc.RestoreForTest(AvailableLanguages.English);
+                            int ct004tideEnMarked = 0, ct004tideEnOk = 0; string ct004tideEnBad = "";
+                            foreach (var ct004c in poolA1945)
+                            {
+                                if (ct004c == null || !ct004c.FromOriginalPool || string.IsNullOrEmpty(ct004c.Id)) continue;
+                                string ct004oraw = Loc.OfficialEnglish(A1945DescKeyOf(ct004c.Id)) ?? "";
+                                if (ct004oraw.IndexOf("[[tide]]", System.StringComparison.Ordinal) < 0) continue;
+                                ct004tideEnMarked++;
+                                string ct004cplain = ct004Visible(BattleDriver.FaceTextFull(ct004c).body ?? "");
+                                if (ct004cplain.IndexOf("Tide", System.StringComparison.Ordinal) >= 0 && ct004cplain.IndexOf("潮汐", System.StringComparison.Ordinal) < 0) ct004tideEnOk++;
+                                else if (ct004tideEnBad.Length == 0) ct004tideEnBad = ct004c.Id + " → 「" + ct004cplain + "」";
+                            }
+                            Check(ct004tideEnMarked >= 20 && ct004tideEnOk == ct004tideEnMarked,
+                                  "★ ③·c 全池英文档：官方 `Card_Description` 含 `[[tide]]` 记号的卡，可见纯文本**全部**含官方英文 `Tide`、**全部**无中文 `潮汐`（对称回归，防修复把英文档也改成中文）｜实得 "
+                                  + ct004tideEnOk + "/" + ct004tideEnMarked + (ct004tideEnBad.Length == 0 ? "" : "，首例 " + ct004tideEnBad));
+                            Loc.RestoreForTest(AvailableLanguages.Chinese);
+                        }
+                    }
+
+                    // ---------- ③·d 🆕 2026-12-26（会话445 · 施工子代理 · 用户新口径）离线版已修改的 4 张原版老卡中文卡面文本 ----------
+                    //   用户问「原版游戏我之前让你修改过（因为之前中文文本有点问题），你这里复刻的是修改后的文本吧？」⇒ D4 必须显示**离线版最终修改文本**：
+                    //   D4 此前直接用官方原始 I2 表，GOF27（串成践踏者描述）/ GOF62（少 `[`）/ Sawbonez（日语）/ SOR1 才能（仅经典改 3/7）的中文列原样上屏；
+                    //   本次只在**显示层**接入（`Core/OfflineCardTextPatch.cs` 唯一覆盖表 + `BattleDriver.FaceTextFull` 官方解析后、渲染前：中文档命中 ⇒ body=离线最终 raw、officialHit=true）。
+                    //   真相源（只读 E:/，不改）：安卓 `10_安卓离线重建/src/cardtext.js:46-53`（最终串）+ `sororitas.js:56-58,217-229`（经典集合）；
+                    //     PC `05_工具/mod/WfOfflineProbe/Probes/CardTextProbe.cs:35-48` + `SororitasTalentProbe.cs:71-80,220-231`；
+                    //     报告 `资料/离线原版/报告/用户11条_机械教_兽人文本_卡组_修女才能_1207.md:15,37,55,100`（A 机实拍 GOF27「才能：最差的脾气」）。
+                    //   离线最终串照走**与官方正文同一条**渲染 `CardIcons.Rewrite(id, "descZh", body)` → `HasOfficialMarks` → `RewriteMarks(body, zh=true)`（原版四支：
+                    //     `((Key,a,b))`→`Modular_Description/*`、`$$id$$`→`Card_Name/*`、`[[枚举]]`→`Card_Trait/*`+图标、`(N)`），且 `officialHit=true` ⇒ 443 起不再前置 `KeywordSegment` 合成段。
+                    //   期望值**独立现算**：下面硬字面量抄自官方词条表（official_names.json / Loc.cs 手写表）经原版四支的结果 + 静态端口复算，不从被测 `FaceTextFull` 回读；
+                    //   全池其余卡仍官方（⑤ EN / ⑥ ZH 已按覆盖表分流期望值）。⛔ 官方表 / cards_engine / 规则解析零改动（本块先证明官方原始坏列仍在）。
+                    //   ⚠️ 模式一律**显式摆位**（`OfflineCardTextPatch.SetBattleMode/ClearBattleMode`），不依赖前面测试残留的 `driver.PlayMode`；finally 还原模式与语档。
+                    //   🧨 改坏法：4 条 raw 写错任一字符 / 仍取官方坏列 ⇒ 逐卡字面量红；漏 `officialHit=true` ⇒ GOF27 多印旧合成 `才能。`；漏 `zh` 闸 ⇒ 英文档出现中文；模式闸反/恒真 ⇒ SOR1 非经典出 3/7 或经典仍 5 单行；动官方表/cards_engine ⇒ 原值断言/④ hash 红。
+                    {
+                        System.Func<string, string> ct445Visible = mk =>
+                        {
+                            string t = System.Text.RegularExpressions.Regex.Replace(mk ?? "", "<br\\s*/?>", "\n");
+                            return System.Text.RegularExpressions.Regex.Replace(t, "<[^>]+>", "");
+                        };
+                        // 离线最终 raw 的**渲染后 markup 硬字面量**（原版四支 + 官方词条表明算；非从 FaceTextFull 抄）：
+                        //   GOF27：③ [[talent]] → Card_Trait/talent zh=才能 + Atlas_trait_icon_talent；② $$8425…$$ → Card_Name/8425… zh=最差的脾气（全角「：」是离线 raw 自带）。
+                        const string ct445WantGof27 = "<link=talent><nobr><sprite name=\"Atlas_trait_icon_talent\"><b>才能</b></nobr></link>：最差的脾气";
+                        //   Sawbonez：③ [[ephemeral]] → zh=短暂的+图标；① ((Deal_x_damage,1-2)) → Modular_Description/Deal_x_damage zh=`造成 {0} 点伤害` ⇒ `造成 1-2 点伤害`；<br> 交 TMP 换行。
+                        const string ct445WantSawbonez = "<link=ephemeral><nobr><sprite name=\"Atlas_trait_icon_ephemeral\"><b>短暂的</b></nobr></link><br>造成 1-2 点伤害。如果目标存活，对其恢复1-5点生命值。";
+                        //   GOF62：[[stealth]]→隐身、[[strike]]→攻击；((Gain_x,[[stealth]])) → Modular_Description/Gain_x zh=`获得 <nobr>{0}</nobr>`，{0}=[[stealth]] 在 BulkOr 内再渲成图标+隐身。
+                        const string ct445WantGof62 = "<link=stealth><nobr><sprite name=\"Atlas_trait_icon_stealth\"><b>隐身</b></nobr></link>。<link=strike><nobr><sprite name=\"Atlas_trait_icon_strike\"><b>攻击</b></nobr></link>：获得 <nobr><link=stealth><nobr><sprite name=\"Atlas_trait_icon_stealth\"><b>隐身</b></nobr></link></nobr>";
+                        //   SOR1 才能（经典）：[[ephemeral]]→短暂的；((Deal_1_damage))→`造成 1 点伤害`；((Faith_cost_x,3/7))→`<nobr><b>{0}<link=faith><sprite name=Atlas_trait_icon_faith></b></nobr></link>`（QuoteSprites 补引号）。
+                        const string ct445WantSorClassic = "<link=ephemeral><nobr><sprite name=\"Atlas_trait_icon_ephemeral\"><b>短暂的</b></nobr></link>。<br>造成 1 点伤害。<br><nobr><b>3<link=faith><sprite name=\"Atlas_trait_icon_faith\"></b></nobr></link>：额外造成2点伤害。<br><nobr><b>7<link=faith><sprite name=\"Atlas_trait_icon_faith\"></b></nobr></link>：额外造成眩晕";
+                        //   SOR1 才能（非经典 = 官方原文）：官方 zh 的 Faith_cost_x,5 单行（旧 444 已实测的官方原串渲染，本次零改动）。
+                        const string ct445WantSorOfficial = "<link=ephemeral><nobr><sprite name=\"Atlas_trait_icon_ephemeral\"><b>短暂的</b></nobr></link>。<br>造成 1 点伤害。<br><nobr><b>5<link=faith><sprite name=\"Atlas_trait_icon_faith\"></b></nobr></link>：额外造成2点伤害";
+                        //   EN 官方渲染（原本就正常；本次零改动；[talent]/Talent: Worst Temper 等 = 旧 444 真实 Editor 日志实测串）。
+                        const string ct445WantGof27En = "<link=talent><nobr><sprite name=\"Atlas_trait_icon_talent\"><b>Talent</b></nobr></link>: Worst Temper";
+                        const string ct445WantSawbonezEn = "<link=ephemeral><nobr><sprite name=\"Atlas_trait_icon_ephemeral\"><b>Ephemeral</b></nobr></link><br>Deal 1-2 damage. If the target survives, heal 1-5 to it";
+                        const string ct445WantGof62En = "<link=stealth><nobr><sprite name=\"Atlas_trait_icon_stealth\"><b>Stealth</b></nobr></link>. <link=strike><nobr><sprite name=\"Atlas_trait_icon_strike\"><b>Strike</b></nobr></link>: Gain <nobr><link=stealth><nobr><sprite name=\"Atlas_trait_icon_stealth\"><b>Stealth</b></nobr></link></nobr>";
+                        const string ct445WantSorOfficialEn = "<link=ephemeral><nobr><sprite name=\"Atlas_trait_icon_ephemeral\"><b>Ephemeral</b></nobr></link>.<br>Deal 1 damage.<br><nobr><b>5<link=faith><sprite name=\"Atlas_trait_icon_faith\"></b></nobr></link>: Deal 2 additional damage";
+
+                        string ct445IdGof27 = "GOF27";
+                        string ct445IdSaw = "b4d6d186eb95a3f468013c5be649ee3b";
+                        string ct445IdGof62 = "GOF62";
+                        string ct445IdSor = "8901e35c5de30eb48804da6651cfb132";
+                        RuleEngine.CardDef ct445Gof27 = FindA1945(ct445IdGof27);
+                        RuleEngine.CardDef ct445Saw = FindA1945(ct445IdSaw);
+                        RuleEngine.CardDef ct445Gof62 = FindA1945(ct445IdGof62);
+                        RuleEngine.CardDef ct445Sor = FindA1945(ct445IdSor);
+                        Check(ct445Gof27 != null && ct445Saw != null && ct445Gof62 != null && ct445Sor != null,
+                              "（前提 ③·d）卡池里 4 张原版老卡都在：`GOF27` / `b4d6d186…`(Sawbonez) / `GOF62` / `8901e35c…`(SOR1 才能 Fury of the Righteous)");
+                        var ct445PrevMode = CardPresentation.OfflineCardTextPatch.CurrentBattleMode;
+                        var ct445PrevLoc = Loc.Current;
+                        try
+                        {
+                            // ── A. 覆盖表本身：4 条 raw 逐字节 = 离线最终原文（字面量独立抄自 cardtext.js:47-53；PC 同串）──
+                            string ct445Raw27, ct445RawSaw, ct445Raw62, ct445RawSorNo, ct445RawSorYes, ct445RawOther;
+                            Check(CardPresentation.OfflineCardTextPatch.TryGetZhRaw(ct445IdGof27, false, out ct445Raw27)
+                                  && ct445Raw27 == "[[talent]]：$$8425b809e9e64e24f9035f709f5aaee4$$",
+                                  "★ ③·d-A 覆盖表 GOF27 raw = 离线最终（全角「：」+ $$才能卡 id$$，照抄 cardtext.js:50 / CardTextProbe.cs:37）｜实得「" + ct445Raw27 + "」");
+                            Check(CardPresentation.OfflineCardTextPatch.TryGetZhRaw(ct445IdSaw, false, out ct445RawSaw)
+                                  && ct445RawSaw == "[[ephemeral]]<br>((Deal_x_damage,1-2))。如果目标存活，对其恢复1-5点生命值。",
+                                  "★ ③·d-A 覆盖表 Sawbonez raw = 离线最终中文（cardtext.js:51 / CardTextProbe.cs:48）｜实得「" + ct445RawSaw + "」");
+                            Check(CardPresentation.OfflineCardTextPatch.TryGetZhRaw(ct445IdGof62, false, out ct445Raw62)
+                                  && ct445Raw62 == "[[stealth]]。[[strike]]：((Gain_x,[[stealth]]))",
+                                  "★ ③·d-A 覆盖表 GOF62 raw = 离线最终（`[[stealth]]` 左括号补回；cardtext.js:52 / CardTextProbe.cs:42）｜实得「" + ct445Raw62 + "」");
+                            bool ct445SorFlagNo = CardPresentation.OfflineCardTextPatch.TryGetZhRaw(ct445IdSor, false, out ct445RawSorNo);
+                            Check(!ct445SorFlagNo && ct445RawSorNo == null,
+                                  "★ ③·d-A 覆盖表 SOR1 才能：非经典（classicBattle=false）**不命中** ⇒ 保持官方 5 信仰文案｜实得 flag=" + ct445SorFlagNo + " raw「" + ct445RawSorNo + "」");
+                            bool ct445SorFlagYes = CardPresentation.OfflineCardTextPatch.TryGetZhRaw(ct445IdSor, true, out ct445RawSorYes);
+                            Check(ct445SorFlagYes && ct445RawSorYes == "[[ephemeral]]。<br>((Deal_1_damage))。<br>((Faith_cost_x,3))：额外造成2点伤害。<br>((Faith_cost_x,7))：额外造成眩晕",
+                                  "★ ③·d-A 覆盖表 SOR1 才能 raw（仅经典）= 离线最终 3 信仰额外2伤 + 7 信仰额外眩晕（cardtext.js:48 / SororitasTalentProbe.cs:73-74）｜实得 flag=" + ct445SorFlagYes + " raw「" + ct445RawSorYes + "」");
+                            Check(!CardPresentation.OfflineCardTextPatch.TryGetZhRaw("UM46", true, out ct445RawOther) && ct445RawOther == null,
+                                  "★ ③·d-A 覆盖表只认 4 个 id：别的卡（如 UM46）即便经典也不命中｜实得 raw「" + ct445RawOther + "」");
+
+                            // ── B. 官方原始表仍是坏列（只读未改）＋ 规则数据未动（④ hash + ⑤/⑥ 全池）──
+                            Loc.RestoreForTest(AvailableLanguages.Chinese);
+                            string ct445Off27 = Loc.OfficialCurrent("Card_Description/GOF27") ?? "";
+                            string ct445OffSaw = Loc.OfficialCurrent("Card_Description/" + ct445IdSaw) ?? "";
+                            string ct445Off62 = Loc.OfficialCurrent("Card_Description/GOF62") ?? "";
+                            string ct445OffSor = Loc.OfficialCurrent("Card_Description/" + ct445IdSor) ?? "";
+                            Check(ct445Off27.IndexOf("[[盔甲]]", System.StringComparison.Ordinal) >= 0 && ct445Off27.IndexOf("Stun_a_random_enemy", System.StringComparison.Ordinal) >= 0
+                                  && ct445OffSaw.IndexOf("対象が生き残", System.StringComparison.Ordinal) >= 0
+                                  && ct445Off62.StartsWith("[stealth]]", System.StringComparison.Ordinal)
+                                  && ct445OffSor.IndexOf("((Faith_cost_x,5))", System.StringComparison.Ordinal) >= 0 && ct445OffSor.IndexOf("Faith_cost_x,7", System.StringComparison.Ordinal) < 0,
+                                  "（前提 ③·d-B）官方原始表 zh 列原封未动仍是坏值：GOF27 践踏者坏行 / Sawbonez 日语 / GOF62 `[stealth]]` / SOR1 才能只有 5 信仰 ⇒ 下面的正确输出只可能来自离线覆盖表，不是改了官方数据｜实得 GOF27「" + ct445Off27 + "」");
+                            Check(CardText.Zh && Loc.Current == AvailableLanguages.Chinese,
+                                  "（前提 ③·d-B）中文档：`CardText.Zh == true` 且 `Loc.Current == Chinese`（下面经典 ZH 断言才有对象）");
+
+                            // ── C. 经典模式 ZH：GOF27 / Sawbonez / GOF62 三张恒用离线最终；SOR1 才能经典 = 3/7 两条 ──
+                            CardPresentation.OfflineCardTextPatch.SetBattleMode(RuleEngine.GameMode.Classic);
+                            Check(CardPresentation.OfflineCardTextPatch.IsClassicBattle && CardPresentation.OfflineCardTextPatch.CurrentBattleMode == RuleEngine.GameMode.Classic,
+                                  "（前提 ③·d-C）经典夹具：SetBattleMode(GameMode.Classic) ⇒ IsClassicBattle=true");
+                            if (ct445Gof27 != null)
+                            {
+                                string ct445mk = BattleDriver.FaceTextFull(ct445Gof27).body ?? "";
+                                string ct445pl = ct445Visible(ct445mk);
+                                Check(ct445mk == ct445WantGof27,
+                                      "★ ③·d-C GOF27 ZH（`SHELL-CARDTEXT-003` 翻面 · 离线最终）：整串 markup 逐字 = `[[talent]]`→才能图标+粗体「才能」、`$$8425…$$`→才能卡官方名「最差的脾气」（全角「：」）；走官方同一条 RewriteMarks、无复刻自补前缀｜实得「" + ct445mk + "」");
+                                Check(ct445pl == "才能：最差的脾气",
+                                      "★ ③·d-C GOF27 ZH：可见纯文本逐字 = 「才能：最差的脾气」（安卓 A 机实拍同一句，报告 用户11条…1207.md:15）｜实得「" + ct445pl + "」");
+                                Check(ct445mk.IndexOf("[[", System.StringComparison.Ordinal) < 0 && ct445mk.IndexOf("$$", System.StringComparison.Ordinal) < 0 && ct445mk.IndexOf("((", System.StringComparison.Ordinal) < 0
+                                      && ct445pl.IndexOf("盔甲", System.StringComparison.Ordinal) < 0 && ct445pl.IndexOf("震荡", System.StringComparison.Ordinal) < 0 && ct445pl.IndexOf("不稳定", System.StringComparison.Ordinal) < 0
+                                      && ct445pl.IndexOf("集结", System.StringComparison.Ordinal) < 0 && ct445pl.IndexOf("随机敌方", System.StringComparison.Ordinal) < 0 && ct445pl.IndexOf("才能。", System.StringComparison.Ordinal) < 0,
+                                      "★ ③·d-C GOF27 ZH：不含旧官方坏行（盔甲/震荡的/不稳定/集结/眩晕随机敌人）、不含 raw token、不含旧合成前缀 `才能。`｜实得「" + ct445mk + "」");
+                            }
+                            if (ct445Saw != null)
+                            {
+                                string ct445mk = BattleDriver.FaceTextFull(ct445Saw).body ?? "";
+                                string ct445pl = ct445Visible(ct445mk);
+                                string ct445wantRender = CardIcons.Rewrite(ct445IdSaw, CardIcons.DescZhField, CardPresentation.OfflineCardTextPatch.SawbonezZhFinalRaw);
+                                Check(ct445wantRender == ct445WantSawbonez,
+                                      "（判别式 ③·d-C）Sawbonez：官方渲染器现算的离线最终串 == 硬字面量（独立来源一致）｜渲染器「" + ct445wantRender + "」");
+                                Check(ct445mk.StartsWith(ct445WantSawbonez, System.StringComparison.Ordinal),
+                                      "★ ③·d-C Sawbonez ZH（离线最终）：渲染后以「短暂的(图标+粗体) <br> 造成 1-2 点伤害。如果目标存活，对其恢复1-5点生命值。」开头（原文 `[[ephemeral]]`/`((Deal_x_damage,1-2))` 已走原版四支）｜实得「" + ct445mk + "」");
+                                Check(ct445pl.StartsWith("短暂的\n造成 1-2 点伤害。如果目标存活，对其恢复1-5点生命值。", System.StringComparison.Ordinal)
+                                      && ct445pl.IndexOf("如果目标存活", System.StringComparison.Ordinal) >= 0 && ct445pl.IndexOf("对其恢复1-5点生命值", System.StringComparison.Ordinal) >= 0
+                                      && ct445pl.IndexOf("対象", System.StringComparison.Ordinal) < 0 && !System.Text.RegularExpressions.Regex.IsMatch(ct445pl, "[\u3040-\u30ff]"),
+                                      "★ ③·d-C Sawbonez ZH：可见纯文本 = 中文「如果目标存活，对其恢复1-5点生命值。」，不含日语 `対象`/假名（官方 zh 列原为日语）｜实得「" + ct445pl + "」");
+                                Check(ct445mk.IndexOf("((Deal_x_damage", System.StringComparison.Ordinal) < 0 && ct445mk.IndexOf("[[", System.StringComparison.Ordinal) < 0 && ct445pl.IndexOf("((", System.StringComparison.Ordinal) < 0
+                                      && ct445mk.IndexOf("<br>", System.StringComparison.Ordinal) >= 0 && ct445mk.IndexOf("<b>短暂的</b>", System.StringComparison.Ordinal) >= 0 && ct445mk.IndexOf("Atlas_trait_icon_ephemeral", System.StringComparison.Ordinal) >= 0
+                                      && ct445pl.IndexOf("造成 1-2 点伤害", System.StringComparison.Ordinal) >= 0,
+                                      "★ ③·d-C Sawbonez ZH：图标/数值占位正确渲染 —— `[[ephemeral]]`→图标+短暂的、`((Deal_x_damage,1-2))`→Modular「造成 1-2 点伤害」（数值 1-2 代入），无 raw `((`/`[[`/`<br>` 正常交 TMP｜实得「" + ct445mk + "」");
+                            }
+                            if (ct445Gof62 != null)
+                            {
+                                string ct445mk = BattleDriver.FaceTextFull(ct445Gof62).body ?? "";
+                                string ct445pl = ct445Visible(ct445mk);
+                                string ct445wantRender = CardIcons.Rewrite(ct445IdGof62, CardIcons.DescZhField, CardPresentation.OfflineCardTextPatch.Gof62ZhFinalRaw);
+                                Check(ct445wantRender == ct445WantGof62,
+                                      "（判别式 ③·d-C）GOF62：官方渲染器现算的离线最终串 == 硬字面量（独立来源一致）｜渲染器「" + ct445wantRender + "」");
+                                Check(ct445mk.StartsWith(ct445WantGof62, System.StringComparison.Ordinal),
+                                      "★ ③·d-C GOF62 ZH（离线最终）：`[[stealth]]`→隐身图标+粗体、`[[strike]]`→攻击图标+粗体、`((Gain_x,[[stealth]]))`→「获得 隐身（图标）」；官方四支按序渲染｜实得「" + ct445mk + "」");
+                                Check(ct445pl.StartsWith("隐身。攻击：获得 隐身", System.StringComparison.Ordinal)
+                                      && ct445pl.IndexOf("stealth", System.StringComparison.OrdinalIgnoreCase) < 0 && ct445pl.IndexOf("strike", System.StringComparison.OrdinalIgnoreCase) < 0,
+                                      "★ ③·d-C GOF62 ZH：可见纯文本 = 中文「隐身。攻击：获得 隐身」，不露英文 stealth/strike｜实得「" + ct445pl + "」");
+                                Check(ct445mk.IndexOf("[stealth]]", System.StringComparison.Ordinal) < 0 && ct445mk.IndexOf("[[", System.StringComparison.Ordinal) < 0 && ct445mk.IndexOf("((", System.StringComparison.Ordinal) < 0
+                                      && ct445mk.IndexOf("<link=stealth>", System.StringComparison.Ordinal) >= 0 && ct445mk.IndexOf("<b>隐身</b>", System.StringComparison.Ordinal) >= 0
+                                      && ct445mk.IndexOf("<link=strike>", System.StringComparison.Ordinal) >= 0 && ct445mk.IndexOf("<b>攻击</b>", System.StringComparison.Ordinal) >= 0
+                                      && ct445mk.IndexOf("Atlas_trait_icon_stealth", System.StringComparison.Ordinal) >= 0 && ct445mk.IndexOf("Atlas_trait_icon_strike", System.StringComparison.Ordinal) >= 0,
+                                      "★ ③·d-C GOF62 ZH：不再有坏 token `[stealth]]`/raw 记号；两处 stealth（起手 + Gain_x 内嵌）与 strike 都渲成带 tooltip link 的中文图标｜实得「" + ct445mk + "」");
+                            }
+                            if (ct445Sor != null)
+                            {
+                                string ct445mk = BattleDriver.FaceTextFull(ct445Sor).body ?? "";
+                                string ct445pl = ct445Visible(ct445mk);
+                                string ct445wantRender = CardIcons.Rewrite(ct445IdSor, CardIcons.DescZhField, CardPresentation.OfflineCardTextPatch.Sor1TalentZhClassicRaw);
+                                Check(ct445wantRender == ct445WantSorClassic,
+                                      "（判别式 ③·d-C）SOR1 才能经典：官方渲染器现算的离线最终串 == 硬字面量（独立来源一致）｜渲染器「" + ct445wantRender + "」");
+                                Check(ct445mk.StartsWith(ct445WantSorClassic, System.StringComparison.Ordinal),
+                                      "★ ③·d-C SOR1 才能 ZH **经典模式**（显式夹具 GameMode.Classic）：离线最终 3/7 文本 —— [[ephemeral]]→短暂的、Deal_1_damage→造成 1 点伤害、Faith_cost_x,3→3+信仰图标「额外造成2点伤害」、Faith_cost_x,7→7+信仰图标「额外造成眩晕」｜实得「" + ct445mk + "」");
+                                Check(ct445pl.StartsWith("短暂的。\n造成 1 点伤害。\n3：额外造成2点伤害。\n7：额外造成眩晕", System.StringComparison.Ordinal)
+                                      && ct445pl.IndexOf("3：额外造成2点伤害", System.StringComparison.Ordinal) >= 0 && ct445pl.IndexOf("7：额外造成眩晕", System.StringComparison.Ordinal) >= 0
+                                      && ct445pl.IndexOf("5：", System.StringComparison.Ordinal) < 0,
+                                      "★ ③·d-C SOR1 才能 ZH 经典：可见纯文本四行 = 短暂的。/造成 1 点伤害。/3：额外造成2点伤害。/7：额外造成眩晕（官方 5 信仰单行不再出现）｜实得「" + ct445pl + "」");
+                                Check(ct445mk.IndexOf("<b>3<link=faith>", System.StringComparison.Ordinal) >= 0 && ct445mk.IndexOf("<b>7<link=faith>", System.StringComparison.Ordinal) >= 0
+                                      && ct445mk.IndexOf("<b>5<link=faith>", System.StringComparison.Ordinal) < 0 && ct445mk.IndexOf("Atlas_trait_icon_faith", System.StringComparison.Ordinal) >= 0
+                                      && ct445mk.IndexOf("Faith_cost_x", System.StringComparison.Ordinal) < 0 && ct445mk.IndexOf("[[", System.StringComparison.Ordinal) < 0 && ct445mk.IndexOf("((", System.StringComparison.Ordinal) < 0,
+                                      "★ ③·d-C SOR1 才能 ZH 经典：两个信仰门槛都渲成粗体数字+faith 图标（3、7；无 5），无 raw `Faith_cost_x`/`[[`/`((`｜实得「" + ct445mk + "」");
+                            }
+
+                            // ── D. SOR1 才能：非经典一律保持官方 5 信仰单行（小冲突 / 练习 / 教程 / 轮抽 / 决斗 / 排位好友 / 无对局）──
+                            if (ct445Sor != null)
+                            {
+                                string ct445OffWant = CardIcons.Rewrite(ct445IdSor, CardIcons.DescZhField, ct445OffSor);
+                                Check(ct445OffWant == ct445WantSorOfficial && ct445OffWant.IndexOf("<b>5<link=faith>", System.StringComparison.Ordinal) >= 0,
+                                      "（判别式 ③·d-D）SOR1 才能官方 zh 原文渲染 = 5+信仰图标「额外造成2点伤害」单行、无 7 信仰句｜渲染器「" + ct445OffWant + "」");
+                                RuleEngine.GameMode[] ct445NonClassic = new[]
+                                {
+                                    RuleEngine.GameMode.Skirmish, RuleEngine.GameMode.OfflinePractice, RuleEngine.GameMode.OwnDeckTraining,
+                                    RuleEngine.GameMode.Tutorial, RuleEngine.GameMode.TutorialReplay, RuleEngine.GameMode.ClosedDeck,
+                                    RuleEngine.GameMode.Duel, RuleEngine.GameMode.RankedFriendly,
+                                };
+                                int ct445NcOk = 0; string ct445NcBad = "";
+                                foreach (var ct445m in ct445NonClassic)
+                                {
+                                    CardPresentation.OfflineCardTextPatch.SetBattleMode(ct445m);
+                                    string ct445mk = BattleDriver.FaceTextFull(ct445Sor).body ?? "";
+                                    bool ct445ok = !CardPresentation.OfflineCardTextPatch.IsClassicBattle
+                                                   && ct445mk.StartsWith(ct445WantSorOfficial, System.StringComparison.Ordinal)
+                                                   && ct445mk.IndexOf("<b>5<link=faith>", System.StringComparison.Ordinal) >= 0
+                                                   && ct445mk.IndexOf("<b>3<link=faith>", System.StringComparison.Ordinal) < 0 && ct445mk.IndexOf("<b>7<link=faith>", System.StringComparison.Ordinal) < 0
+                                                   && ct445mk.IndexOf("眩晕", System.StringComparison.Ordinal) < 0 && ct445mk.IndexOf("Faith_cost_x,7", System.StringComparison.Ordinal) < 0;
+                                    if (ct445ok) ct445NcOk++; else if (ct445NcBad.Length == 0) ct445NcBad = ct445m + " → 「" + ct445mk + "」";
+                                }
+                                Check(ct445NcOk == ct445NonClassic.Length,
+                                      "★ ③·d-D SOR1 才能 ZH 非经典（Skirmish 小冲突 / OfflinePractice / OwnDeckTraining / Tutorial / TutorialReplay / ClosedDeck / Duel / RankedFriendly）：仍官方 `Faith_cost_x,5` 单行文案（短暂。/造成1伤。/5：额外造成2点伤害），无 3、无 7、无「额外造成眩晕」｜实得 "
+                                      + ct445NcOk + "/" + ct445NonClassic.Length + (ct445NcBad.Length == 0 ? "" : "，首例 " + ct445NcBad));
+                                // 无事件 / 不在对局里（菜单/收藏/卡组编辑）⇒ 不在经典集合 ⇒ 官方
+                                CardPresentation.OfflineCardTextPatch.ClearBattleMode();
+                                string ct445NoEvt = BattleDriver.FaceTextFull(ct445Sor).body ?? "";
+                                Check(CardPresentation.OfflineCardTextPatch.CurrentBattleMode == null && !CardPresentation.OfflineCardTextPatch.IsClassicBattle
+                                      && ct445NoEvt.StartsWith(ct445WantSorOfficial, System.StringComparison.Ordinal)
+                                      && ct445NoEvt.IndexOf("眩晕", System.StringComparison.Ordinal) < 0 && ct445NoEvt.IndexOf("<b>7<link=faith>", System.StringComparison.Ordinal) < 0,
+                                      "★ ③·d-D SOR1 才能 ZH 无事件/不在对局：ClearBattleMode ⇒ 不改（官方 5 信仰单行）｜实得「" + ct445NoEvt + "」");
+
+                                // 只有 SOR1 才能按模式分流：切回小冲突，GOF27 / Sawbonez / GOF62 三张的中文仍 = 离线最终（它们无模式闸）
+                                CardPresentation.OfflineCardTextPatch.SetBattleMode(RuleEngine.GameMode.Skirmish);
+                                string ct445sk27 = ct445Gof27 != null ? (BattleDriver.FaceTextFull(ct445Gof27).body ?? "") : "";
+                                string ct445skSaw = ct445Saw != null ? (BattleDriver.FaceTextFull(ct445Saw).body ?? "") : "";
+                                string ct445sk62 = ct445Gof62 != null ? (BattleDriver.FaceTextFull(ct445Gof62).body ?? "") : "";
+                                string ct445skSor = BattleDriver.FaceTextFull(ct445Sor).body ?? "";
+                                Check(ct445sk27.StartsWith(ct445WantGof27, System.StringComparison.Ordinal) && ct445skSaw.StartsWith(ct445WantSawbonez, System.StringComparison.Ordinal)
+                                      && ct445sk62.StartsWith(ct445WantGof62, System.StringComparison.Ordinal) && ct445skSor.StartsWith(ct445WantSorOfficial, System.StringComparison.Ordinal),
+                                      "★ ③·d-D 小冲突（Skirmish）下 ZH：GOF27/Sawbonez/GOF62 三张仍 = 离线最终文本（无模式闸），只有 SOR1 才能回官方 5 信仰单行｜实得 SOR1「" + ct445skSor + "」");
+                            }
+
+                            // ── E. 英文档：4 张全部仍官方英文（离线 PC/安卓把修改串写进所有语言，但 D4 只在中文档覆盖；用户口径=中文文本，英文官方本来正常）──
+                            CardPresentation.OfflineCardTextPatch.SetBattleMode(RuleEngine.GameMode.Classic);
+                            Loc.RestoreForTest(AvailableLanguages.English);
+                            Check(!CardText.Zh && Loc.Current == AvailableLanguages.English, "（前提 ③·d-E）英文档：`CardText.Zh == false` 且 `Loc.Current == English`");
+                            if (ct445Gof27 != null)
+                            {
+                                string ct445mk = BattleDriver.FaceTextFull(ct445Gof27).body ?? "";
+                                string ct445pl = ct445Visible(ct445mk);
+                                Check(ct445mk == ct445WantGof27En && ct445pl == "Talent: Worst Temper"
+                                      && ct445mk.IndexOf("才能", System.StringComparison.Ordinal) < 0 && ct445mk.IndexOf("最差的脾气", System.StringComparison.Ordinal) < 0,
+                                      "★ ③·d-E GOF27 EN（经典对局中）：仍官方 `Talent: Worst Temper`（旧 444 实测同串），不被中文离线最终文本污染｜实得纯文本「" + ct445pl + "」原文「" + ct445mk + "」");
+                            }
+                            if (ct445Saw != null)
+                            {
+                                string ct445mk = BattleDriver.FaceTextFull(ct445Saw).body ?? "";
+                                string ct445pl = ct445Visible(ct445mk);
+                                Check(ct445mk.StartsWith(ct445WantSawbonezEn, System.StringComparison.Ordinal)
+                                      && ct445pl.StartsWith("Ephemeral\nDeal 1-2 damage. If the target survives, heal 1-5 to it", System.StringComparison.Ordinal)
+                                      && ct445mk.IndexOf("如果目标存活", System.StringComparison.Ordinal) < 0 && ct445mk.IndexOf("短暂的", System.StringComparison.Ordinal) < 0,
+                                      "★ ③·d-E Sawbonez EN：仍官方英文 `Ephemeral / Deal 1-2 damage. If the target survives, heal 1-5 to it`（无中文离线串）｜实得纯文本「" + ct445pl + "」原文「" + ct445mk + "」");
+                            }
+                            if (ct445Gof62 != null)
+                            {
+                                string ct445mk = BattleDriver.FaceTextFull(ct445Gof62).body ?? "";
+                                string ct445pl = ct445Visible(ct445mk);
+                                Check(ct445mk.StartsWith(ct445WantGof62En, System.StringComparison.Ordinal) && ct445pl.StartsWith("Stealth. Strike: Gain Stealth", System.StringComparison.Ordinal)
+                                      && ct445mk.IndexOf("隐身", System.StringComparison.Ordinal) < 0 && ct445mk.IndexOf("攻击", System.StringComparison.Ordinal) < 0,
+                                      "★ ③·d-E GOF62 EN：仍官方英文 `Stealth. Strike: Gain Stealth`（官方 en 本来就没有缺括号；无中文离线串）｜实得纯文本「" + ct445pl + "」原文「" + ct445mk + "」");
+                            }
+                            if (ct445Sor != null)
+                            {
+                                string ct445mk = BattleDriver.FaceTextFull(ct445Sor).body ?? "";
+                                string ct445pl = ct445Visible(ct445mk);
+                                Check(ct445mk.StartsWith(ct445WantSorOfficialEn, System.StringComparison.Ordinal) && ct445pl.StartsWith("Ephemeral.\nDeal 1 damage.\n5: Deal 2 additional damage", System.StringComparison.Ordinal)
+                                      && ct445mk.IndexOf("额外造成眩晕", System.StringComparison.Ordinal) < 0 && ct445mk.IndexOf("<b>7<link=faith>", System.StringComparison.Ordinal) < 0 && ct445mk.IndexOf("短暂的", System.StringComparison.Ordinal) < 0,
+                                      "★ ③·d-E SOR1 才能 EN（经典对局中）：仍官方英文 5 信仰单行 `Ephemeral. / Deal 1 damage. / 5: Deal 2 additional damage`，模式与中文覆盖都不影响英文｜实得纯文本「" + ct445pl + "」原文「" + ct445mk + "」");
+                            }
+                        }
+                        finally
+                        {
+                            if (ct445PrevMode.HasValue) CardPresentation.OfflineCardTextPatch.SetBattleMode(ct445PrevMode.Value);
+                            else CardPresentation.OfflineCardTextPatch.ClearBattleMode();
+                            Loc.RestoreForTest(ct445PrevLoc);
                         }
                     }
 
@@ -25853,7 +26328,10 @@ public static class BattleScene
                             foreach (var c in poolA1945)
                             {
                                 if (c == null || !c.FromOriginalPool || string.IsNullOrEmpty(c.Id)) continue;
-                                if (string.IsNullOrEmpty(c.DescZh)) continue;    // `zh` 判据里那一条（现读 1 张）
+                                // 🆕 2026-12-26（会话444 · `SHELL-CARDTEXT-004`）：**不再按 `DescZh` 空跳过** —— 旧注释「`zh` 判据里那一条」已随
+                                //   `FaceTextFull` 的语档闸拆分作废（中文档渲染语档 = `CardText.Zh`，与旧 OCR 回退列有无无关）。
+                                //   现读 ⑧ 张 `descZh` 空的池内卡里只有 GOF8 官方正文非空（`[[tide]] 2` ⇒ `潮汐 2`）；它现在也进本全池覆盖计数。
+                                //   其余 7 张官方键缺/两列皆空 ⇒ 下面 `raw` 为空照旧 `continue`（不进 total/covered，边界不编造）。
                                 if (BattleDriver.IsOfficialFaceTextWhitelisted(c.Id)) continue;
                                 // 🔴 2026-10-27（§12·94）：键走 **`descRef` 优先**（与生产同一口径）
                                 string refId = A1945DescRefOf(c.Id);
@@ -25864,26 +26342,26 @@ public static class BattleScene
                                     continue;
                                 }
                                 total++;
-                                string want = CardIcons.Rewrite(c.Id, CardIcons.DescZhField, raw);
+                                // 🆕 2026-12-26（会话445 · 用户新口径）：4 张原版老卡的中文卡面 = **离线版最终修改文本**（不是官方原始坏列）。
+                                //   期望值同样独立现算：离线最终 raw（`OfflineCardTextPatch` 常量，来源 `cardtext.js:47-53`）过同一个 `RewriteMarks`；
+                                //   其余卡仍 = 官方 zh 原列渲染。修女才能仅在 `IsClassicBattle` 时按离线最终串（非经典 ⇒ 官方 5 信仰原串）。
+                                string ct445FixedZh;
+                                bool ct445OfflineFinal = CardPresentation.OfflineCardTextPatch.TryGetZhRaw(c.Id, out ct445FixedZh);
+                                string want = CardIcons.Rewrite(c.Id, CardIcons.DescZhField, ct445OfflineFinal ? ct445FixedZh : raw);
                                 string body = BattleDriver.FaceTextFull(c).body ?? "";
                                 if (body.IndexOf(want, System.StringComparison.Ordinal) >= 0) covered++;
                                 else if (firstMiss == null) firstMiss = c.Id + " " + c.Name;
-                                // 🆕 2026-10-20（W58 · P2-K）：**GOF27 记白名单**（同 `OfficialFaceTextWhitelist` 的做法）。
-                                //   官方 zh 正文 = `[[盔甲]] 2<br>[[震荡的]]<br>[[不稳定]] [[集结]]: ((Stun_a_random_enemy))`
-                                //   —— 这四个是**原版规则内容里的中文 trait token**：`Card_Trait/*` 与
-                                //   `Atlas_trait_icon_*` 都没有中文名（见 `CardIcons.RewriteMarkTraits` 的 doc）
-                                //   ⇒ 按原版规则**原样保留 + 出声**（日志 `27814/27841/27868/27895` 就是那四条警告）。
-                                //   ⛔ 别在 `RewriteMarkTraits` 里加中文→英文别名表（那是把数据缺口藏起来）。
-                                //   数据侧的「要做」= 补 `Card_Trait/盔甲|震荡的|不稳定|集结`（账已记，⛔ 不是不做）。
-                                //   ⚠️ 真理源在 `BattleDriver.OfficialFaceTextWhitelist`（生产文件、由另一代理改）；
-                                //      它把 GOF27 补进去之后，这一段与它重合（幂等，不冲突）。
-                                bool knownZhTraitResidual = c.Id == "GOF27";
-                                if (CardIcons.HasOfficialMarks(body) && !knownZhTraitResidual) residual++;
+                                // 🆕 2026-12-26（会话445 · 用户新口径）：旧码（W58）这里给 GOF27 开了「中文 trait token 残留在 raw 里不算」的豁免 ——
+                                //   官方 zh 坏列 `[[盔甲]] 2<br>[[震荡的]]…` 的四个伪 token 在 `Card_Trait/*`/图集里没有中文名，所以原样上屏曾被记成「保留」。
+                                //   现在 GOF27 中文改走离线最终修改文本 `[[talent]]：$$8425…$$`（渲成官方才能图标+最差的脾气），不再有任何伪 token；
+                                //   GOF62 的 `[stealth]]` 缺括号、Sawbonez 的日语也一并被离线最终串取代 ⇒ **豁免删除**：
+                                //   四张覆盖卡与其余卡同一把尺，正文残留 `[[`/`((`/`$$` 一律计数（应为 0，包括 GOF27）。
+                                if (CardIcons.HasOfficialMarks(body)) residual++;
                             }
                             Check(total > 1000, $"⑥（前提）中文档官方有 `Card_Description` 的卡 {total} 张");
                             Check(covered == total,
                                   $"★ ⑥ 中文档全池：卡面正文都含**渲染后的官方中文**（{covered}/{total}"
-                                + (firstMiss == null ? "）" : $"，首例 {firstMiss}）"));
+                                + (firstMiss == null ? "）；其中 4 张原版老卡按会话445 用户口径 = 离线版最终修改文本（GOF27/GOF62/Sawbonez 恒改；SOR1 才能仅经典改 3/7、非经典仍官方 5）" : $"，首例 {firstMiss}）"));
                             Check(residual == 0,
                                   $"⑥ 中文档卡面正文不许残留 `[[`/`((`/`$$` 原始记号（实得 {residual} 张）");
                             Check(refKeyMissing == 0,

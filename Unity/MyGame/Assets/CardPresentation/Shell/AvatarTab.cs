@@ -229,6 +229,8 @@ namespace CardPresentation
         readonly List<ImageQuad> _cellHl = new List<ImageQuad>();
         /// <summary>每个建出来的格子对应**清单里的第几条**（换选中时要按它点亮对的那一格）。</summary>
         readonly List<int> _cellIdx = new List<int>();
+        // 🆕 会话445 · SHELL-D4-007：大图预览的 `AvatarDisplay.ToggleLock` 等价开关（只作用于非 TMP 图形件；见类尾 `ApplyBigPreviewLock`）。
+        ImageQuadMaterialModifier _bigArtMod, _bigBorderMod, _bigHlMod;
 
         /// <summary>🆕 2026-10-22（P1）：**预览**的那一张（点格子只改它；`Select` 钮才写 `ProfileData.AvatarIndex`）。
         /// 原版 = `AvatarTab.currentItem`（`OnAvatarClick` 写）+ `OnOpen` 里用 `PlayerAvatarItem` 重设
@@ -320,7 +322,7 @@ namespace CardPresentation
             //    （头像 ×2.0 / 框 ×1.25 / 高亮 ×1.9 —— 判据与理由见 `ScaleImage` 那一段常量注释）。
             _bigHighlight = Rect(ic, ArtHighlight, ScaleAboutCenter(new PxRect(HlL, HlT, HlR, HlB), ScaleHighlight),
                                  "Highlight", 4, null, true);
-            if (_bigHighlight != null) _bigHighlight.gameObject.SetActive(false);
+            if (_bigHighlight != null) { _bigHighlight.gameObject.SetActive(false); _bigHlMod = ImageQuadMaterialModifier.Attach(_bigHighlight); }
             // ⚠️ **别用 `Rect(ic, null, …)`** —— `CardArt.Solid()` 是**不透明白块**，会变成面板正中一大块白。
             //    没有图就**不建**（`CosmeticRect` 取不到时返回 null）。
             // 🔴🔴 **2026-10-18（W18）画序订正（铁律 5）**：原来是 `Highlight 4 → Image 4 → Border 5`
@@ -332,7 +334,9 @@ namespace CardPresentation
             WarnIfAvatarMissing(Avatars.Count > 0 ? Avatars[PreviewIndex].Art : null);
             _bigArt = CosmeticRect(ic, Avatars.Count > 0 ? Avatars[PreviewIndex].Art : null,
                                    ScaleAboutCenter(new PxRect(ImL, ImT, ImR, ImB), ScaleImage), "Image", 6);
-            _bigBorder = Rect(ic, BorderArtName(), ScaleAboutCenter(new PxRect(BdL, BdT, BdR, BdB), ScaleBorder), "Border", 5, null, true);   // 🆕 C4：存下来 —— 原版 `AvatarDisplay.avatarHolder`，每次 `Initialize` → `ChangeBorder` 都重设 sprite（见类尾 `ChangeBorder`）
+            if (_bigArt != null) _bigArtMod = ImageQuadMaterialModifier.Attach(_bigArt);
+            _bigBorder = Rect(ic, BorderArtName(), ScaleAboutCenter(new PxRect(BdL, BdT, BdR, BdB), ScaleBorder), "Border", 5, null, true);
+            if (_bigBorder != null) _bigBorderMod = ImageQuadMaterialModifier.Attach(_bigBorder);   // 🆕 C4：存下来 —— 原版 `AvatarDisplay.avatarHolder`，每次 `Initialize` → `ChangeBorder` 都重设 sprite（见类尾 `ChangeBorder`）
             // 🔴 **2026-10-07（A62 子表 A · A28）**：原版 `Avatar Tab > Selected Item Panel > Avatar Name`
             //   （`'TEST NAME'`）是 **`折行=0 auto[15~35]`**（判据 = `md "Player Profile Window" --depth 25 --md`）
             //   ⇒ `SetAutoFitBox` 内部会无条件开折行 ⇒ 显式关掉（A205：关这一下顺带把版面推下去）。
@@ -404,7 +408,8 @@ namespace CardPresentation
             // 🆕 2026-12-26（会话440）：显示顺序走原版视图（`ProfileData.AvatarViewIndices`：全解锁夹具下 = cardArmy 升序 + 同阵营
             //   catalog `ord` 升序）；`items` 仍是规范表（下标 = `AvatarIndex`/旧存档兼容）。`view[i]` = 第 i 个显示格对应的规范下标。
             string equippedId = items.Count > 0 ? items[Mathf.Clamp(ProfileData.AvatarIndex, 0, items.Count - 1)].Id : null;
-            var view = ProfileData.AvatarViewIndices(null, equippedId, null);
+            // 会话445 · SHELL-D4-007：解锁探针接进产品路径（默认 null = 离线全解锁不变；自检注入部分拥有夹具才出现锁格）。
+            var view = ProfileData.AvatarViewIndices(ProfileData.UnlockProbeOverrideForTest, equippedId, null);
             int n = view.Count, cols = Columns;
             int rows = n == 0 ? 0 : (n + cols - 1) / cols;
             float contentH = rows == 0 ? 0f : PadT + rows * CellH + (rows - 1) * GapY;
@@ -417,6 +422,10 @@ namespace CardPresentation
             {
                 int canonical = view[i];               // 规范下标（= `Avatars` 位置 = 旧存档 `AvatarIndex` 语义）
                 var item = items[canonical];           // ← 本格真正显示的那一条（⛔ 不是 `items[i]`）
+                // 原版 `AvatarTab.IsAvatarLocked(avatar) = (id != PlayerAvatarID) && !avatar.IsUnlocked`：当前已装备永不算锁格；
+                // 其余未解锁（Show5 可见但没拥有）⇒ `AvatarDisplay.ToggleLock(true)`。全解锁默认下恒 false。
+                bool isEquippedCell = canonical == ProfileData.AvatarIndex;
+                bool cellLocked = !isEquippedCell && !ProfileData.IsAvatarUnlocked(item);
                 int col = i % cols, row = i / cols;
                 int slot = Mathf.Clamp(row - firstRow, 0, QCellOrderSlots - 1);
                 int qCell = QCellOrderBase + (slot * cols + col) * QCellOrderLayers - Q;
@@ -450,7 +459,7 @@ namespace CardPresentation
                 //   ⇒ 队列改成 `Highlight < Border < Image`（Name 4 / Hit 5 顺延，互不重叠）。✅ 已复刻（2026-11-03 · B128 · 判据 = `Avatar Item Small.prefab` 子件序 + `m_SortingOrder/m_OverrideSorting/Canvas` 全 0 命中 ⇒ uGUI 按层级序画、「后建那一格在上」；三层号改成**每格一档** `qCell/+1/+2`，档位算法见类尾 `QCellOrderBase`）
                 // 🔴 **2026-10-24（E18）**：框与立绘各自**绕布局框中心放大**（×1.25 / ×2.0）——
                 //   放大后立绘仍然**整体压在框之上**（画序没动，只是两者都比布局框大）。
-                Rect(ic, ArtBorder,
+                var cellBorder = Rect(ic, ArtBorder,
                      ScaleAboutCenter(new PxRect(ox + CBdL, oy + CBdT, ox + CBdR, oy + CBdB), ScaleBorder),
                      "Border", qCell + 1, null, true);
                 WarnIfAvatarMissing(item.Art);     // ⛔ 取不到图必须出声（不许静默留白）
@@ -478,6 +487,24 @@ namespace CardPresentation
                 if (cellNameLb != null) cellNameLb.gameObject.SetActive(false);
                 int captured = canonical;              // 点格 = 选中那一条的规范下标（`PreviewIndex`/`AvatarIndex` 同一语义）
                 Hit(cell, "Hit", r, 5, () => Select(captured));
+                // ---- 会话445 · SHELL-D4-007：原版 `EverguildButton.SoftDisable(true)` → `EverguildButtonMaterialModifier.GetModifiedMaterial`
+                //   ⇒ **所有非 TMP 子 Graphic**（Highlight / Border / Image / 透明 Raycast Target）换 `Everguild/UI/Greyscale`（_GreyScale=1），
+                //   `Avatar Name`（TMP）不灰、无锁图标、按钮仍可点（软禁用不改 interactable）。
+                //   复刻等价物 = 工程既有 `Battle/ImageQuadMaterialModifier`（同一张随包原版 shader，逐 quad 一份材质；先例 WindowButton/ForgeTab）。
+                //   ⛔ 不是自造灰罩/SetTint 压暗（材质色是乘法，无法做亮度去饱和）。
+                // 🔴 会话445 实跑订正：`ViewportClip` 的 (0,50) 软边会把压在视口渐隐带的画切成**独立子 quad**
+                //   `Highlight_soft00` / `Border_soft00` / `Image_soft00`（它们是原件的孩子、真的上屏）。只给原件四颗 Attach
+                //   会漏掉这些可见副本（实跑锁格共 7 个 ImageQuad，仅 4 个有 modifier）。原版 `GetGraphicsInChildren` 的语义是
+                //   **所有非 TMP 图形件** ⇒ 这里在整格建完（含 Hit）后枚举整棵子树里的每个 ImageQuad，逐个 Attach/置灰。
+                //   unlocked 格仍 Attach（默认 GreyScale=false，不换材质、不改像素）；锁格全部进入同一张原版 Greyscale shader。
+                var cellQuads = cell.GetComponentsInChildren<ImageQuad>(true);
+                for (int qi = 0; qi < cellQuads.Length; qi++)
+                {
+                    var q = cellQuads[qi];
+                    if (q == null) continue;
+                    var mod = ImageQuadMaterialModifier.Attach(q);
+                    if (cellLocked && mod != null) mod.SetGreyScale(true);
+                }
                 _cellArt.Add(art); _cellHl.Add(hl); _cellIdx.Add(canonical);
             }
         }
@@ -559,6 +586,9 @@ namespace CardPresentation
         /// <summary>「正在使用」词条（原版 `AvatarTab.ToggleSelectButton` 里「选中的那张 == 当前装备」那一支；
         /// 官方表 `PlayerProfile/InUse` = `In use` / `正在使用`；参考图两颗钮都印这个）。</summary>
         public const string InUseTerm = "PlayerProfile/InUse";
+        /// <summary>🆕 会话445 · SHELL-D4-007：未解锁第三态官方词条 `PlayerProfile/Unavailable` = Unavailable / **不可用**
+        /// （原版 `AvatarTab.ToggleSelectButton` 与 `ProfileItemDisplay.ToggleButton`；取证 §4.3）。⛔ 表里没有 `PlayerProfile/Locked`。</summary>
+        public const string UnavailableTerm = "PlayerProfile/Unavailable";
 
         /// <summary>当前**预览**的下标。🔴 **2026-09-27 收口：已装备那一份读写都走 `ProfileData.AvatarIndex`**
         /// （原来它是这个页签实例上的字段 ⇒ 关掉档案窗就没了，主菜单顶栏那块头像读不到它）。
@@ -590,6 +620,14 @@ namespace CardPresentation
             if (PreviewIndex < 0 || PreviewIndex >= Avatars.Count)
             {
                 Debug.Log("[Profile] `Select`（头像页）：**还没预览任何一张**");
+                return;
+            }
+            // 原版 `AvatarTab.OnChoseAvatar`：`if (!mainDisplay.avatar.IsUnlocked) return;`（取证 §4.1 可点性）——
+            // 锁格可点开预览，但装备入口必须拒绝。探针 null（全解锁）时恒放行；未解锁默认项/初始项仍恒真。
+            if (!ProfileData.IsAvatarUnlocked(Avatars[PreviewIndex]))
+            {
+                Debug.LogWarning("[Profile] `Select`（头像页）：预览的「" + Avatars[PreviewIndex].Name
+                               + "」未解锁 ⇒ 不可装备（原版 OnChoseAvatar 的 IsUnlocked 闸；AvatarIndex 未改）");
                 return;
             }
             ProfileData.AvatarIndex = PreviewIndex; ProfileData.SetEquippedBorder(ProfileData.EquippedBorderIndex);   // 🆕 B90-N1（FP-PROFILE-02）：原版 `PlayerAvatarDataManager.SetCurrentItem` 会把整份外观写回 `CosmeticData` ⇒ 我们借这一拍把边框那一格也落盘（同值 flush；写口 = `ProfileData.SetEquippedBorder`）
@@ -625,9 +663,12 @@ namespace CardPresentation
             bool has = PreviewIndex >= 0 && PreviewIndex < Avatars.Count;
             ChangeAvatar(PreviewIndex);   // 原版 `AvatarDisplay.ChangeAvatar`：`avatarName.text` + `avatarImage.sprite` / `enabled = (sprite != null)`（类尾）
             ChangeBorder();               // 原版 `AvatarDisplay.ChangeBorder`：每次 `Initialize` 都重设边框图；`border == null` ⇒ 什么都不做（类尾）
+            // 原版大图 `AvatarDisplay.Initialize(..., isLocked)` → `ToggleLock(isLocked)`（取证 §4.1）：预览未解锁头像时大图同样灰化。
+            bool previewLocked = has && PreviewIndex != ProfileData.AvatarIndex && !ProfileData.IsAvatarUnlocked(Avatars[PreviewIndex]);
+            ApplyBigPreviewLock(previewLocked);
             // ⚠️ 两跳顺序照 `decomp_full/AvatarDisplay__Initialize.c`：ChangeAvatar → ChangeBorder → ToggleHighlight → ToggleLock。
-            //    后两跳在本页：大图 `Highlight` 恒关（两个原版调用点都传 `highlight = false`）、`isLocked` 在全解锁口径下恒假
-            //    （判据 + 裁定 → 账 `个人资料_成就/排行` 的 `AvatarDisplay.ToggleHighlight/ToggleLock/IsAvatarLocked` 三条）。
+            //    后两跳在本页：大图 `Highlight` 恒关（两个原版调用点都传 `highlight = false`）；`ToggleLock` 自会话445 SHELL-D4-007 起
+            //    按 `IsAvatarLocked`（id≠已装备 且 未解锁）真实生效；离线默认全解锁时恒 false（首屏不变）。
             // 🔴 2026-10-31（C4）：原来这里只写 `_bigName/_bigArt`、**从不重设边框图** —— 换边框后大图不跟（真缺口，本轮补）。
             //    ⛔ 别把这两跳并回 `Refresh` 行内：`AvatarDisplay` 的那两个方法名是本档的映射词汇（账按名字对账），拆出来才核得动。
             if (_bigHighlight != null) _bigHighlight.gameObject.SetActive(false);   // 大图那份恒关（见常量注释）
@@ -641,19 +682,33 @@ namespace CardPresentation
                 var bd = _grid.GetChild(k).Find("Image Container/Border");
                 if (bd != null) bd.gameObject.SetActive(BorderOn);
             }
-            // 钮：预览 == 已装备 ⇒ `PlayerProfile/InUse`（不可点）；否则 ⇒ Select（可点）。
-            //   判据 = `AvatarTab__ToggleSelectButton.c` 的三分支（相等 / 未解锁 / 其他 ⇒ InUse / Locked / Select）。
+            // 钮三态（原版 `AvatarTab.ToggleSelectButton`）：预览==已装备 ⇒ `PlayerProfile/InUse` 不可点；未解锁 ⇒ `PlayerProfile/Unavailable`
+            //   不可点（会话445 补的第三态）；其余已解锁 ⇒ Select 可点。
             if (_btnLabel != null) _btnLabel.SetText(ButtonLabel());
-            if (_btnHit != null) _btnHit.Interactable = has && PreviewIndex != ProfileData.AvatarIndex;
+            // 原版 `ToggleSelectButton`：`interactable = avatar.IsUnlocked && id != 当前装备`（取证 §4.1）。未解锁第三态禁用。
+            if (_btnHit != null) _btnHit.Interactable = has && PreviewIndex != ProfileData.AvatarIndex && ProfileData.IsAvatarUnlocked(Avatars[PreviewIndex]);
         }
 
         /// <summary>那颗钮当前该印什么（自检也读它）。</summary>
         public string ButtonLabel()
         {
             bool has = PreviewIndex >= 0 && PreviewIndex < Avatars.Count;
-            return has && PreviewIndex == ProfileData.AvatarIndex
-                 ? AvatarButtonTerm(InUseTerm, "In use", "正在使用")
-                 : AvatarButtonTerm(BtnLabelTerm, "Select", "选择");
+            // 原版 `AvatarTab.ToggleSelectButton`（IL2 :219-275；取证 §4.1）三分支，判定顺序照原版：
+            //   ① id == 当前装备 → `PlayerProfile/InUse`（In use / 正在使用）
+            //   ② !IsUnlocked     → `PlayerProfile/Unavailable`（Unavailable / **不可用**）← 会话445 补的第三态（旧实现只有两态）
+            //   ③ 其他            → Select（`Demo/AvatarMenu/SelectAvatarButton` 与官方 `MainMenu/General/Select` 同文 Select/选择）
+            if (has && PreviewIndex == ProfileData.AvatarIndex) return AvatarButtonTerm(InUseTerm, "In use", "正在使用");
+            if (has && !ProfileData.IsAvatarUnlocked(Avatars[PreviewIndex])) return AvatarButtonTerm(UnavailableTerm, "Unavailable", "不可用");
+            return AvatarButtonTerm(BtnLabelTerm, "Select", "选择");
+        }
+
+        /// <summary>会话445 · SHELL-D4-007：大图 `AvatarDisplay.ToggleLock` 的复刻等价物 —— 只换/还原非 TMP 图形件（Image/Border/Highlight）
+        /// 的材质为原版 `Everguild/UI/Greyscale`（`ImageQuadMaterialModifier`）；TMP `Avatar Name` 不动。取不到原版 shader 时 modifier 出声并保持原色。</summary>
+        void ApplyBigPreviewLock(bool locked)
+        {
+            if (_bigHlMod != null) _bigHlMod.SetGreyScale(locked);
+            if (_bigBorderMod != null) _bigBorderMod.SetGreyScale(locked);
+            if (_bigArtMod != null) _bigArtMod.SetGreyScale(locked);
         }
 
         void OnSelectClicked() { DoShine(ShineDuration); ConfirmSelect(); }

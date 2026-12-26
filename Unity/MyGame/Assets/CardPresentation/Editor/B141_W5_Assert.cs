@@ -80,23 +80,27 @@ public static class B141_W5_Assert
     // ------------------------------------------------------------ A 页签规格（= 红点偏置的唯一来源）
     static void SectionA_页签规格()
     {
-        MenuCheck.Section(_sink, "A 左栏 6 颗键的 `BadgeDy`（5 个真实页签 + 母版）");
+        // 🆕 会话444（B2 Phase B 第一片）：storefront 清单改为 **4 个真实页签 + 1 颗母版 = 5 颗键**
+        //   （旧 5 真实页 [Cards,Daily,Items,VIP,Crates] 中假卡包 Cards 与重复 Boosters 已撤；主代理授权按新结构最小更新期望/索引）。
+        //   被测量的仍是「每一颗真实页签都显式带 +47.9」以及母版同值/缺省仍 −27.2 —— 判别力不变，只是颗数 5→4。
+        MenuCheck.Section(_sink, "A 左栏 5 颗键的 `BadgeDy`（4 个真实页签 + 母版；会话444 迁移）");
 
         var specs = ShopWindow.ButtonsNow();
-        C(specs != null ? specs.Length : -1, 6,
-          "A0（前提）左栏键表 = **6 颗** = 5 个真实页签 + 1 颗母版（`ShopWindow.ButtonsNow()`）");
-        if (specs == null || specs.Length != 6) return;
+        C(specs != null ? specs.Length : -1, 5,
+          "A0（前提）左栏键表 = **5 颗** = 4 个真实页签（真实 Packs + 3 离线 fixture 页）+ 1 颗母版（`ShopWindow.ButtonsNow()`；旧 6 颗含已撤假卡包页）");
+        if (specs == null || specs.Length != 5) return;
 
-        // 前提：前 5 颗是真实页签（有实例 ID），第 6 颗是母版（实例 ID 空）
-        bool realOk = true, masterOk = string.IsNullOrEmpty(specs[5].InstId);
-        for (int i = 0; i < 5; i++)
+        // 前提：前 4 颗是真实页签（有实例 ID），第 5 颗是母版（实例 ID 空）
+        const int RealTabs = 4;
+        bool realOk = true, masterOk = string.IsNullOrEmpty(specs[RealTabs].InstId);
+        for (int i = 0; i < RealTabs; i++)
             if (string.IsNullOrEmpty(specs[i].InstId)) realOk = false;
-        Tr(realOk, "A0b（前提）前 5 颗 `InstId` 非空 = 真实页签（否则下面按序号断的那几条断的不是页签）"
-                 + "｜🧨 键表顺序改了 ⇒ 本条先红（别让 A1–A5 静默断到母版上）");
-        Tr(masterOk, "A0c（前提）第 6 颗 `InstId` 为空 = 母版（`tabButtonPrefab`，`Initialize` 一进来就关掉）");
+        Tr(realOk, "A0b（前提）前 4 颗 `InstId` 非空 = 真实页签（否则下面按序号断的那几条断的不是页签）"
+                 + "｜🧨 键表顺序改了 ⇒ 本条先红（别让 A1–A4 静默断到母版上）");
+        Tr(masterOk, "A0c（前提）第 5 颗 `InstId` 为空 = 母版（`tabButtonPrefab`，`Initialize` 一进来就关掉）");
 
-        // ---- 5 个真实页签：dy 必须是 +47.9（⇒ 红点中心 = 键心上方 47.9 px）----
-        for (int i = 0; i < 5; i++)
+        // ---- 4 个真实页签：dy 必须是 +47.9（⇒ 红点中心 = 键心上方 47.9 px）----
+        for (int i = 0; i < RealTabs; i++)
         {
             N(specs[i].BadgeDy, OrigBadgeDy, 1e-3f,
               $"A{i + 1} 第 {i + 1} 个真实页签 `{specs[i].InstId}` 的 `BadgeDy` = **+{OrigBadgeDy}**"
@@ -112,18 +116,18 @@ public static class B141_W5_Assert
         + "｜🧨 把缺省改成 47.9 来「修」本账 ⇒ 本条红");
 
         // ---- 5 个真实页签必须【显式】传（不是靠缺省蒙对）----
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < RealTabs; i++)
             Tr(Math.Abs(specs[i].BadgeDy - dflt.BadgeDy) > 1e-3f,
                $"A7.{i + 1} 第 {i + 1} 个真实页签**显式**传了 badgeDy（实得 {specs[i].BadgeDy:F3} ≠ 缺省 {dflt.BadgeDy:F3}）"
              + "｜🧨 删掉那颗的命名参数 ⇒ 两值相等 ⇒ 本条红");
 
         // ---- 母版与页签一致 ----
-        N(specs[5].BadgeDy, OrigBadgeDy, 1e-3f,
-          "A8 母版（第 6 颗 `Booster Packs`）`BadgeDy` = **+47.9**（它一直是 47.9 —— 本账是「页签没继承」，不是母版错）");
+        N(specs[RealTabs].BadgeDy, OrigBadgeDy, 1e-3f,
+          "A8 母版（第 5 颗 `Booster Packs`，index 4）`BadgeDy` = **+47.9**（它一直是 47.9 —— 本账是「页签没继承」，不是母版错）");
         bool same = true;
-        for (int i = 0; i < 5; i++)
-            if (Math.Abs(specs[i].BadgeDy - specs[5].BadgeDy) > 1e-3f) same = false;
-        Tr(same, "A8b **母版与 5 个真实页签同值**（原版运行期由 `CreateStoreTab` 克隆母版 ⇒ 红点偏置必须一样）"
+        for (int i = 0; i < RealTabs; i++)
+            if (Math.Abs(specs[i].BadgeDy - specs[RealTabs].BadgeDy) > 1e-3f) same = false;
+        Tr(same, "A8b **母版与 4 个真实页签同值**（原版运行期由 `CreateStoreTab` 克隆母版 ⇒ 红点偏置必须一样）"
                + "｜🧨 只改母版或只改页签 ⇒ 红");
 
         // ---- 键心口径：三个字面量（原版 / 修前 / 差）----
@@ -146,7 +150,7 @@ public static class B141_W5_Assert
         if (shopSrc == null || baseSrc == null) return;
 
         C(CountOfCode(shopSrc, "badgeDy: 47.9f"), 5,
-          "S1 `Shell/ShopWindow.cs` 的**非注释代码**里 `badgeDy: 47.9f` 恰好 **5** 处（5 个真实页签各一处）"
+          "S1 `Shell/ShopWindow.cs` 的**非注释代码**里 `badgeDy: 47.9f` 恰好 **5** 处 = 4 个真实页签各一处 + 母版显式一处（会话444：清单由固定 5 真页改 4 真页，母版改成命名参数仍显式传；源码闸计数不变）"
         + "｜🧨 少一处（某一颗没继承）或多一处（顺手改了别处）⇒ 红");
 
         C(CountOfCode(baseSrc, "float badgeDy = -27.2f"), 1,

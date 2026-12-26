@@ -357,27 +357,29 @@ public static class B103F4_Assert
             ST(w2 != null, "（前提）第二扇商店窗建得出来");
             if (w2 == null) return;
             mgr.OpenWindow(w2);
-            SC(w2.CurrentTab, WindowTabType.ShopCards, "（前提）不带阵营提示 ⇒ 落在第 1 页 Cards");
+            // 🆕 会话444（B2 Phase B 第一片）迁移：现实页0 = 真实 Packs（BoosterShopTab → ShopCrates），格 = `BoosterOfferCell` 的 `BoosterOfferContainer_i`。
+            //   整卡入口节点名 = `raycast target`（原版 EverguildButton；旧 Catalog `InfoHit` 已随假卡包下线）→ 同一条 `OpenBoosterInfo(idx)`。
+            SC(w2.CurrentTab, WindowTabType.ShopCrates, "（前提）不带阵营提示 ⇒ 落真实 Packs 页（`ShopCrates`；旧 Cards 假卡包页已撤）");
 
             var page0 = w2.PageOf(0);
-            ST(page0 != null, "（前提）第 1 页的 `ShopTabPage` 拿得到");
+            ST(page0 != null, "（前提）第 1 页（真实 Packs）的 `ShopTabPage` 拿得到");
             if (page0 != null)
             {
-                var cell0 = MenuCheck.FindChild(page0.transform, "CatalogItemShopContainer_0");
-                ST(cell0 != null, "（前提）第 1 页第 1 件的格子 `CatalogItemShopContainer_0` 在");
-                var infoHit = cell0 != null ? cell0.Find("InfoHit") : null;
+                var cell0 = page0.transform.Find("Packs Scroll View/Viewport/Content/BoosterOfferContainer_0");
+                ST(cell0 != null, "（前提）真实 Packs 第 1 格 `BoosterOfferContainer_0` 在");
+                var infoHit = cell0 != null ? cell0.Find("raycast target") : null;
                 var infoWb = infoHit != null ? infoHit.GetComponent<WindowButton>() : null;
-                ST(infoWb != null, "（前提）那颗格子上有 `InfoHit`（玩家点主图的那颗命中区）");
+                ST(infoWb != null, "（前提）真实卡包格上有整卡命中区 `raycast target`（透明 WindowButton；原版整卡 OnClick→OpenContainer）");
                 if (infoWb != null)
                 {
-                    bool ok = ClickByQuad(_shop, infoHit, infoWb, "第 1 页第 1 件的主图 `InfoHit`");
-                    ST(ok, "…这一下点在它**渲出来那块的中心**上（真鼠标点得到）");
+                    bool ok = ClickByQuad(_shop, infoHit, infoWb, "真实 Packs 第 1 件的整卡命中区 `raycast target`");
+                    ST(ok, "…这一下点在它**渲出来那块的中心**上（真鼠标点得到；`PointerLayer.ButtonAt` 选中整卡 WindowButton）");
                     var pop = page0.LastBoosterInfo;
-                    ST(pop != null, "★★ 点**主图** ⇒ 开出卡包详情窗（这条链此前只有「直调 `OpenBoosterInfo(0)`」的断言）"
-                        + "｜🧨 `MenuDraw.Hit(cell, \"InfoHit\", …)` 那一句删掉 ⇒ 前面「有 `InfoHit`」先红、这里也红");
+                    ST(pop != null, "★★ 点**整卡** ⇒ 开出卡包详情窗（原版整卡 OnClick→OpenContainer 的复刻入口）"
+                        + "｜🧨 删掉 `BoosterOfferCell` 的整卡 `MenuDraw.Hit(cell, \"raycast target\", …)` ⇒ 前面前提先红、这里也红");
                     if (pop != null)
                     {
-                        SC(pop.Page, 0, "★ …弹窗的页 = 1（0 基 0）");
+                        SC(pop.Page, 0, "★ …弹窗的页 = 0（真实 Packs）");
                         SC(pop.Index, 0,
                             "★★ …件号 = **被点的那一件**（0）｜🧨 把 `() => OpenBoosterInfo(idx)` 写成固定下标 ⇒ 本条红");
                         pop.Close();

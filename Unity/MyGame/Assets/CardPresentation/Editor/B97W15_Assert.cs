@@ -89,10 +89,15 @@ public static class B97W15Assert
         Tr(WindowButton.GrayShaderAvailable,
            "W15-0b 前提：原版灰化 shader `" + WindowButton.GrayShaderName + "` 取得到"
            + "（取不到时 `RefreshGray` 会**静默不变灰**并记 `MissingGrayArt` ⇒ 后面的「灰了」会假红/假绿）");
-        var page = win != null ? win.PageOf(0) : null;
-        Tr(page != null, "W15-0c 前提：Cards 页（第 1 页）的 `ShopTabPage` 建出来了");
+        // 🆕 会话444（B2 Phase B 第一片）迁移：旧夹具页0 `Card Shop Tab`（Catalog 假卡包，旧 `_cards[0]` 限购1/5）已下线；
+        //   真实 Packs 页（index0）走 `BoosterOfferCell`，未接线硬禁 ⇒ 售罄变灰这条 Catalog 机制改在仍挂载的 Catalog fixture `Daily`（index1）上验：
+        //   `Daily Gold Cache`（slot0：出厂 Available=1 / Max=1、gold1200、有 gold 小图、非售罄）+ `Daily Skulls`（slot2：Max=0 无限购对照）。
+        //   「卖完最后一支 → `ShopData.Buy` 成功 → `Setup()` 重建 → 价钮 Greyscale + Price Icon 一起灰 → Reset 退出灰」整条链逐项保留（期望值按 fixture 真值 1/1→0/1）。
+        const int Pg = 1;
+        var page = win != null ? win.PageOf(Pg) : null;
+        Tr(page != null, "W15-0c 前提：fixture Daily 页（index 1，Catalog 族）的 `ShopTabPage` 建出来了");
         if (page == null) return;
-        C(page.Type, WindowTabType.ShopCards, "W15-0d 前提：`PageOf(0)` 就是 Cards 页（`WindowTabType.ShopCards`）");
+        C(page.Type, WindowTabType.ShopDaily, "W15-0d 前提：`PageOf(1)` 是 fixture Daily 页（`WindowTabType.ShopDaily`；真实 Packs 页不再承担 Catalog 灰化夹具）");
 
         string prevDir = ShopData.OverrideDir;
         ShopData.OverrideDir = "d:/4/_tmp_view/shop_selftest_soldoutgray";   // ⛔ 不动玩家真存档
@@ -102,9 +107,10 @@ public static class B97W15Assert
             page.Setup();                 // 按当前数据重建 Cards 页（= 生产路径「买完之后那一跳」）
 
             // ---- 前提：三件商品的三态（出厂值全是字面量，⛔ 不从被测实现读）----
-            C(ShopData.AvailableOf(0, 0), 1, "W15-1 前提：第 1 件限购剩 **1/5**（还能买一次）");
-            C(ShopData.SoldOut(0, 0), false, "W15-1b 前提：第 1 件**没售罄**");
-            C(ShopData.SoldOut(0, 2), false, "W15-1c 前提：第 3 件 `AvailableMax = 0`（= **0/0 不是售罄**，原版 `max < 1 ⇒ 可买`）");
+            C(ShopData.AvailableOf(Pg, 0), 1, "W15-1 前提：fixture `Daily Gold Cache` 限购剩 **1/1**（还能买一次；旧夹具 1/5 已下线）");
+            C(ShopData.Offers(Pg)[0].AvailableMax, 1, "W15-1a 前提：该件限购上限 = **1**");
+            C(ShopData.SoldOut(Pg, 0), false, "W15-1b 前提：第 1 件**没售罄**");
+            C(ShopData.SoldOut(Pg, 2), false, "W15-1c 前提：第 3 件 `Daily Skulls` `AvailableMax = 0`（= **0/0 不是售罄**，原版 `max < 1 ⇒ 可买`）");
 
             var cell0 = Cell(page, 0);
             Tr(cell0 != null, "W15-2 前提：第 1 格 `CatalogItemShopContainer_0` 建出来了");
@@ -115,19 +121,20 @@ public static class B97W15Assert
                + "（取不到时 `MenuDraw.Rect` 返回 null ⇒ 原版那颗件本来就不存在，下面的「一起灰」无从谈起 —— ⛔ 不许静默跳过）");
 
             // ---- 两态对照 ①：未售罄 ⇒ 不灰（防「无条件变灰」）----
-            Tr(wb0 != null && !wb0.GrayedForTest, "W15-3 ★★ 未售罄（1/5）⇒ 价签钮**没灰**｜🧨 去掉 `if (ShopData.SoldOut…)` ⇒ 本条红");
+            Tr(wb0 != null && !wb0.GrayedForTest, "W15-3 ★★ 未售罄（1/1）⇒ 价签钮**没灰**｜🧨 去掉 `if (ShopData.SoldOut…)` ⇒ 本条红");
             var wb2 = PriceButton(Cell(page, 2));
             Tr(wb2 != null && !wb2.GrayedForTest,
                "W15-4 ★★ `0/0`（**没有**限购信息）那一格也**没灰**"
                + "｜🧨 把 `SoldOut` 误写成 `Available <= 0` ⇒ 本条红（原版 `max < 1 ⇒ 可买`）");
 
             // ---- 买掉最后一件（`ShopData.Buy` = `DoBuy` 里那句原样的数据层调用）----
+            if (cell0 == null) { Tr(false, "W15-5 前提：第 1 格 `CatalogItemShopContainer_0` 不在 ⇒ 后续售罄灰化链无法执行（如实红，不抛 NRE）"); return; }
             int idBefore = cell0.GetInstanceID();
-            int owned0 = ShopData.OwnedOf(0, 0);
-            string got = ShopData.Buy(0, 0);
+            int owned0 = ShopData.OwnedOf(Pg, 0);
+            string got = ShopData.Buy(Pg, 0);   // 🆕 会话444：fixture Daily Gold Cache（1/1 → 0/1）
             Tr(ShopData.PurchaseSucceeded(got), "W15-5 前提：还剩 1 支 ⇒ `ShopData.Buy` 成功（返回 `" + got + "`）");
-            C(ShopData.SoldOut(0, 0), true, "W15-5b 前提：卖完 ⇒ `ShopData.SoldOut` 真");
-            C(ShopData.OwnedOf(0, 0), owned0 + 1, "W15-5c 前提：拥有数 +1");
+            C(ShopData.SoldOut(Pg, 0), true, "W15-5b 前提：卖完（0/1）⇒ `ShopData.SoldOut` 真");
+            C(ShopData.OwnedOf(Pg, 0), owned0 + 1, "W15-5c 前提：拥有数 +1");
 
             // ---- 生产路径的「买完之后那一跳」（`ShopTabPage.cs:800` 那句 `Setup()`，一字不差）----
             page.Setup();
@@ -170,7 +177,7 @@ public static class B97W15Assert
             page.Setup();
             var wb0c = PriceButton(Cell(page, 0));
             Tr(wb0c != null && !wb0c.GrayedForTest,
-               "W15-11 ★★ 两态对照：复位（1/5 可买）⇒ 价签钮**退出灰化**｜🧨 灰做成无条件/不清 ⇒ 本条红");
+               "W15-11 ★★ 两态对照：复位（1/1 可买）⇒ 价签钮**退出灰化**｜🧨 灰做成无条件/不清 ⇒ 本条红");
             Tr(wb0c != null && !wb0c.SoftDisabled,
                "W15-11b …`SoftDisabled` 也回到 **false**（灰的**输入**被清掉，不只是材质还原）");
         }

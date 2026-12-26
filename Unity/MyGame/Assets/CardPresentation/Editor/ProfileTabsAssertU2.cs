@@ -39,11 +39,10 @@
 //  U2-6 【第 6 键不可点】`Ranked` 键下**没有** `Hit` 命中区 / `WindowButton`（或整键 inactive）——
 //        即「点了不会切页」。判据 = 用户拍板隐藏 ⇒ 它不该有入口。
 //  ---- 以下是「个人资料页」（用户 2026-10-24 点名复查的那一页）----
-//  U2-7 `Highest Rank/Content/footer/MainRating` **关**（出厂 `displaySeals=0`）。
-//  U2-8 `Global Rating` **挂在 `MainRating` 下面**（原版父链 `footer/MainRating/Global Rating`），
-//        且 Highest 那一份**随 `MainRating` 一起不可见**（改前它建在 `footer` 上 ⇒ 关不掉 ⇒
-//        实拍里那张卡**左外侧**浮着一颗小图标 + 破折号）。
-//  U2-9 `Current Rank` 的 `Global Rating` 仍**可见**（出厂 T 的那一份）。
+//  U2-7 `MainRating` 两卡都 **开**（会话445 D4-011 改按原版 V2 传奇支：演示号7=07-Legend；旧断言「Highest 一律关」钉的是混合态）。
+//  U2-8 `Global Rating` **挂在 `MainRating` 下面**（原版父链 `footer/MainRating/Global Rating`），传奇支两卡都可见。
+//  U2-9 `Current Rank` 的 `Global Rating` **可见**（传奇支 ON；非传奇支 OFF 由 D4ProfileFixes 非传奇夹具断）。
+//  U2-11 传奇支两卡 `Mission Milestones Progress` 封印都 OFF（节点仍建，SetActive(false)）。
 //  U2-10 「当前战役」格的底图 = **`40K_profile_campaign_bg_*`** 族（不是通用红底 `UI_Deck_Information_submenu_Back`），
 //        且 = 该阵营在**唯一那份阵营图表**里的名字（`PurchasePremiumWindow.ArmyBackgroundArt`）。
 
@@ -223,25 +222,28 @@ public static class ProfileTabsAssertU2
         Ok(page != null, "U2-7 前置：`Profile Tab` 页根在");
         if (page == null) return;
 
+        // 会话445 · SHELL-D4-011：演示段位号 7 = `07-Legend` ⇒ 原版 `RankingDisplay.Initialize` 走 **V2 传奇支**：
+        //   `ratingHolder`(MainRating) 两卡都 SetActive(true)；`ratingDisplay`(Global Rating) 两卡都 SetActive(true)；
+        //   `sealCountDisplay`(Mission Milestones Progress) SetActive(false)。旧断言把「07-Legend + 非传奇 displaySeals 摆法」的混合态钉死了，现按原版分支改。
         var curMr = FindChild(page, "Ranking/Current Rank/Content/footer/MainRating");
         var hiMr = FindChild(page, "Ranking/Highest Rank/Content/footer/MainRating");
-        Ok(hiMr != null && !hiMr.gameObject.activeSelf,
-           "U2-7 `Highest Rank/MainRating` **关**（出厂 `displaySeals=0` —— 两份卡逐项不同）");
         Ok(curMr != null && curMr.gameObject.activeSelf,
-           "U2-7 `Current Rank/MainRating` **开**（出厂 T：`displaySeals=1`）");
-
-        // ⚠️ 本窗出厂停在 **Title** 页（`DefaultTabIndex = 2`）⇒ 这里**不切页**（切了会打乱宿主后面那几条），
-        //    改用「沿父链逐节点 `activeSelf`」算**页内有效可见性**（`ChainOn`）；⛔ 不用 `activeInHierarchy`
-        //    —— 页根关着时它对**所有**子件都恒 false，会把 U2-9 误判成红。
+           "U2-7 `Current Rank/MainRating` **开**（传奇支；非传奇支 Current displaySeals=1 也开）");
+        Ok(hiMr != null && hiMr.gameObject.activeSelf,
+           "U2-7 `Highest Rank/MainRating` **开**（V2 IsLegendary=true 支：原版 RatingDisplay 显式 SetActive(true)；旧混合态按 displaySeals=0 关掉是错的）"
+           + "｜🧨 改回「Highest 一律关」⇒ 本条红");
         var hiGr = hiMr != null ? FindChild(hiMr, "Global Rating") : null;
         var curGr = curMr != null ? FindChild(curMr, "Global Rating") : null;
         Ok(hiGr != null && curGr != null,
            "U2-8 `Global Rating` **挂在 `MainRating` 下面**（原版父链 `footer/MainRating/Global Rating`）");
-        Ok(hiGr != null && hiGr.gameObject.activeSelf && !ChainOn(hiGr.gameObject, page),
-           "U2-8 `Highest Rank` 的 `Global Rating` **随 `MainRating` 一起不可见**"
-           + "（改前它建在 `footer` 上 ⇒ 关不掉 ⇒ 实拍里那张卡**左外侧**浮着一颗图标 + 破折号）");
+        Ok(hiGr != null && ChainOn(hiGr.gameObject, page),
+           "U2-8 Highest 传奇支的 `Global Rating` **可见**（原版 `ratingDisplay.Initialize(num2, sprite1, …)` + SetActive(true)）");
         Ok(curGr != null && ChainOn(curGr.gameObject, page),
-           "U2-9 `Current Rank` 的 `Global Rating` 仍**可见**（出厂 T 那一份）");
+           "U2-9 Current 传奇支的 `Global Rating` **可见**（原版 `gameObject6.SetActive(true)`；非传奇支才应关 —— 见 D4ProfileFixes 双分支夹具）");
+        var curMs = curMr != null ? FindChild(curMr, "Mission Milestones Progress") : null;
+        var hiMs = hiMr != null ? FindChild(hiMr, "Mission Milestones Progress") : null;
+        Ok(curMs != null && !curMs.gameObject.activeSelf && hiMs != null && !hiMs.gameObject.activeSelf,
+           "U2-11 传奇支两卡 `Mission Milestones Progress`（封印）**都 OFF**（原版 `sealCountDisplay.gameObject.SetActive(false)`）");
 
         var campBase = FindChild(page, "Events/Campaign Profile Container/Player Profile Container Base");
         var q = campBase != null ? campBase.GetComponent<ImageQuad>() : null;

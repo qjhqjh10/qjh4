@@ -1918,9 +1918,21 @@ public static class IconSetup
 
                     // ── ② 文案没被版式改动 ──────────────────────────────────────
                     string title = CardPresentation.Tooltip.TitleTextForTest;
-                    Check(title != null && title.Contains("盔甲") && title.Contains("Armour")
-                          && title.IndexOf("<sprite", System.StringComparison.Ordinal) < 0,
-                          "★ ⑭② 标题那颗 = **纯标题**（`盔甲（Armour）` 那一型）、**不再含 `<sprite>`**（图标已经搬到独立件）" +
+                    // 🆕 2026-12-26（会话444 · `SHELL-TEST-001`）：**只改测试期望**。
+                    //   旧期望 `title.Contains("Armour")` 钉的是会话441 `CARDTEXT-002` 之前复刻自加的「盔甲（Armour）」英文括注；产品已按原版改对，测试没同步。
+                    //   原版真值（只读 `d:/2/tools/decomp_full/`）：`TextTooltipController__GetTraitTooltip.c:30,35-36` 标题 =
+                    //     `GameStaticData.TraitNameToStringNoImage(枚举, 1, 0)`；`GameStaticData__TraitNameToStringNoImage.c:24-44`
+                    //     只拼 `"Card_Trait/" + Enum.ToString()` 交 I2 `GetTermTranslation`，取不到才退回枚举名 —— ⛔ 没有英文括注。
+                    //   官方值（`Resources/official_loc_13lang.json`，独立现读；⛔ 不是从被测的 `TitleTextForTest` 回读）：
+                    //     `Card_Trait/armour` zh=`盔甲`、en=`Armour`（正文 `CardTraitDescription/armour` zh=`受到的伤害减少X点，最少为1`）。
+                    //   ⇒ 中文档标题 = 官方 zh 列的**纯标题**「盔甲」：无 `<sprite>`、无英文 `Armour`、无全/半角括注。
+                    //   🧨 改坏法：产品退回旧括注「盔甲（Armour）」、英文档串中文、或把 `<sprite>` 留在标题里 ⇒ 下面红。⛔ 不许改 Tooltip 产品去迁就旧期望。
+                    const string armourTitleZhOfficial = "盔甲";
+                    Check(title != null && title == armourTitleZhOfficial
+                          && title.IndexOf("Armour", System.StringComparison.Ordinal) < 0
+                          && title.IndexOf("<sprite", System.StringComparison.Ordinal) < 0
+                          && title.IndexOf('（') < 0 && title.IndexOf('(') < 0,
+                          "★ ⑭② 标题那颗 = 官方 `Card_Trait/armour` 中文列 **纯标题**「盔甲」（原版 `GetTraitTooltip` 只取 I2 本地化名，⛔ 无英文括注）、**不再含 `<sprite>`**（图标已经搬到独立件）" +
                           " —— 实得「" + title + "」", ref bad);
                     int nl = rawTip.IndexOf('\n');
                     string rawBody = nl < 0 ? "" : rawTip.Substring(nl + 1);

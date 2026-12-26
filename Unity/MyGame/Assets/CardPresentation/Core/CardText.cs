@@ -873,7 +873,7 @@ namespace CardPresentation
         ///
         /// <para>**三档行为**（铁律 5·c：一个值 ≠ 全部情况）：
         /// · **中文档** ⇒ `Name(c.Name, c.NameZh)`（与改前逐字节相同）；
-        /// · **英文档** ⇒ `Name(c.Name, c.NameZh)`（`Zh` 为 false ⇒ 落到英文 id，与改前逐字节相同）；
+        /// · **英文档** ⇒ 🆕 会话443（`SHELL-CARDTEXT-003`）：原版卡先取官方 `Card_Name/&lt;c.Id&gt;` 的 **en 原值**（逐字节，含官方自带的尾随空格；缺键 / 自建卡才回落 `Name(c.Name, c.NameZh)`）；
         /// · **其余 10 种** ⇒ 官方 `Card_Name/&lt;c.Id&gt;`；**缺键 ⇒ 回退英文卡名**（`c.Name`）并出声一次
         ///   （`Loc.Lang13Current` 那条去重通道，⛔ 不静默、⛔ 不印键名）。</para>
         ///
@@ -894,7 +894,7 @@ namespace CardPresentation
                 if (!string.IsNullOrEmpty(v13)) return v13;
                 return string.IsNullOrEmpty(c.Name) ? c.Id : c.Name;      // 回退英文（⛔ 不返回空串）
             }
-            return Name(c.Name, c.NameZh);
+            return NameWithOfficialEnglish(c, cur);
         }
 
         /// <summary>关键词的中文名。`ARMOUR 2` 那种带数值的由调用方拼（`Keyword(Armour) + " " + n`）。
@@ -1013,6 +1013,25 @@ namespace CardPresentation
         public static IEnumerable<string> AllChinese()
         {
             foreach (var v in Loc.AllChinese()) yield return v;
+        }
+
+        /// <summary>会话443（`SHELL-CARDTEXT-003`）：`Name(CardDef)` 在中/英语档的取值 —— 英语档的原版卡改读官方 `Card_Name/&lt;id&gt;` 的 en 原值。
+        /// <para>原版判据：`RawCardScript.GetLocalizedCardName`（`d:/2/tools/decomp_full/RawCardScript__GetLocalizedCardName.c:16-46`）
+        /// 一律 `GetTranslation("Card_Name/" + GetCardNameTerm(raw))` 并原样返回 I2 串；`CardText.cs` 旧英文支走 `c.Name`
+        /// （`cards_engine.name`，生成器已去尾空白）⇒ 全池 1129 × 中英只有 `SAU57 Tomb World` 英文名差官方 1 个尾随 U+0020
+        /// （`official_loc_13lang.json` `Card_Name/SAU57` = `"Tomb World "`；审计 `会话441/card_text/out/card_text_diff.tsv` 唯一 P2 卡名）。
+        /// 本函数不改官方表、不改 `cards_engine.name`：只在显示层按 id 取官方精确串（英文数字版逐字节同源）。
+        /// ⚠️ 只动英语档 + `FromOriginalPool` 且有 `Id`：中文档仍 `Name(c.Name, c.NameZh)`（中文名不动）；其余 11 语走上文 `Lang13Current`；
+        /// 英文档缺官方键的两张隐藏附魔（`e8cf1eb5…` / `9218576f…`）与 13 张自建 `TRANSFORM_*` 回落旧路（⛔ 不编名字）。
+        /// `CardData.id` 仍 = `c.Name`（配对/搜索/规则按 id 的逻辑不经过这里）。</para></summary>
+        static string NameWithOfficialEnglish(RuleEngine.CardDef c, AvailableLanguages cur)
+        {
+            if (cur == AvailableLanguages.English && c.FromOriginalPool && !string.IsNullOrEmpty(c.Id))
+            {
+                string en = Loc.OfficialEnglish(CardNameTermPrefix + c.Id);   // `Card_Name/<id>` 的 en 列原值（`Lang13Text`：不 Trim、不回退）
+                if (!string.IsNullOrEmpty(en)) return en;
+            }
+            return Name(c.Name, c.NameZh);
         }
     }
 }

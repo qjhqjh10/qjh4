@@ -4173,7 +4173,7 @@ namespace CardPresentation
             //   账上点名的那三条（`WFEffectCards.Resolver` / `WFModuleCollisions.ColliderLookup` /
             //   `WFModuleScaleByTarget.MinionLines`）与同一族的其余十几条**一条都没摘**。
             //   ⇒ 现在整串走一处判据（清单在 `ForEachStaticHook`）。
-            DetachStaticHooks(); MissionChallenge.MatchPlayMode = null; MissionChallenge.MatchIsReplay = null; MissionChallenge.MatchIsTutorial = null;   // 🆕 2026-10-29（B98_H4）：`MissionChallenge` 三个模式闸复原成 `null`（= 原版「没有 `BattleManager` ⇒ `ValidateMatchConditions()` 放行」那一支，判据 `MissionChallenge__ValidateMatchConditions.c:31-33`）。⛔ **别并进 `ForEachStaticHook` 清单** —— 那张清单是 `StaticHookCount`/`StaticHookSlots` 断言的分子分母
+            DetachStaticHooks(); OfflineCardTextPatch.ClearBattleMode(); MissionChallenge.MatchPlayMode = null; MissionChallenge.MatchIsReplay = null; MissionChallenge.MatchIsTutorial = null;   // 🆕 2026-10-29（B98_H4）：`MissionChallenge` 三个模式闸复原成 `null`（= 原版「没有 `BattleManager` ⇒ `ValidateMatchConditions()` 放行」那一支，判据 `MissionChallenge__ValidateMatchConditions.c:31-33`）。⛔ **别并进 `ForEachStaticHook` 清单** —— 那张清单是 `StaticHookCount`/`StaticHookSlots` 断言的分子分母
             // 🆕 2026-10-19（B1 · 偏差 6）：**技能拍的载体是根节点**（不在本组件底下）——
             //   不在这里收，退出战斗时它们会留在场景里（带着上一局的特效）。
             ClearAbilityVfxMoves();
@@ -5530,7 +5530,7 @@ namespace CardPresentation
             //   没显式给 ⇒ 退回「这副牌自己带的模式」：与 `_vars` **同一条判据**（§2.7），
             //   所以「自检直接调 `Begin`」与「老调用点没传」这两条路**与今天逐字一致**。
             Ctx.PlayMode = ResolvePlayMode(playMode); ApplyMatchTypeFromContext(); NotifyGameModesMatchStarted(); _foeDisplayName = null; _preActionCursor = Ctx.RandomNumbersIndex; ReplayCursorDivergenceForTest = -1; RandomCursorChainGapForTest = 0;   // 🆕 2026-11-05（B143-W6）：随机游标链的**起点** = `NewBattle` 之后那一刻（硬币已掷完、牌库已洗）；回放侧逐动作对账的清零点   // 🆕 2026-10-31（`B108_A2` · AUD08）：每局清掉上一局的离线 bot 名（**懒生成**，见类尾 `FoeDisplayName()`；⛔ 不在这里摇 —— 本局是联机时 `_net` 此刻还没 `Attach`，在这摇会白摇）｜🆕 2026-10-31（B106_W2 · AUD10 §二 #1b）：原版 `PlayEvent.StartMatchNoCheck` 首句就是 `GameModes.SetAsCurrentlyPlayingEvent(this)`（判据 `decomp_b91/…StartMatchNoCheck__1127900.c:64-66`）—— 少了这一跳 `CurrentPlayingEvent` 恒 null ⇒ 结算的 `CombatFinished` 必然早退｜✅ 2026-11-04（`B140_WM` · `B140-WM-01`）：`ApplyMatchTypeFromContext()` —— 本局 `matchType` 的唯一赋值口（原版 `MatchData..ctor` + `SetBotOpponent` 翻转），原先恒 80 ⇒ 时钟恒 240 s
-            _playMode = Ctx.PlayMode; InstallMissionChallengeMatchGates(); AssignAiDifficultyForThisMatch();   // 🆕 2026-10-29（B98_H4 · `报告/B98_A11.md` §4·3）：把 `MissionChallenge` 的三个模式闸装上（原来生产代码**一个都没装** ⇒ `ValidateMatchConditions()` 恒真）。同一物理行追加 ⇒ 零行数漂移；摘在 `OnDestroy` 的 `DetachStaticHooks()` 那一行
+            _playMode = Ctx.PlayMode; OfflineCardTextPatch.SetBattleMode(Ctx.PlayMode); InstallMissionChallengeMatchGates(); AssignAiDifficultyForThisMatch();   // 🆕 2026-10-29（B98_H4 · `报告/B98_A11.md` §4·3）：把 `MissionChallenge` 的三个模式闸装上（原来生产代码**一个都没装** ⇒ `ValidateMatchConditions()` 恒真）。同一物理行追加 ⇒ 零行数漂移；摘在 `OnDestroy` 的 `DetachStaticHooks()` 那一行
             // 🔴 **2026-10-24（执行代理 `W9`）**：**回放逐动作全量指纹的那一格「开局」** ——
             //   录制端（`RecBegin` → `ReplayFingerprintTrace.RecordStart`）与回放端
             //   （`PlayReplay` 重建之后 `CheckStart`）**取同一个程序点**：`RuleCore.NewBattle` 刚返回这一刻。
@@ -28344,7 +28344,7 @@ namespace CardPresentation
                 frame = FactionColor(cardFaction),
                 faction = cardFaction,
                 rarity = u.Card != null ? u.Card.Rarity : null,   // 卡框按稀有度分四档
-                subtype = u.Card != null ? u.Card.Subtype : "",   traitRev = u.TraitRev,   // 卡面下方的兵种行（`RaceText`）｜🔴 2026-11-02（`B120_W27` · `D118-80`）：引擎侧 `UnitState.TraitRev` 的透传 = `B120-W20` dirty 链的**唯一开关**（不接 ⇒ 恒 0 = 未接线、`SetBadgesDirtyAware` 走老行为）。同一物理行追加 ⇒ 行数零变化（本文件下游有账的 A 行落点）
+                subtype = u.Card != null ? CardFaceSubtype(u.Card) : "",   traitRev = u.TraitRev,   // 卡面下方的兵种行（`RaceText`）：会话443 · SHELL-CARDTEXT-003 起由 `CardFaceSubtype` 按原版 `CardRaceToString` 给【显示串】，规则 `CardDef.Subtype` 不动｜🔴 2026-11-02（`B120_W27` · `D118-80`）：引擎侧 `UnitState.TraitRev` 的透传 = `B120-W20` dirty 链的**唯一开关**（不接 ⇒ 恒 0 = 未接线、`SetBadgesDirtyAware` 走老行为）。同一物理行追加 ⇒ 行数零变化（本文件下游有账的 A 行落点）
             };
         }
 
@@ -28428,7 +28428,7 @@ namespace CardPresentation
                 frame = FactionColor(faction),
                 faction = faction,
                 rarity = c.Rarity,                 // 卡框按稀有度分四档
-                subtype = c.Subtype,               // 卡面下方的兵种行（**印不印由 CardView.SubtypeLine 判**）
+                subtype = CardFaceSubtype(c),      // 卡面下方的兵种行（**印不印由 CardView.SubtypeLine 判**）｜会话443 · SHELL-CARDTEXT-003：显示串走 `CardFaceSubtype`（原版 `CardRaceToString`），⛔ 不改 `c.Subtype` 的规则口径
                 type = c.Type,                     // 判「印不印兵种行」要用它（`hero`/`defence` 也印）
                 // 🆕 2026-10-26（批次 3 · E5 · 卡牌线①a）：原版 = 「`spellType != 0` 才印兵种行 / 文字态才 4」
                 //   （判据两份方法体互证 → `Core/CardView.cs` 类尾 `TacticSubtypeLineShown` 的 doc）。
@@ -28511,10 +28511,33 @@ namespace CardPresentation
             //   —— 那是「**这张卡有没有中文**」，**不是**「**当前语档是不是中文**」⇒ **绕过 `CardText.Zh`**：
             //   切成 English 之后卡名（`ToCardData` 走 `CardText.Name`）变英文、而**卡面正文仍印中文**
             //   （半中半英）。这是 `Core/CardText.cs` 那一族缺陷的**第三处**，见 `CardDisplayName` 的 doc。
-            //   ⚠️ `zh` 同时决定 `CardIcons.Rewrite` 取哪一份图标计划（`descZh` / `desc`）——
+            //   ⚠️ 渲染语档同时决定 `CardIcons.Rewrite` 取哪一份图标计划（`descZh` / `desc`）——
             //   英文档下本来就该用英文那一份 ⇒ 这一改**顺带把图标也对齐**。
-            bool zh = CardText.Zh && !string.IsNullOrEmpty(c.DescZh);
-            string body = zh ? c.DescZh : c.Desc;
+            // 🆕 2026-12-26（会话444 · 施工子代理 · 账 `SHELL-CARDTEXT-004`）：**「玩家是不是中文档」与「旧 OCR 中文回退列有没有字」拆成两个闸**。
+            //   病灶（既有）：旧码 `zh = CardText.Zh && !IsNullOrEmpty(c.DescZh)` 同时当三件事用 ——
+            //     ① 官方缺键时回退正文取 `DescZh` 还是 `Desc`；② 官方表取词/回退哪一列；③ `CardIcons.Rewrite` / `RewriteMarks` 按哪国语渲染记号。
+            //   `GOF8 Hornhelmz' Boy` 的 `cards_engine.descZh` 为空（`desc` 也空、`keywords=["Tide 2"]`），只是**回退源**缺失，
+            //   并不等于玩家不在中文档 ⇒ 旧码 `zh=false`，中文档命中官方 `Card_Description/GOF8`（zh=en=`[[tide]] 2`）后，
+            //   `RewriteMarks` 按英文列取 `Card_Trait/tide` → 卡面印成 `Tide 2`（应为 `潮汐 2`）。
+            //   原版判据（只读 `d:/2/tools/decomp_full/`）：`BasicCardUI__SetCardTextsExcludingStats.c:15-25` 正文只取
+            //     `GetLocalizedCardDescWithLineBreak`（I2 `Card_Description/<ref或id>` 的**当前语档**值）整串灌给卡面；
+            //     `ModifyLocalization.c:440-456` 的 `[[枚举名]]` → `GameStaticData.TraitNameToString` → `I2 GetTermTranslation("Card_Trait/"+枚举名)`，
+            //     取词同样跟**当前语档**，没有「这张卡有没有中文旧 OCR 列」这道闸。
+            //   官方值（`Resources/official_loc_13lang.json`）：`Card_Description/GOF8` zh=en=`[[tide]] 2`；`Card_Trait/tide` zh=`潮汐` / en=`Tide`。
+            //   ⇒ `zh` 恢复为纯渲染语档（`CardText.Zh`：语档中文 **且** 中文字体资产可用）；`zhDesc` 只管旧 OCR 回退正文取哪一列。
+            //   ⚠️ 官方真命中时才用 `zh` 渲染（见下面 `zhRender`）；官方缺键回落旧 OCR `desc/descZh` 的那条路仍按旧码 `zhDesc` 口径，
+            //     英文档 / 其余 11 语 / 中文字体缺失都走 `zhRender=false`，与改前相同。
+            //   · 自建 `TRANSFORM_*`：现读 `CardDatabase.Parse`（`RuleEngine/Data/CardDatabase.cs:1552`）对 cards_engine 全部条目都给
+            //     `fromOriginalPool:true` ⇒ 它们**不进**本函数第一行早退，照常查官方键；13 张 `desc`/`descZh` 都非空、`Card_Description/TRANSFORM_*` 缺键
+            //     ⇒ `officialHit=false`，中文档 `zhRender=zhDesc=true`（旧 `zh=true`）、英文档 `false` ⇒ 两档仍取旧 OCR 列，逐字不变。
+            //   · 自检合成 `Z_PROBE_*`（`IconSetup` ⑦/⑦b 夹具）：`fromOriginalPool:true`、`desc="Probe body text."`、`descZh=""`、官方无键
+            //     ⇒ `officialHit=false`、中文档 `zhRender=zhDesc=false`（旧 `zh=false`）⇒ 仍走旧 `KeywordSegment` 补印（`Vanguard 1. Probe body text.`），零变化。
+            //   · 只有真正 `!FromOriginalPool` 的卡才在第一行 `DescribeKeywords` 早退（本次改动行都在其后，零影响）。
+            //   🧨 改坏法：把 `zhRender` 换回 `zhDesc`（或把回退路也直接改成 `zh`）⇒ GOF8 中文档回 `Tide 2` / 旧 OCR 缺中文列的那几张串语。
+            bool zh = CardText.Zh;                                   // 渲染语档：中文档（语档=中文 且 中文字体可用；⛔ 不再夹带 `DescZh` 存在性）
+            bool zhDesc = zh && !string.IsNullOrEmpty(c.DescZh);     // 旧 OCR 中文回退列可用（只给官方缺键的回退路用）
+            string body = zhDesc ? c.DescZh : c.Desc;
+            bool officialHit = false;   // 会话443 · SHELL-CARDTEXT-003：下面命中官方 `Card_Description/*` 就置真（只有真读到官方串才算，回落旧 desc 不算）
             // 🆕 2026-10-19（`A1945` · 方案 A，用户当天拍板）：**中/英两档的卡面正文也优先取官方表** ——
             //   `Loc.OfficialCurrent(OfficialDescKey(c.Id, c.CardDescriptionTextReferenceId))`（中文档取官方 zh 列、该列为空则回退 en 列；
             //   英文档取 en 列），取不到才回落到上面那两行（`DescZh` / `Desc`）。
@@ -28536,7 +28559,7 @@ namespace CardPresentation
                     off = Loc.OfficialEnglish(OfficialDescKey(c.Id, c.CardDescriptionTextReferenceId));
                 else if (Loc.Current == AvailableLanguages.English)
                     off = Loc.OfficialCurrent(OfficialDescKey(c.Id, c.CardDescriptionTextReferenceId));
-                if (!string.IsNullOrEmpty(off)) body = off;
+                if (!string.IsNullOrEmpty(off)) { body = off; officialHit = true; }   // 会话443 · 真命中官方表（中/英）
             }
             // 🆕 2026-10-17（`N42`）：**非中英语档 ⇒ 官方 `Card_Description/<descRef 或 卡 id>` 的当前那一列**
             //   （中/英两档 `Loc.Lang13Current` 恒 null ⇒ 这两档由上面 `A1945` 那段 official 优先处理）。
@@ -28544,8 +28567,29 @@ namespace CardPresentation
             if (!zh && Loc.Current != AvailableLanguages.Chinese && Loc.Current != AvailableLanguages.English)
             {
                 string v13 = string.IsNullOrEmpty(c.Id) ? null : Loc.Lang13Current(OfficialDescKey(c.Id, c.CardDescriptionTextReferenceId));
-                if (!string.IsNullOrEmpty(v13)) body = v13;
+                if (!string.IsNullOrEmpty(v13)) { body = v13; officialHit = true; }   // 会话443 · 真命中官方表（其余 11 语）
             }
+            // 🆕 2026-12-26（会话445 · 施工子代理 · 用户新口径：「复刻的是修改后的文本吧？」）：**离线版已修改的中文卡面文本（4 张原版老卡）**。
+            //   `Core/OfflineCardTextPatch.cs` 是唯一覆盖表（逐条常量 + 来源 file:line + 模式映射）；只在**中文渲染档** `zh` 命中，
+            //   英文 / 其余 11 语 / 中文字体缺失（此时取英文列）一律不碰。命中后把离线的最终 raw 当正文，`officialHit = true`：
+            //   ⇒ 走下面与官方正文**同一条** `CardIcons.Rewrite(..., "descZh", body)` → `RewriteMarks(body, zh=true)`（`[[..]]`/`((..))`/`$$..$$` 原版四支）；
+            //   ⇒ `officialHit` 也让 443 的 `KeywordSegment` 合成段收手（不会给 GOF27 多印复刻旧的 `才能。`）。
+            //   ⛔ 不改官方表 / `c.Desc` / `c.DescZh` / 规则 `EffectText.Parse` 输入；其余 1125 张原版池内卡（以及这 4 张的英文档）输出零变化。
+            //   修女才能 `8901e35c…` 只在 `OfflineCardTextPatch.IsClassicBattle`（= 本局 `GameMode.Classic`，映射见该文件头）才命中；
+            //   小冲突 `Skirmish` / 教程 / 轮抽 / 练习（无法可靠映射经典练习）/ 不在对局里 ⇒ 仍官方 `Faith_cost_x,5` 单行。
+            //   🧨 改坏法：把 `zh` 闸去掉或把覆盖表写进 `OfficialFaceTextWhitelist` / 官方 json ⇒ 英文档也印中文或污染数据；把 `officialHit` 漏掉 ⇒ 旧合成前缀复活。
+            if (zh)
+            {
+                string offlineFixed;
+                if (OfflineCardTextPatch.TryGetZhRaw(c.Id, out offlineFixed)) { body = offlineFixed; officialHit = true; }
+            }
+            // 🆕 2026-12-26（会话444 · `SHELL-CARDTEXT-004`）：**下面渲染记号/关键词/图标计划按哪一国语言** ——
+            //   · 官方真命中（`officialHit`）：按**玩家渲染语档** `zh`（中文档 → 中文列词条 `潮汐`；英文档 / 其余 11 语 → `zh=false`，与改前相同）；
+            //   · 官方缺键回落旧 OCR `desc/descZh`：仍是改前的 `zhDesc`（中文档且有 `DescZh` 才按中文渲染）；
+            //     ⛔ 不跟着改成 `zh`：回退正文可能是英文 `c.Desc`，按中文渲记号会把关键词/图标计划配错语言（旧 OCR 路零变化）。
+            //   GOF8 中文档：`officialHit=true` 且 `zh=true` ⇒ `zhRender=true` ⇒ `CardIcons.Rewrite(..., "descZh", "[[tide]] 2")`
+            //     → `RewriteMarks(text, zh=true)` → `OfficialTerm("Card_Trait/tide", true)` → `Loc.HasEntry` → `Loc.ZhOf` = `潮汐`。
+            bool zhRender = officialHit ? zh : zhDesc;
             string notes = string.Join(" ", UnimplementedNotes(c).ToArray());
             // 🔴 **2026-10-12（第二十三会话新立 `A1687`）：关键词段必须在【空正文早退】之前算。**
             //   原来这一行排在上面 ⇒ **正文为空的卡整段关键词行被吞掉**（`KeywordSegment` 在它下面）。
@@ -28556,12 +28600,22 @@ namespace CardPresentation
             //   **只有 `GOF12` 带关键词** ⇒ 今天影响面 = 1 张，但形状是坏的（铁律 11 要做）。
             //   ⚠️ **其余 1125 张输出一字不变**：关键词为空的卡 `seg == ""` ⇒ 与改前逐字相同；
             //     而且 `KeywordSegment` 自己吃得下空正文（`hay = body ?? ""`、`DeclaredInBody("")` 恒假）。
-            string seg = CardText.KeywordSegment(c.Keywords, zh, body, c.NumericKeywords);
+            // 🆕 2026-12-26（会话443 · SHELL-CARDTEXT-003）：**真命中官方正文 ⇒ 不再前置 `KeywordSegment` 合成段**。
+            //   原版 `BasicCardUI.SetCardTextsExcludingStats:15-25` 只把 `RawCardScript.GetLocalizedCardDescWithLineBreak`
+            //   （→ `GetLocalizedCardDesc:15-37` 取 I2 `Card_Description/<ref或id>` 再 `ModifyLocalization`）整串灌给卡面；
+            //   `keywords` 列只在官方模板自己写了 `[[trait]]` 时才出现，没有「从 keywords 另补一段」的步骤。
+            //   故官方串自己就是完整正文：GOF76 的 `Stomp.`/`践踏。`、当前（P0 摘白名单后）AM72 的 `Strike:`/`攻击：`、
+            //   GOF27 中文坏行的 `才能。` 都是复刻补出来的，不在官方串里；去掉后与数字原版逐字同源。
+            //   ⚠️ 仅在【真命中官方表】时收手：官方缺键回落旧 OCR `desc/descZh`、自建卡 / 自检合成卡（`Z_PROBE_*`）
+            //   仍走原来的补印（旧 OCR 常丢声明行，`IconSetup` ⑰ 直调 `KeywordSegment` 的灭自证也不受影响）。
+            //   `KeywordSegment` 本体与 `NeverSupplement` 一字节未动；`desc/descZh` 也未动（规则 `EffectText.Parse` 输入不变）。
+            string seg = officialHit ? "" : CardText.KeywordSegment(c.Keywords, zhRender, body, c.NumericKeywords);   // 会话444：`officialHit` 时恒空；回退路 `zhRender == zhDesc` == 旧 `zh`
             if (string.IsNullOrEmpty(body)) return new FaceBody(seg + notes, "desc");
 
             // 🔴 **图标就在这一处换掉**（`card_icon_plan.json` 按**稳定 id + 字段名**查）。
             //    查不到 / 计划表里记的是缺口 ⇒ **原样返回**（红线：宁可难看，不给错图标）。
-            string core = CardIcons.Rewrite(c.Id, zh ? "descZh" : "desc",
+            // 🆕 2026-12-26（会话444 · `SHELL-CARDTEXT-004`）：`zh` → `zhRender`（官方命中链按玩家语档；GOF8 中文档由此传 `"descZh"`，`RewriteMarks` 才取中文列 `潮汐`）
+            string core = CardIcons.Rewrite(c.Id, zhRender ? "descZh" : "desc",
                                             string.IsNullOrEmpty(notes) ? body : body + "  " + notes);
             // 🆕 **关键词段补在最前面**（原版卡面就是「关键词 → 效果文字」这个顺序，
             //    见 `资料/PnP卡图_逐张对账_0915.md` §四·E：1130 张里 306 张的关键词
@@ -28573,7 +28627,7 @@ namespace CardPresentation
             //       `c.NumericKeywords`** —— 不传（吃默认的 `null`）⇒ 那一档**静默失效**、
             //       与徽标（`Badges.For`）那一路裂开。⛔ 只改 `KeywordSegment` 的签名而不改这一行
             //       = 静默偏一半（`A1332` 立的账，`A1341` 两处同批改）。
-            return new FaceBody(seg + core, zh ? "descZh" : "desc");
+            return new FaceBody(seg + core, zhRender ? "descZh" : "desc");   // 会话444：GOF8 中文档的 field 随之为 `"descZh"`（全仓无消费者读 `.field`；仅语义与所用语言一致）
         }
 
         /// <summary>关键词 → 卡面上那行小字（只列**引擎真的会结算**的）。
@@ -42798,6 +42852,56 @@ namespace CardPresentation
                 foreach (var kv in dict) if (ReferenceEquals(kv.Value, cv)) return kv.Key;
             }
             return -1;
+        }
+
+        // ==========================================================================================
+        //  🆕 2026-12-26（会话443 · 施工子代理 · 账 `SHELL-CARDTEXT-003`）
+        //  卡面「兵种行」的显示串 —— 只给 `ToCardData` 两个重载填 `CardData.subtype` 用。
+        // ==========================================================================================
+        // 🔴 原版判据（只读 `d:/2/tools/decomp_full/`）：
+        //   · `BasicCardUI__SetCardTextsExcludingStats.c:15-25`：卡面四颗字 = 本地化卡名 + `GetLocalizedCardDescWithLineBreak`
+        //     + **`GameStaticData.CardRaceToString(raw)`** + `ArmyToLocalizedString` ⇒ 兵种行也是原版逐字灌进去的。
+        //   · `GameStaticData__CardRaceToString.c:27-37`：`cardRaceTextReferenceId(+600)` 为空且 `cardType(+0x94)==0`
+        //     ⇒ 把 `keyword(+0x98)` 原值交给 `MinionRaceToString`。
+        //   · `GameStaticData__MinionRaceToString.c:27-38`：`cardRaceTextReferenceId` 空 ⇒ `((Keyword)keyword).ToString()`，
+        //     再拼 `"Card_Race/"` 交 I2 `GetTranslation`（本地化值：Daemon → 恶魔 / Daemon）。
+        //   ⇒ `cardType==0` 的兵种名 = **原版 `keyword` 枚举名**，不是 OCR/PnP 的 `card_stats.subtype`。
+        //
+        // 🔴 为什么改显示层、⛔ 不改 `cards_engine.subtype` / `gen_cards_engine.py`：
+        //   · 引擎 `CardDef.Subtype` 是**规则口径**：`CardCriteria` 的兵种精确筛（`CardCriteria.cs:320-342`）、
+        //     `CreatePool.MatchesKind`（`CreatePool.cs:1361-1363`「造一张 Infantry/Vehicle…」候选池）、
+        //     `EffectResolver` 的 subtypeFilter、`ConditionEval` 的 istype、`RuleCore`/`RuleCore.cs:3992` 的 Beast 等都在读它；
+        //     生成器 `gen_cards_engine.py:637-668,6978-6987` 把它当「卡面兵种」并注明用途 = 「选/造/给一张 <字段> 卡」的筛选依据。
+        //     全池 586 单位里 585 张的 `subtype` 与 `keyword` 同名；唯一不一致 = `BL1 Chaos Spawn`
+        //     （`card_stats.json` OCR = `Infantry`（PnP 印刷卡面），原版 SO `keyword=40 Daemon`；见 `CardDef.cs:6349-6368` 类尾【二】）。
+        //   · 改生成器/产物 `subtype=Daemon` = **改规则输入**（BL1 会从步兵筛选/加成里掉出、进恶魔池），超出「只修显示」；
+        //     故 `cards_engine.json` 与生成器**零改动**，只在表现层 `ToCardData` 填显示串时按原版规则推导。
+        //   · 只对 `cardType==0`（`CardDef.CardTypeMinion`）且 `KeywordId>0` 生效；`KeywordId` = `cards_engine.keyword`
+        //     （← `cards_raw.json` 原版 SO 字段，`CardDatabase.cs:1735 AttachKeywordId`）。督军 `cardType=10` 原版走
+        //     `Card_Race/Warlord`（`CardRaceToString.c:38-43`）、战术/防御 `cardType=20` 走 `spellType` 枚举名
+        //     （`:68-87`）—— 这两族 `c.Subtype` 已与官方全量一致，原样透传；自建 13 张 / 自检合成卡（`KeywordId=-1`）也透传。
+        //   · `CardView.SubtypeLine → RaceTerm` 仍只认 `CardData.subtype` 这一格（`CardView.cs:5401-5415,5489-5512`），
+        //     不改任何规则字段、不改 `CardDef`、不改 `CardData.id`（仍是 `c.Name`）；收藏/出牌/规则按 id 的逻辑不受影响。
+        /// <summary>卡面兵种行显示串：原版 `cardType=0` 单位取 `RawCardScript.keyword` 枚举名（`Card_Race/&lt;enum&gt;` 的键），其余回落 `CardDef.Subtype`。</summary>
+        public static string CardFaceSubtype(CardDef c)
+        {
+            if (c == null) return "";
+            if (c.CardType == CardDef.CardTypeMinion && c.KeywordId > 0)
+            {
+                // `Keyword` 枚举（`dump.cs:45899-45912`）的 8 个非 none 成员名 —— 原版 `Enum.ToString()` 的逐字拼写。
+                switch (c.KeywordId)
+                {
+                    case 5:  return "Infantry";
+                    case 10: return "Vehicle";
+                    case 15: return "Monster";
+                    case 20: return "Building";
+                    case 25: return "Battlesuit";
+                    case 30: return "Drone";
+                    case 35: return "Beast";
+                    case 40: return "Daemon";
+                }
+            }
+            return c.Subtype;
         }
 
     }
