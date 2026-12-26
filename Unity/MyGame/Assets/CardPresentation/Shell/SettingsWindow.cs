@@ -1326,6 +1326,14 @@ namespace CardPresentation
         static readonly Vector4 ClosePad = new Vector4(-20f, -20f, -20f, -20f);
         public const string ArtSep = "40k_Separator_Fade_Sides_Vertical";
         public const string ArtTabBg = "40K_settings_button";
+        // 会话439 · D3 静态取证（原版 `Main Menu Settings Window.prefab > … > Tab Buttons/*/button_bg.Image.m_Color`）：
+        // 五颗页签的底图是 R=G=B 灰度浮雕（α≈179，hover/normal 的明暗已烘进贴图），**固定亮绿 tint 选中/未选同一常量**；
+        // 选中只换图 ArtTabBg→ArtTabBgSel。旧码建 button_bg 未传 tint ⇒ 默认白 ⇒ 选中亮灰白（审查 P1「选中页签非原版绿色」根因）。
+        public static readonly Color TabBgTint = new Color(0f, 1f, 0.6440792f, 0.70980394f);   // RGBA(0,255,164,181)；乘灰度图与α179后≈原版(7,70,47)观感
+        /// <summary>会话439：原版五颗 `Tab Toggle Title` TMP `m_fontColor=(0.76862746,0.8117647,0.6784314,1)`≈#C4CFAD，选中与未选同值（非纯白）。</summary>
+        public static readonly Color TabTitleTint = new Color(0.76862746f, 0.8117647f, 0.6784314f, 1f);
+        /// <summary>会话439：原版五颗页签 `Icon.Image.m_Color=(1,1,1,0.8627451)` 白×α≈220（复刻旧值纯白α1偏亮约14%）。</summary>
+        public static readonly Color TabIconTint = new Color(1f, 1f, 1f, 0.8627451f);
         /// <summary>页签**选中态**的底图。🔴 **2026-10-03 就地更正（A21）**：原来写的是 `…_selected` ——
         /// **原版选中态用的是 `_hover`**（`EverguildToggle.onSprite = 40K_settings_button_hover`，
         /// 判据 → `资料/普查产出_1003/按钮悬停图_普查.md` §一 + 块 1；同族 `PlayerProfileWindow` /
@@ -1939,7 +1947,8 @@ namespace CardPresentation
                 //   ⚠️ `TabTop` 要**实际键数**（余量按 n 分摊）⇒ 传 `specs.Length`，⛔ 别写死 5。
                 float t = TabTop(i, specs.Length), b = t + TabBtnH;
                 var page = Node(bar, specs[i].Label, TabL, t, BarR, b);
-                var bg = Rect(page, "button_bg", TabL, t, BarR, b, ArtTabBg, QContent);
+                // 会话439：原版 button_bg.Image.m_Color 固定亮绿 tint（选中/未选同一常量；换的是灰度图本身）。旧码漏传⇒白⇒灰白块。
+                var bg = Rect(page, "button_bg", TabL, t, BarR, b, ArtTabBg, QContent, TabBgTint);
                 _tabBgs.Add(bg);
                 // 图标 / 文字**居中于【键】那一格**（⛔ 不是居中于整条栏）—— 原版实读：
                 // `Icon` 设计 353.33…494.67 · `Label` 设计 346.56…501.56，两者的中心都是 **424.06**
@@ -1953,7 +1962,7 @@ namespace CardPresentation
                 //   我们 141 宽 ⇒ **宽 13%**。（⚠️ 那 6 个同尺寸候选的 pid 取不到，分不出哪一份，但尺寸一致。）
                 float cm = (TabL + BarR) * 0.5f;
                 Rect(page, "Icon", cm - 141f * 0.5f, t + 13f, cm + 141f * 0.5f, t + 120f, specs[i].Icon, QOverlay,
-                     null, true);
+                     TabIconTint, true);   // 会话439：原版 Icon.Image.m_Color=白×α0.8627451
                 // 🆕 **2026-10-19（A1181）**：页签的**自适应**接上 —— 原版 `Tab Toggle Title` 五颗逐颗实读
                 //   （`bundle_menus_assets_all > Main Menu Settings Window > … > Tab Buttons > */Label/Tab Toggle Title`）：
                 //   `fs 35` · `m_fontSizeMin **10**` · `m_fontSizeMax **35**` · `m_fontSizeBase **35**` ·
@@ -1962,8 +1971,8 @@ namespace CardPresentation
                 var lb = Text(page, "Tab Toggle Title",
                               specs[i].Key != null ? Term(specs[i].Key, specs[i].Label) : specs[i].Label,
                               cm - 155f * 0.5f, cm + 155f * 0.5f,
-                              t + 106f, t + 146f, 35f, Color.white, QText,
-                              null, 0f, 10f, 35f, 35f, 38f, 10f);   // B106_W15：小屏档 38/10（§3·11 页签栏）
+                              t + 106f, t + 146f, 35f, TabTitleTint, QText,
+                              null, 0f, 10f, 35f, 35f, 38f, 10f);   // B106_W15：小屏档 38/10（§3·11 页签栏）；会话439 字色改原版 #C4CFAD
                 // 🔴 **2026-10-09（第十会话 · `D1` 诊断 · 真缺陷 β）**：这里原来走**裸 `Loc.T(键)`**
                 //   ⇒ 缺键时把**键名本身**印上页签（实测：`Account` 那一格印出 `Settings/Account/Title`）。
                 //   改走本窗的两步漏斗 `Term(键, 原版英文)`（同页的页标题 `PageTitle(page, AcTerm(...))` 本来就走对了）；
@@ -4418,7 +4427,13 @@ namespace CardPresentation
             // **原版是 `40K_dropdown_field_closed`**（实测 `Main Menu Settings Window>Menu Area>Mask Tabs buttons>
             //  Tab Buttons>Graphics Tab>Quality Selector>Quality DropDown`：**727×102 Simple**；
             //  悬停换成 `40K_dropdown_field_opened`）。普查 §块 4 第 13 行。
-            var qualQ = Rect(row, "Quality DropDown", QualL, QualT, QualBoxR, QualB, "40K_dropdown_field_closed", QContent);
+            // 会话439 · D3 取证：原版四个下拉根 Image 同为 `40K_dropdown_field_closed` × GenFieldTint，且各有 Arrow；
+            // 旧码只在这一颗漏传 tint（发灰暗）也漏画 Arrow（其余三颗：语言/手牌文本/窗口模式均已对）。
+            var qualQ = Rect(row, "Quality DropDown", QualL, QualT, QualBoxR, QualB, ArtLangField, QContent, GenFieldTint);
+            // 原版 `Quality DropDown/Arrow`：白α遮罩 `40K_dropdown_arrow_closed` × GenArrowTint；20×20、右沿=框右−5、顶=行顶+19.69（与手牌/窗口下拉逐值同）。
+            Rect(qualQ.transform, "Arrow", QualBoxR - DdArrowRightInset - DdArrowW, QualT + DdArrowTop,
+                 QualBoxR - DdArrowRightInset, QualT + DdArrowTop + DdArrowW,
+                 ArtLangArrow, QOverlay, GenArrowTint, true);
             _qualityLabel = Text(row, "Quality Value", QualityName(), QualL + GenCapInset, QualBoxR - GenCapInset,
                                  QualLabelT, QualLabelB, GenCapFontPx, GenCapColor, QText,
                                  null, 0f, 18f, 40f, 14f, 45f, 10f);   // B106_W15：小屏档 45/10（§3·11 画质下拉 caption）

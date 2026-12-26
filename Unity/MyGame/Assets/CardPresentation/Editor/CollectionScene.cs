@@ -5461,7 +5461,7 @@ public static class CollectionScene
             foreach (var pc in CollectionWindow.CardsState.Pool) if (pc.ShowInCollectionOptions != 0) wantCardsShown++;
             Check(win.CardsVisibleCount, wantCardsShown,
                   $"卡池读到 {win.CardsVisibleCount} 张 = **两列现算**（`Pool` 里 `showInCollectionOptions != 0` 共 {wantCardsShown} 张）");
-            CheckTrue(win.CardsCells.Count > 0, $"画出了 {win.CardsCells.Count} 格（视口外的不建 = `RectMask2D` 那套）");
+            CheckTrue(win.CardsCells.Count > 0, $"画出了 {win.CardsCells.Count} 格（会话439：首次打开按原版对象池闭式建整行；桌面 n≥24 ⇒ 24 格=可见18+屏下缓冲6）");
             if (win.CardsCells.Count > 0)
             {
                 var cc0 = win.CardsCells[0];
@@ -5622,12 +5622,23 @@ public static class CollectionScene
                           && object.ReferenceEquals(win.CardsCells[0], beforeCell),
                           "★ …滚过之后第 1 格仍是**同一个 `CardView` 实例**（`object.ReferenceEquals`）"
                           + " —— 池化 = 搬实例，不是「销毁后重建出一张长得一样的」");
-                // ③ 跨一整行（再 +400 > 384）⇒ **只补新露出的那一行**（≤ 6 张），⛔ 不是整屏 18
+                // ③ 跨一整行（再 +400 > 384）⇒ 新露出的那一行（索引18..23）**已在首屏对象池里预建**（会话439：
+                //   原版 CreateCellPool 首屏建满4行；旧实现只建相交3行，所以这里原来断言「新建1..6张」）。
+                //   现在滚动重建应复用池中视图 ⇒ 新建 **0** 张，且新露出行的容器 `Content 18…` 出现在 CardsCells 里；
+                //   ⛔ 不是整屏重建（旧路会新建 beforeCount=24 张）。
                 win.CardsScroll.ScrollBy(400f);
                 int created = win.CardsCellCreatedLastRefresh;
-                CheckTrue(created > 0 && created <= CollectionWindow.CardsCols,
-                          $"★ 再滚 400px（跨一行）⇒ 只新建 **{created}** 张（期望 1…{CollectionWindow.CardsCols} = "
-                          + "只补新滚进来的那一行）—— 整屏重建会是 " + beforeCount + " 张");
+                bool row3PoolReused = false;
+                for (int ci = 0; ci < win.CardsCells.Count; ci++)
+                {
+                    var ctr = win.CardsCells[ci] != null ? win.CardsCells[ci].parent : null;
+                    if (ctr != null && ctr.name == "Content 18") { row3PoolReused = true; break; }
+                }
+                CheckTrue(created == 0,
+                          $"★ 再滚 400px（跨一行）⇒ 新露出行由首屏对象池复用，新建 `CardView` **{created}** 张（期望 **0**）"
+                          + " —— 未预建/整屏重建的旧路会新建 1…" + CollectionWindow.CardsCols + " 或 " + beforeCount + " 张");
+                CheckTrue(row3PoolReused,
+                          "★ …而且滚动后 `CardsCells` 里确实出现了新露出行的容器 `Content 18`（池里预建的屏下第4行）");
                 win.CardsScroll.SetOffset(0f);      // 还原（后面几段都按滚动量 0 量落位）
             }
 
@@ -5644,7 +5655,7 @@ public static class CollectionScene
                 // 紧跟着的 A12 那一段也是先 `SetOffset(0)`）—— 归零会经 `OnChanged` 重建格子。
                 float savedOff = win.CardsScroll != null ? win.CardsScroll.Offset : 0f;
                 if (win.CardsScroll != null) win.CardsScroll.SetOffset(0f);
-                int built = win.CardsCells.Count;      // 起手 = 18（3 行 × 6 列，`RectMask2D` 之外的不建）
+                int built = win.CardsCells.Count;      // 会话439：T09 里 SetOffset(0) 是非首趟重建 ⇒ 只建与视口相交的 18 格（3 行 × 6 列）；首次打开时是对象池 24 格（含屏下第4行）
                 int i0 = -1;
                 for (int i = 0; i < built; i++) if (win.CardsCellDef(i) != null) { i0 = i; break; }
                 CheckTrue(i0 >= 0, $"（前提）视口里至少建成一格（实测 {built} 格）—— 否则这一段等于没验");
@@ -8670,9 +8681,11 @@ public static class CollectionScene
                         if (tw0 != null && fd != null)
                         {
                             float dur0 = DG.Tweening.TweenExtensions.Duration(tw0);   // ⚠️ 先记下来：走完之后 DOTween 会把这条回收，`Duration()` 不可靠
-                            CheckNear(t0.localPosition.y, endY + CollectionWindow.CardAnimateRise, 0.01f,
-                                      "★ 起手位置 = **终值 y + 200**（原版 `DOLocalMoveY(y)` `.From(y + 200)`；"
-                                    + "`0x1834B3258` 实读 = 200）—— 与终值不同");
+                            // 会话439：t0 是世界空间 RectTransform（世界单位）；原版 200 是设计 px ⇒ 期望 +200/108 世界单位。
+                            // 旧断言按 +200 世界单位写，等于把 108 倍量纲错当绿（SHELL-D2-003 根因之一）。
+                            CheckNear(t0.localPosition.y, endY + LayoutSpace.Px(CollectionWindow.CardAnimateRise), 0.01f,
+                                      "★ 起手位置 = **终值 y + 200 设计px**（原版 `DOLocalMoveY(y)` `.From(y + 200)`；"
+                                    + "`0x1834B3258` 实读 = 200.0f 设计px；复刻世界单位 = +200/108 = 1.851852）—— 与终值不同");
                             CheckTrue(Mathf.Abs(fd.Alpha) < 0.001f,
                                       "★ 起手 alpha = **0**（原版 `CanvasGroup.set_alpha(0)`）—— 与终值 1 不同");
                             CheckNear(dur0, CollectionWindow.CardAnimateDuration, 0.001f,

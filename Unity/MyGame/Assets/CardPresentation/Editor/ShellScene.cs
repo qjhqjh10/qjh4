@@ -4462,12 +4462,14 @@ public static class ShellScene
                       "前置：三颗命中区都在（`DarkBgHit` / `EditNameHit` / `ChangeNameHit`）");
             // 🔴 期望值写成**字面量**（3167/3168/3169）—— ⛔ 不读 `ProfileTab` 的 `L_Hit/L_NameBgHit/L_NameHit`：
             //    那三条正是本条要钉的东西，从被测实现里读 = 同义反复。三条**相对差**也一起断（更抗「整段搬家」）。
-            Check(QueueOf(pageHitN), 3167, "★ 下层页面那颗命中区 = **3167**（= 本页内容档 `L_Hit = 7`）");
-            Check(QueueOf(shadeN), 3168, "★ **改名窗压暗层 = 3168**（= `L_NameBgHit = 8`，本规矩唯一那条例外）");
-            Check(QueueOf(panelHitN), 3169, "★ 改名窗**里**那颗钮 = **3169**（= `L_NameHit = 9`，必须最高）");
-            Check(QueueOf(shadeN) - QueueOf(pageHitN), 1,
-                  "★ …压暗层与下层内容**只差 1 档**（夹住，不是「随便取个更大的数」）");
-            Check(QueueOf(panelHitN) - QueueOf(shadeN), 1, "★ …浮层内容与压暗层也只差 1 档（三档连号）");
+            // 会话439（D4 P0）：改名浮层改用专属队列段 4300–4309（高于底页3160–3169及全仓其它声明队列），
+            //   底页命中仍3167；浮层压暗4308、浮层内钮4309。旧期望3168/3169是同底页共用号段导致透底的根因，已废。
+            Check(QueueOf(pageHitN), 3167, "★ 下层页面那颗命中区仍 = **3167**（= 本页内容档 `L_Hit = 7`，底页队列未动）");
+            Check(QueueOf(shadeN), 4308, "★ **改名窗压暗层 = 4308**（= 浮层专属基址4300 + `L_NameBgHit = 8`；必须高于一切底页内容/命中）");
+            Check(QueueOf(panelHitN), 4309, "★ 改名窗**里**那颗钮 = **4309**（= 4300 + `L_NameHit = 9`，浮层内最高）");
+            CheckTrue(QueueOf(shadeN) > QueueOf(pageHitN),
+                  "★ …压暗层严格高于下层内容命中区（4308 > 3167；旧共用号段方案在此失守）");
+            Check(QueueOf(panelHitN) - QueueOf(shadeN), 1, "★ …浮层内容与压暗层仍连号（4309 vs 4308，钮压得住压暗层）");
 
             if (pageHitN != null && shadeN != null && panelHitN != null)
             {

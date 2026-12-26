@@ -597,6 +597,9 @@ namespace CardPresentation
         public void Enter()
         {
             if (absorbOnly) return;         // 吸收层：原版面板没有任何悬停变化（见 `absorbOnly`）
+            // 🆕 会话439（D1 取证）：原版 `EverguildToggle.OnPointerEnter` 首句 `if(!allowClickWhenAlreadySelected && m_IsOn) return;`
+            //   ⇒ 当前已选中的那颗不吃 hover（不泛浅蓝、不触发 onEnter）。五颗主菜单导航钮 prefab 该字段=0；旧码只有 Click 带闸，这里补上。
+            if (!allowClickWhenAlreadySelected && isOn != null && isOn()) return;
             // 🆕 2026-10-25（`N5`）：禁用钮**视觉不亮、但 tooltip 照弹** —— 原版 `EverguildTooltipTrigger`
             //   是**另一个 MonoBehaviour**（与 `EverguildButton` 并列挂在同一个/子节点上），
             //   `Selectable.interactable` 挡不住它的 `OnPointerEnter`。所以这里先 `ShowTip()` 再早退。
@@ -633,6 +636,8 @@ namespace CardPresentation
         public void Press()
         {
             if (absorbOnly) return;         // 吸收层：进 `Pressed` 态会让整块面板变暗（原版没有这一档）
+            // 会话439（D1）：原版 `EverguildToggle.OnPointerDown` 同一首句守卫 ⇒ 已选中的钮不置 Pressed、不泛灰、不调 onDown。
+            if (!allowClickWhenAlreadySelected && isOn != null && isOn()) return;
             if (!_interactable) return;     // = 原版 `OnPointerDown` 的 `if (m_Interactable)`（见 doc）
             Pressed = true;
             // 🆕 2026-10-05（A50②）：**按下连一张图都换不动**时出声一次 —— `SwapTo(null)` 是**静默早退**，

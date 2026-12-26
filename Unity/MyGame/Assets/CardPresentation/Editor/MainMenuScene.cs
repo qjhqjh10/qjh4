@@ -826,7 +826,12 @@ public static class MainMenuScene
         CheckAt(FindChild(nav, "Background"), -164.4f, 165.1f, 0.1f, 1145.9f, "侧栏 `Background`（`White Square`）");
         CheckAt(FindChild(nav, "Separators Left"), -2.5f, 0.3f, 71.0f, 1080.0f, "`Separators Left`");
         CheckAt(FindChild(nav, "Separators Right"), 164.0f, 166.8f, 71.0f, 1080.0f, "`Separators Right`");
-        CheckAt(FindChild(nav, "Panel Shadow"), -762.5f, 1166.2f, 511.7f, 581.7f, "`Panel Shadow`");
+        // 会话439（D1）：RAW RT 是 1928.744×69.976 横条 + rotation z=−90° ⇒ 视觉为贴导航右缘的竖向阴影条 x≈166.85..236.83。
+        // CheckAt 比的是未旋转 localPosition 中心（与 RAW anchors 同）；旧码只画横条没转角，方向错90°，这里补朝向断言。
+        var navShadow = FindChild(nav, "Panel Shadow");
+        CheckAt(navShadow, -762.5f, 1166.2f, 511.7f, 581.7f, "`Panel Shadow`（RAW 未旋转矩形中心；实绘已转−90°）");
+        CheckTrue(navShadow != null && Quaternion.Angle(navShadow.localRotation, Quaternion.Euler(0f, 0f, -90f)) <= 0.1f,
+                  "★ `Panel Shadow` localRotation = 原版 (0,0,−0.7071068,0.7071068) ⇒ z −90°，视觉为导航右缘外竖向阴影条（会话439 D1；缺旋转旧码画成水平黑带⇒本条红）");
 
         Section("5 个导航按钮（§五 C：**y 是按 VLG 算的**，spacing −16.35 / padTop −5）");
         CheckNavButton(menu, "Home",       143.4f, 313.1f, "40k_main_bt_play");
@@ -7472,8 +7477,11 @@ public static class MainMenuScene
                                   "（前提）词条 `MainMenu/Register/PleaseChooseName` 在表里");
                         CheckText(TextOf(FindChild(cnw, "MessageText")), Loc.T("MainMenu/Register/PleaseChooseName"),
                                   "文案 = `Loc.T(\"MainMenu/Register/PleaseChooseName\")`（随语档）");
-                        CheckText(TextOf(FindChild(FindChild(cnw, "Change Name Button"), "Button Text")), "Free",
-                                  "按钮文案 = `Free`（原版两套参数里的**首次改名**那一套）");
+                        // 会话439（D4）：原版 Button Text 挂 I2 官方词条 `Demo/DraftMode/FreeButton`（en Free / zh 免费）；
+                        // 旧测试钉字面量 Free 把中文档混英文当绿。期望值随语档取官方词条。
+                        CheckText(TextOf(FindChild(FindChild(cnw, "Change Name Button"), "Button Text")),
+                                  Loc.T("Demo/DraftMode/FreeButton"),
+                                  "按钮文案 = 官方词条 `Demo/DraftMode/FreeButton` 当前语档译文（en Free / zh 免费；原版首次改名免费态）");
                         var pdN = FindChild(FindChild(cnw, "Change Name Button"), "Price Display");
                         CheckTrue(pdN != null && !pdN.gameObject.activeSelf,
                                   "`Price Display` **关**（原版 `TimesNameChange>=1` 才开）");

@@ -1174,7 +1174,7 @@ namespace CardPresentation
             BuildWatch.TextProbeBegin(CardsCells.Count);
             RebuildCardsCells(holder);
             BuildWatch.TextProbeEnd(CardsCells.Count);     // ← 「变化之后」那一半：Δ字形 / Δ字符 / 整段 ms
-            BuildWatch.CellsReport("CardsTab 卡池（只建视口内的格，自检实测 18）");
+            BuildWatch.CellsReport("CardsTab 卡池（会话439：首屏按原版对象池闭式建满整行=桌面24格并全部入场；之后滚动只建视口相交格）");
             // 🆕 `A1628` 第二轮：再量**一次文字重排**的绝对耗时。
             // ⚠️ **`A1834` 订正**：这一次是**warm 重排**（卡已建好、字形已烘、文本未变）—— 它只回答
             //   「**没有新字形**的一次 `ForceMeshUpdate` 多贵」，**不能**用来证实或推翻「字体现烘」那条假设；
@@ -1362,10 +1362,41 @@ namespace CardPresentation
         public const float CardAnimateDuration = 0.7f;
         /// <summary>`DOFade` 的两端 —— 终值 `0x1834B2BB8` 实读 **1**；起始 = `CanvasGroup.set_alpha(0)`。</summary>
         public const float CardAnimateAlphaTo = 1f, CardAnimateAlphaFrom = 0f;
-        /// <summary>`DOLocalMoveY(…).From(y + 200)` 的 **200** —— `0x1834B3258` 实读。
-        /// ⚠️ **不折算**：原版运行时把格子从 350×512 改成 262.5×384 只改 `sizeDelta`，
-        /// `localPosition` 的量纲仍是画布 px（= 我们的设计 px）⇒ 这里就是 **200 / 200**。</summary>
+        /// <summary>`DOLocalMoveY(…).From(y + 200)` 的 **200** —— 原版 `0x1834B3258` 实读 = 200.0f，单位是
+        /// **原版画布的设计 px**（1920×1080 设计坐标；原版 `Collection Card/Content.localPosition` 直接用该单位）。
+        /// ⚠️ 会话439订正：这个常量只许当**设计 px**用（`:1714/:2703` 与 `CardsViewport` 等设计 px 矩形比较）。
+        /// 复刻的 `cellT` 挂在世界空间 `LayoutSpace` 下，`localPosition` 单位是**世界单位**（1 世界单位 = 108 设计 px）
+        /// ⇒ 写入位移必须经 `LayoutSpace.Px(CardAnimateRise)` = **1.851852 世界单位**（1600×900 屏上 ≈166.67px）。
+        /// ⛔ 别再把它原样加到 `cellT.localPosition.y`（旧实现直接 +200 世界单位 = 21600 设计 px，放大 108 倍，
+        /// 造成 SHELL-D2-003：卡从屏外高速掠入、底行卡飞过首排形成「叠卡」幻影，见会话439报告）。</summary>
         public const float CardAnimateRise = 200f;
+
+        // ============================================================ 会话439 · 原版首屏对象池量（SHELL-D2-001）
+        // 原版 `VerticalRecyclingSystem.CreateCellPool`（d:/2/tools/decomp_full/PolyAndCode.UI.VerticalRecyclingSystem__{__ctor,CreateCellPool}.c）：
+        //   · 构造函数写死 MinPoolCoverage=1.5f、MinPoolSize=20、RecyclingThreshold=0.2f；`_poolSize` 才是 prefab 序列化值（张牌/风格均 0）。
+        //   · cols=floor(Content宽/(cellW+spacingX))；桌面 1589.78/262.5 ⇒ 6（序列化的 _segments=4 在这里被重算覆盖）。
+        //   · bound=max(_poolSize, min(MinPoolSize, n))；need=Viewport.rect.height×MinPoolCoverage；
+        //     rows=max(ceil(bound/cols), ceil(need/cellH))；poolCount=min(n, rows×cols)。
+        //     `acc += cell.rect.height` 只在列回绕（完成整行）时累计 ⇒ 行数取整到整行。
+        //   · 建池时逐格 SetCell→(firstShow)AnimateIn，所以 16:9 桌面张牌首屏登记 **24** 次（4行×6列），
+        //     其中索引18..23 是整行在视口下方的离屏缓冲，静止可见仍只有前3行相交的18格。
+        // 复刻旧实现只建 `Intersects(r)` 的格 ⇒ 桌面只建/只播18格；本函数把「首屏池量」独立出来同式复算，⛔ 不写死24。
+        // 参数一律**设计 px**（CardsViewport.H / StyleView.H 与 CardsCellH / StyleCellH，后者已含小屏×1.5）；小屏桌面预测20（未实采）。
+        public const float CardPoolMinCoverage = 1.5f;      // 原版 ctor this+0x34 = 0x3fc00000
+        public const int CardPoolMinSize = 20;              // 原版 ctor this+0x38 = 0x14
+        public const int CardPoolSerializedSize = 0;        // RecyclableScrollRect._poolSize：张牌/风格 prefab 均 0
+        /// <summary>会话439：原版首屏对象池格数闭式（= AnimateIn 登记次数；桌面张牌/风格 n≥24 时 24，小屏预测 min(n,20)）。</summary>
+        public static int PoolCellCount(int itemCount, float viewportH, float cellH, int cols,
+                                        int serializedPoolSize = CardPoolSerializedSize,
+                                        int minPoolSize = CardPoolMinSize, float minCoverage = CardPoolMinCoverage)
+        {
+            if (itemCount <= 0 || cols <= 0 || cellH <= 0f) return 0;
+            int bound = Mathf.Max(serializedPoolSize, Mathf.Min(minPoolSize, itemCount));
+            int rowsByCount = (bound + cols - 1) / cols;
+            int rowsByNeed = Mathf.CeilToInt(viewportH * minCoverage / cellH);
+            int rows = Mathf.Max(1, Mathf.Max(rowsByCount, rowsByNeed));
+            return Mathf.Min(itemCount, rows * cols);
+        }
 
         /// <summary>一格的「整格不透明度」把手 —— 原版 = `Collection Card/Content` 上那颗 `CanvasGroup`
         /// （`CollectionCard.canvas`，字段 `+0x60`；`AnimateIn` 对它调 `CanvasGroup.set_alpha` / `DOFade`）。
@@ -1458,7 +1489,9 @@ namespace CardPresentation
             float targetY = cellT.localPosition.y;
             if (fade != null) fade.SetAlpha(CardAnimateAlphaFrom);        // ① `CanvasGroup.set_alpha(0)`
             var lp = cellT.localPosition;                                 // ④ `.From(y + 200, setImmediately: true)`
-            lp.y = targetY + CardAnimateRise;
+            // 会话439：原版 200 是设计 px；cellT.localPosition 是世界单位 ⇒ 必须换算（200/108 = 1.851852）。
+            // 旧码直接 +CardAnimateRise(200 世界单位) 放大 108 倍 ⇒ 屏外掠入 + 底行卡飞过首排的叠卡幻影。
+            lp.y = targetY + LayoutSpace.Px(CardAnimateRise);
             cellT.localPosition = lp;
 
             var seq = DG.Tweening.DOTween.Sequence();
@@ -1600,11 +1633,15 @@ namespace CardPresentation
             //   `W11` 的旧账 → `资料/普查产出_1018/W11_卡组编辑计数重叠.md`（「卡不该压条」那半结论仍成立）。
             //   ⚠️ 本条只动缩放与位置框；条本身的矩形（`CardsCounterRect`）**一个像素都不许动**。
             float scale = CardsCardScale;
+            // 会话439（SHELL-D2-001）：首屏（firstShow）照原版 `CreateCellPool` 一次建满对象池的整行格数并全部入场；
+            // 之后的重建（滚动/过滤）仍只建与视口相交的格。桌面池 4行×6=24（18..23 为屏下缓冲行，alpha 同样 0→1 入场，
+            // 但静止/正常滚动进入时均已在终位，用户可见布局与原实现相同仍是18格）。⛔ 不要改成「全量 n 行都建」。
+            int firstPoolCount = animateIn ? PoolCellCount(list.Count, CardsViewport.H, CardsCellH, CardsCols) : 0;
             for (int i = 0; i < list.Count; i++)
             {
                 var content = CardsCellRect(i);
                 var r = CardsScroll.Shift(content);
-                if (!CardsScroll.Intersects(r)) continue;
+                if (animateIn ? i >= firstPoolCount : !CardsScroll.Intersects(r)) continue;
                 // 🔴 **2026-10-24（A14）**：每格一层容器 = 原版 `Collection Card/Content`
                 //    （卡体 `CardUI` 与张数条 `Counter` 都挂在它下面；选中 punch 打的就是这一级 ——
                 //     判据见 `PunchCardCell` 那段）。命中区 `CardHit_*` **不**放进来（原版的射线件在
@@ -2620,6 +2657,10 @@ namespace CardPresentation
             var show = ShownAltArts();
 
             float scale = StyleCellH / (CardView.Height * 108f);      // 按**卡位高 384** 反解（同 Cards 页）
+            // 会话439（SHELL-D2-001 同族）：风格页是另一个原版 `CollectionDisplay`/RecyclableScrollRect 实例，prefab
+            // `Alternate Art Tab` 的 _poolSize/cellW/cellH/spacing 同张牌，只是 Viewport 高 792.33；套同一闭式。
+            // 桌面 n_alt≥24 时 rowsByCount=ceil(20/6)=4、rowsByNeed=ceil(792.33×1.5/384)=4 ⇒ 首屏池 24（静态推导，尚待原版运行采样 V4）。
+            int firstPoolCount = animateIn ? PoolCellCount(show.Count, StyleView.H, StyleCellH, StyleCols) : 0;
             for (int i = 0; i < show.Count; i++)
             {
                 var a = show[i];
@@ -2627,7 +2668,7 @@ namespace CardPresentation
                 if (card == null) continue;
                 var content = StyleCellRect(i);
                 var r = StyleScroll.Shift(content);
-                if (!StyleScroll.Intersects(r)) continue;
+                if (animateIn ? i >= firstPoolCount : !StyleScroll.Intersects(r)) continue;
                 // 🔴 **2026-10-24（A14）**：格容器 = 原版 `Collection Card/Content`（punch 打这一级；
                 //    命中区 `AltArtHit_*` 留在 `Content` 外面 —— 原版的射线件在上一层，punch 时不跟着动）。
                 var cellT = Node(parent, "Content " + i, r);

@@ -1080,9 +1080,14 @@ namespace CardPresentation
                                    new Color(0.226f, 0.001f, 0.001f),   // 右下 BR
                                    new Color(0.189f, 0.005f, 0.000f),   // 右上 TR
                                    new Color(0.066f, 0.027f, 0.003f));  // 左上 TL
-            // `Panel Shadow` = 亮图 × `m_Color (0,0,0,0.4667)` ⇒ **半透明纯黑**（这才是原版那条暗横条）
-            Rect(p, "Smooth_background_lateral", -762.5f, 1166.2f, 511.7f, 581.7f, "Panel Shadow", QPanel,
+            // `Panel Shadow` = 亮图 × `m_Color (0,0,0,0.4667)` ⇒ **半透明纯黑**。
+            // 会话439（D1 取证）：原版 RT size(1928.744×69.976) 先按横条建、再 rotation z=−90° ⇒ 旋转后是贴导航右缘的
+            // **竖向阴影条** x≈166.85..236.83 贯穿全高（贴图 `Smooth background lateral` 的 α 自上0→下246，转后自左亮→右透）。
+            // 旧链只取了不带旋转的 chain_rect ⇒ 画成 y511.7..581.7 的横向黑带（方向错90°，P2）。此处保留 RAW 未旋转矩形
+            // （中心(201.85,546.7) 与旧 CheckAt 同）并补原版 localRotation −90°，网格局部位姿即 RAW 真值；不改贴图/tint/队列。
+            var panelShadow = Rect(p, "Smooth_background_lateral", -762.5f, 1166.2f, 511.7f, 581.7f, "Panel Shadow", QPanel,
                  new Color(0f, 0f, 0f, 0.46667f));
+            if (panelShadow != null) panelShadow.transform.localRotation = Quaternion.Euler(0f, 0f, -90f);
             // 两条分隔线：亮图 × `m_Color (0.647,0.380,0.263)` = **古铜**（`m_Type` = 1 Sliced）
             var sepTint = new Color(0.64706f, 0.38039f, 0.26275f, 1f);
             Rect(p, "40k_Separator_Fade_Sides_Vertical",   -2.5f,    0.3f,   71.0f, 1080.0f, "Separators Left", QPanel, sepTint);
@@ -3030,17 +3035,12 @@ namespace CardPresentation
                               new Vector4(13f / 5f, 13f / 5f, 13f / 5f, 13f / 5f), clip);  MenuFxMaterials.ApplyAll(borderNine, "Art/vfx/WFUI_Additive");   // = 2.6px（13 ÷ ppuMul 5）· 🆕 B110_M3：原版这颗 `Border` 的材质 = `Material_-8464978790139598553`（`UI Additive`，`Blend One One`）⇒ 九宫八块逐块换加法材质；⛔ 必须在 `Nine` 之后（`SetMaterial` 会从旧材质读走队列）。判据 → `判据/B109_R15_菜单13材质.md` §1·7
             }
 
-            // ④·a `Border Glow`（原版 5 份 `Main Menu Offer Container *` 逐份都有，兄弟序在 `Border` 之后）。
-            //   现读 `GameObject/Border Glow.json`：拉伸锚点 + `m_SizeDelta (81.5369034, 74.3423004)` ⇒ 四边外扩 ±40.77/±37.17；
-            //   `OctagonUI Filled Fade SDF`(128²) · 九宫 52,52,52,52 · Sliced · fillCenter 0 · ppuMul 1 · tint (1,.1647,.9659,.537)
-            //   · **`m_Maskable = 0`**（原版故意画到卡外、不吃卡的 `RectMask2D`）· 材质 `Border Highlight Appear White`
-            //   · 组件 `Image, EverguildButtonMaterialModifier` ⇒ **无 `UIBorderGlow`，静态显形**（⛔ 别给它编播放入口）。
-            MenuFxMaterials.ApplyBorderHighlightAppearAll(
-                MenuDraw.Nine(card, Art("OctagonUI_Filled_Fade_SDF"),
-                              new PxRect(x - 40.77f, y - 37.17f, x + w + 40.77f, y + h + 37.17f),
-                              new Vector4(52f, 52f, 52f, 52f), 128f, 128f, QOverlay,
-                              new Color(1f, 0.1647059f, 0.9659156f, 0.5372549f), false, "Border Glow", null, null),
-                MenuFxMaterials.BorderHighlightAppear.White);
+            // ④·a `Border Glow` —— 会话439（D1 原版静态取证）**从这里移除**。
+            //   旧码按原版 `Main Menu Offer Container *`（特惠/礼包卡）借了那颗洋红发光 `OctagonUI_Filled_Fade_SDF`，
+            //   但本函数建的是模式卡：原版 8 份模式卡 prefab（Base 1x1 / 1x2 / No Timer / 1x1 Claim / 1x2 Raid /
+            //   Draft / Ranked / Skirmish）逐字段都没有 `Border Glow` 子件；它只属于 Offer Container。
+            //   旧实拍 `s438_nav5/02_live_home.jpg` 三张模式卡均被画上洋红描边 ⇒ 与官方参考图暗色细线不符（P1）。
+            //   证据 → `取证/会话439/D1/原版静态取证.md` 结论1 / §3.3。⛔ 别再把 Offer 的发光套到模式卡上。
 
             // ④·b 排位卡那一排「段位印玺」（原版 `Rating ▸ Mission Milestones Progress ▸ steps ▸ RankedSealStep ×N`）。
             //    ⛔ **只给排位卡** —— 通用卡树（`Base Game Mode Container 1x1`/`1x2`/`No Timer`/`Claim`…）

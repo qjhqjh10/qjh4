@@ -126,7 +126,8 @@ namespace CardPresentation
                 WriteLine("{\"kind\":\"trigger\",\"scenario\":\"" + Esc(scenario) + "\",\"t_ms\":" + N(now * 1000.0) + ",\"frame\":" + Time.frameCount + "}");
             }
             var t = new Target { Order = order, T = cellT, Fade = fade, Cell = cellT.name, StartY = cellT.localPosition.y };
-            t.TargetY = t.StartY - CollectionWindow.CardAnimateRise;   // 初始位 = 终位 + 200
+            // 会话439：复刻 cellT.localPosition 是世界单位；CardAnimateRise=200 是设计 px，须经 LayoutSpace.Px 换算。
+            t.TargetY = t.StartY - LayoutSpace.Px(CollectionWindow.CardAnimateRise);   // 初始位 = 终位 + 200 设计px（= 1.851852 世界单位）
             g.Targets.Add(t);
             double end = g.T0 + order * (double)CollectionWindow.CardAnimateDelayStep + CollectionWindow.CardAnimateDuration + 0.25;
             if (end > g.Deadline) g.Deadline = end;

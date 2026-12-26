@@ -103,8 +103,15 @@ namespace CardPresentation
         const int L_Text = 5;      // 正文（名字 / 数值 / 输入的字）
         const int L_Text2 = 6;     // 次要文字（称号 / 等级 / 钮上的字）
         const int L_Hit = 7;         // 本页的命中区
-        const int L_NameBgHit = 8;   // 改名窗的压暗层（点它 = 关）
-        const int L_NameHit = 9;     // 改名窗里的钮（最上）
+        const int L_NameBgHit = 8;   // 改名窗的压暗层（点它 = 关）；相对浮层专属基址 QNameOverlayBase 的偏移
+        const int L_NameHit = 9;     // 改名窗里的钮（最上）；相对浮层专属基址的偏移
+        /// <summary>会话439 · 改名浮层 `ChooseNameWindow` 的专属渲染队列基址（4300–4309；🆕 自己设计（非原版数值）：
+        /// 原版是同一 UGUI Canvas 按兄弟序绘制没有手填队列，我们这套渲染队列分层必须给浮层一段严格高于底页的号）。
+        /// 旧实现浮层与页共用 `Q=3160` 起 10 个号：底页金/白字（3164–3166）晚于面板(3161–3162)绘制 ⇒ 穿透面板与按钮字叠画。
+        /// 选 4300：高于全仓档案/社交/聊天/弹窗/战斗 HUD 已声明的最高队列 4201，且不与任何现有号段重叠；
+        /// 相对档沿用原 L_* 阶梯：压暗4300 &lt; 面板4301 &lt; 平铺填充4302 &lt; 输入框/钮底4303 &lt; 图标/提示字4304 &lt; 输入/按钮字4305/4306；
+        /// 命中区压暗4308 &lt; 浮层内钮4309（高过底页命中3167，PointerLayer 谁大谁先吃）。</summary>
+        public const int QNameOverlayBase = 4300;
 
         // ============================================================ 1) 顶部三件（§A 三行）
         /// <summary>`PlayerId`：`a=(.5,.5)-(.5,.5) p=(.5,.5) pos=(-416.777,-346.916) sz=(562.382,40)`。</summary>
@@ -1299,6 +1306,9 @@ namespace CardPresentation
         void BuildNameWindow()
         {
             _nameWin = Node("ChooseNameWindow", new PxRect(CnwL, CnwT, CnwR, CnwB));
+            // 会话439（D4 P0根因修复）：整棵改名浮层临时改用专属队列段 4300–4309（见 QNameOverlayBase 注释），
+            // 底页仍留在本页 3160–3169。建完在方法末还原。-1 = 恢复本页默认 Q。
+            _qOverride = QNameOverlayBase;
 
             // 压暗（`BackgroundCloseButton`：点它 = 关窗）。⚠️ 它的命中区在**中间那一档**（见队列档注释）
             Rect(_nameWin, null, new PxRect(DbL, DbT, DbR, DbB), "Dark Background", L_Bg, DarkBg);
@@ -1382,7 +1392,11 @@ namespace CardPresentation
             // 🔴 **A62 · A25**：`Button Text`（`'Free'`）原版 `折行=0 auto[12~50]` ⇒ 关掉。
             // 🔴 **A406**：`…/Change Name Button/Generic UI Button/Button Text` 原版
             //   `auto[12.0~50.0] 基准=12.0` ⇒ 上限 50（= 标称）· base **12.0**。
-            var freeTx = Text(btn, FreeLabel, new PxRect(CnbTxL, CnbTxT, CnbTxR, CnbTxB), Color.white, "Button Text",
+            // 会话439（D4）：原版 Button Text 挂 I2 词条 `Demo/DraftMode/FreeButton`（en Free / zh 免费），
+            //   旧码写死英文 Free ⇒ 中文界面混英文。首次免费态只留这一颗文字（原自拟「确定」并不存在；金色字是底页透上来的传奇点数）。
+            string freeText = Loc.T("Demo/DraftMode/FreeButton");
+            if (string.IsNullOrEmpty(freeText)) freeText = FreeLabel;
+            var freeTx = Text(btn, freeText, new PxRect(CnbTxL, CnbTxT, CnbTxR, CnbTxB), Color.white, "Button Text",
                               CnbPx, L_Text2, autoFit: true, autoMinPx: CnbAutoMin, alignLeft: false, wrap: false,
                               autoMaxPx: 50f, basePx: 12f, face: TmpFont.Face.LatinCardBody);
             if (freeTx != null) freeTx.SetWrapping(false);
@@ -1439,6 +1453,7 @@ namespace CardPresentation
                 clickCue: WindowSounds.DefaultCloseCue);
 
             _nameWin.gameObject.SetActive(false);   // 出厂 F（`ProfileTab.Start:19` 显式关它）
+            _qOverride = -1;                         // 会话439：浮层建完立刻还原，后续本页任何绘制仍走默认 Q(3160…)
         }
 
         // ============================================================ 交互

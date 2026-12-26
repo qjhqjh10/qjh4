@@ -26,8 +26,11 @@ namespace CardPresentation
 
         protected Transform Root { get { return transform; } }
 
-        /// <summary>本页的队列起档（六页各占一段 10 个号，互不重叠）。</summary>
-        protected int Q { get { return PlayerProfileWindow.QPageBase + PageIndex * 10; } }
+        /// <summary>本页的队列起档（六页各占一段 10 个号，互不重叠）。
+        /// 会话439：`_qOverride ≥ 0` 时整段改用浮层专属档（只给 `ProfileTab.BuildNameWindow` 建改名浮层时临时设置，建完还原）。
+        /// 旧实现让改名浮层与底页共用 3160–3169 ⇒ 底页 3164–3166 的字后画在面板上，造成按钮「花叠」与「透底」。</summary>
+        protected int _qOverride = -1;
+        protected int Q { get { return _qOverride >= 0 ? _qOverride : PlayerProfileWindow.QPageBase + PageIndex * 10; } }
 
         /// <summary>本页在 `Tabs` 表里的下标（0–5）。
         /// 🆕 2026-10-03：改成 **`virtual`**（原来 `abstract`）—— 六个具体页仍各自覆写成常量，
