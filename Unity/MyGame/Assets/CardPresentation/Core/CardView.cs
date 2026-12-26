@@ -2917,7 +2917,7 @@ namespace CardPresentation
             string[] nodes = RemnantMaterialNodesOf(RemnantBodyPrefabName);
             if (nodes == null) return;
             var art = BodyArtTexture;
-            int tierLevel = !string.IsNullOrEmpty(Data.artId) ? CardProgress.Level(Data.artId) : 0;
+            int tierLevel = CardArt.DisplayTierFor(Data.artId);   // 🆕 会话441：全卡最高档；与 CardTierFor 同源
             var matcap = CardArt.Card3DMatcap(tierLevel);
             foreach (var path in nodes) ApplyRemnantCardMaterial(path, art, matcap);
         }
@@ -12151,9 +12151,11 @@ namespace CardPresentation
         /// 按缺省 1 画会把演示卡框无故降档）。</para></summary>
         static int CardTierFor(CardData d)
         {
+            // 🆕 会话441：默认走 `CardArt.DisplayTierFor`（全卡最高档 Tier4，用户口径；只影响显示，不改存档等级）。
+            //   `DebugFrameTier>0` 仍优先，给探针/自检渲染低档用。
             return DebugFrameTier > 0
                  ? Mathf.Clamp(DebugFrameTier, 1, CardArt.MaxTier)
-                 : (string.IsNullOrEmpty(d.artId) ? CardArt.MaxTier : CardProgress.Level(d.artId));
+                 : CardArt.DisplayTierFor(d.artId);
         }
 
         // ==================================================================

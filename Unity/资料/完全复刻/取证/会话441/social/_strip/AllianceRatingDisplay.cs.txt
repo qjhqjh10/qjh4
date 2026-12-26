@@ -1,0 +1,43 @@
+using UnityEngine;
+namespace CardPresentation.ScoreBars
+{
+    public class AllianceRatingDisplay : MonoBehaviour
+    {
+        [SerializeField] private Label ratingText;
+        [SerializeField] private ImageQuad ratingIcon;
+        public void Bind(Label text, ImageQuad icon)
+        {
+            ratingText = text;
+            ratingIcon = icon;
+        }
+        public Label RatingText { get { return ratingText; } }
+        public ImageQuad RatingIcon { get { return ratingIcon; } }
+        public void Initialize(int value, Texture2D overrideIcon = null, bool disableIfZero = false,
+                               bool useSealSystem = false, bool zeroBasedRank = true)
+        {
+            if (disableIfZero && value == 0)
+            {
+                gameObject.SetActive(false);
+                return;
+            }
+            if (useSealSystem || !zeroBasedRank)
+                WarnOnce("[AllianceRatingDisplay] `useSealSystem=" + useSealSystem
+                       + "` / `zeroBasedRank=" + zeroBasedRank
+                       + "` 这两支要 **LiveOps 活动数据**（P3 远端，关服后本地拿不到）⇒ 按原版离线态直写 `value.ToString()`");
+            if (ratingText != null) ratingText.SetText(value.ToString());
+            else WarnOnce("[AllianceRatingDisplay] `ratingText` 没绑 ⇒ 评级数字不写（原版写 `EverguildTextMeshPro.text`）");
+            if (overrideIcon != null)
+            {
+                if (ratingIcon != null) ratingIcon.SetTexture(overrideIcon);
+                else WarnOnce("[AllianceRatingDisplay] `ratingIcon` 没绑 ⇒ 传进来的 `overrideIcon` 没画（原版写 `Image.sprite`）");
+            }
+        }
+        [System.NonSerialized] private bool _warned;
+        private void WarnOnce(string msg)
+        {
+            if (_warned) return;
+            _warned = true;
+            Debug.LogWarning(msg);
+        }
+    }
+}

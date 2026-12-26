@@ -50,6 +50,25 @@ namespace CardPresentation
         static readonly Vector2 ResultA = new Vector2(0.5f, 1f), ResultP = new Vector2(0.5f, 1f);
         static readonly Vector2 ResultPos = new Vector2(0f, -16f), ResultSz = new Vector2(250f, 80f);
         const float ResultPx = 65.35f, ResultAutoMin = 40f;
+        /// <summary>🆕 会话440（D4-P2-003 C8）：原版 `Result` auto max = **75**（序列化当前 65.35 只是初始字号）；旧码把上限钳在65.35。</summary>
+        const float ResultAutoMax = 75f;
+        // 🆕 会话440（D4-P2-003 C3/C4）：原版材质实读的 FaceColor（取证原版P2静态取证 §C.3.2）。
+        // ⚠️ 诚实边界：原版按结果切三份 SDF 材质（带 FaceDilate/Outline），本地复刻只加载了统一通用字体 ⇒ 这里只还原**面色**
+        //    （Defeat 的 HDR 红 2.996 在 LDR 顶点色取 1.0 近似）；描边/膨胀/奶油色细描边的字效**未复刻**，如实记在报告里。
+        static readonly Color ResultVictoryInk = new Color(0f, 1f, 0f, 1f);                 // Asar-Regular Green Face(0,1,0)
+        static readonly Color ResultDefeatInk = new Color(1f, 0.063f, 0f, 1f);              // Asar-Regular Red HDR(2.996,.063,0)→LDR近似
+        static readonly Color ResultDrawInk = new Color(1f, 0.808f, 0.514f, 1f);           // Asar-Regular Cream(1,.808,.514)
+        static readonly Color HeroCreamInk = new Color(0.9922f, 0.8676f, 0.7333f, 1f);     // Pragati Light Cream Face（Hero Name / skullCounter）
+        static readonly Color AsarCreamInk = new Color(1f, 0.8472f, 0.7406f, 1f);          // Asar Cream light outline Face（Player Name / Alliance Name）
+        static Color ResultInk(BattleLogData.Outcome r)
+        {
+            switch (r)
+            {
+                case BattleLogData.Outcome.Victory: return ResultVictoryInk;
+                case BattleLogData.Outcome.Defeat: return ResultDefeatInk;
+                default: return ResultDrawInk;
+            }
+        }
         static readonly Vector2 ModeA = UguiRect.A01, ModeP = UguiRect.P01;
         static readonly Vector2 ModePos = new Vector2(20f, -25f), ModeSz = new Vector2(210f, 76.6f);
         const float ModePx = 40f, ModeAutoMin = 20f;
@@ -146,6 +165,12 @@ namespace CardPresentation
         /// 差 10.1px 看着小，但**行为差异是真的**（行来自 prefab、不来自场景）。</summary>
         static readonly Vector2[] SkullCntPos = { new Vector2(-104.9f, -75.677f), new Vector2(-536.7f, -75.677f) };
         static readonly Vector2 SkullCntSz = new Vector2(61.5863f, 28.6458f);
+        /// <summary>🆕 2026-12-26（会话440 · D4-P2-003 C1）：`skullCounter` 两边都锚**右中 (1,.5)**。
+        /// 旧码复用了 `HeroA/HeroP`（敌方 = 左中 (0,.5)）⇒ 同一 pos.x=−536.7 下我方碰巧对、敌方左缘被推到行内
+        /// x≈186（屏上悬空 `x3` 的直接根因）。判据 = 原版根 prefab `GameObject/Match Log.prefab` 的 `Enemy Info/skullCounter`
+        /// anchorMin=anchorMax=pivot=(1,.5)；取证 `取证/会话440/D4_p2/原版P2静态取证.md` C1。⛔ 别再用 Hero 的锚。</summary>
+        static readonly Vector2[] SkullCntA = { new Vector2(1f, 0.5f), new Vector2(1f, 0.5f) };
+        static readonly Vector2[] SkullCntP = { new Vector2(1f, 0.5f), new Vector2(1f, 0.5f) };
         const float SkullCntPx = 30.2f, SkullCntAutoMin = 18f;
         /// <summary>`Details/Sword`（`40k_main_bt_play` 124×109）—— 100×100 居中偏下。</summary>
         static readonly Vector2 SwordPos = new Vector2(0f, -40f), SwordSz = new Vector2(100f, 100f);
@@ -219,7 +244,8 @@ namespace CardPresentation
         /// <summary>`ProfilePage.Text` **那条语义一字不改**：限宽换行只在 `wrap` 时给、自适应字号只在 `autoFit` 时给
         /// （**别用 `SetFontSize(px/108)`** —— 那会大 2.7 倍；底层 `MenuDraw.Text` 走的是 `SetGlyphHeight`）。</summary>
         static Label Text(RowCtx c, Transform p, string s, PxRect r, Color col, string n, float px, int off,
-                          bool autoFit = false, float autoMinPx = 0f, bool alignLeft = false, bool wrap = false)
+                          bool autoFit = false, float autoMinPx = 0f, bool alignLeft = false, bool wrap = false,
+                          float autoMaxPx = -1f)
         {
             // 🔴 2026-10-03：这条守卫原来**只判横轴**、而且是**第二份「整块在框外」**（另一份在
             //   `MenuDraw.ClipRect` 里）⇒ 收口到唯一那一份，顺带把**纵轴**也覆盖上
@@ -253,7 +279,8 @@ namespace CardPresentation
                     //    `skullCounter [18~45]` · `Mode [20~40]` · …）—— 逐站表 §二·3 #24。
                     //    ⇒ **base 这一格是统一的，可以在这一个口上一次传对**；
                     //      ⚠️ 那 7 个 `auto` 档**不在本轮范围**（上限取错字段 = A333）。
-                    lb.SetAutoFitBox(LayoutSpace.Px(r.W), LayoutSpace.Px(r.H), autoMinPx, px, 36f);
+                    //    🆕 会话440（C8）：上限默认仍是 px（其余站不动）；`Result` 显式传 autoMaxPx=75（原版 [40~75]）。
+                    lb.SetAutoFitBox(LayoutSpace.Px(r.W), LayoutSpace.Px(r.H), autoMinPx, autoMaxPx > 0f ? autoMaxPx : px, 36f);
                 if (alignLeft) MenuDraw.AlignLeft(lb, r);
             }
             return lb;
@@ -289,11 +316,13 @@ namespace CardPresentation
             Nine(ctx, row, ArtRowBg, r, RowBorder, "Background", L_Bg);
 
             // `Result`（`Victory` / `Defeat` / `Draw`）—— 文案走 `CardText.Phrase`（与结算面板同一个源）。
-            // ⚠️ 原版还会按结果换**字体材质**（`victoryMaterial`/…）—— 那三个指针是**跨文件引用**
-            //    （`m_FileID=5`），本地解不出（§D3）⇒ 我们用预制体自己的字色（白），**如实记着**。
+            // ✅ 会话440（D4-P2-003 C3）：原版按结果运行期切 `result.fontMaterial`（Green / Red HDR / Cream）——
+            //   材质对象在本工程通用 Label 上仍不能逐材质加载 ⇒ **面色**按原版 FaceColor 上色（`ResultInk`），
+            //   SDF 的 FaceDilate/Outline 重描边字效**未复刻**（如实记在账/报告）。旧码一律纯白。
             var resR = UguiRect.Child(r, ResultA, ResultA, ResultP, ResultPos, ResultSz);
-            Text(ctx, row, BattleLogData.ResultText(m.Result), resR, Color.white, "Result", ResultPx, L_Text,
-                 true, ResultAutoMin);
+            // 🆕 会话440：按结果上色（原版运行期切 fontMaterial 的 FaceColor；描边/膨胀未复刻，见常量注释）；字号上限 75。
+            Text(ctx, row, BattleLogData.ResultText(m.Result), resR, ResultInk(m.Result), "Result", ResultPx, L_Text,
+                 true, ResultAutoMin, autoMaxPx: ResultAutoMax);
 
             var modeR = UguiRect.Child(r, ModeA, ModeA, ModeP, ModePos, ModeSz);
             // ⚠️ 原版 `Mode` 是 `Left/Top`，我们这套文字只能「居中/左/右」三档 ⇒ 实际是 Left/**Middle**
@@ -338,8 +367,10 @@ namespace CardPresentation
             var pin = Node(row, "PinButton", pinR);
             var pinBg = Rect(ctx, pin, ArtBtn, pinR, "Image", L_Btn);
             var pinIc = Rect(ctx, pin, ArtPin, pinR, "pinicon", L_BtnIcon);
-            if (pinIc != null) pinIc.SetTint(m.Pinned ? BattleLogData.PinOn : BattleLogData.PinOff);
-            Hit(ctx, pin, "Hit", pinR, L_Hit, () => OnPin(m, pinIc), pinBg, ArtBtn, selectedArt: ArtBtn);
+            // 🆕 会话440（D4-P2-003 C11）：原版 `pinButton.image.color = pinned ? green : white` 染的是 **PinButton 自己的底图**
+            //   （`40k_general_bt_yellow_0`），`pinicon` 是独立子 Image、从不着色。旧码染到 pinicon 上 ⇒ 改染 pinBg。
+            if (pinBg != null) pinBg.SetTint(m.Pinned ? BattleLogData.PinOn : BattleLogData.PinOff);
+            Hit(ctx, pin, "Hit", pinR, L_Hit, () => OnPin(m, pinBg), pinBg, ArtBtn, selectedArt: ArtBtn);
 
             BuildSide(ctx, row, r, m, 0);
             BuildSide(ctx, row, r, m, 1);
@@ -361,16 +392,18 @@ namespace CardPresentation
             // 对齐**逐格不同**（照 §A·1 的「文字」那一列）：我方那三行是 `Right`、我方的 `Score` 是 `Left`、
             // 敌方那三行是 `Left`、敌方的 `Score` 是 `Right` —— 别按「半边」一刀切。
             var heroR = UguiRect.Child(sideR, HeroA[side], HeroA[side], HeroP[side], HeroPos[side], HeroSz[side]);
+            // 🆕 会话440（D4-P2-003 C4）：面色照原版材质 FaceColor —— Hero=暖奶油 Pragati；Player/Alliance=Asar Cream 米白。
+            //   ⚠️ 描边/下划线等字效未复刻（通用 Label 无逐材质 SDF），只还原基础字色。
             TextSide(c, box, mine ? m.OwnHeroName : m.EnemyHeroName, heroR, "Hero Name", HeroPx, L_Text,
-                     HeroAutoMin, mine);
+                     HeroAutoMin, mine, ink: HeroCreamInk);
 
             var nameR = UguiRect.Child(sideR, HeroA[side], HeroA[side], HeroP[side], NamePos[side], NameSz[side]);
             TextSide(c, box, mine ? m.OwnName : m.EnemyName, nameR, "Player Name", NamePx, L_Text,
-                     NameAutoMin, mine);
+                     NameAutoMin, mine, ink: AsarCreamInk);
 
             var clanR = UguiRect.Child(sideR, HeroA[side], HeroA[side], HeroP[side], ClanPos[side], ClanSz[side]);
             TextSide(c, box, mine ? m.PlayerClan : m.EnemyClan, clanR, "Alliance Name", ClanPx, L_Text2,
-                     ClanAutoMin, mine, true);
+                     ClanAutoMin, mine, true, AsarCreamInk);
 
             var scoreR = UguiRect.Child(sideR, ScoreA[side], ScoreA[side], ScoreP[side], ScorePos[side], ScoreSz);
             // ⚠️ `Score` 那一格**与外层相反**：我方是 `Left/Middle`、敌方是 `Right/Middle`
@@ -398,18 +431,25 @@ namespace CardPresentation
             }
             Rect(c, box, facArt, facR, "Score Icon (1)", L_Art, null, true);
 
-            var skR = UguiRect.Child(sideR, SkullA, SkullA, SkullP, SkullPos[side], SkullSz);
-            var skq = Rect(c, box, ArtSkull, skR, "Skulls", L_Art, null, true);
-            // 🔴 **2026-09-27 订正**：原来写「`UIFlippable` 的两个值本地读不到 ⇒ 我们不翻」——
-            //    值**读得到**（普查 §D2 直读 MB）：我方 `(H0,V0)` · **敌方 `(H1,V0)` ⇒ 敌方那半边水平镜像**。
-            //    翻转走 `SetUvRect`（与本工程 `CollectionWindow.BuildStyleArrow` 那条同款，别另造）。
-            //    ⚠️ 教训：`menu_dump` 的「字段: …」那一列印的是**字段名清单、不是值** ——
-            //    凡照它写「读不到」的格子，先回原始 JSON 看一眼（`资料/已知的坑.md`）。
-            if (skq != null && !mine) skq.SetUvRect(new Rect(1f, 0f, -1f, 1f));
+            // 🆕 会话440（D4-P2-003 C2）：原版 `Skulls>0` 才画骷髅图并写 `x{N}`；否则骷髅隐藏、文本空串。
+            //   旧码无条件画且总写 `"x"+n` ⇒ 0 骷髅的记录多出一枚金骷髅和 `x0`（rep41 实拍）。
+            int skullN = mine ? m.OwnSkulls : m.EnemySkulls;
+            if (skullN > 0)
+            {
+                var skR = UguiRect.Child(sideR, SkullA, SkullA, SkullP, SkullPos[side], SkullSz);
+                var skq = Rect(c, box, ArtSkull, skR, "Skulls", L_Art, null, true);
+                // 🔴 **2026-09-27 订正**：原来写「`UIFlippable` 的两个值本地读不到 ⇒ 我们不翻」——
+                //    值**读得到**（普查 §D2 直读 MB）：我方 `(H0,V0)` · **敌方 `(H1,V0)` ⇒ 敌方那半边水平镜像**。
+                //    翻转走 `SetUvRect`（与本工程 `CollectionWindow.BuildStyleArrow` 那条同款，别另造）。
+                //    ⚠️ 教训：`menu_dump` 的「字段: …」那一列印的是**字段名清单、不是值** ——
+                //    凡照它写「读不到」的格子，先回原始 JSON 看一眼（`资料/已知的坑.md`）。
+                if (skq != null && !mine) skq.SetUvRect(new Rect(1f, 0f, -1f, 1f));
 
-            var cntR = UguiRect.Child(sideR, HeroA[side], HeroA[side], HeroP[side], SkullCntPos[side], SkullCntSz);
-            Text(c, box, "x" + (mine ? m.OwnSkulls : m.EnemySkulls), cntR, Color.white, "skullCounter",
-                 SkullCntPx, L_Text, true, SkullCntAutoMin);
+                // 🆕 会话440（C1）：锚点改用 `SkullCntA/P`（两边右中）—— 敌方旧码复用 HeroA[1]=(0,.5) 把 x3 拖到左下。
+                var cntR = UguiRect.Child(sideR, SkullCntA[side], SkullCntA[side], SkullCntP[side], SkullCntPos[side], SkullCntSz);
+                Text(c, box, "x" + skullN, cntR, HeroCreamInk, "skullCounter",
+                     SkullCntPx, L_Text, true, SkullCntAutoMin);
+            }
 
             if (!mine)
             {
@@ -423,9 +463,9 @@ namespace CardPresentation
         /// <summary>半边里的一段字。`right` = **右对齐**（原版我方那三行是 `Right/Middle`）。
         /// 右对齐走 `MenuDraw.AlignRight`（同一处实现，别另写一份）。</summary>
         static Label TextSide(RowCtx c, Transform parent, string s, PxRect r, string name, float px, int q,
-                              float autoMin, bool right, bool wrap = false)
+                              float autoMin, bool right, bool wrap = false, Color? ink = null)
         {
-            var lb = Text(c, parent, s, r, Color.white, name, px, q, true, autoMin, !right, wrap);
+            var lb = Text(c, parent, s, r, ink ?? Color.white, name, px, q, true, autoMin, !right, wrap);
             if (lb != null && right) MenuDraw.AlignRight(lb, r);
             return lb;
         }

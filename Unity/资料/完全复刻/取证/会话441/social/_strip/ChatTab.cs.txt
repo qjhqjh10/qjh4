@@ -1,0 +1,206 @@
+using System.Collections.Generic;
+using UnityEngine;
+namespace CardPresentation
+{
+    public class ChatTab : WindowTabBase
+    {
+        public override WindowTabType Type
+        { get { return _channel == "Global" ? WindowTabType.ChatGlobal : WindowTabType.ChatAlliance; } }
+        ChatPanel _win;
+        Transform _root, _content;
+        PxRect _rect;
+        string _channel;
+        public int BuiltRows { get; private set; }
+        public string Channel { get { return _channel; } }
+        const float PadL = 25f, PadR = 25f, PadT = 5f, PadB = 5f, Spacing = 10f, DefaultRowH = 60f;
+        static readonly Vector2 VpSoft = new Vector2(0f, 22f);
+        MenuScroll _scroll;
+        public MenuScroll RowsScroll { get { return _scroll; } }
+        public float ContentBottom { get; private set; }
+        public void SetHost(ChatPanel win, Transform root, PxRect rect, string channel)
+        { _win = win; _root = root; _rect = rect; _channel = channel; }
+        public override void Setup()
+        {
+            var vp = ViewportClip.Hang(_root, "Viewport", _rect, Vector4.zero,
+                                       new Vector2Int((int)VpSoft.x, (int)VpSoft.y)).transform;
+            PointerLayer.UnregisterOwnedBy(_root != null ? _root.gameObject : gameObject);
+            _scroll = MenuScroll.TopAligned(_rect, 0f, 20f);
+            _scroll.Owner = _root.gameObject;
+            _scroll.OnChanged = Rebuild;
+            SocialPage.RegisterScroll(_scroll);
+            _content = MenuDraw.Node(vp, "Content", new PxRect(_rect.x1, _rect.y1, _rect.x2, _rect.y1));
+            Rebuild();
+        }
+        public override void OnOpen() { Rebuild(); }
+        public void Rebuild()
+        {
+            if (_content == null) return;
+            for (int i = _content.childCount - 1; i >= 0; i--) SocialWindow.DestroySafe(_content.GetChild(i).gameObject);
+            BuiltRows = 0;
+            var all = SocialData.ChatMessages;
+            _rowMsgs.Clear(); _rowTfs.Clear(); _timeLabels.Clear(); _lastBuiltRow = null;
+            SocialData.ChatMessage lastMsg = null;
+            for (int i = 0; i < all.Count; i++) if (all[i].Channel == _channel) lastMsg = all[i];
+            bool freshMessage = _hasSeenOnce && lastMsg != null && !ReferenceEquals(lastMsg, _lastSeenMsg);
+            _hasSeenOnce = true; _lastSeenMsg = lastMsg;
+            Transform lastRowTf = null;
+            float w = _rect.W - PadL - PadR;
+            float y = _rect.y1 + PadT;
+            int n = 0;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i].Channel != _channel) continue;
+                y += RowHeightFor(all[i], w) + Spacing;
+                n++;
+            }
+            ContentBottom = n == 0 ? _rect.y1 : y - Spacing + PadB;
+            if (_scroll != null) _scroll.ContentX2 = ContentBottom;
+            y = _rect.y1 + PadT;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i].Channel != _channel) continue;
+                float h = RowHeightFor(all[i], w);
+                var rr = new PxRect(_rect.x1 + PadL, y, _rect.x1 + PadL + w, y + h);
+                if (_scroll != null) rr = _scroll.Shift(rr);
+                y += h + Spacing;
+                if (!MenuDraw.VisibleAbove(_content, rr, null)) continue;
+                ChatMessageRow.Build(_win, _content, all[i], rr, null, VpSoft);
+                BuiltRows++;
+                var rowTf = _content.childCount > 0 ? _content.GetChild(_content.childCount - 1) : null;
+                _rowMsgs.Add(all[i]); _rowTfs.Add(rowTf); _lastBuiltRow = rowTf;
+                _timeLabels.Add(FindTimeLabel(rowTf, all[i].Mine));
+                if (ReferenceEquals(all[i], lastMsg)) lastRowTf = rowTf;
+            }
+            if (freshMessage && lastRowTf != null) StartSlide(lastRowTf);
+        }
+        const float RowPadTop = ChatMessageRow.RowPadTop, RowPadBottom = ChatMessageRow.RowPadBottom, RowHeadH = 25f, RowGap = 12f;
+        const float MsgPx = 22f;
+        public float RowHeightFor(SocialData.ChatMessage m, float rowW)
+        {
+            if (m == null) return DefaultRowH;
+            if (m.Height > 0f) return m.Height;
+            float wrap = Mathf.Max(1f, rowW - ChatMessageRow.RowPadLeft(m.Mine) - ChatMessageRow.RowPadRight(m.Mine));
+            float msgH = MeasureMessagePx(ChatMessageRow.BodyText(m), wrap);
+            return RowPadTop + RowPadBottom + RowHeadH + RowGap + msgH;
+        }
+        float MeasureMessagePx(string text, float wrapPx)
+        {
+            if (string.IsNullOrEmpty(text)) return 0f;
+            var tmp = new GameObject("__ChatMeasure");
+            try
+            {
+                var r = new PxRect(-40000f, -40000f, -40000f + wrapPx, -40000f + 400f);
+                var lb = MenuDraw.Text(tmp.transform, r, text, Color.white, "__chat_measure", MsgPx, ChatPanel.QText,
+                                       wrapPx, 0f, 0f, 0f, face: TmpFont.Face.LatinCardBody);
+                if (lb == null)
+                {
+                    Debug.LogWarning("[Chat] 量正文高度失败（`MenuDraw.Text` 返 null）⇒ 退回「一行 " + MsgPx + "px」的估计值。");
+                    return MsgPx * 1.25f;
+                }
+                lb.ForceRelayout();
+                float h = lb.WorldH * (LayoutSpace.DesignPxH / LayoutSpace.DesignHeight);
+                if (!(h > 0f) || h > 4000f)
+                {
+                    Debug.LogWarning("[Chat] 量正文高度失败（h = " + h + "）⇒ 退回「一行 " + MsgPx + "px」的估计值。");
+                    return MsgPx * 1.25f;
+                }
+                return h;
+            }
+            finally
+            {
+                SocialWindow.DestroySafe(tmp);
+            }
+        }
+        public const float SlideDuration = 0.3f;
+        public const float SlideOffsetPx = 10f;
+        public const int TimerRefreshSeconds = 15;
+        Transform _slideRow;
+        Vector3 _slideBase;
+        float _slideT;
+        bool _sliding;
+        readonly List<SocialData.ChatMessage> _rowMsgs = new List<SocialData.ChatMessage>();
+        readonly List<Transform> _rowTfs = new List<Transform>();
+        readonly List<Label> _timeLabels = new List<Label>();
+        Transform _lastBuiltRow;
+        SocialData.ChatMessage _lastSeenMsg;
+        bool _hasSeenOnce;
+        System.DateTime _lastTimerTick = System.DateTime.Now;
+        public int TimeRefreshCount { get; private set; }
+        public Transform LastBuiltRow { get { return _lastBuiltRow; } }
+        public int BuiltTimeLabels { get { return _timeLabels.Count; } }
+        public Transform BuiltRowAt(int i) { return i >= 0 && i < _rowTfs.Count ? _rowTfs[i] : null; }
+        public SocialData.ChatMessage BuiltMessageAt(int i) { return i >= 0 && i < _rowMsgs.Count ? _rowMsgs[i] : null; }
+        public Label BuiltTimeLabelAt(int i) { return i >= 0 && i < _timeLabels.Count ? _timeLabels[i] : null; }
+        public bool IsSliding { get { return _sliding; } }
+        public float SlideProgress { get { return _sliding ? Mathf.Clamp01(_slideT / SlideDuration) : 1f; } }
+        public float SlideOffsetPxNow { get { return -SlideOffsetPx * (1f - EaseOutQuad(SlideProgress)); } }
+        static float EaseOutQuad(float k) { k = Mathf.Clamp01(k); return 1f - (1f - k) * (1f - k); }
+        static Label FindTimeLabel(Transform row, bool mine)
+        {
+            if (row == null) return null;
+            var head = row.Find(mine ? "Player Header" : "Friend Header");
+            if (head == null) return null;
+            var lb = head.Find("Time");
+            return lb != null ? lb.GetComponent<Label>() : null;
+        }
+        void Update() { TickSlide(Time.deltaTime); TickTimers(); }
+        void StartSlide(Transform row)
+        {
+            if (row == null) return;
+            if (_sliding) FinishSlide();
+            if (!Application.isPlaying) return;
+            BeginSlideCore(row);
+        }
+        public void BeginSlideForTest(Transform row)
+        {
+            if (row == null) return;
+            if (_sliding) FinishSlide();
+            BeginSlideCore(row);
+        }
+        void BeginSlideCore(Transform row)
+        {
+            _slideRow = row; _slideBase = row.localPosition; _slideT = 0f; _sliding = true; ApplySlide(0f);
+        }
+        void ApplySlide(float k)
+        {
+            if (_slideRow == null) return;
+            float e = EaseOutQuad(k);
+            var p = _slideBase; p.y -= LayoutSpace.Px(SlideOffsetPx) * (1f - e);
+            _slideRow.localPosition = p;
+            if (k >= 1f) { _slideRow.localPosition = _slideBase; _slideRow = null; _sliding = false; }
+        }
+        public void TickSlide(float dt)
+        {
+            if (!_sliding) return;
+            _slideT += dt;
+            ApplySlide(Mathf.Clamp01(_slideT / SlideDuration));
+        }
+        public void FinishSlide()
+        {
+            if (_sliding) ApplySlide(1f);
+            if (_slideRow != null) { _slideRow.localPosition = _slideBase; _slideRow = null; }
+            _sliding = false;
+        }
+        public bool TickTimers()
+        {
+            var now = System.DateTime.Now;
+            if ((now - _lastTimerTick).TotalSeconds <= TimerRefreshSeconds) return false;
+            _lastTimerTick = now;
+            RefreshTimeTexts();
+            return true;
+        }
+        public int RefreshTimeTexts()
+        {
+            int n = 0;
+            for (int i = 0; i < _timeLabels.Count; i++)
+            {
+                var lb = _timeLabels[i];
+                if (lb == null) continue;
+                lb.SetText(SocialData.TimeText(i < _rowMsgs.Count ? _rowMsgs[i] : null));
+                n++;
+            }
+            TimeRefreshCount++;
+            return n;
+        }
+    }
+}

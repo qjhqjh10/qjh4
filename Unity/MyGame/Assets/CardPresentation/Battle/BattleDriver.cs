@@ -28490,8 +28490,11 @@ namespace CardPresentation
         /// <para>🆕 **根因那一列已落地（2026-10-27 · 执行代理 `A8`）**：`CardDef.CardDescriptionTextReferenceId`
         /// + `CardDatabase` 透传 + `FaceTextFull` 的 4 处取键统一走 `OfficialDescKey(id, descRef)`（逐字照原版三元）⇒
         /// 那 5 张现在**读官方的 `_new` 正文**（白名单只剩 `AM72`）。⛔ 无「ref 缺键 ⇒ 退回自己 id」那一支。</para></summary>
+        // 🆕 2026-12-26（会话441 · 卡牌文本审计 A）：用户口径「效果文本重新检查并恢复到原版一样，数据硬对比为主」。
+        //   官方 `Card_Description/AM72` 明写 `[[slay]]: Deploy a $AM71$`（消灭），数字原版优先 ⇒ AM72 也走官方表。
+        //   旧白名单（2026-10-19 PnP Strike 口径）现为**空表**；`FaceTextFull` 的 `!Whitelist.Contains(id)` 分支保留供将来有据可加。
         static readonly HashSet<string> OfficialFaceTextWhitelist =
-            new HashSet<string> { "AM72" };
+            new HashSet<string>();
 
         /// <summary>自检用（`A1945`）：这张卡是不是「不取官方显示文本」的白名单卡（⛔ 不改任何状态）。</summary>
         public static bool IsOfficialFaceTextWhitelisted(string id)
@@ -38321,7 +38324,7 @@ namespace CardPresentation
         int ApplySwarmCardMaterials(WarpforgeVFX.WarpforgeEffectPlayer p, CardView v)
         {
             if (p == null || v == null) return 0;
-            int level = !string.IsNullOrEmpty(v.Data.artId) ? CardProgress.Level(v.Data.artId) : 0;
+            int level = CardArt.DisplayTierFor(v.Data.artId);   // 🆕 会话441：全卡最高档 matcap；与 CardView 同源
             int n = p.SetMatCap(CardArt.Card3DMatcap(level), v.BodyArtTexture);
             SwarmMergeMatCapWrites = n;
             // ⚠️ 写 0 个槽的**出声**由调用点（`PlaySwarmMergeFeel` 的 ②·c 那 7 行）负责，

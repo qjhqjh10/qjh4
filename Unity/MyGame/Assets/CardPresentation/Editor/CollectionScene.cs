@@ -9658,10 +9658,13 @@ public static class CollectionScene
                                 var dvAfter = cd.SlotView(0);
                                 string dtierAfter = dvAfter != null && dvAfter.FrameTexture != null
                                                   ? dvAfter.FrameTexture.name : null;
-                                CheckTrue(dtierAfter != null && dtierAfter.Contains("_tier1"),
-                                          $"★ …而且**卡框降到第 1 档**（`{dtierBefore}` → `{dtierAfter}`）"
-                                        + " —— 判据与「升级」同一条链（`CardView.Build` 里读 `CardProgress.Level(d.artId)`；"
-                                        + "⛔ 别在 `DoDowngrade` 里另算一份卡框档）");
+                                // 🆕 2026-12-26（会话441 用户口径全卡最高级卡框）：数据等级仍 2→1，但显示框一律 Tier4 ⇒
+                                //   降级前后同框都 `_tier4`。旧期望「降到 _tier1」翻面；等级数据断言(上面)保留。
+                                CheckTrue(dtierBefore != null && dtierAfter != null
+                                          && dtierBefore.Contains("_tier4") && dtierAfter.Contains("_tier4")
+                                          && dtierAfter == dtierBefore,
+                                          $"★ 点 Downgrade 后数据等级 2→1，但显示卡框仍为**最高档 Tier4 且前后同框**"
+                                        + $"（`{dtierBefore}` → `{dtierAfter}`）—— 会话441 全卡最高级卡框口径");
                             }
                             // ③ 收尾：等级还原成进这一块之前的值（后面的断言与 `Shoot` 都按原状态走）
                             CardProgress.SetLevel(cd.Card.Id, lvSave);
@@ -9693,10 +9696,12 @@ public static class CollectionScene
                                 var viewAfter = cd.SlotView(0);
                                 string tierAfter = viewAfter != null && viewAfter.FrameTexture != null
                                                  ? viewAfter.FrameTexture.name : null;
-                                CheckTrue(tierAfter != null && tierAfter.Contains("_tier" + (lv0 + 1)),
-                                          $"★ …而且**卡框换到第 {lv0 + 1} 档**（`{tierBefore}` → `{tierAfter}`）"
-                                        + " —— 判据 = 原版 `UpgradePanel.ChangeFrameOnLevelUp` → "
-                                        + "`CardFramesSO.GetClanFrame(army, tier, cardType)`（等级就是卡框档）");
+                                // 🆕 会话441：数据等级仍 +1，但用户口径全卡最高级卡框 ⇒ 升级前后都 Tier4 同框，不再逐级换框。
+                                CheckTrue(tierBefore != null && tierAfter != null
+                                          && tierBefore.Contains("_tier4") && tierAfter.Contains("_tier4")
+                                          && tierAfter == tierBefore,
+                                          $"★ 点 Upgrade 后数据等级 {lv0}→{lv0 + 1}，但显示卡框仍为**最高档 Tier4 且前后同框**"
+                                        + $"（`{tierBefore}` → `{tierAfter}`）—— 会话441 全卡最高级卡框口径");
                             }
                             else if (belowMax)
                             {

@@ -1,0 +1,389 @@
+using UnityEngine;
+namespace CardPresentation
+{
+    public class AllianceMemberOptionsPopup : GameWindow
+    {
+        public const int QShade = 3340,
+                         QShadeHit = 3341,
+                         QBgShadow = 3342,
+                         QBg = 3343,
+                         QName = 3344,
+                         QBtnBg = 3345,
+                         QBtnText = 3346;
+        public const int QHit = 3347;
+        public const float W = 387.30f;
+        public const float PadTop = 10f, PadBottom = 10f;
+        public const float Spacing = 5f;
+        public const float NameH = 36.60f;
+        public const float NameW = 355f;
+        public const float BtnW = 357.30f;
+        public const float BtnH = 60f;
+        public const float BtnStep = 65f;
+        public const float BtnTextW = 330.77f, BtnTextH = 86.17f;
+        public const float BtnTextDx = 12.6881f;
+        public const float DefPivotBottomY = 540f - (-223.3f);
+        public const float ShadowHalfW = 31.58625f, ShadowHalfH = 39.49215f;
+        public const float ShadowDx = -0.8670044f;
+        public const float ShadeW = 4574.60f, ShadeH = 2572.36f;
+        public const float CharWidth = 355f;
+        public const float ButtonsH8 = 515f;
+        public const string ArtShadow = "OctagonUI_Filled_SDF";
+        public const string ArtBg = "40k_topmarquee_currency_display_BW";
+        public const string ArtBtn = "UI_Button_Mulligan",
+                            ArtBtnHover = "UI_Button_Mulligan_hover",
+                            ArtBtnPressed = "UI_Button_Mulligan_Pressed";
+        public const float BtnTextFont = 35f, BtnTextFontBase = 12f,
+                           BtnTextFontMin = 10f, BtnTextFontMax = 35f;
+        public const float DebugTextFont = 26.3f;
+        public const float NameFont = 38.6f, NameFontBase = 36f, NameFontMin = 18f, NameFontMax = 72f;
+        public static readonly Color ShadowTint = new Color(0f, 0f, 0f, 0.44705883f);
+        public static readonly Color BgTint = new Color(0.31132078f, 0.20118371f, 0.20118371f, 1f);
+        public static readonly Color ShadeTint = new Color(0f, 0f, 0f, 0f);
+        public const float MenuScale = 1.35f;
+        public struct Btn
+        {
+            public string Node, Label, Field;
+            public Color Tint;
+            public float Font;
+        }
+        public static readonly Btn[] Buttons =
+        {
+            new Btn { Node = "Challenge",         Label = "Retar",                        Field = "challengeButton",    Tint = new Color(1f, 1f, 1f, 1f),                                    Font = BtnTextFont },
+            new Btn { Node = "Add as a friend",   Label = "Añadir como amigo",            Field = "addAsFriendButton",  Tint = new Color(1f, 1f, 1f, 1f),                                    Font = BtnTextFont },
+            new Btn { Node = "Profile",           Label = "Perfil",                       Field = "viewProfileButton",  Tint = new Color(1f, 1f, 1f, 1f),                                    Font = BtnTextFont },
+            new Btn { Node = "Promote",           Label = "Promote",                      Field = "promoteButton",      Tint = new Color(0.007393122f, 1f, 0f, 1f),                          Font = BtnTextFont },
+            new Btn { Node = "Demote",            Label = "Degradar",                     Field = "demoteButton",       Tint = new Color(0.8018868f, 0.02647741f, 0.02647741f, 1f),          Font = BtnTextFont },
+            new Btn { Node = "Kick",              Label = "Expulsar Jugador",             Field = "kickPlayerButton",   Tint = new Color(0.8f, 0.02745098f, 0.02745098f, 1f),                Font = BtnTextFont },
+            new Btn { Node = "Quit",              Label = "Abandonar Alianza",            Field = "quitButton",         Tint = new Color(0.8f, 0.02745098f, 0.02745098f, 1f),                Font = BtnTextFont },
+            new Btn { Node = "Debug Add Skulls",  Label = "ADD SKULLS TO CURRENT EVENT",  Field = "DEBUG_ADDSKULLS",    Tint = new Color(0.9234619f, 0f, 1f, 1f),                            Font = DebugTextFont },
+        };
+        public const int IChallenge = 0, IAddFriend = 1, IProfile = 2, IPromote = 3,
+                         IDemote = 4, IKick = 5, IQuit = 6, IDebug = 7;
+        public const string TermPromote = "SocialMenu/Alliances/Promote";
+        public const string TermTransferLeadership = "SocialMenu/Alliances/TransferLeadership";
+        public static string BtnTerm(string node)
+        {
+            switch (node)
+            {
+                case "Promote": return "SocialMenu/Alliances/Promote";
+                case "Demote":  return "SocialMenu/Alliances/Demote";
+                case "Kick":    return "SocialMenu/Alliances/KickPlayer";
+                case "Quit":    return "SocialMenu/Alliances/Quit";
+                default:        return null;
+            }
+        }
+        public static string BtnLabel(Btn b)
+        {
+            var term = BtnTerm(b.Node);
+            return term == null ? b.Label : Loc.T(term);
+        }
+        public struct MemberView
+        {
+            public string Name;
+            public int Role;
+            public bool IsSelf;
+            public bool IsFriend;
+            public bool SameGroup;
+            public int MyRole;
+            public bool Outrank { get { return SameGroup && Role < MyRole; } }
+            public static MemberView None
+            {
+                get { return new MemberView { Name = "", Role = 0, IsSelf = false, IsFriend = false, SameGroup = false, MyRole = 0 }; }
+            }
+        }
+        MemberView _view = MemberView.None;
+        public MemberView View { get { return _view; } }
+        public bool HasData { get; private set; }
+        public static AllianceMemberOptionsPopup LastOpened { get; private set; }
+        Label _name;
+        Transform _buttons;
+        readonly Transform[] _btnNodes = new Transform[8];
+        readonly Label[] _btnTexts = new Label[8];
+        readonly ImageQuad[] _btnBgs = new ImageQuad[8];
+        public static AllianceMemberOptionsPopup Create(WindowsManager mgr, MemberView? view = null)
+        {
+            var go = new GameObject("Member Options Panel");
+            var win = go.AddComponent<AllianceMemberOptionsPopup>();
+            win.type = WindowType.Popup;
+            win.placement = WindowsPlacement.Popup;
+            win.closeOnEsc = true;
+            win.extraScaleSmallScreen = 1f;
+            var sc = go.AddComponent<TransformScalerBySmallScreenUI>();
+            sc.menuScale = MenuScale;
+            sc.Initialize();
+            win.Manager = mgr;
+            win._view = view ?? MemberView.None;
+            win.HasData = view.HasValue;
+            WindowsManager.AttachToAnchor(win);
+            if (mgr != null) mgr.OpenWindow(win);
+            else { Debug.LogWarning("[MemberOptions] 没有 `WindowsManager` ⇒ 只建出来、没进窗口管理器。"); win.Open(); }
+            return win;
+        }
+        public override void Open()
+        {
+            LastOpened = this;
+            Build();
+            Debug.Log("[MemberOptions] 开了 `Member Options Panel`（原版 `AllianceMemberOptionsPopup`）。"
+                    + "⚠️ **本地走不到**：八颗按钮的显隐全要服务器（`GroupMember` / `FriendsData` 都在 PlayFab 侧）；"
+                    + "`Open()` 在数据为空时原版直接抛 ⇒ 没有「没数据」那一支可照。"
+                    + "我们出厂按 **prefab 出厂态**摆（八颗全开）—— 唯一例外 = `Debug Add Skulls`，"
+                    + "`Awake()` 里**无条件** `SetActive(false)`。"
+                    + "· 标题 = prefab 出厂原文（原版是 `Member.Name`）。");
+        }
+        ImageQuad _shade;
+        public override void Close()
+        {
+            BackgroundOverDrawController.Pop(_shade);
+            _shade = null;
+            base.Close();
+        }
+        public void SetMember(MemberView v) { _view = v; HasData = true; Apply(); }
+        public const float RootHeight = 576.6f;
+        public PxRect RootRect(Vector2? anchor = null)
+        {
+            float h = RootHeight;
+            if (anchor.HasValue)
+                return new PxRect(anchor.Value.x - W * 0.5f, anchor.Value.y - h * 0.5f,
+                                  anchor.Value.x + W * 0.5f, anchor.Value.y + h * 0.5f);
+            float y2 = DefPivotBottomY;
+            return new PxRect(960f - W * 0.5f, y2 - h, 960f + W * 0.5f, y2);
+        }
+        public static PxRect ShadeRect(PxRect root)
+        {
+            float cx = (root.x1 + root.x2) * 0.5f, cy = (root.y1 + root.y2) * 0.5f;
+            return new PxRect(cx - ShadeW * 0.5f, cy - ShadeH * 0.5f, cx + ShadeW * 0.5f, cy + ShadeH * 0.5f);
+        }
+        public static PxRect ShadowRect(PxRect root)
+        {
+            return new PxRect(root.x1 - ShadowHalfW + ShadowDx, root.y1 - ShadowHalfH,
+                              root.x2 + ShadowHalfW + ShadowDx, root.y2 + ShadowHalfH);
+        }
+        public static PxRect NameRect(PxRect root)
+        {
+            float y1 = root.y1 + PadTop;
+            return new PxRect(960f - NameW * 0.5f, y1, 960f + NameW * 0.5f, y1 + NameH);
+        }
+        public static PxRect ButtonsRect(PxRect root)
+        {
+            float top = root.y1 + PadTop + NameH + Spacing;
+            return new PxRect(960f, top, 960f, top + ButtonsH8);
+        }
+        public static PxRect BtnRect(PxRect root, int i)
+        {
+            float top = root.y1 + PadTop + NameH + Spacing + BtnStep * i;
+            return new PxRect(960f - BtnW * 0.5f, top, 960f + BtnW * 0.5f, top + BtnH);
+        }
+        public static PxRect BtnTextRect(PxRect btn)
+        {
+            float x1 = btn.x1 + BtnTextDx, cy = (btn.y1 + btn.y2) * 0.5f;
+            return new PxRect(x1, cy - BtnTextH * 0.5f, x1 + BtnTextW, cy + BtnTextH * 0.5f);
+        }
+        public void Build()
+        {
+            var root = transform;
+            MenuDraw.ClearChildren(root);
+            MissingArt.Clear();
+            _name = null; _buttons = null;
+            var R = RootRect(_anchor);
+            var S = ShadeRect(R);
+            _shade = MenuDraw.Rect(root, CardArt.Solid(), S, "Menu Dark Background", QShade, ShadeTint);
+            BackgroundOverDrawController.Push(_shade);
+            MenuDraw.ShadeHit(root, S, QShade, QHit, () => Close(), "BackgroundHit");
+            var shadowTex = Tex(ArtShadow, "`bg shadow` 的八边形投影");
+            if (shadowTex != null)
+                MenuDraw.Nine(root, shadowTex, ShadowRect(R), new Vector4(52f, 52f, 52f, 52f), 128f, 128f,
+                              QBgShadow, ShadowTint, true, "bg shadow");
+            else
+                MenuDraw.Node(root, "bg shadow", ShadowRect(R));
+            var bgTex = Tex(ArtBg, "面板底 `bg`");
+            if (bgTex != null)
+                MenuDraw.Nine(root, bgTex, R, new Vector4(15f, 15f, 15f, 15f), 44f, 39f, QBg, BgTint, true, "bg");
+            else
+                MenuDraw.Node(root, "bg", R);
+            var nameR = NameRect(R);
+            _name = MenuDraw.TextBox(root, nameR, _view.Name ?? "", Color.white, "Name",
+                                     NameFont, NameFontMin, QName, NameFontMax, NameFontBase, face: TmpFont.Face.LatinCardBody);
+            MenuDraw.SetVAlign(_name, Label.VAlign.Top, nameR);
+            _buttons = MenuDraw.Node(root, "Buttons", ButtonsRect(R));
+            for (int i = 0; i < Buttons.Length; i++)
+            {
+                var br = BtnRect(R, i);
+                var bt = Buttons[i];
+                var bn = MenuDraw.Node(_buttons, bt.Node, br);
+                var art = Tex(ArtBtn, "`" + bt.Node + "` 的按钮底");
+                GameObject bgo = null;
+                if (art != null)
+                    bgo = MenuDraw.Nine(bn, art, br, new Vector4(333f, 96f, 333f, 96f), 410f, 124f, QBtnBg, bt.Tint,
+                                        true, "Image",
+                                        new Vector4(333f / 3f, 96f / 3f, 333f / 3f, 96f / 3f));
+                var bq = bgo != null ? bgo.GetComponentInChildren<ImageQuad>() : null;
+                if (i == IDebug) MenuFxMaterials.ApplyAll(bgo, MenuFxMaterials.Additive);
+                var tx = MenuDraw.TextBox(bn, BtnTextRect(br), BtnLabel(bt), Color.white, "Button Text",
+                                          bt.Font, BtnTextFontMin, QBtnText, BtnTextFontMax, BtnTextFontBase, face: TmpFont.Face.LatinCardBody);
+                MenuDraw.SetVAlign(tx, Label.VAlign.Capline, BtnTextRect(br));
+                int idx = i;
+                var txR = BtnTextRect(br);
+                var hit = MenuDraw.Hit(bn, "Hit", new PxRect(br.x1, txR.y1, br.x2, txR.y2),
+                                       QHit, () => OnClicked(idx), clickCue: WindowSounds.PositiveCue);
+                if (hit != null && bgo != null)
+                {
+                    var wb = hit.GetComponent<WindowButton>();
+                    if (wb != null) wb.BindNine(bgo, ArtBtn, ArtBtnHover, ArtBtnPressed);
+                    else Debug.LogWarning("[MemberOptions] `" + bt.Node + "` 的命中区上没有 `WindowButton`"
+                                        + " ⇒ 悬停/按下**不换图**。");
+                }
+                _btnNodes[i] = bn; _btnTexts[i] = tx; _btnBgs[i] = bq;
+            }
+            Apply(); _built = true;
+        }
+        public void Apply()
+        {
+            if (_name != null) _name.SetText(_view.Name ?? "");
+            bool self = _view.IsSelf, friend = _view.IsFriend, outrank = _view.Outrank;
+            int role = _view.Role;
+            for (int i = 0; i < Buttons.Length; i++)
+            {
+                bool on;
+                if (!HasData)
+                {
+                    on = i != IDebug;
+                }
+                else
+                {
+                    switch (i)
+                    {
+                        case IChallenge: on = !self; break;
+                        case IAddFriend: on = !self && !friend; break;
+                        case IProfile:   on = !self; break;
+                        case IPromote:   on = outrank && role < 3; break;
+                        case IDemote:    on = outrank && role > 0; break;
+                        case IKick:      on = outrank; break;
+                        case IQuit:      on = self; break;
+                        default:         on = false; break;
+                    }
+                }
+                if (_btnNodes[i] != null) _btnNodes[i].gameObject.SetActive(on);
+            }
+            if (HasData && role == 2 && _btnTexts[IPromote] != null)
+                Debug.Log("[MemberOptions] `Promote` 那一颗：原版在 `role == Admin(2)` 时把文字换成 I2 词条 "
+                        + "`" + TermTransferLeadership + "`（否则 `" + TermPromote + "`）—— "
+                        + "**词条表在远端 CCD、本地一个 value 都没有** ⇒ 字面仍是 prefab 出厂原文 `Promote`。");
+        }
+        void OnClicked(int i)
+        {
+            if (i == IKick || i == IDemote || i == IQuit)
+            {
+                ShowConfirmation(ConfirmTextOf(i), () => LogServerOnly(i));
+                return;
+            }
+            LogServerOnly(i);
+        }
+        void LogServerOnly(int i)
+        {
+            var bt = Buttons[i];
+            Debug.Log("[MemberOptions] 点了 `" + bt.Node + "`（原版字段 `" + bt.Field + "`）—— "
+                    + "**本地没有服务器** ⇒ 只出声、状态没有变。"
+                    + "原版那一路是 PlayFab 的 GenericCloudScriptHandler。");
+        }
+        static string ConfirmTextOf(int i)
+        {
+            switch (i)
+            {
+                case IKick: return "Kick this member from the alliance?";
+                case IDemote: return "Demote this member?";
+                case IQuit: return "Leave this alliance?";
+                default: return "Are you sure?";
+            }
+        }
+        public void ShowConfirmation(string confirmationText, System.Action onConfirm)
+        {
+            var wm = Manager != null ? Manager : WindowsManager.Instance;
+            if (wm == null)
+            {
+                Debug.LogWarning("[MemberOptions] 没有 `WindowsManager` ⇒ 确认弹窗开不了（原版 `ShowConfirmation` 这一跳）");
+                return;
+            }
+            wm.ShowPopUp(confirmationText, Loc.T("MainMenu/General/OK"),
+                         onConfirm != null ? onConfirm : (System.Action)(() => { }),
+                         Loc.T("MainMenu/General/Cancel"), null);
+        }
+        readonly System.Collections.Generic.List<string> _missArt = new System.Collections.Generic.List<string>();
+        public System.Collections.Generic.List<string> MissingArt { get { return _missArt; } }
+        Texture2D Tex(string art, string what)
+        {
+            var t = CardArt.MenuUi(art);
+            if (t == null && !_missArt.Contains(art))
+            {
+                _missArt.Add(art);
+                Debug.LogWarning("[MemberOptions] 图取不到：`" + art + "`（" + what + "）⇒ **这一件没画**"
+                               + "（`MenuDraw.Rect/Nine` 对 `tex == null` 是静默返回 null）。"
+                               + "导入器：`工具/import_original_art.py` 的 `MENU_IMAGES`");
+            }
+            return t;
+        }
+        public Label NameLabel { get { return _name; } }
+        public Transform ButtonsNode { get { return _buttons; } }
+        public System.Collections.Generic.List<string> ButtonNames()
+        {
+            var l = new System.Collections.Generic.List<string>();
+            if (_buttons != null)
+                foreach (Transform c in _buttons) l.Add(c.name);
+            return l;
+        }
+        public Transform BtnNode(int i) { return (i >= 0 && i < 8) ? _btnNodes[i] : null; }
+        public Label BtnText(int i) { return (i >= 0 && i < 8) ? _btnTexts[i] : null; }
+        public ImageQuad BtnBg(int i) { return (i >= 0 && i < 8) ? _btnBgs[i] : null; }
+        public string DebugDump()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append("name=\"").Append(_name != null ? _name.Text : "-").Append("\" hasData=").Append(HasData).Append(" vis=[");
+            for (int i = 0; i < 8; i++)
+            {
+                if (i > 0) sb.Append(',');
+                var n = _btnNodes[i];
+                sb.Append(Buttons[i].Node).Append('=').Append(n != null && n.gameObject.activeSelf);
+            }
+            sb.Append("] missingArt=").Append(_missArt.Count);
+            return sb.ToString();
+        }
+        public struct ReconRow
+        {
+            public string Path;
+            public PxRect R;
+            public bool On;
+            public ReconRow(string p, PxRect r, bool on = true) { Path = p; R = r; On = on; }
+        }
+        public static readonly ReconRow[] Recon = BuildRecon();
+        static ReconRow[] BuildRecon()
+        {
+            var l = new System.Collections.Generic.List<ReconRow>();
+            l.Add(new ReconRow("Member Options Panel", new PxRect(0f, 0f, 387.30f, 576.60f)));
+            l.Add(new ReconRow("Menu Dark Background", new PxRect(-2093.65f, -997.88f, 2480.95f, 1574.48f)));
+            l.Add(new ReconRow("bg shadow",            new PxRect(-32.45f, -39.49f, 418.02f, 616.09f)));
+            l.Add(new ReconRow("bg",                   new PxRect(0f, 0f, 387.30f, 576.60f)));
+            l.Add(new ReconRow("Name",                 new PxRect(16.15f, 10.00f, 371.15f, 46.60f)));
+            l.Add(new ReconRow("Buttons",              new PxRect(193.65f, 51.60f, 193.65f, 566.60f)));
+            for (int i = 0; i < Buttons.Length; i++)
+            {
+                float y1 = 51.60f + 65f * i;
+                l.Add(new ReconRow("Buttons/" + Buttons[i].Node,
+                                   new PxRect(15.00f, y1, 372.30f, y1 + 60f)));
+                l.Add(new ReconRow("Buttons/" + Buttons[i].Node + "/Button Text",
+                                   new PxRect(27.69f, y1 - 13.14f, 358.46f, y1 + 73.02f)));
+            }
+            return l.ToArray();
+        }
+        public void SetAnchor(Vector2? anchor)
+        {
+            if (_anchor.Equals(anchor)) return;
+            _anchor = anchor;
+            if (!_built) return;
+            BackgroundOverDrawController.Pop(_shade);
+            _shade = null;
+            Build();
+        }
+        public Vector2? Anchor { get { return _anchor; } }
+        Vector2? _anchor;
+        bool _built;
+    }
+}

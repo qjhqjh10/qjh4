@@ -1,0 +1,194 @@
+using System;
+using System.Collections.Generic;
+namespace CardPresentation
+{
+    public enum DuelState
+    {
+        Idle = 0,
+        ReceivedInvite = 1,
+        ReceivedInviteAlt = 2,
+        InviteSent = 3,
+        InviteSentAlt = 4,
+    }
+    public static class ChallengeManager
+    {
+        public static DuelState State { get; private set; }
+        public static string TargetPlayerName { get; private set; }
+        public static string TargetModeKey { get; private set; }
+        public static bool TargetPlayerFirst { get; private set; }
+        public static event Action<string, string, bool> InvitationSent;
+        public static event Action<string> InvitationCancelled;
+        public static event Action<bool> DuelCancelled;
+        static string _netCancelWhy;
+        public static void Reset()
+        {
+            State = DuelState.Idle;
+            TargetPlayerName = null; TargetModeKey = null; TargetPlayerFirst = false;
+        }
+        public static void Start()
+        {
+            ChallengeData.RegisterProviders();
+            ChallengeEngine.Attach();
+            UnityEngine.Debug.Log("[Challenge] `Start()`：本机没有 `ChatGlobalManager`（PlayFab 私聊通道）⇒ 原版那两条回调"
+                      + "（`+0xa0` 收到挑战 / `+0xa8` 对方撤回）**挂不上**；等价物 = `ChallengeData.PendingPracticeMatches`"
+                      + "（本地队列，生产者为 P2P 邀约 / 测试）。");
+        }
+        public static void SendPracticeInvitation()
+        {
+            if (string.IsNullOrEmpty(TargetPlayerName))
+            {
+                UnityEngine.Debug.LogError("[Challenge] `SendPracticeInvitation`：没有对手名（原版这一格为 null 时 "
+                               + "`SendPrivateMessage` 会 NRE）⇒ 不发送");
+                return;
+            }
+            State = DuelState.InviteSent;
+            var h = InvitationSent;
+            if (h != null) h(TargetPlayerName, TargetModeKey, TargetPlayerFirst);
+            UnityEngine.Debug.Log("[Challenge] 已发出练习邀约 → " + TargetPlayerName + "（模式 = " + (TargetModeKey ?? "<空>")
+                      + " · 先手 = " + TargetPlayerFirst + "）。⚠️ 原版这一跳是 `ChatGlobalManager.SendPrivateMessage("
+                      + "PrivateMessageData(type=1))` = **PlayFab 私聊（P3）**，本地没有服务器 ⇒ 只走本进程事件。");
+        }
+        public static void CancelPracticeInvitation()
+        {
+            string who = TargetPlayerName;
+            if (string.IsNullOrEmpty(who))
+            {
+                UnityEngine.Debug.LogWarning("[Challenge] `CancelPracticeInvitation`：没有对手名（原版这一格为 null 时那台单例是 null ⇒ 走 `FUN_1803f47a0` = 崩溃支）⇒ 只清状态");
+                Reset();
+                return;
+            }
+            var h = InvitationCancelled;
+            if (h != null) h(who);
+            Reset();
+            UnityEngine.Debug.Log("[Challenge] 撤回练习邀约 → " + who + "（原版 = `PrivateMessageData(type=2)` 私聊 = P3；本地只走事件）");
+        }
+        public static void AcceptedFriendDuelNotification(string senderId)
+        {
+            ChallengeData.RemovePending(senderId);
+            CancelDueling(false);
+            UnityEngine.Debug.Log("[Challenge] 对方（" + senderId + "）接受了友谊对局 ⇒ 已从挂起队列撤掉并收掉决斗态"
+                      + "（判据 = `ChallengeManager__AcceptedFriendDuelNotification.c` 那两句）");
+        }
+        public static void OnRemoveFriendDuel(string senderId)
+        {
+            ChallengeData.RemovePending(senderId);
+            CancelDueling(false);
+            UnityEngine.Debug.Log("[Challenge] 对方（" + senderId + "）撤了这一局 ⇒ 从挂起队列撤掉并收掉决斗态（同上一支，原版也是两份同体）");
+        }
+        public static void CancelDueling(bool fromClick)
+        {
+            if (State == DuelState.Idle) return;
+            string key = State == DuelState.ReceivedInvite ? "CustomErrors/PracticeUserNotFound"
+                       : State == DuelState.ReceivedInviteAlt ? "CustomErrors/PracticeUserNotOnline"
+                       : "";
+            bool wasInviting = State == DuelState.InviteSent || State == DuelState.InviteSentAlt;
+            if (wasInviting) CancelPracticeInvitation();
+            var wm = WindowsManager.Get();
+            if (!fromClick)
+            {
+                if (wm != null) wm.HidePopUp();
+                else UnityEngine.Debug.LogWarning("[Challenge] `CancelDueling`：取不到 `WindowsManager`（原版这一跳 NRE）⇒ 弹窗那一步跳过（出声）");
+            }
+            else key = "";
+            CancelSearchStep();
+            if (!string.IsNullOrEmpty(key))
+            {
+                if (wm != null) wm.ShowPopUp(Loc.T(key), Loc.T("MainMenu/General/OK"), null);
+                else UnityEngine.Debug.LogWarning("[Challenge] `CancelDueling`：取不到 `WindowsManager`（原版这一跳 NRE）⇒ 提示词条 '"
+                                                + key + "' 没弹出来（出声）");
+            }
+            Reset();
+            var h = DuelCancelled;
+            if (h != null) h(fromClick);
+            UnityEngine.Debug.Log("[Challenge] `CancelDueling(fromClick: " + fromClick + ")`：状态已清、弹窗已收、搜索已取消"
+                      + (string.IsNullOrEmpty(key) ? "（原版末尾没有提示要弹）" : "（已弹出提示词条 `" + key + "`）"));
+        }
+        static void CancelSearchStep()
+        {
+            var ui = UnityEngine.Object.FindObjectOfType<SearchingMatchPopup>();
+            if (ui != null) { ui.CancelSearch(); return; }
+            UnityEngine.Debug.Log("[Challenge] 取消搜索：没有活着的 `SearchingMatchPopup`（原版这一格是 NRE）"
+                              + "⇒ 退到传输层取消（`NetMatchmaking.Cancel`）");
+            Net.NetMatchmaking.Cancel("挑战取消", out _netCancelWhy);
+        }
+        public static void StartChallengeWithUserFailed() { CancelDueling(true); }
+        public static bool CancelPracticeMatchAndRefresh(string who)
+        {
+            bool removed = ChallengeData.RemovePending(who);
+            if (!removed)
+                UnityEngine.Debug.LogWarning("[Challenge] `CancelPracticeMatchAndRefresh(" + (who ?? "<null>") + ")`：挂起队列里没有这一条"
+                                 + "（原版 `RemovePending` 那一跳同样不会命中）");
+            ChallengeEngine.Initialize();
+            CancelDueling(false);
+            UnityEngine.Debug.Log("[Challenge] 撤掉挂起挑战 `" + (who ?? "<null>") + "` ⇒ " + (removed ? "命中并撤掉" : "未命中")
+                      + "（本地队列 = `ChallengeData.PendingPracticeMatches`；原版走 `ChatGlobalManager.RemovePracticeMatchPending`）");
+            return removed;
+        }
+        public static DuelPopupWindow OpenStartChallengeWindow(string opponentName, WindowsManager mgr = null)
+        {
+            var wm = mgr != null ? mgr : WindowsManager.Get();
+            if (wm == null)
+            {
+                UnityEngine.Debug.LogError("[Challenge] `OpenStartChallengeWindow`：取不到 `WindowsManager`（原版这一跳 NRE）⇒ 不开窗");
+                return null;
+            }
+            return DuelPopupWindow.OpenStartChallengeWindow(wm, new DuelPopupWindow.DuelPopUpData(opponentName, null));
+        }
+        public static bool AcceptPracticeChallenge(PracticeChallenge incoming)
+        {
+            if (incoming == null) { UnityEngine.Debug.LogWarning("[Challenge] `AcceptPracticeChallenge(null)`（原版这一格 NRE）⇒ 不做"); return false; }
+            ChallengeData.RemovePending(incoming.PlayerName);
+            TargetPlayerName = incoming.PlayerName;
+            TargetModeKey = incoming.ModeKey;
+            TargetPlayerFirst = incoming.PlayerFirst;
+            bool ok = TryChallengeMatchStart(incoming.ModeKey, incoming.PlayerFirst);
+            UnityEngine.Debug.Log("[Challenge] 接受练习挑战（" + incoming.PlayerName + " / 模式 " + (incoming.ModeKey ?? "<空>")
+                      + "）⇒ 建局" + (ok ? "已交给开局面" : "**没开成**（见上一行出声）"));
+            return ok;
+        }
+        public static bool TryChallengeMatchStart(string modeKey, bool playerFirst)
+        {
+            string mode = string.IsNullOrEmpty(modeKey) ? RuleEngine.PlayModeNames.Name(RuleEngine.GameMode.OfflinePractice) : modeKey;
+            string why;
+            if (Net.NetMatchmaking.TryStart(null, mode, null, out why))
+            {
+                UnityEngine.Debug.Log("[Challenge] `TryChallengeMatchStart`：已交给 P2P 开局（模式 = " + mode + " · 先手 = " + playerFirst
+                          + "）。原版走 `MatchMakerManager.FindMatch`（服务器匹配 = P3），我们走既有的联机入口。");
+                return true;
+            }
+            UnityEngine.Debug.LogWarning("[Challenge] `TryChallengeMatchStart`：**没有开成局** —— " + why
+                             + "（原版这一跳是 `MatchMakerManager.FindMatch` = 服务器匹配 = P3；本地只有 P2P，"
+                             + "对面没连上就开不了。⛔ 不假装开了一局）");
+            return false;
+        }
+        public static void OnChallengeButtonClick(UnityEngine.GameObject buttonRoot)
+        {
+            var pending = ChallengeData.PendingPracticeMatches;
+            if (pending.Count > 0)
+            {
+                var c = pending[0];
+                string modeText = string.IsNullOrEmpty(c.ModeKey) ? null : Loc.T(c.ModeKey);
+                string msg = string.Format(Loc.T("Demo/FriendsMenu/ReceiveChallenge"),
+                                           c.PlayerName ?? string.Empty, modeText ?? string.Empty);
+                var wm = WindowsManager.Get();
+                if (wm == null)
+                    UnityEngine.Debug.LogError("[Challenge] 挑战钮：取不到 `WindowsManager`（原版这一跳 NRE）⇒ 确认框弹不出来");
+                else
+                {
+                    wm.ShowPopUp(msg,
+                                 Loc.T("Demo/MainMenu/CancelButton"),
+                                 () => CancelPracticeMatchAndRefresh(c.PlayerName),
+                                 Loc.T("Demo/MainMenu/OK"),
+                                 () => AcceptPracticeChallenge(c));
+                    UnityEngine.Debug.Log("[Challenge] 挑战钮：弹出「" + msg.Replace("\n", " / ") + "」的确认框（OK=接受 / Cancel=撤回）");
+                }
+            }
+            else
+            {
+                UnityEngine.Debug.Log("[Challenge] 挑战钮被点了，但挂起队列是空的（原版这一支：`challenges.Count == 0` ⇒ "
+                          + "不弹确认框，只把自己隐藏）");
+            }
+            if (buttonRoot != null) buttonRoot.SetActive(false);
+        }
+    }
+}

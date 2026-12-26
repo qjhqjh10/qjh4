@@ -1,0 +1,627 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+namespace CardPresentation
+{
+    public class AlliancePanelWindow : MonoBehaviour
+    {
+        public const int QShade = 3980;
+        public const int QBg = 4000;
+        public const int QFrame = 4010;
+        public const int QAvatar = 4020;
+        public const int QText = 4030;
+        public const int QContentMin = QBg;
+        public const string SubCanvasName = "Alliance Panel Canvas";
+        static float ZOf(int q) { return -q; }
+        static readonly PxRect RootR = new PxRect(-107.00f, -57.93f, 708.02f, 417.52f);
+        static readonly Vector2 RootAnchorMin = new Vector2(0f, 1f);
+        static readonly Vector2 RootAnchorMax = new Vector2(0f, 1f);
+        static readonly Vector2 RootPivot = new Vector2(0.13f, 0.825f);
+        static readonly Vector2 RootAnchoredPos = new Vector2(-1.04443359375f, -25.271728515625f);
+        static readonly Vector2 RootSizeDelta = new Vector2(815.0440063476562f, 475.470970703125f);
+        static readonly PxRect ShadeR = new PxRect(-5181.741f, -3867.769f, 6486.258f, 4144.042f);
+        const float ShadeAlpha = 0.4627f;
+        static readonly PxRect BackgroundR = new PxRect(-97.327f, 9.970f, 625.312f, 413.089f);
+        static readonly PxRect BgR = new PxRect(14.158f, 55.246f, 571.457f, 356.583f);
+        static readonly Color BgTint = new Color(0.349f, 0.349f, 0.349f, 1f);
+        static readonly PxRect FrameR = new PxRect(-92.217f, 13.557f, 624.645f, 412.646f);
+        static readonly PxRect FrameLeftR = new PxRect(-92.673f, 25.022f, 24.645f, 411.994f);
+        static readonly PxRect FrameRightR = new PxRect(541.475f, 13.985f, 625.123f, 385.038f);
+        static readonly PxRect FrameTopR = new PxRect(23.750f, 24.840f, 541.422f, 58.762f);
+        static readonly PxRect FrameBottomR = new PxRect(24.487f, 348.664f, 542.159f, 385.195f);
+        static readonly PxRect AvatarBorderR = new PxRect(-11.283f, 60.573f, 201.246f, 209.590f);
+        public static readonly PxRect AvatarImageR = AvatarTab.ScaleAboutCenter(new PxRect(9.97f, 61.39f, 179.99f, 180.61f), AvatarTab.ScaleImage);
+        static readonly PxRect NameRowR = new PxRect(180.000f, 62.498f, 556.959f, 105.071f);
+        static readonly PxRect NameLabelR = new PxRect(180.000f, 63.436f, 273.941f, 103.636f);
+        static readonly PxRect NameTextR = new PxRect(276.220f, 63.436f, 555.228f, 103.636f);
+        static readonly PxRect TitleRowR = new PxRect(180.000f, 105.071f, 556.959f, 143.513f);
+        static readonly PxRect TitleLabelR = new PxRect(179.995f, 104.586f, 274.429f, 145.386f);
+        static readonly PxRect TitleTextR = new PxRect(276.215f, 104.102f, 555.223f, 145.166f);
+        static readonly PxRect AllianceGroupR = new PxRect(23.094f, 220.581f, 574.688f, 356.530f);
+        static readonly PxRect AllianceLabelR = new PxRect(183.090f, 244.780f, 278.002f, 285.579f);
+        static readonly PxRect AllianceNameR = new PxRect(278.940f, 244.780f, 535.827f, 285.579f);
+        static readonly PxRect AllianceBadgeDrawerR = new PxRect(31.586f, 214.035f, 171.292f, 345.139f);
+        static readonly PxRect NotInAllianceR = new PxRect(55.765f, 257.013f, 529.877f, 293.972f);
+        const float NotInAllianceAlpha = 0.772549f;
+        static readonly PxRect PlayerRatingR   = new PxRect(180.000f, 149.567f, 481.567f, 197.998f);
+        static readonly PxRect AllianceRatingR = new PxRect(179.963f, 291.885f, 327.310f, 340.316f);
+        const float RatingIconW = 48f;
+        const float RatingValuePx = 36f;
+        const float RatingValueMaxPx = 36f;
+        const float RatingValueBasePx = 25.104f;
+        public const string RatingIconArt = "40k_UI_icon_ranked_Skirmish";
+        public const string PlayerRateEmpty = "-------";
+        public const string AllianceRateEmpty = "------";
+        const float NameLabelPx = 28.00f;
+        const float NameTextPx = 32.00f;
+        const float TitleLabelPx = 28.00f;
+        const float TitleTextPx = 28.00f;
+        const float AllianceLabelPx = 26.72f;
+        const float AllianceNamePx = 28.00f;
+        const float NotInAlliancePx = 26.32f;
+        const float AutoMinPx = 18f * 0.8f;
+        const float AutoBasePx = 36f * 0.8f;
+        const float AutoMaxPx = 35f * 0.8f;
+        const float AutoMaxNamePx = 40f * 0.8f;
+        const string NameLabelTerm = "Battle/AlliancePanel/PlayerLabel";
+        const string TitleLabelTerm = "Battle/AlliancePanel/TitleLabel";
+        const string AllianceLabelTerm = "Battle/AlliancePanel/AllianceLabel";
+        const string NotInAllianceTerm = "Battle/AlliancePanel/NotInAnAlliance";
+        const string NameLabelEn = "Name:";
+        const string TitleLabelEn = "Title:";
+        const string AllianceLabelEn = "Alliance:";
+        const string NotInAllianceEn = "This player is still not part of an Alliance";
+        Transform _root, _background, _allianceGo, _titleHolder, _notInAlliance;
+        Transform _playerRating, _allianceRating;
+        Label _nameLb, _titleLb, _allianceLb;
+        readonly List<string> _missArt = new List<string>();
+        bool _visible;
+        bool _ratingWarned;
+        bool _ugui;
+        HudPiece _shade;
+        HudPiece _bg;
+        HudPiece _avatarBorderImg, _avatarImg;
+        BattleHudButton _closeBtn;
+        readonly List<Label> _blockLabels = new List<Label>();
+        readonly List<HudPiece> _ratingIcons = new List<HudPiece>();
+        readonly List<Label> _ratingValues = new List<Label>();
+        bool _closePending;
+        int _uguiCloseClicks, _uguiCloseApplied;
+        public event Action CloseRequested;
+        public bool Visible { get { return _visible; } }
+        public bool OnCanvas
+        {
+            get { return OnCanvasOf(_root) && OnCanvasOf(_background) && OnCanvasOf(_nameLb); }
+        }
+        static bool OnCanvasOf(Transform t)
+        {
+            return t != null && t.GetComponentInParent<Canvas>() != null;
+        }
+        static bool OnCanvasOf(Label l)
+        {
+            return l != null && l.transform.GetComponentInParent<Canvas>() != null;
+        }
+        public Transform Root { get { return _root; } }
+        public List<string> MissingArt { get { return _missArt; } }
+        public Transform NotInAllianceNode { get { return _notInAlliance; } }
+        public Transform AllianceGroupNode { get { return _allianceGo; } }
+        public Transform TitleHolderNode { get { return _titleHolder; } }
+        public Transform PlayerRatingNode { get { return _playerRating; } }
+        public Transform AllianceRatingNode { get { return _allianceRating; } }
+        public bool RatingEmptyWarned { get { return _ratingWarned; } }
+        public Label NameLabel { get { return _nameLb; } }
+        public static AlliancePanelWindow Create(Transform parent, string name = "Alliance Panel",
+                                                 Transform uguiHost = null)
+        {
+            bool ugui = uguiHost != null;
+            if (ugui && uguiHost.GetComponentInParent<Canvas>() == null)
+            {
+                Debug.LogError("[AlliancePanel] `uguiHost` 不在任何 `Canvas` 下 ⇒ **本扇窗不建**"
+                             + "（⛔ 不退回世界空间 quad —— 半迁移态在 16:9 下看不出来）");
+                return null;
+            }
+            var go = ugui ? new GameObject(name, typeof(RectTransform)) : new GameObject(name);
+            var c = go.AddComponent<AlliancePanelWindow>();
+            c._ugui = ugui;
+            c._root = go.transform;
+            c._cg = go.AddComponent<CanvasGroup>();
+            c._baseScale = go.transform.localScale;
+            if (ugui)
+            {
+                go.transform.SetParent(uguiHost, false);
+                SetRootAnchor((RectTransform)go.transform);
+            }
+            else
+            {
+                go.transform.SetParent(parent, false);
+                MenuDraw.ApplyPxRect(go.transform, parent, RootR);
+            }
+            c.Build();
+            c.Close();
+            return c;
+        }
+        static void SetRootAnchor(RectTransform rt)
+        {
+            if (rt == null) return;
+            rt.anchorMin = RootAnchorMin;
+            rt.anchorMax = RootAnchorMax;
+            rt.pivot = RootPivot;
+            rt.anchoredPosition = RootAnchoredPos;
+            rt.sizeDelta = RootSizeDelta;
+        }
+        static Vector2 RootCenterLocal
+        {
+            get
+            {
+                return new Vector2((0.5f - RootPivot.x) * RootSizeDelta.x,
+                                   (0.5f - RootPivot.y) * RootSizeDelta.y);
+            }
+        }
+        void Build()
+        {
+            _missArt.Clear();
+            _blockLabels.Clear();
+            _ratingIcons.Clear();
+            _ratingValues.Clear();
+            _shade = null;
+            _bg = null;
+            _closeBtn = null;
+            _closePending = false;
+            if (_ugui)
+            {
+                _shade = Img(_root, CardArt.Solid(), ShadeR, RootR, "Close Background", QShade,
+                             new Color(0f, 0f, 0f, ShadeAlpha));
+                BuildUguiClose();
+            }
+            else
+            {
+                var shade = MenuDraw.Rect(_root, CardArt.Solid(), ShadeR, "Close Background", QShade,
+                                          new Color(0f, 0f, 0f, ShadeAlpha));
+                if (shade != null)
+                    MenuDraw.ShadeHit(shade.transform, ShadeR, QShade, QContentMin, Close, "CloseHit");
+            }
+            _background = Node(_root, RootR, "Background", BackgroundR, QBg);
+            _bg = Img(_background, Art("40K_shop_offer_bg_Sororitas_0"), BgR, BackgroundR, "BG", QBg, BgTint);
+            var frame = Node(_background, BackgroundR, "BGFrame", FrameR, QFrame);
+            Img(frame, Art("40k_UnitChat_Background_Left"), FrameLeftR, FrameR, "BGFrame Left", QFrame);
+            Img(frame, Art("40k_UnitChat_Background_Right"), FrameRightR, FrameR, "BGFrame Right", QFrame);
+            Img(frame, Art("40k_UnitChat_Background_Top"), FrameTopR, FrameR, "BGFrame Top", QFrame);
+            Img(frame, Art("40k_UnitChat_Background_Bottom"), FrameBottomR, FrameR, "BGFrame Bottom", QFrame);
+            if (!_ugui) MenuDraw.Absorb(_root, "BackgroundAbsorb", BackgroundR, QShade, QContentMin);
+            _avatarBorderImg = Img(_root, Art("Player_Profile_Border"), AvatarBorderR, RootR, "Border", QAvatar,
+                null, keepAspect: true);
+            var nameRow = Node(_root, RootR, "NameHolder", NameRowR, QText);
+            BlockRaycasts(_nameLabelLb = Txt(nameRow, NameRowR, NameLabelR, LocOr(NameLabelTerm, NameLabelEn), Color.white,
+                              "PlayerLabel", NameLabelPx, Label.VAlign.Capline, face: TmpFont.Face.LatinUi));
+            _nameLb = Txt(nameRow, NameRowR, NameTextR, "", Color.white, "Name Text", NameTextPx,
+                          Label.VAlign.Capline, AutoMaxNamePx, TmpFont.Face.LatinUi);
+            BlockRaycasts(_nameLb);
+            _titleHolder = Node(_root, RootR, "TitleHolder", TitleRowR, QText);
+            BlockRaycasts(_titleLabelLb = Txt(_titleHolder, TitleRowR, TitleLabelR, LocOr(TitleLabelTerm, TitleLabelEn),
+                              Color.white, "TitleLabel", TitleLabelPx, Label.VAlign.Capline,
+                              face: TmpFont.Face.LatinUi));
+            _titleLb = Txt(_titleHolder, TitleRowR, TitleTextR, "", Color.white, "Title Text", TitleTextPx,
+                           Label.VAlign.Midline, face: TmpFont.Face.LatinUi);
+            BlockRaycasts(_titleLb);
+            _playerRating = RatingDisplay(_root, RootR, "Player Rating Display", PlayerRatingR,
+                                          PlayerRateEmpty);
+            _allianceGo = Node(_root, RootR, "Alliance", AllianceGroupR, QText);
+            BlockRaycasts(_allianceLabelLb = Txt(_allianceGo, AllianceGroupR, AllianceLabelR, LocOr(AllianceLabelTerm, AllianceLabelEn),
+                              Color.white, "Alliance Label", AllianceLabelPx, Label.VAlign.Capline,
+                              face: TmpFont.Face.LatinUi));
+            _allianceLb = Txt(_allianceGo, AllianceGroupR, AllianceNameR, "", Color.white, "Alliance Name",
+                              AllianceNamePx, Label.VAlign.Capline, face: TmpFont.Face.LatinUi);
+            BlockRaycasts(_allianceLb);
+            var badgeGo = Node(_allianceGo, AllianceGroupR, "Alliance Badge Drawer", AllianceBadgeDrawerR, QAvatar);
+            var frameTex = AllianceTrophyArt.GetTierFrame(1); var frameR = PivotFit(frameTex, AllianceBadgeDrawerR, 0f, 0f);
+            _allyBadgeFrame = Img(badgeGo, frameTex, frameR, AllianceBadgeDrawerR, "Frame", QAvatar, null); if (_allyBadgeFrame == null) Node(badgeGo, AllianceBadgeDrawerR, "Frame", AllianceBadgeDrawerR, QAvatar);
+            var badgeTex = AllianceBadgeArt.Get(null); var badgeR = PivotFit(badgeTex, AllianceBadgeDrawerR, 0f, 0.5f); _allyBadge = Img(badgeGo, badgeTex, badgeR, AllianceBadgeDrawerR, "Badge", QAvatar + 1, null);
+            if (_allyBadge == null) Node(badgeGo, AllianceBadgeDrawerR, "Badge", AllianceBadgeDrawerR, QAvatar + 1);
+            _allianceRating = RatingDisplay(_allianceGo, AllianceGroupR, "Alliance Rating Display",
+                                            AllianceRatingR, AllianceRateEmpty);
+            var msg = Txt(_root, RootR, NotInAllianceR, LocOr(NotInAllianceTerm, NotInAllianceEn),
+                          new Color(1f, 1f, 1f, NotInAllianceAlpha), "NotInaAllianceText",
+                          NotInAlliancePx, Label.VAlign.Midline, face: TmpFont.Face.LatinUi);
+            BlockRaycasts(msg);
+            _notInAllianceLb = msg; _notInAlliance = msg != null ? msg.transform : null;
+            WarnRatingOnce();
+            Apply("", "", "");
+        }
+        void WarnRatingOnce()
+        {
+            if (_ratingWarned) return;
+            _ratingWarned = true;
+            Debug.LogWarning("[AlliancePanel] 两处评级的**数值与活动图标都在远端** ⇒ 本窗显示原版 prefab 自带的空态："
+                           + "数值 = `" + PlayerRateEmpty + "` / `" + AllianceRateEmpty + "`（服务端 profile "
+                           + "`DeckAndWarlordData.eloRating@0x38` / `allianceRating@0x7C`，本地无源）；"
+                           + "图标 = prefab 自带的 `" + RatingIconArt + "`（LiveOps 活动资产 key=6 本地没有，原版只在有它时才覆盖）。"
+                           + "⛔ 没有编造数值/图标。");
+        }
+        Transform RatingDisplay(Transform parent, PxRect parentR, string name, PxRect r, string emptyText)
+        {
+            var box = Node(parent, parentR, name, r, QText);
+            if (box == null) return null;
+            var iconR = new PxRect(r.x1, r.y1, r.x1 + RatingIconW, r.y2);
+            var valR = new PxRect(r.x1 + RatingIconW, r.y1, r.x2, r.y2);
+            var icon = Img(box, Art(RatingIconArt), iconR, r, "Main Icon", QText, null, keepAspect: true);
+            if (icon != null) _ratingIcons.Add(icon);
+            if (_ugui && icon != null && !icon.SetRaycastTarget(true))
+                Debug.LogError("[AlliancePanel] `Main Icon` 的 `raycastTarget` **没写进去**（原版 rt=1，见 BuildUguiClose 同族）");
+            if (_ugui && icon != null && icon.Rect != null)
+            {
+                var img = icon.Rect.GetComponent<UnityEngine.UI.Image>();
+                if (img != null) img.preserveAspect = true;
+                AddLayoutElement(icon.Rect, RatingIconW, RatingIconW, 0f, -1f, -1f, -1f);
+            }
+            var val = Txt(box, r, valR, emptyText, Color.white, "Individual rating value",
+                          RatingValuePx, Label.VAlign.Midline, RatingValueMaxPx,
+                          face: TmpFont.Face.LatinCardBody, wrap: true, autoBasePx: RatingValueBasePx);
+            _ratingValues.Add(val);
+            if (_ugui && val != null)
+            {
+                ((RectTransform)val.transform).pivot = new Vector2(0f, 0.5f);
+                AddLayoutElement((RectTransform)val.transform, -1f, 5000f, -1f, -1f, -1f, -1f);
+            }
+            AddRatingLayout(box);
+            return box;
+        }
+        void AddRatingLayout(Transform node)
+        {
+            if (!_ugui) return;
+            var rt = node as RectTransform;
+            if (rt == null) return;
+            var h = rt.gameObject.AddComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+            h.padding = new RectOffset(0, 0, 0, 0);
+            h.childAlignment = TextAnchor.MiddleLeft;
+            h.spacing = 0f;
+            h.childForceExpandWidth = false;
+            h.childForceExpandHeight = true;
+            h.childControlWidth = true;
+            h.childControlHeight = true;
+            h.childScaleWidth = false;
+            h.childScaleHeight = false;
+            h.reverseArrangement = false;
+        }
+        static void AddLayoutElement(RectTransform rt, float minW, float prefW, float flexW,
+                                     float minH, float prefH, float flexH)
+        {
+            if (rt == null) return;
+            var le = rt.gameObject.AddComponent<UnityEngine.UI.LayoutElement>();
+            le.minWidth = minW; le.preferredWidth = prefW; le.flexibleWidth = flexW;
+            le.minHeight = minH; le.preferredHeight = prefH; le.flexibleHeight = flexH;
+            le.layoutPriority = 1;
+        }
+        public void Open(string playerName, string title, string allianceName,
+                         string badgeId = null, int badgeTier = 0,
+                         int playerScore = -1, int allianceScore = -1,
+                         string avatarArt = null, string avatarBorderArt = null)
+        {
+            _closePending = false;
+            gameObject.SetActive(true);
+            Apply(playerName, title, allianceName, badgeId, badgeTier, playerScore, allianceScore, avatarArt, avatarBorderArt);
+            StartAppear();
+            _visible = true;
+        }
+        public void Close()
+        {
+            gameObject.SetActive(false);
+            _visible = false;
+        }
+        void BuildUguiClose()
+        {
+            if (!_ugui) return;
+            if (_shade == null)
+            {
+                Debug.LogError("[AlliancePanel] `Close Background` 没建出来 ⇒ **点压暗层关不了窗**"
+                             + "（建件口返回 null —— 贴图/画布问题，见 `Img` 的日志）");
+                return;
+            }
+            _closeBtn = BattleHudButton.Attach(_shade, OnUguiCloseClick);
+            if (_closeBtn == null)
+            {
+                Debug.LogError("[AlliancePanel] 压暗层没挂上 uGUI 点击 ⇒ **点窗外/空白处关不了窗**"
+                             + "（`BattleHudButton.Attach` 已说明原因）");
+                return;
+            }
+            if (!_shade.SetRaycastPadding(0f, 0f, 0f, 0f))
+                Debug.LogError("[AlliancePanel] 压暗层的 `raycastPadding` **没写进去**（原版四边全 0）");
+        }
+        void BlockRaycasts(Label lb)
+        {
+            if (!_ugui || lb == null) return;
+            _blockLabels.Add(lb);
+            var g = lb.GetComponentInChildren<UnityEngine.UI.Graphic>(true);
+            if (g == null)
+            {
+                Debug.LogWarning("[AlliancePanel] `" + lb.name + "` 没有 `Graphic` 可取 ⇒ 这颗字**不吃射线**"
+                               + "（原版 TMP 是 rt=1 —— 点它会把射线漏给压暗层 = 关窗）");
+                return;
+            }
+            g.raycastTarget = true;
+        }
+        void OnUguiCloseClick()
+        {
+            if (!_visible) return;
+            _uguiCloseClicks++;
+            _closePending = true;
+        }
+        public bool ApplyPendingClose()
+        {
+            if (!_closePending) return false;
+            _closePending = false;
+            _uguiCloseApplied++;
+            if (_visible) Close();
+            if (CloseRequested != null) CloseRequested();
+            return true;
+        }
+        void LateUpdate()
+        {
+            ApplyPendingClose();
+            TickAppear();
+        }
+        CanvasGroup _cg;
+        Vector3 _baseScale = Vector3.one;
+        float _animT;
+        bool _animating;
+        public const float AppearDuration = 0.35f, AppearFromScale = 0.75f, AppearToAlpha = 1f;
+        public float AppearProgress { get { return _animating ? Mathf.Clamp01(_animT / AppearDuration) : 1f; } }
+        void StartAppear()
+        {
+            if (_cg == null) return;
+            if (!Application.isPlaying) { ApplyAppear(1f); return; }
+            _animT = 0f;
+            _animating = true;
+            ApplyAppear(0f);
+        }
+        void ApplyAppear(float k)
+        {
+            float e = 1f - (1f - k) * (1f - k);
+            if (_cg != null) _cg.alpha = Mathf.Lerp(0f, AppearToAlpha, e);
+            if (_root != null) _root.localScale = _baseScale * Mathf.Lerp(AppearFromScale, 1f, e);
+            if (k >= 1f)
+            {
+                _animating = false;
+                if (_cg != null) _cg.alpha = AppearToAlpha;
+                if (_root != null) _root.localScale = _baseScale;
+            }
+        }
+        void TickAppear()
+        {
+            if (!_animating) return;
+            _animT += Time.deltaTime;
+            ApplyAppear(Mathf.Clamp01(_animT / AppearDuration));
+        }
+        public bool HitBody(Vector3 world)
+        {
+            if (_ugui)
+            {
+                var rt = _root as RectTransform;
+                if (rt == null) return false;
+                var local = rt.InverseTransformPoint(world);
+                var cc = RootCenterLocal;
+                float lx = local.x - cc.x, ly = local.y - cc.y;
+                float cx = BackgroundR.CX - RootR.CX;
+                float cy = BackgroundR.CY - RootR.CY;
+                float hw = BackgroundR.W * 0.5f, hh = BackgroundR.H * 0.5f;
+                return lx >= cx - hw && lx <= cx + hw
+                    && ly >= -cy - hh && ly <= -cy + hh;
+            }
+            var p = LayoutSpace.ToPixel(world);
+            return p.x >= BackgroundR.x1 && p.x <= BackgroundR.x2
+                && p.y >= BackgroundR.y1 && p.y <= BackgroundR.y2;
+        }
+        void Apply(string playerName, string title, string allianceName,
+                   string badgeId = null, int badgeTier = 0,
+                   int playerScore = -1, int allianceScore = -1,
+                   string avatarArt = null, string avatarBorderArt = null)
+        {
+            if (!string.IsNullOrEmpty(avatarBorderArt))
+            {
+                var bt = Art(avatarBorderArt);
+                if (bt != null && _avatarBorderImg != null) _avatarBorderImg.SetTexture(bt);
+            }
+            if (string.IsNullOrEmpty(avatarArt))
+            {
+                if (_avatarImg != null) _avatarImg.gameObject.SetActive(false);
+            }
+            else
+            {
+                var at = CardArt.Cosmetics(avatarArt);
+                if (at == null)
+                {
+                    Debug.LogWarning("[AlliancePanel] 头像立绘 `" + avatarArt + "` 取不到（`Resources/Art/avatars/`）"
+                                   + " ⇒ 这一层**不画**（⛔ 不回落 DefaultAvatar；判据 `AvatarDisplay__ChangeAvatar.c:34`）");
+                    if (_avatarImg != null) _avatarImg.gameObject.SetActive(false);
+                }
+                else
+                {
+                    if (_avatarImg == null)
+                        _avatarImg = Img(_root, at, AvatarImageR, RootR, "Image", QAvatar + 1, null, keepAspect: true);
+                    else _avatarImg.SetTexture(at);
+                    if (_avatarImg != null) _avatarImg.gameObject.SetActive(true);
+                    else Debug.LogWarning("[AlliancePanel] 头像立绘节点建不出来（`Img` 返回 null）—— 如实说，不静默");
+                }
+            }
+            if (_nameLb != null) _nameLb.SetText(playerName ?? ""); RefreshStaticLabels();
+            bool hasTitle = !string.IsNullOrEmpty(title);
+            if (_titleHolder != null) _titleHolder.gameObject.SetActive(hasTitle);
+            if (_titleLb != null) _titleLb.SetText(title ?? "");
+            bool hasAlliance = !string.IsNullOrEmpty(allianceName);
+            if (_allianceGo != null) _allianceGo.gameObject.SetActive(hasAlliance);
+            if (_allianceLb != null) _allianceLb.SetText(allianceName ?? "");
+            if (_notInAlliance != null) _notInAlliance.gameObject.SetActive(!hasAlliance);
+            if (hasAlliance)
+            {
+                if (_allyBadgeFrame != null)
+                {
+                    var ft = AllianceTrophyArt.GetTierFrame(badgeTier);
+                    if (ft != null) _allyBadgeFrame.SetTexture(ft);
+                }
+                if (_allyBadge != null)
+                {
+                    var bt = AllianceBadgeArt.Get(badgeId);
+                    if (bt != null) _allyBadge.SetTexture(bt);
+                }
+            }
+            bool scoredPlayer = playerScore >= 0 && _ratingValues.Count > 0 && _ratingValues[0] != null;
+            bool scoredAlliance = allianceScore >= 0 && _ratingValues.Count > 1 && _ratingValues[1] != null;
+            if (scoredPlayer) _ratingValues[0].SetText(playerScore.ToString());
+            if (scoredAlliance) _ratingValues[1].SetText(allianceScore.ToString());
+            if (!_ugui && gameObject.activeInHierarchy && (scoredPlayer || scoredAlliance))
+            {
+                if (scoredPlayer)
+                    MenuDraw.AlignLeft(_ratingValues[0],
+                        new PxRect(PlayerRatingR.x1 + RatingIconW, PlayerRatingR.y1, PlayerRatingR.x2, PlayerRatingR.y2));
+                if (scoredAlliance)
+                    MenuDraw.AlignLeft(_ratingValues[1],
+                        new PxRect(AllianceRatingR.x1 + RatingIconW, AllianceRatingR.y1, AllianceRatingR.x2, AllianceRatingR.y2));
+            }
+            if (!_ugui && gameObject.activeInHierarchy)
+            {
+                MenuDraw.AlignLeft(_nameLb, NameTextR);
+                MenuDraw.AlignLeft(_titleLb, TitleTextR);
+                MenuDraw.AlignLeft(_allianceLb, AllianceNameR);
+            }
+        }
+        static Vector2 LocalIn(PxRect r, PxRect parentR)
+        {
+            return new Vector2(r.CX - parentR.CX, r.CY - parentR.CY);
+        }
+        Transform Node(Transform parent, PxRect parentR, string name, PxRect r, int q)
+        {
+            if (!_ugui) return MenuDraw.Node(parent, name, r);
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform;
+            var l = LocalIn(r, parentR);
+            HudCanvas.SetPxSize(rt, r.W, r.H);
+            rt.anchoredPosition = new Vector2(l.x, -l.y);
+            HudCanvas.Add(rt, ZOf(q));
+            return go.transform;
+        }
+        HudPiece Img(Transform parent, Texture2D tex, PxRect r, PxRect parentR, string name, int q,
+                     Color? tint = null, bool keepAspect = false)
+        {
+            if (tex == null) return null;
+            if (!_ugui) return HudPiece.Of(MenuDraw.Rect(parent, tex, r, name, q, tint, keepAspect));
+            float w = r.W, h = r.H, dx = 0f, dyUp = 0f;
+            if (keepAspect) CardbackFace.Fit(tex, r.W, r.H, out w, out h, out dx, out dyUp);
+            float ccx = r.CX + dx, ccy = r.CY - dyUp;
+            var box = new PxRect(ccx - w * 0.5f, ccy - h * 0.5f, ccx + w * 0.5f, ccy + h * 0.5f);
+            var l = LocalIn(box, parentR);
+            return HudCanvas.MakeImageInParent(parent, tex, name, l.x, l.y, w, h, ZOf(q),
+                                               tint.HasValue ? tint.Value : Color.white);
+        }
+        Label Txt(Transform parent, PxRect parentR, PxRect r, string text, Color col, string name,
+                  float px, Label.VAlign v, float autoMaxPx = AutoMaxPx,
+                  TmpFont.Face face = TmpFont.Face.LatinUi, bool wrap = false,
+                  float autoBasePx = AutoBasePx)
+        {
+            Label lb;
+            if (_ugui)
+            {
+                var l = LocalIn(r, parentR);
+                var fix = (parent == _root) ? RootCenterLocal : Vector2.zero;
+                lb = HudCanvas.MakeText(parent, text, r.x1 - parentR.CX + fix.x, -l.y + fix.y, 5, col,
+                                        new Vector2(0f, 0.5f), ZOf(QText), name, face);
+                if (lb == null) return null;
+                lb.SetGlyphHeight(px);
+                lb.SetAutoFitBox(r.W, r.H, AutoMinPx, autoMaxPx, autoBasePx);
+            }
+            else
+            {
+                lb = MenuDraw.Text(parent, r, text, col, name, px, QText, r.W, AutoMinPx, autoMaxPx, autoBasePx,
+                                   face: face);
+                if (lb == null) return null;
+            }
+            lb.SetWrapping(wrap);
+            lb.SetAlignLeft();                  if (_ugui) lb.AlignTmpPivotToAnchor();
+            if (_ugui) lb.SetVAlign(v, r.H);
+            else MenuDraw.SetVAlign(lb, v, r);
+            if (!_ugui) MenuDraw.AlignLeft(lb, r);
+            return lb;
+        }
+        static string LocOr(string term, string prefabEn)
+            => Loc.HasAnyTerm(term) ? Loc.T(term) : prefabEn;
+        Texture2D Art(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            var t = CardArt.Ui(name) ?? CardArt.MenuUi(name) ?? CardArt.DeckUi(name);
+            if (t == null && !_missArt.Contains(name))
+            {
+                _missArt.Add(name);
+                Debug.LogWarning($"[AlliancePanel] 取不到美术 `{name}` ⇒ 那一层**不画**（⛔ 不静默："
+                               + "缺的是哪张见本行；名单也记在 `MissingArt` 里）。");
+            }
+            return t;
+        }
+#if UNITY_EDITOR
+        public bool UguiInputReadyForTest { get { return _closeBtn != null; } }
+        public BattleHudButton CloseClickComponentForTest { get { return _closeBtn; } }
+        public bool CloseRaycastTargetForTest { get { return RaycastTargetOf(_shade); } }
+        public Vector4 CloseRaycastPaddingForTest
+        {
+            get
+            {
+                var img = ImageOf(_shade);
+                return img != null ? img.raycastPadding : new Vector4(-1f, -1f, -1f, -1f);
+            }
+        }
+        public int UguiCloseClickCountForTest { get { return _uguiCloseClicks; } }
+        public int UguiCloseAppliedCountForTest { get { return _uguiCloseApplied; } }
+        public bool ClosePendingForTest { get { return _closePending; } }
+        public HudPiece ClosePieceForTest { get { return _shade; } }
+        public HudPiece BackgroundPieceForTest { get { return _bg; } }
+        public int BlockingLabelCountForTest { get { return _blockLabels.Count; } }
+        public Label BlockingLabelForTest(int i)
+        {
+            return (i >= 0 && i < _blockLabels.Count) ? _blockLabels[i] : null;
+        }
+        public bool BlockingLabelRaycastTargetForTest(int i)
+        {
+            return RaycastTargetOf(BlockingLabelForTest(i));
+        }
+        public int RatingIconCountForTest { get { return _ratingIcons.Count; } }
+        public HudPiece RatingIconForTest(int i) { return (i >= 0 && i < _ratingIcons.Count) ? _ratingIcons[i] : null; }
+        public Label RatingValueForTest(int i) { return (i >= 0 && i < _ratingValues.Count) ? _ratingValues[i] : null; }
+        public bool RaycastTargetOfForTest(HudPiece p) { return RaycastTargetOf(p); }
+        public bool RaycastTargetOfForTest(Label l) { return RaycastTargetOf(l); }
+        static UnityEngine.UI.Image ImageOf(HudPiece p)
+        {
+            if (p == null || p.Rect == null) return null;
+            return p.Rect.GetComponentInChildren<UnityEngine.UI.Image>(true);
+        }
+        static bool RaycastTargetOf(HudPiece p)
+        {
+            var img = ImageOf(p);
+            return img != null && img.raycastTarget;
+        }
+        static bool RaycastTargetOf(Label l)
+        {
+            if (l == null) return false;
+            var g = l.GetComponentInChildren<UnityEngine.UI.Graphic>(true);
+            return g != null && g.raycastTarget;
+        }
+#endif
+        HudPiece _allyBadgeFrame;
+        HudPiece _allyBadge;
+        Label _nameLabelLb, _titleLabelLb, _allianceLabelLb, _notInAllianceLb;
+        void RefreshStaticLabels()
+        {
+            if (_nameLabelLb != null) _nameLabelLb.SetText(LocOr(NameLabelTerm, NameLabelEn));
+            if (_titleLabelLb != null) _titleLabelLb.SetText(LocOr(TitleLabelTerm, TitleLabelEn));
+            if (_allianceLabelLb != null) _allianceLabelLb.SetText(LocOr(AllianceLabelTerm, AllianceLabelEn));
+            if (_notInAllianceLb != null) _notInAllianceLb.SetText(LocOr(NotInAllianceTerm, NotInAllianceEn));
+        }
+        static PxRect PivotFit(Texture2D tex, PxRect box, float pivotX, float pivotY)
+        {
+            if (tex == null || tex.width <= 0 || tex.height <= 0) return box;
+            float ratio = (float)tex.width / tex.height, boxRatio = box.W / box.H;
+            float w = box.W, h = box.H;
+            if (ratio > boxRatio) h = box.W / ratio; else w = box.H * ratio;
+            float x1 = box.x1 + (box.W - w) * pivotX;
+            float y1 = box.y1 + (box.H - h) * (1f - pivotY);
+            return new PxRect(x1, y1, x1 + w, y1 + h);
+        }
+    }
+}

@@ -388,7 +388,8 @@ namespace CardPresentation
             RealignLeft(tLb, tR);
 
             var dR = UguiRect.Child(r, TxA, TxB, TxP, DescPos, DescSz);
-            var dLb = Text(cell, a.Challenge, dR, Color.white, "description", CellPx, L_Text,
+            // 🆕 会话440：上屏文本走 `AchievementDescriptionOf`（官方模板 `{0}` 用下一档阈值填，原版 LocalizedText）。
+            var dLb = Text(cell, ProfileData.AchievementDescriptionOf(a), dR, Color.white, "description", CellPx, L_Text,
                  autoFit: true, autoMinPx: CellAutoMin, alignLeft: true, wrap: true);
             // 🆕 **2026-10-23（P5）**：把行内 `<sprite>` 关键词图标抬到正文那一档队列
             //   （改前图标停在 3000、被格子底 3200 盖住 ⇒ 实拍那一格只有一个字符宽的空洞）。

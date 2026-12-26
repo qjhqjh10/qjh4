@@ -1,0 +1,306 @@
+using UnityEngine;
+namespace CardPresentation
+{
+    public class FriendsTab : SocialPage
+    {
+        public override WindowTabType Type { get { return WindowTabType.SocialFriends; } }
+        protected override int PageIndex { get { return 1; } }
+        const int L_Panel = 0;
+        const int L_Btn = 1;
+        const int L_Art = 2;
+        const int L_Text = 3;
+        const int L_Line = 4;
+        const int L_Hit = 7;
+        static readonly PxRect HeaderR = new PxRect(332.17f, 70.94f, 2085.00f, 300.54f);
+        static readonly PxRect FindPanelR = new PxRect(357.37f, 147.14f, 1100.86f, 256.53f);
+        static readonly PxRect SearchFieldR = new PxRect(398.77f, 173.35f, 925.42f, 230.31f);
+        static readonly Vector4 SearchBorder = new Vector4(10f, 10f, 10f, 10f);
+        static readonly Color SearchTint = new Color(0.0627f, 0f, 0f, 1f);
+        static readonly PxRect PlaceholderR = new PxRect(403.34f, 173.36f, 885.42f, 230.31f);
+        static string PlaceholderText { get { return Loc.T(PlaceholderTerm); } }
+        const string PlaceholderTerm = "Demo/FriendsMenu/EnterPlayerName";
+        const float PlaceholderPx = 40f, PlaceholderAutoMin = 18f;
+        static readonly Color PlaceholderCol = new Color(1f, 1f, 1f, 0.58f);
+        static readonly PxRect AddFriendR = new PxRect(953.12f, 167.63f, 1033.12f, 236.04f);
+        static readonly Vector4 SquareBtnBorder = new Vector4(75f, 51f, 63f, 57f);
+        static readonly PxRect AddFriendIconR = new PxRect(966.46f, 169.37f, 1019.78f, 234.30f);
+        static readonly PxRect InstantDuelR = new PxRect(1045.70f, 167.63f, 1125.70f, 236.04f);
+        static readonly PxRect InstantDuelIconR = new PxRect(1062.58f, 170.27f, 1108.81f, 233.40f);
+        static readonly PxRect SearchPlayerR = new PxRect(382.36f, 125.65f, 1077.85f, 178.99f);
+        const float HeadPx = 38.27f;
+        static readonly PxRect ListR = new PxRect(332.15f, 254.26f, 1920.00f, 1080.06f);
+        static readonly PxRect TitleR = new PxRect(383.41f, 261.33f, 1078.90f, 314.80f);
+        static readonly PxRect DivisorR = new PxRect(343.14f, 311.12f, 1898.89f, 314.80f);
+        static readonly Vector4 DivisorBorder = new Vector4(63f, 0f, 63f, 0f);
+        static readonly Color DivisorTint = new Color(0.875f, 0.552f, 0.286f, 1f);
+        static readonly PxRect ContainerR = new PxRect(332.15f, 314.80f, 1875.80f, 1080.06f);
+        static readonly Vector2 CellSize = new Vector2(721.3f, 84.82f);
+        static readonly Vector2 CellGap = new Vector2(11.2f, 12.7f);
+        const float CellPadL = 16f, CellPadR = 0f, CellPadT = 20f, CellPadB = 0f;
+        MenuScroll _scroll;
+        public MenuScroll ListScroll { get { return _scroll; } }
+        Transform _content;
+        public int BuiltRows { get; private set; }
+        public void SetHost(SocialWindow win) { Win = win; }
+        public override void Setup()
+        {
+            var header = Node(Root, "Header", HeaderR);
+            var panel = Node(header, "Find players panel", FindPanelR);
+            var sf = Node(panel, "Search Field", SearchFieldR);
+            Nine(sf, "InputFieldBackground", SearchFieldR, SearchBorder, "Background", L_Panel, SearchTint);
+            var sfArea = ViewportClip.Hang(sf, "Text Area", PlaceholderR,
+                                           TextInputField.AreaPad, TextInputField.AreaSoftness).transform;
+            var lbPh = Text(sfArea, PlaceholderR, PlaceholderText, PlaceholderCol, "Placeholder",
+                 PlaceholderPx, L_Text, PlaceholderAutoMin, wrap: false, alignLeft: true,
+                 autoMaxPx: 40f, autoBasePx: 26f);
+            MenuDraw.SetVAlign(lbPh, Label.VAlign.Midline, PlaceholderR);
+            WireSearchField(sf, sfArea, lbPh);
+            var add = Node(panel, "Add Friend Button", AddFriendR);
+            var addNine = Nine(add, "UI_Button_Organe_Square_Normal", AddFriendR, SquareBtnBorder, "Image", L_Btn);
+            Rect(add, "40K_bt_addFriend", AddFriendIconR, "Icon", L_Art, null, true);
+            var addH = Hit(add, "Hit", AddFriendR, L_Hit,
+                () => OnAddFriendClicked(),
+                clickCue: WindowSounds.PositiveCue);
+            _addFriendHit = add.Find("Hit");
+            var addWb = addH != null ? addH.GetComponent<WindowButton>() : null;
+            if (addWb != null) addWb.BindNine(addNine, "UI_Button_Organe_Square_Normal");
+            var duel = Node(panel, "Instant duel Button", InstantDuelR);
+            var duelNine = Nine(duel, "UI_Button_Organe_Square_Normal", InstantDuelR, SquareBtnBorder, "Image", L_Btn);
+            Rect(duel, "40K_bt_challenge1", InstantDuelIconR, "Icon", L_Art, null, true);
+            var duelH = Hit(duel, "Hit", InstantDuelR, L_Hit,
+                () => OnInstantDuelClicked(),
+                clickCue: WindowSounds.PositiveCue);
+            _instantDuelHit = duel.Find("Hit");
+            var duelWb = duelH != null ? duelH.GetComponent<WindowButton>() : null;
+            if (duelWb != null) duelWb.BindNine(duelNine, "UI_Button_Organe_Square_Normal");
+            Text(panel, SearchPlayerR, Loc.T("Demo/FriendsMenu/SearchPlayer"), Color.white, "Search Player",
+                 HeadPx, L_Text, 0f, wrap: true, alignLeft: true);
+            var list = Node(Root, "Friends List", ListR);
+            Text(list, TitleR, Loc.T("Demo/FriendsMenu/YourFriends"), Color.white, "Friends Title", HeadPx, L_Text, 0f,
+                 wrap: true, alignLeft: true);
+            Nine(list, "40k_Separator_Fade_Sides_Horizontal", DivisorR, DivisorBorder, "Divisor line", L_Line, DivisorTint);
+            var container = Node(list, "Friends Container", ContainerR);
+            var vp = ViewportClip.Hang(container, "Viewport", ContainerR, Vector4.zero, Vector2Int.zero).transform;
+            PointerLayer.UnregisterOwnedBy(gameObject);
+            _scroll = MenuScroll.TopAligned(ContainerR, 7.3f, 50f);
+            _scroll.Owner = gameObject;
+            _scroll.Elastic = true;
+            _scroll.OnChanged = BuildRows;
+            SocialPage.RegisterScroll(_scroll);
+            _content = Node(vp, "Content", new PxRect(ContainerR.x1, ContainerR.y1, ContainerR.x2, ContainerR.y1 + 7.3f));
+            BuildRows();
+        }
+        Transform _addFriendHit, _instantDuelHit;
+        public Transform AddFriendHit { get { return _addFriendHit; } }
+        public Transform InstantDuelHit { get { return _instantDuelHit; } }
+        public override void OnOpen()
+        {
+            BuildRows();
+        }
+        public void RebuildForTest() { BuildRows(); }
+        public static int ColumnsFor(float contentW)
+        {
+            return Mathf.Max(1, Mathf.FloorToInt(
+                (contentW - (CellPadL + CellPadR) + CellGap.x + 0.001f) / (CellSize.x + CellGap.x)));
+        }
+        void BuildRows()
+        {
+            if (_content == null) return;
+            for (int i = _content.childCount - 1; i >= 0; i--) SocialWindow.DestroySafe(_content.GetChild(i).gameObject);
+            BuiltRows = 0;
+            var all = SortedFriendsForTest();
+            int n = all.Count;
+            int cols = ColumnsFor(ContainerR.W);
+            int rows = Mathf.CeilToInt(n / (float)cols);
+            float h = CellPadT + CellPadB + rows * CellSize.y + (rows - 1) * CellGap.y;
+            if (_scroll != null) _scroll.ContentX2 = ContainerR.y1 + h;
+            _content.localPosition = MenuDraw.Local(_content.parent, ContainerR.x1, ContainerR.y1,
+                                                    ContainerR.x2, ContainerR.y1 + h);
+            for (int i = 0; i < n; i++)
+            {
+                int col = i % cols, row = i / cols;
+                float x1 = ContainerR.x1 + CellPadL + col * (CellSize.x + CellGap.x);
+                float y1 = ContainerR.y1 + CellPadT + row * (CellSize.y + CellGap.y);
+                var r = new PxRect(x1, y1, x1 + CellSize.x, y1 + CellSize.y);
+                if (_scroll != null)
+                {
+                    r = _scroll.Shift(r);
+                    if (!MenuDraw.VisibleAbove(_content, r, null)) continue;
+                }
+                CreateEntryAt(all[i], r);
+                BuiltRows++;
+            }
+        }
+        Transform BuildFriendRow(SocialData.Friend f, PxRect r)
+        {
+            var row = Node(_content, "Friend Info Item", r);
+            var bg = Node(row, "background", r);
+            Nine(bg, "40K_dropdown_bg", r, new Vector4(23f, 20f, 23f, 20f), "Bg", L_Panel,
+                 new Color(0.981f, 0.469f, 0.356f, 1f));
+            var st = Node(row, "Connection Status", new PxRect(r.x1 + 13.30f, r.y1 + 16.63f, r.x1 + 38.50f, r.y1 + 41.83f));
+            Rect(st, "40K_icon_status_online", new PxRect(r.x1 + 13.30f, r.y1 + 16.63f, r.x1 + 38.50f, r.y1 + 41.83f),
+                 "Connected Image", L_Art, new Color(1f, 1f, 1f, 1f), true);
+            Rect(st, "40K_icon_status_offline", new PxRect(r.x1 + 13.30f, r.y1 + 16.63f, r.x1 + 38.50f, r.y1 + 41.83f),
+                 "Disconnected", L_Art, new Color(0.84f, 0.494f, 0.44f, 1f), true);
+            ApplyStatus(row, StatusOf(f));
+            float nl = r.x1 + r.W * 0.072f + 0.5f, nr = r.x2 - 264.559f;
+            var frNameR = new PxRect(nl, r.y1 + 2.48f, nr, r.y2 - 2.48f);
+            var lbFr = Text(row, frNameR, f != null ? f.Name : "",
+                 Color.white, "Friend name", 45f, L_Text, 18f, wrap: true, alignLeft: true,
+                 autoMaxPx: 45f, autoBasePx: 36f);
+            MenuDraw.SetVAlign(lbFr, Label.VAlign.Midline, frNameR);
+            Btn(row, r, -224.771f, "Show Profile Button", "40K_bt_View_Friend",
+                () => Say("`Show Profile Button`：原版开**他的**玩家档案窗 —— 本地没有好友数据 ⇒ 开不了别人的档案。"));
+            Btn(row, r, -133.8f, "Challenge button", "40K_bt_challenge2",
+                () => Say("`Challenge button`：原版开**好友挑战弹窗**（`MessagePopupWindowDuel`）—— "
+                        + "入口本身已经建好了，但**得有对手**才有意义（本地好友表恒空）。"));
+            Btn(row, r, -42.829f, "Delete friend button", "40K_bt_deleteFriend",
+                () => Say("`Delete friend button`：删好友要**服务器**（原版 `RemoveFriend`）。"));
+            return row;
+        }
+        public static System.Collections.Generic.List<SocialData.Friend> SortedFriendsForTest()
+        {
+            var list = new System.Collections.Generic.List<SocialData.Friend>(SocialData.Friends);
+            list.Sort(SortByName);
+            list.Sort(SortByConnected);
+            return list;
+        }
+        public static int SortByName(SocialData.Friend a, SocialData.Friend b)
+        {
+            if (a == null || b == null) return 0;
+            return string.Compare(b.Name, a.Name, System.StringComparison.OrdinalIgnoreCase);
+        }
+        public static int SortByConnected(SocialData.Friend a, SocialData.Friend b)
+        {
+            if (a == null || b == null) return 0;
+            if (a.Online && !b.Online) return -1;
+            if (!a.Online && b.Online) return 1;
+            return 0;
+        }
+        Transform CreateEntryAt(SocialData.Friend f, PxRect r) { return BuildFriendRow(f, r); }
+        public void ClearList()
+        {
+            if (_content == null) return;
+            for (int i = _content.childCount - 1; i >= 0; i--) SocialWindow.DestroySafe(_content.GetChild(i).gameObject);
+            BuiltRows = 0;
+        }
+        public void FillInFriendsContainer() { BuildRows(); }
+        public void Reset()
+        {
+            ClearList();
+            BuildRows();
+        }
+        public override void OnClose() { ClearList(); }
+        void Btn(Transform row, PxRect r, float dxFromRight, string name, string art, System.Action onClick)
+        {
+            float cx = r.x2 + dxFromRight, cy = (r.y1 + r.y2) * 0.5f;
+            var br = new PxRect(cx - 34.322f, cy - 34.6575f, cx + 34.322f, cy + 34.6575f);
+            var n = Node(row, name, br);
+            Rect(n, art, br, "Image", L_Art, new Color(0.906f, 0.906f, 0.906f, 1f), true);
+            Hit(n, "Hit", br, L_Hit, onClick);
+        }
+        static readonly Color ConnectedColor = new Color(0.3093533f, 0.6415094f, 0.2572090f, 1f);
+        static readonly Color AwayColor = new Color(0.9960785f, 0.5960785f, 0.1176471f, 1f);
+        public static int StatusOf(SocialData.Friend f)
+        {
+            if (f == null) return 1;
+            if (f.Status > 0) return f.Status;
+            return f.Online ? 3 : 1;
+        }
+        public static void ApplyStatus(Transform row, int status)
+        {
+            if (row == null) return;
+            var st = row.Find("Connection Status");
+            if (st == null) return;
+            var on = st.Find("Connected Image");
+            var off = st.Find("Disconnected");
+            bool connected = status == 2 || status == 3;
+            if (on != null && on.gameObject.activeSelf != connected) on.gameObject.SetActive(connected);
+            if (off != null && off.gameObject.activeSelf != !connected) off.gameObject.SetActive(!connected);
+            if (!connected || on == null) return;
+            var q = on.GetComponent<ImageQuad>();
+            if (q != null) q.SetTint(status == 3 ? ConnectedColor : AwayColor);
+        }
+        public void RefreshStatuses() { BuildRows(); }
+        public override void ToFocus() { BuildRows(); }
+        public TextInputField SearchInput { get; private set; }
+        public string LastAddFriendName { get; private set; }
+        public string LastAddFriendNotice { get; private set; }
+        public string LastDuelName { get; private set; }
+        void WireSearchField(Transform sf, Transform sfArea, Label lbPh)
+        {
+            var lbTyped = Text(sfArea, PlaceholderR, "", Color.white, "Text", PlaceholderPx, L_Text + 1, PlaceholderAutoMin,
+                               wrap: false, alignLeft: true, autoMaxPx: 40f, autoBasePx: 26f);
+            MenuDraw.SetVAlign(lbTyped, Label.VAlign.Midline, PlaceholderR);
+            SearchInput = TextInputField.Bind(sf,
+                new PromptContext.InputData("Search Field", PlaceholderTerm,
+                                            TMPro.TMP_InputField.ContentType.Standard, ""),
+                lbPh, lbTyped, 0, null);
+            if (SearchInput == null)
+                Debug.LogWarning("[Friends] `Search Field` 的输入件没绑上（`TextInputField.Bind` 返回 null）"
+                               + " —— 如实说：这一格仍然打不了字（⛔ 不假装能输）");
+            Hit(sf, "SearchFieldHit", SearchFieldR, L_Hit, () =>
+            {
+                if (SearchInput != null) SearchInput.BeginEdit();
+                else Say("`Search Field`：输入件没绑上 ⇒ 这一格打不了字（如实说，不假装能输）。");
+            });
+        }
+        void OnAddFriendClicked()
+        {
+            string targetUser = SearchInput != null ? (SearchInput.Value ?? "").Trim() : "";
+            LastAddFriendName = targetUser;
+            if (!IsValidFriendName(targetUser))
+            {
+                LastAddFriendNotice = Loc.T("Demo/FriendsMenu/InvalidName");
+                Say("`Add Friend Button`：名字 \"" + targetUser + "\" 没通过 `SupportMethods.IsValidFriendName`"
+                  + "（空 / 是你自己 / 已经是好友）⇒ 原版弹 `Demo/FriendsMenu/InvalidName`，日志是 "
+                  + "`Ignore adding own player or empty as friend`。");
+                ShowMessage("Demo/FriendsMenu/InvalidName");
+                return;
+            }
+            LastAddFriendNotice = "下一跳 `PlayfabWrapper.GetPlayerIdByName` 要**服务器**（已关服）⇒ 本地取不到玩家 id，"
+                                + "加好友（`PlayerDataManager.AddFriendToList`，后端）这一步做不了。";
+            Say("`Add Friend Button`：名字 \"" + targetUser + "\" 通过了 `IsValidFriendName`；" + LastAddFriendNotice);
+        }
+        void OnInstantDuelClicked()
+        {
+            string userName = SearchInput != null ? (SearchInput.Value ?? "") : "";
+            LastDuelName = userName;
+            var wm = Win != null ? Win.Manager : null;
+            if (wm == null) wm = WindowsManager.Instance;
+            if (wm == null)
+            {
+                Say("`Instant duel Button`：取不到 `WindowsManager` ⇒ 挑战窗开不出来（原版这一跳会 NRE）；"
+                  + "搜索框里的名字已经读到 = \"" + userName + "\"。");
+                return;
+            }
+            var win = ChallengeManager.OpenStartChallengeWindow(userName, wm);
+            if (win == null)
+                Say("`Instant duel Button`：挑战窗没开成（`ChallengeManager.OpenStartChallengeWindow` 返回 null，已出声）。");
+        }
+        public static bool IsValidFriendName(string friendName)
+        {
+            if (string.IsNullOrEmpty(friendName)) return false;
+            if (string.Equals(friendName, ProfileData.PlayerName, System.StringComparison.OrdinalIgnoreCase)) return false;
+            var list = SocialData.Friends;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var f = list[i];
+                if (f != null && string.Equals(f.Name, friendName, System.StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            return true;
+        }
+        void ShowMessage(string termKey)
+        {
+            var wm = Win != null ? Win.Manager : null;
+            if (wm == null) wm = WindowsManager.Instance;
+            string text = Loc.T(termKey);
+            if (wm == null)
+            {
+                Say("（没有 `WindowsManager` ⇒ 消息窗弹不出来；原版这一跳会开一扇 `" + termKey + "` 窗）" + text);
+                return;
+            }
+            wm.ShowPopUp(text, Loc.T("MainMenu/General/OK"), null);
+        }
+    }
+}

@@ -1,0 +1,175 @@
+﻿cardId	名称	词条键	语言	官方原版	复刻静态输出	类别	优先级	说明
+AM2	Ursula Creed	Card_Abilities/AM2	en	Deploy a Shock Trooper	Deploy a Shock Trooper	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM2	Ursula Creed	Card_Abilities/AM2	zh	部署一个 震荡兵	部署一个 震荡兵	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM59	Astropath	Card_Abilities/AM59	en	Draw a Stratagem. Lower cost by 2	Draw a Stratagem. Lower cost by 2	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM59	Astropath	Card_Abilities/AM59	zh	抽一张计谋牌，其费用减少2点	抽一张计谋牌，其费用减少2点	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM10	Cadian Standard Bearer	Card_Abilities/AM10	en	Give +2 to your units this turn	Give +2 to your units this turn	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM10	Cadian Standard Bearer	Card_Abilities/AM10	zh	本回合向你的单位赠予+2	本回合向你的单位赠予+2	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM12	Flamer Trooper	Card_Abilities/AM12	en	Deal 2-3 damage to all enemies	Deal 2-3 damage to all enemies	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM12	Flamer Trooper	Card_Abilities/AM12	zh	对敌方所有目标造成 2-3 点伤害	对敌方所有目标造成 2-3 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM36	Maelon Dhrost	Card_Abilities/AM36	en	Lower the cost of Stratagems in your hand by 4	Lower the cost of Stratagems in your hand by 4	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM36	Maelon Dhrost	Card_Abilities/AM36	zh	将你手中的计谋的费用降低 4 点	将你手中的计谋的费用降低 4 点	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM70	Scion Medic	Card_Abilities/AM70	en	Deploy a random friendly Infantry that died this turn	Deploy a random friendly Infantry that died this turn	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM70	Scion Medic	Card_Abilities/AM70	zh	部署本回合死亡的随机友方步兵	部署本回合死亡的随机友方步兵	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM22	Primaris Psyker	Card_Abilities/AM22	en	Deal 2-3 damage to an enemy or give Shield to a friendly unit	Deal 2-3 damage to an enemy or give Shield to a friendly unit	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM22	Primaris Psyker	Card_Abilities/AM22	zh	对一个敌方目标造成 2-3 点伤害 or give 盾牌 to a friendly unit	对一个敌方目标造成 2-3 点伤害 or give 盾牌 to a friendly unit	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM11	Shock Trooper Sgt.	Card_Abilities/AM11	en	Deploy a Shock Trooper	Deploy a Shock Trooper	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM11	Shock Trooper Sgt.	Card_Abilities/AM11	zh	部署一个 震荡兵	部署一个 震荡兵	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM5	Shock Trooper	Card_Abilities/AM5	en	Deal 1 damage	Deal 1 damage	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM5	Shock Trooper	Card_Abilities/AM5	zh	造成 1 点伤害	造成 1 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM21	Tech-Priest Enginseer	Card_Abilities/AM21	en	Lower the cost of all Vehicles in your hand and deck by 1	Lower the cost of all Vehicles in your hand and deck by 1	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM21	Tech-Priest Enginseer	Card_Abilities/AM21	zh	将你手中和卡组里所有载具的费用降低 1 点	将你手中和卡组里所有载具的费用降低 1 点	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM69	Tempestor Sergeant	Card_Abilities/AM69	en	Give +1 Health to all friendly Infantry	Give +1 Health to all friendly Infantry	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM69	Tempestor Sergeant	Card_Abilities/AM69	zh	给所有友方步兵+1生命值	给所有友方步兵+1生命值	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM68	Tempestus Scion	Card_Abilities/AM68	en	Deal 2 damage to an enemy. If it is a troop, Stun it	Deal 2 damage to an enemy. If it is a troop, Stun it	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM68	Tempestus Scion	Card_Abilities/AM68	zh	对一个敌人造成2点伤害。如果它是军队，眩晕它	对一个敌人造成2点伤害。如果它是军队，眩晕它	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM38	Baneblade Tank	Card_Abilities/AM38	en	Deal 8 damage	Deal 8 damage	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM38	Baneblade Tank	Card_Abilities/AM38	zh	造成 8 点伤害	造成 8 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM23	Bombast Field Gun	Card_Abilities/AM23	en	Deal 3-5 damage to an enemy and its adjacent units	Deal 3-5 damage to an enemy and its adjacent units	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM23	Bombast Field Gun	Card_Abilities/AM23	zh	对一个敌方目标及其相邻单位造成 3-5 点伤害	对一个敌方目标及其相邻单位造成 3-5 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM28	Chimera	Card_Abilities/AM28	en	Deploy two Shock Trooper	Deploy two Shock Trooper	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM28	Chimera	Card_Abilities/AM28	zh	部署两个 震荡兵	部署两个 震荡兵	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM35	Leman Russ Vanquisher	Card_Abilities/AM35	en	Deal 8 damage. If the target has Armour, deal 12 damage instead	Deal 8 damage. If the target has Armour, deal 12 damage instead	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM35	Leman Russ Vanquisher	Card_Abilities/AM35	zh	造成 8 点伤害。如果目标有盔甲，则造成12点伤害	造成 8 点伤害。如果目标有盔甲，则造成12点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM30	Manticore	Card_Abilities/AM30	en	Deal 2-4 damage to all enemies	Deal 2-4 damage to all enemies	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM30	Manticore	Card_Abilities/AM30	zh	对敌方所有目标造成 2-4 点伤害	对敌方所有目标造成 2-4 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM16	Scout Sentinel	Card_Abilities/AM16	en	Draw 2 cards	Draw 2 cards	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM16	Scout Sentinel	Card_Abilities/AM16	zh	抽 2 张牌	抽 2 张牌	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM73	Taurox Prime	Card_Abilities/AM73	en	Deploy two Tempestus Scion and give them Flank	Deploy two Tempestus Scion and give them Flank	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM73	Taurox Prime	Card_Abilities/AM73	zh	部署两个暴风裔兵并给予他们侧翼	部署两个暴风裔兵并给予他们侧翼	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM34	Valkyrie	Card_Abilities/AM34	en	Deal 2 damage to all enemies. For each one that dies, deploy a Shock Trooper	Deal 2 damage to all enemies. For each one that dies, deploy a Shock Trooper	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM34	Valkyrie	Card_Abilities/AM34	zh	对敌方所有目标造成 2 点伤害。每杀死一个敌人，部署一名震荡兵	对敌方所有目标造成 2 点伤害。每杀死一个敌人，部署一名震荡兵	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM3	Commissar Denkler	Card_Abilities/AM3	en	Give Flank to a friendly Infantry	Give Flank to a friendly Infantry	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM3	Commissar Denkler	Card_Abilities/AM3	zh	向一支友方步兵赋予 侧翼	向一支友方步兵赋予 侧翼	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM66	Hektor Thenmann	Card_Abilities/AM66	en	Deal 2 damage to an enemy and Stun it	Deal 2 damage to an enemy and Stun it	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM66	Hektor Thenmann	Card_Abilities/AM66	zh	对一个敌人造成2点伤害并眩晕它	对一个敌人造成2点伤害并眩晕它	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM1	Lord Solar Leontus	Card_Abilities/AM1	en	Deal 3 damage	Deal 3 damage	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+AM1	Lord Solar Leontus	Card_Abilities/AM1	zh	造成 3 点伤害	造成 3 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA23	Bladeguard Veteran	Card_Abilities/DA23	en	Give Armour 2 to another unit until your next turn	Give Armour 2 to another unit until your next turn	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA23	Bladeguard Veteran	Card_Abilities/DA23	zh	在下一个己方回合之前给予另一个单位 盔甲 2	在下一个己方回合之前给予另一个单位 盔甲 2	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA18	Inner Circle Companion	Card_Abilities/DA18	en	Gain Vanguard and 	Gain Vanguard and 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA18	Inner Circle Companion	Card_Abilities/DA18	zh	获得 先锋 和 	获得 先锋 和 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA13	Librarian	Card_Abilities/DA13	en	Draw the next Stratagem in your deck and gain 	Draw the next Stratagem in your deck and gain 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA13	Librarian	Card_Abilities/DA13	zh	从你的卡组中抽出下一张计谋，并获得 	从你的卡组中抽出下一张计谋，并获得 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA20	Master Lazarus	Card_Abilities/DA20	en	Trigger the Teleport and Slay effects of a friendly unit and gain 	Trigger the Teleport and Slay effects of a friendly unit and gain 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA20	Master Lazarus	Card_Abilities/DA20	zh	触发友方单位的 传送 和 消灭 效果并获得 	触发友方单位的 传送 和 消灭 效果并获得 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA29	Darkshroud	Card_Abilities/DA29	en	Give Stealth to a friendly troop	Give Stealth to a friendly troop	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA29	Darkshroud	Card_Abilities/DA29	zh	给一支友方军队 隐身	给一支友方军队 隐身	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA7	Ravenwing Bikes	Card_Abilities/DA7	en	Gain 	Gain 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA7	Ravenwing Bikes	Card_Abilities/DA7	zh	获得 	获得 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA14	Ravenwing Speeder	Card_Abilities/DA14	en	Deal 2 damage	Deal 2 damage	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA14	Ravenwing Speeder	Card_Abilities/DA14	zh	造成 2 点伤害	造成 2 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA27	Ravenwing Talonmaster	Card_Abilities/DA27	en	Deal 3 damage to all enemies in Stealth and they lose Stealth	Deal 3 damage to all enemies in Stealth and they lose Stealth	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA27	Ravenwing Talonmaster	Card_Abilities/DA27	zh	对所有处于 隐身 的敌人造成 3 点伤害，并使他们失去 隐身	对所有处于 隐身 的敌人造成 3 点伤害，并使他们失去 隐身	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA3	Asmodai	Card_Abilities/DA3	en	Gain 	Gain 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA3	Asmodai	Card_Abilities/DA3	zh	获得 	获得 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA1	Azrael	Card_Abilities/DA1	en	Choose a card from your deck and put it at the top of your deck	Choose a card from your deck and put it at the top of your deck	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA1	Azrael	Card_Abilities/DA1	zh	从你的卡组中选择一张牌，然后将其放在卡组的顶部	从你的卡组中选择一张牌，然后将其放在卡组的顶部	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA65	Chaplain Gabutheron	Card_Abilities/DA65	en	Heal 4 to a friendly unit and gain 	Heal 4 to a friendly unit and gain 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA65	Chaplain Gabutheron	Card_Abilities/DA65	zh	向友方单位恢复 4 点生命值并获得 	向友方单位恢复 4 点生命值并获得 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA71	Watcher in the Dark	Card_Abilities/DA71	en	Choose a non-Legendary Dark Angels card and add it your hand. Gain 	Choose a non-Legendary Dark Angels card and add it your hand. Gain 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA71	Watcher in the Dark	Card_Abilities/DA71	zh	选择一张非传奇黑暗天使卡牌并加入你的手牌。获得 	选择一张非传奇黑暗天使卡牌并加入你的手牌。获得 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA75	Master Zacharial	Card_Abilities/DA75	en	Choose a card in your hand and return it to your deck. Draw a card. Gain 	Choose a card in your hand and return it to your deck. Draw a card. Gain 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+DA75	Master Zacharial	Card_Abilities/DA75	zh	选择手牌中的一张牌并将其返回卡组。抽一张牌。获得 	选择手牌中的一张牌并将其返回卡组。抽一张牌。获得 	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR26	Aestred-Thurga	Card_Abilities/SOR26	en	Give +1 Health to your units	Give +1 Health to your units	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR26	Aestred-Thurga	Card_Abilities/SOR26	zh	给你的单位+1生命值	给你的单位+1生命值	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR66	Armorium Cherub	Card_Abilities/SOR66	en			官方缺词条（两版同缺）	边界	官方两者均无 Card_Abilities/SOR66；原版/复刻都取不到正式技能文本
+SOR66	Armorium Cherub	Card_Abilities/SOR66	zh			官方缺词条（两版同缺）	边界	官方两者均无 Card_Abilities/SOR66；原版/复刻都取不到正式技能文本
+SOR6	Battle Sister Gunner	Card_Abilities/SOR6	en	Deal 2 damage	Deal 2 damage	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR6	Battle Sister Gunner	Card_Abilities/SOR6	zh	造成 2 点伤害	造成 2 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR5	Battle Sister	Card_Abilities/SOR5	en	Gain +1 and +1 and heal 1	Gain +1 and +1 and heal 1	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR5	Battle Sister	Card_Abilities/SOR5	zh	获得 +1 和 +1 并治疗 1 点	获得 +1 和 +1 并治疗 1 点	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR30	Celestian Sacresant	Card_Abilities/SOR30_new	en	Heal 3 to a friendly unit	Heal 3 to a friendly unit	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR30	Celestian Sacresant	Card_Abilities/SOR30_new	zh	恢复一个友方单位的 3 点生命值	恢复一个友方单位的 3 点生命值	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR34	Celestian Superior	Card_Abilities/SOR34	en	Deploy a Celestian	Deploy a Celestian	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR34	Celestian Superior	Card_Abilities/SOR34	zh	部署一个 洁天使	部署一个 洁天使	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR15	Celestian	Card_Abilities/SOR15	en	Gain Shield	Gain Shield	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR15	Celestian	Card_Abilities/SOR15	zh	获得 盾牌	获得 盾牌	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR18	Dialogus	Card_Abilities/SOR18	en	Give Shield to a friendly unit	Give Shield to a friendly unit	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR18	Dialogus	Card_Abilities/SOR18	zh	向一个友方单位送出 盾牌	向一个友方单位送出 盾牌	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR29	Ephrael Stern	Card_Abilities/SOR29	en	Deal 2-3 damage	Deal 2-3 damage	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR29	Ephrael Stern	Card_Abilities/SOR29	zh	造成 2-3 点伤害	造成 2-3 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR20	Hospitaller	Card_Abilities/SOR20	en	Heal 3	Heal 3	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR20	Hospitaller	Card_Abilities/SOR20	zh	恢复 3 点生命值	恢复 3 点生命值	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR25	Imagifier	Card_Abilities/SOR25_new	en	Give +1, +1 and Flank	Give +1, +1 and Flank	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR25	Imagifier	Card_Abilities/SOR25_new	zh	给予+1，+1和侧翼	给予+1，+1和侧翼	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR68	Ministorum Priest	Card_Abilities/SOR68	en	Give +3 to a friendly unit this turn	Give +3 to a friendly unit this turn	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR68	Ministorum Priest	Card_Abilities/SOR68	zh	本回合向一支友方单位送出 +3	本回合向一支友方单位送出 +3	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR67	Sacred Rose Sister	Card_Abilities/SOR67	en	Gain Shield	Gain Shield	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR67	Sacred Rose Sister	Card_Abilities/SOR67	zh	获得 盾牌	获得 盾牌	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR13	Simulacrum Bearer	Card_Abilities/SOR13	en	Give +1 to your troops, and to your Warlord this turn	Give +1 to your troops, and to your Warlord this turn	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR13	Simulacrum Bearer	Card_Abilities/SOR13	zh	向己方军队送出 +1，并在本回合给予你的战将	向己方军队送出 +1，并在本回合给予你的战将	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR24	Simulacrum Celestian	Card_Abilities/SOR24	en	Give +1 and +1	Give +1 and +1	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR24	Simulacrum Celestian	Card_Abilities/SOR24	zh	送出 +1 和 +1	送出 +1 和 +1	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR4	Sister Novitiate	Card_Abilities/SOR4	en	Deploy a Sister Novitiate	Deploy a Sister Novitiate	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR4	Sister Novitiate	Card_Abilities/SOR4	zh	部署一个 见习修女	部署一个 见习修女	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR17	Sister Superior	Card_Abilities/SOR17	en	Deal 1 damage	Deal 1 damage	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR17	Sister Superior	Card_Abilities/SOR17	zh	造成 1 点伤害	造成 1 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR37	Triumph of St. Katherine	Card_Abilities/SOR37	en	Deal damage to an enemy equal to your Faith	Deal damage to an enemy equal to your Faith	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR37	Triumph of St. Katherine	Card_Abilities/SOR37	zh	对敌方目标造成等同于你的信仰值的伤害	对敌方目标造成等同于你的信仰值的伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR69	Zephyrim Superior	Card_Abilities/SOR69	en	Draw a troop	Draw a troop	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR69	Zephyrim Superior	Card_Abilities/SOR69	zh	从己方卡组中抽一张军队卡牌	从己方卡组中抽一张军队卡牌	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR35	Immolator	Card_Abilities/SOR35	en	Deal 3 damage	Deal 3 damage	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR35	Immolator	Card_Abilities/SOR35	zh	造成 3 点伤害	造成 3 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR65	Celestian Sacresant Aveline	Card_Abilities/SOR65	en	Give +1 and +1 to a friendly troop	Give +1 and +1 to a friendly troop	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR65	Celestian Sacresant Aveline	Card_Abilities/SOR65	zh	向一支友方军队赠送 +1 和 +1	向一支友方军队赠送 +1 和 +1	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR1	Erika Luminas	Card_Abilities/SOR1	en	Give +1 Health	Give +1 Health	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR1	Erika Luminas	Card_Abilities/SOR1	zh	给予 +1 生命值	给予 +1 生命值	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR2	Junith Eruita	Card_Abilities/SOR2	en	Heal 1	Heal 1	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR2	Junith Eruita	Card_Abilities/SOR2	zh	恢复 1 点生命值	恢复 1 点生命值	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR3	Morvenn Vahl	Card_Abilities/SOR3	en	Deal 1 damage	Deal 1 damage	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SOR3	Morvenn Vahl	Card_Abilities/SOR3	zh	造成 1 点伤害	造成 1 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW8	Blackmane Reiver	Card_Abilities/SW8	en	Draw a troop. Give it +1, +1 and +1 Health	Draw a troop. Give it +1, +1 and +1 Health	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW8	Blackmane Reiver	Card_Abilities/SW8	zh	伪装。凶残: 从己方卡组中抽一张军队卡牌。给它 +1，+1 和 +1 生命值	伪装。凶残: 从己方卡组中抽一张军队卡牌。给它 +1，+1 和 +1 生命值	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW4	Blood Claw	Card_Abilities/SW4	en	Deal 2 damage to an enemy	Deal 2 damage to an enemy	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW4	Blood Claw	Card_Abilities/SW4	zh	对一个敌方目标造成 2 点伤害	对一个敌方目标造成 2 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW9	Fenrisian Wolf	Card_Abilities/SW9	en	Attack a non Flying enemy troop. If it has a Hunt Mark, gain +1	Attack a non Flying enemy troop. If it has a Hunt Mark, gain +1	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW9	Fenrisian Wolf	Card_Abilities/SW9	zh	攻击一个非飞行的敌方军队。如果它有猎杀标记，获得+1	攻击一个非飞行的敌方军队。如果它有猎杀标记，获得+1	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW11	Grey Hunter Pack Leader	Card_Abilities/SW11	en	Give +3, +3 and +3 Health to a friendly troop	Give +3, +3 and +3 Health to a friendly troop	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW11	Grey Hunter Pack Leader	Card_Abilities/SW11	zh	给一个友方军队 ((近战攻击图标x,+3))，((远程攻击图标x,+3)) 和 +3 生命值	给一个友方军队 ((近战攻击图标x,+3))，((远程攻击图标x,+3)) 和 +3 生命值	官方源坏模板（复刻渲染后残留标记）	P1	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW5	Hunting Wolf	Card_Abilities/SW5	en	Attack a random non Flying enemy troop	Attack a random non Flying enemy troop	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW5	Hunting Wolf	Card_Abilities/SW5	zh	攻击一个随机的非飞行敌方军队	攻击一个随机的非飞行敌方军队	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW29	Sons of Morkai Eliminator	Card_Abilities/SW29	en	Attack a random enemy with Hunt Mark	Attack a random enemy with Hunt Mark	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW29	Sons of Morkai Eliminator	Card_Abilities/SW29	zh	攻击一个带有猎杀标记的随机敌人	攻击一个带有猎杀标记的随机敌人	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW21	Wulfen Pack Leader	Card_Abilities/SW21	en	Deal 3 damage to a random enemy troop, or 5 if you control no other troops	Deal 3 damage to a random enemy troop, or 5 if you control no other troops	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW21	Wulfen Pack Leader	Card_Abilities/SW21	zh	((对一个随机敌方军队造成x点伤害,3))，如果你没有控制其他军队，则为5	((对一个随机敌方军队造成x点伤害,3))，如果你没有控制其他军队，则为5	官方源坏模板（复刻渲染后残留标记）	P1	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW36	Bjorn the Fell-Handed	Card_Abilities/SW36	en	Deal 2-3 damage to all enemies	Deal 2-3 damage to all enemies	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW36	Bjorn the Fell-Handed	Card_Abilities/SW36	zh	对所有敌人造成2-3点伤害	对所有敌人造成2-3点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW23	Fenrisian Drop Pod	Card_Abilities/SW23	en	Deploy two Grey Hunter	Deploy two Grey Hunter	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+SW23	Fenrisian Drop Pod	Card_Abilities/SW23	zh	部署两个 灰色猎手	部署两个 灰色猎手	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM101	1st Company Terminator	Card_Abilities/UM101	en	Oath 2: Deal 3 damage	Oath 2: Deal 3 damage	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM101	1st Company Terminator	Card_Abilities/UM101	zh	誓言 2: 对敌人造成 3 点伤害	誓言 2: 对敌人造成 3 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM104	Bladeguard Ancient	Card_Abilities/UM104	en	Oath 1: Give Armour 1 to a friendly troop	Oath 1: Give Armour 1 to a friendly troop	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM104	Bladeguard Ancient	Card_Abilities/UM104	zh	誓言 1: 给一支友方军队 盔甲 1	誓言 1: 给一支友方军队 盔甲 1	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM96	Chapter Champion	Card_Abilities/UM96	en	Oath 2: Gain Armour 1 and Vanguard	Oath 2: Gain Armour 1 and Vanguard	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM96	Chapter Champion	Card_Abilities/UM96	zh	誓言 2: 获得 盔甲 1 和 先锋	誓言 2: 获得 盔甲 1 和 先锋	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM98	Devastator Marine	Card_Abilities/UM98	en	Oath 4: Deal 5 damage to an enemy troop	Oath 4: Deal 5 damage to an enemy troop	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM98	Devastator Marine	Card_Abilities/UM98	zh	誓言 4: 对一个敌方军队造成 5 点伤害	誓言 4: 对一个敌方军队造成 5 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM106	Ferren Areios	Card_Abilities/UM106	en	Oath 1: Deal 1 damage	Oath 1: Deal 1 damage	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM106	Ferren Areios	Card_Abilities/UM106	zh	誓言 1: 对敌人造成 1 点伤害	誓言 1: 对敌人造成 1 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM89	Incursor	Card_Abilities/UM89	en	Oath 2: Stun an enemy	Oath 2: Stun an enemy	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM89	Incursor	Card_Abilities/UM89	zh	誓言 2: 对一个敌人眩晕	誓言 2: 对一个敌人眩晕	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM99	Phobos Librarian	Card_Abilities/UM99	en	Oath 3: Deal 2-4 damage to an enemy. If target dies, gain Shield	Oath 3: Deal 2-4 damage to an enemy. If target dies, gain Shield	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM99	Phobos Librarian	Card_Abilities/UM99	zh	誓言 3: 对一个敌人造成 2-4 点伤害。如果目标死亡，获得 盾牌	誓言 3: 对一个敌人造成 2-4 点伤害。如果目标死亡，获得 盾牌	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM90	Phobos Lieutenant	Card_Abilities/UM90	en	Oath 1: Gain Stealth	Oath 1: Gain Stealth	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM90	Phobos Lieutenant	Card_Abilities/UM90	zh	誓言 1: 获得 隐身	誓言 1: 获得 隐身	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM94	Scout Sniper	Card_Abilities/UM94	en	Oath 1: Deal 1 damage	Oath 1: Deal 1 damage	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM94	Scout Sniper	Card_Abilities/UM94	zh	誓言 1: 对敌人造成 1 点伤害	誓言 1: 对敌人造成 1 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM97	Suppressor	Card_Abilities/UM97	en	Oath 1: Choose a non-Legendary Stratagem you played this game and return it to your hand	Oath 1: Choose a non-Legendary Stratagem you played this game and return it to your hand	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM97	Suppressor	Card_Abilities/UM97	zh	誓言 1: 选择你在本局游戏中使用过的一张非传奇计谋，并将其返回手牌	誓言 1: 选择你在本局游戏中使用过的一张非传奇计谋，并将其返回手牌	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM91	Tactical Marine	Card_Abilities/UM91	en	Oath 3: Gain +3, +3 and +3 Health	Oath 3: Gain +3, +3 and +3 Health	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM91	Tactical Marine	Card_Abilities/UM91	zh	誓言 3: 获得 +3，+3 和 +3 生命值	誓言 3: 获得 +3，+3 和 +3 生命值	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM102	Terminator Captain	Card_Abilities/UM102	en	Oath 4: Gain Invulnerable until your next turn	Oath 4: Gain Invulnerable until your next turn	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM102	Terminator Captain	Card_Abilities/UM102	zh	誓言 4: 在你的下一个回合之前获得 无懈可击	誓言 4: 在你的下一个回合之前获得 无懈可击	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM103	Terminator	Card_Abilities/UM103	en	Oath 1: Gain Armour 1	Oath 1: Gain Armour 1	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM103	Terminator	Card_Abilities/UM103	zh	誓言 1: 获得 盔甲 1	誓言 1: 获得 盔甲 1	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM93	Vico Therbeus	Card_Abilities/UM93	en	Oath 1: Gain Camouflage	Oath 1: Gain Camouflage	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM93	Vico Therbeus	Card_Abilities/UM93	zh	誓言 1: 获得 伪装	誓言 1: 获得 伪装	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM95	Attack Bike	Card_Abilities/UM95	en	Oath 2: Gain +1 and Flank	Oath 2: Gain +1 and Flank	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM95	Attack Bike	Card_Abilities/UM95	zh	誓言 2: 获得 +1 和 侧翼	誓言 2: 获得 +1 和 侧翼	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM108	Brutalis Dreadnought	Card_Abilities/UM108	en	Oath 2: Deal 3 damage to all enemies	Oath 2: Deal 3 damage to all enemies	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM108	Brutalis Dreadnought	Card_Abilities/UM108	zh	誓言 2: 对所有敌人造成 3 点伤害	誓言 2: 对所有敌人造成 3 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM105	Dreadnought	Card_Abilities/UM105	en	Oath 2: Deal 2 damage to an enemy and adjacent units	Oath 2: Deal 2 damage to an enemy and adjacent units	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM105	Dreadnought	Card_Abilities/UM105	zh	誓言 2: 对一个敌人及其相邻单位造成 2 点伤害	誓言 2: 对一个敌人及其相邻单位造成 2 点伤害	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM92	Firestrike Servo-Turret	Card_Abilities/UM92	en	Oath 3: Gain Sentry 2	Oath 3: Gain Sentry 2	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization
+UM92	Firestrike Servo-Turret	Card_Abilities/UM92	zh	誓言 3: 获得 哨兵 2	誓言 3: 获得 哨兵 2	一致	—	复刻 AbilityText.Term/RewriteMarks；原版 GetLocalizedAbilityDesc + ModifyLocalization

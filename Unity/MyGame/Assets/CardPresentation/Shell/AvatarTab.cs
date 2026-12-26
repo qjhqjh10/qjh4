@@ -401,7 +401,11 @@ namespace CardPresentation
         void BuildRows()
         {
             var items = Avatars;
-            int n = items.Count, cols = Columns;
+            // 🆕 2026-12-26（会话440）：显示顺序走原版视图（`ProfileData.AvatarViewIndices`：全解锁夹具下 = cardArmy 升序 + 同阵营
+            //   catalog `ord` 升序）；`items` 仍是规范表（下标 = `AvatarIndex`/旧存档兼容）。`view[i]` = 第 i 个显示格对应的规范下标。
+            string equippedId = items.Count > 0 ? items[Mathf.Clamp(ProfileData.AvatarIndex, 0, items.Count - 1)].Id : null;
+            var view = ProfileData.AvatarViewIndices(null, equippedId, null);
+            int n = view.Count, cols = Columns;
             int rows = n == 0 ? 0 : (n + cols - 1) / cols;
             float contentH = rows == 0 ? 0f : PadT + rows * CellH + (rows - 1) * GapY;
             _scroll.ContentX2 = GridT + contentH;
@@ -411,6 +415,8 @@ namespace CardPresentation
             _cellArt.Clear(); _cellHl.Clear(); _cellIdx.Clear();
             for (int i = 0; i < n; i++)
             {
+                int canonical = view[i];               // 规范下标（= `Avatars` 位置 = 旧存档 `AvatarIndex` 语义）
+                var item = items[canonical];           // ← 本格真正显示的那一条（⛔ 不是 `items[i]`）
                 int col = i % cols, row = i / cols;
                 int slot = Mathf.Clamp(row - firstRow, 0, QCellOrderSlots - 1);
                 int qCell = QCellOrderBase + (slot * cols + col) * QCellOrderLayers - Q;
@@ -447,8 +453,8 @@ namespace CardPresentation
                 Rect(ic, ArtBorder,
                      ScaleAboutCenter(new PxRect(ox + CBdL, oy + CBdT, ox + CBdR, oy + CBdB), ScaleBorder),
                      "Border", qCell + 1, null, true);
-                WarnIfAvatarMissing(items[i].Art);     // ⛔ 取不到图必须出声（不许静默留白）
-                var art = CosmeticRect(ic, items[i].Art,
+                WarnIfAvatarMissing(item.Art);     // ⛔ 取不到图必须出声（不许静默留白）
+                var art = CosmeticRect(ic, item.Art,
                                        ScaleAboutCenter(new PxRect(ox + CArtL, oy + CArtT, ox + CArtR, oy + CArtB),
                                                         ScaleImage), "Image", qCell + 2);
                 // `Avatar Name` 在**格子外**（oy+CNmT..oy+CNmB），落在行距里 —— 真值
@@ -466,13 +472,13 @@ namespace CardPresentation
                 //   ⇒ **建、但关着**（同 `ProfileTab` 的 `Player Info/Avatar Item Small/Avatar Name` 那条处置）。
                 //   ⛔ 别改成「不建」：节点留着，哪天原版那一格真打开就有东西可显示（本工程纪律：
                 //     结构照原版建、显隐照原版字段）。
-                var cellNameLb = Text(cell, items[i].Name, new PxRect(ox + CNmL, oy + CNmT, ox + CNmR, oy + CNmB),
+                var cellNameLb = Text(cell, item.Name, new PxRect(ox + CNmL, oy + CNmT, ox + CNmR, oy + CNmB),
                      Color.white, "Avatar Name", CNmPx, qCell + 2, autoFit: true, autoMinPx: CNmAutoMin, alignLeft: false, wrap: true,
                      autoMaxPx: 36f, basePx: 36f, face: TmpFont.Face.LatinCardBody);
                 if (cellNameLb != null) cellNameLb.gameObject.SetActive(false);
-                int captured = i;
+                int captured = canonical;              // 点格 = 选中那一条的规范下标（`PreviewIndex`/`AvatarIndex` 同一语义）
                 Hit(cell, "Hit", r, 5, () => Select(captured));
-                _cellArt.Add(art); _cellHl.Add(hl); _cellIdx.Add(i);
+                _cellArt.Add(art); _cellHl.Add(hl); _cellIdx.Add(canonical);
             }
         }
 

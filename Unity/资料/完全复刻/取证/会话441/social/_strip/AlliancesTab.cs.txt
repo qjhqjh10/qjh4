@@ -1,0 +1,29 @@
+using UnityEngine;
+namespace CardPresentation
+{
+    public class AlliancesTab : SocialPage
+    {
+        public override WindowTabType Type { get { return WindowTabType.SocialAlliances; } }
+        protected override int PageIndex { get { return 0; } }
+        public const int QBandSearch = 0, QBandMember = 5;
+        public AllianceSearchTab Search { get; private set; }
+        public AllianceMemberTab Member { get; private set; }
+        public void SetHost(SocialWindow win) { Win = win; }
+        public override void Setup()
+        {
+            var nm = Node(Root, "AllianceNotMemberVariant", new PxRect(332.17f, 70.90f, 1919.50f, 1080.02f));
+            Search = nm.gameObject.AddComponent<AllianceSearchTab>();
+            Search.Page = this;
+            Search.Build();
+            var mv = Node(Root, "AllianceMemberVariant", new PxRect(332.67f, 162.04f, 1919.00f, 1080.02f));
+            Member = mv.gameObject.AddComponent<AllianceMemberTab>();
+            Member.Page = this;
+            Member.Build();
+            Member.gameObject.SetActive(false);
+            Debug.Log("[Social] 联盟页：默认 `AllianceNotMemberVariant`（未入盟）。"
+                    + "⚠️ 原版按 `AlliancesManager.CurrentGroupCached`（服务器）二选一 ⇒ **本地恒走未入盟支**，"
+                    + "`AllianceMemberVariant` 建了但**走不到**（如实记着，不是漏做）。");
+        }
+        public string AllianceName { get { string n; SocialData.GetCurrentPlayerAllianceName(out n); return n; } }
+    }
+}

@@ -128,7 +128,15 @@ def load(kind, prefix, g2n=None):
         nm = strip_prefix(ref, prefix) if ref else strip_prefix(base, prefix)
         if not nm:
             nm = base
-        e = {'id': uid, 'n': nm, 'a': d.get('cardArmy', 0)}
+        e = {'id': uid, 'n': nm, 'a': d.get('cardArmy', 0),
+             # 🆕 2026-12-26（会话440 · D4 顺序取证 `取证/会话440/D4_order/原版排序取证.md`）：
+             #   原版 `FullCosmeticCollection` = Addressables 标签 `cosmetics` 的**定义全表**（catalog.bin 的
+             #   key 桶 1180 条，primary key 严格升序且逐条 = SO `uniqueId`）⇒ 源顺序 = **uniqueId 升序**。
+             #   下面四格是原版运行期过滤/排序真正读的字段（SO 原值，不改写）：
+             #     rar = cardRarity（枚举整数） · exp = expansionPack · inv = inInventory · show = showInCollectionOptions
+             #     （ShowInCollectionOptions: Hide=0 / Show=5 / OnlyIfOwned=10）。
+             'rar': d.get('cardRarity', 0), 'exp': d.get('expansionPack', 0),
+             'inv': d.get('inInventory', 0), 'show': d.get('showInCollectionOptions', 0)}
         if kind == 'avatar':
             # 🔴 **2026-10-18（W18）：把 `nameTextReference` 原文也存下来** —— 它才是原版的
             #    **本地化键**（原版 `GetTranslation("Avatars/" + nameTextReference)`）。
@@ -143,7 +151,14 @@ def load(kind, prefix, g2n=None):
             g = (d.get('imageReference') or {}).get('m_AssetGUID') or ''
             e['art'] = g2n.get(g) or base
         out.append(e)
-    # 稳定排序：先阵营、再名字（自检要能按序断）
+    # 🆕 会话440：`ord` = 原版 Addressables `cosmetics` 桶里**同类型的源序号**（0 基）。取证已证桶内 primary key
+    #   = SO uniqueId 且严格升序（1180/1180），所以这里按 uniqueId 升序编号即得 catalog 相对序，无需运行时读 catalog.bin。
+    for _rank, _e in enumerate(sorted(out, key=lambda e: e['id'])):
+        _e['ord'] = _rank
+    # 🔴 **JSON 数组顺序仍保持旧版 `(cardArmy, 英文名小写)` = 存档下标兼容序（冻结为 v1）**：
+    #   复刻 `ProfileData.AvatarIndex/TitleIndex` 历史上把这个数组下标直接落盘；若在这里改排，旧档整数会静默指到
+    #   别的条目。⇒ 真源序放在每条 `ord`，运行期显示视图按原版算法（解锁优先 → cardArmy → 源序 ord）现排；
+    #   数组本身不再充当「原版顺序」。⛔ 勿把本行排序当成原版顺序，也勿删（删了旧存档会错位）。
     out.sort(key=lambda e: (e['a'], e['n'].lower()))
     return out
 

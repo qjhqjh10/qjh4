@@ -2547,16 +2547,19 @@ public static class MainMenuScene
                             + $"（实得 `{(got != null ? got.name : "<null>")}`）—— 原版 uGUI 遍历序：后兄弟画在上层先吃到；"
                             + "改回「先收集者赢」⇒ 这一点会落到前兄弟 `Home`");
                 }
-                // ---- ③ 真机那一击的原点（2026-10-22 W62-D2 的现场）—— 那两颗现在隐藏了 ⇒ 谁也点不到 ----
+                // ---- ③ 真机那一击的原点（2026-10-22 W62-D2 的现场）----
+                // 🆕 2026-12-26（会话440 宿主实跑改期望）：会话438 恢复原版五颗左导航（玩/收藏/商店/奖励/社交）⇒
+                //   Shop/Rewards 重新可见可点，这一击不再「谁也点不到」。改为正向断言：画布 (73.5,615) 落在**奖励**图标区
+                //   ⇒ 必须命中 `Rewards` 那一颗（不是整钮高度导致的 `Shop`，也不是 null）。旧反向断言（2026-10-24 隐藏口径）过期。
                 {
                     var pReal = MenuCheck.PointerFramePxFromDesign(new Vector2(73.5f, 615f), d2Btn[1].transform);
                     var gotReal = PointerLayer.Instance.ButtonAt(pReal.x, pReal.y);
-                    CheckTrue(gotReal == null,
-                              "★ ③ 真机那一击的画布点（**73.5, 615.0** —— 当年压在 `Shop` 整钮命中区 / `Rewards` 图标区里）"
-                            + " ⇒ **现在谁也点不到**"
-                            + $"（实得 `{(gotReal != null ? gotReal.name : "<null>")}`）"
-                            + " —— `Shop` / `Rewards` 已按 2026-10-24 口径隐藏且**命中区不建**；"
-                            + "🧨 改成「建完命中区再 SetActive(false)」⇒ 这一点会重新落到 `Shop`/`Rewards` 上 ⇒ 本条红");
+                    var wantRewards = NavHitButton(menu, "Rewards");
+                    CheckTrue(wantRewards != null && gotReal == wantRewards,
+                              "★ ③ 真机那一击的画布点（**73.5, 615.0** —— 落在奖励图标区）⇒ 命中 **`Rewards`**（五颗导航已恢复）"
+                            + $"（实得 `{(gotReal != null ? gotReal.name : "<null>")}`"
+                            + (gotReal != null && gotReal.transform.parent != null ? " @ " + gotReal.transform.parent.name : "") + "）"
+                            + " —— 旧「命中区 = 整钮高」的缺陷下这一点会错落到 `Shop`；隐藏口径已作废");
                 }
             }
         }
@@ -6971,6 +6974,9 @@ public static class MainMenuScene
                             var grid2b = grid;
                             var ts = ttab2 != null ? ttab2.RowsScroll : null;
                             var titles = TitleTab.Titles;
+                            // 🆕 会话440：节点名 `TitleDrawer_<i>` 的 i 仍是**显示行位**（版面断言按行列取）；本条按显示位取
+                            //   真正摆在该格的条目须过原版视图 `titleViewOrder[i]`（规范下标）。旧码把行位直接当规范下标。
+                            var titleViewOrder = ProfileData.TitleViewIndices();
                             System.Func<Transform, int> cellIdx = go =>
                             {
                                 const string pre = "TitleDrawer_";
@@ -6994,7 +7000,9 @@ public static class MainMenuScene
                             {
                                 var go = grid2b.GetChild(ci);
                                 int k = cellIdx(go);
-                                if (k < 0 || k >= titles.Count || titles[k].Army != 0) continue;
+                                if (k < 0 || k >= titleViewOrder.Count) continue;
+                                int tk0 = titleViewOrder[k];                     // 显示位 → 规范下标（会话440）
+                                if (tk0 < 0 || tk0 >= titles.Count || titles[tk0].Army != 0) continue;
                                 neutralSeen++;
                                 var cc = FindChild(go, "Content");
                                 var ic = cc != null ? FindChild(cc, "Image") : null;
@@ -7024,8 +7032,8 @@ public static class MainMenuScene
                             {
                                 var go = grid2b.GetChild(ci);
                                 int k = cellIdx(go);
-                                if (k < 0 || k >= titles.Count) continue;
-                                string wantArt = ArmyIcons.IconName(titles[k].Army);
+                                if (k < 0 || k >= titleViewOrder.Count) continue;
+                                string wantArt = ArmyIcons.IconName(titles[titleViewOrder[k]].Army);   // 会话440：显示位→规范下标
                                 bool wantOn = !string.IsNullOrEmpty(wantArt);
                                 var cc = FindChild(go, "Content");
                                 var ic = cc != null ? FindChild(cc, "Image") : null;
@@ -7772,18 +7780,28 @@ public static class MainMenuScene
                             CheckAtWorld(FindChild(row, "PinButton"), 1597.60f, 1662.60f, 188.86f, 253.86f, "`PinButton`");
                             CheckAtWorld(FindChild(FindChild(row, "Details"), "Sword"), 999.00f, 1099.00f, 254.44f, 354.44f,
                                          "中间那把剑（`40k_main_bt_play`）");
-                            // 钉住色：原版两个常量（未钉 (1,1,1,1) / 已钉 (0,1,0,1)），实读自 DLL
+                            // 钉住色：原版两个常量（未钉 (1,1,1,1) / 已钉 (0,1,0,1)），实读自 DLL。
+                            // 🆕 2026-12-26（会话440 · D4-P2-003 C11）：原版写在 `pinButton.image.color` = **圆钮底图 `Image`**；
+                            //   `pinicon` 是独立子 Image 永不被染色。旧断言量的是 pinicon（把染错对象当绿）⇒ 改量底图，并钉 pinicon 保持白。
+                            var pinBgN = FindChild(FindChild(row, "PinButton"), "Image");
+                            var pinBgQ = pinBgN != null ? pinBgN.GetComponent<ImageQuad>() : null;
                             var pinIc = FindChild(FindChild(row, "PinButton"), "pinicon");
                             var pinQ = pinIc != null ? pinIc.GetComponent<ImageQuad>() : null;
+                            CheckTrue(pinBgQ != null && pinQ != null, "（前提）PinButton 的底图 `Image` 与 `pinicon` 都在");
+                            CheckTrue(pinBgQ != null && Mathf.Abs(pinBgQ.Tint.g - 1f) < 1e-3f && Mathf.Abs(pinBgQ.Tint.r - 1f) < 1e-3f,
+                                      "未钉 ⇒ **底图 `Image`** 是 (1,1,1,1)（原版 `pinButton.image.color` 常量）");
                             CheckTrue(pinQ != null && Mathf.Abs(pinQ.Tint.g - 1f) < 1e-3f && Mathf.Abs(pinQ.Tint.r - 1f) < 1e-3f,
-                                      "未钉 ⇒ `pinicon` 是 **(1,1,1,1)**（原版 `SetPinState` 的常量）");
+                                      "未钉 ⇒ `pinicon` 是 (1,1,1,1)（它不该被染色）");
                             var pinHit = FindChild(FindChild(row, "PinButton"), "Hit");
                             var pinBtn = pinHit != null ? pinHit.GetComponent<WindowButton>() : null;
                             CheckTrue(pinBtn != null && pinBtn.onClick != null, "`PinButton` 接了点击");
                             if (pinBtn != null) pinBtn.Click();
-                            CheckTrue(pinQ != null && pinQ.Tint.r < 1e-3f && Mathf.Abs(pinQ.Tint.g - 1f) < 1e-3f
-                                      && pinQ.Tint.b < 1e-3f,
-                                      "钉住 ⇒ **变绿 (0,1,0,1)**（真值，不是我们挑的颜色）");
+                            CheckTrue(pinBgQ != null && pinBgQ.Tint.r < 1e-3f && Mathf.Abs(pinBgQ.Tint.g - 1f) < 1e-3f
+                                      && pinBgQ.Tint.b < 1e-3f,
+                                      "钉住 ⇒ **底图 `Image` 变绿 (0,1,0,1)**（原版 `pinButton.image.color = Color.green`）"
+                                    + "｜🧨 染回 pinicon（旧码）⇒ pinBg 不变 ⇒ 红");
+                            CheckTrue(pinQ != null && Mathf.Abs(pinQ.Tint.g - 1f) < 1e-3f && Mathf.Abs(pinQ.Tint.r - 1f) < 1e-3f,
+                                      "钉住后 **`pinicon` 仍 (1,1,1,1)**（原版只染 pinButton.image 底图，不染图标子件）");
                             // 两条必须出声的（原版那两条都要吃服务器/回放，我们都没有）
                             var repHit = FindChild(FindChild(row, "ReplayButton"), "Hit");
                             var repBtn = repHit != null ? repHit.GetComponent<WindowButton>() : null;
@@ -8191,11 +8209,22 @@ public static class MainMenuScene
                                         + "｜🧨 删掉 `BuildCell` 里那句 `RealignLeft(tLb, tR)` ⇒ 左缘落到 ≈756、"
                                         + "压在绶带上 ⇒ 本行红");
                             }
-                            CheckText(TextOf(FindChild(c0, "description")), a0.Challenge,
-                                      "`description` = **`challenge` 的 id**（真字符串；⚠️ 原版那格是 I2 词条 —— "
-                                    + "**2026-10-19（S2 · `A2030`）订正：原写「译文查不到 —— 我们拿它顶」已过期**："
-                                    + "官方表已并入，`ProfileData` 取 `Loc.BulkOr(\"Achievements/<Ach_N>\", 资产原串)`，"
-                                    + "只有取不到 / 带 `{0}` 占位时才回 id）");
+                            // 🆕 2026-12-26（会话440）：期望值照原版 `Achievement.LocalizedText` 现算 ——
+                            //   官方模板（a0.Challenge）里 `{0}` 用 NextMilestone（首个 > HighestValue 的档，全达取末档）阈值填。
+                            //   ⛔ 不读实现 `AchievementDescriptionOf`（那是被测物）。旧期望 = 原串，把「带 {0} 退回英文 id」的旧病当绿。
+                            string expAchDesc = a0.Challenge ?? "";
+                            if (expAchDesc.IndexOf("{0}", System.StringComparison.Ordinal) >= 0)
+                            {
+                                int ah = ProfileData.AchievementHighestValue(a0.Id);
+                                int ai = a0.Thresholds.Length - 1;
+                                for (int ak = 0; ak < a0.Thresholds.Length; ak++)
+                                    if (a0.Thresholds[ak] > ah) { ai = ak; break; }
+                                expAchDesc = expAchDesc.Replace("{0}", a0.Thresholds[ai].ToString(System.Globalization.CultureInfo.InvariantCulture));
+                            }
+                            CheckText(TextOf(FindChild(c0, "description")), expAchDesc,
+                                      "`description` = 官方词条 `Achievements/<Ach_N>` 上屏文本：无占位符原样，含 `{0}` 的用下一档阈值填"
+                                    + "（原版 `Achievement.LocalizedText = string.Format(GetTranslation(...), NextMilestone.targetValue)`）；"
+                                    + "官方缺键才回资产原串。旧码把带 `{0}` 的整条丢掉回英文 challenge id 是错的（会话440 订正）");
                             var descTxt = TextOf(FindChild(c0, "description"));
                             CheckTrue(descTxt != null
                                       && descTxt.IndexOf("[[", System.StringComparison.Ordinal) < 0
@@ -11968,10 +11997,12 @@ public static class MainMenuScene
             //   又把「开窗代码留着、恢复开关一翻就回到原样」这条钉住（⛔ 不是把这一节删掉）。
             var socialBtn = menu.Find("Main Menu Navigation Button - Social");
             var sh = socialBtn != null ? FindChild(socialBtn, "Hit") : null;
-            CheckTrue(sh == null,
-                      "（前提·反向）SOCIAL 键**没有命中区**（2026-10-24 用户口径：隐藏 ⇒ 点不到）"
-                    + " —— 下面改走它原来的派发口 `OnNavClick(4)`，不是「这一节被删了」");
-            if (sh == null)          // 前提成立（那颗钮确实没有命中区）才继续；不成立时上面那条已经报红
+            // 🆕 2026-12-26（会话440 宿主实跑改期望）：会话438 已按用户口径**恢复原版五颗左导航**（玩/收藏/商店/奖励/社交；
+            //   自建 Event 第六颗仍隐藏）⇒ SOCIAL 键重新有命中区。旧反向断言（2026-10-24 隐藏口径）已过期，翻回「在」，
+            //   并让下面整节社交窗断言重新真正执行（旧 `if (sh == null)` 在五颗恢复后会**整节静默跳过**）。
+            CheckTrue(sh != null,
+                      "（前提）SOCIAL 键**有命中区**（会话438 恢复原版五颗左导航；自建 Event 第六颗仍隐藏）");
+            if (sh != null)
             {
                 menu.OnNavClick(4);                          // = 那颗钮原来的 onClick（`() => OnNavClick(4)`）
                 var sw = SocialWindow.LastOpened;
@@ -14878,9 +14909,10 @@ public static class MainMenuScene
             //   「一颗可见的钮」换成「那颗钮当初调的那个方法」—— 开窗链一个字没删。
             var socialBtn2 = menu.Find("Main Menu Navigation Button - Social");
             var shN = socialBtn2 != null ? FindChild(socialBtn2, "Hit") : null;
-            CheckTrue(shN == null, "（前提·反向）SOCIAL 键**没有命中区**（2026-10-24 隐藏口径 ⇒ 点不到）");
+            // 🆕 2026-12-26（会话440）：五颗导航已恢复 ⇒ SOCIAL 有命中区（同上一节社交窗）。旧「没有命中区」已过期。
+            CheckTrue(shN != null, "（前提）SOCIAL 键**有命中区**（会话438 恢复原版五颗左导航）");
 
-            if (shN == null)
+            if (shN != null)
             {
                 // ---- ① 点两次同一入口 ⇒ 同一实例 + `openWindows` 里只有 1 扇 ----
                 menu.OnNavClick(4);
@@ -19008,6 +19040,20 @@ public static class MainMenuScene
         bool wasSel = wb.IsSelected;
         wb.SetSelected(false);
         CheckTintOn(vis, Color.white, 0.004f, what + " · 常态 = 原色（白）");
+        // 🆕 2026-12-26（会话440 宿主实跑）：`SetSelected(false)` 只摘 UGUI 的 `Selected` 视觉档，摘不掉
+        //   **逻辑选中** `isOn()`。原版 `EverguildToggle.OnPointerEnter/OnPointerDown` 首句
+        //   `if(!allowClickWhenAlreadySelected && m_IsOn) return;` ⇒ 当前选中的 toggle（主菜单导航的 Home）压根不吃 hover。
+        //   旧断言把「选中态被原版守卫挡掉（保持 1.0 白）」当红；改成断「保持原色不染」。
+        //   未选中的钮（如 Collection）走下面原路，仍要染成 `m_HighlightedColor` 并还原。
+        if (!wb.allowClickWhenAlreadySelected && wb.isOn != null && wb.isOn())
+        {
+            wb.Enter();
+            CheckTintOn(vis, Color.white, 0.004f, what + " · **已选中** toggle 悬停不染色（原版 `OnPointerEnter` 对 m_IsOn 早退，保持原色）");
+            wb.Exit();
+            CheckTintOn(vis, Color.white, 0.004f, what + " · 移开后仍为原色");
+            wb.SetSelected(wasSel);
+            return;
+        }
         wb.Enter();
         CheckTintOn(vis, want, 0.004f, what + " · 悬停 = 原版 `m_HighlightedColor`");
         wb.Exit();

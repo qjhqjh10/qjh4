@@ -1,0 +1,9 @@
+Demo/FriendsMenu/ReceiveChallenge	{0} has challenged you in {1} mode! \nPlay friendly match?	{0} 在 {1} 模式下向你发起了挑战！\n玩友谊赛吗？
+Demo/FriendsMenu/WaitingOpponent	Waiting opponent...	等待对手...
+Demo/FriendsMenu/YourFriends	Your friends:	你的朋友：
+Demo/FriendsMenu/InvalidName	The name is not valid	名字无效
+Demo/FriendsMenu/CantFind	There isn't any player with that name.	没有这个名字的玩家。
+Demo/FriendsMenu/DeleteFriendButton	Delete	删除
+Demo/FriendsMenu/DeleteFriendConfirmation	Are you sure you want to eliminate {0} from your friend list?	你确定要从你的朋友列表中删除{0}吗？
+Demo/FriendsMenu/EnterPlayerName	Enter player name	输入玩家名字
+Demo/FriendsMenu/SearchPlayer	Search player	搜索玩家

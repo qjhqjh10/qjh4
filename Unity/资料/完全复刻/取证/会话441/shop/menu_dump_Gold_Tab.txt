@@ -1,0 +1,23 @@
+# MonoScript 类名索引：5175 条
+# Gold Tab  相对根左上角（1920×1080 · 左上原点 · y 向下）
+# 出处 d:/2/新解包资源/assets_full\bundle_menus_assets_all
+# ⚠️ 「组件（类名）」那一列**不截断**（长类名会把右边的列推走、按 ` | ` 找字段）；
+#    最后一列「参数」上限 **200 字符**，被砍时会印 `……[+N]`（N = 被砍掉的字符数）。
+# 行内标记：`⚠️某某` = 布局组那一档（`unk` = **排了**但量算不准 · `grid?`/`axis?`/`cust?`/`sp?` = **本工具没排**、那些子节点还是模板位 —— 表尾有逐条清单）· `⚙…` = 该件挂了自适配组件（`ILayoutSelfController`：CSF/ARF/**CSFMinMax**/**RSL**/**USF**）· `↻rot=` = 自带 z 旋转（矩形是**未旋转帧**）· `↻xy(x)` = **只绕 x/y 转**（本工具不重算）· `⇲ls=` = **父链上有缩放**，矩形已按它换算 · `ANC✗` = 自己 active 但**祖先 inactive**（原版不画它）· `⛔GRP-off` = 这个**布局组自己**不在 `activeInHierarchy` 里（原版此刻不跑它，本表按「激活之后」算）· `⛔MULTI-COMP(n组件·k禁用)` = 这一行挂了 **n 个组件**、其中 **k 个 `m_Enabled=0`** ⇒ 后四格是**按组件并排拼的**，那条 `m_Enabled=0` **只属于被禁的那一个组件**（表里带类名）
+# 🔴 读数口径（A145）：① 「宽×高」「绝对矩形」= **布局框**（设计值）；画出来的是 **布局框 × 这一件自己的 `m_LocalScale`** ⇒ 表里那一格 `×1.2 → 视觉 …`（缩放 1 的行 = `—`）。
+#    ② 「锚点 / anchoredPosition / sizeDelta」三列，对**被布局组管的节点**是**本工具按 uGUI 算法算出的【布局后】值、不是 prefab 字段** （原地写回点 `apply_layout_to_children():1878-1929` · `apply_self_fitters():1348/1508-1515` · `_set_size_axis():1272`）⇒ **拿这三列的数去 prefab JSON 里纯数值搜索搜不到**；要 prefab 原值用 `--no-layout` 或 `工具/menu_rect.py`。
+#    ③ 🔴 **一个节点挂多个组件时，后四格是「按组件并排拼起来」的**（sp/tint/文字/其它四格各是一次 `join`）⇒ **看不出哪一格属于哪个组件**。凡出现 `⛔MULTI-COMP(…)` 的行都属此列：此时 `m_Enabled=0` 那条**只说明「有一个组件被禁」**、且**已经带上类名**（`（`Outline` 组件被禁）`），⛔ **别把它记到别的组件头上**（A499 追加）。
+深  名字                                          x1      y1      x2      y2       宽       高  act  组件（类名）                        参数
+0  Gold Tab                                   0.0     0.0  1752.8  1009.1 1752.83 1009.06       GoldShopTab                    字段: contentLayoutElementsSizeMultiplierSmallScreens,flexibleGridLayoutContent,gridLayoutContent,itemOrder,mountPoint,timer
+1    Packs Scroll View                      163.5     0.0  1752.8  1009.1 1589.31 1009.06       ScrollRect                     h=1 v=0 mode=1 inertia=1 elasticity=0.10000000149011612 decel=0.13500000536441803
+2      Viewport                             163.5     0.0  1752.8  1009.1 1589.31 1009.06       Image,RectMask2D               <未解出 -426171492875694260> <无尺寸记录> | Sliced (1,1,1,0) | 字段: m_Padding,m_Softness
+3        Content                            163.5    20.0   266.5  1009.1  103.00  989.06       FlexibleGridLayout             字段: columns,itemSize,m_ChildAlignment,m_Padding,rows,spacing
+2      Empty Collection Warning              -1.5   -85.0  1802.8  1009.1 1804.31 1094.06  INACT                               
+3        Warning                             -1.5   -85.0  1802.8  1009.1 1804.31 1094.06       TextMeshProUGUI               ANC✗  'There are no deck in your collection for the selected filters' 字号=36.0 基准=36.0 对齐=Center/Middle 折行=1 色=(0,0,0,1)
+1    Header                                   0.0     0.0  1752.8    85.0 1752.83   85.00  INACTFlexibleLayoutSizeOption       字段: sizeX,sizeY
+2      Line                                   0.0    80.0  1752.8    90.0 1752.83   10.00       Image                         ANC✗  <未解出 3423613807099141690> <无尺寸记录> | Sliced (1,1,1,1)
+
+🔴 **2 处「自己 `m_IsActive=1`、但祖先里有 inactive」**（逐行标了 `ANC✗`）—— **uGUI 与渲染判的都是 `activeInHierarchy`（整条父链）**，所以这些件**原版根本不画**（它们进不了任何布局组的 `rectChildren`，也不参与任何渲染）：
+          Warning
+        Line
+    （本次走树共 2 处；本表这一块按 `--active-only` 过滤后的行数算）

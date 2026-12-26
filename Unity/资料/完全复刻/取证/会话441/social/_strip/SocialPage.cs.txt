@@ -1,0 +1,61 @@
+using UnityEngine;
+namespace CardPresentation
+{
+    public abstract class SocialPage : WindowTabBase
+    {
+        public SocialWindow Win;
+        protected abstract int PageIndex { get; }
+        public int Q { get { return SocialWindow.QPageBase + PageIndex * 10; } }
+        protected Transform Root { get { return transform; } }
+        public Texture2D ArtOf(string name) { return Win != null ? Win.Art(name) : null; }
+        protected static Transform Node(Transform parent, string name, PxRect r) { return MenuDraw.Node(parent, name, r); }
+        protected Transform Node(string name, PxRect r) { return MenuDraw.Node(Root, name, r); }
+        public ImageQuad Rect(Transform parent, string art, PxRect r, string name, int qOff,
+                              Color? tint = null, bool keepAspect = false)
+        {
+            var tex = art == null ? CardArt.Solid() : Win.Art(art);
+            return MenuDraw.Rect(parent, tex, r, name, Q + qOff, tint, keepAspect);
+        }
+        public GameObject Nine(Transform parent, string art, PxRect r, Vector4 border, string name, int qOff,
+                               Color? tint = null, bool fillCenter = true)
+        {
+            var tex = Win.Art(art);
+            if (tex == null) return null;
+            return MenuDraw.Nine(parent, tex, r, border, tex.width, tex.height, Q + qOff, tint, fillCenter, name);
+        }
+        public Label Text(Transform parent, PxRect r, string text, Color color, string name, float fontPx,
+                          int qOff, float autoMinPx, bool wrap, bool alignLeft,
+                          float autoMaxPx = 0f, float autoBasePx = 0f,
+                          TmpFont.Face face = TmpFont.Face.LatinCardBody)
+        {
+            if (!MenuDraw.ClipRectAbove(parent, r, null, out _)) return null;
+            var lb = MenuDraw.TextBox(parent, r, text, color, name, fontPx, autoMinPx, Q + qOff, autoMaxPx, autoBasePx,
+                                      face: face);
+            if (lb != null && !wrap) lb.SetWrapping(false);
+            if (lb != null && alignLeft) MenuDraw.AlignLeft(lb, r);
+            return lb;
+        }
+        public Transform Hit(Transform parent, string name, PxRect r, int qOff, System.Action onClick,
+                             ImageQuad target = null, string art = null,
+                             string hoverArt = null, string pressedArt = null, string clickCue = null)
+        { return MenuDraw.Hit(parent, name, r, Q + qOff, onClick, target, art, hoverArt, pressedArt,
+                              clickCue: clickCue); }
+        public static void Say(string what)
+        { Debug.Log("[Social] " + what); }
+        public static void RegisterScroll(MenuScroll s)
+        {
+            if (s == null) return;
+            if (PointerLayer.Instance == null)
+            {
+                Debug.LogWarning("[Social] 指针层还不在场景里 ⇒ 滚动区**没登记上**（滚轮不会落到它上面）；"
+                               + "先走 `WindowsManager.EnsureHost()` 再开窗。");
+                return;
+            }
+            if (s.Owner == null)
+                Debug.LogWarning("[Social] 登记滚动区时 `Owner` 是空的 ⇒ 它会被 `PointerLayer.PruneScrolls` "
+                               + "当**死条目**删掉（滚轮不会落到它上面）。登记之前要先 "
+                               + "`s.Owner = 宿主 GameObject`（本页三处 + `BattleLogPopup` 都设了）。");
+            PointerLayer.RegisterScroll(s);
+        }
+    }
+}

@@ -315,7 +315,11 @@ namespace CardPresentation
         void BuildRows()
         {
             var items = Titles;
-            int n = items.Count;
+            // 🆕 2026-12-26（会话440）：显示顺序走原版视图（`ProfileData.TitleViewIndices`：全解锁夹具下 = cardArmy 升序，
+            //   Neutral(0) 19 条在先、再 UM(10)…；同阵营按 catalog `ord` 升序）。`items` 仍是规范表（下标 = `TitleIndex`/旧存档兼容）。
+            //   `view[i]` = 第 i 个显示格对应的规范下标；节点名 `TitleDrawer_<i>` 仍按**显示行位**编号（版面断言按行列取）。
+            var view = ProfileData.TitleViewIndices(null, null);
+            int n = view.Count;
             int cols = Mathf.Max(1, Mathf.FloorToInt((GridW - PadL + GapX) / (CellW + GapX)));
             int rows = n == 0 ? 0 : (n + cols - 1) / cols;
             float contentH = rows == 0 ? 0f : PadT + rows * CellH + (rows - 1) * GapY;
@@ -325,6 +329,8 @@ namespace CardPresentation
             _cellHl.Clear(); _cellIdx.Clear();
             for (int i = 0; i < n; i++)
             {
+                int canonical = view[i];                // 规范下标（= `Titles` 位置 = `TitleIndex` 语义）
+                var item = items[canonical];            // ← 本格真正显示的那一条（⛔ 不是 `items[i]`）
                 int col = i % cols, row = i / cols;
                 float x, y; CellXY(col, row, out x, out y);
                 var r = _scroll.Shift(new PxRect(x, y, x + CellW, y + CellH));
@@ -343,9 +349,9 @@ namespace CardPresentation
                 var hlGo = Nine(content, ArtHighlight,
                                 new PxRect(cr.x1 - HlPadX, cr.y1 - HlPadY, cr.x2 + HlPadX, cr.y2 + HlPadY),
                                 HlBorder, "highlight", 1, HlTint);
-                if (hlGo != null) hlGo.SetActive(i == PreviewIndex);
+                if (hlGo != null) hlGo.SetActive(canonical == PreviewIndex);
                 _cellHl.Add(hlGo);
-                _cellIdx.Add(i);
+                _cellIdx.Add(canonical);
 
                 // `Background`：石板（`40k_Profile_display_title`，锚点 (0,0)-(1,1) ⇒ 铺满 Content）
                 Rect(content, ArtPlate, cr, "Background", 2, null, true);
@@ -366,7 +372,7 @@ namespace CardPresentation
                 //   用户 2026-10-23 对着参考图点名了这个（参考图上那一处是**深色阵营小圆章**或干脆没有）。
                 //   ⛔ **不是删掉这两颗**：模板结构要保留（结构断言按 `Content > Image > Image Top` 查），
                 //   只是 `SetActive(false)` —— 同族先例 `Shell/DailyData.cs:323`（`GetArmyIcon` 取不到 ⇒ 整格隐藏）。
-                string facArt = ArmyIcons.IconName(items[i].Army);
+                string facArt = ArmyIcons.IconName(item.Army);
                 bool hasFac = !string.IsNullOrEmpty(facArt);
                 var fr = UguiRect.Child(cr, FacA, FacB, UguiRect.P50c, Vector2.zero, Vector2.zero);
                 var facBase = Rect(content, hasFac ? facArt : null, fr, "Image", 3, FacTint, hasFac);
@@ -381,12 +387,12 @@ namespace CardPresentation
 
                 // `Title`：称号名（黑字 · `Center/Middle` · 折行 · auto[15~90]/基准 36，全按 Content 设计单位 × s）
                 var tr = UguiRect.Child(cr, TplTtlA, TplTtlB, UguiRect.P50c, Vector2.zero, Vector2.zero);
-                var lbCell = Text(content, items[i].Name, tr, TitleCellColor, "Title", TtlPxDesign * s, 3,
+                var lbCell = Text(content, item.Name, tr, TitleCellColor, "Title", TtlPxDesign * s, 3,
                                   autoFit: true, autoMinPx: TtlAutoMinDesign * s, alignLeft: false, wrap: true,
                                   autoMaxPx: TtlPxDesign * s, basePx: TtlBaseDesign * s, face: TmpFont.Face.LatinUi);
                 MenuDraw.SetVAlign(lbCell, Label.VAlign.Midline, tr);
 
-                int captured = i;
+                int captured = canonical;            // 点格 = 选中规范下标（`PreviewIndex`/`TitleIndex` 同一语义）
                 // 点格子 = **只预览**（原版 `TitleTab.OnItemClick` → `ProfileItemDisplay.Initialize` + `ToggleButton`，
                 // **不**写 `PlayerDataManager.PlayerTitle`；装备在 `SelectHit` 那颗钮上）。
                 Hit(cell, "Hit", r, 3, () => Select(captured), clickCue: WindowSounds.SelectAvatarCue);

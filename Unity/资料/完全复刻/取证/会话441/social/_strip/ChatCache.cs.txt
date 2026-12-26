@@ -1,0 +1,149 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+namespace CardPresentation
+{
+    public static class ChatCache
+    {
+        [Serializable]
+        public class BlockedDto
+        {
+            public List<string> playerIds = new List<string>();
+        }
+        static readonly List<string> _blocked = new List<string>();
+        static bool _blockedLoaded;
+        public static List<string> BlockedPlayers { get { EnsureBlockedLoaded(); return _blocked; } }
+        public static bool CheckBlockedList(string playerId)
+        {
+            EnsureBlockedLoaded();
+            return _blocked.Contains(playerId);
+        }
+        public static void BlockPlayer(string playerId)
+        {
+            EnsureBlockedLoaded();
+            if (string.IsNullOrEmpty(playerId))
+            {
+                Debug.LogWarning("[ChatCache] BlockPlayer 收到空 playerId ⇒ 不加进屏蔽名单（原版会加一个 null 条目；"
+                               + "见本方法注释的 🔶 守卫那条）。");
+                return;
+            }
+            if (_blocked.Contains(playerId)) return;
+            _blocked.Add(playerId);
+            SaveBlocked();
+        }
+        static void EnsureBlockedLoaded()
+        {
+            if (_blockedLoaded) return;
+            _blockedLoaded = true;
+            var dto = SaveCenter.Get<BlockedDto>(SaveKeys.BlockedPlayers);
+            if (dto == null || dto.playerIds == null) return;
+            _blocked.Clear();
+            _blocked.AddRange(dto.playerIds);
+        }
+        static bool SaveBlocked()
+        {
+            var dto = new BlockedDto();
+            dto.playerIds.AddRange(_blocked);
+            bool ok = SaveCenter.Set(SaveKeys.BlockedPlayers, dto);
+            if (!ok)
+            {
+                Debug.LogWarning("[ChatCache] 屏蔽名单**没能落盘**（`SaveCenter.Set` 返回 false，见它自己的那条日志）"
+                               + "⇒ 本次屏蔽只在内存里有效。");
+            }
+            return ok;
+        }
+        public const int MaxCachedPerChannel = 100;
+        static List<SocialData.ChatMessage> Store { get { return SocialData.ChatMessages; } }
+        public static int CachedCount(string channelId)
+        {
+            int n = 0;
+            var all = Store;
+            for (int i = 0; i < all.Count; i++) if (SameChannel(all[i], channelId)) n++;
+            return n;
+        }
+        public static List<SocialData.ChatMessage> GetCachedChatMessages(string channelId)
+        {
+            var src = Store;
+            var dst = new List<SocialData.ChatMessage>(Mathf.Min(MaxCachedPerChannel, Mathf.Max(0, src.Count)));
+            for (int i = 0; i < src.Count; i++) if (SameChannel(src[i], channelId)) dst.Add(src[i]);
+            return dst;
+        }
+        public static bool IsMessageRepeated(string channelId, SocialData.ChatMessage message)
+        {
+            var slice = GetCachedChatMessages(channelId);
+            if (slice.Count == 0) return false;
+            var last = slice[slice.Count - 1];
+            if (last == null) return false;
+            if (message == null) return false;
+            if (!string.Equals(message.LocData, last.LocData)) return false;
+            if (!string.Equals(message.Text, last.Text)) return false;
+            if (!string.Equals(message.PlayerId, last.PlayerId)) return false;
+            if (!string.Equals(message.Sender, last.Sender)) return false;
+            return message.Type == last.Type;
+        }
+        public static List<SocialData.ChatMessage> TryCacheMessage(string channelId, SocialData.ChatMessage message)
+        {
+            if (message == null) return GetCachedChatMessages(channelId);
+            if (CheckBlockedList(message.PlayerId)) return GetCachedChatMessages(channelId);
+            message.Channel = channelId;
+            Store.Add(message);
+            if (CachedCount(channelId) > MaxCachedPerChannel) DropOldestOf(channelId);
+            return GetCachedChatMessages(channelId);
+        }
+        public static List<SocialData.ChatMessage> TryCacheMessages(string channelId, List<SocialData.ChatMessage> messages)
+        {
+            ClearChannel(channelId);
+            if (messages != null)
+            {
+                for (int i = 0; i < messages.Count; i++) TryCacheMessage(channelId, messages[i]);
+            }
+            return GetCachedChatMessages(channelId);
+        }
+        static void ClearChannel(string channelId)
+        {
+            var all = Store;
+            for (int i = all.Count - 1; i >= 0; i--) if (SameChannel(all[i], channelId)) all.RemoveAt(i);
+        }
+        static void DropOldestOf(string channelId)
+        {
+            var all = Store;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (SameChannel(all[i], channelId)) { all.RemoveAt(i); return; }
+            }
+        }
+        static bool SameChannel(SocialData.ChatMessage m, string channelId)
+        {
+            return m != null && string.Equals(m.Channel, channelId);
+        }
+        public static long LoginTimeMs
+        {
+            get
+            {
+                if (!_loginMsSet) { _loginMs = NowMs(); _loginMsSet = true; }
+                return _loginMs;
+            }
+        }
+        static long _loginMs;
+        static bool _loginMsSet;
+        static long NowMs() { return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); }
+        public static void SetLoginTimeForTest(long ms) { _loginMs = ms; _loginMsSet = true; }
+        public static bool CheckIfOlderLogin(long messageServerTimeMs)
+        {
+            return messageServerTimeMs < LoginTimeMs;
+        }
+        public static bool CheckIfOlderLoginParsed(string parameter1)
+        {
+            long v;
+            if (!long.TryParse(parameter1, out v)) v = 0;
+            return v < LoginTimeMs;
+        }
+        public static void ResetForTest()
+        {
+            _blocked.Clear();
+            _blockedLoaded = false;
+            _loginMs = 0;
+            _loginMsSet = false;
+        }
+    }
+}

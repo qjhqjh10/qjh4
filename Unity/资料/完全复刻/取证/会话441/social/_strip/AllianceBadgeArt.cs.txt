@@ -1,0 +1,114 @@
+using System.Collections.Generic;
+using UnityEngine;
+namespace CardPresentation
+{
+    public static class AllianceBadgeArt
+    {
+        public const string DefaultBadgeId = "Default_Badge";
+        public struct Entry
+        {
+            public string Id;
+            public string Sprite;
+            public int Army;
+            public Entry(string id, string sprite, int army) { Id = id; Sprite = sprite; Army = army; }
+        }
+        public static readonly Entry[] Entries =
+        {
+            new Entry("AM_Forge_Badge",   "Alliance_Trophies_AM",                     100),
+            new Entry("BL_Event1_Badge",  "Alliance_Trophies_Black Legion event 1",    50),
+            new Entry("BL_Forge_Badge",   "Alliance_Trophies_BlackLegion",             50),
+            new Entry("DA_Forge_Badge",   "Alliance_Trophies_Dark Angels",            110),
+            new Entry("Default_Badge",    "Alliance_Trophies_Default_v2",               0),
+            new Entry("EC_Forge_Badge",   "Alliance_Trophies_Emperors Children",      120),
+            new Entry("GOFF_Forge_Badge", "Alliance_Trophies_Ork",                     20),
+            new Entry("GSC_Forge_Badge",  "Alliance_Trophies_GSC",                     90),
+            new Entry("LEV_Forge_Badge",  "Alliance_Trophies_Leviathan",               60),
+            new Entry("SAU_Forge_Badge",  "Alliance_Trophies_Sautekh",                 40),
+            new Entry("SH_Forge_Badge",   "Alliance_Trophies_SaimHann",                30),
+            new Entry("SOR_Forge_Badge",  "Alliance_Trophies_Sororitas",               80),
+            new Entry("SW_Forge_Badge",   "Alliance_Trophies_Space Wolves",           130),
+            new Entry("TAU_Forge_Badge",  "Alliance_Trophies_Tau",                     70),
+            new Entry("UM_Event_Badge",   "Alliance_Trophies_Space Marine 2 event",    10),
+            new Entry("UM_Forge_Badge",   "Alliance_Trophies_Ultramarines",            10),
+        };
+        static readonly Dictionary<string, string> _byId = BuildIndex();
+        static readonly HashSet<string> _warned = new HashSet<string>();
+        static Dictionary<string, string> BuildIndex()
+        {
+            var d = new Dictionary<string, string>();
+            for (int i = 0; i < Entries.Length; i++)
+                if (Entries[i].Id != null) d[Entries[i].Id] = Entries[i].Sprite;
+            return d;
+        }
+        public static int Count { get { return _byId.Count; } }
+        public static bool TryGetSpriteName(string badgeId, out string sprite)
+        {
+            sprite = null;
+            return !string.IsNullOrEmpty(badgeId) && _byId.TryGetValue(badgeId, out sprite);
+        }
+        public static string SpriteNameOf(string badgeId)
+        {
+            string s;
+            if (TryGetSpriteName(badgeId, out s)) return s;
+            return _byId[DefaultBadgeId];
+        }
+        public static Texture2D Get(string badgeId)
+        {
+            string want = badgeId;
+            string sprite;
+            if (!TryGetSpriteName(badgeId, out sprite))
+            {
+                sprite = _byId[DefaultBadgeId];
+                if (!string.IsNullOrEmpty(badgeId) && _warned.Add("id:" + badgeId))
+                    Debug.LogWarning("[AllianceBadge] 不认识的徽章 id `" + badgeId + "` ⇒ 按原版回落 `"
+                                   + DefaultBadgeId + "`（表见 `AllianceBadgeArt.Entries`；"
+                                   + "源 = cosmeticsso 的 16 份 `*_Badge` SO）");
+                want = null;
+            }
+            var tex = CardArt.MenuUi(sprite);
+            if (tex == null && _warned.Add("art:" + sprite))
+                Debug.LogError("[AllianceBadge] 徽章图 `" + sprite + "` 取不到（`Resources/Art/ui_menu/`）"
+                             + (want != null ? "（id `" + want + "`）" : "（回落用的默认徽章）")
+                             + " ⇒ 这一处**不画徽章**。原图在 "
+                             + "`bundle_alliancesbadgesimages_assets_all/Texture2D/" + sprite + ".png`");
+            return tex;
+        }
+        public static Texture2D Default { get { return Get(null); } }
+        public static ImageQuad DrawTierFrame(Transform parent, PxRect r, int tier, string name, int renderQueue)
+        {
+            var tex = AllianceTrophyArt.GetTierFrame(tier);
+            return tex == null ? null : MenuDraw.Rect(parent, tex, r, name, renderQueue, null, true);
+        }
+        public static ImageQuad Draw(Transform parent, PxRect r, string badgeId, string name, int renderQueue)
+        {
+            var tex = Get(badgeId);
+            return tex == null ? null : MenuDraw.Rect(parent, tex, r, name, renderQueue, null, true);
+        }
+        public static bool SelfCheck(out string why)
+        {
+            why = null;
+            if (Entries.Length != 16) { why = "表应有 16 条，实有 " + Entries.Length; return false; }
+            var ids = new HashSet<string>();
+            var sprites = new HashSet<string>();
+            for (int i = 0; i < Entries.Length; i++)
+            {
+                if (string.IsNullOrEmpty(Entries[i].Id)) { why = "第 " + i + " 条没有 id"; return false; }
+                if (string.IsNullOrEmpty(Entries[i].Sprite)) { why = "第 " + i + " 条没有图名"; return false; }
+                if (!ids.Add(Entries[i].Id)) { why = "id 重复：" + Entries[i].Id; return false; }
+                if (!sprites.Add(Entries[i].Sprite)) { why = "图名重复：" + Entries[i].Sprite; return false; }
+            }
+            string s;
+            if (!TryGetSpriteName("UM_Forge_Badge", out s) || s != "Alliance_Trophies_Ultramarines")
+            { why = "UM_Forge_Badge 应指向 Alliance_Trophies_Ultramarines"; return false; }
+            if (!TryGetSpriteName("GOFF_Forge_Badge", out s) || s != "Alliance_Trophies_Ork")
+            { why = "GOFF_Forge_Badge 应指向 Alliance_Trophies_Ork（不是 _Goff）"; return false; }
+            if (!TryGetSpriteName("UM_Event_Badge", out s) || s != "Alliance_Trophies_Space Marine 2 event")
+            { why = "UM_Event_Badge 应指向 Alliance_Trophies_Space Marine 2 event"; return false; }
+            string dflt = SpriteNameOf(null);
+            if (dflt != "Alliance_Trophies_Default_v2") { why = "空 id 应回落到 Alliance_Trophies_Default_v2"; return false; }
+            if (SpriteNameOf("Nope_Badge") != dflt) { why = "未知 id 应回落到默认徽章"; return false; }
+            if (SpriteNameOf("GOFF_Forge_Badge") == dflt) { why = "已知 id 不该回落到默认徽章"; return false; }
+            return true;
+        }
+    }
+}

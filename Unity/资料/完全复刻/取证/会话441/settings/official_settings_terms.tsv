@@ -1,0 +1,340 @@
+MainMenu/General/Achievements	Achievements	成就
+MainMenu/General/Campaign	Campaign	活动
+MainMenu/General/Cancel	Cancel	取消
+MainMenu/General/Claim	Claim	索取
+MainMenu/General/Collect	Collect	收集
+MainMenu/General/Confirm	Confirm	确认
+MainMenu/General/Discard	Discard changes	放弃更改
+MainMenu/General/Forge	Forge	锻造厂
+MainMenu/General/Missions	Missions	布道所
+MainMenu/General/Next	Next	下一个
+MainMenu/General/NextWithTwoPoints	Next:	下一个：
+MainMenu/General/Offline	Offline	离线
+MainMenu/General/OK	OK	好的
+MainMenu/General/Retry	Retry	重试
+MainMenu/General/Update	Update	更新
+MainMenu/GenericWait	Please Wait...	你可以在设置中关闭"禁用机器人"以对抗机器人。
+MainMenu/Login/Email	E-mail	电子邮件
+MainMenu/Login/Password	Password	密码
+MainMenu/Login/Register	Register	注册
+MainMenu/Login/SignInButton	Log in	登录
+MainMenu/Login/Logged	Logged in	记录完毕
+MainMenu/Login/YouAreLogged	You are logged in as: {0}	您已登录为：{0}
+MainMenu/Login/AlreadyRegistered	Your account is registered as {0}	你的账户已注册为 {0}
+MainMenu/Login/TryingToLogin	Logging in	登录中
+MainMenu/Register/NameError/Default	There has been an error. Please try a different name, and contact support@everguild.com if the problem persists	出现错误。请尝试不同的名字，并在问题持续时联系support@everguild.com
+MainMenu/Register/NameError/InvalidParams	Please choose a name with 3 to 25 valid characters	请选择一个包含3到25个有效字符的名字
+MainMenu/Register/NameError/ProfaneDisplayName	That name is already in use! Please choose a different one	该名称已在使用中！请选择一个不同的
+MainMenu/Register/NameError/UsernameNotAvailable	Sorry, the chosen name is already taken. Please choose a different one!	对不起，所选名称已被占用。请选择一个不同的！
+MainMenu/Register/PleaseChooseName	Choose your player name	选择你的玩家名字
+MainMenu/Register/SuscribeNewsletter	<b>Subscribe to Newsletter?</b><br><br>Receive occasional e-mails with major news and promotions. You may unsubscribe at any time with a link at the bottom of each e-mail.	<b>订阅新闻通讯？</b><br><br>接收有关重大新闻和促销的偶尔电子邮件。您可以随时通过每封电子邮件底部的链接退订。
+MainMenu/Settings/ButtonLabel/Exit_Game	Exit Game	退出游戏
+MainMenu/Settings/ButtonLabel/Language	English	Français
+MainMenu/Settings/ButtonLabel/Log_Out	Switch account	切换账户
+MainMenu/Settings/ButtonLabel/Music_Off	OFF	关
+MainMenu/Settings/ButtonLabel/Music_On	ON	开
+MainMenu/Settings/ButtonLabel/MuteChat_Off	OFF	关
+MainMenu/Settings/ButtonLabel/MuteChat_On	ON	开
+MainMenu/Settings/ButtonLabel/MuteChatLabel	Mute opponent	静音对手
+MainMenu/Settings/ButtonLabel/Notifications_Off	OFF	关
+MainMenu/Settings/ButtonLabel/Notifications_On	ON	开
+MainMenu/Settings/ButtonLabel/PrivacyPolicy	Privacy Policy	隐私政策
+MainMenu/Settings/ButtonLabel/ReplayTutorial	Replay tutorial	重播教程
+MainMenu/Settings/ButtonLabel/SelectLanguage	Select Language	选择语言
+MainMenu/Settings/ButtonLabel/Steam	Add to wishlist	添加到愿望清单
+MainMenu/Settings/ELORating	ELO Rating (pre-season)	ELO评级（季前）
+MainMenu/Settings/Inbox/InboxTab	Inbox	收件箱
+MainMenu/Settings/Inbox/ViewButton	View	查看
+MainMenu/Settings/LanguageName/Czech	Čeština	Čeština
+MainMenu/Settings/LanguageName/English	English	English
+MainMenu/Settings/LanguageName/French	Français	Français
+MainMenu/Settings/LanguageName/German	Deutsch	Deutsch
+MainMenu/Settings/LanguageName/Italian	Italiano	Italiano
+MainMenu/Settings/LanguageName/Japanese	日本語	日本語
+MainMenu/Settings/LanguageName/Korean	한국어	한국어
+MainMenu/Settings/LanguageName/Polish	Polski	Polski
+MainMenu/Settings/LanguageName/Portuguese (Brazil)	Português	Português
+MainMenu/Settings/LanguageName/Russian	Русский	Русский
+MainMenu/Settings/LanguageName/Simplified Chinese	中文	中文
+MainMenu/Settings/LanguageName/Spanish	Español	Español
+MainMenu/Settings/LanguageName/Turkish	Türk	Türk
+MainMenu/Settings/SettingLabel/Account	Account	账户
+MainMenu/Settings/SettingLabel/BotsMode	Bots	机器人
+MainMenu/Settings/SettingLabel/FullScreen	Full Screen	全屏
+MainMenu/Settings/SettingLabel/Language	Language	语言
+MainMenu/Settings/SettingLabel/Music	Music	音乐
+MainMenu/Settings/SettingLabel/NoBotsMode	No Bots	无机器人
+MainMenu/Settings/SettingLabel/Notifications	Notifications	通知
+MainMenu/Settings/SettingLabel/NoTipsMode	No Tips	无提示
+MainMenu/Settings/SettingLabel/ParticleFx	Particle Effects	粒子效果
+MainMenu/Settings/SettingLabel/Settings	Settings	设置
+MainMenu/Settings/SettingLabel/SoundFx	Sound Effects	音效
+MainMenu/Settings/SettingLabel/TipsMode	Tips	提示
+MainMenu/Settings/SettingsLabel/BiggerHUD	Large HUD	大型HUD
+MainMenu/Settings/UnregisteredELO	Register to compete	注册参赛
+MainMenu/General/melee	Melee	近战
+MainMenu/General/ranged	Ranged	远程
+MainMenu/General/reanimate	Reanimate	复活
+MainMenu/General/Select	Select	选择
+MainMenu/Register/LinkAccountWarning	<color=#FF0000>Warning! </color>If you have a Warpforge or Horus Heresy: Legions account, log in now to link them.	<color=#FF0000>警告！</color>如果你有Warpforge或荷鲁斯之乱：军团的账户，现在就登录以链接它们。
+MainMenu/Register/WelcomeToWarhammer	WELCOME TO WARHAMMER 40,000: WARPFORGE!	欢迎来到 Warhammer 40,000：Warpforge！
+MainMenu/Notification/DeleteAccountConfirm	You are about to delete your game account. All your data will be lost forever, including your progress and your card collection.\n\nAre you sure you want to proceed?	你即将删除你的游戏账户。你的所有数据将会永远丢失，包括你的进度和你的卡牌收藏。\n\n你确定要继续吗？
+MainMenu/Notification/DeleteAccountWait	Account deletion in progress\n\nPlease wait...	正在进行账户删除\n\n请稍等...
+MainMenu/Settings/ButtonLabel/Back	Cancel	取消
+MainMenu/Settings/ButtonLabel/DeleteAccount	Delete account	删除账户
+MainMenu/Notification/DeleteAccountEndTitle	Account deletion started	开始删除账户
+MainMenu/Notification/DeleteAccountEndDesc	The account is now marked for deletion. Our team will carry out the final step to suspend it within the next 24 to 48 hours. The account will then be permanently deleted in 14 days.	账户现已被标记为待删除。我们的团队将在接下来的24到48小时内执行最后步骤以暂停它。然后，账户将在14天内被永久删除。
+MainMenu/General/Selected	Selected	已选中
+MainMenu/General/DontHaveDeckForGameMode	You don't have a deck for this game mode.	你没有这个游戏模式的卡组。
+MainMenu/General/CollectorLevelTitle	Collector level	收藏家等级
+PlayfabErrors/AccountAlreadyLinked	Account Already Linked	账户已关联
+PlayfabErrors/AccountBanned	Account Banned	账户被封禁
+PlayfabErrors/AccountNotFound	Account Not Found	找不到账户
+PlayfabErrors/AccountNotLinked	Account Not Linked	账户未关联
+PlayfabErrors/AmazonValidationError	AmazonValidationError	Amazon验证错误
+PlayfabErrors/APINotEnabledForGameClientAccess	APINotEnabledForGameClientAccess	游戏客户端未启用API
+PlayfabErrors/APINotIncludedInTitleUsageTier	APINotIncludedInTitleUsageTier	标题使用层未包含API
+PlayfabErrors/APIRequestLimitExceeded	APIRequestLimitExceeded	API请求限制超过
+PlayfabErrors/BodyTooLarge	BodyTooLarge	体积过大
+PlayfabErrors/BuildAlreadyExists	BuildAlreadyExists	构建已存在
+PlayfabErrors/BuildNotAvailable = 1132,	BuildNotAvailable = 1132,	构建不可用 = 1132，
+PlayfabErrors/BuildNotFound	BuildNotFound	未找到构建
+PlayfabErrors/BuildPackageDoesNotExist	BuildPackageDoesNotExist	构建包不存在
+PlayfabErrors/CharacterNotFound	CharacterNotFound	未找到角色
+PlayfabErrors/CloudScriptAPIRequestCountExceeded	APIRequestLimitExceeded	API请求限制超过
+PlayfabErrors/CloudScriptNotFound	CloudScriptNotFound	未找到CloudScript
+PlayfabErrors/ConcurrentEditError	ConcurrentEditError	并发编辑错误
+PlayfabErrors/ContainerNotOwned	ContainerNotOwned	容器未拥有
+PlayfabErrors/ContentNotFound	ContentNotFound	未找到内容
+PlayfabErrors/ContentQuotaExceeded	ContentQuotaExceeded	内容配额超过
+PlayfabErrors/CouponCodeNotFound	Coupon Code Not Found	未找到优惠券代码
+PlayfabErrors/CustomAnalyticsEventsNotEnabledForTitle	CustomAnalyticsEventsNotEnabledForTitle	标题未启用自定义分析事件
+PlayfabErrors/CustomIdNotLinked	CustomIdNotLinked	自定义ID未链接
+PlayfabErrors/DatabaseThroughputExceeded	DatabaseThroughputExceeded	数据库吞吐量超过
+PlayfabErrors/DataLengthExceeded	DataLengthExceeded	数据长度超过
+PlayfabErrors/DataUpdateRateExceeded	Data update rate exceeded. Please wait a few seconds and retry or restart the game. If the problem persists, please contact Support.	数据更新速度超过限制。请等待几秒钟后重试或重新启动游戏。如果问题持续存在，请联系支持。
+PlayfabErrors/DAULimitExceeded	DAULimitExceeded	DAU限制超过
+PlayfabErrors/DeleteKeyConflict	DeleteKeyConflict	删除键冲突
+PlayfabErrors/DeviceAlreadyLinked	DeviceAlreadyLinked	设备已链接
+PlayfabErrors/DeviceNotLinked	DeviceNotLinked	设备未链接
+PlayfabErrors/DownstreamServiceUnavailable	DownstreamServiceUnavailable	下游服务不可用
+PlayfabErrors/DuplicateEmail	Duplicate Email	重复的电子邮件
+PlayfabErrors/DuplicateUsername	Duplicate Username	重复的用户名
+PlayfabErrors/EmailAddressNotAvailable	Email Address Not Available	电子邮件地址不可用
+PlayfabErrors/ErrorCreatingStream	ErrorCreatingStream	创建流错误
+PlayfabErrors/ExpiredAuthToken	ExpiredAuthToken	过期的认证令牌
+PlayfabErrors/ExpiredGameTicket	ExpiredGameTicket	过期的游戏票
+PlayfabErrors/FacebookAPIError	Facebook API Error	Facebook API错误
+PlayfabErrors/FailedByPaymentProvider	FailedByPaymentProvider	支付提供商失败
+PlayfabErrors/FailedToConsumeEntitlement	FailedToConsumeEntitlement	无法消耗权益
+PlayfabErrors/FailedToGetEntitlements	FailedToGetEntitlements	无法获取权益
+PlayfabErrors/FeatureNotConfiguredForTitle	FeatureNotConfiguredForTitle	标题未配置功能
+PlayfabErrors/FileNotFound	FileNotFound	未找到文件
+PlayfabErrors/FreeTierCannotHaveVirtualCurrency	FreeTierCannotHaveVirtualCurrency	免费层不能有虚拟货币
+PlayfabErrors/GameModeNotFound	GameModeNotFound	未找到游戏模式
+PlayfabErrors/GameNotFound	GameNotFound	未找到游戏
+PlayfabErrors/GameTicketDoesNotMatchLobby	GameTicketDoesNotMatchLobby	游戏票不匹配大厅
+PlayfabErrors/GoogleOAuthError	Failed to sign in with Google account	无法使用Google账户登录
+PlayfabErrors/GoogleOAuthNoIdTokenIncludedInResponse	Failed to get Google authentication token	无法获取Google认证令牌
+PlayfabErrors/InsufficientFunds	Insufficient Funds	资金不足
+PlayfabErrors/InternalServerError	Error connecting to server. Please check your Internet connection and try again. If the problem persists, please contact support@everguild.com	连接服务器错误。请检查您的互联网连接并再试一次。如果问题仍然存在，请联系support@everguild.com
+PlayfabErrors/InvalidAccount	Invalid Account	无效的账户
+PlayfabErrors/InvalidAPIEndpoint	InvalidAPIEndpoint	无效的API端点
+PlayfabErrors/InvalidBundleID	InvalidBundleID	无效的Bundle ID
+PlayfabErrors/InvalidBuyerInfo	InvalidBuyerInfo	无效的买家信息
+PlayfabErrors/InvalidCharacterStatistics	InvalidCharacterStatistics	无效的角色统计
+PlayfabErrors/InvalidContainerItem	InvalidContainerItem	无效的容器项
+PlayfabErrors/InvalidContentType	InvalidContentType	无效的内容类型
+PlayfabErrors/InvalidCurrencyCode	InvalidCurrencyCode	无效的货币代码
+PlayfabErrors/InvalidDeveloper	InvalidDeveloper	无效的开发者
+PlayfabErrors/InvalidDeviceID	InvalidDeviceID	无效的设备ID
+PlayfabErrors/InvalidEmailAddress	Invalid Email Address	无效的电子邮件地址
+PlayfabErrors/InvalidEmailOrPassword	Invalid password	无效的密码
+PlayfabErrors/InvalidFacebookToken	Invalid Facebook Token	无效的Facebook令牌
+PlayfabErrors/InvalidGameTicket	InvalidGameTicket	无效的游戏票
+PlayfabErrors/InvalidGoogleToken	Invalid Google authentication token	无效的Google认证令牌
+PlayfabErrors/InvalidItemId	InvalidItemId	无效的物品ID
+PlayfabErrors/InvalidItemIdInTable	InvalidItemIdInTable	表中无效的物品ID
+PlayfabErrors/InvalidItemProperties	InvalidItemProperties	无效的物品属性
+PlayfabErrors/InvalidKongregateToken	InvalidKongregateToken	无效的Kongregate令牌
+PlayfabErrors/InvalidLobbyId	InvalidLobbyId	无效的大厅ID
+PlayfabErrors/InvalidOrderInfo	InvalidOrderInfo	无效的订单信息
+PlayfabErrors/InvalidParams	Invalid Parameters.	无效的参数。
+PlayfabErrors/InvalidPassword	Invalid Password	无效的密码
+PlayfabErrors/InvalidPaymentProvider	InvalidPaymentProvider	无效的支付提供商
+PlayfabErrors/InvalidPlatform	InvalidPlatform	无效的平台
+PlayfabErrors/InvalidPSNAuthCode	InvalidPSNAuthCode	无效的PSN授权代码
+PlayfabErrors/InvalidPSNIssuerId	InvalidPSNIssuerId	无效的PSN发行人ID
+PlayfabErrors/InvalidPublisherId	InvalidPublisherId	无效的发布者ID
+PlayfabErrors/InvalidPurchaseTransactionStatus	InvalidPurchaseTransactionStatus	无效的购买交易状态
+PlayfabErrors/InvalidPushNotificationToken	InvalidPushNotificationToken	无效的推送通知令牌
+PlayfabErrors/InvalidReceipt	Invalid Receipt	无效的收据
+PlayfabErrors/InvalidRegion	InvalidRegion	无效的区域
+PlayfabErrors/InvalidReportDate	InvalidReportDate	无效的报告日期
+PlayfabErrors/InvalidRequest	Invalid Request	无效的请求
+PlayfabErrors/InvalidSessionTicket	InvalidSessionTicket	无效的会话票
+PlayfabErrors/InvalidSharedGroupId	InvalidSharedGroupId	无效的共享组ID
+PlayfabErrors/InvalidSteamTicket	Invalid Steam Ticket	无效的Steam票
+PlayfabErrors/InvalidTicket	InvalidTicket	无效的票
+PlayfabErrors/InvalidTitleForDeveloper	InvalidTitleForDeveloper	开发者的无效标题
+PlayfabErrors/InvalidTitleId	Invalid TitleId	无效的标题ID
+PlayfabErrors/InvalidTypeInBody	InvalidTypeInBody	主体中的无效类型
+PlayfabErrors/InvalidUsername	Invalid Username	无效的用户名
+PlayfabErrors/InvalidUsernameOrPassword	Invalid Username Or Password	无效的用户名或密码
+PlayfabErrors/InvalidUserStatistics	InvalidUserStatistics	无效的用户统计
+PlayfabErrors/InvalidVirtualCurrency	InvalidVirtualCurrency	无效的虚拟货币
+PlayfabErrors/InvalidXboxLiveToken	InvalidXboxLiveToken	无效的Xbox Live令牌
+PlayfabErrors/ItemNotAffordable	ItemNotAffordable	物品不可负担
+PlayfabErrors/ItemNotFound	Item Not Found	找不到物品
+PlayfabErrors/ItemNotOwned	ItemNotOwned	物品未拥有
+PlayfabErrors/ItemNotRecycleable	ItemNotRecycleable	物品不可回收
+PlayfabErrors/JavascriptException	There was an error when executing the action. Please try again in a few minutes, and contact support@everguild.com if the problem persists.	执行操作时出现错误。请在几分钟后再试一次，如果问题仍然存在，请联系support@everguild.com。
+PlayfabErrors/KeyLengthExceeded	KeyLengthExceeded	键长度超过
+PlayfabErrors/KeyNotOwned	KeyNotOwned	键未拥有
+PlayfabErrors/LinkedAccountAlreadyClaimed	Linked Account Already Claimed	已声明的链接账户
+PlayfabErrors/LinkedDeviceAlreadyClaimed	LinkedDeviceAlreadyClaimed	已声明的链接设备
+PlayfabErrors/LinkedIdentifierAlreadyClaimed	The chosen Google Play account is already linked to a different player account. Please contact support@everguild.com if this was an error.	所选的Google Play账户已链接到另一个玩家账户。如果这是一个错误，请联系support@everguild.com。
+PlayfabErrors/MissingAmazonSharedKey	MissingAmazonSharedKey	缺少Amazon共享密钥
+PlayfabErrors/MissingTitleGoogleProperties	MissingTitleGoogleProperties	缺少标题Google属性
+PlayfabErrors/NameNotAvailable	Name Not Available	名字不可用
+PlayfabErrors/NoGameModeParamsSet	NoGameModeParamsSet	未设置游戏模式参数
+PlayfabErrors/NoMatchingCatalogItemForReceipt	NoMatchingCatalogItemForReceipt	收据无匹配的目录项
+PlayfabErrors/NonPositiveValue	NonPositiveValue	非正值
+PlayfabErrors/NoPushNotificationARNForTitle	NoPushNotificationARNForTitle	标题无推送通知ARN
+PlayfabErrors/NoRealMoneyPriceForCatalogItem	NoRealMoneyPriceForCatalogItem	目录项无真实货币价格
+PlayfabErrors/NoRemainingUses	NoRemainingUses	无剩余使用次数
+PlayfabErrors/NoSuchMod	NoSuchMod	无此Mod
+PlayfabErrors/NotAuthenticated	Not Authenticated	未认证
+PlayfabErrors/NotAuthorized	Not Authorized	未授权
+PlayfabErrors/PartialFailure	PartialFailure	部分失败
+PlayfabErrors/PhotonApplicationNotAssociatedWithTitle	PhotonApplicationNotAssociatedWithTitle	Photon应用未与标题关联
+PlayfabErrors/PhotonApplicationNotFound	PhotonApplicationNotFound	未找到Photon应用
+PlayfabErrors/PhotonNotEnabledForTitle	PhotonNotEnabledForTitle	标题未启用Photon
+PlayfabErrors/PlayerNotInGame	PlayerNotInGame	玩家不在游戏中
+PlayfabErrors/PSNInaccessible	PSNInaccessible	PSN无法访问
+PlayfabErrors/PublisherNotSet	PublisherNotSet	未设置发布者
+PlayfabErrors/PurchaseDoesNotExist	PurchaseDoesNotExist	购买不存在
+PlayfabErrors/PurchaseInitializationFailure	PurchaseInitializationFailure	购买初始化失败
+PlayfabErrors/PushNotEnabledForAccount	PushNotEnabledForAccount	账户未启用推送
+PlayfabErrors/PushServiceError	PushServiceError	推送服务错误
+PlayfabErrors/ReceiptAlreadyUsed	ReceiptAlreadyUsed	收据已使用
+PlayfabErrors/ReceiptCancelled	ReceiptCancelled	收据已取消
+PlayfabErrors/ReceiptContainsMultipleInAppItems	ReceiptContainsMultipleInAppItems	收据包含多个应用内项目
+PlayfabErrors/ReceiptDoesNotContainInAppItems	ReceiptDoesNotContainInAppItems	收据不包含应用内项目
+PlayfabErrors/RegionAtCapacity	RegionAtCapacity	区域已满载
+PlayfabErrors/RegistrationIncomplete	Registration Incomplete	注册未完成
+PlayfabErrors/RegistrationSessionNotFound	RegistrationSessionNotFound	未找到注册会话
+PlayfabErrors/ReportNotAvailable	ReportNotAvailable	报告不可用
+PlayfabErrors/ReservedEventName	Reserved Event Name	保留的事件名称
+PlayfabErrors/ReservedWordInBody	ReservedWordInBody	主体中的保留词
+PlayfabErrors/RevisionNotFound	RevisionNotFound	未找到修订
+PlayfabErrors/ServerFailedToStart	ServerFailedToStart	服务器启动失败
+PlayfabErrors/ServiceUnavailable	Error connecting to server. Please check your Internet connection and try again. If the problem persists, please contact support@everguild.com	连接服务器错误。请检查您的互联网连接并再试一次。如果问题仍然存在，请联系support@everguild.com
+PlayfabErrors/SteamApplicationNotOwned	SteamApplicationNotOwned	未拥有Steam应用
+PlayfabErrors/StreamAlreadyExists	StreamAlreadyExists	流已存在
+PlayfabErrors/StreamNotFound	StreamNotFound	未找到流
+PlayfabErrors/Success	Success	成功
+PlayfabErrors/TitleNameConflicts	TitleNameConflicts	标题名称冲突
+PlayfabErrors/TitleNotActivated	TitleNotActivated	标题未激活
+PlayfabErrors/TooManyKeys	TooManyKeys	密钥过多
+PlayfabErrors/TotalDataSizeExceeded	TotalDataSizeExceeded	总数据大小超出
+PlayfabErrors/TradeAcceptedCatalogItemInvalid	TradeAcceptedCatalogItemInvalid	接受的交易目录项无效
+PlayfabErrors/TradeAcceptedCatalogItemIsNotTradable	TradeAcceptedCatalogItemIsNotTradable	接受的交易目录项不可交易
+PlayfabErrors/TradeAcceptedItemIsBundle	TradeAcceptedItemIsBundle	接受的交易项是捆绑包
+PlayfabErrors/TradeAcceptedItemIsStackable	TradeAcceptedItemIsStackable	接受的交易项可堆叠
+PlayfabErrors/TradeAcceptedItemsMismatch	TradeAcceptedItemsMismatch	接受的交易项不匹配
+PlayfabErrors/TradeAcceptingUserNotAllowed	TradeAcceptingUserNotAllowed	不允许接受交易的用户
+PlayfabErrors/TradeAllowedUsersInvalid	TradeAllowedUsersInvalid	允许交易的用户无效
+PlayfabErrors/TradeAlreadyFilled	TradeAlreadyFilled	交易已完成
+PlayfabErrors/TradeCancelled	TradeCancelled	交易已取消
+PlayfabErrors/TradeDoesNotExist	TradeDoesNotExist	交易不存在
+PlayfabErrors/TradeInventoryItemDoesNotExist	TradeInventoryItemDoesNotExist	交易库存项不存在
+PlayfabErrors/TradeInventoryItemExpired	TradeInventoryItemExpired	交易库存项已过期
+PlayfabErrors/TradeInventoryItemInvalidStatus	TradeInventoryItemInvalidStatus	交易库存项状态无效
+PlayfabErrors/TradeInventoryItemIsAssignedToCharacter	TradeInventoryItemIsAssignedToCharacter	交易库存项已分配给角色
+PlayfabErrors/TradeInventoryItemIsBundle	TradeInventoryItemIsBundle	交易库存项是捆绑包
+PlayfabErrors/TradeInventoryItemIsConsumed	TradeInventoryItemIsConsumed	交易库存项已消耗
+PlayfabErrors/TradeInventoryItemIsNotTradable	TradeInventoryItemIsNotTradable	交易库存项不可交易
+PlayfabErrors/TradeInventoryItemIsStackable	TradeInventoryItemIsStackable	交易库存项可堆叠
+PlayfabErrors/TradeMissingOfferedAndAcceptedItems	TradeMissingOfferedAndAcceptedItems	交易缺少提供和接受的物品
+PlayfabErrors/TradeStatusNotValidForAccepting	TradeStatusNotValidForAccepting	交易状态不适合接受
+PlayfabErrors/TradeStatusNotValidForCancelling	TradeStatusNotValidForCancelling	交易状态不适合取消
+PlayfabErrors/TradeWaitForStatusTimeout	TradeWaitForStatusTimeout	等待交易状态超时
+PlayfabErrors/UnableToConnectToDatabase	UnableToConnectToDatabase	无法连接到数据库
+PlayfabErrors/Unknown	Unknown	未知
+PlayfabErrors/UnknownError	Unknown Error	未知错误
+PlayfabErrors/UserIsNotPartOfDeveloper	UserIsNotPartOfDeveloper	用户不是开发者的一部分
+PlayfabErrors/UserisNotValid	User is Not Valid	用户无效
+PlayfabErrors/UsernameNotAvailable	Someone is already using that username. Please choose a different one	有人已经使用该用户名。请选择一个不同的
+PlayfabErrors/UsersAlreadyFriends	Users Already Friends	用户已是好友
+PlayfabErrors/ValueAlreadyExists	ValueAlreadyExists	值已存在
+PlayfabErrors/VersionNotFound	VersionNotFound	版本未找到
+PlayfabErrors/WrongPrice	WrongPrice	价格错误
+PlayfabErrors/WrongSteamAccount	WrongSteamAccount	错误的Steam账户
+PlayfabErrors/WrongVirtualCurrency	WrongVirtualCurrency	虚拟货币错误
+PlayfabErrors/CloudScriptExecutionTimeLimitExceeded	CloudScriptExecutionTimeLimitExceeded	CloudScriptExecutionTimeLimitExceeded
+PlayfabErrors/GroupNameNotAvailable	This Alliance name is already in use.	该联盟名称已被使用。
+PlayfabErrors/CloudScriptHTTPRequestError	Some unstability was detected on our servers. If the problem persists, please contact support@everguild.com.	在我们的服务器上检测到一些不稳定性。如果问题仍然存在，请联系support@everguild.com。
+PlayfabErrors/CloudscriptHTTPRequestError	Some unstability was detected on our servers. If the problem persists, please contact support@everguild.com.	
+Settings/Account/Title	Account	账户
+Settings/Support/ContactButton	Contact	联系
+Settings/Media/WindowMode/Windowed	Windowed	窗口化
+Settings/Account/ForgotPassword	Forgot Password	忘记密码
+Settings/Support/FAQButton	FAQ	常见问题
+Settings/General/Title	General	通用
+Settings/Account/SubscribeToTheNewsletter	Subscribe to the Newsletter?	订阅新闻通讯？
+Settings/Media/Title	Media	媒体
+Settings/Account/ResetPassword	Reset Password	重置密码
+Settings/Account/Logout	Log Out	登出
+Settings/Support/Title	Support	支持
+Settings/Media/WindowMode/Fullscreen	Full screen	全屏
+Settings/Account/Switch Account	Switch Account	切换账户
+Settings/General/RedeemCode	Redeem Code	兑换码
+Settings/General/DisableBots	Disable Bots	禁用机器人
+Settings/Media/VoiceOvers	Voice-overs	语音配音
+Settings/Media/WindowMode	Window Mode	窗口模式
+Settings/Support/TermsOfService	Terms of Service	服务条款
+Settings/Support/FAQText	Questions about the game? Visit the Frequent Asked Questions	对游戏有疑问？请访问常见问题解答
+Settings/Support/ContactText	You can also contact us at support@everguild.com\nWe'll do our best to help you!	您也可以通过support@everguild.com与我们联系 我们将尽力帮助您！
+Settings/Support/MiddleText	Do you need help from us?	您需要我们的帮助吗？
+Settings/General/DisableNotifications	Disable Notifications	禁用通知
+Settings/Account/PlayerId	Player ID: {0}	玩家ID：{0}
+Settings/General/RedeemCodePrompt	Insert your Promotional Code	输入您的促销代码
+Settings/General/RedeemCodePlaceholder	Promotional Code	促销代码
+Settings/Account/ForgotPasswordPrompt	Please provide your email address	请提供您的电子邮件地址
+Settings/Account/ResetPasswordPrompt	Provide your new password	提供您的新密码
+Settings/Account/NewPassword	New password	新密码
+Settings/Account/NewPasswordConfirmation	New password confirmation	新密码确认
+Settings/Error/DifferentPasswords	Passwords should match	密码应该匹配
+Settings/RedeemCode/FailedToRedeem	Something went wrong. Please try again.	出了点问题。请再试一次。
+Settings/RedeemCode/Sucess	Code redeemed sucessfully!	礼品码成功兑换！
+Settings/Error/LoginWithSameEmail	Please provide a different email.	请提供另一个电子邮件。
+Settings/Account/ResetEmailSent	Please check your inbox, an email with instructions on how to reset your password was just sent!	请检查您的收件箱，我们刚刚发送了一封包含如何重置密码指示的电子邮件！
+Settings/Error/CouponAlreadyRedeemed	This code has already been redeemed.	此代码已被兑换。
+Settings/Error/CouponCodeNotFound	Invalid code.	无效的礼品码。
+Settings/Account/ConfirmSwitchAccount	Are you sure you want to log out from {0}?	您确定要从{0}注销吗？
+Settings/CopiedToClipboard	CopiedToClipboard	已复制到剪贴板！
+Settings/Graphics/Title	Graphics	图形
+Settings/Graphics/SelectQuality	Select Quality	选择质量
+Settings/Graphics/SelectTextOfCardsInHand	Text for cards in hand	手中的张牌文本
+Settings/Graphics/HiFPS	High refresh rate	高刷新率
+Settings/Graphics/IncreaseUISize	Large font size	增大用户界面尺寸
+Settings/Graphics/VeryLow	Very low	非常低
+Settings/Graphics/Low	Low	低
+Settings/Graphics/Medium	Medium	中
+Settings/Graphics/High	High	高
+Settings/Graphics/Ultra	Ultra	超高
+Settings/CardTextInHand/Default	Full text	全文
+Settings/CardTextInHand/OnlyName	Only name	仅名称
+Settings/CardTextInHand/OnlyDescription	Only description	仅描述
+Settings/General/TouchInput	Touch input	触摸输入
+Settings/Support/FAQTextMobile	Questions about the game? Check out the Frequent Asked Questions or contact Support	对游戏有疑问？查看常见问题或联系客服
+Settings/Graphics/EnableSuperSampling	Supersampling	超采样
+Settings/Graphics/ExtendedCompatibility	Extended compatibility	扩展兼容性
+Settings/Graphics/ExtendedCompatibilityTootlip	Enable it only if your device has graphics issues in combat.	只有当你的设备在战斗中出现图形问题时，才启用它。
+Settings/NEW	New!	新的！
+Settings/Graphics/AutoZoom	Auto zoom	自动缩放
+Settings/Graphics/Vsync	VSync	VSync
+Settings/Graphics/UnlimitedFPS	Unlimited	无限制
+Settings/Graphics/FrameLimit	FPS Limit	FPS限制
+Settings/		

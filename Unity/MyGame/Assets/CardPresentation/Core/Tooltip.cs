@@ -1185,9 +1185,42 @@ namespace CardPresentation
         /// 这也是原版的行为：`EverguildTraitTooltipItem` 一样是「图标 + 标题 + 正文」，查不到描述就没有正文。
         /// 连名字都凑不出来（键是空的）才返回 null，调用方**不弹面板**。</para>
         /// </summary>
+        /// <summary>🆕 2026-12-26（会话441 · 卡牌文本审计 P0/P1）：按**原版卡面 link 的原始枚举名**取官方当前语档文案。
+        /// 中文/英文走 `OfficialCurrent`（官方 zh/en 列，zh 缺回 en）；其余语档先 `Lang13Current`，缺再回官方英文列。
+        /// 缺键返回 null（调用方退回旧规范键路径，⛔ 不自行拼造）。</summary>
+        static string OfficialTraitRawText(string prefix, string raw)
+        {
+            string k = prefix + raw;
+            string v = Loc.OfficialCurrent(k);
+            if (!string.IsNullOrEmpty(v)) return v;
+            v = Loc.Lang13Current(k);
+            if (!string.IsNullOrEmpty(v)) return v;
+            return Loc.Lang13Of(k, "en");
+        }
+
         public static string Trait(string key)
         {
             if (string.IsNullOrEmpty(key)) return null;
+            // 🆕 2026-12-26（会话441 · 子代理 `取证/会话441/card_text/报告` P0/P1）：原版 `TextTooltipController.GetTraitTooltip`
+            //   直接拿卡面 `<link>` 的 trait 枚举名查 `Card_Trait/<raw>` 标题 + `CardTraitDescription/<raw>` 正文。
+            //   旧码先 `KeywordDisplay`/`KeywordEn` 并加「（English）」括注，再 `Badges.KeyOf(ToLower)` 折叠到自家规范键：
+            //     · camelCase 被小写化 ⇒ markOfChaos 等标题查不到；
+            //     · markOfSlaanesh 被折成 darkpact ⇒ 正文错用「四神之一祝福」；
+            //     · markOfKhorne/Nurgle/Tzeentch/questPoints 旧表缺行 ⇒ 自造「规则书没有」占位。
+            //   ⇒ 原始键在官方表**精确命中标题+正文**时直接出「图标 + 官方本地化标题 + 官方正文」，不经任何别名折叠、不括注英文。
+            //   官方缺该原始键才回落下面的旧规范键路径（其余旧规范键行为不变）。
+            {
+                string rawKey = key.Trim();
+                string rawTitle = OfficialTraitRawText("Card_Trait/", rawKey);
+                string rawBody = OfficialTraitRawText("CardTraitDescription/", rawKey);
+                if (!string.IsNullOrEmpty(rawTitle) && !string.IsNullOrEmpty(rawBody))
+                {
+                    bool rawZh = Loc.Effective == AvailableLanguages.Chinese;
+                    string rawSprite = Badges.SpriteOf(rawKey);
+                    if (CardIcons.HasOfficialMarks(rawBody)) rawBody = CardIcons.RewriteMarks(rawBody, rawZh);
+                    return Compose(rawSprite, rawTitle, rawBody);
+                }
+            }
             LoadTips();
 
             // 标题：显示名优先，英文名兜底。**两个都拿不到就没得显示。**

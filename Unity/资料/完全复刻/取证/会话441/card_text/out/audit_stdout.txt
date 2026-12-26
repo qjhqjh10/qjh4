@@ -1,0 +1,18 @@
+pool field rows 11290 diffs 8 boundary 12
+boundary details [('ASH61', '卡面正文', 'zh'), ('ASH61', '卡面正文', 'en'), ('TL61', '卡面正文', 'zh'), ('TL61', '卡面正文', 'en'), ('e8cf1eb55ca41534abe38efc90b302e9', '卡名', 'zh'), ('e8cf1eb55ca41534abe38efc90b302e9', '卡名', 'en'), ('e8cf1eb55ca41534abe38efc90b302e9', '卡面正文', 'zh'), ('e8cf1eb55ca41534abe38efc90b302e9', '卡面正文', 'en'), ('9218576fd3e26554db5b4c239a36dbc7', '卡名', 'zh'), ('9218576fd3e26554db5b4c239a36dbc7', '卡名', 'en'), ('9218576fd3e26554db5b4c239a36dbc7', '卡面正文', 'zh'), ('9218576fd3e26554db5b4c239a36dbc7', '卡面正文', 'en')]
+missing name cards ['e8cf1eb55ca41534abe38efc90b302e9', 'e8cf1eb55ca41534abe38efc90b302e9', '9218576fd3e26554db5b4c239a36dbc7', '9218576fd3e26554db5b4c239a36dbc7']
+POOL rows 11290 consistent 11270 diff 8 boundary 12 byPrio {'—': 11270, '边界': 12, 'P0': 2, 'P1': 5, 'P2': 1}
+ENV 156 156 0
+LEGACY {'desc': {'旧版自译/OCR（含旧[]记号）': 230, '旧版自译/旧OCR异文': 798, '官方缺键（白板单位/隐藏内部卡）': 4, '一致': 96, 'total': 1129, '缺失': 1}, 'descZh': {'旧版自译/旧OCR异文': 421, '一致': 702, 'total': 1129, '官方缺键（白板单位/隐藏内部卡）': 4, '缺失': 1, '旧版自译/OCR（含旧[]记号）': 1}}
+TIP rows 132 {'zh': {'P1': 57, '多余（中文标题附加英文括注）': 57, 'P2': 1, '错译（zh 标题用旧手写词）+多余括注': 1, 'P0': 6, '错译/英文残留（标题大小写归一化失败）': 1, '缺失（tooltip 无词条，回退自造占位）+标题英文残留': 4, '错词/错正文（映射到 darkpact 的通则）': 1, 'stat_consistent': 2}, 'en': {'—': 56, '一致': 56, 'P1': 2, '多余（英文标题附加非官方括注）': 2, 'P0': 6, '错译/英文残留（标题大小写归一化失败）': 1, '缺失（tooltip 无词条，回退自造占位）+标题英文残留': 4, '错词/错正文（映射到 darkpact 的通则）': 1, 'stat_consistent': 2}}
+TIP affected by prio {'P1': 885, 'P0': 71, 'P2': 1}
+ABILITY {'consistent': 170, 'missing': 2, 'residue': 2} issues [('SW11', 'Grey Hunter Pack Leader', 'zh', 'Card_Abilities/SW11', ['((近战攻击图标x,+3))', '((远程攻击图标x,+3))']), ('SW21', 'Wulfen Pack Leader', 'zh', 'Card_Abilities/SW21', ['((对一个随机敌方军队造成x点伤害,3))'])] TARGET {'ok': 102}
+diff rows:
+  AM72 zh 卡面正文 P0 错词（有意偏离官方表） | orig= '飞行。拥有飞行的友方军队拥有侧翼。消灭：部署一个暴风阿奎隆' | cur= '飞行。拥有飞行的友方军队拥有侧翼。攻击：部署一个暴风阿奎隆'
+  AM72 en 卡面正文 P0 错词（有意偏离官方表） | orig= 'Flying. Friendly troops with Flying have Flank. Slay: Deploy a Tempestus Aquilon' | cur= 'Flying. Friendly troops with Flying have Flank. Strike: Deploy a Tempestus Aquilon'
+  BL1 zh 副标题(兵种/类型) P1 错译/错卡文本（子类型） | orig= '恶魔' | cur= '步兵'
+  BL1 en 副标题(兵种/类型) P1 错译/错卡文本（子类型） | orig= 'Daemon' | cur= 'Infantry'
+  SAU57 en 卡名 P2 大小写标点 | orig= 'Tomb World ' | cur= 'Tomb World'
+  GOF76 zh 卡面正文 P1 多余（复刻补印关键词） | orig= '才能: 他们越大...' | cur= '践踏。才能: 他们越大...'
+  GOF76 en 卡面正文 P1 多余（复刻补印关键词） | orig= 'Talent: Da Bigger Dey Iz...' | cur= 'Stomp. Talent: Da Bigger Dey Iz...'
+  GOF27 zh 卡面正文 P1 多余（复刻补印关键词） | orig= '[[盔甲]] 2\n[[震荡的]]\n[[不稳定]] [[集结]]: 使一个随机敌方目标 眩晕' | cur= '才能。[[盔甲]] 2\n[[震荡的]]\n[[不稳定]] [[集结]]: 使一个随机敌方目标 眩晕'

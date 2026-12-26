@@ -1,0 +1,103 @@
+{
+  "schema": "card_text_restore_plan/v1",
+  "note": "只读审计给出的确定性恢复目标；未改任何正本。",
+  "P0": [
+    {
+      "id": "AM72",
+      "file": "CardPresentation/Battle/BattleDriver.cs",
+      "anchor": "OfficialFaceTextWhitelist (约28497行)",
+      "current": "new HashSet<string> { \"AM72\" }",
+      "target": "去掉 AM72 白名单（空集），FaceTextFull 直接走官方 Card_Description/AM72。复刻现值 zh=攻击/strike、en=Strike；官方原版 zh=消灭/slay、en=Slay。官方 Card_Description/AM72、cards_engine.descZh 已含 [[strike]] 旧值；不要改官方表。同步移除/改写钉 PnP 白名单的断言。"
+    },
+    {
+      "id": "tooltip:markOfSlaanesh",
+      "file": "CardPresentation/Core/Badges.cs + Core/Tooltip.cs",
+      "anchor": "Badges.SpriteKey 中 markOfSlaanesh→darkpact；TipText.Trait 的 canonical 查表",
+      "target": "markOfSlaanesh 独立取官方 Card_Trait/markOfSlaanesh=过度黑暗契约/Dark Pact of Excess、CardTraitDescription/markOfSlaanesh=赐予+2近战攻击和+2远程攻击/Give +2 Melee Attack and +2 Ranged Attack。"
+    },
+    {
+      "id": "tooltip:markOfKhorne|markOfNurgle|markOfTzeentch",
+      "file": "CardPresentation/Resources/trait_tips.json + Core/Tooltip.cs",
+      "anchor": "TIPS 缺 key；回退 NoRulebookEntry",
+      "target": "从官方 Card_Trait/<enum> + CardTraitDescription/<enum> 直取（或用官方表重新生成这 3 行）；不要规则书占位句。"
+    },
+    {
+      "id": "tooltip:questPoints",
+      "file": "CardPresentation/Resources/trait_tips.json + Core/Tooltip.cs",
+      "anchor": "Badges.KeyOf(\"questPoints\")→lower questpoints 不在 TIPS；错误落到无条目，不是 quest 行",
+      "target": "按原始 enum id questPoints 直接取官方：任务进度/Quest Progress；为每赚取3点任务进度向卡组加一张秘密。"
+    },
+    {
+      "id": "tooltip:markOfChaos",
+      "file": "CardPresentation/Core/Tooltip.cs",
+      "anchor": "TipText.Trait 的 CardText.KeywordDisplay(key)/KeywordEn(key) 先 ToLowerInvariant，查不到 camelCase 官方键",
+      "target": "标题按原始 enum id 精确取官方 Card_Trait/markOfChaos=黑暗契约/Dark Pact（正文现已正确）。"
+    }
+  ],
+  "P1": [
+    {
+      "id": "BL1",
+      "file": "RuleEngine/Resources/cards_engine.json（生成器侧同步修）",
+      "current": {
+        "subtype": "Infantry",
+        "keyword": 40
+      },
+      "target": {
+        "subtype": "Daemon"
+      },
+      "why": "原版 CardRaceToString: cardType=0 → ((Keyword)raw.keyword).ToString()=Daemon → Card_Race/Daemon → 恶魔 / Daemon；复刻目前显示 步兵 / Infantry。"
+    },
+    {
+      "id": "tooltip:zh-title-parenthetical（全量）",
+      "file": "CardPresentation/Core/Tooltip.cs",
+      "anchor": "TipText.Trait: if disp != en then Loc.T(\"Tips/Trait/TitleWithEn\").Replace(...)",
+      "target": "中文标题只印官方本地化名；去掉英文括注。英文 frenzied/rage 也不要拼 \"Destroyer (Frenzied)\" / \"Penitence (Rage)\"。"
+    },
+    {
+      "id": "GOF76",
+      "file": "CardPresentation/Battle/BattleDriver.cs FaceTextFull（或 KeywordSegment 调用点）",
+      "current": "官方正文前补 Stomp./践踏。",
+      "target": "官方正文路径不前置合成 seg；若要保留印刷卡补印，需用户明确放弃“数字原版优先”。"
+    },
+    {
+      "id": "GOF27",
+      "file": "同上；另官方 zh 源行损坏单列",
+      "current": "官方 zh 坏行前再补 才能。",
+      "target": "去掉补印；官方 zh 坏行需人工官方翻译修复（不能自译冒充）。"
+    }
+  ],
+  "P2": [
+    {
+      "id": "SAU57",
+      "lang": "en",
+      "file": "CardPresentation/Core/CardText.cs:Name(CardDef)",
+      "current": "Tomb World",
+      "target": "Tomb World （官方 Card_Name/SAU57 末尾一个空格）",
+      "note": "仅空白；若改为英文档也读官方 Card_Name/<id> 则自动一致。“一致率”硬断言可用逐字节；不强求可见修复可记可接受。"
+    },
+    {
+      "id": "tooltip:cantAttack",
+      "lang": "zh",
+      "file": "Tooltip.cs/Card_Trait/cantattack 手写表",
+      "current": "无法攻击",
+      "target": "不能攻击（官方 Card_Trait/cantAttack zh；en Can't Attack 已一致）"
+    }
+  ],
+  "source_defects_not_replica_drift": [
+    {
+      "id": "GOF27",
+      "lang": "zh",
+      "official": "[[盔甲]] 2<br>[[震荡的]]<br>[[不稳定]] [[集结]]: ((Stun_a_random_enemy))",
+      "note": "官方 zh 是中文伪 token，复刻与原文一致保留；修复刻≠修官方。"
+    },
+    {
+      "id": "SW11 / SW21",
+      "file": "Card_Abilities/SW11 · SW21 zh",
+      "note": "官方 zh 把模组键翻成中文 ((近战攻击图标x,+3)) 等，复刻渲染后残留 raw ((…))；英文正常。需补官方正确的 zh 模板或回退英文，不能猜。"
+    },
+    {
+      "id": "官方未译/异文",
+      "note": "Card_Description 多行 zh==en 或 zh 数值异 en（如 EffectIdolatrous zh=易伤8 vs en=1）；属官方源，不是复刻可擅改；是否修需用户另行拍板。"
+    }
+  ]
+}

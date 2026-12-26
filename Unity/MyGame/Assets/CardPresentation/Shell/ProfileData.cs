@@ -133,6 +133,15 @@ namespace CardPresentation
             /// 新一批**带**（`Avatar_UM_Attack Bike`）⇒ 拿它当键才两批都命中。
             /// 现读：**469/469 条都有值**、命中官方表 **468/469**（只剩 `Terminator Sergeant`）。</summary>
             public string r;
+            // 🆕 2026-12-26（会话440 · D4 排序取证）：生成器 `gen_profile_cosmetics.py` 新抽的原版 SO 字段。
+            //   `rar`=cardRarity · `exp`=expansionPack · `inv`=inInventory · `show`=showInCollectionOptions(Hide0/Show5/OnlyIfOwned10)；
+            //   `ord`= 原版 Addressables `cosmetics` 桶内同类型源序号（0 基，= uniqueId 升序，取证 §一/§五）。
+            //   ⚠️ JSON 数组本身仍是**旧版存档下标兼容序**（阵营→英文名）；原版显示顺序由下面的视图函数现排。
+            public int rar;
+            public int exp;
+            public int inv;
+            public int show;
+            public int ord;
         }
 
         /// <summary>一条装饰品。`Art` 只有头像有（称号的 `imageReference` 是空的）。</summary>
@@ -145,6 +154,8 @@ namespace CardPresentation
             /// <summary>头像的 `nameTextReference` 原文（= 本地化键 `Avatars/&lt;NameRef>`）。
             /// 称号这条恒空（它们的键是 32 位 GUID，走 `Id`）。</summary>
             public string NameRef;
+            // 🆕 会话440：原版 SO 字段 + catalog 源序号（见 `CosmeticDto`）。存档下标仍指 `_avatars/_titles` 的本表位置。
+            public int Rarity, Expansion, InInventory, Show, Ord;
             public override string ToString() { return Name; }
         }
 
@@ -257,10 +268,102 @@ namespace CardPresentation
             get { return Loc.T("MainMenu/Profile/DefaultPlayerName"); }
         }
 
-        /// <summary>469 张可选头像（已按 阵营 → 名字 排好序）。</summary>
+        /// <summary>469 张可选头像。⚠️ **本表的数组顺序 = 旧版存档下标兼容序（冻结的 v1：阵营 → 英文名）**，
+        /// `AvatarIndex` 指的就是这里的下标；⛔ 不是原版显示顺序。档案页显示顺序用 <see cref="AvatarViewIndices"/>。</summary>
         public static List<Item> Avatars { get { EnsureLoad(); return _avatars; } }
-        /// <summary>462 个称号（同上排序）。</summary>
+        /// <summary>462 个称号。⚠️ 同 `Avatars`：本表顺序 = 冻结的旧存档下标兼容序，`TitleIndex` 指这里；显示顺序用 <see cref="TitleViewIndices"/>。</summary>
         public static List<Item> Titles { get { EnsureLoad(); return _titles; } }
+
+        // ============================================================ 🆕 2026-12-26（会话440）原版头像/头衔显示视图
+        // 判据（静态取证 `取证/会话440/D4_order/原版排序取证.md` §六 §七）：
+        //   源集合 = `FullCosmeticCollection` = 原版 Addressables 标签 `cosmetics` 的定义全表；源顺序 = catalog 桶序
+        //            = primary key = SO `uniqueId` 升序 → 生成器写成每条 `ord`（0 基）。
+        //   头像 `AvatarTab.InitializeGameObjects`：
+        //     Where(inInventory && !IsHidden) → Where(show!=OnlyIfOwned || IsUnlocked || id==当前已装备) →
+        //     OrderBy(!IsUnlocked)（已解锁先）→ ThenBy(cardArmy)（稳定）。
+        //     `IsUnlocked`：`uniqueId == DefaultAvatarId` 恒真，否则 InventoryManager.HasItem。
+        //   头衔 `TitleTab.Initialize`（RAW `TitleTab__Initialize.c:169-174`，上一轮「无过滤」已订正）：
+        //     Where(!IsHidden && inInventory && (show!=OnlyIfOwned || IsUnlocked)) →
+        //     OrderByDescending(IsUnlocked)（已解锁先）→ ThenBy(cardArmy)（稳定）。
+        //     `IsUnlocked`：`uniqueId == StarterTitleId` 恒真，否则 HasItem。
+        //   ⇒ 本文件用显式三键 `(未解锁在前?, cardArmy, ord)` 排（等价于稳定两键；ord 唯一）。
+        // 🔶 自己设计（非原版 · 仅离线夹具口径，服务器相关）：账号背包 `RawInventory` 由服务器下发、离线拿不到 ⇒
+        //   按用户 2026-09-17 拍板「头像/头衔全解锁」：`isUnlocked == null` 时全部视为已解锁。
+        //   `FeatureConfig.expansionsHidden/armiesHidden` 是远端配置、静态资产查不到实际表 ⇒ `isHidden == null` 取「无隐藏」。
+        //   两参数只在将来做「部分拥有」夹具时传入；全员解锁下过滤 469/462 条全部放行，只剩 `cardArmy` 升序 + 同阵营 `ord` 升序。
+
+        /// <summary>原版默认头像 SO id（`PlayerAvatarDataManager.DEFAULT_AVATAR_ID`；`Avatar_UM_Starter_Intercessor`＝仲裁者）。</summary>
+        public const string DefaultAvatarId = "d151b0956783643be93696e46e711de6";
+        /// <summary>原版初始头衔 id（`GameStaticData.starterTitleId`；`Title_All_Starter_Recruit`＝招募）。</summary>
+        public const string StarterTitleId = "370bd66e623781d42a1e39cad3563a7f";
+        /// <summary>原版 `ShowInCollectionOptions.OnlyIfOwned`。</summary>
+        public const int ShowOnlyIfOwned = 10;
+
+        /// <summary>🆕 会话440：头像页显示顺序（每个元素 = `Avatars` 里的**规范下标**；下标与旧存档兼容，不随显示重排而变）。
+        /// <paramref name="isUnlocked"/> = null ⇒ 🔶离线全解锁夹具；<paramref name="isHidden"/> = null ⇒ 无隐藏（离线夹具）；
+        /// <paramref name="equippedId"/> = 当前已装备的 uniqueId（原版 OnlyIfOwned 过滤对「当前装备」放行）。</summary>
+        public static List<int> AvatarViewIndices(System.Func<Item, bool> isUnlocked = null, string equippedId = null,
+                                                  System.Func<Item, bool> isHidden = null)
+        {
+            var all = Avatars;
+            var keys = new List<int>();
+            for (int i = 0; i < all.Count; i++)
+            {
+                var it = all[i];
+                bool unlocked = it.Id == DefaultAvatarId || isUnlocked == null || isUnlocked(it);
+                if (it.InInventory == 0) continue;                                // inInventory（469/469 原值 =1）
+                if (isHidden != null && isHidden(it)) continue;                   // !IsHidden()
+                if (it.Show == ShowOnlyIfOwned && !unlocked && !(equippedId != null && it.Id == equippedId)) continue;
+                keys.Add(i);
+            }
+            keys.Sort((x, y) =>
+            {
+                var a = all[x]; var b = all[y];
+                int c = UnlockedRank(a, isUnlocked, DefaultAvatarId).CompareTo(UnlockedRank(b, isUnlocked, DefaultAvatarId));
+                if (c != 0) return c;
+                c = a.Army.CompareTo(b.Army);
+                if (c != 0) return c;
+                c = a.Ord.CompareTo(b.Ord);
+                return c != 0 ? c : x.CompareTo(y);
+            });
+            return keys;
+        }
+
+        /// <summary>🆕 会话440：头衔页显示顺序（元素 = `Titles` 的规范下标）。参数口径同 <see cref="AvatarViewIndices"/>；
+        /// 原版头衔过滤没有「当前已装备」例外（只 starter 或 HasItem 算解锁）。</summary>
+        public static List<int> TitleViewIndices(System.Func<Item, bool> isUnlocked = null,
+                                                 System.Func<Item, bool> isHidden = null)
+        {
+            var all = Titles;
+            var keys = new List<int>();
+            for (int i = 0; i < all.Count; i++)
+            {
+                var it = all[i];
+                bool unlocked = it.Id == StarterTitleId || isUnlocked == null || isUnlocked(it);
+                if (it.InInventory == 0) continue;                                // inInventory
+                if (isHidden != null && isHidden(it)) continue;                   // !IsHidden()
+                if (it.Show == ShowOnlyIfOwned && !unlocked) continue;
+                keys.Add(i);
+            }
+            keys.Sort((x, y) =>
+            {
+                var a = all[x]; var b = all[y];
+                int c = UnlockedRank(a, isUnlocked, StarterTitleId).CompareTo(UnlockedRank(b, isUnlocked, StarterTitleId));
+                if (c != 0) return c;
+                c = a.Army.CompareTo(b.Army);
+                if (c != 0) return c;
+                c = a.Ord.CompareTo(b.Ord);
+                return c != 0 ? c : x.CompareTo(y);
+            });
+            return keys;
+        }
+
+        // 排序键：0 = 已解锁（排前） / 1 = 未解锁。默认（isUnlocked == null）= 离线全解锁 ⇒ 全 0。
+        static int UnlockedRank(Item it, System.Func<Item, bool> isUnlocked, string alwaysId)
+        {
+            if (isUnlocked == null || it.Id == alwaysId) return 0;
+            return isUnlocked(it) ? 0 : 1;
+        }
 
         // ---- 🔴 **当前选中的头像 —— 全工程唯一一份**（2026-09-27 收口）----
         //
@@ -872,11 +975,13 @@ namespace CardPresentation
                     var a = d.achievements[i];
                     // 🔴 2026-10-14（`A1803`）：名与描述都先取官方词条（键拼法见文件头），取不到回资产里的真字符串。
                     //   官方 **名** = `Achievements/Title/<Ach_N>` · **描述/挑战** = `Achievements/<Ach_N>`（现读各命中 95/102）。
-                    //   ⚠️ 描述那列里有几条**带 `{0}`**（如 `Log in {0} days`）—— 我们的进度恒 0、没有那个数值可填
-                    //      ⇒ 带占位符的**退回资产里的 challenge id**（⛔ 不许把 `{0}` 原样印上屏）。
+                    //   🆕 **2026-12-26（会话440 · D4-LOC-001..005）照原版 `Achievement.LocalizedText`**：
+                    //      `string.Format(GetTranslation("Achievements/<id>"), NextMilestone.targetValue)`。
+                    //      旧码把带 `{0}` 的官方译文（Ach_17/18/20）整条丢掉、退回资产里的原始 challenge id
+                    //      （`Log in counter` 等英文），是复刻回退错、不是官方漏译（取证 `取证/会话439/D4/` §四）。
+                    //      ⇒ `Challenge` 存**官方原文模板**（可含 `{0}`），上屏前由 `AchievementDescriptionOf`
+                    //        用下一档阈值填；无占位符的原样返回；官方缺键才回资产原串。⛔ 不许把 `{0}` 原样印上屏。
                     string desc = Loc.BulkOr("Achievements/" + a.id, a.c);
-                    if (!string.IsNullOrEmpty(desc) && desc.IndexOf("{0}", System.StringComparison.Ordinal) >= 0)
-                        desc = a.c;
                     // 🆕 2026-10-25（`X2`）：`Class` / `FiltersJson` / `TutorialOk` / `DuelOk` 是这一批新加的
                     //   四格（判据 §B-0）—— 没有它们，27 条升级 / 30 条对局 / 17 条触发在运行时**分不开**。
                     _ach.Add(new Achievement { Id = a.id,
@@ -930,7 +1035,9 @@ namespace CardPresentation
                     name = Loc.BulkOr(key, src[i].n);
                 }
                 dst.Add(new Item { Id = src[i].id, Name = name, Army = src[i].a,
-                                   Art = src[i].art, NameRef = src[i].r });
+                                   Art = src[i].art, NameRef = src[i].r,
+                                   Rarity = src[i].rar, Expansion = src[i].exp, InInventory = src[i].inv,
+                                   Show = src[i].show, Ord = src[i].ord });
             }
         }
 
@@ -1204,9 +1311,36 @@ namespace CardPresentation
         {
             int total = a != null && a.Thresholds != null ? a.Thresholds.Length : 0;
             if (total <= 0) return 1;
-            int v = AchievementValue(a.Id), reached = 0;
-            for (int i = 0; i < total; i++) if (v >= a.Thresholds[i]) reached++;
-            return Mathf.Clamp(reached + 1, 1, total);
+            // 会话440：原版 `TargetTier = IndexOf(NextMilestone)+1`，而 NextMilestone 用 **HighestValue** 找
+            // （`Achievement.NextMilestone/TargetTier`）；旧码用 Current 数已达档数，最高≠当前时会偏。
+            return Mathf.Clamp(AchievementNextMilestoneIndex(a) + 1, 1, total);
+        }
+
+        /// <summary>🆕 会话440：原版 `Achievement.NextMilestone` 在 `Thresholds` 里的下标 ——
+        /// **第一个 `targetValue > HighestValue` 的档**；全达则取最后一档；无阈值 ⇒ `-1`。
+        /// <para>判据：`Achievement.cs:38-52`（`FirstOrDefault(x =&gt; x.targetValue &gt; HighestValue) ?? Last(rewards)`），
+        /// `HighestValue = Math.Max(value, highestValue)` = 本类 <see cref="AchievementHighestValue"/>。</para></summary>
+        public static int AchievementNextMilestoneIndex(Achievement a)
+        {
+            if (a == null || a.Thresholds == null || a.Thresholds.Length == 0) return -1;
+            int h = AchievementHighestValue(a.Id);
+            for (int i = 0; i < a.Thresholds.Length; i++) if (a.Thresholds[i] > h) return i;
+            return a.Thresholds.Length - 1;
+        }
+
+        /// <summary>🆕 会话440：成就描述上屏文本 = 原版 `Achievement.LocalizedText` ——
+        /// 官方模板（<see cref="Achievement.Challenge"/>，`Achievements/&lt;id&gt;`）里的 `{0}` 用
+        /// **下一档阈值 `NextMilestone.targetValue`** 填；无占位符原样返回；官方缺键时 `Challenge` 是资产原串，原样返回。
+        /// <para>现读官方表带 `{0}` 的只有三条：Ach_17 `连续登录{0}天`（首档 30）/ Ach_18 `连续登录{0}天`（首档 7）/
+        /// Ach_20 `在选秀比赛中达到{0}胜利`（首档 3）。全达后取最后一档（365/180/12），与 `AchievementTierOf` 同一档。</para></summary>
+        public static string AchievementDescriptionOf(Achievement a)
+        {
+            if (a == null) return "";
+            string tpl = a.Challenge ?? "";
+            if (tpl.IndexOf("{0}", System.StringComparison.Ordinal) < 0) return tpl;
+            int idx = AchievementNextMilestoneIndex(a);
+            int target = idx >= 0 && a.Thresholds != null ? a.Thresholds[idx] : 0;
+            return tpl.Replace("{0}", target.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         /// <summary>那一档的目标阈值（`0` = 没有数据）。</summary>
@@ -1247,12 +1381,15 @@ namespace CardPresentation
         public static float AchievementProgress01(Achievement a, int tier)
         {
             if (a == null || a.Thresholds == null || a.Thresholds.Length == 0) return 0f;
-            int idx = Mathf.Clamp(tier - 1, 0, a.Thresholds.Length - 1);
+            // 🆕 会话440（D4-ACH-003）：原版 `AchievementContainer.OnInitialize` 是
+            // `slider.maxValue = NextMilestone.targetValue; slider.value = CurrentValue`（**0 → 本档总阈值**，
+            // 可超 max 视觉封顶）。旧码按「上一档阈值→本档阈值」段内归一 ⇒ 未满档时填充偏短；改为 Current/target。
+            int idx = AchievementNextMilestoneIndex(a);
+            if (idx < 0) return 0f;
             int target = a.Thresholds[idx];
-            int from = idx > 0 ? a.Thresholds[idx - 1] : 0;
-            if (target <= from) return 1f;
+            if (target <= 0) return 1f;
             int v = AchievementValue(a.Id);
-            return Mathf.Clamp01((float)(v - from) / (target - from));
+            return Mathf.Clamp01((float)v / target);
         }
 
         /// <summary>🔶 自己设计（非原版）：**装载期一次性**兜底 —— 从没选过称号（`_titleIndex &lt; 0`）时默认装**清单第 1 条**。

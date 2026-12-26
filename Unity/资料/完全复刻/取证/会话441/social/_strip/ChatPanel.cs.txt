@@ -1,0 +1,666 @@
+using System.Collections.Generic;
+using UnityEngine;
+namespace CardPresentation
+{
+    public partial class ChatPanel : GameWindowWithTabs
+    {
+        const int QBase = 3300;
+        public const int QPanel = QBase;
+        const int QBg = QBase + 1;
+        public const int QContent = QBase + 2;
+        public const int QHead = QBase + 3, QFrame = QBase + 4, QAvatar = QBase + 5, QText = QBase + 6;
+        public const int QHit = QBase + 8;
+        public static ChatPanel LastOpened { get; private set; }
+        static readonly PxRect RootR = new PxRect(-78.12f, 0f, 1893.88f, 1080f);
+        static readonly PxRect HolderR = new PxRect(-78.12f, -4f, 1893.88f, 1076f);
+        static readonly PxRect CloseBgR = new PxRect(-2056.50f, -651.18f, 3872.26f, 1723.18f);
+        static readonly Color CloseBgTint = new Color(0f, 0f, 0f, 0.518f);
+        static readonly PxRect ChatR = new PxRect(563.88f, 146f, 1863.88f, 1076f);
+        static readonly PxRect TabBtnColR = new PxRect(229.54f, 182.82f, 590.71f, 1006.61f);
+        static readonly Vector2 TabBtnSz = new Vector2(165f, 157.684f);
+        static readonly PxRect ChatBgR = new PxRect(563.88f, 146f, 1863.88f, 1076f);
+        static readonly PxRect TabsR = new PxRect(613.88f, 161f, 1813.88f, 911f);
+        static readonly PxRect EnterR = new PxRect(613.88f, 959.47f, 1813.88f, 1026.00f);
+        static readonly PxRect InputR = new PxRect(653.88f, 979.47f, 1773.88f, 1006.00f);
+        static readonly PxRect SendBtnR = new PxRect(1750.38f, 972.735f, 1790.38f, 1012.735f);
+        static readonly PxRect CloseBtnR = new PxRect(1799.29f, 122.80f, 1873.67f, 198.40f);
+        static readonly PxRect CloseIconR = new PxRect(1807.44f, 130.78f, 1864.30f, 188.90f);
+        static readonly Vector4 ClosePad = new Vector4(-20f, -20f, -20f, -20f);
+        static readonly PxRect OptPanelR = new PxRect(176.58f, 349f, 563.88f, 739f);
+        static readonly PxRect OptNameR = new PxRect(186.16f, 349f, 554.30f, 399f);
+        const float OptRowH = 57.6f, OptRowStep = 67.6f;
+        public readonly List<string> MissingArt = new List<string>();
+        readonly ImageQuad[] _tabBg = new ImageQuad[2];
+        readonly WindowButton[] _tabBtn = new WindowButton[2];
+        Transform[] _tabRoots = new Transform[2];
+        Transform _holder, _tabCol, _enterText, _options;
+        public int BuiltMessages { get; private set; }
+        public static readonly string[] Channels = { "Global", "Alliance" };
+        public GameObject OptionsPanel { get { return _options != null ? _options.gameObject : null; } }
+        public Transform TabsHolder { get { return tabHolder; } }
+        public Transform EnterTextNode { get { return _enterText; } }
+        public Texture2D Art(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            var t = CardArt.MenuUi(name);
+            if (t == null && !MissingArt.Contains(name)) MissingArt.Add(name);
+            return t;
+        }        static Transform Node(Transform p, string n, PxRect r) { return MenuDraw.Node(p, n, r); }
+        ImageQuad Rect(Transform p, string art, PxRect r, string n, int q, Color? tint = null, bool keepAspect = false)
+        { return MenuDraw.Rect(p, art == null ? CardArt.Solid() : Art(art), r, n, q, tint, keepAspect); }
+        GameObject Nine(Transform p, string art, PxRect r, Vector4 b, string n, int q, Color? tint = null, Vector4? borderOutPx = null)
+        { var t = Art(art); return t == null ? null : MenuDraw.Nine(p, t, r, b, t.width, t.height, q, tint, true, n, borderOutPx: borderOutPx); }
+        Label Text(Transform p, PxRect r, string s, Color c, string n, float px, int q, float autoMin,
+                   bool alignLeft, float autoMax = 0f, float autoBase = 0f,
+                   TmpFont.Face face = TmpFont.Face.LatinCardBody)
+        {
+            var lb = MenuDraw.TextBox(p, r, s, c, n, px, autoMin, q, autoMax, autoBase, face: face);
+            if (lb != null && alignLeft) MenuDraw.AlignLeft(lb, r);
+            return lb;
+        }
+        public static ChatPanel Create(WindowsManager mgr)
+        {
+            var go = new GameObject("ChatPanel");
+            var win = go.AddComponent<ChatPanel>();
+            win.type = WindowType.Popup;
+            win.placement = WindowsPlacement.Canvas;
+            win.closeOnEsc = true;
+            win.extraScaleSmallScreen = 1f;
+            win.Manager = mgr;
+            WindowsManager.AttachToAnchor(win);
+            return win;
+        }
+        public override void Open()
+        {
+            LastOpened = this;
+            Build();
+            if (tabButtons != null) tabButtons.Click(StartTabIndex());
+            RefreshHighlights();
+        }
+        public void Build()
+        {
+            MenuDraw.ClearChildren(transform);
+            MissingArt.Clear();
+            _holder = Node(transform, "Holder", HolderR);
+            var cb = Node(_holder, "CloseBackground", CloseBgR);
+            Rect(cb, null, CloseBgR, "Image", QPanel, CloseBgTint);
+            MenuDraw.ShadeHit(cb, CloseBgR, QPanel, QHit, () => Close(), "CloseHit");
+            var chat = Node(_holder, "Chat", ChatR);
+            _tabCol = Node(chat, "Tab Buttons", TabBtnColR);
+            var tb = _tabCol.gameObject.AddComponent<TabButtons>();
+            tabButtons = tb;
+            tb.options.Clear();
+            visualTypes.Clear();
+            var holder = Node(_tabCol, "Buttons", TabBtnColR);
+            for (int i = 0; i < Channels.Length; i++)
+            {
+                float top = TabBtnColR.y1 + i * TabBtnSz.y;
+                _tabRoots[i] = TabButton(holder, i, Channels[i], top, top + TabBtnSz.y);
+                tb.options.Add(new TabButtons.Option
+                {
+                    type = i == 0 ? WindowTabType.ChatGlobal : WindowTabType.ChatAlliance,
+                    button = _tabRoots[i].GetComponentInChildren<WindowButton>(true),
+                });
+                visualTypes.Add(i == 0 ? WindowTabType.ChatGlobal : WindowTabType.ChatAlliance);
+            }
+            tb.Initialize(this);
+            Nine(chat, "Chat_background", ChatBgR, new Vector4(138f, 113f, 137f, 107f), "ChatBackground", QBg,
+                 new Color(1f, 1f, 1f, 0.867f));
+            MenuDraw.Absorb(transform, "AbsorbHit", ChatBgR, QPanel, QHit);
+            tabHolder = Node(chat, "Tabs", TabsR);
+            _enterText = Node(chat, "Enter Text", EnterR);
+            Nine(_enterText, "Chat_text_background", EnterR, new Vector4(53f, 43f, 52f, 43f), "Background", QBg, borderOutPx: new Vector4(26.5f, 21.5f, 26f, 21.5f));
+            var input = Node(_enterText, "InputField (TMP)", InputR);
+            var inputArea = ViewportClip.Hang(input, "Text Area", InputR,
+                                              TextInputField.AreaPad, TextInputField.AreaSoftness).transform;
+            var ph = Text(inputArea, InputR, Loc.T("MainMenu/Chat/TypeMessage"), new Color(1f, 1f, 1f, 0.439f), "Placeholder", 28f, QText,
+                 autoMin: 0f, alignLeft: true, face: TmpFont.Face.LatinCardBody);
+            if (ph != null) { ph.SetWrappingMode(3); MenuDraw.AlignLeft(ph, InputR); }
+            var textLb = Text(inputArea, InputR, "\u200b", Color.white, "Text", 28f, QText, autoMin: 0f, alignLeft: true, face: TmpFont.Face.LatinCardBody);
+            if (textLb != null) { textLb.SetWrappingMode(3); MenuDraw.AlignLeft(textLb, InputR); }
+            TextInputField.Bind(input, new PromptContext.InputData("ChatInput", "MainMenu/Chat/TypeMessage"), ph, textLb, ChatSend.CharLimit, v => ChatSend.SubmitByEnter(this), StripRichTextTags);
+            MenuDraw.Hit(input, "InputHit", InputR, QHit, () => ChatSend.Begin(this));
+            var send = Node(_enterText, "Button", SendBtnR);
+            var sendIcon = Rect(send, "40k_UI_Chat_send", SendBtnR, "Image", QBg, null, true);
+            var sendHit = MenuDraw.Hit(send, "Hit", SendBtnR, QHit, () => ChatSend.Send(this),
+                clickCue: WindowSounds.SendMessageCue);
+            var sendWb = sendHit != null ? sendHit.GetComponent<WindowButton>() : null;
+            if (sendWb != null && sendIcon != null) sendWb.TintOn(sendIcon);
+            _sendBtn = sendWb; _inputHint = ph;
+            var closeBase = Rect(chat, "UI_Button_Round_background", CloseBtnR, "Generic Close Button Orange", QBg, null, true);
+            var close = closeBase != null ? closeBase.transform : Node(chat, "Generic Close Button Orange", CloseBtnR);
+            var closeFaceQ = Rect(close, "40k_general_bt_yellow", CloseIconR, "Background", QContent, null, true);
+            Rect(close, "40k_general_bt_yellow_close", CloseIconR, "Icon", QContent + 1, null, true);
+            MenuDraw.Hit(close, "Hit", MenuDraw.PaddedRect(CloseIconR, ClosePad),
+                         QHit, () => Close(), closeFaceQ, "40k_general_bt_yellow",
+                         "40k_general_bt_yellow_hover", clickCue: WindowSounds.DefaultCloseCue);
+            _options = Node(chat, "Player Options Panel", OptPanelR);
+            Nine(_options, "40k_topmarquee_currency_display BW", OptPanelR, new Vector4(15f, 15f, 15f, 15f),
+                 "Background", QContent, new Color(0.311f, 0.201f, 0.201f, 1f));
+            _optName = Text(_options, OptNameR, "Fulanito Name", Color.white, "Name", 40f, QText, 10f, false, 40f, 21f, face: TmpFont.Face.LatinCardBody);
+            MenuDraw.SetVAlign(_optName, Label.VAlign.Capline, OptNameR);
+            var optBtns = Node(_options, "Buttons", new PxRect(176.58f, 399f, 563.88f, 727f));
+            string[] acts = { "Add as a friend", "Challenge", "Report message", "Block player", "Profile" };
+            string[] nodes = { "Add as a friend", "Challenge", "Report", "Block", "Profile" };
+            string[] actTerms = { "MainMenu/Chat/Add", "MainMenu/Chat/Challenge", "MainMenu/Chat/Report",
+                                  "MainMenu/Chat/Block", null };
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                float y = OptPanelR.y1 + 50f + i * OptRowStep;
+                var rowR = new PxRect(OptPanelR.x1 + 15f, y, OptPanelR.x2 - 15f, y + OptRowH);
+                var row = Node(optBtns, nodes[i], rowR);
+                var rowNine = Nine(row, "UI_Button_Mulligan", rowR, new Vector4(333f, 96f, 333f, 96f), "Image", QContent, borderOutPx: new Vector4(111f, 32f, 111f, 32f));
+                string shown = actTerms[i] != null ? Loc.T(actTerms[i]) : acts[i];
+                var textR = new PxRect(rowR.x1 + 12.69f, rowR.y1 - 19.65f, rowR.x2 - 13.84f, rowR.y1 + 57.14f);
+                var bt = Text(row, textR, shown, Color.white, "Button Text", 30f, QText, 10f, false, 30f, 12f, face: TmpFont.Face.LatinCardBody);
+                MenuDraw.SetVAlign(bt, Label.VAlign.Capline, textR);
+                string act = acts[i];
+                var hitR = MenuDraw.Union(rowR, textR);
+                var oh = MenuDraw.Hit(row, "Hit", hitR, QHit, () => OnOption(act),
+                                      clickCue: WindowSounds.PositiveCue);
+                var owb = oh != null ? oh.GetComponent<WindowButton>() : null;
+                if (owb != null) owb.BindNine(rowNine, "UI_Button_Mulligan");
+                if (act == "Add as a friend") _optAddFriend = owb;
+            }
+            _options.gameObject.SetActive(false);
+            BuildTabs();
+            if (MissingArt.Count > 0)
+                Debug.LogWarning("[Chat] ⚠️ 有 " + MissingArt.Count + " 张图取不到（**这些件没画**）："
+                                 + string.Join("、", MissingArt.ToArray()));
+        }
+        const string TabArtOff = "40K_settings_button";
+        const string TabArtOn = "40K_settings_button_hover";
+        const string TabArtHover = "40K_settings_button_selected";
+        const string TabArtPressed = "40K_settings_button_pressed";
+        static string TabChannelIcon(int idx)
+        {
+            return (idx == 0) ? "40K_Chat_icon_Global" : "40K_Chat_icon_Alliance_v2";
+        }
+        static readonly Color TabBgTint = new Color(1f, 0.427f, 0f, 1f);
+        Transform TabButton(Transform parent, int idx, string label, float y1, float y2)
+        {
+            var r = new PxRect(TabBtnColR.x2 - TabBtnSz.x, y1, TabBtnColR.x2, y2);
+            var b = Node(parent, "Orange Tab Toggle " + idx, r);
+            _tabBg[idx] = Rect(b, TabArtOff, r, "button_bg", QBg, TabBgTint);
+            var iconR = new PxRect(r.x1, r.y1 + 17.34f, r.x2 - 5f, r.y2 - 15.01f);
+            Rect(b, TabChannelIcon(idx), iconR, "Icon", QContent, null, true);
+            Text(b, new PxRect(r.x1 + 5f, r.y1 + 106.04f, r.x2 - 5f, r.y1 + 146.04f), label, Color.white,
+                 "Label", 35f, QText, 10f, false, 35f, 35f, face: TmpFont.Face.LatinCardBody);
+            var hit = MenuDraw.Hit(b, "Hit", r, QHit, () => tabButtons.Click(idx),
+                                   _tabBg[idx], TabArtOff, TabArtHover, TabArtPressed,
+                                   clickCue: WindowSounds.SelectToggleCue);
+            _tabBtn[idx] = hit != null ? hit.GetComponent<WindowButton>() : null;
+            if (_tabBtn[idx] != null) _tabBtn[idx].Bind(_tabBg[idx], TabArtOff, TabArtHover, TabArtPressed, TabArtOn);
+            if (_tabBtn[idx] != null)
+            {
+                _tabBtn[idx].allowClickWhenAlreadySelected = false;
+                _tabBtn[idx].isOn = () => tabButtons != null && tabButtons.CurrentVisualIndex == idx;
+            }
+            return b;
+        }
+        void BuildTabs()
+        {
+            tabs.Clear();
+            for (int i = 0; i < Channels.Length; i++)
+            {
+                var t = Node(tabHolder, "Chat Tab " + Channels[i], TabsR);
+                var page = t.gameObject.AddComponent<ChatTab>();
+                page.SetHost(this, t, TabsR, Channels[i]);
+                tabs.Add(page);
+                t.gameObject.SetActive(false);
+            }
+            foreach (var t in tabs) t.Setup();
+            var tab = tabs.Count > 0 ? tabs[0] as ChatTab : null;
+            if (tab != null) tab.OnOpen();
+        }
+        public override void RefreshHighlights()
+        {
+            int sel = tabButtons != null ? tabButtons.CurrentVisualIndex : -1;
+            for (int i = 0; i < _tabBg.Length; i++)
+            {
+                if (_tabBg[i] == null) continue;
+                var t = Art(i == sel ? TabArtOn : TabArtOff);
+                if (t == null) continue;
+                _tabBg[i].SetTexture(t);
+                _tabBg[i].SetAspect(TabBtnSz.x / TabBtnSz.y);
+                if (_tabBtn[i] != null) _tabBtn[i].SetNormalTex(t);
+            }
+        }
+        void OnOption(string act)
+        {
+            if (act == "Challenge")
+            {
+                Debug.Log("[Chat] `Challenge` ⇒ 开**好友挑战弹窗**（原版走 `ChallengeManager.OpenStartChallengeWindow`）");
+                var wm = Manager;
+                if (wm != null)
+                {
+                    var d = DuelPopupWindow.Create(wm, "Everrookie2");
+                    wm.OpenWindow(d);
+                }
+                else Debug.LogWarning("[Chat] 没有 `WindowsManager`，挑战弹窗开不了");
+                return;
+            }
+            if (act == "Block player" || act == "Report message" || act == "Add as a friend")
+            {
+                ShowConfirmation(ConfirmTextOf(act), () => { if (act == "Block player") ChatCache.BlockPlayer(OptionsFor != null ? OptionsFor.PlayerId : null); else LogServerOnly(act); });
+                return;
+            }
+            LogServerOnly(act);
+        }
+        void LogServerOnly(string act)
+        {
+            Debug.Log("[Chat] `" + act + "`：要**服务器**（原版 `ChatPlayerOptionsPanel." + act.Replace(" ", "") + "`）。");
+        }
+        static string ConfirmTextOf(string act)
+        {
+            switch (act)
+            {
+                case "Block player": return "Block this player?";
+                case "Report message": return "Report this message?";
+                case "Add as a friend": return "Send a friend request?";
+                default: return "Are you sure?";
+            }
+        }
+        public void ShowConfirmation(string confirmationText, System.Action onConfirm)
+        {
+            var wm = Manager;
+            if (wm == null)
+            {
+                Debug.LogWarning("[Chat] 没有 `WindowsManager` ⇒ 确认弹窗开不了（原版 `ShowConfirmation` 这一跳）");
+                return;
+            }
+            wm.ShowPopUp(confirmationText, Loc.T("MainMenu/General/OK"),
+                         onConfirm != null ? onConfirm : (System.Action)(() => { }),
+                         Loc.T("MainMenu/General/Cancel"), null);
+        }
+        public void RefreshMessages()
+        {
+            foreach (var t in tabs)
+            {
+                var ct = t as ChatTab;
+                if (ct != null && ct.gameObject.activeSelf) ct.Rebuild();
+            }
+        }
+        Label _optName;
+        Label _inputHint;
+        WindowButton _optAddFriend, _sendBtn;
+        public SocialData.ChatMessage OptionsFor { get; private set; }
+        public void ShowOptionsFor(SocialData.ChatMessage m, float rowCenterY = float.NaN)
+        {
+            if (_options == null) { Debug.LogWarning("[Chat] 选项面板没建起来（`_options == null`）—— 点不开"); return; }
+            OptionsFor = m;
+            if (_optName != null)
+                _optName.SetText(m != null && !string.IsNullOrEmpty(m.Sender) ? m.Sender : "");
+            if (_optAddFriend != null)
+            {
+                bool alreadyFriend = m != null && IsFriend(m.PlayerId);
+                _optAddFriend.Interactable = !alreadyFriend;
+            }
+            _options.gameObject.SetActive(true); if (!float.IsNaN(rowCenterY)) { float dy = rowCenterY - (OptPanelR.y1 + OptPanelR.y2) * 0.5f; MenuDraw.ApplyPxRect(_options, _options.parent, new PxRect(OptPanelR.x1, OptPanelR.y1 + dy, OptPanelR.x2, OptPanelR.y2 + dy)); }
+            Debug.Log("[Chat] 开选项面板：对着「" + (m != null ? m.Sender : "?") + "」"
+                    + "（原版 `ChatPanel.ShowOptionsPanel → ChatPlayerOptionsPanel.ShowOptionsFor(message)`；"
+                    + "5 个钮的落地仍要服务器）");
+        }
+        public static bool IsFriend(string playerId)
+        {
+            return SocialData.IsFriend(playerId);
+        }
+        protected override void OnTabChange()
+        {
+            base.OnTabChange();
+            if (_options != null && _options.gameObject.activeSelf)
+            {
+                _options.gameObject.SetActive(false);
+                Debug.Log("[Chat] 切页 ⇒ 收起 `Player Options Panel`（原版 `ChatPanel.OnTabChange` 第一句）");
+            }
+            OptionsFor = null;
+            CheckChatBan();
+        }
+        public void CheckChatBan()
+        {
+            int channelType = CurrentChannelType();
+            bool banned = ChatBanProvider != null && ChatBanProvider(channelType);
+            if (_sendBtn != null) _sendBtn.Interactable = !banned;
+            if (_inputHint != null)
+                _inputHint.SetText(banned ? BannedInputText : Loc.T("MainMenu/Chat/TypeMessage"));
+            Debug.Log("[Chat] 禁言检查：频道 " + channelType + " ⇒ " + (banned ? "**已禁言**（发送键置灰）" : "没禁言")
+                    + (ChatBanProvider == null ? "（本地没有禁言数据源 ⇒ 恒「没禁言」）" : ""));
+        }
+        public static System.Func<int, bool> ChatBanProvider;
+        public const string BannedInputText = "You are banned from this chat channel.";
+        int CurrentChannelType()
+        {
+            var tab = CurrentTabView as ChatTab;
+            string ch = tab != null ? tab.Channel : (Channels.Length > 0 ? Channels[0] : null);
+            for (int i = 0; i < Channels.Length; i++) if (Channels[i] == ch) return i;
+            return 0;
+        }
+    }
+    public static partial class ChatMessageRow
+    {
+        const float PadX = 25f;
+        const float HeadTop = RowPadTop, HeadH = 25f;
+        const float MsgTop = 47f;
+        const float PBW = 146.03f, PBH = 163.14f;
+        const float PBdx = 45f, PBdy = 15f;
+        static Label Text(Transform p, PxRect r, string s, Color col, string n, float px, int q, PxRect? clip,
+                          Vector2 clipSoft, bool alignLeft = false, bool alignRight = false,
+                          TmpFont.Face face = TmpFont.Face.LatinCardBody)
+        {
+            if (!MenuDraw.VisibleAbove(p, r, clip)) return null;
+            var lb = MenuDraw.TextBox(p, r, s, col, n, px, 0f, q, face: face);
+            if (lb == null) return null;
+            if (alignLeft) MenuDraw.AlignLeft(lb, r);
+            else if (alignRight) MenuDraw.AlignRight(lb, r);
+            MenuDraw.ClipText(lb, clip, clipSoft);
+            return lb;
+        }
+        public static void Build(ChatPanel win, Transform content, SocialData.ChatMessage m, PxRect r,
+                                 PxRect? clip = null, Vector2 clipSoft = default(Vector2))
+        {
+            var row = MenuDraw.Node(content, "ChatMessageRow", r);
+            float w = r.W;
+            var bgTex = win.Art("WF_9Sliced");
+            if (bgTex != null)
+                MenuDraw.Nine(row, bgTex, r, new Vector4(62f, 62f, 62f, 62f), bgTex.width, bgTex.height,
+                              ChatPanel.QContent, RowBgColor(m.Mine), true, "RowBackground",
+                              clip: clip, clipSoftness: clipSoft);
+            float padL = RowPadLeft(m.Mine), padR = RowPadRight(m.Mine);
+            var headR = new PxRect(r.x1 + padL, r.y1 + HeadTop, r.x2 - padR, r.y1 + HeadTop + HeadH);
+            var head = MenuDraw.Node(row, m.Mine ? "Player Header" : "Friend Header", headR);
+            var sR = new PxRect(headR.x1, headR.y1, headR.x2, headR.y1 + 24.38f);
+            Text(head, sR, m.Sender ?? "", new Color(0.337f, 0.843f, 0.4f, 1f), "Sender", 18f, ChatPanel.QHead, clip,
+                 clipSoft, alignLeft: !m.Mine, alignRight: m.Mine, face: TmpFont.Face.LatinCardBody);
+            Text(head, sR, SocialData.TimeText(m), new Color(0.84f, 0.84f, 0.84f, 1f), "Time", 18f, ChatPanel.QHead, clip,
+                 clipSoft, alignLeft: m.Mine, alignRight: !m.Mine, face: TmpFont.Face.LatinCardBody);
+            float pcx = m.Mine ? (r.x2 - padR + PBdx) : (r.x1 + padL - PBdx);
+            var pbr = new PxRect(pcx - PBW * 0.5f, headR.y1 - PBdy, pcx + PBW * 0.5f, headR.y1 - PBdy + PBH);
+            var pb = MenuDraw.Node(head, "Profile border", pbr);
+            MenuDraw.Rect(pb, win.Art("Player_Profile_Border"), pbr, "Border", ChatPanel.QFrame, null, true, clip,
+                          clipSoft);
+            var pcR = new PxRect(pbr.x1 + 2.8f - 127.59f, pbr.y1 + 16.3f - 128.6f,
+                                 pbr.x1 + 2.8f + 127.59f, pbr.y1 + 16.3f + 128.6f);
+            MenuDraw.Rect(pb, string.IsNullOrEmpty(m.AvatarArt) ? null : CardArt.Cosmetics(m.AvatarArt),
+                          pcR, "Profile content", ChatPanel.QAvatar, null, true, clip, clipSoft);
+            var msgLb = Text(row, new PxRect(r.x1 + padL, r.y1 + MsgTop, r.x2 - padR, r.y2 - RowPadBottom), BodyText(m),
+                 Color.white, "Message", 22f, ChatPanel.QText, clip, clipSoft, alignLeft: true,
+                 face: TmpFont.Face.LatinCardBody); if (msgLb != null) msgLb.CjkFallbackFace = true; ApplyTranslationFont(msgLb, m);
+            if (!m.Mine) MenuDraw.Hit(pb, "Hit", pbr, ChatPanel.QHit + 1, () => win.ShowOptionsFor(m, (r.y1 + r.y2) * 0.5f), clip: clip); MenuDraw.Hit(row, "MessageHit", r, ChatPanel.QHit, () => OnRowClicked(win, m), clip: clip);
+        }
+        public static Color RowBgColor(bool mine)
+        {
+            return mine ? new Color(0.0431f, 0.0941f, 0.1333f, 0.808f)
+                        : new Color(0.1059f, 0.0039f, 0.0039f, 0.706f);
+        }
+        public static float RowPadLeft(bool mine) { return mine ? PadX : PadX + PadSwap; }
+        public static float RowPadRight(bool mine) { return mine ? PadX + PadSwap : PadX; }
+        public const float PadSwap = 35f;
+        static readonly HashSet<string> _saidOnce = new HashSet<string>();
+        static void OnRowClicked(ChatPanel win, SocialData.ChatMessage m)
+        {
+            if (win == null || m == null) return;
+            if (m.Type == SocialData.ChatMessage.TypeMessage || m.Type == SocialData.ChatMessage.TypeAnnouncement)
+            {
+                if (_saidOnce.Add("translate"))
+                    Debug.LogWarning("[Chat] 点消息行 = 原版 `TranslateMessage()` —— 它走**远端 `TranslationService`**，"
+                                   + "本地没有对等物 ⇒ **不翻译、保持原文**（⛔ 不假装翻译过；三态字段 `TranslationStatus` 已留）。");
+                return;
+            }
+            if (m.Type != SocialData.ChatMessage.TypeDeckShare)
+            {
+                if (_saidOnce.Add("type" + m.Type))
+                    Debug.Log("[Chat] 点消息行：类型 " + m.Type + " 在原版 `OnMessageClicked` 里**没有分支**（只有 50/100/150 三档）⇒ 什么都不做。");
+                return;
+            }
+            string data = m.LocData;
+            if (string.IsNullOrEmpty(data))
+            {
+                Debug.LogWarning("[Chat] `DeckShare` 消息没有 `LocData`（原版 `data`）⇒ 打不开卡组详情（⛔ 不编一个空卡组）。");
+                return;
+            }
+            int cut = data.LastIndexOf('\n');
+            string deckString = cut >= 0 ? data.Substring(cut + 1) : data;
+            var deck = RuleEngine.DeckLibrary.ImportString(deckString, CollectionData.Card);
+            if (deck == null)
+            {
+                Debug.LogWarning("[Chat] `DeckShare` 的卡组串**解析不出来** ⇒ 打不开卡组详情（⛔ 不静默）。");
+                return;
+            }
+            var mgr = win.Manager;
+            if (mgr == null)
+            {
+                Debug.LogWarning("[Chat] 没有 `WindowsManager` ⇒ `DeckShare` 的卡组详情开不了。");
+                return;
+            }
+            var info = new CollectionData.DeckInfo
+            {
+                Name = deck.Name ?? "",
+                WarlordId = deck.WarlordId,
+                Count = deck.CardIds != null ? deck.CardIds.Count : 0,
+                CardbackId = deck.CardbackId,
+                GameMode = deck.GameMode,
+            };
+            var hero = CollectionData.Card(deck.WarlordId);
+            info.Faction = hero != null ? hero.Faction : "";
+            var popup = DeckInfoPopup.CreateForPicked(mgr, -1, deck, info,
+                                                      DeckInfoPopup.DeckInfoState.Import, false, null, null);
+            mgr.OpenWindow(popup);
+            Debug.Log("[Chat] `DeckShare` ⇒ 开 `Deck info Popup`（**Import** 态）· 卡组「" + info.Name + "」"
+                    + "（原版 `ChatMessageUI.OnMessageClicked` → `WindowsManager.OpenWindow<DeckInfoPopup>(context)`）");
+        }
+    }
+    public static class ChatSend
+    {
+        public const int CharLimit = 200;
+        public const string InputPath = "Holder/Chat/Enter Text/InputField (TMP)";
+        public const string TextPath = "Holder/Chat/Enter Text/InputField (TMP)/Text Area/Text";
+        public const string SendPath = "Holder/Chat/Enter Text/Button";
+        public static string LastSent { get; private set; }
+        public static int SendCount { get; private set; }
+        public static TextInputField InputOf(ChatPanel win)
+        {
+            if (win == null) return null;
+            var t = win.transform.Find(InputPath);
+            return t != null ? t.GetComponent<TextInputField>() : null;
+        }
+        public static Label TextLabelOf(ChatPanel win)
+        {
+            if (win == null) return null;
+            var t = win.transform.Find(TextPath);
+            return t != null ? t.GetComponent<Label>() : null;
+        }
+        public static int ChannelIndexOf(ChatPanel win)
+        {
+            string ch = null;
+            var tab = win != null ? win.CurrentTabView as ChatTab : null;
+            if (tab != null) ch = tab.Channel;
+            if (ch == null && ChatPanel.Channels.Length > 0) ch = ChatPanel.Channels[0];
+            for (int i = 0; i < ChatPanel.Channels.Length; i++) if (ChatPanel.Channels[i] == ch) return i;
+            return 0;
+        }
+        public static bool IsBanned(ChatPanel win)
+        {
+            var p = ChatPanel.ChatBanProvider;
+            return p != null && p(ChannelIndexOf(win));
+        }
+        public static void Begin(ChatPanel win)
+        {
+            var input = InputOf(win);
+            if (input == null)
+            {
+                Debug.LogWarning("[Chat] 输入框那颗 `TextInputField` 不在（`" + InputPath + "`）⇒ **点输入框打不了字**（如实说，不静默）");
+                return;
+            }
+            if (IsBanned(win))
+            {
+                Debug.LogWarning("[Chat] 当前频道**已禁言** ⇒ 输入框不进入编辑（原版 `ChatPanel.CheckChatBan` 把输入框置灰）。");
+                return;
+            }
+            input.BeginEdit();
+            Debug.Log("[Chat] 输入框进入编辑 —— ⚠️ **离线**：打进去的字按发送键只会在**本机**回显一行、对端收不到"
+                    + "（原版这一路走 Photon Chat，已关服；用户 2026-09-26 口径「网络聊天暂不做，界面照建」）。");
+        }
+        public static void SubmitByEnter(ChatPanel win)
+        {
+            if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+            {
+                Debug.Log("[Chat] Enter + Shift ⇒ **不发**（原版 `ChatPanel.Update` 里 Shift 按住时跳过发送，只退出编辑）。");
+                return;
+            }
+            Send(win);
+        }
+        public static bool Send(ChatPanel win)
+        {
+            if (win == null)
+            {
+                Debug.LogWarning("[Chat] 发送键：没有窗实例 ⇒ 不发（不静默）。");
+                return false;
+            }
+            var input = InputOf(win);
+            if (input == null)
+            {
+                Debug.LogWarning("[Chat] 发送键：输入框那颗 `TextInputField` 不在（`" + InputPath + "`）⇒ 拿不到正文、不发（如实说）。");
+                return false;
+            }
+            string text = ChatPanel.StripRichTextTags(input.Value);
+            if (IsBanned(win))
+            {
+                Debug.LogWarning("[Chat] 发送键：当前频道**已禁言** ⇒ 不发（原版 `TrySendMessage` 第 1 道闸 = `IsBannedFromChat`，且 `CheckChatBan` 把发送键置灰）。");
+                return false;
+            }
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                Debug.Log("[Chat] 发送键：输入框是**空的 / 只有空白** ⇒ 什么都不发（原版 `TrySendMessage` 用 `string.IsNullOrWhiteSpace` 判这一道）。");
+                return false;
+            }
+            int chIdx = ChannelIndexOf(win);
+            string channel = ChatPanel.Channels.Length > chIdx ? ChatPanel.Channels[chIdx] : ChatPanel.Channels[0];
+            var msg = new SocialData.ChatMessage
+            {
+                Type = SocialData.ChatMessage.TypeMessage,
+                Channel = channel,
+                Sender = ProfileData.PlayerName,
+                Text = text,
+                Mine = true,
+                AvatarArt = ProfileData.AvatarArt,
+                TimestampMs = (long)(System.DateTime.UtcNow - new System.DateTime(1970, 1, 1, 0, 0, 0, System.DateTimeKind.Utc)).TotalMilliseconds,
+            };
+            SocialData.ChatMessages.Add(msg);
+            LastSent = text;
+            SendCount++;
+            input.EndEdit(true);
+            input.Clear();
+            win.RefreshMessages();
+            Debug.Log("[Chat] ⇒ 本地回显第 " + SendCount + " 条（频道 " + channel + "）：「" + text + "」"
+                    + " —— ⚠️ **离线**：原版这一跳是 `ChatGlobalManager.SendMessage*`（Photon Chat，已关服）⇒ "
+                    + "**对端收不到**，只在本机这一页看得见（用户 2026-09-26 口径）。");
+            return true;
+        }
+    }
+    public partial class ChatPanel
+    {
+        public class ChatPanelContext
+        {
+            public string startingChannel;
+            public ChatPanelContext(string channel) { startingChannel = channel; }
+        }
+        string _startingChannel;
+        public string StartingChannel { get { return _startingChannel; } set { _startingChannel = value; } }
+        protected override void SetupData(object data)
+        {
+            var ctx = data as ChatPanelContext;
+            if (ctx != null) _startingChannel = ctx.startingChannel;
+            base.SetupData(data);
+        }
+        public static int TabIndexForChannel(string channel)
+        {
+            if (string.IsNullOrEmpty(channel)) return 0;
+            for (int i = 0; i < Channels.Length; i++) if (Channels[i] == channel) return i;
+            return 0;
+        }
+        int StartTabIndex()
+        {
+            int idx = TabIndexForChannel(_startingChannel);
+            _startingChannel = null;
+            return idx;
+        }
+        public const int RichTextTagCount = 18;
+        static readonly string[] RichTextTagsToRemove =
+        {
+            "<align=", "<alpha=", "<cspace=", "<font=", "<indent=", "<line-height=",
+            "<line-indent=", "<link=", "<margin=", "<mspace=", "<nobr>", "<page>",
+            "<pos=", "<size=", "<sprite=", "<style=", "<voffset=", "<width=",
+        };
+        public static string StripRichTextTags(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return s ?? "";
+            string outp = s;
+            for (int i = 0; i < RichTextTagsToRemove.Length; i++)
+                outp = outp.Replace(RichTextTagsToRemove[i], "");
+            return outp;
+        }
+        void Update()
+        {
+            var input = ChatSend.InputOf(this);
+            if (input == null || !input.Editing) return;
+            string v = input.Value ?? "";
+            string s = StripRichTextTags(v);
+            if (!string.Equals(s, v, System.StringComparison.Ordinal)) input.SetValue(s);
+        }
+    }
+    public static partial class ChatMessageRow
+    {
+        public const float RowPadTop = 10f, RowPadBottom = 10f;
+        public const int TransNormal = 0, TransTranslating = 1, TransTranslated = 2;
+        public const string TranslatingTipTerm = "MainMenu/Messages/Translating";
+        const string GreenMatPath = "Fonts/Pragati-Regular Light Green";
+        const string CreamMatPath = "Fonts/Pragati-Regular Light Cream";
+        public static string BodyText(SocialData.ChatMessage m)
+        {
+            string t = SocialData.Text(m) ?? "";
+            if (m == null || m.TranslationStatus != TransTranslating) return t;
+            return t.TrimEnd('\n') + " (" + Loc.T(TranslatingTipTerm) + ")";
+        }
+        public static void ApplyTranslationFont(Label lb, SocialData.ChatMessage m)
+        {
+            if (lb == null || m == null) return;
+            string res, what;
+            switch (m.TranslationStatus)
+            {
+                case TransNormal: return;
+                case TransTranslating: res = GreenMatPath; what = "Translating"; break;
+                case TransTranslated: res = CreamMatPath; what = "Translated"; break;
+                default:
+                    if (_saidOnce.Add("trans" + m.TranslationStatus))
+                        Debug.LogWarning("[Chat] 未知的翻译态 " + m.TranslationStatus
+                                       + "（原版只有 0/1/2 三档）⇒ 按 Normal 处理（不换材质）。");
+                    return;
+            }
+            if (lb.ActualFace != TmpFont.Face.LatinCardBody)
+            {
+                if (_saidOnce.Add("transFace"))
+                    Debug.LogWarning("[Chat] 翻译态「" + what + "」没换材质：正文含汉字 ⇒ 这个标签实际用 CJK 面"
+                                   + "（Noto 图集），Pragati 的材质套上去会取错图集（⛔ 不静默）。");
+                return;
+            }
+            var mat = TransMaterial(res, what);
+            if (mat != null) lb.SetFontMaterial(mat);
+        }
+        static readonly Material[] _transMats = new Material[3];
+        static Material TransMaterial(string resPath, string what)
+        {
+            int i = resPath == GreenMatPath ? TransTranslating : TransTranslated;
+            if (_transMats[i] != null) return _transMats[i];
+            var m = Resources.Load<Material>(resPath);
+            if (m == null)
+            {
+                if (_saidOnce.Add("transMiss" + i))
+                    Debug.LogWarning("[Chat] `Resources/" + resPath + ".mat` 取不到 ⇒ 翻译态「" + what
+                                   + "」不换材质（⛔ 不静默）。");
+                return null;
+            }
+            _transMats[i] = m;
+            return m;
+        }
+    }
+}

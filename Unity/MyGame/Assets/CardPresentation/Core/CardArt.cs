@@ -348,6 +348,28 @@ namespace CardPresentation
         /// <summary>卡框的最高档（原版 `CardTier.Tier4`）—— **本作所有卡都用它**，见 <see cref="TierOf"/>。</summary>
         public const int MaxTier = 4;
 
+        // ============================================================ 🆕 2026-12-26（会话441）全卡最高级卡框（用户口径）
+        // 用户原话：「需要所有卡牌升级到最高级的卡框」。原版 `CardTier.Tier4` = 最高档；复刻 `CardView.CardTierFor` 原来把它
+        // 接到玩家存档 `CardProgress.Level(artId)`（缺省1=T1），所以大多数卡只画 T1 素框。
+        // 取舍（子代理审计 `取证/会话441/card_frame_max/报告_卡框最高档_静态审计.md` §3）：
+        //   · **只改显示层**：所有运行期卡面（收藏/卡组/详情/战斗/开包/奖励预览、以及残骸/死亡爆散/虫群合并三处 matcap 旁路）
+        //     统一按 `MaxTier` 取卡框 + 对应 SDF + 对应 matcap。框与 SDF 必须同档（Leviathan T4 部队的 SDF 原版复用 T3，
+        //     由 `CardArtClanFrames.SdfTier` 处理）。
+        //   · ⛔ **不改数据/存档**：`CardProgress.Level/SetLevel`、升级/降级按钮、XP、成就、`DebugFrameTier` 探针档位全部照旧。
+        //     这是**有意偏离原版「新卡T1、升级才换框」**的产品口径；`DebugFrameTier>0` 仍可强迫低档做探针/自检。
+        //   · 若哪天要恢复「按卡自身等级换框」：把 `AllCardsShowMaxTier` 改 false 即可（唯一开关，返回 `CardProgress.Level`）。
+        /// <summary>`true` = 所有卡牌显示最高档（Tier4）卡框/SDF/matcap（会话441 用户口径，默认开）。</summary>
+        public const bool AllCardsShowMaxTier = true;
+
+        /// <summary>🆕 会话441：卡面渲染用的显示档（1 基 1..MaxTier）。`AllCardsShowMaxTier` 开 ⇒ 恒 `MaxTier`；
+        /// 关 ⇒ 原口径：空 artId（演示/占位卡）`MaxTier`，真卡取 `CardProgress.Level(artId)`。
+        /// ⛔ 只给渲染层用；数据等级仍读 `CardProgress.Level`。</summary>
+        public static int DisplayTierFor(string artId)
+        {
+            if (AllCardsShowMaxTier) return MaxTier;
+            return string.IsNullOrEmpty(artId) ? MaxTier : Mathf.Clamp(CardProgress.Level(artId), 1, MaxTier);
+        }
+
         /// <summary>（旧）按稀有度/阵营推档 —— **原版里这条映射不存在**，保留只为对照历史，**别再调用**。</summary>
         static int TierOfLegacy(string rarity, string faction)
         {

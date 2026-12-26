@@ -7345,22 +7345,35 @@ public static class ShellScene
                 var q1 = bg1 != null ? bg1.GetComponent<ImageQuad>() : null;
                 var hit0 = pc0 != null ? FindChildIn(pc0, "Hit") : null;
                 var wb0 = hit0 != null ? hit0.GetComponent<WindowButton>() : null;
+                var hit1 = pc1 != null ? FindChildIn(pc1, "Hit") : null;
+                var wb1 = hit1 != null ? hit1.GetComponent<WindowButton>() : null;
                 CheckTrue(q0 != null && q0.Texture == bgProbe,
                           "★ 底图画出来了：`Army Container/Army Image Background` 是 `ImageQuad`、贴的正是该阵营那张"
                         + "（自检探针；`Tooltip` 那一族的 `_missArt` 在真缺图时会出声）");
-                CheckTrue(q1 != null && wb0 != null,
-                          "（前提 · 不静默）第 2 个容器也有底图、第 1 个容器的命中区上有 `WindowButton`（取不到 ⇒ 下面三条不跑）");
-                if (q0 != null && q1 != null && wb0 != null)
+                CheckTrue(q1 != null && wb0 != null && wb1 != null,
+                          "（前提 · 不静默）第 2 个容器也有底图、两颗容器的命中区上都有 `WindowButton`（取不到 ⇒ 下面几条不跑）");
+                if (q0 != null && q1 != null && wb0 != null && wb1 != null)
                 {
+                    // 🆕 2026-12-26（会话440 宿主实跑改期望 · 原版守卫）：`_selectedArmy = 0` ⇒ 第 0 格是**已选中**的
+                    //   `Army Container`（EverguildToggle, allowClickWhenAlreadySelected=false, isOn=true）。
+                    //   原版 `OnPointerEnter/OnPointerDown` 首句 `if(!allowClick… && m_IsOn) return;` ⇒ 已选中格不吃 hover/Pressed。
+                    //   旧断言拿已选中的第 0 格量 0.9608/0.7843 —— 那是把「选中态被守卫挡掉」当红；改量**未选中**的第 1 格。
                     wb0.Enter();
-                    CheckNear(q0.Tint.g, 0.9607843f, 1e-4f,
-                              "★ 悬停 ⇒ **底图**色键 = 0.9608（原版 `m_Colors.m_HighlightedColor`；`m_Transition=1` 的落点 = `m_TargetGraphic` = 这颗底图）");
-                    CheckNear(q1.Tint.g, 1f, 1e-4f,
-                              "★ 灭自证：**另一格**的底图仍是 1.0（`TintOn` 只接自己那一颗 ⇒ 挡「把整列一起染了」）");
+                    CheckNear(q0.Tint.g, 1f, 1e-4f,
+                              "★ 已选中的第 0 格：悬停**不染色**（原版 `EverguildToggle.OnPointerEnter` 对 m_IsOn 早退；会话439 守卫之前这里会变 0.9608）");
                     wb0.Press();
-                    CheckNear(q0.Tint.g, 0.7843137f, 1e-4f, "★ 按下 ⇒ 0.7843（原版 `m_PressedColor`）");
+                    CheckNear(q0.Tint.g, 1f, 1e-4f,
+                              "★ 已选中的第 0 格：按下也**不进 Pressed 色**（原版 `OnPointerDown` 同一条守卫；旧码会变 0.7843）");
                     wb0.Release(); wb0.Exit();
-                    CheckNear(q0.Tint.g, 1f, 1e-4f, "★ 抬起 + 移开 ⇒ 回 **1.0**（灭自证：恒高亮 ⇒ 红）");
+                    wb1.Enter();
+                    CheckNear(q1.Tint.g, 0.9607843f, 1e-4f,
+                              "★ 未选中的第 1 格：悬停 ⇒ **底图**色键 = 0.9608（原版 `m_Colors.m_HighlightedColor`；`m_Transition=1` 的落点 = `m_TargetGraphic` = 这颗底图）");
+                    CheckNear(q0.Tint.g, 1f, 1e-4f,
+                              "★ 灭自证：**另一格**（已选中的第 0 格）底图仍是 1.0（`TintOn` 只接自己那一颗 ⇒ 挡「把整列一起染了」）");
+                    wb1.Press();
+                    CheckNear(q1.Tint.g, 0.7843137f, 1e-4f, "★ 未选中格按下 ⇒ 0.7843（原版 `m_PressedColor`）");
+                    wb1.Release(); wb1.Exit();
+                    CheckNear(q1.Tint.g, 1f, 1e-4f, "★ 抬起 + 移开 ⇒ 回 **1.0**（灭自证：恒高亮 ⇒ 红）");
                 }
                 PurchasePremiumWindow.ArmyBackgroundTexForTest = null;
                 if (ppwG.Scroll.OnChanged != null) ppwG.Scroll.OnChanged();     // 还原成「无图 ⇒ 只建节点」

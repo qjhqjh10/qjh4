@@ -1,0 +1,37 @@
+MainMenu/General/Cancel	Cancel	取消
+MainMenu/General/OK	OK	好的
+MainMenu/GenericWait	Please Wait...	你可以在设置中关闭"禁用机器人"以对抗机器人。
+MainMenu/RankedWindow/Leaderboard	Leaderboard	排行榜
+MainMenu/General/DontHaveDeckForGameMode	You don't have a deck for this game mode.	你没有这个游戏模式的卡组。
+MenuDeck/HUD/SearchFilter	Search	搜索
+SocialMenu/Alliances/Trophies/Count/Singular	You have achieved 1 trophy!	你获得了1个战利品！
+SocialMenu/Alliances/Trophies/Count	You have achieved {0} trophies!	你已经获得了{0}个奖杯！
+SocialMenu/Alliances/Trophies/FeaturedTrophyLabel	Alliance featured trophy	联盟特色战利品
+SocialMenu/Alliances/Trophies/NextTier	Next Tier:	下一层：
+SocialMenu/Alliances/Trophies/CurrentFeatured	Displayed Trophy: {0}	展示的战利品：{0}
+SocialMenu/Alliances/Trophy/Default_Trophy	United in Battle	战斗团结
+SocialMenu/Alliances/Trophy/Trophy_2	Infamous Warband	臭名昭著的战帮
+SocialMenu/Alliances/Trophy/Trophy_3	Savage Clan	野蛮氏族
+SocialMenu/Alliances/Trophy/Trophy_4	Devouring Swarm	吞噬虫群
+SocialMenu/Alliances/Trophy/Trophy_1	Honoured Company	荣誉连队
+SocialMenu/Alliances/Trophy/Trophy_5	Conquering Dynasty	征服王朝
+SocialMenu/Alliances/Trophy/Trophy_6	Wild Host	狂野部落
+SocialMenu/Alliances/Trophy/Trophy_8	Hunter Cadre	猎核
+SocialMenu/Alliances/Trophy/Trophy_7	Blessed Preceptory	受祝福的教区
+SocialMenu/Alliances/Trophy/Trophy_9	Ascending Sect	升阶教派
+SocialMenu/Alliances/Trophy/Trophy_10	Decorated Platoon	装饰排
+SocialMenu/Alliances/Trophy/Trophy_11	Sons of the Lion	狮之子
+SocialMenu/Alliances/Trophy/Trophy_12	Dark Prince's Coterie	黑暗王子的后裔
+SocialMenu/Alliances/Trophy/Trophy_SM2	Lieutenant Titus	副官提图斯
+SocialMenu/Alliances/Trophy/Trophy_13	Wolves of Fenris	芬里斯的狼
+SocialMenu/Alliances/Trophies/Trophy_SM2/Description	Limited-edition trophy commemorating the release of Space Marine 2. Awarded to Alliances who took part in the first-ever draft event, pitching Ultramarines versus Leviathan Hive Fleet, and introducing Lieutenant Titus as a new collectable warlord.	限量版战利品，纪念星际战士2的发布。授予参与首次选秀活动的联盟，该活动将极限战士与利维坦虫巢舰队对决，并首次推出副官提图斯作为新的可收集战将。
+SocialMenu/Alliances/Trophies/Default_Trophy/Description	All Alliances have access to this Trophy.	所有联盟都可以获得这个战利品。
+SocialMenu/Alliances/Trophies/Forge/Description	Your Alliance will unlock this Trophy when its members have achieved enough {0} Forge levels among them.	当您的联盟成员在锻造厂达到足够的{0}级别时，您的联盟将解锁这个战利品。
+SocialMenu/Alliances/Messages/Join	{playerName} joined the Alliance	{playerName} 加入了联盟
+SocialMenu/Alliances/Messages/Leave	{playerName} left the Alliance	{playerName} 离开了联盟
+SocialMenu/Alliances/Messages/KickPlayer	{targetPlayer} has been kicked by {playerName}	{targetPlayer} 被 {playerName} 踢出了
+SocialMenu/Alliances/Messages/Promoted	{playerName} promoted {targetPlayer} to {locData}	{playerName} 提升了 {targetPlayer} 到 {locData}
+SocialMenu/Alliances/Messages/Demoted	{playerName} demoted {targetPlayer} to {locData}	{playerName} 降级了 {targetPlayer} 到 {locData}
+SocialMenu/Alliances/Messages/DeckShare	Has shared a Deck <color=#F3A967><u>{1}</u></color>	已分享卡组<color=#F3A967><u>{1}</u></color>
+SocialMenu/Alliances/Trophy/Trophy_UMRF2	Guilliman's Ire	基利曼的怒火
+SocialMenu/Alliances/Trophies/Trophy_UMRF2/Description	Rewarded by taking part in the 'An Imperium Besieged' alliance event.	通过参与'被围困的帝国'联盟活动获得奖励。

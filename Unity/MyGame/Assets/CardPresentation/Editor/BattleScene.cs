@@ -17769,9 +17769,11 @@ public static class BattleScene
             Check(CardProgress.Level("UM19") == 1,
                   "（前提）`UM19` 的**缺省等级 = 1**（2026-10-18 起；旧缺省是 `MaxLevel` ⇒ 这套断言的前提换了）");
             var probe = CardView.Create(cam.transform, probeData, "FrameTierProbe");
-            Check(probe != null && probe.FrameTexture != null && probe.FrameTexture.name.Contains("_tier1"),
-                  $"★ **legendary** 的卡面用**第 1 档**框（{probe?.FrameTexture?.name}）—— 等级缺省 1 ⇒ 框档 1"
-                + "（判据 = `UpgradePanel.ChangeFrameOnLevelUp` → `CardFramesSO.GetClanFrame(army, tier, cardType)`：等级就是框档）");
+            // 🆕 2026-12-26（会话441 用户口径「所有卡牌升级到最高级的卡框」）：数据等级仍缺省1（下一句仍断 Level==1），
+            //   但**显示层**统一 Tier4（`CardArt.AllCardsShowMaxTier/DisplayTierFor`）。旧期望 `_tier1` 已翻面。
+            Check(probe != null && probe.FrameTexture != null && probe.FrameTexture.name.Contains("_tier4"),
+                  $"★ **legendary** 且数据等级缺省 1 的卡 ⇒ 卡面仍用**最高档 Tier4**框（{probe?.FrameTexture?.name}）"
+                + "（会话441 用户口径：全卡显示最高级卡框；只改显示层，不改 CardProgress.Level）");
             Check(probe.ArtLayerTexture != null && probe.ArtLayerTexture.name.StartsWith("art_"),
                   $"立绘那层用的是**真插图**（{probe.ArtLayerTexture?.name}）");
             // 底部那颗**稀有度宝石**：卡框档改的是框的形制，**稀有度只在这颗宝石上**（原版 `Rarity` 节点）
@@ -17808,12 +17810,17 @@ public static class BattleScene
             //    写死成 `1`，上面那条 tier1 断言**照样绿** —— 那是「断言与实现同义」的自证。
             //    加这一条之后，「读等级」这条链断了就必红。
             // ⚠️ 与 `DoUpgrade` 同一条路：`SetLevel(artId, 2)` 之后**重画**（重新 `CardView.Create`）⇒ 取第 2 档框。
+            // 🆕 会话441：数据等级 1→2 后重画仍 Tier4。⚠️ 不再跨多次操作回读旧 `probe.FrameTexture` 比相等：
+            //   实测（BattleScene.Run 会话441 两跑）该属性走 `_frame.sharedMaterial.mainTexture`，后续建/毁卡或共享材质刷新后
+            //   会返回 null（base=空）——是测试探针读法的共享材质易变，不是产品掉档；上面第一条已独立证明缺省等级画 T4。
             CardProgress.SetLevel("UM19", 2);
             var probeLv2 = CardView.Create(cam.transform, probeData, "FrameTierProbeLv2");
+            // 🆕 会话441：升级数据仍 +1（Level=2），但用户口径全卡最高级卡框 ⇒ 显示框仍 Tier4。
+            Check(CardProgress.Level("UM19") == 2, "★ 前提：`CardProgress.SetLevel(\"UM19\", 2)` 数据等级确实升到 2");
             Check(probeLv2 != null && probeLv2.FrameTexture != null
-                  && probeLv2.FrameTexture.name.Contains("_tier2"),
-                  $"★ `CardProgress.SetLevel(\"UM19\", 2)` 之后重画 ⇒ 卡框换成**第 2 档**"
-                + $"（{probeLv2?.FrameTexture?.name}）—— 改坏法：`frameTier` 写死 1 ⇒ 本条红（上面 tier1 那条仍绿）");
+                  && probeLv2.FrameTexture.name.Contains("_tier4"),
+                  $"★ 数据等级 2 的卡重画 ⇒ 显示卡框仍是**最高档 Tier4**"
+                + $"（{probeLv2?.FrameTexture?.name}）—— 旧码按等级换 `_tier2`；会话441 用户口径全卡最高档");
             if (probeLv2 != null)
             {
                 if (Application.isPlaying) Object.Destroy(probeLv2.gameObject);
@@ -25705,7 +25712,7 @@ public static class BattleScene
                             var pc = FindA1945(pid);
                             if (pc == null) { Check(false, $"（前提 ③）卡池里有 `{pid}`"); continue; }
                             Check(!BattleDriver.IsOfficialFaceTextWhitelisted(pid),
-                                  $"★ ③ `{pid}`：**已从** `OfficialFaceTextWhitelist` 摘掉（现在只剩 `AM72` 一条）");
+                                  $"★ ③ `{pid}`：**已从** `OfficialFaceTextWhitelist` 摘掉（会话441起官方文本白名单为空表）");
                             string keyNew = A1945DescKeyOf(pid);
                             Check(keyNew != "Card_Description/" + pid,
                                   $"（前提 ③）`{pid}` 的 `cardDescriptionTextReferenceId` 非空（现取键 `{keyNew}`）");
@@ -25734,30 +25741,34 @@ public static class BattleScene
                             }
                         }
 
+                        // 🆕 2026-12-26（会话441 · 子代理卡牌文本审计 A）：用户口径「效果文本恢复到与原版一样，数据硬对比为主」。
+                        //   AM72 不再例外：官方 `Card_Description/AM72` EN `[[slay]]: Deploy a $$AM71$$` / ZH 用消灭。
+                        //   旧断言按 2026-10-19 PnP Strike 口径（已被用户新口径取代）⇒ 翻面为「无白名单，中英都=官方表渲染」。
                         var am72 = FindA1945("AM72");
-                        Check(am72 != null, "（前提 ③）卡池里有白名单 `AM72`");
+                        Check(am72 != null, "（前提 ③）卡池里有 `AM72`（原白名单卡）");
                         if (am72 != null)
                         {
+                            Check(!BattleDriver.IsOfficialFaceTextWhitelisted("AM72"),
+                                  "★ ③ AM72 已从 OfficialFaceTextWhitelist 摘除（会话441 起白名单为空表）");
                             Loc.RestoreForTest(AvailableLanguages.English);
                             string am72b = BattleDriver.FaceTextFull(am72).body ?? "";
                             string am72off = Loc.OfficialEnglish("Card_Description/AM72") ?? "";
-                            Check(am72b.IndexOf("Tempestus Aquilon", System.StringComparison.Ordinal) >= 0
-                                  && am72b.IndexOf("Slay", System.StringComparison.Ordinal) < 0,
-                                  "★ ③ 白名单 `AM72`（官方把 `Strike` 写成 `Slay`，PnP `Warpforge_08_Vitus-Gryf.png` 印的是 Strike）："
-                                + "英文卡面仍用我们的 `Strike: Deploy a Tempestus Aquilon`（没有 `Slay`）");
                             Check(am72off.IndexOf("[[slay]]", System.StringComparison.Ordinal) >= 0,
-                                  "…（判别式）官方 EN 确实是 `[[slay]]` —— 上面那条不是空转");
+                                  "（判别式）官方 EN 确实是 `[[slay]]` —— 下面「走官方」不是空转");
+                            string wantAm72En = CardIcons.Rewrite("AM72", "desc", am72off);
+                            Check(wantAm72En.Length > 0 && am72b.IndexOf(wantAm72En, System.StringComparison.Ordinal) >= 0
+                                  && am72b.IndexOf("Strike: Deploy a Tempestus Aquilon", System.StringComparison.Ordinal) < 0,
+                                  $"★ ③ 英文档 `AM72`：卡面正文 = 官方 `Card_Description/AM72` 渲染后（Slay，不再用 PnP 的 Strike 旧串）｜实得「{am72b}」");
                             Loc.RestoreForTest(AvailableLanguages.Chinese);
                             if (CardText.Zh)
                             {
                                 string am72z = BattleDriver.FaceTextFull(am72).body ?? "";
-                                // 🔴 2026-10-23 订正：`Card_Trait/strike` 的中文已换官方值「**攻击**」（原「猛击」）。
-                                //    本条的**判别力不变**：仍断「我们按 PnP 用 Strike、不用官方那支 Slay(斩杀)」。
-                                Check(am72z.IndexOf("攻击", System.StringComparison.Ordinal) >= 0
-                                      && am72z.IndexOf("斩杀", System.StringComparison.Ordinal) < 0,
-                                      "★ ③ 白名单 `AM72`：中文卡面仍用 Strike 那一支（`攻击`），不是官方那支 Slay（`斩杀`）");
-                                Check((Loc.OfficialCurrent("Card_Description/AM72") ?? "").IndexOf("[[slay]]", System.StringComparison.Ordinal) >= 0,
+                                string am72zhRaw = Loc.OfficialCurrent("Card_Description/AM72") ?? "";
+                                Check(am72zhRaw.IndexOf("[[slay]]", System.StringComparison.Ordinal) >= 0,
                                       "…（判别式）官方 ZH 确实是 `[[slay]]`");
+                                string wantAm72Zh = CardIcons.Rewrite("AM72", CardIcons.DescZhField, am72zhRaw);
+                                Check(wantAm72Zh.Length > 0 && am72z.IndexOf(wantAm72Zh, System.StringComparison.Ordinal) >= 0,
+                                      $"★ ③ 中文档 `AM72`：卡面正文 = 官方 `Card_Description/AM72` 渲染后（消灭）｜实得「{am72z}」");
                             }
                         }
                     }

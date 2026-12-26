@@ -1,0 +1,1242 @@
+using UnityEngine;
+namespace CardPresentation
+{
+    public class AllianceMemberTab : SocialView
+    {
+        protected override int QOff { get { return AlliancesTab.QBandMember; } }
+        const int L_Panel = 0, L_Btn = 1, L_Art = 2, L_Text = 3, L_Hit = 3;
+        const int L_Line = 1;
+        const int QCellBase = 3210;
+        const int QCellStride = 6;
+        const int QCellMax = 15;
+        const int LC_Ring = -1;
+        const int LC_Back = 0;
+        const int LC_Slot = 1;
+        const int LC_Fill = 2;
+        const int LC_End = 3;
+        const int LC_Frame = 4;
+        const int LC_Text = 5;
+        static int CellQueue(int builtIndex, int layer)
+        {
+            return QCellBase + Mathf.Clamp(builtIndex, 0, QCellMax - 1) * QCellStride + layer;
+        }
+        static readonly PxRect HeaderBtnR = new PxRect(331.17f, 116.65f, 1920.00f, 188.83f);
+        static readonly PxRect HeadDivR = new PxRect(330.67f, 185.15f, 1920.50f, 188.83f);
+        static readonly PxRect TabsRowR = new PxRect(359.97f, 116.65f, 1417.27f, 185.15f);
+        static readonly PxRect InfoBtnR = new PxRect(359.97f, 117.08f, 619.97f, 184.72f);
+        static readonly PxRect TrophiesBtnR = new PxRect(632.42f, 117.08f, 892.42f, 184.72f);
+        static readonly Color TabOnCol = new Color(1f, 0.631f, 0f, 1f), TabOffCol = new Color(1f, 0.544f, 0f, 1f);
+        const string ArtTabOn = "40K_tab_button", ArtTabOff = "40K_tab_button_overwindow";
+        public static readonly PxRect GeneralR = new PxRect(331.17f, 188.83f, 1920.00f, 1080.05f);
+        public static readonly PxRect TrophiesR = new PxRect(366.97f, 189.04f, 1921.00f, 1079.84f);
+        public static readonly PxRect TrophyScrollR = new PxRect(366.97f, 378.51f, 1921.00f, 1079.84f);
+        static readonly PxRect ChatPreviewR = new PxRect(1479.80f, 109.80f, 1879.80f, 169.80f);
+        Transform _general, _trophies;
+        Transform _infoBg, _trophiesBg;
+        public MenuScroll MemberScroll;
+        Transform _memberContent;
+        public MenuScroll TrophyScroll;
+        Transform _trophyContent;
+        public GameObject GeneralView { get { return _general != null ? _general.gameObject : null; } }
+        public GameObject TrophiesView { get { return _trophies != null ? _trophies.gameObject : null; } }
+        public void SetMemberContent(Transform content) { _memberContent = content; }
+        public void RebuildMembersForTest()
+        {
+            if (_memberContent == null)
+            {
+                Debug.LogWarning("[Social] `AllianceMemberTab.RebuildMembersForTest`："
+                               + "`MemberList>Scroll View>Viewport>Content` 还没登记（`SetMemberContent`）"
+                               + "⇒ **成员列这一格不会重画**（画出来的还是上一次那一批行）。");
+                return;
+            }
+            AllianceMemberRow.BuildAll(this, _memberContent, MemberScroll);
+        }
+        public void SetTrophyContent(Transform content) { _trophyContent = content; }
+        public void RebuildTrophiesForTest()
+        {
+            if (_trophyContent == null)
+            {
+                Debug.LogWarning("[Social] `AllianceMemberTab.RebuildTrophiesForTest`："
+                               + "`TrophiesWindow>Scroll Rect>Item Drawer` 还没登记（`SetTrophyContent`）"
+                               + "⇒ **奖杯格这一格不会重画**（画出来的还是上一次那一批格）。");
+                return;
+            }
+            BuildTrophyRows(_trophyContent);
+        }
+        public void Build()
+        {
+            BuildHeader();
+            _general = Node(Root, "GeneralDetails", GeneralR);
+            string myAlliance; SocialData.GetCurrentPlayerAllianceName(out myAlliance);
+            AllianceGeneralDetails.Build(this, _general, GeneralR, AllianceGeneralDetails.Variant.Member,
+                                         myAlliance, out _);
+            _trophies = Node(Root, "TrophiesWindow", TrophiesR);
+            BuildTrophies(_trophies);
+            BuildChatPreview();
+            ShowGeneral();
+        }
+        void BuildHeader()
+        {
+            var head = Node(Root, "Alliance Header Buttons (1)", HeaderBtnR);
+            Nine(head, "40k_Separator_Fade_Sides_Horizontal", HeadDivR, new Vector4(63f, 0f, 63f, 0f),
+                 "Divisor line", L_Line, new Color(0.875f, 0.552f, 0.286f, 1f));
+            var row = Node(head, "Tab buttons", TabsRowR);
+            _infoBg = Toggle(row, InfoBtnR, "Generic Tab UI Button Info", Loc.T("Settings/General/Title"), true);
+            _trophiesBg = Toggle(row, TrophiesBtnR, "Generic Tab UI Button Trophies", Loc.T("SocialMenu/Alliances/Trophies"), false);
+            Hit(row, "InfoHit", InfoBtnR, L_Hit, ShowGeneral);
+            Hit(row, "TrophiesHit", TrophiesBtnR, L_Hit, ShowTrophies);
+        }
+        Transform Toggle(Transform parent, PxRect r, string name, string text, bool on)
+        {
+            var n = Node(parent, name, r);
+            AllianceTabBg.Build(Page, n, r, on, ArtTabOn, ArtTabOff, TabOnCol, TabOffCol, QOff + L_Btn);
+            var tabBtnR = new PxRect(r.x1 + 9.66f, r.y1 + 4.66f, r.x2 - 9.66f, r.y2 + 4.66f);
+            var lbTab = Text(n, tabBtnR, text, Color.white,
+                 "Button Text", 44f, L_Text, 12f, wrap: false, alignLeft: false);
+            MenuDraw.SetVAlign(lbTab, Label.VAlign.Midline, tabBtnR);
+            return n;
+        }
+        bool _onTrophyTab;
+        public bool OnTrophyTab { get { return _onTrophyTab; } }
+        public void Initialize()
+        {
+            if (_general == null) return;
+            gameObject.SetActive(true);
+            if (!_onTrophyTab) ShowGeneral();
+            else ShowTrophies();
+        }
+        void OnEnable() { Initialize(); }
+        public void ShowGeneral()
+        {
+            if (_general != null) _general.gameObject.SetActive(true);
+            if (_trophies != null) _trophies.gameObject.SetActive(false);
+            SwapTabArt(false);
+            _onTrophyTab = false;
+            if (_memberContent != null) AllianceMemberRow.BuildAll(this, _memberContent, MemberScroll);
+        }
+        public void ShowTrophies()
+        {
+            if (_general != null) _general.gameObject.SetActive(false);
+            if (_trophies != null) _trophies.gameObject.SetActive(true);
+            SwapTabArt(true);
+            _onTrophyTab = true;
+            if (_trophyContent != null) BuildTrophyRows(_trophyContent);
+        }
+        void SwapTabArt(bool trophiesOn)
+        {
+            AllianceTabBg.Build(Page, _infoBg, InfoBtnR, !trophiesOn, ArtTabOn, ArtTabOff, TabOnCol, TabOffCol, QOff + L_Btn);
+            AllianceTabBg.Build(Page, _trophiesBg, TrophiesBtnR, trophiesOn, ArtTabOn, ArtTabOff, TabOnCol, TabOffCol, QOff + L_Btn);
+        }
+        void BuildTrophies(Transform root)
+        {
+            var nm = Node(root, "CurrentActiveBadge Name",
+                          new PxRect(598.41f, 217.39f, 1493.50f, 267.22f));
+            Text(nm, new PxRect(598.41f, 217.39f, 1493.50f, 267.22f), FeaturedTrophyText(),
+                 Color.white, "Text", 50f, L_Text, 12f, wrap: false, alignLeft: true);
+            var cnt = Node(root, "CurrentActiveBadge Count",
+                           new PxRect(597.94f, 267.62f, 1504.44f, 318.73f));
+            Text(cnt, new PxRect(597.94f, 267.62f, 1504.44f, 318.73f), TrophyCountText(),
+                 Color.white, "Text", 40f, L_Text, 12f, wrap: false, alignLeft: true);
+            var badgeR = new PxRect(414.00f, 204.89f, 579.95f, 360.62f);
+            var badge = Node(root, "CurrentActiveBadge", badgeR);
+            var fDef = FeaturedTrophyDef();
+            var fTier = fDef != null
+                ? Mathf.Max(1, AllianceTrophyModel.CurrentTier(fDef, AllianceTrophyModel.StateOf(fDef))) : 0;
+            if (fDef == null || AllianceBadgeArt.DrawTierFrame(badge, badgeR, fTier, "Frame", Page.Q + QOff + L_Art) == null)
+                Node(badge, "Frame", badgeR);
+            if (fDef == null) Node(badge, "Badge", badgeR);
+            else if (AllianceBadgeArt.Draw(badge, badgeR, fDef.RewardBadgeId, "Badge", Page.Q + QOff + L_Art + 1) == null)
+                Node(badge, "Badge", badgeR);
+            Nine(root, "40k_Separator_Fade_Sides_Horizontal", new PxRect(331.07f, 376.71f, 1920.10f, 380.39f),
+                 new Vector4(63f, 0f, 63f, 0f), "Divisor line Trophies", L_Line,
+                 new Color(0.875f, 0.552f, 0.286f, 1f));
+            var scroll = ViewportClip.Hang(root, "Scroll Rect", TrophyScrollR, Vector4.zero, TrophyClipSoftness).transform;
+            var sc = MenuScroll.TopAligned(TrophyScrollR, 0f, 50f);
+            sc.Owner = root.gameObject;
+            sc.Elastic = true;
+            sc.OnChanged = RebuildTrophiesForTest;
+            SocialPage.RegisterScroll(sc);
+            TrophyScroll = sc;
+            var drawer = Node(scroll, "Item Drawer", new PxRect(TrophyScrollR.x1, TrophyScrollR.y1,
+                                                               TrophyScrollR.x2, TrophyScrollR.y1 + AllianceTrophyGrid.H1Row));
+            SetTrophyContent(drawer);
+            BuildTrophyRows(drawer);
+        }
+        void BuildTrophyRows(Transform drawer)
+        {
+            for (int i = drawer.childCount - 1; i >= 0; i--) SocialWindow.DestroySafe(drawer.GetChild(i).gameObject);
+            int nModel = AllianceTrophyModel.VisibleCountOrMinusOne;
+            int n = nModel >= 0 ? nModel : SocialData.AllianceTrophies;
+            var sc = TrophyScroll;
+            var vpR = sc != null ? sc.Viewport : TrophyScrollR;
+            int cols = AllianceTrophyGrid.ColumnsFor(vpR.W);
+            int rows = Mathf.CeilToInt(n / (float)cols);
+            float h = AllianceTrophyGrid.PadT + AllianceTrophyGrid.PadB + rows * AllianceTrophyGrid.CellH + (rows - 1) * AllianceTrophyGrid.GapY;
+            if (sc != null) sc.ContentX2 = vpR.y1 + h;
+            drawer.localPosition = MenuDraw.Local(drawer.parent, vpR.x1, vpR.y1, vpR.x2, vpR.y1 + h);
+            int built = 0;
+            ResetTrophyHighlights();
+            for (int i = 0; i < n; i++)
+            {
+                int col = i % cols, row = i / cols;
+                float x = vpR.x1 + AllianceTrophyGrid.PadL + col * (AllianceTrophyGrid.CellW + AllianceTrophyGrid.GapX);
+                float y = vpR.y1 + AllianceTrophyGrid.PadT + row * (AllianceTrophyGrid.CellH + AllianceTrophyGrid.GapY);
+                var r = new PxRect(x, y, x + AllianceTrophyGrid.CellW, y + AllianceTrophyGrid.CellH);
+                if (sc != null)
+                {
+                    r = sc.Shift(r);
+                    if (!MenuDraw.VisibleAbove(drawer, r, null)) continue;
+                }
+                if (built == QCellMax)
+                    Debug.LogError($"[Social] 奖杯格一次建了 **超过 {QCellMax} 格**，超出队列带 `{QCellBase}–"
+                                 + $"{QCellBase + QCellMax * QCellStride - 1}` 的容量（`QCellMax = {QCellMax}` 格）"
+                                 + " —— 多出来的格子**会与别的窗的层带重叠**（下一个是聊天窗 3300）。"
+                                 + "要么改小格子/视口，要么给这一带扩容。");
+                BuildTrophyCell(drawer, r, built);
+                built++;
+            }
+        }
+        void BuildTrophyCell(Transform drawer, PxRect r, int builtIndex)
+        {
+            var cell = Node(drawer, "TrophyDisplay", r);
+            int CellQ(int layer) { return CellQueue(builtIndex, layer) - (Page.Q + QOff); }
+            var trophyDef = AllianceTrophyModel.VisibleAt(builtIndex);
+            var trophyState = AllianceTrophyModel.StateOf(trophyDef);
+            int trophyTier = AllianceTrophyModel.CurrentTier(trophyDef, trophyState);
+            var hl = NineSoft(cell, "OctagonUI_Border_SDF",
+                              new PxRect(r.x1 - 31.07f, r.y1 - 41.38f, r.x1 + 329.39f, r.y1 + 385.36f),
+                              new Vector4(52f, 52f, 52f, 52f), "Collectable Highlight", CellQ(LC_Ring),
+                              new Color(1f, 0.545f, 0f, 1f), false,
+                              new Vector4(52f / 0.94f, 52f / 0.94f, 52f / 0.94f, 52f / 0.94f));
+            MenuFxMaterials.ApplyAll(hl, MenuFxMaterials.GlowSdfAllianceTrophy);
+            if (hl != null) hl.SetActive(false);
+            RegisterTrophyHighlight(builtIndex, hl);
+            if (trophyDef != null && trophyDef.IsFeatured) ToggleSelected(builtIndex);
+            NineSoft(cell, "UI_Deck_Selection_Back_simple", r, new Vector4(197f, 0f, 199f, 0f), "bg", CellQ(LC_Back));
+            var bdr = new PxRect(r.x1 + 33.98f, r.y1 + 6.98f, r.x1 + 264.03f, r.y1 + 237.03f);
+            var bd = Node(cell, "BadgeDrawer", bdr);
+            if (trophyDef == null || AllianceBadgeArt.DrawTierFrame(bd, bdr, Mathf.Max(1, trophyTier), "Frame",
+                                                                  Page.Q + QOff + CellQ(LC_Slot)) == null)
+                Node(bd, "Frame", bdr);
+            if (trophyDef == null)
+                Node(bd, "Badge", bdr);
+            else if (AllianceBadgeArt.Draw(bd, bdr, trophyDef.RewardBadgeId, "Badge",
+                                           Page.Q + QOff + CellQ(LC_Slot) + 1) == null)
+            {
+                Node(bd, "Badge", bdr); WarnNoBadgeArtOnce(trophyDef.RewardBadgeId);
+            }
+            TextSoft(cell, new PxRect(r.x1 + 23.94f, r.y1 + 237.03f, r.x1 + 273.00f, r.y1 + 277.83f),
+                     TrophyTitleOf(trophyDef), Color.white, "title", 38f, CellQ(LC_Text), 12f, false);
+            var prog = Node(cell, "Progress",
+                            new PxRect(r.x1 + 25.00f, r.y1 + 299.07f, r.x1 + 273.00f, r.y1 + 324.54f));
+            var bar = Node(prog, "ProgressBar",
+                           new PxRect(r.x1 + 23.75f, r.y1 + 282.90f, r.x1 + 273.00f, r.y1 + 330.46f));
+            if (!ShowTrophyProgress(trophyDef, trophyState, trophyTier)) prog.gameObject.SetActive(false);
+            var bgq = NineSoft(bar, "40k_campaign_bar_bg",
+                               new PxRect(r.x1 + 23.75f, r.y1 + 292.42f, r.x1 + 273.00f, r.y1 + 320.95f),
+                               new Vector4(20f, 0f, 20f, 0f), "Background", CellQ(LC_Slot),
+                               new Color(0.299f, 0.289f, 0.689f, 1f), true,
+                               new Vector4(20f / 0.9f, 0f, 20f / 0.9f, 0f));
+            var bgT = bgq != null ? bgq.transform : bar;
+            var fa = Node(bgT, "Fill Area",
+                          new PxRect(r.x1 + 23.75f, r.y1 + 294.84f, r.x1 + 273.00f, r.y1 + 318.53f));
+            float fillT01 = TrophyFillFraction(trophyDef, trophyState);
+            float fillL = r.x1 + 23.75f, fillFullR = r.x1 + 273.00f;
+            float fillHead = fillL + (fillFullR - fillL) * fillT01;
+            var fillR = new PxRect(fillL, r.y1 + 294.84f, fillHead, r.y1 + 318.53f);
+            var fillGo = NineSoft(fa, "40k_campaign_bar_fill", fillR,
+                                  new Vector4(10f, 0f, 10f, 0f), "Fill", CellQ(LC_Fill),
+                                  new Color(1f, 0.509f, 0f, 1f), true,
+                                  new Vector4(10f / 0.9f, 0f, 10f / 0.9f, 0f));
+            if (fillGo == null) fillGo = Node(fa, "Fill", fillR).gameObject;
+            var fillT = fillGo.transform;
+            RectSoft(fillT, "40k_campaign_bar_end",
+                     new PxRect(fillHead - 23.7369f, r.y1 + 291.75f, fillHead + 5.70f, r.y1 + 323.61f),
+                     "end", CellQ(LC_End), new Color(1f, 1f, 1f, 0.698f), true);
+            NineSoft(bar, "40k_campaign_bar_outline",
+                     new PxRect(r.x1 + 23.75f, r.y1 + 292.42f, r.x1 + 273.00f, r.y1 + 320.95f),
+                     new Vector4(20f, 0f, 20f, 0f), "Outline", CellQ(LC_Frame),
+                     new Color(1f, 0.841f, 0f, 1f), true,
+                     new Vector4(20f / 0.9f, 0f, 20f / 0.9f, 0f));
+            TextSoft(bar, new PxRect(r.x1 + 37.59f, r.y1 + 294.87f, r.x1 + 261.61f, r.y1 + 320.43f),
+                     TrophyCounterOf(trophyDef, trophyState, trophyTier), Color.white, "counter", 26.95f, CellQ(LC_Text), 12f, false);
+            Hit(cell, "Hit", r, L_Hit, () => OpenTrophyPopup(trophyDef, trophyState, trophyTier));
+        }
+        void OpenTrophyPopup(AllianceTrophyDef def, AllianceTrophyState st, int tier)
+        {
+            Say("点奖杯那一格：原版 `AllianceTrophyEntry.backgroundButton` → `HandleClick` → "
+              + "`AllianceTrophiesView.HandleTrophyClick` → `WindowsManager.OpenWindow(trophyInfoPopup, 那一枚奖杯)`。");
+            var wm = Win != null && Win.Manager != null ? Win.Manager : WindowsManager.Instance;
+            if (wm == null)
+            {
+                Debug.LogWarning("[Social] 没有 `WindowsManager` ⇒ `TrophyInfoPopup` 开不了"
+                               + "（先走 `WindowsManager.EnsureHost()`）。");
+                return;
+            }
+            if (def == null) { TrophyInfoPopup.Open(wm); return; }
+            int target = AllianceTrophyModel.TargetMilestone(def, st);
+            var view = new TrophyInfoPopup.TrophyView
+            {
+                Name = TrophyTitleOf(def),
+                Description = string.IsNullOrEmpty(def.DescTerm) ? "" : Loc.T(def.DescTerm),
+                Value = st.GroupScore,
+                Max = target == int.MinValue ? 0 : target,
+                Featured = def.IsFeatured,
+                ShowProgress = ShowTrophyProgress(def, st, tier),
+            };
+            TrophyInfoPopup.Open(wm, view);
+        }
+        static readonly Vector2Int TrophyClipSoftness = new Vector2Int(0, 50);
+        GameObject NineSoft(Transform parent, string art, PxRect r, Vector4 border, string name, int qOff,
+                            Color? tint = null, bool fillCenter = true, Vector4? borderOutPx = null)
+        {
+            var tex = Page.ArtOf(art);
+            if (tex == null) return null;
+            return MenuDraw.Nine(parent, tex, r, border, tex.width, tex.height, Page.Q + QOff + qOff,
+                                 tint, fillCenter, name, borderOutPx: borderOutPx);
+        }
+        ImageQuad RectSoft(Transform parent, string art, PxRect r, string name, int qOff,
+                           Color? tint = null, bool keepAspect = false)
+        {
+            var tex = Page.ArtOf(art);
+            if (tex == null) return null;
+            return MenuDraw.Rect(parent, tex, r, name, Page.Q + QOff + qOff, tint, keepAspect);
+        }
+        Label TextSoft(Transform parent, PxRect r, string text, Color color, string name, float fontPx, int qOff,
+                       float autoMinPx, bool alignLeft)
+        {
+            if (!MenuDraw.ClipRectAbove(parent, r, null, out _)) return null;
+            var lb = MenuDraw.TextBox(parent, r, text, color, name, fontPx, autoMinPx, Page.Q + QOff + qOff);
+            if (lb != null && alignLeft) MenuDraw.AlignLeft(lb, r);
+            if (lb != null) MenuDraw.ClipText(lb, null, Vector2.zero);
+            return lb;
+        }
+        void BuildChatPreview()
+        {
+            var cp = Node(Root, "ChatPreview", ChatPreviewR);
+            _chatPreview = cp;
+            var box = Node(cp, "Container", new PxRect(1479.50f, 109.80f, 1851.80f, 169.80f));
+            Nine(box, "Closed-Chat_background", new PxRect(1479.50f, 109.80f, 1851.80f, 169.80f),
+                 Vector4.zero, "Image", L_Panel);
+            MsgRow(box, new PxRect(1494.50f, 112.80f, 1851.80f, 139.80f), "Message Preview");
+            MsgRow(box, new PxRect(1494.50f, 139.80f, 1851.80f, 166.80f), "Message Preview (1)");
+            var btn = Node(cp, "Button", new PxRect(1851.80f, 109.80f, 1879.80f, 169.80f));
+            Rect(btn, "40k_alliances_icon_chat", new PxRect(1851.80f, 109.80f, 1879.80f, 169.80f),
+                 "Icon", L_Art, null, true);
+            Hit(btn, "Hit", new PxRect(1851.80f, 109.80f, 1879.80f, 169.80f), L_Hit, () =>
+            {
+                Say("`ChatPreview` 那颗钮：原版开**聊天窗**（`ChatPreview.OpenChat` → `WindowsManager`）。");
+                if (Win != null) Win.OpenChat();
+            });
+            SetChatPreviewVisible(false);
+        }
+        Transform _chatPreview;
+        public void SetChatPreviewVisible(bool on)
+        {
+            if (_chatPreview == null) return;
+            if (_chatPreview.gameObject.activeSelf != on) _chatPreview.gameObject.SetActive(on);
+        }
+        public bool ChatPreviewVisible { get { return _chatPreview != null && _chatPreview.gameObject.activeSelf; } }
+        void MsgRow(Transform parent, PxRect r, string name)
+        {
+            var row = Node(parent, name, r);
+            Text(row, r, "<color=#00FF20>Player Name:</color> Message", Color.white, "text", 23f, L_Text, 0f,
+                 wrap: false, alignLeft: true);
+        }
+        readonly System.Collections.Generic.List<GameObject> _trophyHl = new System.Collections.Generic.List<GameObject>();
+        int _trophySel = -1;
+        void ResetTrophyHighlights() { _trophyHl.Clear(); _trophySel = -1; }
+        void RegisterTrophyHighlight(int builtIndex, GameObject hl)
+        {
+            while (_trophyHl.Count <= builtIndex) _trophyHl.Add(null);
+            _trophyHl[builtIndex] = hl;
+        }
+        public void Select(int index)
+        {
+            if (index < 0 || index >= _trophyHl.Count) return;
+            var hl = _trophyHl[index];
+            if (hl == null) return;
+            hl.SetActive(true);
+            _trophySel = index;
+        }
+        public void Desselect()
+        {
+            if (_trophySel >= 0 && _trophySel < _trophyHl.Count && _trophyHl[_trophySel] != null)
+                _trophyHl[_trophySel].SetActive(false);
+            _trophySel = -1;
+        }
+        public void ToggleSelected(int index)
+        {
+            Desselect();
+            Select(index);
+        }
+        public int SelectedTrophy { get { return _trophySel; } }
+        static string TrophyCountText()
+        {
+            int n = AllianceTrophyModel.VisibleCountOrMinusOne;
+            if (n < 0) n = SocialData.AllianceTrophies;
+            if (n == 1) return Loc.T("SocialMenu/Alliances/Trophies/Count/Singular");
+            return string.Format(Loc.T("SocialMenu/Alliances/Trophies/Count"), n);
+        }
+        static string FeaturedTrophyText()
+        {
+            var def = FeaturedTrophyDef();
+            if (def == null) return "Featured: Trophy Name";
+            return string.Format(Loc.T("SocialMenu/Alliances/Trophies/CurrentFeatured"), TrophyTitleOf(def));
+        }
+        static AllianceTrophyDef FeaturedTrophyDef()
+        {
+            var defs = AllianceTrophyModel.Defs;
+            if (defs == null) return null;
+            for (int i = 0; i < defs.Length; i++)
+            {
+                var d = defs[i];
+                if (d != null && d.IsFeatured && AllianceTrophyModel.IsVisible(d, AllianceTrophyModel.StateOf(d)))
+                    return d;
+            }
+            return null;
+        }
+        static string TrophyTitleOf(AllianceTrophyDef def)
+        {
+            if (def == null || string.IsNullOrEmpty(def.TitleTerm)) return "";
+            return Loc.T(def.TitleTerm);
+        }
+        static bool ShowTrophyProgress(AllianceTrophyDef def, AllianceTrophyState st, int tier)
+        {
+            if (def == null) return true;
+            if (def.DontShowProgress) return false;
+            int target = AllianceTrophyModel.TargetMilestone(def, st);
+            if (target == 0) return false;
+            if (target != int.MinValue && st.GroupScore >= target) return false;
+            int len = def.MilestoneTargets != null ? def.MilestoneTargets.Length : 0;
+            return !(len > 0 && tier >= len);
+        }
+        static float TrophyFillFraction(AllianceTrophyDef def, AllianceTrophyState st)
+        {
+            if (def == null) return 0f;
+            int target = AllianceTrophyModel.TargetMilestone(def, st);
+            if (target == int.MinValue) return 0f;
+            int value, maxValue;
+            if (target == 0) { value = 1; maxValue = 1; }
+            else { value = Mathf.Max(0, st.GroupScore); maxValue = target; }
+            if (maxValue <= 0) return 0f;
+            return Mathf.Clamp01(value / (float)maxValue);
+        }
+        static string TrophyCounterOf(AllianceTrophyDef def, AllianceTrophyState st, int tier)
+        {
+            if (def == null) return "0/0";
+            int target = AllianceTrophyModel.TargetMilestone(def, st);
+            if (target == int.MinValue) return "";
+            return st.GroupScore + "/" + target;
+        }
+        static readonly System.Collections.Generic.HashSet<string> _noBadgeWarned =
+            new System.Collections.Generic.HashSet<string>();
+        static void WarnNoBadgeArtOnce(string id)
+        {
+            string key = id ?? "";
+            if (!_noBadgeWarned.Add(key)) return;
+            Debug.Log("[Alliance] 奖杯徽记图取不到：`" + key + "` ⇒ 这一格**不画徽记**"
+                    + "（原版那一枚 = `AllianceTrophyData.reward` 的 `AllianceBadge.badgeImage`；"
+                    + "id→图 表见 `AllianceBadgeArt.Entries`，图在 `Resources/Art/ui_menu/Alliance_Trophies_*`）");
+        }
+    }
+    public static class AllianceGeneralDetails
+    {
+        public enum Variant
+        {
+            Member,
+            Search,
+        }
+        public const string RateEmpty = "-------";
+        public static readonly PxRect MemberViewportR = new PxRect(369.67f, 493.63f, 1880.67f, 1080.05f);
+        public static readonly PxRect SearchViewportR = new PxRect(371.17f, 466.85f, 1882.17f, 1080.02f);
+        sealed class Geo
+        {
+            public PxRect Badge;
+            public PxRect Name;
+            public float RateX1, RateIconX2, RateX2, RateH;
+            public float RateY1, RateY2;
+            public PxRect Cfg;
+            public PxRect? ExtraInfo;
+            public PxRect Desc;
+            public PxRect DescText;
+            public PxRect Divider;
+            public PxRect List;
+            public PxRect ListLabel;
+            public PxRect Viewport;
+        }
+        static readonly Geo GeoT = new Geo
+        {
+            Badge = new PxRect(358.90f, 197.27f, 609.45f, 432.39f),
+            Name = new PxRect(613.38f, 204.27f, 1112.74f, 275.35f),
+            RateX1 = 613.38f, RateIconX2 = 673.38f, RateX2 = 1099.96f, RateH = 80.83f,
+            RateY1 = 264.16f, RateY2 = 344.99f,
+            Cfg = new PxRect(1080.54f, 209.81f, 1863.35f, 269.81f),
+            ExtraInfo = new PxRect(1080.54f, 209.81f, 1534.23f, 269.81f),
+            Desc = new PxRect(1130.44f, 288.85f, 1879.21f, 482.08f),
+            DescText = new PxRect(1146.32f, 291.64f, 1863.33f, 481.71f),
+            Divider = new PxRect(330.67f, 489.85f, 1920.50f, 493.53f),
+            List = new PxRect(369.42f, 446.55f, 1880.92f, 1080.05f),
+            ListLabel = new PxRect(369.42f, 447.01f, 964.25f, 488.44f),
+            Viewport = MemberViewportR,
+        };
+        static readonly Geo GeoF = new Geo
+        {
+            Badge = new PxRect(360.40f, 170.48f, 610.95f, 405.60f),
+            Name = new PxRect(614.88f, 177.48f, 1114.24f, 248.56f),
+            RateX1 = 614.88f, RateIconX2 = 674.88f, RateX2 = 1101.46f, RateH = 80.83f,
+            RateY1 = 237.38f, RateY2 = 318.21f,
+            Cfg = new PxRect(1079.54f, 183.02f, 1862.35f, 243.02f),
+            ExtraInfo = new PxRect(1408.66f, 183.02f, 1862.35f, 243.02f),
+            Desc = new PxRect(1129.44f, 262.06f, 1878.21f, 455.29f),
+            DescText = new PxRect(1145.32f, 264.85f, 1862.33f, 454.92f),
+            Divider = new PxRect(332.17f, 463.06f, 1919.50f, 466.74f),
+            List = new PxRect(370.92f, 419.76f, 1882.42f, 1080.02f),
+            ListLabel = new PxRect(370.92f, 420.23f, 965.75f, 461.65f),
+            Viewport = SearchViewportR,
+        };
+        public static Label Build(SocialView v, Transform root, PxRect r, Variant variant, string allianceName,
+                                  out MenuScroll scroll)
+        {
+            var g = variant == Variant.Member ? GeoT : GeoF;
+            var content = Node(root, "Content", r);
+            var bd = Node(content, "BadgeDrawer", g.Badge);
+            Node(bd, "Frame", g.Badge);
+            Node(bd, "Badge", g.Badge);
+            var nm = Node(content, "Alliance name text", g.Name);
+            var nameLabel = v.Text(nm, g.Name, allianceName ?? "", Color.white, "Text", 50f, 3, 18f,
+                                   wrap: false, alignLeft: true);
+            MenuDraw.SetVAlign(nameLabel, Label.VAlign.Midline, g.Name);
+            RatingRow(v, content, g, g.RateY1, "Alliance Rating Display", "40k_UI_icon_ranked_Skirmish", RateEmpty);
+            RatingRow(v, content, g, g.RateY2, "Draft Rating Display", "40k_battle_Win_Skull", RateEmpty);
+            var cf = Node(content, "Config fields", g.Cfg);
+            Transform langNode = null, privNode = null, editNode = null, confirmNode = null, cancelNode = null;
+            Transform regionNode = null;
+            if (g.ExtraInfo.HasValue)
+            {
+                var ei = g.ExtraInfo.Value;
+                var lb = v.Text(cf, ei, "English / Private", Color.white, "extra_info", 40f, 3, 18f,
+                                alignLeft: false, wrap: true);
+                if (lb != null) { MenuDraw.AlignRight(lb, ei); regionNode = lb.transform; }
+            }
+            if (variant == Variant.Member)
+            {
+                var chrome = new EditChrome();
+                langNode = Dropdown(v, cf, "LanguagesDropdown",
+                         new PxRect(1130.90f, 210.41f, 1380.90f, 269.81f),
+                         new PxRect(1355.90f, 230.11f, 1375.90f, 250.11f), SocialData.LanguageOptionLabels());
+                privNode = Dropdown(v, cf, "Privacy Dropdown",
+                         new PxRect(1395.40f, 210.41f, 1645.40f, 269.81f),
+                         new PxRect(1620.40f, 230.11f, 1640.40f, 250.11f), SocialData.PrivacyOptionLabels());
+                editNode = YellowBtn(v, cf, "Edit button",
+                          new PxRect(1659.90f, 209.81f, 1718.05f, 269.81f),
+                          "40k_general_bt_yellow_edit",
+                          new PxRect(1662.00f, 212.49f, 1712.15f, 267.13f),
+                          () => {
+                              chrome.Apply(true, true);
+                              Debug.Log("[Alliance] `Edit button` → 编辑态：语言/隐私两个下拉**保持出厂态**（`OnToggleEditClicked.c:52-67` 那两个 `.value`"
+                                      + " 的初值来自服务器字段 `Group.privacy` / `Group.region`，本地无值 ⇒ ⛔ 不编）；描述框现在**真能输入**。");
+                              SocialPage.Say(
+                                  "`Edit button`：进**改盟设置**那一态（语言 / 隐私两个下拉 + `Confirm` / `Cancel` 一起亮、"
+                                + "`Edit` 与语言/隐私摘要一起灭 —— 原版 `AllianceView.OnToggleEditClicked`）。"
+                                + "⚠️ 两个下拉的**初值**来自服务器（语言 / 隐私是公会数据），本地拿不到 ⇒ 保持出厂那一项；"
+                                + "描述框可以输入，但**提交要服务器**。");
+                          });
+                confirmNode = YellowBtn(v, cf, "Confirm button",
+                          new PxRect(1732.55f, 209.81f, 1790.70f, 269.81f),
+                          "40k_general_bt_yellow_confirm",
+                          new PxRect(1734.23f, 215.18f, 1787.20f, 261.95f),
+                          () => {
+                              string typed = chrome.DescInput != null ? (chrome.DescInput.Value ?? "").Trim() : null;
+                              Debug.Log("[Alliance] `Confirm button`：描述框当前值 = \"" + (typed ?? "") + "\" —— 原版 `AllianceView.OnEditSave` "
+                                      + "发云端改盟请求；**本机没有服务器** ⇒ 只出声，不落盘、不改任何本地数据");
+                              chrome.Apply(false, true);
+                              SocialPage.Say("`Confirm button`：原版**提交改盟设置**（`AllianceView.OnEditSave`）—— "
+                                           + "**提交需要服务器**：本地已经收下你的输入（见日志），但**不会真的保存**。");
+                          });
+                cancelNode = YellowBtn(v, cf, "Cancel button",
+                          new PxRect(1805.20f, 209.81f, 1863.35f, 269.81f),
+                          "40k_general_bt_yellow_back",
+                          new PxRect(1804.80f, 208.31f, 1860.95f, 266.31f),
+                          () => { chrome.Apply(false, true); SocialPage.Say(
+                              "`Cancel button`：退出改盟态（把语言/隐私两个下拉与 `Confirm`/`Cancel` 关掉、"
+                            + "`Edit` 与语言/隐私摘要重新亮起 —— 原版 `AllianceView.OnEditCancel`）。"); });
+                chrome.Languages = langNode; chrome.Privacy = privNode;
+                chrome.Edit = editNode; chrome.Confirm = confirmNode; chrome.Cancel = cancelNode;
+                chrome.Region = regionNode;
+                int role = SocialData.SelfRoleId();
+                chrome.Apply(false, role <= 0 || role >= 2);
+                var descInput = TextInputField.Create(content, g.Desc,
+                    new PromptContext.InputData("Description input text", "",
+                                                TMPro.TMP_InputField.ContentType.Standard, ""),
+                    0, MenuDraw.QText - 1);
+                if (descInput != null) { chrome.DescInput = descInput; descInput.gameObject.SetActive(false); }
+                else Debug.LogWarning("[Alliance] `descriptionText` 的输入框没建出来（`TextInputField.Create` 返回 null）"
+                                    + " —— 如实说：这一格仍然打不了字（⛔ 不假装能输）");
+            }
+            var desc = Node(content, "Description input text", g.Desc);
+            var dtx = Node(desc, "description text", g.DescText);
+            var lbDesc = v.Text(dtx, g.DescText, "", new Color(1f, 1f, 1f, 1f), "Text", 38f, 3, 0f, wrap: true,
+                   alignLeft: true);
+            MenuDraw.SetVAlign(lbDesc, Label.VAlign.Top, g.DescText);
+            v.Nine(content, "40k_Separator_Fade_Sides_Horizontal", g.Divider,
+                   new Vector4(63f, 0f, 63f, 0f), "Divisor line members", 1,
+                   new Color(0.875f, 0.552f, 0.286f, 1f));
+            var ml = Node(content, "MemberList", g.List);
+            var lbl = Node(ml, "members label", g.ListLabel);
+            var lbMembers = v.Text(lbl, g.ListLabel,
+                   Loc.T("SocialMenu/Alliances/Members") + " " + SocialData.Members.Count + "/" + SocialData.MemberCap,
+                   Color.white, "Text", 38.35f, 3, 0f, wrap: true,
+                   alignLeft: true);
+            MenuDraw.SetVAlign(lbMembers, Label.VAlign.Midline, g.ListLabel);
+            var sv = Node(ml, "Scroll View", g.Viewport);
+            var vp = ViewportClip.Hang(sv, "Viewport", g.Viewport, Vector4.zero, Vector2Int.zero).transform;
+            var sc = MenuScroll.TopAligned(g.Viewport, 0f, 50f);
+            sc.Owner = root.gameObject;
+            sc.Elastic = true;
+            SocialPage.RegisterScroll(sc);
+            var mcontent = Node(vp, "Content", new PxRect(g.Viewport.x1, g.Viewport.y1,
+                                                          g.Viewport.x2, g.Viewport.y1 + 184f));
+            sc.OnChanged = () => AllianceMemberRow.BuildAll(v, mcontent, sc);
+            var mt = v as AllianceMemberTab;
+            if (mt != null)
+            {
+                mt.MemberScroll = sc;
+                mt.SetMemberContent(mcontent);
+            }
+            AllianceMemberRow.BuildAll(v, mcontent, sc);
+            scroll = sc;
+            return nameLabel;
+        }
+        static Transform Dropdown(SocialView v, Transform parent, string name, PxRect fieldR, PxRect arrowR, string[] options)
+        {
+            var box = AllianceDropdownBox.Create(v, parent, name, fieldR, options);
+            return box.Node;
+        }
+        static Transform YellowBtn(SocialView v, Transform parent, string name, PxRect btnR, string icon,
+                              PxRect iconR, System.Action onClick)
+        {
+            var n = Node(parent, name, btnR);
+            var bg = v.Rect(n, "40k_general_bt_yellow", btnR, "Image", 1,
+                            new Color(1f, 0.773f, 0.333f, 1f), true);
+            v.Rect(n, icon, iconR, "Image", 2, null, true);
+            v.Hit(n, "Hit", btnR, 3, onClick, bg, null,
+                  "40k_general_bt_yellow_hover", "40k_general_bt_yellow_pressed");
+            return n;
+        }
+        static void RatingRow(SocialView v, Transform root, Geo g, float y, string name, string art, string value)
+        {
+            var row = Node(root, name, new PxRect(g.RateX1, y, g.RateX2, y + g.RateH));
+            v.Rect(row, art, new PxRect(g.RateX1, y, g.RateIconX2, y + g.RateH), "Main Icon", 2, null, true);
+            var valR = new PxRect(g.RateIconX2, y, g.RateX2, y + g.RateH);
+            var val = Node(row, "Individual rating value", valR);
+            var lbRate = v.Text(val, valR, value ?? "", Color.white,
+                   "Text", 42f, 3, 18f, alignLeft: true, wrap: true);
+            MenuDraw.SetVAlign(lbRate, Label.VAlign.Midline, valR); if (lbRate != null) lbRate.SetSmallScreenFontSizes(45f, 0f);
+        }
+        static Transform Node(Transform parent, string name, PxRect r) { return MenuDraw.Node(parent, name, r); }
+        sealed class EditChrome
+        {
+            public Transform Languages, Privacy, Edit, Confirm, Cancel, Region; public TextInputField DescInput;
+            static void On(Transform t, bool on) { if (t != null) t.gameObject.SetActive(on); }
+            public void Apply(bool editing, bool idleEdit)
+            {
+                On(Languages, editing); On(Privacy, editing);
+                On(Confirm, editing); On(Cancel, editing);
+                On(Region, !editing);
+                On(Edit, !editing && idleEdit);
+                if (DescInput != null)
+                {
+                    if (editing) DescInput.gameObject.SetActive(true);
+                    else { DescInput.EndEdit(false); DescInput.gameObject.SetActive(false); }
+                }
+            }
+        }
+    }
+    public static class AllianceTrophyGrid
+    {
+        public const float CellW = 298f, CellH = 354f, GapX = 0f, GapY = 15f;
+        public const float PadL = 10f, PadR = 10f, PadT = 23f, PadB = 0f;
+        public const float H1Row = PadT + PadB + CellH;
+        public static int ColumnsFor(float contentW)
+        {
+            return Mathf.Max(1, Mathf.FloorToInt(
+                (contentW - (PadL + PadR) + GapX + 0.001f) / (CellW + GapX)));
+        }
+    }
+    public static partial class AllianceMemberRow
+    {
+        public const float CellW = 750f, CellH = 100f, CellGapX = 10f, CellGapY = 7.22f;
+        public const float PadL = 0f, PadR = 0f, PadT = 9f, PadB = 75f;
+        static readonly Color IsPlayerEntryColor = new Color(0.15258681774139404f, 0.48235294222831726f, 0f, 1f);
+        public static void BuildAll(SocialView v, Transform content, MenuScroll sc)
+        {
+            for (int i = content.childCount - 1; i >= 0; i--) SocialWindow.DestroySafe(content.GetChild(i).gameObject);
+            var all = SortedMembers();
+            int n = all.Count;
+            var vp0 = sc != null ? sc.Viewport : AllianceGeneralDetails.MemberViewportR;
+            int cols = ColumnsFor(vp0.W);
+            int rows = Mathf.CeilToInt(n / (float)cols);
+            float h = PadT + PadB + rows * CellH + (rows - 1) * CellGapY;
+            if (sc != null) sc.ContentX2 = vp0.y1 + h;
+            content.localPosition = MenuDraw.Local(content.parent, vp0.x1, vp0.y1, vp0.x2, vp0.y1 + h);
+            for (int i = 0; i < n; i++)
+            {
+                int col = i % cols, row = i / cols;
+                float x = vp0.x1 + PadL + col * (CellW + CellGapX);
+                float y = vp0.y1 + PadT + row * (CellH + CellGapY);
+                var r = new PxRect(x, y, x + CellW, y + CellH);
+                if (sc != null)
+                {
+                    r = sc.Shift(r);
+                    if (!MenuDraw.VisibleAbove(content, r, null)) continue;
+                }
+                Build(v, content, all[i], r, i + 1);
+            }
+        }
+        public static int ColumnsFor(float contentW)
+        {
+            return Mathf.Max(1, Mathf.FloorToInt(
+                (contentW - (PadL + PadR) + CellGapX + 0.001f) / (CellW + CellGapX)));
+        }
+        public static void Build(SocialView v, Transform content, SocialData.Member m, PxRect r, int rowNumber = -1)
+        {
+            var row = MenuDraw.Node(content, "Alliance Member Entry", r);
+            var bgTint = m.IsPlayer ? IsPlayerEntryColor : new Color(1f, 0.3596305f, 0f, 1f);
+            var stripTint = m.IsPlayer ? IsPlayerEntryColor : new Color(0.4811321f, 0.1822391f, 0f, 1f);
+            v.Nine(row, "40K_dropdown_bg", r, new Vector4(23f, 20f, 23f, 20f), "background", 0, bgTint);
+            v.Rect(row, null, new PxRect(r.x1 + 2.24f, r.y1 + 2.52f, r.x1 + 47.54f, r.y1 + 97.59f),
+                   "Image", 0, stripTint);
+            var idxR = new PxRect(r.x1 + 2.52f, r.y1 + 2.56f, r.x1 + 47.04f, r.y1 + 97.34f);
+            var lbIdx = v.Text(row, idxR,
+                   (rowNumber >= 0 ? rowNumber : m.Index).ToString(), Color.white, "member index", 40f, RowArtQueue(v, rowNumber >= 0 ? rowNumber : m.Index, 3), 18f, wrap: false,
+                   alignLeft: false, face: TmpFont.Face.LatinUi);
+            MenuDraw.SetVAlign(lbIdx, Label.VAlign.Midline, idxR);
+            var av = new PxRect(r.x1 + 50.57f, r.y1 + 11.87f, r.x1 + 149.44f, r.y1 + 114.93f);
+            var avn = MenuDraw.Node(row, "Avatar Item Small", av);
+            v.Rect(avn, "Player_Avatar_selected", AllianceMemberRowAvatarGeo.HighlightRect(av),
+                   "Highlight", RowArtQueue(v, rowNumber >= 0 ? rowNumber : m.Index, 0), null, true);
+            var imgC = MenuDraw.Node(avn, "Image Container", new PxRect(av.x1, av.y1, av.x2, av.y1 + 65.69f));
+            v.Cosmetic(imgC, m.AvatarArt, AllianceMemberRowAvatarGeo.ImageRect(av), "Image", RowArtQueue(v, rowNumber >= 0 ? rowNumber : m.Index, 2));
+            v.Rect(avn, "Player_Profile_Border", AllianceMemberRowAvatarGeo.BorderRect(av),
+                   "Border", RowArtQueue(v, rowNumber >= 0 ? rowNumber : m.Index, 1), null, true);
+            v.Rect(row, StatusArt, new PxRect(r.x1 + 52.90f, r.y1 + 68.33f, r.x1 + 75.46f, r.y1 + 97.35f),
+                   "connection status", RowArtQueue(v, rowNumber >= 0 ? rowNumber : m.Index, 3), StatusColorOf(m), true);
+            var memNameR = new PxRect(r.x1 + 149.44f, r.y1 + 11.87f, r.x1 + 694.75f, r.y1 + 59.26f);
+            var lbMemName = v.Text(row, memNameR, m.Name ?? "",
+                   Color.white, "member name", 50f, RowArtQueue(v, rowNumber >= 0 ? rowNumber : m.Index, 3), 18f, wrap: true, alignLeft: true);
+            MenuDraw.SetVAlign(lbMemName, Label.VAlign.Midline, memNameR);
+            v.Text(row, new PxRect(r.x1 + 149.44f, r.y1 + 59.26f, r.x1 + 495.52f, r.y1 + 98.56f), RoleText(m.Role),
+                   new Color(0.887f, 0.887f, 0.887f, 1f), "member role", 41.45f, RowArtQueue(v, rowNumber >= 0 ? rowNumber : m.Index, 3), 18f, wrap: true,
+                   alignLeft: true);
+            Rating(v, row, r, 3.36f, "Draft Rating", "40k_battle_Win_Skull", m.DraftRating, rightPivot: false, wrap: true);
+            Rating(v, row, r, 49.86f, "Ranked Rating", "40k_UI_icon_ranked_Skirmish", RankedRatingText(m), rightPivot: true, wrap: false);
+            v.Hit(row, "Hit", r, 3, () => OpenMemberOptions(m, r));
+        }
+        static void OpenMemberOptions(SocialData.Member m, PxRect rowRow)
+        {
+            var mv = new AllianceMemberOptionsPopup.MemberView
+            {
+                Name = m != null ? (m.Name ?? "") : "",
+                Role = m != null ? m.RoleId : 0,
+                IsSelf = m != null && m.IsPlayer,
+                IsFriend = m != null && SocialData.IsFriend(m.Id),
+                SameGroup = true,
+                MyRole = SocialData.SelfRoleId(),
+            };
+            var win = WindowsManager.OpenAllianceMemberOptions(mv);
+            if (win != null) win.SetAnchor(new Vector2((rowRow.x1 + rowRow.x2) * 0.5f, (rowRow.y1 + rowRow.y2) * 0.5f));
+            Debug.Log("[Alliance] 点成员行 ⇒ 开 `AllianceMemberOptionsPopup`（原版 `AllianceView.OnMemberClicked`），"
+                    + "并把窗摆到那一行（`SetAnchor`）。`Role`/`IsFriend` 本地无数据 ⇒ "
+                    + "权限那三颗（Promote/Demote/Kick）不会出现。"
+                    + (win == null ? "⚠️ 窗没开出来" : ""));
+        }
+        static void Rating(SocialView v, Transform row, PxRect r, float dy, string name, string art,
+                           string value, bool rightPivot, bool wrap)
+        {
+            float x1 = rightPivot ? r.x1 + 610.18f : r.x1 + 675.18f;
+            v.Rect(row, art, new PxRect(x1, r.y1 + dy, x1 + 65f, r.y1 + dy + 46.5f), name + "/Main Icon", 2, null, true);
+            var tr = new PxRect(r.x1 + 610.18f, r.y1 + dy, r.x1 + 740.18f, r.y1 + dy + 46.5f);
+            var lb = v.Text(row, tr, value ?? "",
+                            Color.white, name + "/Individual rating value", 42f, 3, 18f, alignLeft: false, wrap: wrap);
+            if (lb != null) MenuDraw.AlignRight(lb, tr);
+            if (lb != null) MenuDraw.SetVAlign(lb, Label.VAlign.Midline, tr); if (lb != null) lb.SetSmallScreenFontSizes(45f, 0f);
+            bool zero = string.IsNullOrEmpty(value);
+            if (!zero)
+            {
+                int parsed;
+                zero = int.TryParse(value.Trim(), out parsed) && parsed == 0;
+            }
+            if (zero)
+            {
+                string iconName = name + "/Main Icon", valName = name + "/Individual rating value";
+                for (int i = 0; i < row.childCount; i++)
+                {
+                    var c = row.GetChild(i);
+                    if (c.name == iconName || c.name == valName) c.gameObject.SetActive(false);
+                }
+            }
+        }
+        public static System.Collections.Generic.List<SocialData.Member> SortedMembers()
+        {
+            var src = SocialData.Members;
+            int n = src.Count;
+            var order = new int[n];
+            for (int i = 0; i < n; i++) order[i] = i;
+            System.Array.Sort(order, (x, y) =>
+            {
+                int c = src[y].Rating.CompareTo(src[x].Rating);
+                return c != 0 ? c : x.CompareTo(y);
+            });
+            var list = new System.Collections.Generic.List<SocialData.Member>(n);
+            for (int i = 0; i < n; i++) list.Add(src[order[i]]);
+            return list;
+        }
+        public static string RoleText(string role)
+        {
+            if (string.IsNullOrEmpty(role)) return "";
+            switch (role)
+            {
+                case "Member": case "Moderator": case "Admin": case "Leader":
+                    return Loc.T("SocialMenu/Alliances/Role/" + role);
+                default:
+                    return role;
+            }
+        }
+        public const int StatusDefault = 0, StatusDisconnected = 1, StatusAway = 2, StatusConnected = 3;
+        public const string StatusArt = "40K_icon_status_online";
+        public static readonly Color StatusAwayColor = new Color(1f, 0.9216f, 0.0157f, 1f);
+        public static readonly Color StatusConnectedColor = new Color(0f, 1f, 0f, 1f);
+        public static readonly Color StatusNoneColor = new Color(0f, 0f, 0f, 0f);
+        static readonly System.Collections.Generic.Dictionary<string, int> _presence =
+            new System.Collections.Generic.Dictionary<string, int>();
+        public static void SetPresence(string memberId, int status)
+        {
+            if (string.IsNullOrEmpty(memberId)) return;
+            _presence[memberId] = status;
+        }
+        public static void ClearPresence() { _presence.Clear(); }
+        public static int StatusOf(SocialData.Member m)
+        {
+            if (m == null) return StatusDefault;
+            int st;
+            if (!string.IsNullOrEmpty(m.Id) && _presence.TryGetValue(m.Id, out st)) return st;
+            return SocialData.ResolveStatus(m);
+        }
+        public static Color StatusColorOf(SocialData.Member m)
+        {
+            if (m == null) return StatusNoneColor;
+            int st = StatusOf(m);
+            if (st == StatusAway) return StatusAwayColor;
+            if (st == StatusConnected) return StatusConnectedColor;
+            return m.IsPlayer ? StatusConnectedColor : StatusNoneColor;
+        }
+    }
+    internal static class AllianceTabBg
+    {
+        static readonly Vector4 BorderOff = new Vector4(188f, 0f, 99f, 30f);
+        static readonly Vector4 BorderOn = new Vector4(183f, 0f, 128f, 29f);
+        const float PpuMul = 1.5f;
+        internal static void Build(SocialPage page, Transform node, PxRect r, bool on,
+                                   string onArt, string offArt, Color onCol, Color offCol, int qOff)
+        {
+            if (page == null || node == null) return;
+            for (int i = node.childCount - 1; i >= 0; i--)
+            {
+                var ch = node.GetChild(i);
+                if (ch != null && ch.name == "Image") MainMenuSubmenuWindow.DestroySafe(ch.gameObject);
+            }
+            var tex = page.Win != null ? page.Win.Art(on ? onArt : offArt) : null;
+            if (tex == null)
+            {
+                SocialPage.Say("[Social] 页签底图取不到：" + (on ? onArt : offArt) + " ⇒ 那一层不画");
+                return;
+            }
+            var border = on ? BorderOn : BorderOff;
+            MenuDraw.Nine(node, tex, r, border, tex.width, tex.height, page.Q + qOff,
+                          on ? onCol : offCol, true, "Image", border / PpuMul);
+        }
+    }
+    public sealed class AllianceDropdownBox
+    {
+        public const float ItemH = 40.8707f;
+        public const float ListTopGap = 22f;
+        public const float ListWidthLoss = 5f;
+        public const float ScrollbarW = 17f;
+        public const int MaxVisibleRows = 14;
+        public const float ItemGap = 0.8519f;
+        const int QBlocker = 3331;
+        const int QListBg = 3332;
+        const int QItemBg = 3333;
+        const int QItemText = 3334;
+        public const string ItemSelArt = "40K_dropdown_item_selected";
+        static readonly PxRect FullR = new PxRect(0f, 0f, 1920f, 1080f);
+        readonly Transform _field;
+        readonly PxRect _fieldR;
+        readonly string[] _options;
+        readonly System.Action<int> _onChanged;
+        readonly System.Func<string, Texture2D> _art;
+        readonly Label _caption;
+        readonly GameObject _bgClosed, _bgOpen;
+        readonly ImageQuad _arrowClosed, _arrowOpen;
+        Transform _list, _blocker, _viewport, _content;
+        readonly System.Collections.Generic.List<ImageQuad> _itemQuads = new System.Collections.Generic.List<ImageQuad>();
+        readonly System.Collections.Generic.List<ImageQuad> _itemChecks = new System.Collections.Generic.List<ImageQuad>();
+        readonly System.Collections.Generic.List<Transform> _itemHits = new System.Collections.Generic.List<Transform>();
+        int _value = -1;
+        int _selRow = -1;
+        bool _open;
+        public bool IsOpen { get { return _open; } }
+        public int Value { get { return _value; } }
+        public Transform Node { get { return _field; } }
+        public ImageQuad CheckAt(int i)
+        {
+            return (i >= 0 && i < _itemChecks.Count) ? _itemChecks[i] : null;
+        }
+        public int CheckShownRow
+        {
+            get
+            {
+                for (int i = 0; i < _itemChecks.Count; i++)
+                    if (_itemChecks[i] != null && _itemChecks[i].gameObject.activeSelf) return i;
+                return -1;
+            }
+        }
+        public Transform ListRoot { get { return _list; } } public Transform ViewportRoot { get { return _viewport; } } public Transform ContentRoot { get { return _content; } }
+        AllianceDropdownBox(Transform field, PxRect fieldR, Label caption, GameObject bgClosed, GameObject bgOpen,
+                            ImageQuad arrowClosed, ImageQuad arrowOpen,
+                            string[] options, System.Action<int> onChanged, System.Func<string, Texture2D> art)
+        {
+            _field = field; _fieldR = fieldR; _caption = caption;
+            _bgClosed = bgClosed; _bgOpen = bgOpen; _arrowClosed = arrowClosed; _arrowOpen = arrowOpen;
+            _options = options ?? new string[0];
+            _onChanged = onChanged; _art = art;
+        }
+        public static AllianceDropdownBox Create(SocialView v, Transform parent, string name, PxRect fieldR,
+                                                 string[] options, System.Action<int> onChanged = null)
+        {
+            var f = MenuDraw.Node(parent, name, fieldR);
+            var art = (System.Func<string, Texture2D>)(n => v.Page != null ? v.Page.ArtOf(n) : null);
+            GameObject bgClosed = null, bgOpen = null;
+            var bgTex = art(ArtFieldClosed);
+            if (bgTex != null) bgClosed = MenuDraw.Nine(f, bgTex, fieldR, new Vector4(60f, 35f, 60f, 35f),
+                                                        bgTex.width, bgTex.height, QListBg - 1,
+                                                        new Color(1f, 0.4745098f, 0.09803922f, 1f), true, "Bg");
+            var bgTexOpen = art(ArtFieldOpened);
+            if (bgTexOpen != null) bgOpen = MenuDraw.Nine(f, bgTexOpen, fieldR, new Vector4(60f, 35f, 60f, 35f),
+                                                          bgTexOpen.width, bgTexOpen.height, QListBg - 1,
+                                                          new Color(1f, 0.4745098f, 0.09803922f, 1f), true, "Bg Opened");
+            if (bgOpen != null) bgOpen.SetActive(false);
+            var capR = new PxRect(fieldR.x1 + 10f, fieldR.y1 + 7f, fieldR.x2 - 10f, fieldR.y2 - 6f);
+            var cap = MenuDraw.TextBox(f, capR, "", new Color(0.67f, 0.67f, 0.67f, 1f), "Label", 14f, 10f,
+                                       QItemText, 45f, 0f);
+            if (cap != null) MenuDraw.SetVAlign(cap, Label.VAlign.Midline, capR);
+            var arrowTex = art("40K_dropdown_arrow_closed");
+            var arrowR = new PxRect(fieldR.x2 - 25f, fieldR.CY - 10f, fieldR.x2 - 5f, fieldR.CY + 10f);
+            ImageQuad arrowClosed = null, arrowOpen = null;
+            if (arrowTex != null)
+                arrowClosed = MenuDraw.Rect(f, arrowTex, arrowR, "Arrow", QItemText,
+                                            new Color(0.36078432f, 0.1882353f, 0.05882353f, 1f), true);
+            var arrowTexOpen = art("40K_dropdown_arrow_opened");
+            if (arrowTexOpen != null)
+                arrowOpen = MenuDraw.Rect(f, arrowTexOpen, arrowR, "Arrow Opened", QItemText,
+                                          new Color(0.36078432f, 0.1882353f, 0.05882353f, 1f), true);
+            if (arrowOpen != null) arrowOpen.gameObject.SetActive(false);
+            var box = new AllianceDropdownBox(f, fieldR, cap, bgClosed, bgOpen, arrowClosed, arrowOpen,
+                                              options, onChanged, art);
+            var fieldHit = MenuDraw.Hit(f, "Hit", fieldR, QItemBg, box.Toggle);
+            if (fieldHit != null && bgClosed != null)
+            {
+                var fieldWb = fieldHit.GetComponent<WindowButton>();
+                if (fieldWb != null)
+                    fieldWb.BindNine(bgClosed, ArtFieldClosed, ArtFieldOpened, ArtFieldOpened, ArtFieldOpened);
+                else Debug.LogWarning("[Social] 下拉框 `" + name + "` 的命中区上没有 `WindowButton` ⇒ 悬停/按下**不换图**");
+            }
+            return box;
+        }
+        public void Toggle() { if (_open) Close(); else Open(); }
+        public void Open()
+        {
+            if (_open) return;
+            if (_options.Length == 0) { SocialPage.Say("[Social] 下拉没有任何选项 ⇒ 打不开。"); return; }
+            if (_list == null) BuildList();
+            if (_list == null) return;
+            _open = true;
+            _list.gameObject.SetActive(true);
+            _selRow = _value; RefreshItemArt();
+            SetOpenVisual(true);
+            if (_blocker != null) _blocker.gameObject.SetActive(true);
+        }
+        public void Close()
+        {
+            if (!_open) return;
+            _open = false;
+            if (_list != null) _list.gameObject.SetActive(false);
+            SetOpenVisual(false);
+        }
+        public void SetValue(int i)
+        {
+            if (i < -1 || i >= _options.Length)
+            {
+                SocialPage.Say("[Social] 下拉设值 " + i + " 越界（共 " + _options.Length + " 项）⇒ 不改。");
+                return;
+            }
+            _value = i;
+            if (_caption != null) _caption.SetText(i >= 0 ? _options[i] : "");
+            RefreshItemArt();
+        }
+        public void Pick(int i)
+        {
+            bool changed = i != _value;
+            SetValue(i);
+            Close();
+            if (changed && _onChanged != null) _onChanged(i);
+        }
+        void BuildList()
+        {
+            int n = _options.Length;
+            int rows = n < MaxVisibleRows ? n : MaxVisibleRows;
+            float w = _fieldR.W - ListWidthLoss;
+            float top = _fieldR.CY + ListTopGap;
+            var listR = new PxRect(_fieldR.x1, top, _fieldR.x1 + w, top + rows * ItemH + ItemGap);
+            _list = MenuDraw.Node(_field, "Template", listR);
+            if (_list == null) { SocialPage.Say("[Social] 下拉列表节点建不出来 ⇒ 打不开。"); return; }
+            var bgTex = _art("40K_dropdown_bg");
+            if (bgTex != null)
+                MenuDraw.Nine(_list, bgTex, listR, new Vector4(23f, 20f, 23f, 20f), bgTex.width, bgTex.height,
+                              QListBg, new Color(1f, 0.4745098f, 0.09803922f, 1f), true, "Bg");
+            var itemTex = _art("40K_dropdown_item");
+            if (itemTex == null)
+                SocialPage.Say("[Social] `40K_dropdown_item` 取不到 ⇒ 列表只有字、没有条目底（判据图缺）。");
+            var chkTex = _art("40K_settings_icon_checkmark");
+            if (chkTex == null)
+                SocialPage.Say("[Social] `40K_settings_icon_checkmark` 取不到 ⇒ 下拉里**没有「当前值」那颗勾**"
+                             + "（原版那颗 `Item Checkmark` 的替代图缺）。");
+            float viewH = listR.H;
+            float contentH = n * ItemH + ItemGap;
+            bool needBar = contentH > viewH + 0.01f;
+            float itemW = needBar ? w - ScrollbarW : w;
+            var vpR = new PxRect(listR.x1, listR.y1, listR.x1 + itemW, listR.y1 + rows * ItemH + ItemGap); var vc = ViewportClip.Hang(_list, "Viewport", vpR, Vector4.zero, Vector2Int.zero); _viewport = vc.transform; var contentR = new PxRect(vpR.x1, vpR.y1, vpR.x2, vpR.y1 + rows * ItemH + ItemGap); _content = MenuDraw.Node(vc.transform, "Content", contentR);
+            BuildScrollbar(listR, vpR, contentR, vc, needBar, contentH);
+            _selRow = _value;
+            for (int i = 0; i < rows; i++)
+            {
+                float y1 = top + ItemGap * 0.5f + i * ItemH;
+                var row = MenuDraw.Node(_content, "Item " + i, new PxRect(listR.x1, y1, listR.x1 + itemW, y1 + ItemH));
+                ImageQuad q = null;
+                if (itemTex != null && row != null)
+                    q = MenuDraw.Rect(row, itemTex, new PxRect(listR.x1, y1, listR.x1 + itemW, y1 + ItemH),
+                                      "Item Background", QItemBg, new Color(1f, 0.4739555f, 0.0990566f, 1f), false);
+                var lbR = new PxRect(listR.x1 + 20f, y1 + 1f, listR.x1 + itemW - 10f, y1 + ItemH - 2f);
+                var lb = MenuDraw.TextBox(row, lbR, _options[i], new Color(0.783f, 0.783f, 0.783f, 1f),
+                                          "Item Label", 30f, 18f, QItemText, 40f, 0f);
+                if (lb != null) MenuDraw.AlignLeft(lb, lbR);
+                var chkR = new PxRect(listR.x1, y1 + (ItemH - 20f) * 0.5f, listR.x1 + 20f, y1 + (ItemH + 20f) * 0.5f);
+                var chk = (chkTex != null && row != null)
+                        ? MenuDraw.Rect(row, chkTex, chkR, "Item Checkmark", QItemText, Color.white, false)
+                        : null;
+                int idx = i;
+                var hit = MenuDraw.Hit(row, "Hit", new PxRect(listR.x1, y1, listR.x1 + itemW, y1 + ItemH), QItemBg + 1,
+                                       () => Pick(idx), q, "40K_dropdown_item");
+                _itemHits.Add(hit);
+                if (hit != null)
+                {
+                    var hwb = hit.GetComponent<WindowButton>();
+                    if (hwb != null) hwb.onDown = () => MoveSelectionTo(idx);
+                }
+                _itemChecks.Add(chk);
+                _itemQuads.Add(q);
+            }
+            _blocker = MenuDraw.Hit(_list, "Blocker", FullR, QBlocker, Close);
+            if (_blocker == null) SocialPage.Say("[Social] 下拉挡板建不出来 ⇒ 展开后点别处收不起来。");
+            _list.gameObject.SetActive(false);
+            RefreshItemArt();
+        }
+        void RefreshItemArt()
+        {
+            for (int i = 0; i < _itemQuads.Count; i++)
+            {
+                if (_itemQuads[i] == null) continue;
+                SwapArt(_itemQuads[i], ItemArtName(i));
+                BindRow(i);
+                if (i < _itemChecks.Count && _itemChecks[i] != null)
+                    _itemChecks[i].gameObject.SetActive(i == _value);
+            }
+        }
+        void SetOpenVisual(bool open)
+        {
+            if (_bgClosed != null) _bgClosed.SetActive(!open);
+            if (_bgOpen != null) _bgOpen.SetActive(open);
+            if (_arrowClosed != null) _arrowClosed.gameObject.SetActive(!open);
+            if (_arrowOpen != null) _arrowOpen.gameObject.SetActive(open);
+        }
+        void SwapArt(ImageQuad q, string name)
+        {
+            if (q == null) return;
+            var tex = _art(name);
+            if (tex == null) return;
+            q.SetTexture(tex, keepAspect: true);
+        }
+        string ItemArtName(int i) => i == _selRow ? ItemSelArt : "40K_dropdown_item";
+        void BindRow(int i)
+        {
+            if (i < 0 || i >= _itemQuads.Count || _itemQuads[i] == null) return;
+            if (i >= _itemHits.Count || _itemHits[i] == null) return;
+            var wb = _itemHits[i].GetComponent<WindowButton>();
+            if (wb == null) return;
+            var normalTex = _art(ItemArtName(i));
+            if (normalTex == null) return;
+            wb.Bind(_itemQuads[i], "40K_dropdown_item", i == _selRow ? ItemArtName(i) : null,
+                    null, ItemSelArt);
+            wb.SetNormalTex(normalTex);
+        }
+        void MoveSelectionTo(int idx)
+        {
+            int old = _selRow;
+            if (old == idx) return;
+            _selRow = idx;
+            if (old >= 0 && old < _itemQuads.Count && _itemQuads[old] != null)
+            {
+                BindRow(old);
+                var wbOld = (old < _itemHits.Count && _itemHits[old] != null)
+                            ? _itemHits[old].GetComponent<WindowButton>() : null;
+                if (wbOld == null || (!wbOld.Hovered && !wbOld.Pressed))
+                {
+                    var texOld = _art(ItemArtName(old));
+                    if (texOld != null) _itemQuads[old].SetTexture(texOld, keepAspect: true);
+                }
+            }
+            BindRow(idx);
+        }
+        const string ArtFieldClosed = "40K_dropdown_field_closed", ArtFieldOpened = "40K_dropdown_field_opened";
+        public const float SbW = 20f;
+        public const float SbSpacing = -3f;
+        public const float SbHandleSize = 0.9273075f;
+        public const int SbDirection = 2;
+        public const int SbSteps = 0;
+        public const int MovementType = 2;
+        public const float ScrollSensitivity = 1f;
+        Transform _scrollbar, _slidingArea;
+        ImageQuad _handle;
+        MenuScroll _scroll;
+        public MenuScroll Scroll { get { return _scroll; } }
+        public Transform ScrollbarRoot { get { return _scrollbar; } }
+        public Transform HandleRoot { get { return _handle != null ? _handle.transform : null; } }
+        public bool ScrollbarShown { get { return _scrollbar != null && _scrollbar.gameObject.activeSelf; } }
+        public float VerticalNormalizedPosition
+        {
+            get { return (_scroll == null || _scroll.MaxOffset <= 0f) ? 0f : 1f - _scroll.Offset / _scroll.MaxOffset; }
+            set
+            {
+                if (_scroll == null) return;
+                float max = _scroll.MaxOffset;
+                _scroll.SetOffset(max <= 0f ? 0f : (1f - value) * max);
+            }
+        }
+        void BuildScrollbar(PxRect listR, PxRect vpR, PxRect contentR, ViewportClip vc, bool needBar, float contentH)
+        {
+            var sbR = UguiRect.Child(listR, UguiRect.A10, UguiRect.A11, UguiRect.P11, Vector2.zero,
+                                     new Vector2(SbW, 0f));
+            _scrollbar = MenuDraw.Node(_list, "Scrollbar", sbR);
+            if (_scrollbar == null) { SocialPage.Say("[Social] 下拉滚动条节点建不出来 ⇒ 只能看前 " + MaxVisibleRows + " 项。"); return; }
+            var sbBg = _art("Background");
+            if (sbBg == null) SocialPage.Say("[Social] 下拉滚动条底图 `Background` 取不到 ⇒ 那颗件不画（原版是内置 `Background`）。");
+            else MenuDraw.Rect(_scrollbar, sbBg, sbR, "scroll_bg", QItemText, null, false);
+            var slideR = UguiRect.Child(sbR, UguiRect.A00, UguiRect.A11, UguiRect.P50c, Vector2.zero,
+                                        new Vector2(-20f, -20f));
+            _slidingArea = MenuDraw.Node(_scrollbar, "Sliding Area", slideR);
+            var handleR = UguiRect.Child(slideR, UguiRect.A00, new Vector2(1f, SbHandleSize), UguiRect.P50c, Vector2.zero,
+                                         new Vector2(20f, 20f));
+            var handleTex = _art("40k_menu_scroll_bar_fill");
+            if (handleTex == null) SocialPage.Say("[Social] 下拉滚动条滑块 `40k_menu_scroll_bar_fill` 取不到 ⇒ 滑块不画。");
+            else if (_slidingArea != null) _handle = MenuDraw.Rect(_slidingArea, handleTex, handleR, "Handle", QItemText, null, false);
+            _scroll = MenuScroll.TopAligned(vpR, needBar ? contentH : contentR.H, ScrollSensitivity);
+            _scroll.Elastic = false;
+            _scroll.Inertia = true;
+            _scroll.Owner = _list.gameObject;
+            _scroll.ClipNode = vc;
+            SocialPage.RegisterScroll(_scroll);
+            _scrollbar.gameObject.SetActive(needBar);
+            if (_handle != null && _scroll != null)
+                _scroll.BindScrollbar(new MenuScroll.ScrollbarBinding
+                {
+                    Root = _scrollbar, Handle = _handle.transform, HandleQuad = _handle,
+                    HandleRect = handleR, Track = slideR, Size = SbHandleSize, PadY = 20f,
+                });
+        }
+    }
+    public static class AllianceMemberRowAvatarGeo
+    {
+        public static PxRect HighlightRect(PxRect av)
+        {
+            return AvatarTab.ScaleAboutCenter(
+                new PxRect(av.x1, av.y1 - 3.53f, av.x2 + 3.34f, av.y2 - 36.37f), AvatarTab.ScaleHighlight);
+        }
+        public static PxRect ImageRect(PxRect av)
+        {
+            return AvatarTab.ScaleAboutCenter(
+                new PxRect(av.x1, av.y1 - 2.70f, av.x2, av.y1 + 62.99f), AvatarTab.ScaleImage);
+        }
+        public static PxRect BorderRect(PxRect av)
+        {
+            return AvatarTab.ScaleAboutCenter(
+                new PxRect(av.x1, av.y1 + 6.57f, av.x2, av.y1 + 72.26f), AvatarTab.ScaleBorder);
+        }
+    }
+    public sealed class AlliancesNotificationProvider : INotificationProvider
+    {
+        public System.Type NotificationType { get { return typeof(AlliancesNotificationBadge); } }
+        public System.Collections.Generic.IEnumerable<INotificationProvider> ChildProviders { get { return null; } }
+        public System.Collections.Generic.IEnumerable<BadgeNotification> CheckNotification()
+        {
+            if (!string.IsNullOrEmpty(SocialData.AllianceName)) yield break;
+            var inv = SocialData.Invitations;
+            int n = inv != null ? inv.Count : 0;
+            for (int i = 0; i < n; i++) yield return new AlliancesNotificationBadge();
+        }
+    }
+    public sealed class FriendsNotificationProvider : INotificationProvider
+    {
+        public System.Type NotificationType { get { return typeof(FriendsBadge); } }
+        public System.Collections.Generic.IEnumerable<INotificationProvider> ChildProviders { get { return null; } }
+        public System.Collections.Generic.IEnumerable<BadgeNotification> CheckNotification()
+        {
+            var pending = ChallengeData.PendingPracticeMatches;
+            int n = pending != null ? pending.Count : 0;
+            for (int i = 0; i < n; i++) yield return new FriendsBadge();
+        }
+    }
+    public static class SocialBadgeProviders
+    {
+        static AlliancesNotificationProvider _alliances;
+        static FriendsNotificationProvider _friends;
+        public static void EnsureRegistered()
+        {
+            if (_alliances == null) { _alliances = new AlliancesNotificationProvider(); UiBadgeNotificationManager.Register(_alliances); }
+            if (_friends == null) { _friends = new FriendsNotificationProvider(); UiBadgeNotificationManager.Register(_friends); }
+        }
+        public static void ResetForTest()
+        {
+            if (_alliances != null) { UiBadgeNotificationManager.Unregister(_alliances); _alliances = null; }
+            if (_friends != null) { UiBadgeNotificationManager.Unregister(_friends); _friends = null; }
+        }
+    }
+    public static partial class AllianceMemberRow
+    {
+        public static string RankedRatingText(SocialData.Member m)
+        {
+            if (m == null) return null;
+            return m.Season == SocialData.CurrentSeason ? m.RankedRating : null;
+        }
+        const int QRowArtBase = 3210;
+        const int QRowArtStride = 4;
+        const int QRowArtBands = 22;
+        static int RowArtQueue(SocialView v, int rowNumber, int layer)
+        {
+            if (v == null || v.Page == null) return layer < 3 ? 2 : 3;
+            int qOff = v is AllianceSearchTab ? AlliancesTab.QBandSearch : AlliancesTab.QBandMember;
+            int band = ((rowNumber < 0 ? 0 : rowNumber) % QRowArtBands) * QRowArtStride;
+            return QRowArtBase + band + layer - (v.Page.Q + qOff);
+        }
+    }
+}

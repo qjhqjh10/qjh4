@@ -1,0 +1,11 @@
+using System.Collections.Generic;
+namespace CardPresentation
+{
+    public class ChallengeList
+    {
+        public string id;
+        public List<LoadableRef<MissionChallenge>> challenges;
+        public List<LoadableRef<MissionChallenge>> Challenges { get { return challenges; } }
+        public string GetID() { return id; }
+    }
+}

@@ -1,0 +1,41 @@
+using UnityEngine;
+namespace CardPresentation
+{
+    public abstract class SocialView : MonoBehaviour
+    {
+        public SocialPage Page;
+        protected abstract int QOff { get; }
+        protected Transform Root { get { return transform; } }
+        protected SocialWindow Win { get { return Page != null ? Page.Win : null; } }
+        protected static Transform Node(Transform parent, string name, PxRect r) { return MenuDraw.Node(parent, name, r); }
+        protected Transform Node(string name, PxRect r) { return MenuDraw.Node(Root, name, r); }
+        public ImageQuad Rect(Transform parent, string art, PxRect r, string name, int qOff,
+                                 Color? tint = null, bool keepAspect = false)
+        { return Page.Rect(parent, art, r, name, QOff + qOff, tint, keepAspect); }
+        public GameObject Nine(Transform parent, string art, PxRect r, Vector4 border, string name, int qOff,
+                                  Color? tint = null, bool fillCenter = true)
+        { return Page.Nine(parent, art, r, border, name, QOff + qOff, tint, fillCenter); }
+        public Label Text(Transform parent, PxRect r, string text, Color color, string name, float fontPx,
+                             int qOff, float autoMinPx, bool wrap, bool alignLeft,
+                             float autoMaxPx = 0f, float autoBasePx = 0f,
+                             TmpFont.Face face = TmpFont.Face.LatinCardBody)
+        { return Page.Text(parent, r, text, color, name, fontPx, QOff + qOff, autoMinPx, wrap, alignLeft,
+                           autoMaxPx, autoBasePx, face); }
+        public Transform Hit(Transform parent, string name, PxRect r, int qOff, System.Action onClick,
+                             ImageQuad target = null, string art = null,
+                             string hoverArt = null, string pressedArt = null)
+        { return Page.Hit(parent, name, r, QOff + qOff, onClick, target, art, hoverArt, pressedArt); }
+        public ImageQuad Cosmetic(Transform parent, string art, PxRect r, string name, int qOff, bool keepAspect = true)
+        {
+            Texture2D tex = null;
+            if (!string.IsNullOrEmpty(art))
+            {
+                tex = CardArt.Cosmetics(art);
+                if (tex == null && Page != null && Page.Win != null && !Page.Win.MissingArt.Contains(art))
+                    Page.Win.MissingArt.Add(art);
+            }
+            return MenuDraw.Rect(parent, tex, r, name, Page.Q + QOff + qOff, null, keepAspect);
+        }
+        protected static void Say(string what) { SocialPage.Say(what); }
+    }
+}

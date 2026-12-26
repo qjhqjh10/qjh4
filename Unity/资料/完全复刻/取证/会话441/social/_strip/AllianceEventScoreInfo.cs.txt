@@ -1,0 +1,227 @@
+using System.Collections.Generic;
+using UnityEngine;
+namespace CardPresentation
+{
+    public partial class AllianceEventScoreInfo : MonoBehaviour
+    {
+        public const int QBar = 3975;
+        public const int QBar1 = 3976;
+        public const int QText = 3977;
+        const float RootW = 273.92f, RootH = 357.88f;
+        const float ProgCx = 136.96f, ProgCy = 179.125f, ProgVisW = 63.16f, ProgVisH = 344.55f;
+        const float BgCx = 136.96f, BgCy = 179.125f, BgW = 36.32f, BgH = 396.24f;
+        const float FillAreaCx = 136.69f, FillAreaCy = 178.14f, FillAreaW = 26.75f, FillAreaH = 357.89f;
+        const float FillX1 = 123.32f, FillTop0 = 352.93f, FillBarH = 4.16f;
+        static readonly PxRect LevelsR = new PxRect(89.17f, -12.25f, 184.75f, 297.23f);
+        const float LvlCx = 136.96f, LvlW = 282.55f, LvlH = 57.81f;
+        const float LvlCy0 = 266.285f, LvlStep = 61.8975f;
+        const float ChestCx = 204.055f, ChestCy = 266.285f, ChestW = 75.66f, ChestH = 67.49f;
+        const float SkullCx = 92.605f,  SkullCy = 266.285f, SkullW = 48.69f, SkullH = 43.43f;
+        const float ScoreCx = 14.75f,   ScoreCy = 266.285f, ScoreW = 96.54f, ScoreH = 41.56f;
+        const string ArtMiniBar = "MiniBar_01";
+        const string ArtSkull   = "40K_missions_icon_Daily_skulls";
+        static readonly string[] CrateArt =
+        { "40k_Crate_Tier1_Iron", "40k_Crate_Tier2_Copper", "40k_Crate_Tier3_Silver",
+          "40k_Crate_Tier4_Gold", "40k_Crate_Tier5_Warp" };
+        static readonly string[] CrateOpenArt =
+        { "40k_Crate_Tier1_Iron_open", "40k_Crate_Tier2_Copper_open", "40k_Crate_Tier3_Silver_open",
+          "40k_Crate_Tier4_Gold_open", "40k_Crate_Tier5_Warp_open" };
+        static readonly Color FillTint = new Color(1f, 0.228f, 0.0142f, 1f);
+        readonly List<Transform> _levels = new List<Transform>();
+        readonly List<ImageQuad> _chests = new List<ImageQuad>();
+        readonly List<Label> _scores = new List<Label>();
+        readonly List<PxRect> _scoreRects = new List<PxRect>();
+        readonly List<string> _missArt = new List<string>();
+        Transform _root, _fill;
+        float _progress;
+        public List<Transform> LevelRows { get { return _levels; } }
+        public Transform Root { get { return _root; } }
+        public List<string> MissingArt { get { return _missArt; } }
+        public float Progress { get { return _progress; } }
+        public static AllianceEventScoreInfo Create(Transform parent, PxRect at, string name = "Alliance Event Score Info")
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            var c = go.AddComponent<AllianceEventScoreInfo>();
+            c._root = go.transform;
+            go.transform.SetParent(parent, false);
+            MenuDraw.ApplyPxRect(go.transform, parent, at);
+            c.Build(at);
+            return c;
+        }
+        void Build(PxRect at)
+        {
+            float dx = at.x1, dy = at.y1;
+            _missArt.Clear();
+            _levels.Clear(); _chests.Clear(); _scores.Clear(); _scoreRects.Clear();
+            var pr = MenuDraw.Node(_root, "Progress Bar", Rect(dx + ProgCx, dy + ProgCy, ProgVisW, ProgVisH));
+            MenuDraw.Rect(pr, Art(ArtMiniBar), Rect(dx + BgCx, dy + BgCy, BgW, BgH), "Background", QBar);
+            var fa = MenuDraw.Node(pr, "Fill Area", Rect(dx + FillAreaCx, dy + FillAreaCy, FillAreaW, FillAreaH));
+            _fill = MenuDraw.Node(fa, "Fill", Rect(dx + FillX1, dy + FillTop0 + FillBarH * 0.5f, 0f, FillBarH));
+            DrawFill(0f, dx, dy);
+            var levels = MenuDraw.Node(_root, "Score Levels",
+                                       new PxRect(dx + LevelsR.x1, dy + LevelsR.y1, dx + LevelsR.x2, dy + LevelsR.y2));
+            for (int i = 0; i < 5; i++)
+            {
+                float cy = LvlCy0 - i * LvlStep;
+                var row = MenuDraw.Node(levels, "Alliance Score Bar Line Level " + (i + 1),
+                                        Rect(dx + LvlCx, dy + cy, LvlW, LvlH));
+                _levels.Add(row);
+                float rdy = -i * LvlStep;
+                _chests.Add(MenuDraw.Rect(row, Art(CrateArt[i]),
+                                          Rect(dx + ChestCx, dy + ChestCy + rdy, ChestW, ChestH), "Chest", QBar));
+                MenuDraw.Rect(row, Art(ArtSkull), Rect(dx + SkullCx, dy + SkullCy + rdy, SkullW, SkullH),
+                              "Skull", QBar);
+                var sr = Rect(dx + ScoreCx, dy + ScoreCy + rdy, ScoreW, ScoreH);
+                var sc = MenuDraw.Text(row, sr, "1256", Color.white, "Score", 48f, QText, face: TmpFont.Face.LatinCardBody);
+                MenuDraw.AlignRight(sc, sr);
+                _scores.Add(sc);
+                _scoreRects.Add(sr);
+            }
+            _at = at;
+        }
+        PxRect _at;
+        public void SetProgress(float v)
+        {
+            v = Mathf.Clamp01(v);
+            DrawFill(v, _at.x1, _at.y1);
+        }
+        void DrawFill(float v, float dx, float dy)
+        {
+            if (_fill == null) return;
+            MenuDraw.ClearChildren(_fill);
+            _progress = v;
+            float w = FillAreaW * v;
+            if (w <= 0.01f) return;
+            MenuDraw.Rect(_fill, CardArt.Solid(),
+                          Rect(dx + FillX1, dy + FillTop0 + FillBarH * 0.5f, w, FillBarH), "FillBar", QBar1, FillTint);
+        }
+        public void SetMilestones(int currentScore, int[] thresholds)
+        {
+            int n = thresholds == null ? 0 : thresholds.Length;
+            if (n == 0)
+            {
+                Debug.LogWarning("[Alliance] `SetMilestones` 没拿到阈值（原版 `scoringLines` 是 5 颗）⇒ **不画**（出声）");
+                return;
+            }
+            bool loggedExcess = false;
+            for (int i = 0; i < 5; i++)
+            {
+                if (i >= n)
+                {
+                    if (!loggedExcess)
+                    {
+                        loggedExcess = true;
+                        Debug.LogError("[ERROR] Alliances scoring bar: There are more scoring lines that thresholds");
+                    }
+                    break;
+                }
+                if (_scores[i] != null)
+                {
+                    _scores[i].SetText(thresholds[i].ToString());
+                    MenuDraw.AlignRight(_scores[i], _scoreRects[i]);
+                }
+                bool reached = currentScore >= thresholds[i];
+                bool passedNext = reached && (i + 1 < n) && currentScore >= thresholds[i + 1];
+                if (reached && !passedNext) SwapChestOpen(i);
+                else if (thresholds[i] < currentScore) DimChest(i);
+            }
+            SetProgress(InterpolateMilestones(currentScore, thresholds));
+        }
+        void DimChest(int i)
+        {
+            if (i < 0 || i >= _chests.Count) return;
+            var q = _chests[i];
+            if (q == null) return;
+            var c = q.Tint;
+            c.a *= DimFactor;
+            q.SetTint(c);
+        }
+        const float DimFactor = 0.5f;
+        void SwapChestOpen(int i)
+        {
+            var tex = Art(CrateOpenArt[i]);
+            if (_chests[i] == null) return;
+            if (tex == null)
+            {
+                Debug.Log("[Alliance] 第 " + (i + 1) + " 档**已达**（要换开箱图 `" + CrateOpenArt[i] + "`），"
+                        + "但**本仓 `Resources/` 里没有这张图** ⇒ 保持闭箱图（⛔ 不拿别的图顶上）。"
+                        + "源在 `bundle_boosterpacks_assets_all/Sprite/`（切好的 PNG 在 `ui_extract/…`）。");
+                return;
+            }
+            _chests[i].SetTexture(tex);
+        }
+        public List<Label> ScoreLabels { get { return _scores; } }
+        public List<ImageQuad> Chests { get { return _chests; } }
+        static PxRect Rect(float cx, float cy, float w, float h)
+            => new PxRect(cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f);
+        public Texture2D Art(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            var t = CardArt.MenuUi(name);
+            if (t == null && !_missArt.Contains(name)) _missArt.Add(name);
+            return t;
+        }
+        public static float InterpolateMilestones(float score, int[] thresholds)
+        {
+            if (thresholds == null || thresholds.Length == 0) return 0f;
+            int n = thresholds.Length + 1;
+            var list = new int[n];
+            list[0] = 0;
+            for (int i = 0; i < thresholds.Length; i++) list[i + 1] = thresholds[i];
+            float Percentage(int v)
+            {
+                int idx = System.Array.IndexOf(list, v);
+                return n > 1 ? (float)idx / (n - 1) : 0f;
+            }
+            if (score <= list[0]) return Percentage(list[0]);
+            if (score >= list[n - 1]) return Percentage(list[n - 1]);
+            for (int i = 1; i < n; i++)
+            {
+                if (score < list[i])
+                {
+                    int prev = list[i - 1], cur = list[i];
+                    float span = cur - prev;
+                    float t = span > 0f ? (score - prev) / span : 0f;
+                    return Mathf.Lerp(Percentage(prev), Percentage(cur), t);
+                }
+            }
+            return Percentage(list[n - 1]);
+        }
+    }
+    public partial class AllianceEventScoreInfo
+    {
+        public void InitializeMilestoneBar(int currentScore, int[] thresholds)
+        {
+            SetMilestones(currentScore, thresholds);
+        }
+        public void SetProgressByScore(int current, int max)
+        {
+            SetProgress(ScoreProgressBar.Normalized(current, max));
+        }
+    }
+    public static class ScoreProgressBar
+    {
+        public const string Format = "{0}/{1}";
+        public const bool UseWholeNumbers = true;
+        public static float Normalized(int value, int maxValue)
+        {
+            if (maxValue <= 0) return 0f;
+            return Mathf.Clamp01((float)value / (float)maxValue);
+        }
+        public static string Text(int value, int maxValue, string format = Format)
+        {
+            return string.Format(format ?? Format, value, maxValue);
+        }
+        public static bool IsFilled(int value, int maxValue) { return value >= maxValue; }
+        public static float NormalizedOf(ScoringDataInfo d)
+        {
+            if (d == null) return 0f;
+            return Normalized(d.CurrentScore, d.NextLevelScore);
+        }
+        public static string TextOf(ScoringDataInfo d)
+        {
+            if (d == null) return null;
+            return Text(d.CurrentScore, d.NextLevelScore);
+        }
+    }
+}

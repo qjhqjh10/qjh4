@@ -1,0 +1,324 @@
+ROOT	1709254077376921	Main Menu Settings Window
+Main Menu Settings Window	1	1730242686860875	Menu Dark Background	A			BackgroundCloseButton BackgroundOverDrawController	
+Main Menu Settings Window	1	1724804207875695	Debug Buttons	A			SettingsDebugButtons	
+Main Menu Settings Window	2	1618682377417806	Buttons container	A				
+Main Menu Settings Window	3	1703437598541787	Console	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	4	1884547391421755	Button Text	A	Console		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=16.95
+Main Menu Settings Window	3	1099118695303065	Unlink	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	4	1243736805655561	Button Text	A	Unlink account		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=15.8
+Main Menu Settings Window	3	1061268324235159	ResetTutorial	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	4	1587765826080250	Button Text	A	Reset tutorial		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=16.95
+Main Menu Settings Window	3	1709867586078768	AddCoins	F			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	4	1044625135789424	Button Text	A	Add coins		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=15.75
+Main Menu Settings Window	3	1589667821646929	Season Check	F			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	4	1372920208702427	Button Text	A	Season Check		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=18.9
+Main Menu Settings Window	3	1025901758691103	Reset GameModes	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	4	1985305603660343	Button Text	A	Reset GameModes\n		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=12
+Main Menu Settings Window	3	1705390221481576	Reset Feedback	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	4	1977153420339851	Button Text	A	RESET SURVEY		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=13.4
+Main Menu Settings Window	3	1336590748365959	Reset Events	A			EverguildButton EverguildButtonMaterialModifier OpenWindowButton	m_Interactable=1
+Main Menu Settings Window	4	1256069497284392	Button Text	A	Manage Events		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=15
+Main Menu Settings Window	3	1161607090078389	AddWildcards	F			EverguildButton EverguildButtonMaterialModifier GrantItemsDebugButton	m_Interactable=1
+Main Menu Settings Window	4	1002669891404536	Button Text	A	Wildcards		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=24.15
+Main Menu Settings Window	3	1470112387431263	RateButton	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	4	1313026266067498	Button Text	A	Rate		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=16.95
+Main Menu Settings Window	3	1621510681728303	ResetDLC	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	4	1632457200066912	Button Text	A	Reset DLC		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=16.95
+Main Menu Settings Window	3	1634108722742392	Enviromental Debug	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	4	1302127217294661	Button Text	A	Offence		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=16.95
+Main Menu Settings Window	3	1969106005120503	GetRewards	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	4	1642988549198181	Button Text	A	Get Rewards		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=16.95
+Main Menu Settings Window	3	1946936116752871	Score On Leaderboard	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	4	1711914853252429	Button Text	A	Score on Leaderboard		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=14.2
+Main Menu Settings Window	3	1918264173551851	Time Offset	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	4	1587397909062814	Button Text	A	Time Offset\n		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=16.95
+Main Menu Settings Window	3	1875609422105747	Clean Cache	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	4	1371939378208658	Button Text	A	Clean Cache		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=16.95
+Main Menu Settings Window	3	1694121525821480	Toggle  Debug	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	4	1320256170494724	Button Text	A	Toggle  Debug		TMP EverguildButtonMaterialModifier EverguildTextController TMP	fs=15.75
+Main Menu Settings Window	2	1017697238300914	Debug button text	A	Debug Buttons		TMP TMP	fs=36
+Main Menu Settings Window	2	1733206282342372	Border	A				
+Main Menu Settings Window	2	1217368724061974	Border 2	A				
+Main Menu Settings Window	2	1089843903986396	Border 3	A				
+Main Menu Settings Window	1	1672306508523268	old menu	F				
+Main Menu Settings Window	2	1808113985169905	Steam Button	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	3	1060945828524476	Button Text	A	Добавить в Список Желаемого	MainMenu/Settings/ButtonLabel/Steam	TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP	fs=42
+Main Menu Settings Window	3	1900271049623953	steamImage	A				
+Main Menu Settings Window	1	1472185465350827	Menu Area	A				
+Main Menu Settings Window	2	1518489005915545	Generic Popup Background	A				
+Main Menu Settings Window	3	1220653531496868	Mask	A				
+Main Menu Settings Window	4	1841364053301648	Background fill	A				
+Main Menu Settings Window	2	1967328832014496	Popup BG	F				
+Main Menu Settings Window	2	1291844617409189	Generic Close Button	A			EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	3	1344419225485095	Icon	A			EverguildButtonMaterialModifier EverguildButtonMaterialModifier	
+Main Menu Settings Window	2	1919942235722503	Mask Tabs buttons	A				
+Main Menu Settings Window	3	1107629493147155	Tab Buttons	A			TabButtons	
+Main Menu Settings Window	4	1833703512093738	Separators	A				
+Main Menu Settings Window	4	1632746491512912	General	A			EverguildToggle	m_IsOn=1 ; m_Interactable=1
+Main Menu Settings Window	5	1719342369648492	button_bg	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	5	1726790013014859	Icon	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	5	1436073260064126	Label	A				
+Main Menu Settings Window	6	1693329660128220	Tab Toggle Title	A	General	Settings/General/Title	TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP	fs=35
+Main Menu Settings Window	4	1801075752484240	Media	A			EverguildToggle	m_IsOn=0 ; m_Interactable=1
+Main Menu Settings Window	5	1000955326284023	button_bg	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	5	1397768327470545	Icon	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	5	1571718729274231	Label	A				
+Main Menu Settings Window	6	1581786255902400	Tab Toggle Title	A	Multimedia	Settings/Media/Title	TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP	fs=35
+Main Menu Settings Window	4	1477046003934300	Account	A			EverguildToggle	m_IsOn=0 ; m_Interactable=1
+Main Menu Settings Window	5	1045458335737618	button_bg	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	5	1722951815217645	Icon	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	5	1924050743934937	Label	A				
+Main Menu Settings Window	6	1215879266689626	Tab Toggle Title	A	Cuenta	Settings/Account/Title	TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP	fs=35
+Main Menu Settings Window	4	1689364072382846	Graphics	A			EverguildToggle	m_IsOn=0 ; m_Interactable=1
+Main Menu Settings Window	5	1043919389829319	button_bg	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	5	1743393880019028	Icon	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	5	1094320201520353	Label	A				
+Main Menu Settings Window	6	1026196548002408	Tab Toggle Title	A	Gráficos	Settings/Graphics/Title	TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP	fs=35
+Main Menu Settings Window	4	1572839542275309	Support	A			EverguildToggle	m_IsOn=0 ; m_Interactable=1
+Main Menu Settings Window	5	1279359913592680	button_bg	A			EverguildButtonMaterialModifier EverguildButtonMaterialModifier	
+Main Menu Settings Window	5	1384403120170545	Icon	A			EverguildButtonMaterialModifier EverguildButtonMaterialModifier	
+Main Menu Settings Window	5	1149520701623706	Label	A				
+Main Menu Settings Window	6	1292246286975720	Tab Toggle Title	A	Soporte	Settings/Support/Title	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=35
+Main Menu Settings Window	5	1693062532245359	Badge Highlight	A			UiBadgeNotification EverguildButtonMaterialModifier	
+Main Menu Settings Window	6	1630643969539439	OneText	A			TMP EverguildButtonMaterialModifier	
+Main Menu Settings Window	2	1370222726513266	Tab Content	A				
+Main Menu Settings Window	3	1574304967836189	General Tab	A			GeneralTab	
+Main Menu Settings Window	4	1009931292380359	Tab Title	A	General	Settings/General/Title	TMP Localize EverguildTextController TMP	fs=55
+Main Menu Settings Window	4	1393105877652414	VersionText	A	v0.15.5PREPROD-0		TMP EverguildTextController TMP	fs=28
+Main Menu Settings Window	4	1799762105739359	Language Selector	A			LanguageSelector	
+Main Menu Settings Window	5	1829625606037309	LanguagesDropdown	A			TMP	
+Main Menu Settings Window	6	1574190619683098	Label	A			TMP EverguildTextController	
+Main Menu Settings Window	6	1552309709192268	Arrow	A				
+Main Menu Settings Window	6	1571878917323452	Template	F			DropdownList	
+Main Menu Settings Window	7	1534704304255049	Viewport	A				
+Main Menu Settings Window	8	1651560128206891	Content	A				
+Main Menu Settings Window	9	1964469411310401	Item	A				
+Main Menu Settings Window	10	1208575754630950	Item Background	A				
+Main Menu Settings Window	10	1431740505123533	Item Checkmark	A				
+Main Menu Settings Window	10	1356319167443197	Item Label	A	Option A		TMP TMP	fs=30
+Main Menu Settings Window	7	1976365255789935	Scrollbar	A				
+Main Menu Settings Window	8	1699617135816954	Sliding Area	A				
+Main Menu Settings Window	9	1264357844037074	Handle	A				
+Main Menu Settings Window	5	1499726237547504	SelectLanguageText	A	Select Language	MainMenu/Settings/ButtonLabel/SelectLanguage	TMP Localize EverguildTextController TMP	fs=42
+Main Menu Settings Window	4	1658330495870062	Checkboxes	A				
+Main Menu Settings Window	5	1703931505913403	Disable Bots	A			EverguildToggle	m_IsOn=0 ; m_Interactable=1
+Main Menu Settings Window	6	1121005239445321	Toggle	A			EverguildButtonMaterialModifier EverguildButtonMaterialModifier	
+Main Menu Settings Window	7	1806657225351454	CheckMark	A			EverguildButtonMaterialModifier EverguildButtonMaterialModifier	
+Main Menu Settings Window	6	1704330047573733	Label	A	Disable Bots	Settings/General/DisableBots	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=42
+Main Menu Settings Window	5	1085275382694935	Disable Notifications	A			EverguildToggle	m_IsOn=0 ; m_Interactable=1
+Main Menu Settings Window	6	1231814100211528	Toggle	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	7	1194081240383615	CheckMark	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	6	1354824845356902	Label	A	Disable Notifications	Settings/General/DisableNotifications	TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP	fs=42
+Main Menu Settings Window	5	1770005084341472	Touch Input	A			EverguildToggle	m_IsOn=0 ; m_Interactable=1
+Main Menu Settings Window	6	1123703392571528	Toggle	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	7	1855482821919830	CheckMark	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	6	1492842699383957	Label	A	Touch input	Settings/General/TouchInput	TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP	fs=42
+Main Menu Settings Window	4	1150646884989824	Bottom Buttons	A			PlatformBasedComponents	PBC pt20[Redeem Code:1, Close Game Button:1] | pt0[Redeem Code:1, Close Game Button:1] | pt10[Redeem Code:0, Close Game Button:0]
+Main Menu Settings Window	5	1880619614767448	Redeem Code	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	6	1167524263268962	Button Text	A	Redeem Code	Settings/General/RedeemCode	TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP	fs=40
+Main Menu Settings Window	5	1641631609468814	Close Game Button	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	6	1533803739292891	Button Text	A	Exit Game	MainMenu/Settings/ButtonLabel/Exit_Game	TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP	fs=38
+Main Menu Settings Window	3	1601984538237284	Media Tab	A			MediaTab PlatformBasedComponents	PBC pt0[Visual Settings:0] | pt10[Visual Settings:0] | pt20[Visual Settings:1]
+Main Menu Settings Window	4	1785330607447594	Tab Title	A	Multimedia	Settings/Media/Title	TMP Localize EverguildTextController TMP	fs=55
+Main Menu Settings Window	4	1007513189690300	Audio Settings	A				
+Main Menu Settings Window	5	1690175861776792	Music Container	A				
+Main Menu Settings Window	6	1969505138979683	Music Slider	A				
+Main Menu Settings Window	7	1190181876552715	Background	A				
+Main Menu Settings Window	7	1240571728440943	Fill	A				
+Main Menu Settings Window	7	1617365563186364	Handle Slide Area	A				
+Main Menu Settings Window	8	1998874197659892	Handle	A				
+Main Menu Settings Window	6	1408345039935966	Label	A	Música	MainMenu/Settings/SettingLabel/Music	TMP Localize EverguildTextController TMP	fs=42
+Main Menu Settings Window	5	1611579644537198	FX Container	A				
+Main Menu Settings Window	6	1328299215684997	Sound effects Slider	A				
+Main Menu Settings Window	7	1633296557590524	Background	A				
+Main Menu Settings Window	7	1132862189046193	Fill	A				
+Main Menu Settings Window	7	1295428814336086	Handle Slide Area	A				
+Main Menu Settings Window	8	1450391854282655	Handle	A				
+Main Menu Settings Window	6	1386943702330414	Label	A	Efectos de Sonido	MainMenu/Settings/SettingLabel/SoundFx	TMP Localize EverguildTextController TMP	fs=42
+Main Menu Settings Window	5	1066778049879928	Voiceovers Container	A				
+Main Menu Settings Window	6	1824317463469755	Voice Over Slider	A				
+Main Menu Settings Window	7	1561126880652180	Background	A				
+Main Menu Settings Window	7	1275549183895104	Fill	A				
+Main Menu Settings Window	7	1528911807818478	Handle Slide Area	A				
+Main Menu Settings Window	8	1187454977326620	Handle	A				
+Main Menu Settings Window	6	1091882994760266	Label	A	Narraciones	Settings/Media/VoiceOvers	TMP Localize EverguildTextController TMP	fs=42
+Main Menu Settings Window	4	1232094423628703	Visual Settings	A				
+Main Menu Settings Window	5	1592460329389196	WindowMode Selector	A				
+Main Menu Settings Window	6	1771092198208730	Dropdown	A			TMP	
+Main Menu Settings Window	7	1570723408815475	Label	A			TMP EverguildTextController	
+Main Menu Settings Window	7	1011164340880974	Arrow	A				
+Main Menu Settings Window	7	1056248600188076	Template	F				
+Main Menu Settings Window	8	1992816746925483	Viewport	A				
+Main Menu Settings Window	9	1695600491528212	Content	A				
+Main Menu Settings Window	10	1358105479016104	Item	A				
+Main Menu Settings Window	11	1291632710222552	Item Background	A				
+Main Menu Settings Window	11	1433013960508438	Item Checkmark	A				
+Main Menu Settings Window	11	1649986673806370	Item Label	A	Option A		TMP TMP	fs=30
+Main Menu Settings Window	8	1168105826085154	Scrollbar	A				
+Main Menu Settings Window	9	1038333544927157	Sliding Area	A				
+Main Menu Settings Window	10	1146109142143575	Handle	A				
+Main Menu Settings Window	6	1168775426067361	Label	A	Modo Ventana	Settings/Media/WindowMode	TMP Localize EverguildTextController TMP	fs=42
+Main Menu Settings Window	3	1896002537488308	Account Tab	F			AccountTab	
+Main Menu Settings Window	4	1592664909728774	Tab Title	A	Account	Settings/Account/Title	TMP Localize EverguildTextController TMP	fs=55
+Main Menu Settings Window	4	1017892387517381	Player Id	F	Player ID: 325161617		TMP TMP	fs=40
+Main Menu Settings Window	5	1709890794832471	Player Id Text	A				
+Main Menu Settings Window	5	1092105871539913	External Link Icon	A				
+Main Menu Settings Window	4	1708180620337799	Account Form	A				
+Main Menu Settings Window	5	1589652054545887	EmailText	A	E-mail	MainMenu/Login/Email	TMP Localize EverguildTextController TMP	fs=37
+Main Menu Settings Window	5	1220697728379336	InputEmail	A			TMP EverguildInputField	
+Main Menu Settings Window	6	1817325062191328	Text Area	A				
+Main Menu Settings Window	7	1831874417830518	Placeholder	A			TMP	
+Main Menu Settings Window	7	1177930474251431	Text	A	​		TMP TMP	fs=40
+Main Menu Settings Window	5	1294885792020211	PasswordText	A	Password	MainMenu/Login/Password	TMP Localize EverguildTextController TMP	fs=37
+Main Menu Settings Window	5	1271925019662038	InputPassword	A			TMP EverguildInputField	
+Main Menu Settings Window	6	1499517081926786	Text Area	A				
+Main Menu Settings Window	7	1948132087033897	Placeholder	A			TMP	
+Main Menu Settings Window	7	1320592835458227	Text	A	​		TMP TMP	fs=40
+Main Menu Settings Window	5	1911997548769506	Reset Password	A	Reset Password	Settings/Account/ResetPassword	EverguildButton TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP	m_Interactable=1 ; fs=32
+Main Menu Settings Window	5	1689010887986514	Forgot Password	A	Forgot Password	Settings/Account/ForgotPassword	EverguildButton TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP	m_Interactable=1 ; fs=32
+Main Menu Settings Window	5	1901155395665742	Error Message	A	* Invalid Password		TMP EverguildTextController TMP	fs=37
+Main Menu Settings Window	4	1955215445487071	Subscribe Newsletter	A	Subscribe to the Newsletter?	Settings/Account/SubscribeToTheNewsletter	TMP Localize EverguildButton EverguildButtonMaterialModifier EverguildTextController TMP	m_Interactable=1 ; fs=40
+Main Menu Settings Window	4	1738892719839630	Social Media Links	A			SocialMediaLinks	
+Main Menu Settings Window	5	1941304181978548	Discord Button	A			EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier UrlButton	m_Interactable=1
+Main Menu Settings Window	6	1056905764334025	Button Text	F		MainMenu/Settings/ButtonLabel/Discord	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier	
+Main Menu Settings Window	5	1274303670636188	IG Button	A			EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier UrlButton	m_Interactable=1
+Main Menu Settings Window	6	1887312969816373	Button Text	F		MainMenu/Settings/ButtonLabel/Instagram	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier	
+Main Menu Settings Window	5	1024252914577434	Facebook Button	A			EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier UrlButton	m_Interactable=1
+Main Menu Settings Window	6	1295926465608920	Button Text	F		MainMenu/Settings/ButtonLabel/Facebook	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier	
+Main Menu Settings Window	5	1156371104904051	Twitter Button	A			EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier UrlButton	m_Interactable=1
+Main Menu Settings Window	6	1083739296819378	Button Text	F		MainMenu/Settings/ButtonLabel/Twitter	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier	
+Main Menu Settings Window	5	1095816830470745	Youtube Button	A			EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier UrlButton	m_Interactable=1
+Main Menu Settings Window	6	1181586030114204	Button Text	F		MainMenu/Settings/ButtonLabel/Youtube	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier	
+Main Menu Settings Window	4	1321827775029018	Buttons	A			PlatformBasedComponents	PBC pt0[Delete Button:1] | pt10[Delete Button:1] | pt20[Delete Button:0]
+Main Menu Settings Window	5	1012617856089587	Unregistered Buttons	A				
+Main Menu Settings Window	6	1703247130969877	Register Button	A			EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	7	1258471659221418	Button Text	A	Register	MainMenu/Login/Register	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=40
+Main Menu Settings Window	6	1477794280538272	Login Button 	F			EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	7	1842968619709538	Button Text	A	Log in	MainMenu/Login/SignInButton	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=40
+Main Menu Settings Window	5	1995682140751655	Twitch Button	F			EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier UrlButton	m_Interactable=1
+Main Menu Settings Window	6	1293198502218400	Button Text	A	Link Twitch	MainMenu/Settings/ButtonLabel/Youtube	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=38
+Main Menu Settings Window	5	1603576887721950	Delete Button	A			EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	6	1784622213810434	Button Text	A	Delete account	MainMenu/Settings/ButtonLabel/DeleteAccount	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=40
+Main Menu Settings Window	5	1132299442727904	Registered Buttons	A				
+Main Menu Settings Window	6	1325787665662832	Switch Account Button	A			EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	7	1066338149260220	Button Text	A	Switch Account	Settings/Account/Switch Account	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=40
+Main Menu Settings Window	6	1407886329842316	Logout Button	F			EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	7	1148353818683595	Button Text	A	Выйти из системы	Settings/Account/Logout	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=33.75
+Main Menu Settings Window	4	1016852445014956	Login Window	F			BasicLoginWithEmailWindow	
+Main Menu Settings Window	5	1932862749439555	Backgroun filler	F				
+Main Menu Settings Window	5	1832474124979885	Generic Popup Background	A				
+Main Menu Settings Window	6	1195931274935818	Mask	A				
+Main Menu Settings Window	7	1197515695889172	Background fill	A				
+Main Menu Settings Window	5	1112815651697755	EmailText	A	E-mail	MainMenu/Login/Email	TMP Localize TMP	fs=37
+Main Menu Settings Window	5	1201141531394087	InputEmail	A			EverguildInputField	
+Main Menu Settings Window	6	1416529295595857	Text Area	A				
+Main Menu Settings Window	7	1446691751160785	Placeholder	A			TMP	
+Main Menu Settings Window	7	1904079258986964	Text	A	​		TMP TMP	fs=40
+Main Menu Settings Window	5	1578716238308850	PasswordText	A	Password	MainMenu/Login/Password	TMP Localize TMP	fs=37
+Main Menu Settings Window	5	1845025230388998	InputPassword	A			EverguildInputField	
+Main Menu Settings Window	6	1527248355756736	Text Area	A				
+Main Menu Settings Window	7	1657558218238974	Placeholder	A			TMP	
+Main Menu Settings Window	7	1484755779879834	Text	A	​		TMP TMP	fs=40
+Main Menu Settings Window	5	1697715728111791	Forgot Password	A	Forgot Password	Settings/Account/ForgotPassword	EverguildButton TMP Localize EverguildButtonMaterialModifier TMP	m_Interactable=1 ; fs=32
+Main Menu Settings Window	5	1353891062718048	ErrorMensajeContainer	A				
+Main Menu Settings Window	6	1719897623072781	Animated Loading Image	A				
+Main Menu Settings Window	7	1689224686120706	Cog	A			SimpleRotation	
+Main Menu Settings Window	6	1696919880513765	Error Message	A	* Invalid Password		TMP TMP	fs=37
+Main Menu Settings Window	5	1965908813272002	Login Button 	A			EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	6	1429401810989285	Button Text	A	Log in	MainMenu/Login/SignInButton	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=40
+Main Menu Settings Window	5	1450889307774998	Generic Close Button Green	A			EverguildButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	6	1007271993718322	Icon	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	3	1133854062310043	Support Tab	F			SupportTab PlatformBasedComponents	PBC pt20[Tab Title:1, Faq Text:1, Faq Button:1, Contact Text:1, Contact Button:1, Email Text:1, bottom links:1, Support Button:0, Faq Text Mobile:0, Email Text Mobile:0] | pt10[Tab Title:1, Faq Text:0, Faq Button:0, Contact Text:0, Contact Button:0, Email Text:0, bottom links:1, Support Button:1, Faq Text Mobile:1, Email Text Mobile:1] | pt0[Tab Title:1, Faq Text:0, Faq Button:0, Contact Text:0, Contact Button:0, Email Text:0, bottom links:1, Support Button:1, Faq Text Mobile:1, Email Text Mobile:1]
+Main Menu Settings Window	4	1947810564538834	Tab Title	A	Support	Settings/Support/Title	TMP Localize EverguildTextController TMP	fs=55
+Main Menu Settings Window	4	1729821067651183	Faq Text	A	Questions about the game? Visit the Frequent Asked Questions	Settings/Support/FAQText	TMP Localize EverguildTextController TMP	fs=35
+Main Menu Settings Window	4	1041320612064254	Faq Button	A			EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier UrlButton	m_Interactable=1
+Main Menu Settings Window	5	1228214996573471	Button Text	A	FAQ	Settings/Support/FAQButton	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=35
+Main Menu Settings Window	5	1641204913154593	External Link Icon	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	4	1521597976012101	Contact Text	A	Do you need help from us?	Settings/Support/MiddleText	TMP Localize EverguildTextController TMP	fs=35
+Main Menu Settings Window	4	1989434536655964	Contact Button	A			EverguildButton EverguildButtonMaterialModifier UrlButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	5	1329075794784248	Button Text	A	Contact	Settings/Support/ContactButton	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=35
+Main Menu Settings Window	5	1422702022971346	External Link Icon	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	4	1067212629291419	Support Button	A			EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	5	1119337346424409	Button Text	A	Support	Settings/Support/Title	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=35
+Main Menu Settings Window	4	1562080017223558	Email Text	A	You can also contact us at support@everguild.com\nWe'll do our best to help you!	Settings/Support/ContactText	TMP Localize EverguildTextController TMP	fs=35
+Main Menu Settings Window	4	1129116114662800	bottom links	A				
+Main Menu Settings Window	5	1208269818966246	Terms of Service	A			EverguildButton UrlButton	m_Interactable=1
+Main Menu Settings Window	6	1401429660297866	External Link Icon	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	6	1000342987746139	Terms of Service Text	A	Terms of Service	Settings/Support/TermsOfService	TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP	fs=35
+Main Menu Settings Window	5	1545683990359770	Privacy Policy	A				
+Main Menu Settings Window	6	1998495239010246	External Link Icon	A				
+Main Menu Settings Window	6	1960577952585462	Privacy Policy Button	A			EverguildButton EverguildButtonMaterialModifier UrlButton EverguildButtonMaterialModifier	m_Interactable=1
+Main Menu Settings Window	7	1415925016355036	Button Text	A	Privacy Policy	MainMenu/Settings/ButtonLabel/PrivacyPolicy	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=35
+Main Menu Settings Window	4	1346445019804701	Faq Text Mobile	A	Questions about the game? Check out the Frequent Asked Questions or contact Support	Settings/Support/FAQTextMobile	TMP Localize EverguildTextController TMP	fs=35
+Main Menu Settings Window	4	1729442808604298	Email Text Mobile	A	You can also contact us at support@everguild.com\nWe'll do our best to help you!	Settings/Support/ContactText	TMP Localize EverguildTextController TMP	fs=35
+Main Menu Settings Window	3	1055535033279528	Graphics Tab	F			GraphicsTab	
+Main Menu Settings Window	4	1094283985748868	Tab Title	A	Gráficos	Settings/Graphics/Title	TMP Localize EverguildTextController TMP	fs=55
+Main Menu Settings Window	4	1878983242975409	Content	A				
+Main Menu Settings Window	5	1433881075115309	Quality  Selector	A				
+Main Menu Settings Window	6	1838352681112328	Quality DropDown	A			TMP	
+Main Menu Settings Window	7	1993076962757715	Label	A			TMP EverguildTextController	
+Main Menu Settings Window	7	1911451331743778	Arrow	A				
+Main Menu Settings Window	7	1105912343260855	Template	F				
+Main Menu Settings Window	8	1350143044813081	Viewport	A				
+Main Menu Settings Window	9	1952854571839949	Content	A				
+Main Menu Settings Window	10	1573076885614623	Item	A				
+Main Menu Settings Window	11	1681721672847880	Item Background	A				
+Main Menu Settings Window	11	1964675957374274	Item Checkmark	A				
+Main Menu Settings Window	11	1350408777337066	Item Label	A	Option A		TMP TMP	fs=30
+Main Menu Settings Window	8	1016782227057731	Scrollbar	A				
+Main Menu Settings Window	9	1126508818681447	Sliding Area	A				
+Main Menu Settings Window	10	1231676679060417	Handle	A				
+Main Menu Settings Window	6	1934287144746640	Quality selector text	A	Seleccionar Calidad	Settings/Graphics/SelectQuality	TMP Localize EverguildTextController TMP	fs=42
+Main Menu Settings Window	5	1616761771223058	Text In Hand  Selector	A				
+Main Menu Settings Window	6	1870947366518887	Text in Hand DropDown	A			TMP	
+Main Menu Settings Window	7	1505682267929073	Label	A			TMP EverguildTextController	
+Main Menu Settings Window	7	1291547872775986	Arrow	A				
+Main Menu Settings Window	7	1704877758540679	Template	F				
+Main Menu Settings Window	8	1632179142322292	Viewport	A				
+Main Menu Settings Window	9	1036828218548272	Content	A				
+Main Menu Settings Window	10	1777414246829702	Item	A				
+Main Menu Settings Window	11	1463579974499585	Item Background	A				
+Main Menu Settings Window	11	1387228018655110	Item Checkmark	A				
+Main Menu Settings Window	11	1766709239876273	Item Label	A	Option A		TMP TMP	fs=30
+Main Menu Settings Window	8	1260713349338959	Scrollbar	A				
+Main Menu Settings Window	9	1349979204078785	Sliding Area	A				
+Main Menu Settings Window	10	1559203567323380	Handle	A				
+Main Menu Settings Window	6	1580109562975512	Quality selector text	A	Texto para cartas en mano	Settings/Graphics/SelectTextOfCardsInHand	TMP Localize EverguildTextController TMP	fs=42
+Main Menu Settings Window	5	1173334745350128	Scroll View	A			MB:b0abbbd8	
+Main Menu Settings Window	6	1364392939154294	Viewport	A				
+Main Menu Settings Window	7	1696792502030561	Content	A				
+Main Menu Settings Window	8	1500050402096248	Small Screen Size Toggle	A			EverguildToggle	m_IsOn=0 ; m_Interactable=1
+Main Menu Settings Window	9	1382656168358062	Toggle	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	10	1117307842306080	CheckMark	A			EverguildButtonMaterialModifier EverguildButtonMaterialModifier	
+Main Menu Settings Window	9	1344618938641724	Label	A	Aumentar tamaño de UI	Settings/Graphics/IncreaseUISize	TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP	fs=42
+Main Menu Settings Window	8	1085134620244786	Auto Zoom Toggle	A			EverguildToggle	m_IsOn=0 ; m_Interactable=1
+Main Menu Settings Window	9	1044586276341600	Toggle	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	10	1413603344295461	CheckMark	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	9	1825818419884204	Label	A	Auto zoom	Settings/Graphics/AutoZoom	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=42
+Main Menu Settings Window	8	1403529848822963	Hi FPS toggl	A			EverguildToggle	m_IsOn=0 ; m_Interactable=1
+Main Menu Settings Window	9	1507522976744791	Toggle	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	10	1951712121405908	CheckMark	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	9	1851449666512103	Label	A	Alta tasa de refresco	Settings/Graphics/HiFPS	TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP	fs=42
+Main Menu Settings Window	8	1827586244175853	Android extra compatibility	F			EverguildToggle	m_IsOn=0 ; m_Interactable=1
+Main Menu Settings Window	9	1246887588868771	Toggle	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	10	1510800835404288	CheckMark	A			EverguildButtonMaterialModifier	
+Main Menu Settings Window	9	1173644300073267	Label	A	Compatibilidad extendida	Settings/Graphics/ExtendedCompatibility	TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP	fs=42
+Main Menu Settings Window	10	1543584136297381	Tooltip - Extended compaibility	A			EverguildTooltipTrigger EverguildButtonMaterialModifier	
+Main Menu Settings Window	8	1544837802452058	Use super sampling	A			EverguildToggle	m_IsOn=0 ; m_Interactable=1
+Main Menu Settings Window	9	1964822413698908	Toggle	A			EverguildButtonMaterialModifier EverguildButtonMaterialModifier	
+Main Menu Settings Window	10	1952320105404285	CheckMark	A			EverguildButtonMaterialModifier EverguildButtonMaterialModifier	
+Main Menu Settings Window	9	1329446674688094	Label	A	Sobremuestreo	Settings/Graphics/EnableSuperSampling	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=42
+Main Menu Settings Window	8	1958492976087124	Vsync	A			EverguildToggle	m_IsOn=0 ; m_Interactable=1
+Main Menu Settings Window	9	1222568209840903	Toggle	A			EverguildButtonMaterialModifier EverguildButtonMaterialModifier	
+Main Menu Settings Window	10	1519819979147140	CheckMark	A			EverguildButtonMaterialModifier EverguildButtonMaterialModifier	
+Main Menu Settings Window	9	1644357204029367	Label	A	VSync	Settings/Graphics/Vsync	TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP	fs=42
+Main Menu Settings Window	8	1869737159367836	FPS Limit	A				
+Main Menu Settings Window	9	1071519224935516	Title	A	Límite de FPS	Settings/Graphics/FrameLimit	TMP Localize EverguildTextController TMP	fs=42
+Main Menu Settings Window	9	1410049401584812	FPS Slider	A				
+Main Menu Settings Window	10	1458735412797113	Background	A				
+Main Menu Settings Window	10	1894225446638996	Fill	A				
+Main Menu Settings Window	10	1041608817324026	Handle Slide Area	A				
+Main Menu Settings Window	11	1370485308309611	Handle	A				
+Main Menu Settings Window	10	1949593803130734	30 FPS	A			TMP EverguildTextController	
+Main Menu Settings Window	10	1785416887765914	60 FPS	A			TMP EverguildTextController	
+Main Menu Settings Window	10	1041287186795109	Unlimited	A	Ilimitado	Settings/Graphics/UnlimitedFPS	TMP Localize EverguildTextController TMP	fs=42

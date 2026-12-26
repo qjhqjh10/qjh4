@@ -2861,7 +2861,7 @@ namespace CardPresentation
             //   Tier3 `Matcap Silver` / Tier4 `Matcap Gold`）。档位口径与卡框同一个：
             //   `CardProgress.Level(artId)` 是 **1 基**（= 原版 `CardTier + 1`）。
             var art = card.BodyArtTexture;
-            int tierLevel = string.IsNullOrEmpty(card.Data.artId) ? 0 : CardProgress.Level(card.Data.artId);
+            int tierLevel = CardArt.DisplayTierFor(card.Data.artId);   // 🆕 会话441：全卡最高档 matcap；数据等级未动
             var matcap = CardArt.Card3DMatcap(tierLevel);
             foreach (var r in p.GetComponentsInChildren<MeshRenderer>(true))
             {

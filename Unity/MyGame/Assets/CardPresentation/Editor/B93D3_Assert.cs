@@ -239,7 +239,10 @@ public static class B93D3Assert
         Ok(lbl != null, "（前提）假活动钮的 `Timer Text` 建出来了");
         if (lbl != null)
         {
-            var end = System.DateTime.UtcNow.AddMinutes(95);
+            // 🆕 2026-12-26（会话440 宿主实跑）：原 `AddMinutes(95)` 恰好落在整分钟边界 —— `FormatTimeString` 用
+            //   `(int)ts.TotalHours` + `ts.Minutes` 截断；若泵与建 end 落在同一时钟滴答 ⇒ left=95m00s 显示「1小时 35分钟」，
+            //   随后算期望时已是 94m59s ⇒「1小时 34分钟」⇒ 偶发假红（首跑实遇 实得35/期望34）。留 5s 余量远离边界，只改夹具值。
+            var end = System.DateTime.UtcNow.AddMinutes(95).AddSeconds(-5);
             MainMenuRuntime.RegisterEventNavTimerForTest(btn.transform, end);
             int n1 = MainMenuRuntime.StepEventNavTimersForTest(1.0f);
             string want = MainMenuRuntime.NavTimerTextForTest(end);

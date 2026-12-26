@@ -478,6 +478,10 @@ namespace CardPresentation
                 if (wb == null || wb._hoverTex == null || wb.target == null) continue;
                 // 🔴 2026-10-26（`B8_BR`）：禁用钮不应换图—— `Enter()`已在 N5 按原版加了 `if (!_interactable)` 闸。
                 if (!wb.Interactable) continue;
+                // 🆕 2026-12-26（会话440 宿主实跑）：原版 `EverguildToggle.OnPointerEnter` 对「当前已选中的 toggle」
+                //   （`!allowClickWhenAlreadySelected && m_IsOn`）首句早退 ⇒ 它**本来就不换图、不染色**。审计问的是
+                //   「悬停换图这一档对不对」，不能拿被原版守卫挡住的选中页签来问（会把正确守卫当红）。跳过它。
+                if (!wb.allowClickWhenAlreadySelected && wb.isOn != null && wb.isOn()) continue;
                 n++;
                 var before = wb.target.Texture;
                 wb.Enter();
@@ -534,6 +538,8 @@ namespace CardPresentation
             {
                 if (wb == null || wb.target == null) continue;
                 if (!wb.Interactable) continue;   // 🔴 2026-10-26（`B8_BR`）同《`AuditHoverSwap`》
+                // 🆕 会话440：同 `AuditHoverSwap` —— 原版 `OnPointerDown` 对已选中 toggle 早退，不进 Pressed、不换按下图。
+                if (!wb.allowClickWhenAlreadySelected && wb.isOn != null && wb.isOn()) continue;
                 var want = wb._pressedTex != null ? wb._pressedTex : wb._hoverTex;
                 if (want == null) continue;                  // 两张都没有 = `Press()` 那一档（那边出声）
                 n++;

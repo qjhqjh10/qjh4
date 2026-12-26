@@ -1,0 +1,493 @@
+using UnityEngine;
+namespace CardPresentation
+{
+    public class AllianceSearchTab : SocialView
+    {
+        protected override int QOff { get { return AlliancesTab.QBandSearch; } }
+        const int L_Panel = 0, L_Btn = 1, L_Art = 2, L_Text = 3, L_Line = 1, L_Hit = 3;
+        static readonly PxRect HeaderBtnR = new PxRect(331.67f, 89.87f, 1920.00f, 162.04f);
+        static readonly PxRect HeadDivR = new PxRect(331.17f, 158.36f, 1920.50f, 162.04f);
+        static readonly PxRect JoinBtnR = new PxRect(360.47f, 90.30f, 620.47f, 157.94f);
+        static readonly PxRect CreateBtnR = new PxRect(632.92f, 90.30f, 892.92f, 157.94f);
+        const string ArtTabOn = "40K_tab_button", ArtTabOff = "40K_tab_button_overwindow";
+        static readonly Color TabOnCol = new Color(1f, 0.631f, 0f, 1f), TabOffCol = new Color(1f, 0.544f, 0f, 1f);
+        const float TabBtnPx = 60f, TabBtnAutoMin = 12f;
+        static readonly PxRect ListViewR = new PxRect(360.99f, 162.04f, 1902.59f, 1080.02f);
+        static readonly PxRect CreateViewR = new PxRect(368.48f, 165.12f, 1882.38f, 1080.02f);
+        public static readonly PxRect GeneralSearchR = new PxRect(332.67f, 162.04f, 1919.00f, 1080.02f);
+        static readonly PxRect SearchFieldR = new PxRect(1402.00f, 172.90f, 1798.57f, 229.86f);
+        static readonly PxRect SearchPhR = new PxRect(1406.57f, 172.90f, 1758.57f, 229.86f);
+        static readonly PxRect SearchGoR = new PxRect(1800.78f, 171.38f, 1860.78f, 231.38f);
+        static readonly PxRect SearchGoIconR = new PxRect(1812.42f, 183.02f, 1849.14f, 219.74f);
+        static readonly PxRect InvTitleR = new PxRect(360.99f, 252.29f, 1865.99f, 297.29f);
+        static readonly PxRect InvListR = new PxRect(360.99f, 312.29f, 1865.99f, 312.29f);
+        static readonly PxRect OpenTitleR = new PxRect(360.99f, 277.29f, 1874.89f, 322.29f);
+        static readonly PxRect OpenViewportR = new PxRect(360.99f, 337.29f, 1874.90f, 1079.77f);
+        static readonly PxRect OpenListR = new PxRect(360.99f, 337.29f, 1865.99f, 447.29f);
+        const float RowH = 110f;
+        const float InvRowGap = 10f;
+        const float OpenRowGap = 5f;
+        Transform _listView, _createView, _invList, _openList;
+        Transform _joinBg, _createBg;
+        Transform _detail;
+        Label _detailName;
+        Label _joinLabel;
+        public GameObject CreateAllianceView { get { return _createView != null ? _createView.gameObject : null; } }
+        public GameObject JoinAllianceView { get { return _listView != null ? _listView.gameObject : null; } }
+        public GameObject GeneralDetailsView { get { return _detail != null ? _detail.gameObject : null; } }
+        public bool ShowingDetails { get { return _detail != null && _detail.gameObject.activeSelf; } }
+        public MenuScroll DetailScroll { get; private set; }
+        MenuScroll _openScroll;
+        public MenuScroll OpenListScroll { get { return _openScroll; } }
+        Transform _invNode;
+        bool _loading;
+        bool _onCreateTab;
+        WindowButton _searchBtn;
+        public bool OnCreateTab { get { return _onCreateTab; } }
+        public void Build()
+        {
+            BuildHeader();
+            BuildListView();
+            BuildCreateView();
+            BuildGeneralDetails();
+            ShowJoin();
+        }
+        public void Initialize()
+        {
+            if (_listView == null) return;
+            if (!_onCreateTab) ShowJoin();
+            else ShowCreate();
+        }
+        void OnEnable() { Initialize(); }
+        void BuildHeader()
+        {
+            var head = Node(Root, "Alliance Header Buttons", HeaderBtnR);
+            Nine(head, "40k_Separator_Fade_Sides_Horizontal", HeadDivR, new Vector4(63f, 0f, 63f, 0f),
+                 "Divisor line", L_Line, new Color(0.875f, 0.552f, 0.286f, 1f));
+            _joinBg = TabToggle(head, JoinBtnR, "Generic Tab UI Button Search", LabelJoin, true, out _joinLabel);
+            _createBg = TabToggle(head, CreateBtnR, "Generic Tab UI Button Create",
+                                  Loc.T("SocialMenu/Alliances/Create"), false, out _);
+            Hit(head, "JoinHit", JoinBtnR, L_Hit, ShowJoin);
+            Hit(head, "CreateHit", CreateBtnR, L_Hit, ShowCreate);
+        }
+        Transform TabToggle(Transform parent, PxRect r, string name, string text, bool on, out Label label)
+        {
+            var n = Node(parent, name, r);
+            AllianceTabBg.Build(Page, n, r, on, ArtTabOn, ArtTabOff, TabOnCol, TabOffCol, QOff + L_Btn);
+            var tr = new PxRect(r.x1 + 9.66f, r.y1 + 4.66f, r.x2 - 9.66f, r.y2 + 4.66f);
+            label = Text(n, tr, text, Color.white, "Button Text", TabBtnPx, L_Text, TabBtnAutoMin,
+                         alignLeft: false, wrap: false, autoMaxPx: 60f, autoBasePx: 12f);
+            MenuDraw.SetVAlign(label, Label.VAlign.Midline, tr);
+            return n;
+        }
+        static LoadingController Loading
+        {
+            get
+            {
+                var rt = ShellRuntime.Instance;
+                var lm = rt != null && rt.Loading != null ? rt.Loading : LoadingMenu.Current;
+                return lm != null ? lm.Controller : null;
+            }
+        }
+        void WithLoading(System.Action refill)
+        {
+            var loading = Loading;
+            if (loading == null)
+            {
+                Debug.LogWarning("[AllianceSearchTab] 转圈件取不到（`ShellRuntime.Instance` 与 `LoadingMenu.Current` 都为 null）"
+                               + " —— 联盟搜索的 `ShowLoading/HideLoading` 这一段**没跑**；数据重填照常。");
+                refill();
+                return;
+            }
+            loading.Show();
+            try { refill(); }
+            finally { loading.Hide(); }
+        }
+        public void ShowJoin()
+        {
+            if (_listView != null) _listView.gameObject.SetActive(true);
+            if (_createView != null) _createView.gameObject.SetActive(false);
+            if (_detail != null) _detail.gameObject.SetActive(false);
+            SetJoinLabel(LabelJoin);
+            SwapTabArt(0);
+            _onCreateTab = false;
+            FillInvitations();
+        }
+        public void ShowCreate()
+        {
+            if (_listView != null) _listView.gameObject.SetActive(false);
+            if (_createView != null) _createView.gameObject.SetActive(true);
+            if (_detail != null) _detail.gameObject.SetActive(false);
+            _onCreateTab = true;
+            SwapTabArt(1);
+            Say("`Create` 页：原版这一步是向服务器**建一个联盟**（`CreateAllianceMenu` 的 `createButton`）——"
+              + "本地没有服务器 ⇒ **表填不了、盟也建不了**，按下去的钮会如实出声。");
+        }
+        static string LabelJoin { get { return Loc.T(LabelJoinTerm); } }
+        const string LabelJoinTerm = "SocialMenu/Alliances/Join";
+        static string LabelBack { get { return Loc.T(LabelBackTerm); } }
+        const string LabelBackTerm = "MainMenu/MainButtons/ButtonLabel/Back";
+        void SetJoinLabel(string s) { if (_joinLabel != null) _joinLabel.SetText(s); }
+        void BuildGeneralDetails()
+        {
+            _detail = Node(Root, "GeneralDetails", GeneralSearchR);
+            _detailName = AllianceGeneralDetails.Build(this, _detail, GeneralSearchR,
+                                                       AllianceGeneralDetails.Variant.Search, "",
+                                                       out MenuScroll sc);
+            DetailScroll = sc;
+            _detail.gameObject.SetActive(false);
+        }
+        public void HandleDisplayAlliance(string allianceName)
+        {
+            if (_listView != null) _listView.gameObject.SetActive(false);
+            if (_createView != null) _createView.gameObject.SetActive(false);
+            if (_detail != null) _detail.gameObject.SetActive(true);
+            ShowTabArtNone();
+            SetJoinLabel(LabelBack);
+            _onCreateTab = false;
+            if (_detailName != null) _detailName.SetText(allianceName ?? "");
+            Say("看联盟详情：原版走 `AlliancesController.GetGroupById`（**服务器**）拿整个 group，再 "
+              + "`AllianceView.Draw(group)` 填徽标 / 两个评级 / 简介 / 成员列。本地**只填得起盟名**"
+              + $"（= 你点的那一行：`{allianceName ?? "(空)"}`），其余留白 —— 不是漏做，是没有那个源。"
+              + "退回列表：点 `Join` 那一颗（原版在详情态把两颗页签都置 `isOn = 0`，"
+              + "`ShowJoinAllianceMenu` 再置回 1 —— 就是这一步回去的）。");
+        }
+        void SwapTabArt(int onTab)
+        {
+            AllianceTabBg.Build(Page, _joinBg, JoinBtnR, onTab == 0, ArtTabOn, ArtTabOff, TabOnCol, TabOffCol, QOff + L_Btn);
+            AllianceTabBg.Build(Page, _createBg, CreateBtnR, onTab == 1, ArtTabOn, ArtTabOff, TabOnCol, TabOffCol, QOff + L_Btn);
+        }
+        void ShowTabArtNone() { SwapTabArt(-1); }
+        void BuildListView()
+        {
+            _listView = Node(Root, "List View", ListViewR);
+            var sf = Node(_listView, "Search Field", SearchFieldR);
+            Nine(sf, "InputFieldBackground", SearchFieldR, new Vector4(10f, 10f, 10f, 10f), "Background",
+                 L_Panel, new Color(0.0627f, 0f, 0f, 1f));
+            var sfArea = ViewportClip.Hang(sf, "Text Area", SearchPhR,
+                                           TextInputField.AreaPad, TextInputField.AreaSoftness).transform;
+            var lbSearch = Text(sfArea, SearchPhR, Loc.T("MenuDeck/HUD/SearchFilter"),
+                 new Color(1f, 1f, 1f, 0.58f), "Placeholder", 50f, L_Text, 18f,
+                 wrap: false, alignLeft: true, autoMaxPx: 50f, autoBasePx: 26f);
+            MenuDraw.SetVAlign(lbSearch, Label.VAlign.Midline, SearchPhR);
+            var lbTyped = Text(sfArea, SearchPhR, "", Color.white, "Text", 50f, L_Text + 1, 18f,
+                 wrap: false, alignLeft: true, autoMaxPx: 50f, autoBasePx: 26f);
+            MenuDraw.SetVAlign(lbTyped, Label.VAlign.Midline, SearchPhR);
+            _searchInput = TextInputField.Bind(sf,
+                new PromptContext.InputData("Search Field", "MenuDeck/HUD/SearchFilter",
+                                            TMPro.TMP_InputField.ContentType.Standard, ""),
+                lbSearch, lbTyped, 0, _ => RebuildOpenAlliances());
+            if (_searchInput == null)
+                Debug.LogWarning("[Alliance] `Search Field` 的输入件没绑上（`TextInputField.Bind` 返回 null）"
+                               + " —— 如实说：这一格仍然打不了字（⛔ 不假装能输）");
+            Hit(sf, "SearchHit", SearchFieldR, L_Hit, () =>
+            {
+                if (_searchInput != null) _searchInput.BeginEdit();
+                else Say("`Search Field`：输入件没绑上 ⇒ 这一格打不了字（如实说，不假装能输）。");
+            });
+            var go = Node(_listView, "Generic Round Button Variant", SearchGoR);
+            var goQ = Rect(go, "40k_general_bt_yellow", SearchGoR, "Bg", L_Btn, null, true);
+            Rect(go, "40k_icon_search", SearchGoIconR, "Image", L_Art, null, true);
+            var goHit = Hit(go, "GoHit", SearchGoR, L_Hit, () =>
+            {
+                if (_searchBtn != null) _searchBtn.Interactable = false;
+                try { WithLoading(RebuildOpenAlliances); }
+                finally { if (_searchBtn != null) _searchBtn.Interactable = true; }
+                Say("搜索联盟：原版走 `JoinAllianceMenu.searchButton` → `GetGroupList(searchText)` —— **要服务器**；"
+                  + "本机按同一套规则**在本地过滤**（`Open Alliances` 现按搜索串 \""
+                  + (_searchInput != null ? (_searchInput.Value ?? "").Trim() : "") + "\" 筛过）。");
+            }, goQ, "40k_general_bt_yellow");
+            _searchBtn = goHit != null ? goHit.GetComponent<WindowButton>() : null;
+            var area = Node(_listView, "List Area", new PxRect(361.00f, 252.29f, 1874.90f, 1079.77f));
+            var inv = Node(area, "Invitations", new PxRect(360.99f, 252.29f, 1874.90f, 252.29f));
+            Text(inv, InvTitleR, Loc.T("SocialMenu/Alliances/Invitations"), Color.white, "Title", 47.5f, L_Text, 18f,
+                 wrap: true, alignLeft: true, autoMaxPx: 72f, autoBasePx: 36f);
+            _invList = Node(inv, "List", InvListR);
+            _invNode = inv;
+            FillInvitations();
+            var open = Node(area, "Open Alliances", new PxRect(360.99f, 277.29f, 1874.90f, 1079.77f));
+            Text(open, OpenTitleR, Loc.T("SocialMenu/Alliances/OpenAlliances"), Color.white, "Title", 47.5f, L_Text, 18f,
+                 wrap: true, alignLeft: true, autoMaxPx: 72f, autoBasePx: 36f);
+            var vp = ViewportClip.Hang(open, "Viewport", OpenViewportR, Vector4.zero, Vector2Int.zero).transform;
+            _openScroll = MenuScroll.TopAligned(OpenViewportR, 0f, 1f);
+            _openScroll.Owner = _listView.gameObject;
+            _openScroll.Elastic = true;
+            _openScroll.OnChanged = RebuildOpenAlliances;
+            SocialPage.RegisterScroll(_openScroll);
+            _openList = Node(vp, "List", OpenListR);
+            RebuildOpenAlliances();
+        }
+        void FillInvitations()
+        {
+            if (_loading) return;
+            _loading = true;
+            try
+            {
+                if (_invNode != null) _invNode.gameObject.SetActive(false);
+                if (_invList != null)
+                    for (int i = _invList.childCount - 1; i >= 0; i--)
+                        SocialWindow.DestroySafe(_invList.GetChild(i).gameObject);
+                var src = SocialData.Invitations;
+                int n = 0;
+                for (int i = 0; i < src.Count; i++)
+                    if (src[i] != null && src[i].Members > 0) n++;
+                if (_invNode != null) _invNode.gameObject.SetActive(n != 0);
+                int k = 0;
+                for (int i = 0; i < src.Count; i++)
+                {
+                    var m = src[i];
+                    if (m == null || m.Members <= 0) continue;
+                    float y = InvListR.y1 + k * (RowH + InvRowGap);
+                    BuildInvitationRow(_invList, new PxRect(InvListR.x1, y, InvListR.x2, y + RowH), m);
+                    k++;
+                }
+            }
+            finally { _loading = false; }
+        }
+        void RebuildOpenAlliances()
+        {
+            var rows = OpenAllianceRows();
+            BuildRows(_openList, OpenListR, rows.Count,
+                      (l, r, i) => BuildAllianceListRow(l, r, rows[i]), _openScroll, OpenRowGap);
+        }
+        System.Collections.Generic.List<SocialData.AllianceListing> OpenAllianceRows()
+        {
+            const int MaxOpen = 200;
+            string q = _searchInput != null ? (_searchInput.Value ?? "").Trim() : "";
+            var src = SocialData.OpenAlliances;
+            var rows = new System.Collections.Generic.List<SocialData.AllianceListing>(src.Count);
+            for (int i = 0; i < src.Count; i++)
+            {
+                if (rows.Count >= MaxOpen) break;
+                var m = src[i];
+                if (m == null || m.Members <= 0) continue;
+                if (q.Length > 0 && (m.Name == null
+                                     || m.Name.IndexOf(q, System.StringComparison.OrdinalIgnoreCase) < 0))
+                    continue;
+                rows.Add(m);
+            }
+            return rows;
+        }
+        public void RebuildForTest() { RebuildOpenAlliances(); }
+        void BuildRows(Transform list, PxRect listRect, int count, System.Action<Transform, PxRect, int> build,
+                       MenuScroll sc, float rowGap)
+        {
+            for (int i = list.childCount - 1; i >= 0; i--) SocialWindow.DestroySafe(list.GetChild(i).gameObject);
+            if (sc != null) sc.ContentX2 = listRect.y1 + (count == 0 ? 0f : count * RowH + (count - 1) * rowGap);
+            for (int i = 0; i < count; i++)
+            {
+                float y = listRect.y1 + i * (RowH + rowGap);
+                var r = new PxRect(listRect.x1, y, listRect.x2, y + RowH);
+                if (sc != null)
+                {
+                    r = sc.Shift(r);
+                    if (!MenuDraw.VisibleAbove(list, r, null)) continue;
+                }
+                build(list, r, i);
+            }
+        }
+        void BuildInvitationRow(Transform list, PxRect r, SocialData.Invitation m)
+        {
+            var row = Node(list, "Invitation List Entry", r);
+            RowBase(row, r, "background");
+            var bdr = new PxRect(r.x1 + 18.80f, r.y1 + 10.00f, r.x1 + 108.80f, r.y1 + 100.00f);
+            var bd = Node(row, "BadgeDrawer", bdr);
+            if (AllianceBadgeArt.DrawTierFrame(bd, bdr, m.BadgeTier, "Frame", Page.Q + QOff + L_Art) == null)
+                Node(bd, "Frame", bdr);
+            if (AllianceBadgeArt.Draw(bd, bdr, m.BadgeId, "Badge", Page.Q + QOff + L_Art + 1) == null)
+                Node(bd, "Badge", bdr);
+            RowTexts(row, r, m.Name, m.Region, m.Members, m.MemberMax, m.Rating, 4.50f);
+            RowButton(row, r, 1046.30f, 24.46f, "Join", Loc.T("SocialMenu/Alliances/Join"),
+                () => RefuseServerAction("加入", m.Name, "邀请", "AllianceInvitationEntry.HandleJoin"),
+                interactable: m.Members < m.MemberMax, tint: new Color(1f, 0.4739555f, 0.0990566f, 1f));
+            RowButton(row, r, 1256.30f, 23.70f, "Reject", Loc.T("SocialMenu/Alliances/Dismiss"), () => Say(
+                "`Dismiss`（拒绝邀请）：要**服务器**（原版 `HandleDismiss`）。"));
+            Hit(row, "InfoHit", r, L_Hit, () => HandleDisplayAlliance(m.Name));
+        }
+        void BuildAllianceListRow(Transform list, PxRect r, SocialData.AllianceListing m)
+        {
+            var row = Node(list, "Entry", r);
+            RowBase(row, r, "background");
+            var bdr = new PxRect(r.x1 + 18.80f, r.y1 + 10.00f, r.x1 + 108.80f, r.y1 + 100.00f);
+            var bd = Node(row, "BadgeDrawer", bdr);
+            if (AllianceBadgeArt.DrawTierFrame(bd, bdr, m.BadgeTier, "Frame", Page.Q + QOff + L_Art) == null)
+                Node(bd, "Frame", bdr);
+            if (AllianceBadgeArt.Draw(bd, bdr, m.BadgeId, "Badge", Page.Q + QOff + L_Art + 1) == null)
+                Node(bd, "Badge", bdr);
+            RowTexts(row, r, m.Name, m.Region, m.Members, m.MemberMax, m.Rating, 4.50f);
+            bool openForJoin = m.Privacy == 0 && m.Members < m.MemberMax;
+            string joinText = m.Privacy == 1 ? Loc.T("SocialMenu/Alliances/Privacy/Private")
+                                             : Loc.T("SocialMenu/Alliances/Join");
+            RowButton(row, r, 1188.00f, 21.18f, "Generic UI Button", joinText,
+                () => RefuseServerAction("加入", m.Name, "公开列表", "AllianceListEntry.TryJoin"),
+                interactable: openForJoin, tint: new Color(1f, 0.4739555f, 0.0990566f, 1f));
+            Hit(row, "InfoHit", r, L_Hit, () => HandleDisplayAlliance(m.Name));
+        }
+        void RowBase(Transform row, PxRect r, string name)
+        {
+            Nine(row, "40K_dropdown_bg", r, new Vector4(23f, 20f, 23f, 20f), name, L_Panel,
+                 new Color(0.9811321f, 0.46865106f, 0.35635456f, 1f));
+        }
+        void RowTexts(Transform row, PxRect r, string name, string region, int members, int max,
+                      string rating, float dy)
+        {
+            var nameR = new PxRect(r.x1 + 133.55f, r.y1 + 4.50f, r.x1 + 639.03f, r.y1 + 57.50f);
+            var regionR = new PxRect(r.x1 + 133.55f, r.y1 + 58.36f, r.x1 + 639.03f, r.y1 + 102.94f);
+            string regionText = string.IsNullOrEmpty(region)
+                ? "" : Loc.T("SocialMenu/Alliances/Language/" + region);
+            var ratingR = new PxRect(r.x1 + 941.86f, r.y1 + 53.00f, r.x1 + 1024.55f, r.y1 + 106.90f);
+            var lbName = Text(row, nameR, name ?? "",
+                 Color.white, "Title", 55.9f, L_Text, 18f, wrap: true, alignLeft: true,
+                 autoMaxPx: 72f, autoBasePx: 36f);
+            MenuDraw.SetVAlign(lbName, Label.VAlign.Midline, nameR);
+            var lbRegion = Text(row, regionR, regionText,
+                 new Color(0.906f, 0.906f, 0.906f, 1f), "Region", 47.05f, L_Text, 18f, wrap: true, alignLeft: true,
+                 autoMaxPx: 72f, autoBasePx: 36f);
+            MenuDraw.SetVAlign(lbRegion, Label.VAlign.Midline, regionR);
+            Text(row, new PxRect(r.x1 + 639.04f, r.y1 + 12.82f + dy, r.x1 + 816.14f, r.y1 + 49.18f + dy),
+                 Loc.T("SocialMenu/Alliances/Members"),
+                 Color.white, "Members Header", 38.35f, L_Text, 18f, alignLeft: false, wrap: true,
+                 autoMaxPx: 72f, autoBasePx: 36f);
+            Text(row, new PxRect(r.x1 + 639.04f, r.y1 + 55.31f + dy, r.x1 + 816.15f, r.y1 + 107.70f + dy),
+                 members + "/" + max, Color.white, "Member Count", 50f, L_Text, 18f, alignLeft: false, wrap: true,
+                 autoMaxPx: 50f, autoBasePx: 36f);
+            Text(row, new PxRect(r.x1 + 847.45f, r.y1 + 12.82f + dy, r.x1 + 1024.55f, r.y1 + 49.18f + dy),
+                 Loc.T("SocialMenu/Alliances/Ranking"),
+                 Color.white, "Ranking Header", 38.35f, L_Text, 18f, alignLeft: false, wrap: true,
+                 autoMaxPx: 72f, autoBasePx: 36f);
+            Rect(row, "40k_UI_icon_ranked_Skirmish",
+                 new PxRect(r.x1 + 888.23f, r.y1 + 51.50f, r.x1 + 941.86f, r.y1 + 106.90f),
+                 "Icon", L_Art, null, true);
+            var lbRating = Text(row, ratingR,
+                 rating ?? "", Color.white, "Ranking Value", 50f, L_Text, 18f, wrap: true, alignLeft: true,
+                 autoMaxPx: 50f, autoBasePx: 36f);
+            MenuDraw.SetVAlign(lbRating, Label.VAlign.Midline, ratingR);
+        }
+        void RowButton(Transform row, PxRect r, float x1, float y1, string name, string text, System.Action onClick,
+                       bool interactable = true, Color? tint = null)
+        {
+            var br = new PxRect(x1, r.y1 + y1, x1 + 200f, r.y1 + y1 + 57f);
+            var n = Node(row, name, br);
+            var bgNine = Nine(n, "40K_button", br, new Vector4(234f, 46f, 234f, 46f), "Bg", L_Btn, tint);
+            var btnR = new PxRect(br.x1 + 13f, br.y1, br.x2 - 13f, br.y2);
+            var lbRowBtn = Text(n, btnR, text, Color.white, "Button Text",
+                 36.65f, L_Text, 12f, alignLeft: false, wrap: false,
+                 autoMaxPx: 44f, autoBasePx: 12f);
+            MenuDraw.SetVAlign(lbRowBtn, Label.VAlign.Midline, btnR);
+            var h = Hit(n, "Hit", br, L_Hit, onClick);
+            var wb = h != null ? h.GetComponent<WindowButton>() : null;
+            if (wb != null)
+            {
+                wb.BindNine(bgNine, "40K_button");
+                if (!interactable) wb.Interactable = false;
+            }
+        }
+        void BuildCreateView()
+        {
+            _createView = Node(Root, "Create Alliance View", CreateViewR);
+            _nameInput = Field(_createView, "Name input title", Loc.T("SocialMenu/Alliances/NameInput"),
+                  new PxRect(432.47f, 257.65f, 1125.42f, 307.65f),
+                  new PxRect(432.47f, 307.95f, 1332.47f, 367.35f), "Name Input");
+            _descInput = Field(_createView, "Desc input title", Loc.T("SocialMenu/Alliances/DescriptionInput"),
+                  new PxRect(432.48f, 402.99f, 1125.43f, 452.99f),
+                  new PxRect(432.48f, 454.55f, 1332.48f, 659.00f), "Desc Input");
+            Text(_createView, new PxRect(428.10f, 666.82f, 678.10f, 723.60f), Loc.T("SocialMenu/Alliances/CreateAlliance"),
+                 Color.white, "Create Alliance Text", 40f, L_Text, 18f, wrap: true, alignLeft: true,
+                 autoMaxPx: 40f, autoBasePx: 36f);
+            var price = new PxRect(428.09f, 714.21f, 678.14f, 792.99f);
+            var pb = Node(_createView, "Price Display Button", price);
+            var pbNine = Nine(pb, "40K_button", price, new Vector4(234f, 46f, 234f, 46f), "Generic UI Button", L_Btn, new Color(1f, 0.4739555f, 0.0990566f, 1f));
+            var priceIcon = new PxRect(495.15f, 730.73f, 542.06f, 777.65f);
+            Rect(pb, "40k_general_icon_currency_crystal", priceIcon, "icon", L_Art, null, true);
+            var priceTextR = new PxRect(546.75f, 730.73f, 613.81f, 777.65f);
+            var lbPrice = Text(pb, priceTextR, "1000", Color.white, "text", 40f, L_Text, 13.46f,
+                 alignLeft: false, wrap: false, autoMaxPx: 40f, autoBasePx: 39f);
+            MenuDraw.SetVAlign(lbPrice, Label.VAlign.Capline, priceTextR);
+            var pbH = Hit(pb, "Hit", price, L_Hit, () =>
+            {
+                string nm = _nameInput != null ? _nameInput.Value : null;
+                string ds = _descInput != null ? _descInput.Value : null;
+                LastCreateName = nm; LastCreateDesc = ds;
+                Debug.Log("[Alliance] `Continue`（建盟请求的参数已收下）：Name = \"" + (nm ?? "") + "\" · Desc = \""
+                        + (ds ?? "") + "\"（描述长度 " + (ds != null ? ds.Length : 0) + "）"
+                        + " —— 原版把这两格 + 语言/隐私发给服务器；**本机没有服务器** ⇒ 不发请求、不落任何本地状态。");
+                RefuseServerAction("建盟", nm, "建盟表", "CreateAllianceMenu.TryCreateAlliance");
+            });
+            var pbWb = pbH != null ? pbH.GetComponent<WindowButton>() : null;
+            if (pbWb != null) pbWb.BindNine(pbNine, "40K_button");
+            Dropdown(_createView, "Select Language", Loc.T("SocialMenu/Alliances/SelectLanguage"),
+                     new PxRect(1440.43f, 250.87f, 1690.43f, 307.65f),
+                     new PxRect(1440.43f, 307.64f, 1690.43f, 367.04f), "LanguagesDropdown",
+                     SocialData.LanguageOptionLabels());
+            Dropdown(_createView, "Select Privacy", Loc.T("SocialMenu/Alliances/SelectPrivacy"),
+                     new PxRect(1440.43f, 397.50f, 1690.43f, 454.28f),
+                     new PxRect(1440.43f, 454.28f, 1690.43f, 513.68f), "Privacy Dropdown",
+                     SocialData.PrivacyOptionLabels());
+        }
+        TextInputField Field(Transform parent, string titleName, string title, PxRect titleR, PxRect boxR, string boxName)
+        {
+            var lbTitle = Text(parent, titleR, title, Color.white, titleName, 40f, L_Text, 18f, wrap: true, alignLeft: true,
+                 autoMaxPx: 40f, autoBasePx: 36f);
+            MenuDraw.SetVAlign(lbTitle, Label.VAlign.Midline, titleR);
+            var box = Node(parent, boxName, boxR);
+            var input = TextInputField.Create(box, boxR,
+                new PromptContext.InputData(boxName, "", TMPro.TMP_InputField.ContentType.Standard, ""),
+                0, Page.Q + QOff + L_Btn, null,
+                bgTint: new Color(1f, 0.4745098f, 0.09803922f, 1f), face: TmpFont.Face.Cjk);
+            if (input == null)
+                Debug.LogWarning("[Alliance] `" + boxName + "` 的输入框没建出来（`TextInputField.Create` 返回 null）"
+                               + " —— 如实说：这一格仍然打不了字（⛔ 不假装能输）");
+            return input;
+        }
+        void Dropdown(Transform parent, string name, string title, PxRect titleR, PxRect fieldR, string fieldName,
+                      string[] options)
+        {
+            Text(parent, titleR, title, Color.white, name, 40f, L_Text, 18f, wrap: true, alignLeft: true,
+                 autoMaxPx: 40f, autoBasePx: 36f);
+            AllianceDropdownBox.Create(this, parent, fieldName, fieldR, options);
+        }
+        TextInputField _searchInput;
+        TextInputField _nameInput;
+        TextInputField _descInput;
+        public TextInputField SearchInput { get { return _searchInput; } }
+        public TextInputField NameInput { get { return _nameInput; } }
+        public TextInputField DescInput { get { return _descInput; } }
+        public Transform OpenListForTest { get { return _openList; } }
+        public string LastCreateName { get; private set; }
+        public string LastCreateDesc { get; private set; }
+        public void ResetLastCreateForTest() { LastCreateName = null; LastCreateDesc = null; }
+        public int JoinRefusals { get; private set; }
+        public string LastJoinAlliance { get; private set; }
+        public string LastJoinSource { get; private set; }
+        public int ServerRefusals { get; private set; }
+        public string LastServerAction { get; private set; }
+        public string LastServerSubject { get; private set; }
+        public string LastServerSource { get; private set; }
+        public void ResetJoinForTest()
+        {
+            JoinRefusals = 0; LastJoinAlliance = null; LastJoinSource = null;
+            ServerRefusals = 0; LastServerAction = null; LastServerSubject = null; LastServerSource = null;
+        }
+        void RefuseServerAction(string action, string subject, string source, string originalMethod)
+        {
+            ServerRefusals++;
+            LastServerAction = action;
+            LastServerSubject = subject;
+            LastServerSource = source;
+            if (action == "加入")
+            {
+                JoinRefusals++;
+                LastJoinAlliance = subject;
+                LastJoinSource = source;
+            }
+            string verb = action == "建盟" ? "创建联盟" : "加入联盟";
+            string who = string.IsNullOrEmpty(subject) ? "这个联盟" : ("「" + subject + "」");
+            string msg = verb + who + "需要服务器连接 —— 本机是离线复刻版、没有联盟后端，这次没有" + verb + "（联盟列表保持不变）。";
+            Debug.Log("[Alliance] " + source + "行点「" + action + "」：原版走 `" + originalMethod + "`（**服务器** PlayFab Groups/CloudScript，"
+                    + "`AlliancesManager__JoinGroup.c` / `AlliancesController__CreateGroup.c` 那一跳）；"
+                    + "本机没有后端 ⇒ 不发请求、不落任何本地状态。对象 = " + (subject ?? "<null>"));
+            if (!MessageToast.Show(msg, false))
+                Debug.LogWarning("[Alliance] 「" + action + "」的提示**没弹出来**（`MessageToast` 宿主不在）—— 文案：" + msg);
+        }
+    }
+}

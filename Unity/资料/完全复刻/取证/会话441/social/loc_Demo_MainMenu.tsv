@@ -1,0 +1,7 @@
+Demo/MainMenu/CancelButton	Cancel	取消
+Demo/MainMenu/OngoingMatch	You had a match going on and left before it ended. It has been registered as forfeit.	您正在进行的比赛在结束之前离开，因此已被记为弃权
+Demo/MainMenu/OngoingMatchVictory	You had a match going on and left before it ended. It has been registered as a victory.	你正在进行一场比赛，但在结束前就离开了。这已被记录为一场胜利。
+Demo/MainMenu/OngoingMatchDraw	You had a battle going on and left before it ended. It has been registered as a draw.	你在战斗中途离开了。这已被记录为平局。
+Demo/MainMenu/OK	OK	好的
+Demo/MainMenu/ExitGame	Exit game?	退出游戏？
+Demo/MainMenu/ExitButton	Exit	退出

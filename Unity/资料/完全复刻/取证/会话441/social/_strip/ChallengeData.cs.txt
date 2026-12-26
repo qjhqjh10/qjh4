@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+namespace CardPresentation
+{
+    public enum ChallengeKind
+    {
+        KillTroops = 0,
+        HealAmount = 1,
+        AddEffects = 2,
+        DamageEnemyWarlord = 3,
+        SurviveTurns = 4,
+    }
+    public sealed class ChallengeDefinition
+    {
+        public string Id;
+        public ChallengeKind Kind;
+        public int Target;
+        public int Xp;
+        public string NameZh;
+    }
+    public sealed class PracticeChallenge
+    {
+        public string PlayerName;
+        public string ModeKey;
+        public bool PlayerFirst;
+    }
+    public static class ChallengeData
+    {
+        static readonly List<PracticeChallenge> _pending = new List<PracticeChallenge>();
+        public static IReadOnlyList<PracticeChallenge> PendingPracticeMatches { get { return _pending; } }
+        public static int PendingCount { get { return _pending.Count; } }
+        public static void AddPending(PracticeChallenge c)
+        {
+            if (c == null) return;
+            _pending.Add(c);
+            UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch));
+        }
+        public static bool RemovePending(string playerName)
+        {
+            for (int i = 0; i < _pending.Count; i++)
+            {
+                if (!string.Equals(_pending[i].PlayerName, playerName, StringComparison.Ordinal)) continue;
+                _pending.RemoveAt(i);
+                UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch));
+                return true;
+            }
+            return false;
+        }
+        public static void ClearPending()
+        {
+            if (_pending.Count == 0) return;
+            _pending.Clear();
+            UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch));
+        }
+        public static readonly IReadOnlyList<ChallengeDefinition> Definitions = new[]
+        {
+            new ChallengeDefinition { Id = "chal-kill-3",  Kind = ChallengeKind.KillTroops,         Target = 3, Xp = 100, NameZh = "击杀 3 个部队" },
+            new ChallengeDefinition { Id = "chal-heal-5",  Kind = ChallengeKind.HealAmount,         Target = 5, Xp = 100, NameZh = "累计治疗 5 点" },
+            new ChallengeDefinition { Id = "chal-fx-4",    Kind = ChallengeKind.AddEffects,         Target = 4, Xp = 100, NameZh = "施加 4 个效果" },
+            new ChallengeDefinition { Id = "chal-dmg-10",  Kind = ChallengeKind.DamageEnemyWarlord,  Target = 10, Xp = 150, NameZh = "对敌方战将造成 10 点伤害" },
+            new ChallengeDefinition { Id = "chal-turn-5",  Kind = ChallengeKind.SurviveTurns,        Target = 5, Xp = 100, NameZh = "活过 5 个回合" },
+        };
+        public static int TroopsKilled;
+        public static int HealAmount;
+        public static int EffectsAdded;
+        public static int DamageEnemyWarlord;
+        public static int SurviveTurns;
+        public static int CountOf(ChallengeKind k)
+        {
+            switch (k)
+            {
+                case ChallengeKind.KillTroops: return TroopsKilled;
+                case ChallengeKind.HealAmount: return HealAmount;
+                case ChallengeKind.AddEffects: return EffectsAdded;
+                case ChallengeKind.DamageEnemyWarlord: return DamageEnemyWarlord;
+                case ChallengeKind.SurviveTurns: return SurviveTurns;
+                default: return 0;
+            }
+        }
+        public static bool IsComplete(ChallengeDefinition d) { return d != null && CountOf(d.Kind) >= d.Target; }
+        public const int RefillIntervalSeconds = 4 * 3600;
+        static DateTime _refillBase = DateTime.MinValue;
+        public static int GetChallengeRefillTime(DateTime now)
+        {
+            if (_refillBase == DateTime.MinValue) return 0;
+            double used = (now - _refillBase).TotalSeconds;
+            if (used < 0) return 0;
+            int left = RefillIntervalSeconds - (int)(used % RefillIntervalSeconds);
+            return left == RefillIntervalSeconds ? 0 : left;
+        }
+        public static void MarkRefillConsumed(DateTime now) { _refillBase = now; }
+        public sealed class ChallengeMatchNotificationProvider : INotificationProvider
+        {
+            public Type NotificationType { get { return typeof(ChallengeMatch); } }
+            public IEnumerable<INotificationProvider> ChildProviders { get { return null; } }
+            public IEnumerable<BadgeNotification> CheckNotification()
+            {
+                for (int i = 0; i < _pending.Count; i++) yield return new ChallengeMatch();
+            }
+        }
+        static ChallengeMatchNotificationProvider _provider;
+        public static void RegisterProviders()
+        {
+            if (_provider != null) return;
+            _provider = new ChallengeMatchNotificationProvider();
+            UiBadgeNotificationManager.Register(_provider);
+        }
+        public static void UnregisterProviders()
+        {
+            if (_provider == null) return;
+            UiBadgeNotificationManager.Unregister(_provider);
+            _provider = null;
+        }
+        public static void Reset()
+        {
+            _pending.Clear();
+            TroopsKilled = 0; HealAmount = 0; EffectsAdded = 0;
+            DamageEnemyWarlord = 0; SurviveTurns = 0;
+            _refillBase = DateTime.MinValue; UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch));
+        }
+        public static void ResetRunCounters()
+        {
+            TroopsKilled = 0; HealAmount = 0; EffectsAdded = 0;
+            DamageEnemyWarlord = 0; SurviveTurns = 0;
+        }
+    }
+}

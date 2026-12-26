@@ -1,0 +1,197 @@
+{
+  "frames": {
+    "slots": 104,
+    "present": 104,
+    "size": [
+      1024,
+      1024
+    ],
+    "mode": "RGBA",
+    "unique_md5": 104,
+    "faction_type_sets_with_4_distinct_tiers": 26,
+    "per_tier_stats_all_opaque_pixels": {
+      "1": {
+        "textures": 26,
+        "opaque_coverage_pct": 21.66,
+        "mean_luminance_0_1": 0.2043,
+        "mean_warm_chroma_RplusGminus2B": 0.0526,
+        "mean_RGB_0_1": [
+          0.2301,
+          0.1983,
+          0.1879
+        ]
+      },
+      "2": {
+        "textures": 26,
+        "opaque_coverage_pct": 22.337,
+        "mean_luminance_0_1": 0.2038,
+        "mean_warm_chroma_RplusGminus2B": 0.0647,
+        "mean_RGB_0_1": [
+          0.2333,
+          0.1971,
+          0.1829
+        ]
+      },
+      "3": {
+        "textures": 26,
+        "opaque_coverage_pct": 23.588,
+        "mean_luminance_0_1": 0.216,
+        "mean_warm_chroma_RplusGminus2B": 0.0807,
+        "mean_RGB_0_1": [
+          0.243,
+          0.2109,
+          0.1866
+        ]
+      },
+      "4": {
+        "textures": 26,
+        "opaque_coverage_pct": 25.707,
+        "mean_luminance_0_1": 0.2368,
+        "mean_warm_chroma_RplusGminus2B": 0.0994,
+        "mean_RGB_0_1": [
+          0.2678,
+          0.2313,
+          0.1999
+        ]
+      }
+    },
+    "tier4_md5_by_slot": {
+      "10_troop": "d2339dafb17ce94110e60dacb30d11b9",
+      "10_strat": "1cd5e0af7bac76e2985b6bd1f8aced2d",
+      "20_troop": "36bbb1adfe2768d6b48c6d0541899557",
+      "20_strat": "3999c2b9793d0c877f87ad81370cc8b3",
+      "30_troop": "5e36afce827b6eb8243958713ee14dd0",
+      "30_strat": "8d7be6dc7c428b4175e597149369a845",
+      "40_troop": "c11d27596c547adaf86cd63227cc573c",
+      "40_strat": "90ddb7b6d7e9a145a271c321f5729144",
+      "50_troop": "f25a953ebe75fd959516fbfe9321833b",
+      "50_strat": "0b21a58793630cb663d98f6fcd47e71e",
+      "60_troop": "8458d6cd397733bd3c93dcd20550b257",
+      "60_strat": "88acbae1ef15f6a7ee595175c6cf206a",
+      "70_troop": "e1f5c1f4f67b141b65cce06c1721f271",
+      "70_strat": "a99b2ccd6adbb67aa4aad889c5fcd421",
+      "80_troop": "0f23371b960c005d1f260df111f98f99",
+      "80_strat": "8fa963b8c3665248590a128a92e80eaf",
+      "90_troop": "9be137a914e8889e9131fa711cf63964",
+      "90_strat": "dbec02528d0ab4fadf3b90aa2f0ad5a5",
+      "100_troop": "cc704a3f9512cdaa99d32e873457fc9a",
+      "100_strat": "842bc7f9cbb6926a138fc9abb3e3fbe1",
+      "110_troop": "7622690cfd9b7f382630a45c3f5f6ccd",
+      "110_strat": "92f677ebde260ce1a9a1003ecdc23eaa",
+      "120_troop": "447df84f3fdc6640077d6ce0a9936ce6",
+      "120_strat": "b6a73c80f7045b626865ff0cdbcf3366",
+      "130_troop": "b046b1673e01183d07583d2b13d9e209",
+      "130_strat": "06b9197b377a40884c72e2f59a50fc7d"
+    }
+  },
+  "sdf": {
+    "references": 104,
+    "unique_paths": 103,
+    "present": 104,
+    "size": [
+      128,
+      128
+    ],
+    "unique_md5": 103,
+    "reused_slot": "army 60 Leviathan, tier4 troop -> tier3 SDF (original CardFramesSO reference; single reuse)",
+    "faction_type_sets_with_4_distinct_tier_md5": 25,
+    "tier4_resolved_path_by_slot": {
+      "10_troop": "ultramarines_tier4.png",
+      "10_strat": "ultramarines_strat_tier4.png",
+      "20_troop": "goff_tier4.png",
+      "20_strat": "goff_strat_tier4.png",
+      "30_troop": "saimhann_tier4.png",
+      "30_strat": "saimhann_strat_tier4.png",
+      "40_troop": "sautekh_tier4.png",
+      "40_strat": "sautekh_strat_tier4.png",
+      "50_troop": "blacklegion_tier4.png",
+      "50_strat": "blacklegion_strat_tier4.png",
+      "60_troop": "leviathan_tier3.png",
+      "60_strat": "leviathan_strat_tier4.png",
+      "70_troop": "tauempire_tier4.png",
+      "70_strat": "tauempire_strat_tier4.png",
+      "80_troop": "sororitas_tier4.png",
+      "80_strat": "sororitas_strat_tier4.png",
+      "90_troop": "genestealers_tier4.png",
+      "90_strat": "genestealers_strat_tier4.png",
+      "100_troop": "astramilitarum_tier4.png",
+      "100_strat": "astramilitarum_strat_tier4.png",
+      "110_troop": "darkangels_tier4.png",
+      "110_strat": "darkangels_strat_tier4.png",
+      "120_troop": "emperorschildren_tier4.png",
+      "120_strat": "emperorschildren_strat_tier4.png",
+      "130_troop": "spacewolves_tier4.png",
+      "130_strat": "spacewolves_strat_tier4.png"
+    }
+  },
+  "matcaps": {
+    "MatCap_Card_Level1": {
+      "file": "Unity/MyGame/Assets/CardPresentation/Resources/Art/card3d/MatCap_Card_Level1.png",
+      "size": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "md5": "614ada7a9a89a6bb0e38e6b4cd04c1cb"
+    },
+    "MatCap_Bronze": {
+      "file": "Unity/MyGame/Assets/CardPresentation/Resources/Art/card3d/MatCap_Bronze.png",
+      "size": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "md5": "4ef715b02e6ae05350d0a996efe1acf3"
+    },
+    "MatCap_Silver": {
+      "file": "Unity/MyGame/Assets/CardPresentation/Resources/Art/card3d/MatCap_Silver.png",
+      "size": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "md5": "2fa70f3d179627f87e7f2294261a9e3f"
+    },
+    "MatCap_Gold": {
+      "file": "Unity/MyGame/Assets/CardPresentation/Resources/Art/card3d/MatCap_Gold.png",
+      "size": [
+        128,
+        128
+      ],
+      "mode": "RGBA",
+      "md5": "9a95ab895abefdd920f783527dad559f"
+    }
+  },
+  "cards": {
+    "table": "D:\\4\\Unity\\MyGame\\Assets\\RuleEngine\\Resources\\cards_engine.json",
+    "total": 1142,
+    "by_faction": {
+      "SaimHann": 93,
+      "AstraMilitarum": 79,
+      "BlackLegion": 85,
+      "DarkAngels": 85,
+      "EmperorsChildren": 71,
+      "Genestealers": 84,
+      "Sautekh": 80,
+      "Goff": 120,
+      "Sororitas": 79,
+      "SpaceWolves": 69,
+      "TauEmpire": 82,
+      "Leviathan": 80,
+      "Ultramarines": 135
+    },
+    "by_type": {
+      "unit": 586,
+      "tactic": 459,
+      "defence": 39,
+      "hero": 56,
+      "enchantment": 2
+    },
+    "frame_route_counts_if_all_tier4": {
+      "troop_or_hero": 642,
+      "tactic_defence_enchantment": 500
+    },
+    "non_original_factions_in_table": [],
+    "note": "2 enchantment rows are counted; whether they ever render is outside this static frame audit."
+  }
+}

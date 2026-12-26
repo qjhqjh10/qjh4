@@ -1,0 +1,91 @@
+using System;
+using RuleEngine;
+namespace CardPresentation
+{
+    public static class ChallengeEngine
+    {
+        public static void OnWarlordDamaged(bool isPlayerWarlord, int deltaHealth, int currentHealth)
+        {
+            if (isPlayerWarlord) return;
+            int d = _foeLowestSet ? _foeLowestHealth - currentHealth : deltaHealth; if (d <= 0) return;
+            _foeLowestHealth = currentHealth; _foeLowestSet = true; ChallengeData.DamageEnemyWarlord += d; UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch));
+        }
+        public static void TroopKilled(bool isTroop)
+        {
+            if (!isTroop) return;
+            ChallengeData.TroopsKilled++;
+            UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch));
+        }
+        public static void LogHeal(int amount)
+        {
+            if (amount <= 0) return;
+            ChallengeData.HealAmount += amount;
+            UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch));
+        }
+        public static void LogAddEffect()
+        {
+            ChallengeData.EffectsAdded++;
+            UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch));
+        }
+        public static void SurviveTurn()
+        {
+            ChallengeData.SurviveTurns++;
+        }
+        static bool _visible;
+        public static bool Initialize() { SetVisible(ChallengeData.PendingCount > 0); return _visible; }
+        public static event Action<bool> VisibleChanged;
+        static void SetVisible(bool v)
+        {
+            if (_visible == v) return;
+            _visible = v;
+            var h = VisibleChanged;
+            if (h != null) h(v);
+        }
+        public static void Toggle(bool option) { SetVisible(option); }
+        public static bool Visible { get { return _visible; } }
+        public static bool OnSignalRaise(Type signal)
+        {
+            if (signal == null) return _visible;
+            if (!UiBadgeNotificationManager.IsRelated(signal, typeof(ChallengeMatch))) return _visible;
+            return Initialize();
+        }
+        public static void Attach()
+        {
+            ChallengeData.RegisterProviders();
+            UiBadgeNotificationManager.OnNotify -= OnNotifyHandler;
+            UiBadgeNotificationManager.OnNotify += OnNotifyHandler;
+            Initialize();
+        }
+        public static void Detach()
+        {
+            UiBadgeNotificationManager.OnNotify -= OnNotifyHandler;
+            ChallengeData.UnregisterProviders();
+        }
+        static void OnNotifyHandler(Type t) { OnSignalRaise(t); }
+        public static int ProgressOf(ChallengeDefinition d)
+        {
+            if (d == null) return 0;
+            int v = ChallengeData.CountOf(d.Kind);
+            return v < 0 ? 0 : (v > d.Target ? d.Target : v);
+        }
+        public static void ResetAllForTest()
+        {
+            _visible = false;
+            ChallengeData.Reset(); ResetWarlordHealthBaseline();
+        }
+        public static int VisibleListenerCount
+        {
+            get { var h = VisibleChanged; return h == null ? 0 : h.GetInvocationList().Length; }
+        }
+        static int _foeLowestHealth;
+        static bool _foeLowestSet;
+        public static void ResetWarlordHealthBaseline() { _foeLowestHealth = 0; _foeLowestSet = false; }
+        public static void FeedRunCounters(RuleEngine.AchievementTally tally, int seat)
+        {
+            if (tally == null) return;
+            ChallengeData.TroopsKilled = tally.TroopsKilledOf(seat);
+            ChallengeData.HealAmount = tally.HealDoneOf(seat);
+            UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch));
+        }
+    }
+}

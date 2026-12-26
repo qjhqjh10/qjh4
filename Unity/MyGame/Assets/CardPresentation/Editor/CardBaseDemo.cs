@@ -5042,10 +5042,11 @@ public static class CardBaseDemo
             // ---- ⑤ 关键词 tooltip 的**标题跟语档**（原 `A1086③` 的缺陷）----
             Loc.RestoreForTest(AvailableLanguages.Chinese);
             string tipZh = TipText.Trait("armour");
-            // 🔴 2026-10-23（`C4`）期望值 护甲（Armour）→ **盔甲（Armour）**：标题 = `KeywordDisplay` 的中文列
-            //   + 全角括号；中文列已换成官方 `Card_Trait/armour` = 盔甲。
-            Check(tipZh != null && TitleOf(tipZh).Contains("盔甲（Armour）"),
-                  $"⑤ 中文档关键词 tooltip 的标题 = `盔甲（Armour）`（**全角括号**，逐字同改前）"
+            // 🆕 2026-12-26（会话441 卡牌文本审计 P1）：原版只印本地化标题，不附英文括注。`TipText.Trait` 对官方精确键
+            //   直接取 `Card_Trait/<raw>`；中文档 `armour` = 官方「盔甲」（旧码自加 `（Armour）`）。旧期望已翻面。
+            Check(tipZh != null && TitleOf(tipZh).Contains("盔甲") && !TitleOf(tipZh).Contains("（Armour）")
+                  && !TitleOf(tipZh).Contains("Armour"),
+                  $"⑤ 中文档关键词 tooltip 标题只印官方本地化 `盔甲`、不附英文括注（旧码自加 `（Armour）`）"
                 + $"—— 标题段「{TitleOf(tipZh)}」");
             Loc.RestoreForTest(AvailableLanguages.English);
             string tipEn = TipText.Trait("armour");

@@ -1,0 +1,188 @@
+using UnityEngine;
+using RuleEngine;
+namespace CardPresentation
+{
+    public class DuelPopupWindow : GameWindow
+    {
+        public const int QBase = 3400;
+        public const int QPanel = QBase;
+        public const int QHit = QBase + 5;
+        const int QBg = QBase + 1;
+        const int QContent = QBase + 2;
+        const int QText = QBase + 3;
+        public static DuelPopupWindow LastOpened { get; private set; }
+        static readonly PxRect DarkBgR = new PxRect(-1327.30f, -746.18f, 3247.30f, 1826.18f);
+        static readonly Color DarkBgTint = new Color(0f, 0f, 0f, 0.7725490f);
+        static readonly PxRect WindowR = new PxRect(535f, 245f, 1385f, 675f);
+        static readonly PxRect MaskR = new PxRect(545.40f, 254.44f, 1375.13f, 665.20f);
+        static readonly PxRect MsgR = new PxRect(575.00f, 363.08f, 1345.00f, 489.81f);
+        static readonly PxRect BtnsR = new PxRect(572.30f, 560.00f, 1347.70f, 650.00f);
+        static readonly PxRect SkirmishR = new PxRect(591.15f, 567.00f, 941.15f, 643.00f);
+        static readonly PxRect SkirmishTxR = new PxRect(693.54f, 573.49f, 928.15f, 636.51f);
+        static readonly PxRect SkirmishIcR = new PxRect(599.80f, 553.20f, 699.80f, 653.20f);
+        static readonly PxRect ClassicR = new PxRect(978.85f, 567.00f, 1328.85f, 643.00f);
+        static readonly PxRect ClassicTxR = new PxRect(1086.95f, 573.49f, 1315.85f, 636.51f);
+        static readonly PxRect ClassicIcR = new PxRect(994.50f, 554.10f, 1094.50f, 654.10f);
+        static readonly PxRect CloseR = new PxRect(1341.80f, 212.10f, 1416.80f, 287.10f);
+        static readonly PxRect CloseIcR = new PxRect(1351.12f, 222.35f, 1407.48f, 276.85f);
+        static readonly Vector4 ClosePad = new Vector4(-20f, -20f, -20f, -20f);
+        static readonly Color BtnTint = new Color(0.369f, 0.894f, 0.587f, 1f);
+        static readonly Vector4 BtnBorder = new Vector4(234f, 46f, 234f, 46f);
+        public static string MessageFormat { get { return Loc.T("MainMenu/Chat/ChallengeConfirmation"); } }
+        public readonly System.Collections.Generic.List<string> MissingArt =
+            new System.Collections.Generic.List<string>();
+        public string OpponentName { get; private set; }
+        public Label MessageLabel { get; private set; }
+        public Transform SkirmishHit { get; private set; }
+        public Transform ClassicHit { get; private set; }
+        Texture2D Art(string n)
+        {
+            if (string.IsNullOrEmpty(n)) return null;
+            var t = CardArt.MenuUi(n);
+            if (t == null && !MissingArt.Contains(n)) MissingArt.Add(n);
+            return t;
+        }
+        static Transform Node(Transform p, string n, PxRect r) { return MenuDraw.Node(p, n, r); }
+        ImageQuad Rect(Transform p, string art, PxRect r, string n, int q, Color? tint = null, bool keepAspect = false)
+        { return MenuDraw.Rect(p, art == null ? CardArt.Solid() : Art(art), r, n, q, tint, keepAspect); }
+        GameObject Nine(Transform p, string art, PxRect r, Vector4 b, string n, int q, Color? tint = null)
+        { var t = Art(art); return t == null ? null : MenuDraw.Nine(p, t, r, b, t.width, t.height, q, tint, true, n); }
+        public static DuelPopupWindow Create(WindowsManager mgr, string opponent)
+        {
+            var go = new GameObject("MessagePopupWindowDuel");
+            var win = go.AddComponent<DuelPopupWindow>();
+            win.type = WindowType.Popup;
+            win.placement = WindowsPlacement.Popup;
+            win.closeOnEsc = true;
+            win.extraScaleSmallScreen = 1.15f;
+            win.Manager = mgr;
+            win.OpponentName = opponent;
+            WindowsManager.AttachToAnchor(win);
+            return win;
+        }
+        public override void Open()
+        {
+            LastOpened = this;
+            Build();
+        }
+        public void Build()
+        {
+            MenuDraw.ClearChildren(transform);
+            MissingArt.Clear();
+            var dark = Node(transform, "Menu Dark Background", DarkBgR);
+            Rect(dark, null, DarkBgR, "Image", QPanel, DarkBgTint);
+            MenuDraw.ShadeHit(dark, DarkBgR, QPanel, QHit, () => Close(), "CloseHit");
+            var win = Node(transform, "Window", WindowR);
+            var bg = Node(win, "Generic Popup Background", WindowR);
+            Nine(bg, "40k_popup", WindowR, new Vector4(169f, 160f, 169f, 160f), "Image", QBg);
+            MenuDraw.Absorb(transform, "AbsorbHit", WindowR, QPanel, QHit);
+            var mask = Node(bg, "Mask", MaskR);
+            var fillTex = Art("40k_popup_texture");
+            if (fillTex != null)
+            {
+                MenuDraw.Tiled(mask, fillTex, MaskR, 64f, QContent, "Background fill");
+            }
+            MessageLabel = MenuDraw.TextBox(win, MsgR, string.Format(MessageFormat, OpponentName ?? ""),
+                                            Color.white, "MessageText", 52.5f, 0f, QText, face: TmpFont.Face.LatinCardBody);
+            var btns = Node(win, "Buttons", BtnsR);
+            DuelButton(btns, "Button Skirmish", "Skirmish image", "40k_gamemode_icon_skirmish",
+                       SkirmishR, SkirmishTxR, SkirmishIcR, "Skirmish", () => OnMode("Skirmish"),
+                       null);
+            SkirmishHit = btns.Find("Button Skirmish/Hit");
+            DuelButton(btns, "Button Classic", "Classic Image", "40k_gamemode_icon_classic",
+                       ClassicR, ClassicTxR, ClassicIcR, "Continue", () => OnMode("Classic"),
+                       WindowSounds.PositiveCue);
+            ClassicHit = btns.Find("Button Classic/Hit");
+            bool skirmishActive = SkirmishEventWindow.HasActiveSkirmishEvent;
+            const bool classicActive = false;
+            ConfigureModeButton(btns.Find("Button Skirmish"), skirmishActive);
+            ConfigureModeButton(btns.Find("Button Classic"), classicActive);
+            Debug.Log("[Duel] 模式钮可用性闸（原版 `ConfigureButtonEvent`）：Skirmish = " + skirmishActive
+                    + "（`SkirmishEventWindow.HasActiveSkirmishEvent`）· Classic = " + classicActive
+                    + "（本地无排位事件表）⇒ **不在活动期的钮整颗藏起来**；"
+                    + "两钮另按「没有活动卡组」走 `SoftDisabled`（原版 `GetEventDeck() == null`）——"
+                    + "**离线两颗都藏是原版口径，不是 bug**。");
+            var closeBase = Rect(win, "UI_Button_Round_background", CloseR,
+                                 "Generic Rounded Button Green", QBg, null, true);
+            var close = closeBase != null ? closeBase.transform
+                                          : Node(win, "Generic Rounded Button Green", CloseR);
+            var closeIconQ = Rect(close, "40k_bt_close", CloseIcR, "Icon", QContent, null, true);
+            MenuDraw.Hit(close, "Hit", MenuDraw.PaddedRect(CloseIcR, ClosePad),
+                         QHit, () => Close(), closeIconQ, "40k_bt_close",
+                         clickCue: WindowSounds.DefaultCloseCue);
+            if (MissingArt.Count > 0)
+                Debug.LogWarning("[Duel] ⚠️ 有 " + MissingArt.Count + " 张图取不到（**这些件没画**）："
+                                 + string.Join("、", MissingArt.ToArray()));
+        }
+        void ConfigureModeButton(Transform node, bool active)
+        {
+            if (node == null)
+            {
+                Debug.LogWarning("[Duel] 取不到模式钮节点 ⇒ 可用性闸作用不到它身上（如实出声）。");
+                return;
+            }
+            node.gameObject.SetActive(active);
+            var wb = node.GetComponentInChildren<WindowButton>(true);
+            if (wb != null) wb.SetSoftDisabled(true);
+            else Debug.LogWarning("[Duel] 模式钮上没挂 `WindowButton` ⇒ `SoftDisable` 那一步落空（如实出声）。");
+        }
+        void DuelButton(Transform parent, string name, string iconName, string icon, PxRect r, PxRect txR,
+                        PxRect icR, string text, System.Action onClick, string clickCue)
+        {
+            var b = Node(parent, name, r);
+            Nine(b, "40K_button", r, BtnBorder, "Image", QBg, BtnTint);
+            MenuDraw.TextBox(b, txR, text, Color.white, "Button Text", 38f, 12f, QText, 38f, 12f, face: TmpFont.Face.LatinCardBody);
+            Rect(b, icon, icR, iconName, QContent, null, true);
+            MenuDraw.Hit(b, "Hit", new PxRect(r.x1, icR.y1, r.x2, icR.y2), QHit, onClick,
+                         clickCue: clickCue);
+        }
+        static bool CanPlay(GameMode mode)
+        {
+            var all = PrebuiltDecks.All;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var d = all[i];
+                if (d != null && d.complete && d.gameMode == (int)mode) return true;
+            }
+            MessageToast.ShowError("MainMenu/General/DontHaveDeckForGameMode", true);
+            return false;
+        }
+        void OnMode(string mode)
+        {
+            var gm = mode == "Skirmish" ? GameMode.Skirmish : GameMode.Classic;
+            if (!CanPlay(gm)) return;
+            Debug.Log("[Duel] `" + mode + "`：原版 `ChallengeManager.OpenDuel` 拿「对手 + 模式」去开一局 —— "
+                    + "要**服务器**（对手得在线）⇒ 本地开不了。**没有静默**，点了就报这一句。"
+                    + "（对面名字：`" + (OpponentName ?? "") + "`）");
+        }
+        public static bool CanPlayForTest(RuleEngine.GameMode mode) { return CanPlay(mode); }
+        public struct DuelPopUpData
+        {
+            public string PlayerName;
+            public string PlayerId;
+            public DuelPopUpData(string playerName, string playerId) { PlayerName = playerName; PlayerId = playerId; }
+        }
+        public string PlayerId { get; private set; }
+        public static DuelPopupWindow OpenStartChallengeWindow(WindowsManager mgr, DuelPopUpData data)
+        {
+            var wm = mgr != null ? mgr : WindowsManager.Get();
+            if (wm == null)
+            {
+                Debug.LogError("[Duel] `OpenStartChallengeWindow`：取不到 `WindowsManager` 单例"
+                             + "（原版这一跳走 `FUN_1803f47a0` = **抛 NRE**）⇒ 不开窗");
+                return null;
+            }
+            var win = Create(wm, data.PlayerName);
+            if (win == null)
+            {
+                Debug.LogError("[Duel] `OpenStartChallengeWindow`：`DuelPopupWindow.Create` 返回 null ⇒ 不开窗");
+                return null;
+            }
+            win.PlayerId = data.PlayerId;
+            wm.OpenWindow(win, data, false);
+            Debug.Log("[Duel] 开出「好友挑战」弹窗（对手 = " + (data.PlayerName ?? "<空>") + " · id = "
+                    + (data.PlayerId ?? "<空>") + "）= 原版 `ChallengeManager.OpenStartChallengeWindow` 那两句");
+            return win;
+        }
+    }
+}

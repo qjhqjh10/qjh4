@@ -1,0 +1,299 @@
+using System.Collections.Generic;
+namespace CardPresentation
+{
+    public static partial class SocialData
+    {
+        public static string AllianceName;
+        public static int AllianceTrophies;
+        public class Friend
+        {
+            public string Name;
+            public string Id;
+            public bool Online; public int Status;
+        }
+        static readonly List<Friend> _friends = new List<Friend>();
+        public static List<Friend> Friends { get { return _friends; } }
+        public class Invitation
+        {
+            public string Name;
+            public string Region;
+            public int Members, MemberMax;
+            public string Rating;
+            public string BadgeId; public int BadgeTier;
+        }
+        static readonly List<Invitation> _invitations = new List<Invitation>();
+        public static List<Invitation> Invitations { get { return _invitations; } }
+        public partial class AllianceListing
+        {
+            public string Name, Region, Rating;
+            public int Members, MemberMax;
+            public int Privacy;
+            public string BadgeId; public int BadgeTier;
+        }
+        static readonly List<AllianceListing> _openAlliances = new List<AllianceListing>();
+        public static List<AllianceListing> OpenAlliances { get { return _openAlliances; } }
+        public partial class Member
+        {
+            public int Index;
+            public string Name;
+            public string Role;
+            public bool Online;
+            public string AvatarArt;
+            public string DraftRating, RankedRating;
+            public bool IsPlayer;
+            public int Rating;
+            public string Id;
+            public int RoleId;
+        }
+        static readonly List<Member> _members = new List<Member>();
+        public static List<Member> Members { get { return _members; } }
+        public class ChatMessage
+        {
+            public const int TypePractice = 0, TypeDeletePractice = 10, TypeJoin = 20, TypeLeave = 30,
+                             TypeAskLeadership = 40, TypeMessage = 50, TypeKickPlayer = 60, TypeInvitePlayer = 70,
+                             TypePromoted = 80, TypeDemoted = 90, TypeAnnouncement = 100,
+                             TypePracticeMatchStarted = 110, TypePracticeMatchEnd = 120, TypeRally = 130,
+                             TypeReplayShare = 140, TypeDeckShare = 150, TypeRewardShare = 160;
+            public int Type = 50;
+            public string Channel;
+            public string Sender;
+            public string Time;
+            public long TimestampMs;
+            public string LocData;
+            public string TargetPlayer;
+            public int TranslationStatus;
+            public string Text;
+            public bool Mine;
+            public string PlayerId;
+            public string AvatarArt;
+            public float Height; public string TranslatedText;
+        }
+        static readonly List<ChatMessage> _chat = new List<ChatMessage>();
+        public static List<ChatMessage> ChatMessages { get { return _chat; } }
+        public static void ResetForTest()
+        {
+            _friends.Clear(); _invitations.Clear(); _openAlliances.Clear(); _members.Clear(); _chat.Clear();
+            AllianceName = null;
+            AllianceTrophies = 0;
+            MyRoleId = 0;
+        }
+        public static int MemberCap = 20;
+        public static System.DateTime CachedAt;
+        public static void InvalidateLocalGroup()
+        {
+            AllianceName = null;
+            _members.Clear();
+            CachedAt = default(System.DateTime);
+            UnityEngine.Debug.Log("[SocialData] `InvalidateLocalGroup()` ⇒ 盟名清空 / 成员表清空 / 缓存时刻归零"
+                                + "（原版 `AlliancesController.InvalidateLocalGroup`；本地没有触发源，只留 API）");
+        }
+        public static void SetCurrentGroupCached(string name, IList<Member> members)
+        {
+            AllianceName = name;
+            if (members != null)
+            {
+                for (int i = 0; i < members.Count; i++)
+                {
+                    var m = members[i];
+                    if (m == null) continue;
+                    int at = -1;
+                    if (!string.IsNullOrEmpty(m.Id))
+                        for (int k = 0; k < _members.Count; k++)
+                            if (_members[k] != null && _members[k].Id == m.Id) { at = k; break; }
+                    if (at >= 0) _members[at] = m; else _members.Add(m);
+                }
+            }
+            CachedAt = System.DateTime.UtcNow;
+        }
+        public static bool IsFriend(string playerId)
+        {
+            if (string.IsNullOrEmpty(playerId)) return false;
+            for (int i = 0; i < _friends.Count; i++)
+                if (_friends[i] != null && _friends[i].Id == playerId) return true;
+            return false;
+        }
+        public static string Text(ChatMessage m)
+        {
+            if (m == null) return "";
+            string sender = m.Sender ?? "";
+            switch (m.Type)
+            {
+                case ChatMessage.TypeMessage:
+                case ChatMessage.TypeAnnouncement:
+                    return string.IsNullOrEmpty(m.TranslatedText) ? (m.Text ?? "") : m.TranslatedText;
+                case ChatMessage.TypeJoin:
+                case ChatMessage.TypeLeave:
+                case ChatMessage.TypeKickPlayer:
+                {
+                    string t = Loc.T("SocialMenu/Alliances/Messages/" + TypeName(m.Type));
+                    t = t.Replace("{playerName}", sender).Replace("{targetPlayer}", m.TargetPlayer ?? "");
+                    return t.Replace("{locData}", string.IsNullOrEmpty(m.LocData) ? "" : Loc.T(m.LocData));
+                }
+                case ChatMessage.TypePromoted:
+                case ChatMessage.TypeDemoted:
+                {
+                    string t = Loc.T("SocialMenu/Alliances/Messages/" + TypeName(m.Type));
+                    t = t.Replace("{playerName}", sender).Replace("{targetPlayer}", m.TargetPlayer ?? "");
+                    return t.Replace("{locData}", RoleText(ParseRole(m.LocData)));
+                }
+                case ChatMessage.TypeDeckShare:
+                {
+                    string data = m.LocData;
+                    if (!string.IsNullOrEmpty(data))
+                    {
+                        int cut = data.LastIndexOf('\n');
+                        string deckString = cut >= 0 ? data.Substring(cut + 1) : data;
+                        var deck = RuleEngine.DeckLibrary.ImportString(deckString, CollectionData.Card);
+                        if (deck != null)
+                            return string.Format(Loc.T("SocialMenu/Alliances/Messages/DeckShare"), sender, deck.Name ?? "");
+                    }
+                    WarnOnce("deckshare", "[SocialData] `DeckShare` 消息的卡组串**解析不出来**"
+                                       + "（原版这里会因空引用崩；我们回空串、不崩）");
+                    return "";
+                }
+                default:
+                    return "";
+            }
+        }
+        public static string TimeText(ChatMessage m)
+        {
+            if (m == null) return "";
+            if (m.TimestampMs <= 0) return m.Time ?? "";
+            var then = System.DateTimeOffset.FromUnixTimeMilliseconds(m.TimestampMs).UtcDateTime;
+            var ts = System.DateTime.UtcNow - then;
+            if (ts < System.TimeSpan.Zero) ts = System.TimeSpan.Zero;
+            if (ts.Days > 0) return string.Format(Loc.T("MainMenu/Time/D"), ts.Days);
+            if (ts.Hours >= 1) return string.Format(Loc.T("MainMenu/Time/H"), ts.Hours);
+            if (ts.Minutes < 1) return Loc.T("MainMenu/Time/FewSeconds");
+            return string.Format(Loc.T("MainMenu/Time/M"), ts.Minutes);
+        }
+        static string TypeName(int t)
+        {
+            switch (t)
+            {
+                case ChatMessage.TypeJoin: return "Join";
+                case ChatMessage.TypeLeave: return "Leave";
+                case ChatMessage.TypeKickPlayer: return "KickPlayer";
+                case ChatMessage.TypePromoted: return "Promoted";
+                case ChatMessage.TypeDemoted: return "Demoted";
+                default: return "";
+            }
+        }
+        public static string RoleText(int role)
+        {
+            if (role < 0 || role > 3) return "";
+            return Loc.T("SocialMenu/Alliances/Role/" + RoleName(role));
+        }
+        static string RoleName(int role)
+        {
+            switch (role)
+            {
+                case 0: return "Member";
+                case 1: return "Moderator";
+                case 2: return "Admin";
+                case 3: return "Leader";
+                default: return "Member";
+            }
+        }
+        static int ParseRole(string data)
+        {
+            if (string.IsNullOrEmpty(data)) return -1;
+            int v;
+            if (int.TryParse(data, out v)) return v;
+            int cut = data.LastIndexOf('/');
+            string tail = cut >= 0 ? data.Substring(cut + 1) : data;
+            for (int i = 0; i < 4; i++) if (RoleName(i) == tail) return i;
+            return -1;
+        }
+        static readonly HashSet<string> _warned = new HashSet<string>();
+        static void WarnOnce(string key, string msg)
+        {
+            if (_warned.Add(key)) UnityEngine.Debug.LogWarning(msg);
+        }
+        public static readonly string[] GroupLanguages =
+        {
+            "Global", "English", "Chinese", "Czech", "French", "German", "Italian",
+            "Japanese", "Korean", "Polish", "Portuguese", "Russian", "Spanish", "Turkish",
+        };
+        public static readonly string[] GroupPrivacyNames = { "Open", "Private" };
+        public static int MyRoleId;
+        public static int SelfRoleId()
+        {
+            if (MyRoleId > 0) return MyRoleId;
+            for (int i = 0; i < _members.Count; i++)
+                if (_members[i] != null && _members[i].IsPlayer) return _members[i].RoleId;
+            return 0;
+        }
+        public static bool GetCurrentPlayerAllianceName(out string allianceName)
+        {
+            allianceName = AllianceName ?? "";
+            return AllianceName != null;
+        }
+        public static string[] LanguageOptionLabels() { return MapOptionLabels(GroupLanguages, "SocialMenu/Alliances/Language/"); }
+        public static string[] PrivacyOptionLabels() { return MapOptionLabels(GroupPrivacyNames, "SocialMenu/Alliances/Privacy/"); }
+        static string[] MapOptionLabels(string[] names, string keyPrefix)
+        {
+            var outp = new string[names.Length];
+            for (int i = 0; i < names.Length; i++)
+            {
+                string key = keyPrefix + names[i];
+                string s = Loc.T(key);
+                if (string.IsNullOrEmpty(s) || s == key)
+                {
+                    UnityEngine.Debug.LogWarning("[SocialData] 下拉选项词条缺键 `" + key + "` ⇒ 该条退回英文原名 `"
+                                               + names[i] + "`（⛔ 不印键名）");
+                    s = names[i];
+                }
+                outp[i] = s;
+            }
+            return outp;
+        }
+        public static System.DateTime InvitationsCachedAt;
+        public static void SetInvitations(IEnumerable<Invitation> g)
+        {
+            _invitations.Clear();
+            if (g != null)
+                foreach (var it in g)
+                    if (it != null) _invitations.Add(it);
+            InvitationsCachedAt = System.DateTime.UtcNow;
+        }
+        public static Member BuildCurrentMember()
+        {
+            var m = new Member();
+            m.Id = null;
+            m.Name = ProfileData.PlayerName;
+            m.AvatarArt = ProfileData.AvatarArt;
+            m.RoleId = SelfRoleId();
+            m.Role = RoleText(m.RoleId);
+            m.IsPlayer = true;
+            m.Online = true; m.Status = 3;
+            return m;
+        }
+        public partial class AllianceListing
+        {
+            public string Id;
+        }
+        public static AllianceListing GroupById(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            return _openAlliances.Find(g => g != null && g.Id == id);
+        }
+        public partial class Member
+        {
+            public int Status;
+        }
+        public static int ResolveStatus(Member m)
+        {
+            if (m == null) return 0;
+            if (m.Status > 0) return m.Status;
+            WarnOnce("member.status", "🔶 [SocialData] 成员的在线状态（原版 `ChatGlobalManager.GetPlayerStatus`）来自远端在线服务，"
+                                    + "关服后本地没有数据 ⇒ 退回 `Member.Online`（true ⇒ Connected(3) / false ⇒ Disconnected(1)）");
+            return m.Online ? 3 : 1;
+        }
+        public static int CurrentSeason;
+        public partial class Member
+        {
+            public int Season;
+        }
+    }
+}

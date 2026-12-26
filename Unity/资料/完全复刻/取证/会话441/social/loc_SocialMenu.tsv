@@ -1,0 +1,63 @@
+SocialMenu/Friends	Friends	朋友
+SocialMenu/Alliances	Alliances	联盟
+SocialMenu/Alliances/Invitations	Alliances invitations:	联盟邀请：
+SocialMenu/Alliances/OpenAlliances	Open alliances:	开放联盟：
+SocialMenu/Alliances/Dismiss	Dismiss	解散
+SocialMenu/Alliances/Join	Join	加入
+SocialMenu/Alliances/Search	Search	搜索
+SocialMenu/Alliances/Create	Create	创建
+SocialMenu/Alliances/Language	Language	语言
+SocialMenu/Alliances/Members	Members:	成员：
+SocialMenu/Alliances/Ranking	Ranking:	排名：
+SocialMenu/Alliances/SelectLanguage	Select language	选择语言
+SocialMenu/Alliances/SelectPrivacy	Select privacy	选择隐私
+SocialMenu/Alliances/Privacy/Open	Open   	开放
+SocialMenu/Alliances/Privacy/Private	Private	私人
+SocialMenu/Alliances/NameInput	Alliance Name	联盟名称
+SocialMenu/Alliances/DescriptionInput	Alliance Description	联盟描述
+SocialMenu/Alliances/CreateAlliance	Create alliance	创建联盟
+SocialMenu/Alliances/Demote	Demote	降级
+SocialMenu/Alliances/Promote	Promote	提升
+SocialMenu/Alliances/TransferLeadership	Transfer Leadership	转移领导权
+SocialMenu/Alliances/ConfirmTransferLeadership	Are you sure you want to transfer the leadership of the Alliance to {0}? You will lose your Leader status.	你确定要将联盟的领导权转移给{0}吗？你将失去你的领导者身份。
+SocialMenu/Alliances/Trophies	Trophies	奖杯
+SocialMenu/Alliances/Quit	Quit Alliance	退出联盟
+SocialMenu/Alliances/KickPlayer	Kick Player	赶走玩家
+SocialMenu/Alliances/Language/Global	Global	全球
+SocialMenu/Alliances/Language/Czech	Czech	捷克
+SocialMenu/Alliances/Language/English	English	英语
+SocialMenu/Alliances/Language/French	French	法语
+SocialMenu/Alliances/Language/German	German	德语
+SocialMenu/Alliances/Language/Italian	Italian	意大利语
+SocialMenu/Alliances/Language/Japanese	Japanese	日语
+SocialMenu/Alliances/Language/Korean	Korean	韩语
+SocialMenu/Alliances/Language/Polish	Polish	波兰语
+SocialMenu/Alliances/Language/Portuguese	Portuguese	葡萄牙语
+SocialMenu/Alliances/Language/Russian	Russian	俄语
+SocialMenu/Alliances/Language/Chinese	Chinese	中文
+SocialMenu/Alliances/Language/Spanish	Spanish	西班牙语
+SocialMenu/Alliances/Language/Turkish	Turkish	土耳其语
+SocialMenu/Alliances/InvitePlayer	Invite to Alliance	邀请到联盟
+SocialMenu/Alliances/CancelInvitation	Cancel Invitation	取消邀请
+SocialMenu/Alliances/Trophy/Default_Trophy	United in Battle	战斗团结
+SocialMenu/Alliances/Trophy/Trophy_2	Infamous Warband	臭名昭著的战帮
+SocialMenu/Alliances/Trophy/Trophy_3	Savage Clan	野蛮氏族
+SocialMenu/Alliances/Trophy/Trophy_4	Devouring Swarm	吞噬虫群
+SocialMenu/Alliances/Trophy/Trophy_1	Honoured Company	荣誉连队
+SocialMenu/Alliances/Trophy/Trophy_5	Conquering Dynasty	征服王朝
+SocialMenu/Alliances/Trophy/Trophy_6	Wild Host	狂野部落
+SocialMenu/Alliances/Trophy/Trophy_8	Hunter Cadre	猎核
+SocialMenu/Alliances/Trophy/Trophy_7	Blessed Preceptory	受祝福的教区
+SocialMenu/Alliances/Trophy/Trophy_9	Ascending Sect	升阶教派
+SocialMenu/Alliances/Trophy/Trophy_10	Decorated Platoon	装饰排
+SocialMenu/Alliances/Trophy/Trophy_11	Sons of the Lion	狮之子
+SocialMenu/Alliances/Trophy/Trophy_12	Dark Prince's Coterie	黑暗王子的后裔
+SocialMenu/Alliances/Trophy/Trophy_SM2	Lieutenant Titus	副官提图斯
+SocialMenu/Alliances/Trophy/Trophy_13	Wolves of Fenris	芬里斯的狼
+SocialMenu/Alliances/Role/Member	Member	成员
+SocialMenu/Alliances/Role/Moderator	Moderator	版主
+SocialMenu/Alliances/Role/Admin	Admin	管理员
+SocialMenu/Alliances/Role/Leader	Leader	领袖
+SocialMenu/Alliances/JointToEarnRewards	Join an Alliance to gain additional rewards	加入联盟以获得额外奖励
+SocialMenu/Alliances/PreparingMessage	Preparing alliances list...	准备联盟列表...
+SocialMenu/Alliances/Trophy/Trophy_UMRF2	Guilliman's Ire	基利曼的怒火

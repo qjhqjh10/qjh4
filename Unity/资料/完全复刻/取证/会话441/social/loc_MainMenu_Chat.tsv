@@ -1,0 +1,10 @@
+MainMenu/Chat/AddConfirmation	Do you want to add {0} to your friend list?	你想把{0}加到你的朋友列表吗？
+MainMenu/Chat/Add	Add as a friend	添加为朋友
+MainMenu/Chat/Block	Block player	屏蔽玩家
+MainMenu/Chat/BlockConfirmation	Do you want to block {0:0}? You won't see chat messages from this player any longer.	你想屏蔽{0:0}吗？你将不再看到这个玩家的聊天信息。
+MainMenu/Chat/Challenge	Challenge	挑战
+MainMenu/Chat/ChallengeConfirmation	Do you want to challenge <b><color=#FCDEBB>{0}</color></b>?	你想挑战<b><color=#FCDEBB>{0}</color></b>吗？
+MainMenu/Chat/ChatBanned	Account muted due to reports of violations of the Code of Conduct	由于遭到违反《行为准则》的投诉，账户已被禁言
+MainMenu/Chat/Report	Report message	举报信息
+MainMenu/Chat/ReportConfirmation	Do you want to report this message?	你想举报这条信息吗？
+MainMenu/Chat/TypeMessage	Type message	输入消息

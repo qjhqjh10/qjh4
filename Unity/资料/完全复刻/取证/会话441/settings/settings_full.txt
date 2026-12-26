@@ -1,0 +1,324 @@
+  Menu Dark Background  [A] comps={BackgroundCloseButton BackgroundOverDrawController} text='' term='' 
+  Debug Buttons  [A] comps={SettingsDebugButtons} text='' term='' 
+    Buttons container  [A] comps={} text='' term='' 
+      Console  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Console' term='' fs=16.95
+      Unlink  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Unlink account' term='' fs=15.8
+      ResetTutorial  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Reset tutorial' term='' fs=16.95
+      AddCoins  [F] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Add coins' term='' fs=15.75
+      Season Check  [F] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Season Check' term='' fs=18.9
+      Reset GameModes  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Reset GameModes\n' term='' fs=12
+      Reset Feedback  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='RESET SURVEY' term='' fs=13.4
+      Reset Events  [A] comps={EverguildButton EverguildButtonMaterialModifier OpenWindowButton} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Manage Events' term='' fs=15
+      AddWildcards  [F] comps={EverguildButton EverguildButtonMaterialModifier GrantItemsDebugButton} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Wildcards' term='' fs=24.15
+      RateButton  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Rate' term='' fs=16.95
+      ResetDLC  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Reset DLC' term='' fs=16.95
+      Enviromental Debug  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Offence' term='' fs=16.95
+      GetRewards  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Get Rewards' term='' fs=16.95
+      Score On Leaderboard  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Score on Leaderboard' term='' fs=14.2
+      Time Offset  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Time Offset\n' term='' fs=16.95
+      Clean Cache  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Clean Cache' term='' fs=16.95
+      Toggle  Debug  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+        Button Text  [A] comps={TMP EverguildButtonMaterialModifier EverguildTextController TMP} text='Toggle  Debug' term='' fs=15.75
+    Debug button text  [A] comps={TMP TMP} text='Debug Buttons' term='' fs=36
+    Border  [A] comps={} text='' term='' 
+    Border 2  [A] comps={} text='' term='' 
+    Border 3  [A] comps={} text='' term='' 
+  old menu  [F] comps={} text='' term='' 
+    Steam Button  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+      Button Text  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP} text='Добавить в Список Желаемого' term='MainMenu/Settings/ButtonLabel/Steam' fs=42
+      steamImage  [A] comps={} text='' term='' 
+  Menu Area  [A] comps={} text='' term='' 
+    Generic Popup Background  [A] comps={} text='' term='' 
+      Mask  [A] comps={} text='' term='' 
+        Background fill  [A] comps={} text='' term='' 
+    Popup BG  [F] comps={} text='' term='' 
+    Generic Close Button  [A] comps={EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+      Icon  [A] comps={EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' 
+    Mask Tabs buttons  [A] comps={} text='' term='' 
+      Tab Buttons  [A] comps={TabButtons} text='' term='' 
+        Separators  [A] comps={} text='' term='' 
+        General  [A] comps={EverguildToggle} text='' term='' m_IsOn=1 ; m_Interactable=1
+          button_bg  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+          Icon  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+          Label  [A] comps={} text='' term='' 
+            Tab Toggle Title  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP} text='General' term='Settings/General/Title' fs=35
+        Media  [A] comps={EverguildToggle} text='' term='' m_IsOn=0 ; m_Interactable=1
+          button_bg  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+          Icon  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+          Label  [A] comps={} text='' term='' 
+            Tab Toggle Title  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP} text='Multimedia' term='Settings/Media/Title' fs=35
+        Account  [A] comps={EverguildToggle} text='' term='' m_IsOn=0 ; m_Interactable=1
+          button_bg  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+          Icon  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+          Label  [A] comps={} text='' term='' 
+            Tab Toggle Title  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP} text='Cuenta' term='Settings/Account/Title' fs=35
+        Graphics  [A] comps={EverguildToggle} text='' term='' m_IsOn=0 ; m_Interactable=1
+          button_bg  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+          Icon  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+          Label  [A] comps={} text='' term='' 
+            Tab Toggle Title  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP} text='Gráficos' term='Settings/Graphics/Title' fs=35
+        Support  [A] comps={EverguildToggle} text='' term='' m_IsOn=0 ; m_Interactable=1
+          button_bg  [A] comps={EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' 
+          Icon  [A] comps={EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' 
+          Label  [A] comps={} text='' term='' 
+            Tab Toggle Title  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='Soporte' term='Settings/Support/Title' fs=35
+          Badge Highlight  [A] comps={UiBadgeNotification EverguildButtonMaterialModifier} text='' term='' 
+            OneText  [A] comps={TMP EverguildButtonMaterialModifier} text='' term='' 
+    Tab Content  [A] comps={} text='' term='' 
+      General Tab  [A] comps={GeneralTab} text='' term='' 
+        Tab Title  [A] comps={TMP Localize EverguildTextController TMP} text='General' term='Settings/General/Title' fs=55
+        VersionText  [A] comps={TMP EverguildTextController TMP} text='v0.15.5PREPROD-0' term='' fs=28
+        Language Selector  [A] comps={LanguageSelector} text='' term='' 
+          LanguagesDropdown  [A] comps={TMP} text='' term='' 
+            Label  [A] comps={TMP EverguildTextController} text='' term='' 
+            Arrow  [A] comps={} text='' term='' 
+            Template  [F] comps={DropdownList} text='' term='' 
+              Viewport  [A] comps={} text='' term='' 
+                Content  [A] comps={} text='' term='' 
+                  Item  [A] comps={} text='' term='' 
+                    Item Background  [A] comps={} text='' term='' 
+                    Item Checkmark  [A] comps={} text='' term='' 
+                    Item Label  [A] comps={TMP TMP} text='Option A' term='' fs=30
+              Scrollbar  [A] comps={} text='' term='' 
+                Sliding Area  [A] comps={} text='' term='' 
+                  Handle  [A] comps={} text='' term='' 
+          SelectLanguageText  [A] comps={TMP Localize EverguildTextController TMP} text='Select Language' term='MainMenu/Settings/ButtonLabel/SelectLanguage' fs=42
+        Checkboxes  [A] comps={} text='' term='' 
+          Disable Bots  [A] comps={EverguildToggle} text='' term='' m_IsOn=0 ; m_Interactable=1
+            Toggle  [A] comps={EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' 
+              CheckMark  [A] comps={EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' 
+            Label  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='Disable Bots' term='Settings/General/DisableBots' fs=42
+          Disable Notifications  [A] comps={EverguildToggle} text='' term='' m_IsOn=0 ; m_Interactable=1
+            Toggle  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+              CheckMark  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+            Label  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP} text='Disable Notifications' term='Settings/General/DisableNotifications' fs=42
+          Touch Input  [A] comps={EverguildToggle} text='' term='' m_IsOn=0 ; m_Interactable=1
+            Toggle  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+              CheckMark  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+            Label  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP} text='Touch input' term='Settings/General/TouchInput' fs=42
+        Bottom Buttons  [A] comps={PlatformBasedComponents} text='' term='' PBC pt20[Redeem Code:1, Close Game Button:1] | pt0[Redeem Code:1, Close Game Button:1] | pt10[Redeem Code:0, Close Game Button:0]
+          Redeem Code  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+            Button Text  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP} text='Redeem Code' term='Settings/General/RedeemCode' fs=40
+          Close Game Button  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+            Button Text  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP} text='Exit Game' term='MainMenu/Settings/ButtonLabel/Exit_Game' fs=38
+      Media Tab  [A] comps={MediaTab PlatformBasedComponents} text='' term='' PBC pt0[Visual Settings:0] | pt10[Visual Settings:0] | pt20[Visual Settings:1]
+        Tab Title  [A] comps={TMP Localize EverguildTextController TMP} text='Multimedia' term='Settings/Media/Title' fs=55
+        Audio Settings  [A] comps={} text='' term='' 
+          Music Container  [A] comps={} text='' term='' 
+            Music Slider  [A] comps={} text='' term='' 
+              Background  [A] comps={} text='' term='' 
+              Fill  [A] comps={} text='' term='' 
+              Handle Slide Area  [A] comps={} text='' term='' 
+                Handle  [A] comps={} text='' term='' 
+            Label  [A] comps={TMP Localize EverguildTextController TMP} text='Música' term='MainMenu/Settings/SettingLabel/Music' fs=42
+          FX Container  [A] comps={} text='' term='' 
+            Sound effects Slider  [A] comps={} text='' term='' 
+              Background  [A] comps={} text='' term='' 
+              Fill  [A] comps={} text='' term='' 
+              Handle Slide Area  [A] comps={} text='' term='' 
+                Handle  [A] comps={} text='' term='' 
+            Label  [A] comps={TMP Localize EverguildTextController TMP} text='Efectos de Sonido' term='MainMenu/Settings/SettingLabel/SoundFx' fs=42
+          Voiceovers Container  [A] comps={} text='' term='' 
+            Voice Over Slider  [A] comps={} text='' term='' 
+              Background  [A] comps={} text='' term='' 
+              Fill  [A] comps={} text='' term='' 
+              Handle Slide Area  [A] comps={} text='' term='' 
+                Handle  [A] comps={} text='' term='' 
+            Label  [A] comps={TMP Localize EverguildTextController TMP} text='Narraciones' term='Settings/Media/VoiceOvers' fs=42
+        Visual Settings  [A] comps={} text='' term='' 
+          WindowMode Selector  [A] comps={} text='' term='' 
+            Dropdown  [A] comps={TMP} text='' term='' 
+              Label  [A] comps={TMP EverguildTextController} text='' term='' 
+              Arrow  [A] comps={} text='' term='' 
+              Template  [F] comps={} text='' term='' 
+                Viewport  [A] comps={} text='' term='' 
+                  Content  [A] comps={} text='' term='' 
+                    Item  [A] comps={} text='' term='' 
+                      Item Background  [A] comps={} text='' term='' 
+                      Item Checkmark  [A] comps={} text='' term='' 
+                      Item Label  [A] comps={TMP TMP} text='Option A' term='' fs=30
+                Scrollbar  [A] comps={} text='' term='' 
+                  Sliding Area  [A] comps={} text='' term='' 
+                    Handle  [A] comps={} text='' term='' 
+            Label  [A] comps={TMP Localize EverguildTextController TMP} text='Modo Ventana' term='Settings/Media/WindowMode' fs=42
+      Account Tab  [F] comps={AccountTab} text='' term='' 
+        Tab Title  [A] comps={TMP Localize EverguildTextController TMP} text='Account' term='Settings/Account/Title' fs=55
+        Player Id  [F] comps={TMP TMP} text='Player ID: 325161617' term='' fs=40
+          Player Id Text  [A] comps={} text='' term='' 
+          External Link Icon  [A] comps={} text='' term='' 
+        Account Form  [A] comps={} text='' term='' 
+          EmailText  [A] comps={TMP Localize EverguildTextController TMP} text='E-mail' term='MainMenu/Login/Email' fs=37
+          InputEmail  [A] comps={TMP EverguildInputField} text='' term='' 
+            Text Area  [A] comps={} text='' term='' 
+              Placeholder  [A] comps={TMP} text='' term='' 
+              Text  [A] comps={TMP TMP} text='\u200b' term='' fs=40
+          PasswordText  [A] comps={TMP Localize EverguildTextController TMP} text='Password' term='MainMenu/Login/Password' fs=37
+          InputPassword  [A] comps={TMP EverguildInputField} text='' term='' 
+            Text Area  [A] comps={} text='' term='' 
+              Placeholder  [A] comps={TMP} text='' term='' 
+              Text  [A] comps={TMP TMP} text='\u200b' term='' fs=40
+          Reset Password  [A] comps={EverguildButton TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP} text='Reset Password' term='Settings/Account/ResetPassword' m_Interactable=1 ; fs=32
+          Forgot Password  [A] comps={EverguildButton TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP} text='Forgot Password' term='Settings/Account/ForgotPassword' m_Interactable=1 ; fs=32
+          Error Message  [A] comps={TMP EverguildTextController TMP} text='* Invalid Password' term='' fs=37
+        Subscribe Newsletter  [A] comps={TMP Localize EverguildButton EverguildButtonMaterialModifier EverguildTextController TMP} text='Subscribe to the Newsletter?' term='Settings/Account/SubscribeToTheNewsletter' m_Interactable=1 ; fs=40
+        Social Media Links  [A] comps={SocialMediaLinks} text='' term='' 
+          Discord Button  [A] comps={EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier UrlButton} text='' term='' m_Interactable=1
+            Button Text  [F] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier} text='' term='MainMenu/Settings/ButtonLabel/Discord' 
+          IG Button  [A] comps={EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier UrlButton} text='' term='' m_Interactable=1
+            Button Text  [F] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier} text='' term='MainMenu/Settings/ButtonLabel/Instagram' 
+          Facebook Button  [A] comps={EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier UrlButton} text='' term='' m_Interactable=1
+            Button Text  [F] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier} text='' term='MainMenu/Settings/ButtonLabel/Facebook' 
+          Twitter Button  [A] comps={EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier UrlButton} text='' term='' m_Interactable=1
+            Button Text  [F] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier} text='' term='MainMenu/Settings/ButtonLabel/Twitter' 
+          Youtube Button  [A] comps={EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier UrlButton} text='' term='' m_Interactable=1
+            Button Text  [F] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier} text='' term='MainMenu/Settings/ButtonLabel/Youtube' 
+        Buttons  [A] comps={PlatformBasedComponents} text='' term='' PBC pt0[Delete Button:1] | pt10[Delete Button:1] | pt20[Delete Button:0]
+          Unregistered Buttons  [A] comps={} text='' term='' 
+            Register Button  [A] comps={EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+              Button Text  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='Register' term='MainMenu/Login/Register' fs=40
+            Login Button   [F] comps={EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+              Button Text  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='Log in' term='MainMenu/Login/SignInButton' fs=40
+          Twitch Button  [F] comps={EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier UrlButton} text='' term='' m_Interactable=1
+            Button Text  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='Link Twitch' term='MainMenu/Settings/ButtonLabel/Youtube' fs=38
+          Delete Button  [A] comps={EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+            Button Text  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='Delete account' term='MainMenu/Settings/ButtonLabel/DeleteAccount' fs=40
+          Registered Buttons  [A] comps={} text='' term='' 
+            Switch Account Button  [A] comps={EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+              Button Text  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='Switch Account' term='Settings/Account/Switch Account' fs=40
+            Logout Button  [F] comps={EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+              Button Text  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='Выйти из системы' term='Settings/Account/Logout' fs=33.75
+        Login Window  [F] comps={BasicLoginWithEmailWindow} text='' term='' 
+          Backgroun filler  [F] comps={} text='' term='' 
+          Generic Popup Background  [A] comps={} text='' term='' 
+            Mask  [A] comps={} text='' term='' 
+              Background fill  [A] comps={} text='' term='' 
+          EmailText  [A] comps={TMP Localize TMP} text='E-mail' term='MainMenu/Login/Email' fs=37
+          InputEmail  [A] comps={EverguildInputField} text='' term='' 
+            Text Area  [A] comps={} text='' term='' 
+              Placeholder  [A] comps={TMP} text='' term='' 
+              Text  [A] comps={TMP TMP} text='\u200b' term='' fs=40
+          PasswordText  [A] comps={TMP Localize TMP} text='Password' term='MainMenu/Login/Password' fs=37
+          InputPassword  [A] comps={EverguildInputField} text='' term='' 
+            Text Area  [A] comps={} text='' term='' 
+              Placeholder  [A] comps={TMP} text='' term='' 
+              Text  [A] comps={TMP TMP} text='\u200b' term='' fs=40
+          Forgot Password  [A] comps={EverguildButton TMP Localize EverguildButtonMaterialModifier TMP} text='Forgot Password' term='Settings/Account/ForgotPassword' m_Interactable=1 ; fs=32
+          ErrorMensajeContainer  [A] comps={} text='' term='' 
+            Animated Loading Image  [A] comps={} text='' term='' 
+              Cog  [A] comps={SimpleRotation} text='' term='' 
+            Error Message  [A] comps={TMP TMP} text='* Invalid Password' term='' fs=37
+          Login Button   [A] comps={EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+            Button Text  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='Log in' term='MainMenu/Login/SignInButton' fs=40
+          Generic Close Button Green  [A] comps={EverguildButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+            Icon  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+      Support Tab  [F] comps={SupportTab PlatformBasedComponents} text='' term='' PBC pt20[Tab Title:1, Faq Text:1, Faq Button:1, Contact Text:1, Contact Button:1, Email Text:1, bottom links:1, Support Button:0, Faq Text Mobile:0, Email Text Mobile:0] | pt10[Tab Title:1, Faq Text:0, Faq Button:0, Contact Text:0, Contact Button:0, Email Text:0, bottom links:1, Support Button:1, Faq Text Mobile:1, Email Text Mobile:1] | pt0[Tab Title:1, Faq Text:0, Faq Button:0, Contact Text:0, Contact Button:0, Email Text:0, bottom links:1, Support Button:1, Faq Text Mobile:1, Email Text Mobile:1]
+        Tab Title  [A] comps={TMP Localize EverguildTextController TMP} text='Support' term='Settings/Support/Title' fs=55
+        Faq Text  [A] comps={TMP Localize EverguildTextController TMP} text='Questions about the game? Visit the Frequent Asked Questions' term='Settings/Support/FAQText' fs=35
+        Faq Button  [A] comps={EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier UrlButton} text='' term='' m_Interactable=1
+          Button Text  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='FAQ' term='Settings/Support/FAQButton' fs=35
+          External Link Icon  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+        Contact Text  [A] comps={TMP Localize EverguildTextController TMP} text='Do you need help from us?' term='Settings/Support/MiddleText' fs=35
+        Contact Button  [A] comps={EverguildButton EverguildButtonMaterialModifier UrlButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+          Button Text  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='Contact' term='Settings/Support/ContactButton' fs=35
+          External Link Icon  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+        Support Button  [A] comps={EverguildButton EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+          Button Text  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='Support' term='Settings/Support/Title' fs=35
+        Email Text  [A] comps={TMP Localize EverguildTextController TMP} text="You can also contact us at support@everguild.com\nWe'll do our best to help you!" term='Settings/Support/ContactText' fs=35
+        bottom links  [A] comps={} text='' term='' 
+          Terms of Service  [A] comps={EverguildButton UrlButton} text='' term='' m_Interactable=1
+            External Link Icon  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+            Terms of Service Text  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP} text='Terms of Service' term='Settings/Support/TermsOfService' fs=35
+          Privacy Policy  [A] comps={} text='' term='' 
+            External Link Icon  [A] comps={} text='' term='' 
+            Privacy Policy Button  [A] comps={EverguildButton EverguildButtonMaterialModifier UrlButton EverguildButtonMaterialModifier} text='' term='' m_Interactable=1
+              Button Text  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='Privacy Policy' term='MainMenu/Settings/ButtonLabel/PrivacyPolicy' fs=35
+        Faq Text Mobile  [A] comps={TMP Localize EverguildTextController TMP} text='Questions about the game? Check out the Frequent Asked Questions or contact Support' term='Settings/Support/FAQTextMobile' fs=35
+        Email Text Mobile  [A] comps={TMP Localize EverguildTextController TMP} text="You can also contact us at support@everguild.com\nWe'll do our best to help you!" term='Settings/Support/ContactText' fs=35
+      Graphics Tab  [F] comps={GraphicsTab} text='' term='' 
+        Tab Title  [A] comps={TMP Localize EverguildTextController TMP} text='Gráficos' term='Settings/Graphics/Title' fs=55
+        Content  [A] comps={} text='' term='' 
+          Quality  Selector  [A] comps={} text='' term='' 
+            Quality DropDown  [A] comps={TMP} text='' term='' 
+              Label  [A] comps={TMP EverguildTextController} text='' term='' 
+              Arrow  [A] comps={} text='' term='' 
+              Template  [F] comps={} text='' term='' 
+                Viewport  [A] comps={} text='' term='' 
+                  Content  [A] comps={} text='' term='' 
+                    Item  [A] comps={} text='' term='' 
+                      Item Background  [A] comps={} text='' term='' 
+                      Item Checkmark  [A] comps={} text='' term='' 
+                      Item Label  [A] comps={TMP TMP} text='Option A' term='' fs=30
+                Scrollbar  [A] comps={} text='' term='' 
+                  Sliding Area  [A] comps={} text='' term='' 
+                    Handle  [A] comps={} text='' term='' 
+            Quality selector text  [A] comps={TMP Localize EverguildTextController TMP} text='Seleccionar Calidad' term='Settings/Graphics/SelectQuality' fs=42
+          Text In Hand  Selector  [A] comps={} text='' term='' 
+            Text in Hand DropDown  [A] comps={TMP} text='' term='' 
+              Label  [A] comps={TMP EverguildTextController} text='' term='' 
+              Arrow  [A] comps={} text='' term='' 
+              Template  [F] comps={} text='' term='' 
+                Viewport  [A] comps={} text='' term='' 
+                  Content  [A] comps={} text='' term='' 
+                    Item  [A] comps={} text='' term='' 
+                      Item Background  [A] comps={} text='' term='' 
+                      Item Checkmark  [A] comps={} text='' term='' 
+                      Item Label  [A] comps={TMP TMP} text='Option A' term='' fs=30
+                Scrollbar  [A] comps={} text='' term='' 
+                  Sliding Area  [A] comps={} text='' term='' 
+                    Handle  [A] comps={} text='' term='' 
+            Quality selector text  [A] comps={TMP Localize EverguildTextController TMP} text='Texto para cartas en mano' term='Settings/Graphics/SelectTextOfCardsInHand' fs=42
+          Scroll View  [A] comps={MB:b0abbbd8} text='' term='' 
+            Viewport  [A] comps={} text='' term='' 
+              Content  [A] comps={} text='' term='' 
+                Small Screen Size Toggle  [A] comps={EverguildToggle} text='' term='' m_IsOn=0 ; m_Interactable=1
+                  Toggle  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+                    CheckMark  [A] comps={EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' 
+                  Label  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP} text='Aumentar tamaño de UI' term='Settings/Graphics/IncreaseUISize' fs=42
+                Auto Zoom Toggle  [A] comps={EverguildToggle} text='' term='' m_IsOn=0 ; m_Interactable=1
+                  Toggle  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+                    CheckMark  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+                  Label  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='Auto zoom' term='Settings/Graphics/AutoZoom' fs=42
+                Hi FPS toggl  [A] comps={EverguildToggle} text='' term='' m_IsOn=0 ; m_Interactable=1
+                  Toggle  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+                    CheckMark  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+                  Label  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP} text='Alta tasa de refresco' term='Settings/Graphics/HiFPS' fs=42
+                Android extra compatibility  [F] comps={EverguildToggle} text='' term='' m_IsOn=0 ; m_Interactable=1
+                  Toggle  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+                    CheckMark  [A] comps={EverguildButtonMaterialModifier} text='' term='' 
+                  Label  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController TMP} text='Compatibilidad extendida' term='Settings/Graphics/ExtendedCompatibility' fs=42
+                    Tooltip - Extended compaibility  [A] comps={EverguildTooltipTrigger EverguildButtonMaterialModifier} text='' term='' 
+                Use super sampling  [A] comps={EverguildToggle} text='' term='' m_IsOn=0 ; m_Interactable=1
+                  Toggle  [A] comps={EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' 
+                    CheckMark  [A] comps={EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' 
+                  Label  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='Sobremuestreo' term='Settings/Graphics/EnableSuperSampling' fs=42
+                Vsync  [A] comps={EverguildToggle} text='' term='' m_IsOn=0 ; m_Interactable=1
+                  Toggle  [A] comps={EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' 
+                    CheckMark  [A] comps={EverguildButtonMaterialModifier EverguildButtonMaterialModifier} text='' term='' 
+                  Label  [A] comps={TMP Localize EverguildButtonMaterialModifier EverguildTextController EverguildButtonMaterialModifier TMP} text='VSync' term='Settings/Graphics/Vsync' fs=42
+                FPS Limit  [A] comps={} text='' term='' 
+                  Title  [A] comps={TMP Localize EverguildTextController TMP} text='Límite de FPS' term='Settings/Graphics/FrameLimit' fs=42
+                  FPS Slider  [A] comps={} text='' term='' 
+                    Background  [A] comps={} text='' term='' 
+                    Fill  [A] comps={} text='' term='' 
+                    Handle Slide Area  [A] comps={} text='' term='' 
+                      Handle  [A] comps={} text='' term='' 
+                    30 FPS  [A] comps={TMP EverguildTextController} text='' term='' 
+                    60 FPS  [A] comps={TMP EverguildTextController} text='' term='' 
+                    Unlimited  [A] comps={TMP Localize EverguildTextController TMP} text='Ilimitado' term='Settings/Graphics/UnlimitedFPS' fs=42
+TOTAL_NODES 324 ROOTS 1

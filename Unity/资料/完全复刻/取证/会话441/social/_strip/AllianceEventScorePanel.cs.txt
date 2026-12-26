@@ -1,0 +1,169 @@
+using System.Collections.Generic;
+using UnityEngine;
+namespace CardPresentation
+{
+    public class AllianceEventScorePanel : MonoBehaviour
+    {
+        public const int QBg = 3960;
+        public const int QArt = 3961;
+        public const int QArt1 = 3962;
+        public const int QText = 3963;
+        public const int QHit = 3968;
+        public const string PlaceholderName = "Alliance Name";
+        const float RootW = 383.59f, RootH = 511.52f;
+        static readonly PxRect InAllianceR = new PxRect(0f, -9.56f, 383.59f, 501.96f);
+        static readonly PxRect NameR       = new PxRect(8.28f, -9.56f, 375.31f, 38.23f);
+        static readonly PxRect ViewLbR     = new PxRect(74.71f, 58.97f, 308.88f, 123.62f);
+        static readonly PxRect ViewLbTxR   = new PxRect(85.89f, 63.80f, 296.94f, 118.78f);
+        static readonly PxRect ScoreInfoR  = new PxRect(54.84f, 144.36f, 328.75f, 502.25f);
+        static readonly PxRect NoAllianceR = new PxRect(8.47f, 11.30f, 375.11f, 500.22f);
+        static readonly PxRect NoBgR       = new PxRect(25.51f, 11.30f, 358.08f, 500.22f);
+        static readonly PxRect JoinTxR     = new PxRect(8.47f, 11.30f, 375.50f, 242.05f);
+        static readonly PxRect JoinBtnR    = new PxRect(74.71f, 252.34f, 308.88f, 316.99f);
+        static readonly PxRect JoinBtnTxR  = new PxRect(85.89f, 257.16f, 296.94f, 312.15f);
+        static readonly PxRect NoLbR       = new PxRect(74.90f, 324.02f, 309.08f, 388.67f);
+        static readonly PxRect NoLbTxR     = new PxRect(86.09f, 328.85f, 297.14f, 383.83f);
+        const string ArtMulligan = "UI_Button_Mulligan";
+        const string ArtNoBg     = "UI_Deck_Information_submenu_Back_opaque";
+        static readonly Vector4 MullBorder = new Vector4(333f, 96f, 333f, 96f);
+        static readonly Vector4 NoBgBorder = new Vector4(18f, 18f, 18f, 18f);
+        static readonly Color NoBgTint = new Color(0f, 0f, 0f, 0.204f);
+        readonly List<string> _missArt = new List<string>();
+        Transform _root, _inAlliance, _noAlliance, _name, _viewLb, _joinBtn, _noLb;
+        AllianceEventScoreInfo _scoreInfo;
+        bool _inAllianceState = true;
+        public GameObject InAllianceGo { get { return _inAlliance != null ? _inAlliance.gameObject : null; } }
+        public GameObject NoAllianceGo { get { return _noAlliance != null ? _noAlliance.gameObject : null; } }
+        public Transform Root { get { return _root; } }
+        public Transform AllianceName { get { return _name; } }
+        public Transform ViewLeaderboardButton { get { return _viewLb; } }
+        public Transform JoinAlliancesButton { get { return _joinBtn; } }
+        public Transform NoAllianceLeaderboardButton { get { return _noLb; } }
+        public AllianceEventScoreInfo ScoreInfo { get { return _scoreInfo; } }
+        public bool IsInAlliance { get { return _inAllianceState; } }
+        public List<string> MissingArt { get { return _missArt; } }
+        public static AllianceEventScorePanel Create(Transform parent, float x1, float y1,
+                                                     string name = "Alliance Event Score Panel")
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            var c = go.AddComponent<AllianceEventScorePanel>();
+            c._root = go.transform;
+            go.transform.SetParent(parent, false);
+            MenuDraw.ApplyPxRect(go.transform, parent, new PxRect(x1, y1, x1 + RootW, y1 + RootH));
+            c.Build(x1, y1);
+            return c;
+        }
+        void Build(float x1, float y1)
+        {
+            _missArt.Clear();
+            _inAlliance = MenuDraw.Node(_root, "In Alliance", Off(InAllianceR, x1, y1));
+            var nmR = Off(NameR, x1, y1);
+            var nm = MenuDraw.Text(_inAlliance, nmR, PlaceholderName, Color.white, "Alliance Name",
+                                   40.85f, QText, face: TmpFont.Face.LatinUi);
+            if (nm != null) nm.SetAutoFitBox(LayoutSpace.Px(nmR.W), LayoutSpace.Px(nmR.H), 18f, 72f, 36f);
+            _name = nm != null ? nm.transform : null;
+            var vr = Off(ViewLbR, x1, y1);
+            _viewLb = MenuDraw.Node(_inAlliance, "View Leaderboard Button", vr);
+            var vbg = MenuDraw.Rect(_viewLb, Art(ArtMulligan), vr, "Bg", QArt);
+            var vtx = Off(ViewLbTxR, x1, y1);
+            MenuDraw.Text(_viewLb, vtx, Loc.T("MainMenu/RankedWindow/Leaderboard"), Color.white, "Button Text", 40f, QText, face: TmpFont.Face.LatinCardBody);
+            MenuDraw.Hit(_viewLb, "ButtonHit", vr, QHit, OnLeaderboardClick, vbg, ArtMulligan,
+                         ArtMulligan + "_hover", ArtMulligan + "_Pressed",
+                         clickCue: WindowSounds.PositiveCue);
+            _scoreInfo = AllianceEventScoreInfo.Create(_inAlliance, Off(ScoreInfoR, x1, y1));
+            _noAlliance = MenuDraw.Node(_root, "No Alliance", Off(NoAllianceR, x1, y1));
+            MenuDraw.Nine(_noAlliance, Art(ArtNoBg), Off(NoBgR, x1, y1), NoBgBorder, 69f, 63f, QBg,
+                          NoBgTint, true, "Background");
+            var jtR = Off(JoinTxR, x1, y1);
+            var jt = MenuDraw.TextBox(_noAlliance, jtR, Loc.T("SocialMenu/Alliances/JointToEarnRewards"),
+                                      Color.white, "Join Alliance text", 41.4f, 18f, QText, 41.4f, 36f, face: TmpFont.Face.LatinCardBody);
+            if (jt != null) {                                          jt.SetSmallScreenFontSizes(40f, 15f); }
+            var jbR = Off(JoinBtnR, x1, y1);
+            _joinBtn = MenuDraw.Node(_noAlliance, "Join Alliances Button", jbR);
+            var jbg = MenuDraw.Rect(_joinBtn, Art(ArtMulligan), jbR, "Bg", QArt);
+            MenuDraw.Text(_joinBtn, Off(JoinBtnTxR, x1, y1), Loc.T("MenuDeck/HUD/SearchFilter"),
+                          Color.white, "Button Text", 36f, QText, face: TmpFont.Face.LatinCardBody);
+            MenuDraw.Hit(_joinBtn, "ButtonHit", jbR, QHit, OnJoinAllianceClick, jbg, ArtMulligan,
+                         ArtMulligan + "_hover", ArtMulligan + "_Pressed",
+                         clickCue: WindowSounds.PositiveCue);
+            var lbR = Off(NoLbR, x1, y1);
+            _noLb = MenuDraw.Node(_noAlliance, "Leaderboard Button", lbR);
+            var lbg = MenuDraw.Rect(_noLb, Art(ArtMulligan), lbR, "Bg", QArt);
+            MenuDraw.Text(_noLb, Off(NoLbTxR, x1, y1), Loc.T("MainMenu/RankedWindow/Leaderboard"),
+                          Color.white, "Button Text", 36f, QText, face: TmpFont.Face.LatinCardBody);
+            MenuDraw.Hit(_noLb, "ButtonHit", lbR, QHit, OnLeaderboardClick, lbg, ArtMulligan,
+                         ArtMulligan + "_hover", ArtMulligan + "_Pressed",
+                         clickCue: WindowSounds.PositiveCue);
+            SetInAlliance(true); SetLeaderboardId(null);
+        }
+        public void SetInAlliance(bool inAlliance)
+        {
+            _inAllianceState = inAlliance;
+            if (_inAlliance != null) _inAlliance.gameObject.SetActive(inAlliance);
+            if (_noAlliance != null) _noAlliance.gameObject.SetActive(!inAlliance);
+        }
+        public void SetAllianceName(string name)
+        {
+            var lb = _name != null ? _name.GetComponent<Label>() : null;
+            if (lb == null) return;
+            if (string.IsNullOrEmpty(name))
+            {
+                Debug.Log("[Alliance] `SetAllianceName` 收到空串 ⇒ **回写 prefab 出厂原文 `'" + PlaceholderName
+                        + "'`**（⛔ 不编一个名字）—— A812 的口径，见本方法头。");
+                lb.SetText(PlaceholderName);
+                return;
+            }
+            lb.SetText(name);
+        }
+        public void SetScore(int currentScore, int[] thresholds)
+        {
+            if (_scoreInfo != null) _scoreInfo.SetMilestones(currentScore, thresholds);
+        }
+        void OnJoinAllianceClick()
+        {
+            Debug.Log("[Alliance] `Join Alliances Button` ⇒ 关掉所有窗 + 切到 Social 页"
+                    + "（原版 `JoinAllianceButtonClick()` = `CloseAllWindows()` + 点亮 Social 那颗导航钮）。");
+            var wm = WindowsManager.Instance;
+            if (wm != null) wm.CloseAllWindows();
+            var rt = MainMenuRuntime.InstanceOrFind();
+            if (rt != null) rt.OpenSocial();
+            else Debug.LogWarning("[Alliance] 没有 `MainMenuRuntime` ⇒ Social 页开不了（不在主菜单场景）");
+            MainMenuRuntime.SetNavToggle(MainMenuRuntime.NavigationPanelToggleType.Social);
+        }
+        void OnLeaderboardClick()
+        {
+            Debug.Log("[Alliance] `Leaderboard Button` ⇒ 开**轮抽榜**"
+                    + "（原版 `LeaderboardButtonClick()` = `OpenWindow(leaderboardPopup)`，"
+                    + "窗 id = `leaderboardToOpen` = `" + (_leaderboardToOpen ?? "null") + "`"
+                    + " ⇒ ⚠️ 本仓没有「id → 榜窗」的映射表（那份表在 LiveOps 下发数据里）"
+                    + "⇒ 只按本仓已有的**轮抽榜**开（如实记，⛔ 不凭空造映射）。");
+            var rt = MainMenuRuntime.InstanceOrFind();
+            if (rt == null)
+            {
+                Debug.LogWarning("[Alliance] 没有 `MainMenuRuntime` ⇒ 排行榜开不了（不在主菜单场景）");
+                return;
+            }
+            rt.OpenLeaderboard(LeaderboardKind.Draft);
+        }
+        public string LeaderboardToOpen { get { return _leaderboardToOpen; } }
+        string _leaderboardToOpen;
+        public void SetLeaderboardId(string leaderboardId)
+        {
+            _leaderboardToOpen = string.IsNullOrEmpty(leaderboardId) ? null : leaderboardId;
+            bool on = _leaderboardToOpen != null;
+            if (_viewLb != null && _viewLb.gameObject.activeSelf != on) _viewLb.gameObject.SetActive(on);
+            if (_noLb != null && _noLb.gameObject.activeSelf != on) _noLb.gameObject.SetActive(on);
+            Debug.Log("[Alliance] `SetLeaderboardId(" + (leaderboardId ?? "null") + ")` ⇒ 两颗 `Leaderboard Button` "
+                    + (on ? "**开**（点击开 id = " + _leaderboardToOpen + " 那张榜）" : "**都关**（原版：id 空 ⇒ 两钮 SetActive(false)）"));
+        }
+        static PxRect Off(PxRect r, float x1, float y1)
+            => new PxRect(r.x1 + x1, r.y1 + y1, r.x2 + x1, r.y2 + y1);
+        public Texture2D Art(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            var t = CardArt.MenuUi(name);
+            if (t == null && !_missArt.Contains(name)) _missArt.Add(name);
+            return t;
+        }
+    }
+}

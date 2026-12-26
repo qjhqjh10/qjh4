@@ -60,6 +60,12 @@ public static class ProfileDataAssertE13
             // D 节：成就**跨档提示**（B89-E16 追加；在同一份临时存档上跑，阈值真跨得过）
             RunAchievementMilestoneToast();
 
+            // E 节：🆕 2026-12-26（会话440）成就描述本地化 + 进度口径（原版 LocalizedText / NextMilestone / slider）
+            RunAchievementLocalizationAndProgress();
+
+            // F 节：🆕 2026-12-26（会话440）头像/头衔原版显示顺序（catalog 源序 ord + 原版稳定两键）
+            RunCosmeticOrderViews();
+
             // B 节：对局历史落盘
             RunBattleLogPersistence(Path.Combine(tmp, "battlelog"));
 
@@ -193,6 +199,143 @@ public static class ProfileDataAssertE13
         // ---- A6 写进去的值在「档位 / 积分」那一侧算得出来（接口贯通）----
         int tier = ProfileData.AchievementTierOf(ach1);
         Ok(tier >= 1 && tier <= 5, "A6 写点之后 `AchievementTierOf` 落在 1..5（实得 " + tier + "）");
+    }
+
+    // ==================================================================
+    //  E · 🆕 会话440：成就描述本地化（D4-LOC-001..005）+ 进度条口径（D4-ACH-003）
+    //  原版判据：`Achievement.LocalizedText = string.Format(GetTranslation("Achievements/<id>"), NextMilestone.targetValue)`；
+    //  `NextMilestone = FirstOrDefault(targetValue > HighestValue) ?? Last`；`TargetTier = IndexOf(NextMilestone)+1`；
+    //  `AchievementContainer.OnInitialize`：`slider.maxValue = NextMilestone.targetValue; slider.value = CurrentValue`。
+    //  （反编译出处见 `取证/会话439/D4/原版静态取证.md` §四；官方译文见 `Resources/official_names.json`。）
+    // ==================================================================
+    static void RunAchievementLocalizationAndProgress()
+    {
+        Debug.Log(P + "--- E · 成就描述本地化与进度口径（会话440） ---");
+        var a17 = AchById("Ach_17"); var a18 = AchById("Ach_18"); var a20 = AchById("Ach_20");
+        if (!Ok(a17 != null && a18 != null && a20 != null, "E0（前提）Ach_17/18/20 三条都在清单里")) return;
+        Eq(a17.Challenge, "连续登录{0}天", "E1 Ach_17 保留官方中文**模板**（旧码在这里退回英文 `Log in counter`）");
+        Eq(a18.Challenge, "连续登录{0}天", "E1 Ach_18 保留官方中文模板（旧码退回 `Log in consecutively `）");
+        Eq(a20.Challenge, "在选秀比赛中达到{0}胜利", "E1 Ach_20 保留官方中文模板（旧码退回 `Victories in Draft`）");
+        // 临时档全新 ⇒ 三条 Highest=0 ⇒ NextMilestone 首档（30 / 7 / 3）
+        Eq(ProfileData.AchievementDescriptionOf(a17), "连续登录30天", "E2 零进度 Ach_17 上屏 = 连续登录30天（首档 30 填入）");
+        Eq(ProfileData.AchievementDescriptionOf(a18), "连续登录7天", "E2 零进度 Ach_18 上屏 = 连续登录7天（首档 7 填入）");
+        Eq(ProfileData.AchievementDescriptionOf(a20), "在选秀比赛中达到3胜利", "E2 零进度 Ach_20 上屏 = 在选秀比赛中达到3胜利（首档 3 填入）");
+        // Ach_18 阈值 [7,14,28,90,180]：写到 14 ⇒ 首个 >14 的档 = 28
+        ProfileData.SetAchievementValue("Ach_18", 14);
+        Eq(ProfileData.AchievementDescriptionOf(a18), "连续登录28天", "E3 Ach_18 进度 14 ⇒ 下一档 28 填入描述");
+        // Ach_20 阈值 [3,6,8,10,12]：写到 4 ⇒ Highest=4 ⇒ NextMilestone=6（第 2 档）
+        ProfileData.SetAchievementValue("Ach_20", 4);
+        Eq(ProfileData.AchievementTierOf(a20), 2, "E4 Ach_20 进度 4：越过首档 3 ⇒ TargetTier=2");
+        Eq(ProfileData.AchievementDescriptionOf(a20), "在选秀比赛中达到6胜利", "E4 描述换成下一档 6");
+        Ok(System.Math.Abs(ProfileData.AchievementProgress01(a20, 2) - 4f / 6f) < 1e-4f,
+           "E5 进度条填充 = Current 4 ÷ NextMilestone.max 6 = 0.6667（原版 0→本档总阈值；旧「段内归一」得 (4−3)/(6−3)=0.3333）实得 "
+           + ProfileData.AchievementProgress01(a20, 2).ToString("F4"));
+        // Highest≠Current：SetAchievementValue 把它改回 1（不触发任何累加）⇒ Highest 仍 4 ⇒ 档位/下一档仍按 4 选，滑块值按 Current=1
+        ProfileData.SetAchievementValue("Ach_20", 1);
+        Eq(ProfileData.AchievementTierOf(a20), 2, "E6 Current=1 但 Highest=4 ⇒ NextMilestone 仍第 2 档（原版用 HighestValue 找档）");
+        Eq(ProfileData.AchievementDescriptionOf(a20), "在选秀比赛中达到6胜利", "E6 描述阈值仍 6（不随 Current 回落）");
+        Ok(System.Math.Abs(ProfileData.AchievementProgress01(a20, 2) - 1f / 6f) < 1e-4f,
+           "E6 滑块值 = CurrentValue 1 ÷ max 6 = 0.1667（实得 " + ProfileData.AchievementProgress01(a20, 2).ToString("F4") + "）");
+        // 全档达成：Ach_17 阈值 [30,60,90,180,365]，写 400 ⇒ NextMilestone=Last(365)，Tier=5，填充封顶 1
+        ProfileData.SetAchievementValue("Ach_17", 400);
+        Eq(ProfileData.AchievementTierOf(a17), 5, "E7 Ach_17 进度 400 全达 ⇒ TargetTier=5（最后一档）");
+        Eq(ProfileData.AchievementDescriptionOf(a17), "连续登录365天", "E7 全达后描述取最后一档 365");
+        Ok(ProfileData.AchievementProgress01(a17, 5) >= 0.9999f, "E7 进度 400 ≥ max 365 ⇒ 填充 1（视觉满条封顶）");
+        // 还原三条临时进度（Highest 只在内存里，随临时档丢弃）
+        ProfileData.SetAchievementValue("Ach_17", 0);
+        ProfileData.SetAchievementValue("Ach_18", 0);
+        ProfileData.SetAchievementValue("Ach_20", 0);
+    }
+
+    // ==================================================================
+    //  F · 🆕 会话440：头像/头衔原版显示顺序（D4-AVATAR-002..007 / D4-TITLE-001..006 实证范围）
+    //  判据：`取证/会话440/D4_order/原版排序取证.md` §六 §七。原版源序 = Addressables `cosmetics` 桶序 = uniqueId 升序
+    //  （取证写成每条 `ord`）；头像 `OrderBy(!IsUnlocked).ThenBy(cardArmy)` 稳定、头衔 `OrderByDescending(IsUnlocked).ThenBy(cardArmy)` 稳定。
+    //  🔶离线夹具：全解锁（用户 2026-09-17 口径）+ 无隐藏（远端 FeatureConfig 静态取不到）⇒ 全解锁视图只剩 cardArmy ↑ 再 ord ↑。
+    //  ⛔ 期望表**写死原版实证的 uniqueId 序列**（不读实现常量/不读生成器）。
+    // ==================================================================
+    static readonly string[] _expAvatarHead15 = {
+        "0c3168615ceea4cf6aefe4e01f2af4a7", "1e37d0badcd16ad44940faf16479911e", "28574c62ebc3149708b8ed7984de5a14",
+        "2b5b54e60749c471490b3cd96687acea", "2c8553c89fcce0945ba96d5e040910eb", "2fa11f56b16e912459b2c9ba6db73247",
+        "339b34310be10e54d942b61a8a5200e3", "3a65e0454212c48d0a1c03a500b83262", "4b9ba5e31e16a49e28ff40ef14527892",
+        "50be05ef5acc04e45b4602509f222e7b", "53444d8a5e6e12840a5996cd7ba7231b", "587022c4d5ced4389a98b0b12f64954b",
+        "616be8c43312a774caf2bf11db162451", "62d5b5963212f9e4bb0df75a206c50ce", "66cfa253088624c48b8be3159d3c4187" };
+    static readonly string[] _expTitleHead12 = {
+        "0834f36ddcb51844bae1e3a11bf0afc1", "13876e78f1210534cb709ba66b4eeb9f", "2d27ce49c21f03946a02dadae47d82f8",
+        "474fb885999314a4888b09648fdeef4a", "4c742970ea150a84c845f2fbbc32f240", "6106f206aabd294489abc24896ae9fb5",
+        "6ab80938c684b324fbb77b443894b2fc", "93608b2e1b505fd4b91ce4f420e49bd2", "ab395cbf3d80e6048bd75d3bc06dfe97",
+        "b140f7e726b372f4a8f1b092ec2e3798", "b1ffce6d249a9c3488ccafa02cd0cbaa", "bb26af09dcbf97d46b5890d8c9fa28ea" };
+
+    static void RunCosmeticOrderViews()
+    {
+        Debug.Log(P + "--- F · 头像/头衔原版显示顺序（会话440） ---");
+        var av = ProfileData.Avatars; var ti = ProfileData.Titles;
+        // F0 元数据（生成器新抽的原版 SO 字段）
+        int badMeta = 0, ordSeen = 0;
+        for (int i = 0; i < av.Count; i++)
+        {
+            var it = av[i];
+            if (it.InInventory != 1 || (it.Show != 5 && it.Show != 10) || it.Ord < 0 || it.Ord >= av.Count) badMeta++;
+            ordSeen |= 1 << 0;
+        }
+        var seenOrdA = new HashSet<int>();
+        for (int i = 0; i < av.Count; i++) if (!seenOrdA.Add(av[i].Ord)) badMeta++;
+        for (int i = 0; i < ti.Count; i++)
+        {
+            var it = ti[i];
+            if (it.InInventory != 1 || (it.Show != 5 && it.Show != 10) || it.Ord < 0 || it.Ord >= ti.Count) badMeta++;
+        }
+        var seenOrdT = new HashSet<int>();
+        for (int i = 0; i < ti.Count; i++) if (!seenOrdT.Add(ti[i].Ord)) badMeta++;
+        Eq(badMeta, 0, "F0 元数据：469 头像 + 462 头衔的 inv∈{1} · show∈{Show5,OnlyIfOwned10} · ord 为 0..n-1 的排列（生成器会话440 回补）");
+        // F1 旧存档下标兼容：JSON 数组顺序冻结为旧版（规范表）—— 下标语义没被重排破坏
+        Eq(av.Count, 469, "F1 规范头像表仍 469 条");
+        Eq(ti.Count, 462, "F1 规范头衔表仍 462 条");
+        Eq(av[0].Id, "bc95b722eeb0a4ad3b69858f5295237e", "F1 `Avatars[0]` 仍是旧序的 Aggressor Sergeant（旧档 avatarIndex=0 不漂）");
+        Eq(ti[0].Id, "ab395cbf3d80e6048bd75d3bc06dfe97", "F1 `Titles[0]` 仍是旧序的重型支援 All Generic 10（旧档 titleIndex=0 不漂）");
+        // F2 离线全解锁视图：条数全放行 + 首屏 ID 序列 = 原版实证（Gadriel…Dreadnought / 领导者…战争之主）
+        var avView = ProfileData.AvatarViewIndices();
+        var tiView = ProfileData.TitleViewIndices();
+        Eq(avView.Count, 469, "F2 头像全解锁视图 469 条（Show/OnlyIfOwned 全放行）");
+        Eq(tiView.Count, 462, "F2 头衔全解锁视图 462 条");
+        int avBad = 0; string avGot = "";
+        for (int i = 0; i < _expAvatarHead15.Length && i < avView.Count; i++)
+        {
+            string id = av[avView[i]].Id; if (i < 15) avGot += (i > 0 ? "," : "") + av[avView[i]].Name;
+            if (id != _expAvatarHead15[i]) avBad++;
+        }
+        Eq(avBad, 0, "F2 头像显示前 15 = 原版 catalog UM 前 15（Gadriel, Attack Bike, Intercessor Sergeant, Uriel Ventris, … Dreadnought）\n        实得：" + avGot);
+        int tiBad = 0; string tiGot = "";
+        for (int i = 0; i < _expTitleHead12.Length && i < tiView.Count; i++)
+        {
+            tiGot += (i > 0 ? "," : "") + ti[tiView[i]].Name;
+            if (ti[tiView[i]].Id != _expTitleHead12[i]) tiBad++;
+        }
+        Eq(tiBad, 0, "F2 头衔显示前 12 = 原版 catalog Neutral 前 12（领导者,无痛感,幸存者,深海打击者,异形,战略储备,孤独的行动者,散兵,重型支援,危险的,精英,战争之主）\n        实得：" + tiGot);
+        // F3 全表规则自洽：视图每项 key = (Army, Ord) 单调不减（全解锁 ⇒ 只剩 ThenBy(cardArmy) 稳定在 catalog 源序上）
+        int nonMono = 0;
+        for (int i = 1; i < avView.Count; i++) { var p = av[avView[i - 1]]; var c = av[avView[i]]; if (p.Army > c.Army || (p.Army == c.Army && p.Ord > c.Ord)) nonMono++; }
+        for (int i = 1; i < tiView.Count; i++) { var p = ti[tiView[i - 1]]; var c = ti[tiView[i]]; if (p.Army > c.Army || (p.Army == c.Army && p.Ord > c.Ord)) nonMono++; }
+        Eq(nonMono, 0, "F3 全表两键单调：(cardArmy, ord) 升序（阵营分组 UM→Goff→…→SW；头衔 Neutral 19 条最先）");
+        // F4 原版算法闸（夹具：只有默认项解锁）—— 验证的不只是「按阵营排」，解锁优先真的生效、OnlyIfOwned 真的过滤
+        int defIdx = av.FindIndex(x => x.Id == ProfileData.DefaultAvatarId);
+        Ok(defIdx >= 0, "F4 前提：默认头像 `d151b095…`（Avatar_UM_Starter_Intercessor）在头像表里（实下标 " + defIdx + "）");
+        var avLocked = ProfileData.AvatarViewIndices(_ => false, null, null);       // 全部未解锁（默认头像恒真仍解锁）
+        int expAvLocked = 0; for (int i = 0; i < av.Count; i++) if (av[i].Show == 5) expAvLocked++;
+        Eq(avLocked.Count, expAvLocked, "F4 夹具全未解锁 ⇒ 仅 Show(5) 64 条可见（OnlyIfOwned 405 条未解锁不进列表）");
+        Eq(avLocked.Count > 0 ? avLocked[0] : -1, defIdx, "F4 夹具全未解锁 ⇒ 唯一恒解锁的默认头像排第 1（OrderBy(!IsUnlocked) 优先于 cardArmy）");
+        int equippableOnlyOwned = av.FindIndex(x => x.Show == ProfileData.ShowOnlyIfOwned);
+        var avEquipped = ProfileData.AvatarViewIndices(_ => false, av[equippableOnlyOwned].Id, null);
+        Eq(avEquipped.Count, expAvLocked + 1, "F4 夹具：未解锁但**当前已装备**的 OnlyIfOwned 头像额外保留 1 条（原版 b__1 的 id==当前装备 例外）");
+        int stIdx = ti.FindIndex(x => x.Id == ProfileData.StarterTitleId);
+        var tiLocked = ProfileData.TitleViewIndices(_ => false, null);
+        int expTiLocked = 0; for (int i = 0; i < ti.Count; i++) if (ti[i].Show == 5) expTiLocked++;
+        Eq(tiLocked.Count, expTiLocked, "F4 头衔夹具全未解锁 ⇒ 仅 Show(5) 101 条可见（OnlyIfOwned 361 条未解锁不进列表）");
+        Eq(tiLocked.Count > 0 ? tiLocked[0] : -1, stIdx, "F4 头衔夹具全未解锁 ⇒ 唯一恒解锁的 starter（招募 370bd66e…，army10）排第 1（解锁优先压过 Neutral 的 cardArmy0）");
+        var tiHidden = ProfileData.TitleViewIndices(null, it => it.Id == ProfileData.StarterTitleId);
+        Eq(tiHidden.Count, 461, "F4 `isHidden` 夹具：藏掉 starter ⇒ 462−1=461（!IsHidden 过滤真生效）");
+        bool starterShown = false; for (int i = 0; i < tiHidden.Count; i++) if (ti[tiHidden[i]].Id == ProfileData.StarterTitleId) starterShown = true;
+        Ok(!starterShown, "F4 …且被藏的那条确实不在视图里（不是只改计数）");
     }
 
     // ==================================================================
