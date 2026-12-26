@@ -203,6 +203,9 @@ namespace CardPresentation
         public struct MemberView
         {
             public string Name;
+            /// <summary>🆕 2026-12-26（会话446 · S2.6）：被点成员的原版 `GroupMember.id`。本地权威仓库按 id（缺省回退名字）
+            /// 找目标成员 —— 同名玩家不能靠名字区分 ⇒ `AllianceMemberRow.OpenMemberOptions` 必须传 `Member.Id`。</summary>
+            public string Id;
             /// <summary>`GroupRole`：`Member = 0 / Moderator = 1 / Admin = 2 / Leader = 3`（枚举实读）。</summary>
             public int Role;
             public bool IsSelf;
@@ -488,51 +491,158 @@ namespace CardPresentation
                 }
                 if (_btnNodes[i] != null) _btnNodes[i].gameObject.SetActive(on);
             }
-            // `Promote` 那颗的运行期换字（role == Admin ⇒ `TransferLeadership`）。
-            // ⚠️ 2026-11-06 更正：原来写「本地没有 I2 词条表」—— 实际全表 10,862 键早在本地（`Resources/official_loc_13lang.json`，2026-10-18 并入），`SocialMenu/Alliances/Promote` 现读在表里 ⇒ 「不出声就不用换」只是**还没接本地化**，⛔ 别当成「拿不到」。
-            if (HasData && role == 2 && _btnTexts[IPromote] != null)
-                Debug.Log("[MemberOptions] `Promote` 那一颗：原版在 `role == Admin(2)` 时把文字换成 I2 词条 "
-                        + "`" + TermTransferLeadership + "`（否则 `" + TermPromote + "`）—— "
-                        + "**词条表在远端 CCD、本地一个 value 都没有** ⇒ 字面仍是 prefab 出厂原文 `Promote`。");
+            // `Promote` 那颗的运行期换字（原版 `AllianceMemberOptionsPopup.Open`：role == Admin(2) ⇒
+            // `SocialMenu/Alliances/TransferLeadership`；其余 ⇒ `SocialMenu/Alliances/Promote`）。
+            // 🆕 2026-12-26（会话446 · 审计 A18）：以前这里只打日志不改字（旧注释「本地没有词条表」已过期，官方全表在本地）。
+            if (HasData && _btnTexts[IPromote] != null)
+                _btnTexts[IPromote].SetText(Loc.T(role == 2 ? TermTransferLeadership : TermPromote));
         }
 
-        /// <summary>点了某一颗。原版八条各是一个服务器调用（`PlayFabWrapper…`）＋ 三条 `ShowConfirmation`。
-        /// 🔴 我们**没有服务器** ⇒ 动作本身**只出声、不改任何状态**（红线：不许静默失败 / 不许假装成功）。
-        /// ⚠️ 与 `AllianceMemberTab.cs` 那条记账同源（「8 个钮全要服务器」）。
-        /// <para>🔴 **2026-10-25（N9 · 账 43）**：`Quit` / `Kick` / `Demote` 三条原来**连确认框都没有**。
-        /// 原版这三条是「先弹一句确认 → 点 OK 才走云脚本」（判据 `AllianceMemberOptionsPopup.cs:463-515`）；
-        /// 「弹确认」这一步**纯客户端、不碰服务器** ⇒ 本地可复刻 ⇒ 现在真的会弹，OK 之后才落到下面那条。</para></summary>
+        /// <summary>最近一次 `ShowConfirmation` 的正文（自检读口）。</summary>
+        public string LastConfirmationText { get; private set; }
+
+        /// <summary>点了某一颗。原版判据（`out_cpp2il_dev_ilspy/AllianceMemberOptionsPopup.cs:452-460,535-648,728-790`）：
+        /// · 只有 **Promote 且目标 role == Admin(2)**（= 把 Admin 提为 Leader / 转交领导权）先弹官方
+        ///   `SocialMenu/Alliances/ConfirmTransferLeadership` 确认；Kick / Demote / Quit **没有**确认框（旧版三条英文自造确认已删）；
+        /// · 其余动作直接发请求（原版成功后 `HidePopUp(forceHide:true)` + 关窗）。
+        /// 🆕 2026-12-26（会话446 · S2.6）：写操作全部走本地权威仓库 `SocialData.Alliance*`（落盘 + 投影 + 系统事件 + 徽章/UI 刷新）。</summary>
         void OnClicked(int i)
-        {
-            if (i == IKick || i == IDemote || i == IQuit)
-            {
-                ShowConfirmation(ConfirmTextOf(i), () => LogServerOnly(i));
-                return;
-            }
-            LogServerOnly(i);
-        }
-
-        /// <summary>确认之后那一步（**原版 = PlayFab 的 GenericCloudScriptHandler**）—— 本地只出声，不改状态。</summary>
-        void LogServerOnly(int i)
-        {
-            var bt = Buttons[i];
-            Debug.Log("[MemberOptions] 点了 `" + bt.Node + "`（原版字段 `" + bt.Field + "`）—— "
-                    + "**本地没有服务器** ⇒ 只出声、状态没有变。"
-                    + "原版那一路是 PlayFab 的 GenericCloudScriptHandler。");
-        }
-
-        /// <summary>三条危险动作的确认文案。⚠️ **这几句是我们自拟的** —— 原版那三句来自 I2 词条
-        /// （`资料/普查产出_1013/WL2_四扇小窗.md:297` 现核：`…PopupButtonString` 这几个**不是序列化字段**、
-        /// 运行时从 I2 填）⇒ 本地一个 value 都没有，⛔ 不硬套官方键。</summary>
-        static string ConfirmTextOf(int i)
         {
             switch (i)
             {
-                case IKick: return "Kick this member from the alliance?";
-                case IDemote: return "Demote this member?";
-                case IQuit: return "Leave this alliance?";
-                default: return "Are you sure?";
+                case IChallenge: DoChallenge(); return;
+                case IAddFriend: DoAddFriend(); return;
+                case IProfile: DoProfile(); return;
+                case IPromote:
+                    if (HasData && _view.Role == 2)
+                    {
+                        string fmt = Loc.T("SocialMenu/Alliances/ConfirmTransferLeadership");
+                        string text = string.Format(fmt, _view.Name ?? "");
+                        ShowConfirmation(text, DoTransferLeadership);
+                        return;
+                    }
+                    DoRoleChange(true); return;
+                case IDemote: DoRoleChange(false); return;
+                case IKick: DoKick(); return;
+                case IQuit: DoQuit(); return;
+                default: LogServerOnly(i); return;
             }
+        }
+
+        /// <summary>确认之后那一步（DEBUG 等非业务钮）—— 只出声，不改状态。</summary>
+        void LogServerOnly(int i)
+        {
+            var bt = Buttons[i];
+            Debug.Log("[MemberOptions] 点了 `" + bt.Node + "`（原版字段 `" + bt.Field + "`）—— 离线无对应本地动作 ⇒ 只出声、状态没有变。");
+        }
+
+        AllianceMemberOptionsPopup Live { get { return this != null && gameObject != null && gameObject.activeSelf ? this : (LastOpened != null && LastOpened.gameObject != null && LastOpened.gameObject.activeSelf ? LastOpened : this); } }
+
+        string TargetKey { get { return !string.IsNullOrEmpty(_view.Id) ? _view.Id : _view.Name; } }
+
+        void ReportAllianceResult(SocialData.AllianceOpResult r, string what)
+        {
+            if (r.Ok) return;
+            string msg = r.Error ?? "操作失败。";
+            Debug.LogWarning("[MemberOptions] `" + what + "` 失败：" + msg);
+            try { if (!MessageToast.Show(msg, false)) Debug.LogWarning("[MemberOptions] 提示横幅不可用：" + msg); } catch (System.Exception) { }
+        }
+
+        /// <summary>成功 → 原版 `HidePopUp(forceHide:true)` + 关窗。</summary>
+        void CloseAfterSuccess()
+        {
+            try { if (Manager != null) Manager.HidePopUp(true); } catch (System.Exception) { }
+            try { if (this != null && gameObject != null && gameObject.activeSelf) Close(); } catch (System.Exception) { }
+        }
+
+        /// <summary>只关选项面板本身（Challenge / Profile 刚开了另一个窗，不能 HidePopUp 误关它）。</summary>
+        void CloseOptionsOnly()
+        {
+            try { if (this != null && gameObject != null && gameObject.activeSelf) Close(); } catch (System.Exception) { }
+        }
+
+        void DoRoleChange(bool promote)
+        {
+            if (!HasData) { ReportAllianceResult(SocialData.AllianceOpResult.Fail("没有成员数据。"), promote ? "Promote" : "Demote"); return; }
+            var r = promote ? SocialData.AlliancePromote(TargetKey) : SocialData.AllianceDemote(TargetKey);
+            if (!r.Ok) { ReportAllianceResult(r, promote ? "Promote" : "Demote"); return; }
+            CloseAfterSuccess();
+        }
+
+        void DoTransferLeadership()
+        {
+            if (!HasData) return;
+            var r = SocialData.AllianceTransferLeadership(TargetKey);
+            if (!r.Ok) { ReportAllianceResult(r, "TransferLeadership"); return; }
+            CloseAfterSuccess();
+        }
+
+        void DoKick()
+        {
+            if (!HasData) { ReportAllianceResult(SocialData.AllianceOpResult.Fail("没有成员数据。"), "Kick"); return; }
+            var r = SocialData.AllianceKick(TargetKey);
+            if (!r.Ok) { ReportAllianceResult(r, "Kick"); return; }
+            CloseAfterSuccess();
+        }
+
+        void DoQuit()
+        {
+            if (!HasData) { ReportAllianceResult(SocialData.AllianceOpResult.Fail("没有成员数据。"), "Quit"); return; }
+            var r = SocialData.AllianceLeave();
+            if (!r.Ok) { ReportAllianceResult(r, "Quit"); return; }
+            CloseAfterSuccess();
+        }
+
+        WindowsManager ResolveManager()
+        {
+            if (Manager != null) return Manager;
+            if (WindowsManager.Instance != null) return WindowsManager.Instance;
+            try { return WindowsManager.Get(); } catch (System.Exception) { return null; }
+        }
+
+        /// <summary>Challenge：原版用成员名 + id 开 `MessagePopupWindowDuel`（`DuelPopupWindow`）后关选项面板。</summary>
+        void DoChallenge()
+        {
+            var wm = ResolveManager();
+            if (wm == null) { Debug.LogWarning("[MemberOptions] Challenge：取不到 WindowsManager ⇒ 决斗窗开不了"); return; }
+            DuelPopupWindow.OpenStartChallengeWindow(wm, new DuelPopupWindow.DuelPopUpData(_view.Name ?? "", HasData ? _view.Id : null));
+            CloseOptionsOnly();   // 只关选项面板，别把刚开的决斗窗关掉
+        }
+
+        /// <summary>Profile：原版开对方资料窗（`viewProfileButton` → 对方 id 的 `PlayerProfileMenu`）。本地走既有
+        /// `PlayerProfileWindow.CreateFor(mgr, name)`（同 `LeaderboardRow` 的入口）；内容是远端公开档案的部分由资料域负责。</summary>
+        void DoProfile()
+        {
+            var wm = ResolveManager();
+            if (wm == null) { Debug.LogWarning("[MemberOptions] Profile：取不到 WindowsManager ⇒ 资料窗开不了"); return; }
+            string nm = _view.Name ?? "";
+            WindowsManager.OpenByRef(WindowsManager.PrefabRefProfile + "|" + nm, m => PlayerProfileWindow.CreateFor(m, nm));
+            CloseOptionsOnly();   // 只关选项面板，资料窗保持打开
+        }
+
+        /// <summary>Add as a friend：原版 `AddFriendToList(member.id)` 成功后按钮置灰（不关窗）。
+        /// 🆕 本地：优先走核心社交仓库挂上的钩子 `SocialData.AllianceAddFriendHandler(name, id)`；没挂钩子时退回直接写
+        /// `SocialData.Friends`（仅内存，不落盘 —— 持久化归核心代理的 `SocialOfflineStore`）。成功后 `_view.IsFriend = true; Apply();`。</summary>
+        void DoAddFriend()
+        {
+            if (!HasData) return;
+            string id = _view.Id ?? "", nm = _view.Name ?? "";
+            bool ok = false;
+            try
+            {
+                if (SocialData.AllianceAddFriendHandler != null) ok = SocialData.AllianceAddFriendHandler(nm, id);
+                else if (!SocialData.IsFriend(id) && !string.IsNullOrEmpty(nm))
+                {
+                    SocialData.Friends.Add(new SocialData.Friend { Name = nm, Id = id, Online = true, Status = 3 });
+                    ok = true;
+                    Debug.LogWarning("[MemberOptions] Add as a friend：核心仓库未挂 `SocialData.AllianceAddFriendHandler` ⇒ 只写入内存 "
+                                   + "`SocialData.Friends`（未落盘）。请核心代理设钩子或改接其 AddFriend。");
+                }
+            }
+            catch (System.Exception e) { Debug.LogWarning("[MemberOptions] Add as a friend 抛异常：" + e.Message); }
+            if (!ok) { try { MessageToast.Show("添加好友失败。", false); } catch (System.Exception) { } return; }
+            _view.IsFriend = true;
+            Apply();
         }
 
         /// <summary>确认弹窗（等价实现 = ShowConfirmation，原版判据 `AllianceMemberOptionsPopup.cs:463-515`）：
@@ -543,6 +653,7 @@ namespace CardPresentation
         /// —— **这是我们的选择，不是原版判据**。</para></summary>
         public void ShowConfirmation(string confirmationText, System.Action onConfirm)
         {
+            LastConfirmationText = confirmationText;
             var wm = Manager != null ? Manager : WindowsManager.Instance;
             if (wm == null)
             {

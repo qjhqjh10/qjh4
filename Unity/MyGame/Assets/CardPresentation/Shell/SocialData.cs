@@ -197,6 +197,7 @@ namespace CardPresentation
             AllianceName = null;
             AllianceTrophies = 0;
             MyRoleId = 0;                 // 🆕 2026-10-27（E9 · 账 30）：静态标量，同上面两颗一起清
+            ResetAllianceOfflineForTest();   // 会话446：联盟离线权威仓库（SocialData.AllianceRuntime.cs，联盟代理提供）的测试复位钩子 —— 清回「未入盟 · 空目录 · 空邀请」且不删盘
         }
 
         /// <summary>联盟人数上限（原版 `AlliancesConfig.maxMemberCount`，`Members: {n}/{cap}` 的那个 `cap`）。

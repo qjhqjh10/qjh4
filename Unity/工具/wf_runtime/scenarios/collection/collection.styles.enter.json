@@ -1,0 +1,215 @@
+{
+  "id": "b.collection.styles.enter",
+  "version": 1,
+  "domain": "B.col",
+  "calibrated": false,
+  "description": "[B-COL-13/14] 风格（异画）页：点开 Styles 页签后的稳定态快照（页面/箭头/Logo/网格首屏）。入场动画（collection.styles.enter）沿用 D2 wf-shell-trace/1 链，不在本 runner 的 watch 里采。",
+  "_runner_note": "wf_runtime_run.py 仅用于稳定态 snapshot；动画部分见 _d2_animation_capture。",
+  "_d2_animation_capture": {
+    "scenario_key": "collection.styles.enter",
+    "schema": "wf-shell-trace/1",
+    "replica_producer": "Core/ShellTraceProbe.cs（WF_SHELL_TRACE_DIR；CollectionWindow.PlayCardAnimateIn 已在风格页登记 collection.styles.enter，但从未采到数据）",
+    "oracle_producer": "E:/warpforge/05_工具/mod/WfOfflineProbe/Probes/ShellOracleProbe.cs（WF_SHELL_ORACLE_DIR；Hook CollectionCard.AnimateIn）",
+    "runner_and_diff": "Unity/工具/wf_shell_run.py（需扩 --styles 剧本/风格入口坐标）+ wf_shell_diff.py summarize/compare；不走 wf_runtime_run.py 的 watch",
+    "status": "registered_not_yet_sampled; 必须先证实原版风格页也走 CollectionCard.AnimateIn 以及目标格数/错峰/位移参数是否同 Card 页，不能假定同参",
+    "calibration_todo": [
+      "给 wf_shell_run.py 加风格页入口（或在 wf_runtime_run 场景运行期间独立开 ShellTraceProbe）",
+      "原版另起新进程新采 run；复刻新采 run；再 wf_shell_diff compare"
+    ]
+  },
+  "_calibration_notes": [
+    "所有 xy=[0,0] 占位；校准后改 calibrated=true。",
+    "风格页只有本地 7 张战将异画（HammerAndBolter）；箭头 ChangeStyle 切风格可能只有 1 档或回绕，需按当时 Count 校准左右箭头期望。",
+    "动画中段截图会扰帧；本场景只在 2.0s 稳定后拍稳定帧。"
+  ],
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 500
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "主菜单左栏「收藏」入口（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 900
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "收藏左栏「风格/Styles」页签（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 2000
+    },
+    {
+      "op": "marker",
+      "name": "b_col_styles_ready"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "b_col_styles_ready",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "b_col_styles_ready",
+      "targets_by_side": {
+        "replica": [
+          "b.col.root",
+          "b.col.content",
+          "b.col.tab.styles.highlight",
+          "b.col.tab.styles.label",
+          "b.col.page.styles",
+          "b.col.styles.arrow.left",
+          "b.col.styles.arrow.right",
+          "b.col.styles.logo",
+          "b.col.styles.scroll.holder",
+          "b.col.styles.viewport",
+          "b.col.styles.filter.toggle",
+          "b.col.styles.cell[0]",
+          "b.col.styles.cell[1]",
+          "b.col.styles.cell[2]",
+          "b.col.styles.cell[3]",
+          "b.col.styles.cell[4]",
+          "b.col.styles.cell[5]"
+        ],
+        "oracle": [
+          {
+            "key": "b.col.root",
+            "mode": "node",
+            "name": "Collection Menu Variant"
+          },
+          {
+            "key": "b.col.content",
+            "mode": "node",
+            "name": "Content Area"
+          },
+          {
+            "key": "b.col.tab.styles.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_styles_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.styles.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_styles_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.styles",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_styles",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.arrow.left",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_arrow_left",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.arrow.right",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_arrow_right",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.logo",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_logo",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.scroll.holder",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_scroll_holder",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.viewport",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_viewport",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.filter.toggle",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_filter_toggle",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.cell[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_cell_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.cell[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_cell_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.cell[2]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_cell_2",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.cell[3]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_cell_3",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.cell[4]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_cell_4",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.cell[5]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_cell_5",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "b_col_styles_ready"
+    }
+  ]
+}

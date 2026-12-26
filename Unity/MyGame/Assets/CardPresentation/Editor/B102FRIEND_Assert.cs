@@ -70,6 +70,9 @@ public static class B102FRIEND_Assert
 
         SocialWindow own = null;
         FriendsTab view = null;
+        // 会话446：本件用「3 条手喂夹具」验搜索框。Add Friend 现在会真的走离线仓库入库 ⇒ 先隔离（不播种、不写盘），
+        // 否则 EnsureLoaded 会把新档样例灌进来、把本件的 Gimli 等夹具冲掉。
+        SocialOfflineStore.BeginTestIsolation();
         var backup = new List<SocialData.Friend>(SocialData.Friends);
         try
         {
@@ -195,9 +198,13 @@ public static class B102FRIEND_Assert
         C(v.LastAddFriendName, "Aragorn",
           "A1c ★★ `Add Friend` 那一跳**读到了**搜索框那段文本（= 原版 `ClickAddFriend` 的 `targetUser`）"
         + "｜🧨 换回旧的 `Say(\"加好友要服务器\")`（不读输入框）⇒ 这里恒 null ⇒ 红");
-        Tr(!string.IsNullOrEmpty(v.LastAddFriendNotice) && v.LastAddFriendNotice.Contains("服务器"),
-           "A1d ★ 并且给出了**明确的离线提示**（不是静默）：\"" + (v.LastAddFriendNotice ?? "<null>") + "\""
-         + "｜判据 = 原版这一跳 `PlayfabWrapper.GetPlayerIdByName` 要服务器（已关服）");
+        // 会话446 迁移期望：合法且离线目录可解析的名字现在**真的入离线本地仓库**（旧期望「只记一句要服务器」已过期）。
+        // 保留原覆盖：A1c 仍断读到了 Trim 后的名字；这一条改断「有真实结果 + 明示是离线本地模拟」。
+        Tr(!string.IsNullOrEmpty(v.LastAddFriendNotice) && v.LastAddFriendNotice.Contains("离线"),
+           "A1d ★ 合法名 ⇒ 给出**明确的离线本地结果**（不是静默、也不冒充跨账号）：\"" + (v.LastAddFriendNotice ?? "<null>") + "\"");
+        Tr(SocialData.Friends.Exists(f => f != null && f.Name == "Aragorn"),
+           "A1d2 ★ 点击后「Aragorn」真的进了 `SocialData.Friends`（离线仓库入库；重复 Add 不会再加第二条）");
+        C(CountRows(list), 4, "A1d3 ★ 好友行从 3 → 4（新好友行真的出现；旧期望只出声不加行）");
 
         // `Trim()`（原版 `m_Text.Trim()` 那句）
         Tr(TypeInto(v.SearchInput, "  Aragorn  "), "A1e 带首尾空格的串注进去了");

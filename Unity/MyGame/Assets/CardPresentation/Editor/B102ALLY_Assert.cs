@@ -68,6 +68,9 @@ public static class B102ALLY_Assert
         SocialWindow own = null;
         AllianceSearchTab view = null;
         var backup = new List<SocialData.AllianceListing>(SocialData.OpenAlliances);
+        // 🆕 2026-12-26（会话446）：A2 的 `Continue` 现在真的会走本地权威 `AllianceCreateGroup`（建盟成功 ⇒ 当前玩家入盟）。
+        // 本断言只验「输入被消费方读到」；收尾把联盟离线状态也还原，不把测试建的盟/成员留给宿主后面的断言。
+        string allianceBackup = SocialData.AllianceExportStateForTest();
         try
         {
             if (sw == null)
@@ -104,6 +107,8 @@ public static class B102ALLY_Assert
         finally
         {
             // 夹具还原（⛔ 不把 3 条假联盟留给宿主）
+            // 先还原联盟离线状态（会投影并清空/重建静态 OpenAlliances），再把本测试入口那份静态夹具原样放回。
+            try { SocialData.AllianceImportStateForTest(allianceBackup); } catch (Exception e) { Debug.LogWarning("[B102ALLY] 还原联盟离线状态失败：" + e.Message); }
             SocialData.OpenAlliances.Clear();
             SocialData.OpenAlliances.AddRange(backup);
             try { if (view != null) view.RebuildForTest(); } catch (Exception e) { Debug.LogWarning("[B102ALLY] 还原后重画失败：" + e.Message); }

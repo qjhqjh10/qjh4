@@ -1,0 +1,59 @@
+{
+  "id": "d3.settings.tabs",
+  "version": 1,
+  "domain": "D3",
+  "description": "D3 设置窗打开 + 切到 Graphics 页签的动态采样模板（状态快照 + watch 综合；占位坐标/选择器未校准，仅 --dry-run）。",
+  "calibrated": false,
+  "_calibration_notes": [
+    "targets_by_side 按两端原生选择器写；key 两端必须逐字相同，diff 靠它对齐。",
+    "xy_by_side 均为占位 [x,y]（目标窗口客户区相对像素 1600x900）；校准后改 calibrated=true。",
+    "watch 只演示两端都支持的数值属性 alpha/y/scaleY；如需 oracle 的 mat:_OutlineWidth、tint 数组等请用 props_by_side 或在 runner 的 send_control 透传。",
+    "若某属性对该目标不适用，探针会写 error → wf_runtime_diff 会把该 trace 计入 unresolved（不静默通过）。"
+  ],
+  "targets_by_side": {
+    "oracle": [
+      {"key": "d3.tab.general.bg", "path": "TODO_oracle/Settings/TabGeneral", "name": "TODO_Bg", "mode": "node"},
+      {"key": "d3.tab.media.bg", "path": "TODO_oracle/Settings/TabMedia", "name": "TODO_Bg", "mode": "node"},
+      {"key": "d3.tab.graphics.bg", "path": "TODO_oracle/Settings/TabGraphics", "name": "TODO_Bg", "mode": "node"},
+      {"key": "d3.tab.graphics.icon", "path": "TODO_oracle/Settings/TabGraphics", "name": "TODO_Icon", "mode": "node"},
+      {"key": "d3.tab.graphics.title", "path": "TODO_oracle/Settings/TabGraphics", "name": "TODO_Title", "mode": "node"},
+      {"key": "d3.content.general.root", "path": "TODO_oracle/Settings/ContentGeneral", "mode": "node"},
+      {"key": "d3.content.graphics.root", "path": "TODO_oracle/Settings/ContentGraphics", "mode": "node"},
+      {"key": "d3.graphics.quality.root", "path": "TODO_oracle/Settings/Graphics/Quality", "mode": "node"},
+      {"key": "d3.graphics.quality.arrow", "path": "TODO_oracle/Settings/Graphics/Quality", "name": "TODO_Arrow", "mode": "node"},
+      {"key": "d3.graphics.quality.caption", "path": "TODO_oracle/Settings/Graphics/Quality", "name": "TODO_Caption", "mode": "node"}
+    ],
+    "replica": [
+      {"key": "d3.tab.general.bg", "path": "TODO_Replica/Settings/TabGeneral", "type": "ImageQuad"},
+      {"key": "d3.tab.media.bg", "path": "TODO_Replica/Settings/TabMedia", "type": "ImageQuad"},
+      {"key": "d3.tab.graphics.bg", "path": "TODO_Replica/Settings/TabGraphics", "type": "ImageQuad"},
+      {"key": "d3.tab.graphics.icon", "path": "TODO_Replica/Settings/TabGraphics", "type": "ImageQuad"},
+      {"key": "d3.tab.graphics.title", "path": "TODO_Replica/Settings/TabGraphics", "type": "Label"},
+      {"key": "d3.content.general.root", "path": "TODO_Replica/Settings/ContentGeneral", "type": "GameObject"},
+      {"key": "d3.content.graphics.root", "path": "TODO_Replica/Settings/ContentGraphics", "type": "GameObject"},
+      {"key": "d3.graphics.quality.root", "path": "TODO_Replica/Settings/Graphics/Quality", "type": "ImageQuad"},
+      {"key": "d3.graphics.quality.arrow", "path": "TODO_Replica/Settings/Graphics/Quality", "type": "ImageQuad"},
+      {"key": "d3.graphics.quality.caption", "path": "TODO_Replica/Settings/Graphics/Quality", "type": "Label"}
+    ]
+  },
+  "steps": [
+    {"op": "wait_window", "timeout_ms": 30000},
+    {"op": "wait_ms", "ms": 300},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "主菜单打开设置齿轮（占位）"},
+    {"op": "wait_ms", "ms": 800},
+    {"op": "marker", "name": "d3_settings_open"},
+    {"op": "wait_until_trace", "marker": "d3_settings_open", "timeout_ms": 5000},
+    {"op": "snapshot", "name": "d3_settings_open"},
+    {"op": "shot", "name": "d3_settings_open"},
+    {"op": "watch_begin", "name": "d3_tab_to_graphics", "targets_by_side": {
+      "oracle": [{"key": "d3.tab.graphics.bg", "path": "TODO_oracle/Settings/TabGraphics", "name": "TODO_Bg", "mode": "node"}],
+      "replica": [{"key": "d3.tab.graphics.bg", "path": "TODO_Replica/Settings/TabGraphics", "type": "ImageQuad"}]
+    }, "props": ["alpha", "y", "scaleY"], "max_ms": 1800},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "切到 Graphics 页签（占位）"},
+    {"op": "wait_ms", "ms": 1200},
+    {"op": "watch_end", "name": "d3_tab_to_graphics"},
+    {"op": "wait_until_trace", "kind": "group_done", "group": "d3_tab_to_graphics", "timeout_ms": 5000},
+    {"op": "snapshot", "name": "d3_after_graphics_tab"},
+    {"op": "shot", "name": "d3_after_graphics_tab"}
+  ]
+}

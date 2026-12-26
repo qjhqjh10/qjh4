@@ -1,0 +1,198 @@
+{
+  "id": "notifications.message_toast",
+  "version": 1,
+  "domain": "A8",
+  "description": "A8.1 主菜单瞬时提示（原版 UIMessageController / 复刻 MessageToast→ErrorMessageBanner，5 条一池轮转）的池预热 → 真实触发一条提示 → 入场缩放/停留/淡出结束 watch 模板（复刻 L2 优先；原版条目 ordinal 待校准）。未校准，仅 --dry-run。",
+  "calibrated": false,
+  "_calibration_notes": [
+    "复刻结构：MessageToast.Ensure 在首次 Show/ShowError 时懒建 —— 外层 Safe area Only Horizontal/UI Error Message Controller (MUST BE ENABLED)(MessageToast) → 内层同名子 GO(ErrorMessageBanner) → Container → 模板 Error Mensage_Ref(inactive) + 5 条 Error Mensage_Ref(Clone)（各含 Background HudPiece(s) + Label ErrorMesage Text）。默认状态池不存在；所以先「预热」触发一次再等它结束（池常驻、条目 inactive），watch_begin 才解析得到 5 个常驻条目对象，第二次触发时能逐帧抓到入场/退出。",
+    "⚠️ 懒建两档：①整池在首次 MessageToast.Show/Ensure 前不存在（root/banner/item0..4 均 unresolved 属预期）→ 先预热一次并等其 2.25s 生命周期结束；②每条 ErrorMesage Text 标签还按槽位首次 Show 时才由 ErrorMessageBanner.ShowItem 懒建（it.text==null → Label.Create）⇒ 预热后仅 item0.text 存在，item1..4.text 要等对应槽位第一次被使用后才解析得到。因此本模板固定基线 targets 的 replica 只列 root/banner/item0..4/item0.text（8 键）；item1..4.text 不入预热快照，文本 alpha 逐帧读状态流 messageToast.items[].textColor，或在相应槽位已用过后另发单目标 snapshot。",
+    "原版判据（MessageToast.cs 文件头 ①⑦）：UIMessageController 5 条一池轮转；单条 入场 0.15s(OutQuad? 缩放自 0.3→1) → 停留至 2.0s → 淡出 0.25s → 2.25s SetActive(false)；菜单档 item 1310×50/Background 618.59×38.11/文字 fs36。复刻 ErrorMessageBanner.MenuPreset 常量：AppearAnimationTime=0.15、TimeToStartFading=2.0、TimeToFade=0.25、Lifetime=2.25、AppearScaleFromMultiplier=0.3。",
+    "本组 watch 只看每个池条目的 root：props scaleX/scaleY/activeSelf（两端都支持且对 GameObject 根合法）。文本 alpha/colorA 由 domain_state_mainmenu.jsonl → messageToast.items[i].{active,t,scaleX,text,textColor,barTint} 逐帧记录；如需 generic watch 文本：另起一组（同一时刻只允许一个 watch 组）targets=a8.toast.message.item0..4.text，props=[\"alpha\",\"colorA\",\"text\"]（⚠️ oracle 对应 TMP 文本的子节点名/每池条目 ordinal 未校准，暂不写入双边模板）。",
+    "click_xy [0,0] 两处均为占位：第一下 = 预热触发任意一条提示；第二下 = 可重复触发的同一/另一条提示（例如某个会校验失败的按钮/牌组分享成功提示）。必须是真实 UI 操作，探针绝不代调 MessageToast.Show。若第二下没有产生第二条提示（状态流 messageToast.showCount 不增）→ 本次 watch 未触发（inconclusive），需换可重复的入口或拆成两轮。",
+    "oracle：原版离线端 UIMessageController 根 prefab 存档 inactive；首轮实跑须先确认真实触发路径与 oracle watch 解析。oracle 当前选择器无 ordinal → item1..4 与 .text 子树暂只列在 replica（diff 将显示 missing_replica/missing_oracle，属预期覆盖缺口）；原版单条时序常量来自反编译 + 复刻注释，待首轮原版新采读数复核。"
+  ],
+  "_state_probe": {
+    "file": "domain_state_mainmenu.jsonl",
+    "sections": [
+      "messageToast"
+    ],
+    "watch_hint": "messageToast.{present,built,showCount,currentIndex,visibleCount,lastShownText,items[{i,active,t,scaleX,text,textColor,barTint,barBuilt}]}；预热前 present:false → 首次 Show 后 present:true/items[0] 活跃 → 约 2.25s 后 active:false；第二次触发应落在下一池位（currentIndex 前进）"
+  },
+  "targets_by_side": {
+    "oracle": [
+      {
+        "key": "a8.toast.message.root",
+        "path": "Safe area Only Horizontal",
+        "name": "UI Error Message Controller (MUST BE ENABLED)",
+        "mode": "node",
+        "_cand": "原版主菜单 UIMessageController 根（MessageToast.cs 文件头：原版 prefab 根 m_IsActive=false、运行时必被激活，但离线 run1 未触发过提示；节点名待运行树校准）"
+      },
+      {
+        "key": "a8.toast.message.item0",
+        "path": "UI Error Message Controller (MUST BE ENABLED)/Container",
+        "name": "Error Mensage_Ref(Clone)",
+        "mode": "node",
+        "first": true,
+        "_cand": "原版池条目名/层级待校准；oracle 当前选择器无 ordinal，只给 item0 候选；item1..4 暂只复刻侧有键"
+      }
+    ],
+    "replica": [
+      {
+        "key": "a8.toast.message.root"
+      },
+      {
+        "key": "a8.toast.message.banner"
+      },
+      {
+        "key": "a8.toast.message.item0"
+      },
+      {
+        "key": "a8.toast.message.item1"
+      },
+      {
+        "key": "a8.toast.message.item2"
+      },
+      {
+        "key": "a8.toast.message.item3"
+      },
+      {
+        "key": "a8.toast.message.item4"
+      },
+      {
+        "key": "a8.toast.message.item0.text"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 300
+    },
+    {
+      "op": "move",
+      "xy": [
+        800,
+        875
+      ],
+      "_calibrate": "真鼠标停在背景（候选；避免悬停干扰）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 250
+    },
+    {
+      "op": "marker",
+      "name": "message_toast_warmup_start"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "message_toast_warmup_start",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "占位：真实 UI 操作触发第 1 条 MessageToast（只为预热建池；可在牌组分享/校验失败等入口实测选定）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 2750,
+      "_calibrate": "等预热条走完 2.25s 生命周期并 SetActive(false)；可查状态流 items[*].active 全 false"
+    },
+    {
+      "op": "marker",
+      "name": "message_toast_pool_ready"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "message_toast_pool_ready",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "message_toast_pool_ready"
+    },
+    {
+      "op": "shot",
+      "name": "message_toast_pool_ready"
+    },
+    {
+      "op": "watch_begin",
+      "name": "message_toast_lifecycle",
+      "targets_by_side": {
+        "oracle": [
+          {
+            "key": "a8.toast.message.item0",
+            "path": "UI Error Message Controller (MUST BE ENABLED)/Container",
+            "name": "Error Mensage_Ref(Clone)",
+            "mode": "node",
+            "first": true,
+            "_cand": "原版池条目名/层级待校准；oracle 当前选择器无 ordinal，只给 item0 候选；item1..4 暂只复刻侧有键"
+          }
+        ],
+        "replica": [
+          {
+            "key": "a8.toast.message.item0"
+          },
+          {
+            "key": "a8.toast.message.item1"
+          },
+          {
+            "key": "a8.toast.message.item2"
+          },
+          {
+            "key": "a8.toast.message.item3"
+          },
+          {
+            "key": "a8.toast.message.item4"
+          }
+        ]
+      },
+      "props": [
+        "scaleX",
+        "scaleY",
+        "activeSelf"
+      ],
+      "max_ms": 4000
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "占位：真实 UI 再次触发一条 MessageToast（同一可重复入口；若入口一次性则换另一条并重校）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 2800,
+      "_calibrate": "覆盖 0.15s 入场 + 至 2.0s 停留 + 0.25s 淡出 + 2.25s 收尾"
+    },
+    {
+      "op": "watch_end",
+      "name": "message_toast_lifecycle"
+    },
+    {
+      "op": "wait_until_trace",
+      "kind": "group_done",
+      "group": "message_toast_lifecycle",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "message_toast_after"
+    },
+    {
+      "op": "shot",
+      "name": "message_toast_after"
+    }
+  ]
+}

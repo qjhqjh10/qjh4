@@ -26,10 +26,11 @@
 //  · 与 Catalog 族彻底分家：`ShopTabPage.BuildGrid` 只在**真实 Packs 页**调本 builder（节名 `BoosterOfferContainer_<i>`）；
 //    `BuildCell` 的 Catalog 几何/常量一个字不动（仍服务 Phase B 暂留的 fixture 页）。⛔ 不把 Catalog 模板拉宽冒充本族。
 //  · 整卡 `raycast target` → `OpenBoosterInfo(idx)`（现有 `BoosterInfoPopup`；原版 `OpenContainer` 的复刻等价物）；
-//    价钮 → `ShopTabPage.ClickOfferPrice(idx)`（已拥有真实容器才走真实开包；否则硬禁）。两区用**渲染队列**分层：
+//    价钮 → `ShopTabPage.ClickOfferPrice(idx)`（已拥有 ⇒ 真实开包；未拥有且**有带证据报价+余额足** ⇒ Phase C 真实账本购买；无价/买不起 ⇒ 硬禁）。两区用**渲染队列**分层：
 //    `QOfferHitWhole (3031)` < `QOfferPriceHit (3032)` ⇒ 价钮矩形内价钮赢、其余整格赢（`PointerLayer.ButtonAt` 自检钉住）。
-//  · 价格文字/图标全部来自 `ShopPriceRules`：真实货架 `Unavailable` ⇒ `--`、无图标、灰材质 + `Interactable=false`（A4 硬禁）。
-//    交易层另有 `ShopData.Buy → BuyTradeNotWired` 闸（⛔ 不扣款、不入库、不扣假限购、不进自拟 RollPack）。
+//  · 价格文字/图标全部来自 `ShopPriceRules`：会话446 生产态真实货架无原版价源 ⇒ `Unavailable` ⇒ `--`、无图标、灰材质 + `Interactable=false`（A4 硬禁），
+//    `ShopData.Buy → BuyTradeNotWired`（⛔ 不扣款、不入库、不扣假限购、不进自拟 RollPack）；
+//    只有 `OfflineBoosterPriceBook` 带证据报价（生产表为空）才有数字/小图并走 `OfflineShopLedger` 真实交易。
 //  · 缺图（底色/立绘）⇒ **出声 + 该件不画**，⛔ 不画灰占位冒充。真实 11 件的底图/立绘映射见 `BoosterOfferShelf`（每条带证据档位）。
 //  · 🔶 自己设计（非原版）：`Available Counter` 的**矩形** `OfferAvailableRect`。原因：本地导出的 `Booster Offer Container.prefab`
 //    里 `availableCount: {fileID: 0}`（PPtr 空、dump 里没有这颗子件/矩形）；契约要求它挂在 `name-bg` 下且仅在限购数据存在时显示。

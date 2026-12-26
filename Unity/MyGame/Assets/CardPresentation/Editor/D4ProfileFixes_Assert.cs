@@ -10,6 +10,7 @@
 //      第三态 `PlayerProfile/Unavailable` 禁用；解锁格/大图还原原色）；头衔锁格（`40K_general_icon_lock` 仅未解锁且非当前可见；板/字不灰；
 //      第三态禁用；解锁可装备）。夹具只改静态探针与下标，`finally` 必还原并 `Setup()` 重建回离线全解锁默认树。
 //   C  SHELL-D4-012 战将精通空表：🔶 克制降级不崩、不出伪造 UM47/胜利：1（原版空表 NRE 无空态 UI；本断言只锁复刻的安全降级口径）。
+//   D  🆕 会话446 → `D4BattleLogType_Assert.Run()`：SHELL-D4-010 逐材质字效 / SHELL-D4-013 战斗记录行余项（独立文件，合计并入本宿主）。
 // 不改玩家真档：批处理本就不写盘；只临时改内存字段并还原。
 using System.Collections.Generic;
 using CardPresentation;
@@ -53,6 +54,16 @@ public static class D4ProfileFixes_Assert
 
         Debug.Log(P + "--- C · SHELL-D4-012 战将精通空表 🔶 克制降级 ---");
         SectionWarlordEmpty();
+
+        // 🆕 会话446（施工子代理 · SHELL-D4-010 字效 + SHELL-D4-013 战斗记录余项）：独立断言文件，计入本宿主合计。
+        //   它自己会临时切到 Battle Log 页、喂完夹具后清掉并切回原页签/放回原记录表。
+        Debug.Log(P + "--- D · SHELL-D4-010/013 战斗记录行：逐材质字效 + 阵营徽显隐 + 下划线/margin/对齐/字号上限 ---");
+        try
+        {
+            D4BattleLogType_Assert.Run();
+            Pass += D4BattleLogType_Assert.Pass; Fail += D4BattleLogType_Assert.Fail;
+        }
+        catch (System.Exception e) { Ok(false, "D(战斗记录行) 宿主抛出异常：" + e.GetType().Name + " " + e.Message); }
 
         Debug.Log(P + "=== D4ProfileFixes 合计：" + Pass + " 通过 / " + Fail + " 失败 ===");
     }

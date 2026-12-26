@@ -463,7 +463,9 @@ public static class BattleScene
         {
             // 🆕 **2026-10-23（BattleScene 第三轮 3 红 #2）**：把进程的**第一次 `Camera.Render()`**
             //   挪到这一层（浅栈）上触发 URP 的一次性初始化，见 `WarmUpRenderPipeline` 的 doc。
+            WfStackProbe.Log("Run.beforeWarmUp");
             WarmUpRenderPipeline();
+            WfStackProbe.Log("Run.afterWarmUp");
             RunCore();
             runCompleted = true;
         }
@@ -531,11 +533,21 @@ public static class BattleScene
     }
 
     /// <summary>`Run()` 的**本体**（🆕 `A1534` 尾巴：`Run` 只负责「关音效 → 调它 → 还原」这一圈）。
-    /// ⚠️ 入口仍是 `Run`（`-executeMethod BattleScene.Run` 一个字没变）。</summary>
+    /// ⚠️ 入口仍是 `Run`（`-executeMethod BattleScene.Run` 一个字没变）。
+    ///
+    /// 🩹 **SHELL-TEST-002（会话446 · 栈帧拆分）**：原先整个自检本体是一个巨型方法，Mono JIT 实测栈帧
+    ///   **≈421 KB**（线程栈预留 1024 KB、可用约 512 KB，进 RunCore 时已用 489 KB）⇒ 深一点的 VFX 链
+    ///   （`PlayAbilityBeat → … → WarpforgeEffectPlayer.Play → Instantiate`，本身 5–43 KB）就顶到上限，
+    ///   抛 `InsufficientExecutionStackException`，跑到哪条用例看当次路径深浅而抖。
+    ///   修法：把本体里 **85 个顶层裸 `{ … }` 段**原样包成立即调用的局部函数 `__RunCoreSec_L<起始行>`（纯词法作用域搬运，
+    ///   一句话/一个断言语义都没改；被多段共用的外层变量由编译器按 C# 闭包规则放上堆）。
+    ///   实测 RunCore 进入时占用 489 KB → **78 KB**，全程采样最大 206 KB。栈探针 `WfStackProbe` 只在
+    ///   `WF_STACK_PROBE=1` 时出声；以后再往 RunCore 顶层加裸块请同样封成局部函数，别把巨型栈帧加回来。</summary>
     static void RunCore()
     {
         Directory.CreateDirectory(OutDir);
         Debug.Log(P + "=== 对战自检 开始 ===");
+        WfStackProbe.Log("RunCore.entry");
 
         // 🔴 **补间的推进方式必须在建场景之前就定死**（2026-09-19 踩到）。
         //    它原来只在「拖拽上场」那一节（本文件后面）设 —— 而**建场景时就会建一批补间**
@@ -664,11 +676,12 @@ public static class BattleScene
         //   **建场之后**量（`BuildScene` 里 `BuildArena3D` 已跑完、Base/Overlay 也已设好）。
         //   原来它们在 `CheckSavedScene` 里、前提带 `arenaRend > 10`，而存档场景的 `Arena3D` 刻意是空的
         //   ⇒ 前提恒假 ⇒ **一次没跑过**。判据 → `资料/完全复刻/报告/B106_W1.md` §②。
-        {
+        void __RunCoreSec_L670() {
             var hudTally = new int[2] { pass, fail };
             CheckHudCameraStack(hudTally);
             pass = hudTally[0]; fail = hudTally[1];
         }
+        __RunCoreSec_L670();
 
         // 🆕 2026-10-30（调度台接线 · `B102_TRAIT` · 账 503）：死讯带 `Amount` ⇒ 猎杀标记粒子挂在**督军**身上。
         //   本件**自己备份并还原敌方棋盘**（见 `Run` 的 finally）⇒ 接在这里不影响后面任何断言。
@@ -1050,7 +1063,7 @@ public static class BattleScene
 
         // ---- 1d. 特效：事件表里的名字在特效库里都找得到 ----
         Debug.Log(P + "--- 特效 ---");
-        {
+        void __RunCoreSec_L1056() {
             Debug.Log(P + "   事件表 " + VfxMap.Describe(StarterCards.EmberFaction));
             Debug.Log(P + "   事件表 " + VfxMap.Describe(StarterCards.TideFaction));
             if (!WarpforgeVFX.WarpforgeEffectLibrary.Available)
@@ -2698,6 +2711,7 @@ public static class BattleScene
             foreach (EvtKind k in System.Enum.GetValues(typeof(EvtKind)))
                 Debug.Log(P + $"     {k,-8} {EventTiming.DurationOf(k):F2}s　← {EventTiming.SourceOf(k)}");
         }
+        __RunCoreSec_L1056();
 
         // ---- 1d·⑤ 🔴 🆕 2026-10-14（`A1816`）**抽卡 / 伏击翻面**这两条事件接进事件层 ----
         //  在这之前它们在 `PlaySignal` 的 switch **之外** ⇒ 落 `default: return`（**连 `PlayFeel` 都不进**）；
@@ -2714,7 +2728,7 @@ public static class BattleScene
         //      留着是为了「真值表补上之后拿现成件接回去」（⛔ 别据此把映射挂回去）
         //   ④ 伏击翻面往 `Ctx.Signals` 里塞一条真事件，走完整条翻译链（`Signals → PlaySignal → 特效`）
         Debug.Log(P + "--- 抽卡 / 伏击翻面（A1816）---");
-        {
+        void __RunCoreSec_L2720() {
             // ---- ① 🔴 **2026-10-22（`W64` B5/B7）就地改判（铁律 5）：这两条【一件都不播】。** ----
             //   判据（逐条原版出处）：
             //     · `Draw`（B5）= `CardScript__CardDrawn.c` / `_ResolveDrawCard_d__432` / `__TurnStartCardDraw` /
@@ -2986,12 +3000,13 @@ public static class BattleScene
             }
             ClearEffects();
         }
+        __RunCoreSec_L2720();
 
         // ---- 1d·⑥ 伏击「面朝下」（账 `A1863` · 2026-10-14）----
         //  判据 = `CardScript__SetAmbush.c:21-67` 逐行读：🔴 **`0x40` 就是 `isPlayer`** ⇒ **只有【对面】那一方**
         //  藏数值/文字/费用/星/`effectsAnchor`；而 3D 卡体的 `_CardImage` **两边都换**（闸在
         //  `BattleCardUI__SetCardImageTo3DBase.c:22-57`）。断言原文由写手 `W12` 逐字给出（落点 `A1887`）。
-        {
+        void __RunCoreSec_L2997() {
             Check(CardView.FaceDownArtTexture() != null && CardView.FaceDownArtTexture().name == "GenestealerCults_special_Ambush",
                   "★ 伏击图取得到，且**就是原版那张**（取不到 = 面朝下会画成正面）");
             var d = CardData.Simple("AmbushProbe", 3, 3, 4); d.artId = "UM78"; d.faction = "Ultramarines";   // ⚠️ 2026-10-26（`B8_BL`）：`CardData.Simple` 的 `faction = null` ⇒ `CardArt.Frame(...)` 返 null ⇒ `BuildBody3D` **根本不会被调**（它只在 `if (frameTex != null)` 那一支里：`Core/CardView.cs:4263` → `:4361`）⇒ 这个夹具**没有 3D 卡体**，两条读 `Body3DMaterial` 的断言一直走空
@@ -3038,9 +3053,10 @@ public static class BattleScene
                 + "｜🧨 让 `SetCardImageTo3DBase` 恒喂伏击图 ⇒ 红");
             Object.DestroyImmediate(foe.gameObject); Object.DestroyImmediate(own.gameObject);
         }
+        __RunCoreSec_L2997();
 
         // ---- 1d·⑦ 抽卡的多落点（账 `A1884` · 2026-10-14 · 断言原文由写手 `W14` 给出）----
-        {
+        void __RunCoreSec_L3046() {
             var oPlay = CardEffects.Play;  var hit = new List<Vector3>();
             CardEffects.Play = (nm, pos, par) => hit.Add(pos);
             CardEffects.Fire("W14_Probe", new[] { new Vector3(1f,0f,0f), new Vector3(2f,0f,0f), new Vector3(3f,0f,0f) });
@@ -3073,6 +3089,7 @@ public static class BattleScene
             Check(Mathf.Abs(p1.x - handSlotD.x) > 1e-3f || Mathf.Abs(p1.y - handSlotD.y) > 1e-3f,
                   $"★ **灭自证**：抽牌锚 ≠ 手牌末尾那一格（锚 ({p1.x:F4},{p1.y:F4}) vs 手牌格 ({handSlotD.x:F4},{handSlotD.y:F4})）");
         }
+        __RunCoreSec_L3046();
 
         // ---- 1e. 「临时卡（Ephemeral）」角标 ----
         // 规则书 `:183`/`:229` 说临时卡「回合结束若在手牌则移除，**从游戏中移除（非弃置）**」——
@@ -3080,7 +3097,7 @@ public static class BattleScene
         // ⚠️ 这一段只验**表现层这一侧**（引擎侧的机制在 `RuleEngineTest.TestEphemeral` 里）：
         //    图标导进来了没有、角标画不画得出来。
         Debug.Log(P + "--- 临时卡（Ephemeral）角标 ---");
-        {
+        void __RunCoreSec_L3086() {
             var ephIcon = CardArt.Trait("ephemeral");
             Check(ephIcon != null,
                   "原版关键词图标 `Atlas_trait_icon_ephemeral` 已经导进 `Resources/Art/traits/`"
@@ -3114,6 +3131,7 @@ public static class BattleScene
                 Object.DestroyImmediate(probe.gameObject);
             }
         }
+        __RunCoreSec_L3086();
 
         // ---- 1e·2. 🆕 状态环照原版（2026-09-29：原来是自造羽化图 + 整卡染黄）----
         // 判据 → `资料/待办判据_战场与战斗视图.md` §8b：原版那层是 `MinionLight` 上的 SpriteRenderer，
@@ -3121,7 +3139,7 @@ public static class BattleScene
         // `Everguild/FX/Card Highlight And Shadow`；**6 态**，`regular` 的 alpha 是 0（不亮）。
         // 🔴 抓的就是那处**误标**：「打得出去」在原版走 SDF `_Outline`，**不是**这层黄环。
         Debug.Log(P + "--- 状态环（原版 `FrameHighlight`）---");
-        {
+        void __RunCoreSec_L3127() {
             var src = driver.HandViewAt(0);
             Check(src != null, "（前提·不静默）第 0 张手牌的视图在 —— 状态环那几条要拿它当探针");
             if (src != null)
@@ -3243,12 +3261,13 @@ public static class BattleScene
             }
             else Debug.Log(P + "   （没有手牌视图，跳过状态环用例）");
         }
+        __RunCoreSec_L3127();
 
         // ---- 1f. 🆕 棋盘单位卡的 buff/debuff 徽标（原版 `BattleCardUI.boardTraitIcons`）----
         // 出处与「哪些是我们挑的」全在 `Core/Badges.cs` 的文件头；这里只验它真画出来了、
         // 画的是不是**该画的那一枚**（截图看不出这个 —— 得断言贴图）。
         Debug.Log(P + "--- 棋盘徽标（buff/debuff）---");
-        {
+        void __RunCoreSec_L3254() {
             Check(Badges.MaxSlots == 7, "7 个位（原版左 3 + 右 4，第 8 个关键词不再显示）");
 
             // ① 判据：关键词 → 图（**大小写/空格不统一**，靠归一后查表）
@@ -3791,10 +3810,11 @@ public static class BattleScene
                 }
             }
         }
+        __RunCoreSec_L3254();
 
         // ---- 1b. 版面：原版实测数值对不对得上 ----
         Debug.Log(P + "--- 版面 ---");
-        {
+        void __RunCoreSec_L3800() {
             float visW = LayoutSpace.VisibleWidth;
             var hand = PlayerHand();
 
@@ -4187,11 +4207,12 @@ public static class BattleScene
 
             Shot(cam, "01b_版面");
         }
+        __RunCoreSec_L3800();
 
         // ---- 1e. 右侧能量区：敌方水晶 / 底板 / 任务点（2026-09-12 补的一批原版元素）----
         // ⚠️ 这几件的毛病**截图看不出来** —— 少一颗水晶、底板图拿错、任务点在水晶内侧，
         //    画面都「看着挺满」。所以按数值断言。
-        {
+        void __RunCoreSec_L4197() {
             var drv = Object.FindObjectOfType<BattleDriver>();
             // 🔴 **A195**：原来是 `if (drv != null)`、**没有 `else`** ⇒ 找不到 driver 时下面整节（含 ★ 判据）静默跳过、
             //    section 照样绿。形状照同族那几处（§15 ⑧ / §15b / §15c / §17 早就是这写法）：条件不成立**当场红**。
@@ -4531,11 +4552,12 @@ public static class BattleScene
                 }
             }
         }
+        __RunCoreSec_L4197();
 
         // ---- 1f. 四小件（2026-09-13 补）：牌库张数底板 / 手牌数底板 / 本回合已出牌数 / 里程碑骷髅 ----
         // ⚠️ 这四样的毛病**截图都看不出来**：半透明板画成实心、板压根没画、出牌灯该亮不亮、
         //    骷髅摆到名牌外面 —— 画面都「看着挺满」。所以一律按数值断言。
-        {
+        void __RunCoreSec_L4541() {
             var drv = Object.FindObjectOfType<BattleDriver>();
             // 🔴 **A195**：原来是 `if (drv != null)`、**没有 `else`** ⇒ 找不到 driver 时下面整节（含 ★ 判据）静默跳过、
             //    section 照样绿。形状照同族那几处（§15 ⑧ / §15b / §15c / §17 早就是这写法）：条件不成立**当场红**。
@@ -6328,9 +6350,10 @@ public static class BattleScene
                       $"牌堆回合灯在 x01 {lp.x:F5} / y01 {lp.y:F5}（原版 0.94451 / 0.08778 —— 锚点矩形 + `anchoredPosition`）");
             }
         }
+        __RunCoreSec_L4541();
 
         // ---- 1c. 满编手牌长什么样（12 张，专门看一眼扇形）----
-        {
+        void __RunCoreSec_L6336() {
             var hand = PlayerHand();
             var driverRef = Object.FindObjectOfType<BattleDriver>();
             var root = new GameObject("HandPreview");
@@ -6358,10 +6381,11 @@ public static class BattleScene
             Object.DestroyImmediate(root);
             Debug.Log(P + "   [图] 满手 12 张已截图（临时视图已销毁）");
         }
+        __RunCoreSec_L6336();
 
         // ---- 2. 拖拽上场（走真实的鼠标路径，不是 SimulatePlay）----
         Debug.Log(P + "--- 拖拽上场 ---");
-        {
+        void __RunCoreSec_L6367() {
             CardTween.Mode = DG.Tweening.UpdateType.Manual;      // 批处理下补间要手动推进
 
             // ⑥ 高亮那一下的**放大 + 补间** —— 原版 `ScaleFactor` 1.05 / `AnimTime` 0.1s（2026-09-19 接上）
@@ -6941,13 +6965,14 @@ public static class BattleScene
             }
             else Debug.Log(P + "   （没有付得起的牌，跳过拖拽用例）");
         }
+        __RunCoreSec_L6367();
         Step(BattleDriver.TurnHeadsUpHold + 0.3f);
         Shot(cam, "02a_拖拽上场");
 
         // ---- 2b. 墓地/战斗日志（原版 `CemeteryLogPanel` + `ShowCemeteryBtn`，2026-09-13）----
         // 起因：用户点名要 ① 墓地/战斗日志。引擎那边**留档**（`Ctx.ActionLog`）+ 面板这一层。
         // ⚠️ 这几条的毛病截图也看不出来：面板打不开、行是空的、日志里没有刚发生的事。
-        {
+        void __RunCoreSec_L6953() {
             var drv = Object.FindObjectOfType<BattleDriver>();
             // 🔴 **A195**：原来是 `if (drv != null)`、**没有 `else`** ⇒ 找不到 driver 时下面整节（含 ★ 判据）静默跳过、
             //    section 照样绿。形状照同族那几处（§15 ⑧ / §15b / §15c / §17 早就是这写法）：条件不成立**当场红**。
@@ -7259,6 +7284,7 @@ public static class BattleScene
                 Check(!log.Visible, "关掉之后面板收起来了");
             }
         }
+        __RunCoreSec_L6953();
 
         // ---- 3. 费用约束：付不起的牌落不下去 ----
         Debug.Log(P + "--- 落点受费用约束 ---");
@@ -7293,7 +7319,7 @@ public static class BattleScene
         //     ⛔ 本节不写任何 `文件:行号` 引用（行号会漂，一律按**键名 / 符号名**认）。
         //     现在改成两态：**缺键态**断「回人话」、**有键态**由 `HintForCodeWithKey` 直接喂一个
         //     **`Loc` 表里真有的键**（那是唯一能构造出该态的路 —— 表是 `Loc` 的私有字段、无写入口）。
-        {
+        void __RunCoreSec_L7299() {
             string keyCost = RuleCodes.TermKey(RuleCodes.ErrCost);
             Check(keyCost == "Battle/Tips/NotEnoughMana",
                   $"★ `ErrCost` 有原版键（`{keyCost}` —— 原版 `CanPlayCard.c:83-95` 那一支：`HasEnoughMana` 假）");
@@ -7375,6 +7401,7 @@ public static class BattleScene
                 + " ⇒ 无键时 `Loc.T(null)` 返回**空串**（`Loc.T` **从不返回 null**：空键给 `\"\"`、缺键给键名）"
                 + " ⇒ `??` 那一半**永不触发** ⇒ 本条当场红 —— 真机上那行提示会**全空**（静默失败，本工程红线）");
         }
+        __RunCoreSec_L7299();
 
         // ---- 3c. 🆕 2026-10-22（战斗线 `W63`）：**拒绝反馈 · ESC 两条 · 日志 3 键** ----
         //  判据（逐条读过 `d:/2/tools/decomp_full/`）：
@@ -7384,7 +7411,7 @@ public static class BattleScene
         //     `BattleManager__Update.c:1303-1340`（气泡开着时关气泡）。
         //   · 日志 3 键：`Battle/Cemetery/ActionDisplay{Your,Enemy}CardInHand`（原版 case `0x1E`）·
         //     `AmbushedTroop`（`CemeteryManager__GetActionWithParams.c:117` —— 目标**面朝下**时那个定语）。
-        {
+        void __RunCoreSec_L7390() {
             var drv3c = Object.FindObjectOfType<BattleDriver>();
             if (drv3c == null)
             {
@@ -7901,6 +7928,7 @@ public static class BattleScene
                 }
             }
         }
+        __RunCoreSec_L7390();
 
         // ---- 3d. 🔴 2026-10-24（`G1` · 新账-58）：**24 条 `Battle/Tips/*` 的接入覆盖表** ----
         //  判据 = `C1_战斗线判据_卡牌与Tips消费点.md` §二（**24/24 都有原版消费点**，逐条 file:line）
@@ -7921,7 +7949,7 @@ public static class BattleScene
         //     ⚠️ **联机局仍缺**：原版 `BattleCommsManager.SendChatMessage` / `PUNReceiveChatMessage`
         //     在 `CardPresentation/Net/**` 搜 `Chat` **0 命中** ⇒ 我方发言不发给对面、对面发来的不显示
         //     （卡在联机线暂停，不属于本节）。
-        {
+        void __RunCoreSec_L7927() {
             // 24 条键（地址序 = `d:/2/tools/il2cpp_out/stringliteral.json` 0x42894C0–0x428AAB0）
             string[] tips24 =
             {
@@ -7986,6 +8014,7 @@ public static class BattleScene
                   $"★ 新账-58③：无键的码仍然走 `Describe` 的人话（实得「{hSlot2}」）"
                 + "｜🧨 把 `HintForCodeWithKey` 的 `Loc.HasEntry` 闸删掉 ⇒ 印键名 / 空串 ⇒ 红");
         }
+        __RunCoreSec_L7927();
 
         // ---- 4. 出牌（走引擎直通车，验数值账）----
         Debug.Log(P + "--- 出牌 ---");
@@ -8347,7 +8376,7 @@ public static class BattleScene
         //   裸局部 z 那版**一个数都不变**；带 `− transform.position.z` 那版会整体偏 3.3 ⇒ 当场红。
         //   （今天父件世界 z ≡ 0 ⇒ 两种写法**逐位相同**，所以只有「挪父件」这个夹具分得开两态。）
         // 改坏法：把那行写回 `Z - transform.position.z` ⇒ 下面这条红（`zB` 会比 `zA` 小 3.3）。
-        {
+        void __RunCoreSec_L8353() {
             var zr0 = new GameObject("A276Probe_wait_z0");
             var zr1 = new GameObject("A276Probe_wait_z33");
             zr1.transform.position = new Vector3(0f, 0f, 3.3f);
@@ -8369,6 +8398,7 @@ public static class BattleScene
             Object.DestroyImmediate(zr0);
             Object.DestroyImmediate(zr1);
         }
+        __RunCoreSec_L8353();
 
         // ---- 4.5b 美术取不到那一档：必须「出声 + 退化」，⛔ **不许抛** ----
         // 判据 = 「不许静默失败」那条红线的**反向**（那一条管「别不出声」，这一条管「别炸」）。
@@ -8379,7 +8409,7 @@ public static class BattleScene
         // ⚠️ 期望值全是**外部事实**、不从被测实现读：图传 null ⇒ 该建的件**一块都不该有**、条子不该显示；
         //    **「出声」那一半 = 一条警告同时说明两层**（框没建成 ⇒ 填充一并跳过）。
         // ⛔ 把 `_fillRoot.transform.SetParent(_popup.transform, …)` 挪回 `if` 外面 ⇒ 下面第 1 条立刻红。
-        {
+        void __RunCoreSec_L8385() {
             var noArtRoot = new GameObject("WaitBannerNoArtProbe");
 
             // ① **两张图都取不到**（= 「美术目录被删」那一档，本工程明确支持的退路）
@@ -8430,6 +8460,7 @@ public static class BattleScene
 
             Object.DestroyImmediate(noArtRoot);
         }
+        __RunCoreSec_L8385();
 
         // ---- 4.6 共用件：`Label.SetAutoFitBox` 的 min/max **口径**（A50①）----
         // 判据 = **原版 `Timer Text` 的字段原文**（商店 19 变体里 `TypeFs=34` 的那 9 份）：
@@ -8439,7 +8470,7 @@ public static class BattleScene
         // 🔴 **上限 32 ≠ 字号 30.6** —— 这就是挂住 A50① 的那 1.4px：自适应是**在 `[min,max]` 里二分**
         //    （`TextMeshPro.cs:4139-4149` 只涨到 `m_fontSizeMax` 为止），把上限设成「调用方字号」= 天花板矮 1.4px。
         //    ⇒ 把 `Battle/Label.cs` 的 `fontSizeMax` 改回 `cur`，下面第 2、4 条立刻红（第 2 条变 30.6）。
-        {
+        void __RunCoreSec_L8445() {
             // 探针摆在**画面外**（y = 99），免得进后面那几张截图；量完立刻销毁（批处理里没有帧循环 ⇒ `DestroyImmediate`）
             var probe = Label.Create(driver.transform, "5d 20h 15m", new Vector3(0f, 99f, 0f), 4,
                                      Color.white, new Vector2(0.5f, 0.5f), "AutoFitProbe");
@@ -8665,6 +8696,7 @@ public static class BattleScene
                 Object.DestroyImmediate(baseProbe.gameObject);
             }
         }
+        __RunCoreSec_L8445();
 
         // ---- 4.6d 🆕 2026-10-15（A712）：**垂直档 / 字墨定位**（`Label.SetVAlign` + `RefreshBounds` 那一项位移）----
         // 判据 = **原版两份字体的 `m_FaceInfo` 字段原文**（不是我们量出来的常数）：
@@ -8683,7 +8715,7 @@ public static class BattleScene
         //   `Counter` **0.19px** · `PLAY` 0.30px · `Points` 0.95px ⇒ 容差 **1.0px** 够用；
         //   而**旧写法（行盒居中）**下我们的字墨落在 **−2.49px**（实测 `Counter`）、**离原版目标 +1.84px 差 4.33px**
         //   ⇒ 照样红（理论值那一对是 −2.68 / 4.52）。⛔ **别拿带下伸部的串（`Single Counter`）量**（那才差 4px 量级）。
-        {
+        void __RunCoreSec_L8689() {
             const float F = 35f;        // 原版 `Card Counter/Single Counter/Counter` 的 `m_fontSize`（Pragati，WA712 §2·5）
             const float BoxH = 50f;     // 同一颗的**框高**（WA712 §4·5 那个例；只有 Bottom/Top 用得到）
             const float P = 95f, A = 70f, C = 60f, D = -20f;      // 原版 Pragati 的 faceInfo 原文
@@ -8843,6 +8875,7 @@ public static class BattleScene
                 Object.DestroyImmediate(mgP.gameObject);
             }
         }
+        __RunCoreSec_L8689();
 
         // ---- 4.6e 🆕 2026-10-16（A712 阶段 2 · 根治件 W25）：**多行串 + `Top`/`Bottom`** ----
         // 判据 = **原版 TMP 那一支 `switch` 的 `anchorOffset` 作用于「行盒的心」**（`TextMeshPro.cs:4193-4232`）
@@ -8857,7 +8890,7 @@ public static class BattleScene
         // ⛔ 不读 `Label.VOffsetWorld`（那是我们自己的算式 ⇒ 同式自证）。
         // 探针串用**大写 + 数字 + 换行**（⛔ 不带下伸部）：`W11` §2·4 记着带下伸部的串两个基准差 **4px 量级**，
         // 而这个口径下容差只有 1.5px ⇒ 用带下伸部的串会量出一个**与被测行为无关**的数。
-        {
+        void __RunCoreSec_L8863() {
             const float F  = 35f;        // 同 §4.6d：原版那颗的 `m_fontSize`（画布 px）
             const float BoxH = 50f;      // 同一颗的框高（只有 `Top`/`Bottom` 用得到）
             const float P1 = 95f, A1 = 70f, C1 = 60f, D1 = -20f;   // 原版 Pragati `m_FaceInfo` 原文
@@ -8939,6 +8972,7 @@ public static class BattleScene
                 if (lbN != null) Object.DestroyImmediate(lbN.gameObject);
             }
         }
+        __RunCoreSec_L8863();
 
 
         // ---- §A712 字墨量法 🆕 2026-10-16（A712 **阶段 2 的前置项**，判据 `WA712_垂直对齐普查.md` §5·0）----
@@ -8965,7 +8999,7 @@ public static class BattleScene
         //   ⇒ 两者有差（`Counter` 0.19px · `PLAY` 0.30px · `Points` 0.95px @fs35 —— 出处 `_tmp_view/valign_probe.txt`）。
         //   本节**两个都印**（理论式 vs 实测）—— 差的那一截是**代理口径**，⛔ 别读成「§4·4 不成立」。
         // ⚠️ 容差口径沿用 W17 那 **1.5px**（⛔ 不是拍的：逐串算过，见 `普查产出_1015/W17_A712两条红断言.md` §3·2）。
-        {
+        void __RunCoreSec_L8971() {
             float pxPerWorld = Mathf.Abs(LayoutSpace.PxY(0f) - LayoutSpace.PxY(1f));    // = 108（⛔ 别在别处再写死一个）
 
             // 原版两套字体的 `m_FaceInfo` 原文 → 「大写墨盒心相对框心」那一格（单位 = F 的倍数）
@@ -9200,6 +9234,7 @@ public static class BattleScene
                 + $"理论式给的是 {theoryPraF:F4}–{theoryAsaF:F4}·F）—— 阈值 0.085·F = **1.6 × 「档位差」本身的 0.0526·F**（1.84px @F=35）"
                 + " ⇒ **§4·4 成立**：只逐处按档调（改法 B/C）修不了那 67% 的 `Middle`，**必须**按原版字体度量全局摆位（A 那一族）");
         }
+        __RunCoreSec_L8971();
 
         driver.SimulateAiTurn();                  // 对手出牌 + 攻击 + 交回来
         Step(BattleDriver.TurnHeadsUpHold + 0.3f);
@@ -9501,7 +9536,7 @@ public static class BattleScene
         // ---- 5b. 选择器：只有该有的项 / 拖出阈值 ----
         Debug.Log(P + "--- 攻击方式选择器（原版 Drag Attack Selector）---");
         ClearEffects();
-        {
+        void __RunCoreSec_L9507() {
             // 远程单位 + 近战单位的表现应当不同：`Ballista` 近战 0 / 远程 4 —— 只该有「远程」那一项
             int probeSlot = FreeSlot(ctx, 0);
             if (probeSlot >= 0)
@@ -9720,6 +9755,7 @@ public static class BattleScene
                 driver.RefreshAll();
             }
         }
+        __RunCoreSec_L9507();
 
         // ---- 5b·2. 棋盘上的「轻点 / 拖拽」分工（🔴 **2026-09-28 照原版改的**）----
         //      原版：**轻点 = 开大卡展示窗**（我方**与对手**都给开 —— 棋盘段没有 `isPlayer` 守卫）·
@@ -9727,7 +9763,7 @@ public static class BattleScene
         //      判据 → `资料/待办判据_战场与战斗视图.md` §8b；分流那一段 = `BattleDriver.BoardPress`（只此一处）。
         Debug.Log(P + "--- 棋盘轻点 vs 拖拽（原版分工）---");
         ClearEffects();
-        {
+        void __RunCoreSec_L9733() {
             int mine = FreeSlot(ctx, 0), foe = FreeSlot(ctx, 1);
             if (mine >= 0 && foe >= 0)
             {
@@ -9966,6 +10002,7 @@ public static class BattleScene
             }
             else Debug.Log(P + "   （场上位置不够，跳过棋盘轻点用例）");
         }
+        __RunCoreSec_L9733();
 
         // ---- 5b′. 攻击预览的**反击豁免闸**（原版 `CardHighlight__ToggleCombatPreviewHighlight.c:53`）----
         //   判据：原版先 `EnemyReturnsAttack(攻方, 守方, isAttacker, 0, 0)`，**真**才把守方那一击塞进条目表；
@@ -9973,7 +10010,7 @@ public static class BattleScene
         //   灭自证：同一张攻方，**同一局同一张守方**，只差攻方身上那一条 `sneakAttack` ⇒ 两格结论必须相反。
         Debug.Log(P + "--- 攻击预览：反击豁免闸（sneakAttack）---");
         ClearEffects();
-        {
+        void __RunCoreSec_L9979() {
             int pmSlot = FreeSlot(ctx, 0), pfSlot = FreeSlot(ctx, 1);
             Check(pmSlot >= 0 && pfSlot >= 0, "前置：棋盘两侧各有一个空位（攻击预览豁免闸用例）");
             if (pmSlot >= 0 && pfSlot >= 0)
@@ -10006,6 +10043,7 @@ public static class BattleScene
                 driver.RefreshAll();
             }
         }
+        __RunCoreSec_L9979();
 
         // ---- 5b″. 开大卡窗的 5 态闸（原版 `BattleManager__DisplayCard.c:14-18` 只挡 {0,7,8,11,12}）----
         //   原版 5 态 ↔ 我们的闸（对照表见 `报告/B90_B2.md` §693）：
@@ -10014,7 +10052,7 @@ public static class BattleScene
         //   两者都并进 `Hand/CardInteraction.cs:307 FullBlocked()`（+ `:638 BlockedThisFrame`）—— 本波⛔ 不改那份文件，
         //   这里断的是**它的公开读口**（`BattleStateBlockedNow`）与真状态的关系（⛔ 不用 `…ForTest` 钉值，那是自证）。
         Debug.Log(P + "--- 开大卡窗的 5 态闸（normalBattle 那一族）---");
-        {
+        void __RunCoreSec_L10020() {
             Check(driver.interaction != null, "前置：交互层在（5 态闸用例）");
             if (driver.interaction != null)
             {
@@ -10030,11 +10068,12 @@ public static class BattleScene
                 Check(!driver.interaction.BattleStateBlockedNow, "关窗后 ⇒ 开窗闸恢复为假（灭自证：与上一格结构上不可能同时成立）");
             }
         }
+        __RunCoreSec_L10020();
 
         // ---- 5c. 选目标反馈：准星 + 弧线（原版 `NoCanvas2D/Attack Target Reticle`）----
         Debug.Log(P + "--- 选目标反馈：准星 + 弧线 ---");
         ClearEffects();
-        {
+        void __RunCoreSec_L10040() {
             // 这一节要个干净的靶场，但**别把后面的用例饿着** —— 用完原样放回去
             var foeBackup = new UnitState[BoardSpec.Size];
             for (int t = 0; t < BoardSpec.Size; t++)
@@ -10603,6 +10642,7 @@ public static class BattleScene
             for (int t = 0; t < BoardSpec.Size; t++) ctx.Players[1].Board[t] = foeBackup[t];
             driver.RefreshAll();
         }
+        __RunCoreSec_L10040();
 
         // ---- 🆕 2026-09-29：**AI 那条准星演出**（原版 `BattleManager.EnemyTargetingAnim`）----
         //   判据（2026-09-29 逐句读过那 61 行）：起点 = 施法者位置（**先瞬移过去**，`PrepareMovement`）·
@@ -10611,7 +10651,7 @@ public static class BattleScene
         //   **只有 AI 那侧有**（三个调用点的守卫都是「施法方 `isPlayer == false`」）。
         // 🔴 我们原来**完全没有**这条（`项目任务.md` §〇 第 9 条那条「另记一条」）—— 这一节把它钉死。
         Debug.Log(P + "--- AI 准星演出（原版 EnemyTargetingAnim）---");
-        {
+        void __RunCoreSec_L10617() {
             // 🔴🔴 **必须先打开 `animateFeel`** —— `BattleDriver.animateFeel` **默认 `false`**
             //    （批处理自检要「当场精确」），而这条演出**只在真机路径上开**
             //    （它靠 `AdvanceTimeline` 泵推进；关着的时候 `StartAiTargetingAnim` 直接返回 false，
@@ -10693,6 +10733,7 @@ public static class BattleScene
             ctx.Players[0].Board[vicSlot] = null;
             driver.RefreshAll();
         }
+        __RunCoreSec_L10617();
 
         // ---- 🆕 2026-09-29：**回手动画 = 倒放 `Card Hand To Board`**（原版 `PlayBackToHandAnimation`）----
         //   判据（读全文 68 行 + clip 关键帧）：`speed = −1`、`time = AnimationState.length`；
@@ -10700,7 +10741,7 @@ public static class BattleScene
         //   3D 体 `_DissolveAmount` 在 **[0.2167, 0.75]** 0→1；同时 `DOMove(up × localScale.x × 3.0,
         //   **0.208 s**, 线性)`。我们原来**当场把视图摘掉**（一帧动画都没有）。
         Debug.Log(P + "--- 回手动画（倒放 Card Hand To Board）---");
-        {
+        void __RunCoreSec_L10706() {
             // 🔴 **必须先打开 `animateFeel`**（默认 `false` —— 批处理自检要「当场精确」，
             //    见 `BattleDriver.animateFeel`）。关着的时候 `PlayReturnFeel` 走的是「当场摘视图」那条，
             //    这条动画一帧都不会演（而且**断言失败之后还会去碰已销毁的视图** ⇒ 直接崩掉整条自检）。
@@ -10775,12 +10816,13 @@ public static class BattleScene
             driver.animateFeel = feelWas;               // 关回去（后面靠「当场精确」）
             driver.RefreshAll();
         }
+        __RunCoreSec_L10706();
 
         // ---- 🆕 2026-09-29：**状态框**（原版 `BattleCardUI` 两本字典那一套）----
         //   判据 → `Core/TraitFrames.cs` 的文件头（两本字典 · OnPlay(2) / Trigger(3)+TriggerOnPlay(6) 分工 ·
         //   框挂在卡的 `effectsAnchor` 下 · 「已有 ⇒ 不重播」· `Clean` 只清「已经不再持有的」）。
         Debug.Log(P + "--- 状态框（trait frame）---");
-        {
+        void __RunCoreSec_L10786() {
             // 🔴 **必须先打开 `animateFeel`**：`EvtKind.Trigger` 那条链走的是 `PlayFeel`，
             //    而 `PlayFeel` 只在 `animateFeel` 打开时才调（`BattleDriver: if (animateFeel) PlayFeel(e);`）
             //    ⇒ 关着的时候「触发类那一本」永远不会被写到（2026-09-29 实测：`TriggerCount` 恒 0）。
@@ -11306,6 +11348,7 @@ public static class BattleScene
             driver.animateFeel = feelWas;               // 关回去
             driver.RefreshAll();
         }
+        __RunCoreSec_L10786();
 
         // ---- 🆕 2026-09-29：**阵亡照原版重做**（原版 `CardScript.UnitDeath`）----
         //   判据：**不是把场上的卡溶解掉**（原文那条 2026-09-29 查实是错的）——
@@ -11317,7 +11360,7 @@ public static class BattleScene
         //       → `EffectLibraryBuilder.Run` 进来，判据 → `资料/已知的坑.md`）。
         //      ⇒ 这一节现在**连「真的生成了那个爆散体」一起判**（取不到时退回分支并如实出声）。
         Debug.Log(P + "--- 阵亡（原版 UnitDeath）---");
-        {
+        void __RunCoreSec_L11323() {
             bool feelWas = driver.animateFeel;
             driver.animateFeel = true;
 
@@ -11499,12 +11542,13 @@ public static class BattleScene
             driver.animateFeel = feelWas;
             driver.RefreshAll();
         }
+        __RunCoreSec_L11323();
 
         // ---- 🆕 2026-10-01：**trait 的 FromCode 粒子**（原版 `CardScript.ActivateTraitParticlesFromCode`）----
         //   判据（8 个调用点 + trait id 从指令流实读）→ `资料/待办判据_战场与战斗视图.md` 的「trait 粒子」段；
         //   绑定表与「和那两本字典不是一条链」的说明 → `Core/TraitParticles.cs` 的文件头。
         Debug.Log(P + "--- trait 的 FromCode 粒子 ---");
-        {
+        void __RunCoreSec_L11510() {
             // ① 绑定表里**每一件**都必须在效果库里（名字写错 / 没导出 = 静默不播，这条就是防它的）
             int bound = 0, missing = 0;
             foreach (var t in TraitParticles.Traits)
@@ -12065,13 +12109,14 @@ public static class BattleScene
             driver.animateFeel = feelWas;
             driver.RefreshAll();
         }
+        __RunCoreSec_L11510();
 
         // ---- 🆕 替代行动（原版 `Duty` / `Pray` / `Ferocity` / `Agenda`）在**界面上**真的能用 ----
         //   2026-09-13 A2：这四个关键词以前既没有引擎实现、也没有入口（只有我们自定的 `Ability:`）；
         //   现在引擎逐关键词做完（`RuleCore.UseAlternative`），界面上**就是那一格主动技能按钮**
         //   （原版本来也只有一格 —— 这四个在原版就是单位的主动能力）。
         Debug.Log(P + "--- 替代行动（议程 …）走界面这条路 ---");
-        {
+        void __RunCoreSec_L12077() {
             var cAlt = driver.Ctx;
             var bikes = CardByName(CardDatabase.Load(), "Ravenwing Bikes");
             Check(bikes != null && bikes.TriggerOps("agenda") != null,
@@ -12118,10 +12163,11 @@ public static class BattleScene
                 }
             }
         }
+        __RunCoreSec_L12077();
 
         // ---- 5. 护卫限制 ----
         Debug.Log(P + "--- 护卫（Vanguard）限制目标 ---");
-        {
+        void __RunCoreSec_L12127() {
             var probe = RuleCore.NewBattle(
                 DeckBuilder.StarterDeck(StarterCards.Of(StarterCards.EmberFaction), StarterCards.EmberFaction, 30, new System.Random(5)),
                 DeckBuilder.StarterDeck(StarterCards.Of(StarterCards.TideFaction), StarterCards.TideFaction, 30, new System.Random(6)),
@@ -12141,6 +12187,7 @@ public static class BattleScene
             Check(noGuard == RuleCodes.ErrAttackBlock, $"场上有护卫时打不了普通单位（应 ErrAttackBlock，实得 {RuleCodes.Describe(noGuard)}）");
             Check(guard == RuleCodes.OK, "场上有护卫时可以打护卫");
         }
+        __RunCoreSec_L12127();
 
         // ---- 5b. 眩晕 / 失明：**单一表示**（trait）+「回合开始时就在这个状态」的闸门 ----
         //
@@ -12153,7 +12200,7 @@ public static class BattleScene
         // 置 1 在 `CardScript__OnTurnStart.c:119-126`、摘下在 `CardScript__OnTurnEnd.c:124-134`。
         // 逐条出处见 `UnitState.IsStunned` / `StunnedAtStartOfTurn` / `RuleCore.EndTurn` 里那几段注释。
         Debug.Log(P + "--- 眩晕/失明：单一表示 + 只废一个回合 ---");
-        {
+        void __RunCoreSec_L12159() {
             // ---- 本地夹具（照 `RuleEngineTest` 那套最小形状；只为这一段用）----
             CardDef PUnit(string name, int cost, int atk, int hp, params string[] kws)
                 => new CardDef(name, name, "unit", "", null, "Test", cost, atk, hp, 0, kws);
@@ -12286,13 +12333,14 @@ public static class BattleScene
                       + "｜🧨 眩晕不解除 ⇒ 这里返回 `ErrStunned` ⇒ 红");
             }
         }
+        __RunCoreSec_L12159();
 
         // ---- 6. 技能与触发：引擎的**事件流** → 特效 ----
         //
         // 这两类特效以前**接不上** —— 不是特效的问题，是引擎里没有这两种事件。
         // 2026-09-12 引擎补上了 `EvtKind.Ability` / `EvtKind.Trigger`，这里验「真的变成画面」。
         Debug.Log(P + "--- 技能与触发（事件流 → 特效）---");
-        {
+        void __RunCoreSec_L12298() {
             var ember = StarterCards.Ember();
             var tide = StarterCards.Tide();
 
@@ -13856,6 +13904,7 @@ public static class BattleScene
             }
             else Debug.Log(P + "   （对手场上满了，跳过「对手放技能」用例）");
         }
+        __RunCoreSec_L12298();
 
         // ---- 7. 打完一整局 ----
         Debug.Log(P + "--- 打完一整局 ---");
@@ -14088,7 +14137,7 @@ public static class BattleScene
         // 用户 2026-09-27 拍板由我们在结算处记（判据 → `Shell/BattleLogData.cs` 文件头）。
         // 断言盯两件最容易出事、又最难发现的事：① **只写一条**（结算那段代码每帧都跑，
         // 全靠 `!_endPanel.Visible` 那道闸放一次）② **数值与结算面板同源**（两处各算各的迟早不一致）。
-        {
+        void __RunCoreSec_L14094() {
             Check(BattleLogData.Count == logBefore + 1,
                   $"★ 结算**恰好**写了一条对局记录（打之前 {logBefore} → 打完 {BattleLogData.Count}）");
             var rec = BattleLogData.Count > 0 ? BattleLogData.All[0] : null;
@@ -14126,6 +14175,7 @@ public static class BattleScene
                 Check(rec.RecordingIndex == -1, $"回放编号 = -1（回放整条链还没做）");
             }
         }
+        __RunCoreSec_L14094();
         // ---- 结算「开门」视频（原版 `EndBattleDoors`；资产在 `Resources/Art/videos/`）----
         // 反编译 `SetupDoor` 返回 `VideoClip.length`、调用方拿它 WaitForSeconds —— 这里就对这条约定对账：
         // **推够片长之前内容层不能揭晓，推够了必须揭晓**。
@@ -14351,7 +14401,7 @@ public static class BattleScene
         //   （`BattleDriver.cs:2150`），而上面第 ④ 条已经把它置真过 —— 不清的话这一节整段走空
         //   （`LeaveBattle` 第一句就 `return`，`LeaveRoomCount` 一动不动 ⇒ 会变成一个**假绿**）。
         Debug.Log(P + "--- 联机局的出口：先离开房间（A850）---");
-        {
+        void __RunCoreSec_L14357() {
             driver.Begin(null, null, 20261017);      // 清出口闩（同 `Restart()` 那条路）
             Step(BattleDriver.TurnHeadsUpHold + 0.3f);
 
@@ -14403,6 +14453,7 @@ public static class BattleScene
                     NetRuntime.Instance.LobbyHandled = lobbyWas.Value;
             }
         }
+        __RunCoreSec_L14357();
 
         // ==================================================================
         //  🆕 2026-10-24（执行代理 `A13` · 转贴 `B1` 报告 §五）：
@@ -14421,7 +14472,7 @@ public static class BattleScene
         //     用的是**卡名** —— 生产路径上 `BattleEvent.CardId` 装的就是 `CardDef.Name`。
         //  🧨 灭自证在每一条的文案里（删分流支 / 把 ③ 加回来 / 把监听者族的载体改成攻击事件）。
         Debug.Log(P + "--- W63/D3：UnitAttack(50) 归口到技能动画 ---");
-        {
+        void __RunCoreSec_L14427() {
             driver.Begin("Ultramarines", "Goff", 20260924, firstSeatOverride: driver.MyIndex);
             var cD3 = driver.Ctx;
             int meD3 = driver.MyIndex, foeD3 = 1 - driver.MyIndex;
@@ -14645,6 +14696,7 @@ public static class BattleScene
                 else Debug.Log(P + "   （敌方阵营里没有可用作靶子的普通部队 ⇒ 跳过 D3 那一组）");
             }
         }
+        __RunCoreSec_L14427();
 
         // 🆕 2026-10-24（执行代理 `E8`）：手牌三组断言（旋转/缩放所有权 · 重排闸 · 回弹）+ `initialCardScale` 口径钉。
         //   零前提（自建探针、`finally` 还原 `CardTween.Mode` / `LinkEnabled`），插哪都行。
@@ -14664,7 +14716,7 @@ public static class BattleScene
         //    「卡池可以换」这件事的活证明）。这一节才是「原版 1131 张真的打进一局」：
         //    **不带参数** `Begin()` = 默认两个原版阵营 + 从原版卡池自动凑牌。
         Debug.Log(P + "--- 原版卡牌接进对战（Ultramarines vs Goff）---");
-        {
+        void __RunCoreSec_L14670() {
             // ⚠️ 这里必须**显式传**阵营：`Begin` 只在参数非 null 时覆盖字段（那是对的行为 ——
             //    重开一局不该把阵营悄悄改回默认），而上一节已经把字段设成 Ember/Tide 了。
             //    「按 Play 时用哪两个」是另一回事：`Start()` 调的是无参 `Begin()`，
@@ -17710,6 +17762,7 @@ public static class BattleScene
             Shot(cam, "10_原版卡_AI回合");
             ClearEffects();
         }
+        __RunCoreSec_L14670();
 
 
         // ---- 8b. 卡框档（🔴 2026-09-27：判据整个换了）----
@@ -17722,7 +17775,7 @@ public static class BattleScene
         //      （坑表已把这条映射标成「不存在」，代码只改了 `special`）。
         // **用户 2026-09-27 拍板**：本作全解锁、不做升级/合成 ⇒ **所有卡一律取该阵营的【最高档】框**。
         Debug.Log(P + "--- 卡框档（一律最高档）---");
-        {
+        void __RunCoreSec_L17729() {
             var f1 = CardArt.Frame("Ultramarines", "common");
             var f4 = CardArt.Frame("Ultramarines", "legendary");
             Check(f1 != null && f1.name.Contains("tier" + CardArt.MaxTier),
@@ -17831,6 +17884,7 @@ public static class BattleScene
             Check(CardProgress.Level("UM19") == 1,
                   "（收尾）`UM19` 的等级还原成 1 —— 不给后面那些节留怪状态");
         }
+        __RunCoreSec_L17729();
 
         // ---- 9. 卡组编辑器编的那套牌 → 对战（2026-09-12 接的最后一环）----
         // 第 8 节验的是「自动凑一副原版牌也能打」；这一节验**玩家自己编的那副**能不能真的打进对局 ——
@@ -17838,7 +17892,7 @@ public static class BattleScene
         // ⚠️ 存档必须**隔离**（`DeckStore.OverridePath` 指到临时文件），绝不碰玩家的真存档 ——
         //    做法和 `DeckScene.cs` 那一段一样。
         Debug.Log(P + "--- 卡组编辑器编的那套牌 ---");
-        {
+        void __RunCoreSec_L17845() {
             string tmpStore = System.IO.Path.Combine(OutDir, "decks_selftest.json");
             var pool9 = CardDatabase.Load();
             string savedOverride = DeckStore.OverridePath;
@@ -18228,13 +18282,14 @@ public static class BattleScene
                 if (File.Exists(tmpStore)) File.Delete(tmpStore);
             }
         }
+        __RunCoreSec_L17845();
 
         // ---- 9b. 🆕 2026-09-26：**遭遇模式（Skirmish）真能开一局** ----
         // 起因：预组那一池 103 副里 **54 副是 12 张的遭遇牌**，在此之前点它们开不了局
         // ⇒ 预组页只敢列经典那 29 副。现在引擎侧支持了，这节验的就是**这条链通到底**：
         // 一副真预组 → `SetPendingBattleDeck` → `BeginFromDeckLibrary` → 按 `gameMode` 建局。
         // 判据（值本身的来源）→ `RuleEngine/Core/GameplayVariables.cs`（唯一出处）。
-        {
+        void __RunCoreSec_L18241() {
             PrebuiltDecks.Deck sk = null;
             foreach (var d in PrebuiltDecks.Tab)
                 if (d != null && d.gameMode == (int)GameMode.Skirmish && d.complete) { sk = d; break; }
@@ -18309,6 +18364,7 @@ public static class BattleScene
                 Check(!driver.Vars.IsSkirmish, "验完**退回经典**（后面的自检按经典那套账写）");
             }
         }
+        __RunCoreSec_L18241();
 
         // ---- 9b-2. 🆕 2026-10-06（A147）：**遭遇局开局里程碑 = `x0`**（原版是**事件驱动**、不是按生命反推）----
         // 判据（`d:/2/tools/decomp_full/`，三个方法体都在）：
@@ -18322,7 +18378,7 @@ public static class BattleScene
         //   （找不到那样的督军 ⇒ 当场红，不静默跳过）。
         //   🔴 2026-11-02：遭遇档 `warlordLifeChange` 由 −10 改为 **0**（经典 +10）⇒ 上面那个「≤ 20」
         //   只能靠卡面 20 的督军达成（原来靠 −10 把 30 血压下来）⇒ 夹具改成**显式换督军**。
-        {
+        void __RunCoreSec_L18329() {
             var pool147 = CardDatabase.Load();
             // 找一张「遭遇局起始生命 ≤ 20」的督军（= 卡面血 + 本模式增量 ≤ 20）。
             // 🔴 **2026-11-02 改**：原来靠 `Health - 10` 把 30 血压到 20；现在遭遇档增量 = **0**
@@ -18409,6 +18465,7 @@ public static class BattleScene
                 }
             }
         }
+        __RunCoreSec_L18329();
 
         // ---- 9b-3. 🆕 2026-10-11（批次 · A375）：**一局打完 ⇒ 骷髅进日常计数**
         //   —— 这条线**原来整条是断的**（日常那个计数是个出厂 mock，没有「一局结束 → 累加」这条路）。
@@ -18431,7 +18488,7 @@ public static class BattleScene
         //   ③ 换成 `_foeWarlordMinHp`（A147 之前的**旧口径** `SkullsFor(最低生命)`）——
         //   ⚠️ **本节三段照样全绿**（经典局起始血 25~40，两种口径在这些值上同值）⇒ 分开这两种口径的
         //   **不是本节**，而是**上面 9b-2 那节新加的那条**（遭遇局开局 `x0` ⇒ 日常计数也 +0；旧口径那时会 +1）。
-        {
+        void __RunCoreSec_L18438() {
             int baseA375 = DailyData.SkullsCountValue();      // 本节起点（收工还原）
             // ⚠️ 座位**每局 `Begin` 之后重取一次** —— `MyIndex` 就是 `_me`，而它是在 `Begin` 里定下来的
             //   （`BattleDriver.cs:1625`）。在 `Begin` 之前读，拿到的是**上一局**留下的那个座位。
@@ -18502,6 +18559,7 @@ public static class BattleScene
             Step(BattleDriver.TurnHeadsUpHold + 0.3f);
             ClearEffects();
         }
+        __RunCoreSec_L18438();
 
         // ---- 9c. 🆕 2026-09-26：**玩家自建的遭遇卡组也能开一局** ----
         // 9b 验的是**预组**那条路（模式从预组数据的 `gameMode` 来）。这一节验的是**玩家自己的卡组**：
@@ -18509,7 +18567,7 @@ public static class BattleScene
         // 在此之前**这条路是断的**：`RecentDecks` 里没有模式字段，`BeginFromDeckLibrary` 对手编卡组
         // **恒按经典**开（12 张的牌会被当成 30 张开，牌库两回合抽干）。
         // 判据（模式为什么挂在卡组上）→ `资料/加时与冲突模式_原版规格.md` §2.7。
-        {
+        void __RunCoreSec_L18516() {
             string tmpSk = System.IO.Path.Combine(OutDir, "decks_skirmish_selftest.json");
             var poolSk = CardDatabase.Load();
             string savedOverrideSk = DeckStore.OverridePath;
@@ -18657,6 +18715,7 @@ public static class BattleScene
                 try { if (File.Exists(tmpSk)) File.Delete(tmpSk); } catch { /* 自检里删不掉无所谓 */ }
             }
         }
+        __RunCoreSec_L18516();
 
         // ---- 9d. 🆕 2026-10-15（A383）：**本局真正的模式号**（`PlayMode` / `MatchType`）----
         // A383 的病：**模式号从来没进过对局** —— 入口窗知道玩家是从哪扇窗进来的，但对局那一侧只拿到
@@ -18677,7 +18736,7 @@ public static class BattleScene
         //   本节验的是 **`PlayMode`**（= **玩家从哪扇窗进来的**）。两者是**两条独立通道** ——
         //   第 ④ 段专门钉这一条（灭自证：一副 12 张的牌从**排位窗**开出去）。
         Debug.Log(P + "--- A383：本局真正的模式号（`PlayMode` / `MatchType`）---");
-        {
+        void __RunCoreSec_L18684() {
             string tmpPm = System.IO.Path.Combine(OutDir, "decks_playmode_selftest.json");
             var poolPm = CardDatabase.Load();
             string savedPm = DeckStore.OverridePath;
@@ -18995,13 +19054,14 @@ public static class BattleScene
                 try { if (File.Exists(tmpPm)) File.Delete(tmpPm); } catch { /* 自检里删不掉无所谓 */ }
             }
         }
+        __RunCoreSec_L18684();
 
         // ---- 10. 战术卡：**真的用鼠标拖出去打**（端到端）----
         // 第 9 节验的是「战术卡进得了牌组」、`RuleEngineTest` 验的是「引擎打得出去」——
         // 中间那段**拖拽路径**（`CardInteraction.ResolveDrop` 认不认敌方半场、
         // `OnCardDeployed` 走不走战术分支）只有真拖一次才算验过。
         Debug.Log(P + "--- 战术卡：鼠标拖出去打 ---");
-        {
+        void __RunCoreSec_L19008() {
             var poolT = CardDatabase.Load();
             CardDef pickT = null;
             foreach (var c in poolT)
@@ -19163,6 +19223,7 @@ public static class BattleScene
                 }
             }
         }
+        __RunCoreSec_L19008();
 
         // ---- 11. 造牌 / 免费部署：**画面真的跟上了没有**（定点驱动）----
         // 第 10 节验的是「拖得出去、引擎结算了」；引擎那边 `RuleEngineTest` 查得很密
@@ -19171,7 +19232,7 @@ public static class BattleScene
         // 部署出来的单位**画面上有没有那一格**。这一节就是补这一段 ——
         // 判据是 `driver.HandCount == 引擎手牌张数`（视图和引擎不同步时这两个数会分叉）。
         Debug.Log(P + "--- 造牌 / 免费部署：画面跟上没有 ---");
-        {
+        void __RunCoreSec_L19178() {
             var poolC = CardDatabase.Load();
 
             // ① 造牌：`Mercurial Host`（帝皇之子 4 费）→ `Create 3 random Combat Elixir in your hand`
@@ -19233,11 +19294,12 @@ public static class BattleScene
                           $"画面手牌 {driver.HandCount} == 引擎手牌 {c.Players[0].Hand.Count}");
                 });
         }
+        __RunCoreSec_L19178();
 
         // ---- 12. 投降（原版 `BattleResult.Forfeit`；2026-09-12 用户点名要的）----
         // ⚠️ 走的是**公开方法** `BattleDriver.Forfeit()`（按键那条路只是临时入口，
         //    原版没找到投降按钮）。断言四件事：判负、记下是谁投的、结算面板出得来、副标题说清是投降。
-        {
+        void __RunCoreSec_L19244() {
             var drv = Object.FindObjectOfType<BattleDriver>();
             // 🔴 **A195**：原来是 `if (drv != null)`、**没有 `else`** ⇒ 找不到 driver 时下面整节（含 ★ 判据）静默跳过、
             //    section 照样绿。形状照同族那几处（§15 ⑧ / §15b / §15c / §17 早就是这写法）：条件不成立**当场红**。
@@ -19322,6 +19384,7 @@ public static class BattleScene
                 }
             }
         }
+        __RunCoreSec_L19244();
 
         // ---- 12b. 🆕 2026-10-19（战斗线 T07）：**结算与胜负门** —— 平局口径 · 战后收尾闸 ----
         // 判据全集 → `资料/普查产出_1015战斗/D3_结算胜负门时序与战斗音响cue表.md` 表 A ·
@@ -19331,7 +19394,7 @@ public static class BattleScene
         //   · 战后重入闸：`BattleManager__DeadHero.c:71-79` —— `battleStage == PostBattle(60)` ⇒ LogWarning + return；
         //   · 战后收尾：`BattleManager__StopBattleAfterBattleEnd.c` —— 停协程 / 收换牌 / 关教程指针 /
         //     `ClockManager.StopClock` / `ForcePopUpClose` / 关 `activeSkillDesc`。
-        {
+        void __RunCoreSec_L19338() {
             var t7a = StarterCards.Of(StarterCards.EmberFaction);
             var t7b = StarterCards.Of(StarterCards.TideFaction);
 
@@ -19406,12 +19469,13 @@ public static class BattleScene
                     + "（原版同形：`battleStage == 60` 那道重入闸）");
             }
         }
+        __RunCoreSec_L19338();
 
         // ---- 13. 回合时钟（原版 `ClockManager`；2026-09-12 用户点名要的）----
         // 数值出处：`DefaultScenario.json:19-21`（60 / 10 / 15 秒）、`ClockManager__GetTotalTime.c`、
         // `ClockManager__Update.c:110-141`（超时 → 15 秒倒计时 → `EndTurnClick(true)` 自动结束回合）。
         // 批处理下没有帧循环，所以**手动按秒推表**（`TickClockForTest`），不是等真实时间。
-        {
+        void __RunCoreSec_L19418() {
             var drv = Object.FindObjectOfType<BattleDriver>();
             // 🔴 **A195**：原来是 `if (drv != null)`、**没有 `else`** ⇒ 找不到 driver 时下面整节（含 ★ 判据）静默跳过、
             //    section 照样绿。形状照同族那几处（§15 ⑧ / §15b / §15c / §17 早就是这写法）：条件不成立**当场红**。
@@ -19465,6 +19529,7 @@ public static class BattleScene
                 Shot(cam, "17_回合时钟");
             }
         }
+        __RunCoreSec_L19418();
 
         // ---- 13·b. 🔴 2026-10-22（`W63` P1②）：无行动 ⇒ **锁存 + 表按 4× 快进**，⛔ 不是立刻收回合 ----
         // 判据（逐条，`d:/2/tools/decomp_full/`）：
@@ -19474,7 +19539,7 @@ public static class BattleScene
         //     播一次 `OutOfActions`、锁存 `+0xb0`；
         //   · `ClockManager__Update.c:53-60` —— 锁存那格置位时 `elapsed += dt * 3.0`（常量实读 3.0）⇒ 表 **4×**；
         //   · `ClockManager__StartTimer.c:12` —— `+0xb0 = 0`（新回合复位）。
-        {
+        void __RunCoreSec_L19481() {
             // ⚠️ 这一节用 `FindFirstObjectByType`（本文件别处是已过时的 `FindObjectOfType`）——
             //    只为**不给本文件再添一条 `CS0618` 警告**，语义逐字相同（只可能有一个 `BattleDriver`）。
             var drv = Object.FindFirstObjectByType<BattleDriver>();
@@ -19525,11 +19590,12 @@ public static class BattleScene
                 }
             }
         }
+        __RunCoreSec_L19481();
 
         // ---- 14. 设置面板 → 投降（**原版就是这么进的**）----
         // 出处：`BattleSettingsWindow.cs:9` `resignButton`；入口 `SettingsBtn`（权威表 x[1808.0,1871.9] y[9.2,73.1]）。
         // 第 12 节验的是「投降这个动作」，这一节验的是「**从哪个门进去**」—— 少一个都不算还原。
-        {
+        void __RunCoreSec_L19536() {
             var drv = Object.FindObjectOfType<BattleDriver>();
             // 🔴 **A195**：原来是 `if (drv != null)`、**没有 `else`** ⇒ 找不到 driver 时下面整节（含 ★ 判据）静默跳过、
             //    section 照样绿。形状照同族那几处（§15 ⑧ / §15b / §15c / §17 早就是这写法）：条件不成立**当场红**。
@@ -20733,6 +20799,7 @@ public static class BattleScene
                 Shot(cam, "18b_投降之后");
             }
         }
+        __RunCoreSec_L19536();
 
         // ---- 13d. 场上卡按展示场景分层（🆕 2026-09-19）----
         // 🔴 原版在 inPlay 类状态把**整张 `2DCard` 关掉**（`Card2DController__Toggle.c:5-8`，
@@ -20742,7 +20809,7 @@ public static class BattleScene
         // ⚠️ 这条断言特别值：**出牌是「搬视图」不是「重建视图」**（为了不丢落位动画），
         //    所以「换场景」那一步很容易漏 —— 漏了的话**督军是对的、自己打出去的兵带着卡框**，
         //    连截图都不容易一眼看出来是同一个 bug。
-        {
+        void __RunCoreSec_L20749() {
             var drv = Object.FindObjectOfType<BattleDriver>();
             // 🔴 **A195**：原来是 `if (drv != null)`、**没有 `else`** ⇒ 找不到 driver 时下面整节（含 ★ 判据）静默跳过、
             //    section 照样绿。形状照同族那几处（§15 ⑧ / §15b / §15c / §17 早就是这写法）：条件不成立**当场红**。
@@ -21551,6 +21618,7 @@ public static class BattleScene
                 else Debug.Log(P + "   （这次没建 3D 战场 ⇒ 跳过「卡在 3D 那一层」那组断言）");
             }
         }
+        __RunCoreSec_L20749();
 
         // ---- 14b. 回放条（原版 `ReplayButtons`；2026-09-17）----
         // 坐标悬案已复核（`ReplayBar.cs` 文件头）：**坑 38 对、坑 35 错** —— 它在**屏内顶部**
@@ -21566,7 +21634,7 @@ public static class BattleScene
         //   · 动作**挂起到 `LateUpdate`** ⇒ 断言里必须再调 `drv.ApplyPendingReplayForTest()` 才算落账；
         //   · 手搓路（`ReplayClickAt` / `ReplayBar.Hit`）**已退场** —— 本段末尾有行为 + 结构两条钉住它。
         Debug.Log(P + "--- 回放条（原版 ReplayButtons）---");
-        {
+        void __RunCoreSec_L21573() {
             var drv = Object.FindObjectOfType<BattleDriver>();
             var rb = drv != null ? drv.Replay : null;
             Check(rb != null, "回放条建起来了");
@@ -21685,13 +21753,14 @@ public static class BattleScene
                 rb.Setup(false);
             }
         }
+        __RunCoreSec_L21573();
 
         // ---- 14c. 单位语音条（原版 `Unit Chat`；2026-09-17）----
         // 形状/数值/「哪些是我们挑的」→ `Battle/UnitChatPanel.cs` 文件头；
         // 数据（**张数/条数不写死，下面直接数源文件**）→ `Resources/voice_lines.json`，
         // 由 `工具/import_original_audio.py` 从原版解包资源生成。
         Debug.Log(P + "--- 单位语音条（原版 Unit Chat）---");
-        {
+        void __RunCoreSec_L21698() {
             var drv = Object.FindObjectOfType<BattleDriver>();
             var chat = drv != null ? drv.UnitChat : null;
             Check(chat != null && chat.Ready, "语音条建起来了");
@@ -23037,6 +23106,7 @@ public static class BattleScene
                 drv.SetReplayPaused(false);
             }
         }
+        __RunCoreSec_L21698();
 
         // ---- 15. 手感补间（用户 2026-09-13 点名的六件）----
         // 参数全在 `CardFeel.cs`，**每一条都有出处**（原版 AnimationClip / UnitTweenSO /
@@ -23044,7 +23114,7 @@ public static class BattleScene
         // ⚠️ 这一段**显式打开** `animateFeel` —— 前面那十几节的断言要的是「当场精确的坐标」，
         //    和 `HandLayout.animateRelayout` 是同一条规矩（见 `BuildAndSaveScene`）。
         Debug.Log(P + "--- 手感补间（发牌 / 攻击 / 命中 / 阵亡 / 数值 / 重排）---");
-        {
+        void __RunCoreSec_L23051() {
             // ① 先把「参数表」本身钉住 —— 抄错一位整套手感就不对，而**截图看不出来**
             // ② **出处登记表**：每个常量都必须登记自己是「原版字段 / 原版推导 / 我们挑的」三档里的哪一档
             //    （用户 2026-09-13 追问过「这些都是原版资料里的参数吧」—— 答案是**大部分是、有七处不是**，
@@ -25179,6 +25249,7 @@ public static class BattleScene
                 }
             }
         }
+        __RunCoreSec_L23051();
 
         // ---- 15b. 悬停信息层（tooltip，2026-09-20 新建）----
         // 判据逐条照全量反编译（正本 `CardPresentation/Core/Tooltip.cs` 头部那一段）：
@@ -25186,7 +25257,7 @@ public static class BattleScene
         //   按下鼠标收起 / **护甲那个容器原版就没有 tooltip** ⇒ 我们也不给。
         // 批处理没有鼠标 ⇒ 走 `TickTooltipAt(world)`（**和鼠标那条路同一个函数**）。
         Debug.Log(P + "--- 悬停信息层（tooltip）---");
-        {
+        void __RunCoreSec_L25193() {
             var drv = Object.FindObjectOfType<BattleDriver>();
             if (drv == null) Check(false, "找不到 BattleDriver");
             else
@@ -25371,6 +25442,7 @@ public static class BattleScene
                 }
             }
         }
+        __RunCoreSec_L25193();
 
         // ---- 15c. 🆕 2026-09-21：**关键词（trait）的 tooltip** ----
         // **原版这条链**（全量反编译）：关键词段整项套 `<link=<DefinedTrait枚举名>>`
@@ -25386,7 +25458,7 @@ public static class BattleScene
         //   ⚠️ 摆回来后**必须放回**（本文件别处同形，见那对 `langBefore`）。
         var langBefore15c = Loc.Current;
         Loc.RestoreForTest(AvailableLanguages.Chinese);
-        {
+        void __RunCoreSec_L25393() {
             // ① 文案表本身：**从规范键表生成的**，不是手抄进 C# 的 —— 期望值取 `Loc` 的 `Card_Trait/*` 键数（2026-10-31 现读 65），⛔ 不写死数字
             Check(TipText.TraitCount == Loc.CardTraitKeyCount,
                   $"trait 文案表条数 = `Card_Trait/*` 规范键数（实际 {TipText.TraitCount} / 期望 {Loc.CardTraitKeyCount}）"
@@ -26598,12 +26670,13 @@ public static class BattleScene
             // 🔴 2026-10-11（`V5` 双语族）：把语档放回去（本段开头摆成了中文档）
             Loc.RestoreForTest(langBefore15c);
         }
+        __RunCoreSec_L25393();
 
         // ---- 16. 「原版有、我们原来缺」的 HUD 件（2026-09-13 补摆）----
         // 清单与绝对坐标出自 `资料/战斗UI_原版对账表.md` §三点五③；逐件出处写在 `BuildHudExtras` 里。
         // 这一节验的是「**摆上去了、图取得到、位置和资料对得上**」—— 那批件全是显示件，没有行为可验。
         Debug.Log(P + "--- 原版有、我们原来缺的 HUD 件 ---");
-        {
+        void __RunCoreSec_L26610() {
             var drv = Object.FindObjectOfType<BattleDriver>();
             if (drv == null) Check(false, "找不到 BattleDriver");
             else
@@ -28276,6 +28349,7 @@ public static class BattleScene
                 }
             }
         }
+        __RunCoreSec_L26610();
 
         // ---- 16·b. 🆕 2026-10-19（A1502②）：**名牌上那层头像立绘**（`Avatar Item Small/Image Container/Image`）----
         //  生产代码 = `Battle/BattleDriver.cs` 的 `HudAbsTex` / `AvatarTex` / `BotAvatarIndex` /
@@ -28296,7 +28370,7 @@ public static class BattleScene
         //   · `Player Profile Border` 那张图的**中心是不透明黑** ⇒ 立绘的 z 必须**更小**（= 更靠前），
         //     否则画面上就是 A1502② 一开始看到的那两块「空黑框」。
         Debug.Log(P + "--- A1502②：名牌上的头像立绘（两层）---");
-        {
+        void __RunCoreSec_L28303() {
             var drv = Object.FindObjectOfType<BattleDriver>();
             if (drv == null) Check(false, "找不到 BattleDriver");
             else
@@ -28602,6 +28676,7 @@ public static class BattleScene
                 Step(BattleDriver.TurnHeadsUpHold + 0.3f);
             }
         }
+        __RunCoreSec_L28303();
 
         // ---- 16·c 🔴 2026-10-22（E-C）：换牌期那 8 条原版 `BattleHud*` legacy clip 的接线 ----
         //  判据 → `资料/普查产出_1022/E-C_BattleHud8条.md` §三；实现/坑 → `Battle/BattleHudAnim.cs` 文件头。
@@ -28609,7 +28684,7 @@ public static class BattleScene
         //  ③ 两个端点（Hidden 的 9 个 delta / Show 末帧全 0）④ 触发链（换牌进/出各播哪条）。
         //  🧨 各条都写清「改回 `alpha = 0` 硬切 / 把 delta 写成绝对值 ⇒ 红」。
         Debug.Log(P + "--- 换牌期 HUD 动画（8 条 BattleHud* legacy clip）---");
-        {
+        void __RunCoreSec_L28616() {
             var drv = Object.FindObjectOfType<BattleDriver>();
             if (drv == null) Check(false, "★ E-C（前提）找不到 BattleDriver");
             else
@@ -28782,12 +28857,13 @@ public static class BattleScene
                 }
             }
         }
+        __RunCoreSec_L28616();
 
         // ---- 17. 开局换牌（原版 `Mulligan` 子树 / 规则书 :46）----
         // 引擎侧的规则账在 `RuleEngineTest.TestMulligan` 里（15 条）；这一节验的是**画面这一侧**：
         // 换牌在 BeginTurn **之前**、面板的件都在、点「换」真的标记、点「完成」真的换掉并开打。
         Debug.Log(P + "--- 开局换牌（Mulligan）---");
-        {
+        void __RunCoreSec_L28794() {
             var drv = Object.FindObjectOfType<BattleDriver>();
             if (drv == null) Check(false, "找不到 BattleDriver");
             else
@@ -29978,6 +30054,7 @@ public static class BattleScene
                 drv.offensivePhaseEnabled = savedOff;
             }
         }
+        __RunCoreSec_L28794();
 
 
         // ---- 19-z. 🆕 2026-10-25（完全复刻 · 执行代理 A · 第 3 轮）：**目标型单位卡的两段式手势**（表现半）----
@@ -29989,7 +30066,7 @@ public static class BattleScene
         //   （`ShowPotentialTargets(mode=1)` + 等 `UIstate 9`）→ `Update.c:1103-1163`（点目标校验）→
         //   `:903-970`（取消 ⇒ 整张回手）。
         Debug.Log(P + "--- 两段式选目标（targeted 单位卡）---");
-        {
+        void __RunCoreSec_L29996() {
             // 一张**夹具** targeted 单位卡：`Rally: Deal 2 damage to an enemy`（不含 `troop` ⇒ 敌方督军也是合法目标，
             //   这样不用往对面板上塞单位就能验「点中了谁」）。
             var tdef = new RuleEngine.CardDef("SelfTestTargeted", "SelfTestTargeted", "unit",
@@ -30057,6 +30134,7 @@ public static class BattleScene
             driver.SetReplaySessionForTest(false);
             Debug.Log(P + "   （回放那一手仍走了正常的落位入口 dropped=" + dropped2+ "；被只读闸挡下 —— 只记录，不断言结果）");
         }
+        __RunCoreSec_L29996();
 
         // ---- 19·b. 选目标态：池子非空但**棋盘上一个都点不到**（`n == 0` 闸）----
         //   🆕 2026-10-26（执行代理 `A2`）。判据：原版 `_ResolvePlayCardFromHand_d__447__MoveNext.c:849-860`
@@ -30071,7 +30149,7 @@ public static class BattleScene
         //      而 `EffectResolver.ApplyTargetFilters` 的兵种筛对「原版没给兵种」的单位是**保留**
         //      ⇒ 它会混进池子、让 `clickable0` 变成 1（那就是假红）。
         Debug.Log(P + "--- 选目标态：池非空但棋盘上一个都点不到（n == 0 闸）---");
-        {
+        void __RunCoreSec_L30078() {
             var bdef = new RuleEngine.CardDef("SelfTestOnlySelfTarget", "SelfTestOnlySelfTarget", "unit",
                                               "Rally: Heal 2 to a friendly Vehicle",
                                               "common", "Test", 0, 1, 5, 0, null,
@@ -30169,6 +30247,7 @@ public static class BattleScene
             Check(!driver.AwaitingPlayTarget && removedUnits >= 1 && removedHand >= 1,
                   "收尾：夹具清回干净（棋盘清掉 " + removedUnits + " 只、手牌清掉 " + removedHand + " 张），没留等待态");
         }
+        __RunCoreSec_L30078();
 
         // ---- 19·c. 🆕 2026-10-27（音频线 `B9` E4BDR · 新账「出对半」）：**targeted 战术卡进等目标态 ⇒ 溶卡**
         //   判据 = `CardScript__MoveIntoFieldFromHand.c:60-75`：`cardType ∈ {0x14,0x28}` 且 `targeted`
@@ -30178,7 +30257,7 @@ public static class BattleScene
         //      上面 19·a/19·b 两节用的都是单位卡夹具，所以它们**不受这一条影响**（这里另起一个非单位夹具）。
         //   ⚠️ **先写前提断言、再写结论断言**（本仓踩过「`if (x != null) Check(...)` 前提不成立就静默跳过」）。
         Debug.Log(P + "--- 出对半（targeted 战术卡进等目标态 ⇒ 溶卡 / 取消 ⇒ 淡回）---");
-        {
+        void __RunCoreSec_L30185() {
             var halfDef = new RuleEngine.CardDef("SelfTestTacticHalf", "SelfTestTacticHalf", "tactic",
                                                  "Deal 1 damage to an enemy",
                                                  "common", "Test", 0, 0, 1, 0, null, targeted: 1);
@@ -30224,13 +30303,14 @@ public static class BattleScene
             Check(!driver.AwaitingPlayTarget && halfRemoved == 1,
                   "收尾：夹具清回干净（手牌清掉 " + halfRemoved + " 张），没留等待态");
         }
+        __RunCoreSec_L30185();
 
         // ---- 20. 选牌面板（原版 `ChooseCardMenu`）：引擎不再替玩家挑 ----
         //   引擎那半在 `RuleEngineTest.TestPlayerChoice`（含「不同下标 → 不同卡」那条硬判据）；
         //   这一节验的是**表现层那半**：面板真的弹出来、点得动、选完关得掉。
         //   ⚠️ 必须走 `SimulatePlayViaPanel` —— **不是** `SimulatePlay`（那个直接调引擎、绕过面板）。
         Debug.Log(P + "--- 选牌面板 ---");
-        {
+        void __RunCoreSec_L30237() {
             var pool = CardDatabase.Load();
             var rd = CardDatabase.Find(pool, "Rapid Deployment");   // `Choose a troop in your hand. Lower its cost by 2`
             Check(rd != null, "卡池里有 `Rapid Deployment`（`Choose a troop in your hand`）");
@@ -30446,6 +30526,7 @@ public static class BattleScene
                 Step(0.2f);
             }
         }
+        __RunCoreSec_L30237();
 
         // ---- 20-b. 🆕 2026-10-14（账 `A1964`）：候选上限是【逐卡数据】，不是一条常数 ----
         //   原版 `choicesDefinition.maxTargets` **逐卡不同**（🆕 2026-10-19 现读当前 build 的
@@ -30473,7 +30554,7 @@ public static class BattleScene
         //     · 把 `ChooseShowLimit` 改成「一律返回全部候选」 ⇒ (a) 绿、**(b) 红**（3 变 4）。
         //   **两条必须同时绿**才说明「逐卡数据」真的在起作用 —— 只绿一条 = 那两种退化写法之一还活着。
         Debug.Log(P + "--- 选牌面板：候选上限是逐卡数据（A1964）---");
-        {
+        void __RunCoreSec_L30480() {
             // ⚠️ 面板是**一份对象四族共用**（`BattleDriver` 只有一个 `_choosePanel`）——
             //    这里先断一次「它是关着的」，免得拿别的族摆的东西当数。
             var showPanel = driver != null ? driver.Choose : null;
@@ -30655,6 +30736,7 @@ public static class BattleScene
                 Step(0.15f);
             }
         }
+        __RunCoreSec_L30480();
 
         // ---- 21. 🆕 2026-09-14：三选一 / 选效果 / 变身 —— **同一个面板**，候选不是卡池里的卡 ----
         //   为什么是同一个面板：原版 `ChooseCardMenu` 全树**只有两个调用点**（`ChoiceOfCardPlayer`
@@ -30667,7 +30749,7 @@ public static class BattleScene
         //     `BattleDriver.MakeChoiceCard` **合成一张卡**（源卡的插图 + 选项文字当效果文字，
         //     `cost = -1` ⇒ 不画费用六边形）。
         Debug.Log(P + "--- 三选一 / 选效果 / 变身面板 ---");
-        {
+        void __RunCoreSec_L30674() {
             var pool = CardDatabase.Load();
             var panel = driver != null ? driver.Choose : null;
             Check(panel != null, "面板还是那一个（三族共用，没另开第三份克隆）");
@@ -31262,6 +31344,7 @@ public static class BattleScene
                 Step(0.15f);
             }
         }
+        __RunCoreSec_L30674();
 
         Application.logMessageReceived -= dwCounter;
         Check(dotween == 0, $"全程没有 DOTween 补间报错（实测 **{dotween}** 条；"
@@ -31277,7 +31360,7 @@ public static class BattleScene
         //  验收口径 = `rect.width/height` == 原版那对 px（经**唯一那一份**换算 `LayoutSpace.Px`）。
         //  ⚠️ 这一段在 `logMessageReceived` 摘掉**之后** —— 探针建/毁不掺进上面那条 DOTween 计数。
         Debug.Log(P + "--- §A218 空节点工厂的 `sizeDelta`（`rect` 的宽高 = 原版矩形）---");
-        {
+        void __RunCoreSec_L31284() {
             // 一具「断这个节点的 `rect` = 原版那对 px」的小尺子（只本段用）。
             // 🔴 断的是 **`rect`** 而不是 `sizeDelta` —— 那正是本件的验收口径（写 `sizeDelta` 只是手段）。
             // 🔴 **父链缩放核查**：`rect` 与「设计 px」同量纲**只在父链 `lossyScale == 1` 时成立** ⇒ 每条都先断这条前置
@@ -31745,6 +31828,7 @@ public static class BattleScene
 
             Object.DestroyImmediate(a218root);      // 批处理下 `Destroy` 不生效
         }
+        __RunCoreSec_L31284();
 
         // ==================================================================
         //  🆕 2026-09-26（N4）：**联机客机的视图方向**（`_me = 1`）
@@ -32046,7 +32130,7 @@ public static class BattleScene
         // 🔴 用户 2026-09-27 拍板「做，我们需要录像」，并问了两件事：**专门的文件夹**（= `ReplayStore.Dir`）
         //    与 **「留最近 50 局、占多大」** ⇒ 这一节把「一局多大」**量出来**，50 局的占用就是它 ×50。
         Debug.Log(P + "--- 本地录像（录 → 量大小 → 放 → 对指纹）---");
-        {
+        void __RunCoreSec_L32053() {
             // 🔴 自检里那一局是**用 `SimulateAiTurn` 走的**（`SimpleAI.PlayTurn` + 回合推进）——
             //    它**现在也走同一条录制路**（`SimpleAI.Executed` 挂在引擎边界上；
             //    回合推进收口在 `EndTurnAndAdvance`）⇒ **自检这一局是完整录下来的**。
@@ -33789,6 +33873,7 @@ public static class BattleScene
             ReplayStore.ResetForTest();
             Check(ReplayStore.Count == 0, "自检收尾：清空临时目录");
         }
+        __RunCoreSec_L32053();
 
         // ---------------- 🆕 2026-10-12（A175）：`Auto Zoom` 的消费者（原版 `CombatAutoZoom`）----------------
         // 判据（全部实读，全文 → `Battle/CombatAutoZoom.cs` 文件头）：
@@ -33810,7 +33895,7 @@ public static class BattleScene
         // 🧨 **主改坏法**：① 把 `SetZoomLevel` 里「开关假 ⇒ 1.0」那一支删掉（关着也套曲线）⇒ 第 3 条红；
         //    ② 把 `if (!manualCamera)` 那道闸删掉 ⇒ 第 7 条红；③ 把 `TargetZoomLevel` 的 setter 里
         //    `ApplyFraming()` 删掉（只算不落）⇒ 第 4/6 条红（`FramingApplyCount` 也钉着这件事）。
-        {
+        void __RunCoreSec_L33817() {
             var az = driver.AutoZoom;
             Check(az != null && az.boardCamera == driver.boardCam && driver.boardCam != null,
                   "★ A175：3D 战场这一档下**消费者建出来了**，而且拿着的是**那台战场相机**"
@@ -34072,6 +34157,7 @@ public static class BattleScene
                     + " —— 玩家的真设置在整轮末尾由 `AutoZoom.RestoreForTest` 放回（见下面那段）");
             }
         }
+        __RunCoreSec_L33817();
 
         // ---------------- ★ A422（2026-10-12）：原版 `CombatCameraZoom` 那一件（手动缩放 / 拖拽 / 世界边界 / 平滑）----------------
         // 判据（全部实读，全文 → `Battle/CombatCameraZoom.cs` 文件头）：
@@ -34091,7 +34177,7 @@ public static class BattleScene
         //   `invertMouseScrollWheel false` / `dragSensitivity 0.005`）⇒ 第 2 条红；③ `SmoothDamp` 换成直接赋值 ⇒ 第 10 条红；
         //   ④ `ClampShiftLimits` 两条 `if` 改成 `else if` ⇒ 第 7 条（后者覆盖前者那一半）红；
         //   ⑤ 删掉 `if (manualCamera) return false;` ⇒ 第 11 条红；⑥ 删掉 `manualCamera = false` ⇒ 第 12 条红。
-        {
+        void __RunCoreSec_L34098() {
             var az422 = driver.AutoZoom;
             var cz422 = az422 != null ? az422.CameraZoomForTest : null;
             if (az422 == null || cz422 == null)
@@ -34401,6 +34487,7 @@ public static class BattleScene
                 az422.ForceRefresh();
             }
         }
+        __RunCoreSec_L34098();
 
         // ---------------- ★ A423（2026-10-12）：HUD 那颗「重置自动镜头」钮 ----------------
         // 判据（全是实读）→ `BattleDriver.ToggleCameraResetButton` 的注释（节点 `CenterCameraButton` ·
@@ -34411,7 +34498,7 @@ public static class BattleScene
         //      🔴 **2026-10-18（A964 前置）订正**：本行原来写的是「……顶替原版那个 48.443×45.846」—— 那是**错值**
         //      （`m_RaycastPadding` 的负值 = **外扩**，不是「往里缩」；判据见 `BattleDriver.CameraResetHitPxW` 上面那段）。
         //   ⑤ 点击不 Invoke 那条 `Action`（自己另写一次重算）⇒ 第 8 条红。
-        {
+        void __RunCoreSec_L34418() {
             Check(driver.CameraResetButtonBuilt && driver.CameraResetButtonArt == "40k_UI_bt_center_camera",
                   $"★ A423：HUD 上那颗「重置自动镜头」钮建出来了，而且就是原版那张图"
                 + $"（原版 `BattleHud.resetCameraZoomButton`(+0xa8) / 节点 `CenterCameraButton` / sprite `40k_UI_bt_center_camera`；"
@@ -34580,6 +34667,7 @@ public static class BattleScene
                 cz423.PointerOverUi = null;
             }
         }
+        __RunCoreSec_L34418();
 
         // ---------------- 🆕 2026-10-12（A388，W4 备好的原文照贴）：离场把静态钩子摘干净 ----------------
         // ⚠️ **本段测的是「摘」这个方法本身**（`DetachStaticHooks` + `StaticHookCount` 两个自检口）。
@@ -34592,7 +34680,7 @@ public static class BattleScene
         //   prefab 里有 `Volume`」时挂得上（`AttachPostFx` 取不到 Volume 就**出声并保持 null**）
         //   ⇒ 换个环境它可能少一条，写死数会把那种环境误报成红。用同一次运行的实测基线就没有这个问题。
         int hookedBefore388 = BattleDriver.StaticHookCount;
-        {
+        void __RunCoreSec_L34599() {
             // 🔴 **2026-10-14（A532）给下面那个 `16` 补出处**：`Begin()` 之后 **现读是 19 条**
             //   （`Unity/_tmp_view/battle.log:39110` 逐字：「A388：开局后静态钩子挂着 19 条」——
             //    与上面 A515 那段注释里说的「那 19 槽」一致）。这里写 **16 只是下限**、**故意不写 19**，
@@ -34621,6 +34709,7 @@ public static class BattleScene
             // ⚠️ 这一段**会把钩子摘光**（上面 A175 那一段已经用完 VFX 了，所以放在它之后没问题）；
             //    若将来还要在这之后用 VFX，得先 `driver.Begin(...)` 把这一场接回来。
         }
+        __RunCoreSec_L34599();
 
         // ---------------- 🆕 2026-10-12（A388 的 b 半）：**真卸载**那一路（更硬）----------------
         // 🔴 为什么在 `CheckSavedScene` **之前**（W4 原文说「放整轮自检的最后」—— 这里必须把它读准）：
@@ -34631,7 +34720,7 @@ public static class BattleScene
         //    （`StaticHookCount` 早就是 0）⇒ 再断一次就是**恒真的假断言**」—— **那个前提是错的**
         //    （编辑模式不派 `OnDestroy`，判据见下面 (b) 段）：放它之后**不会**恒真，而会**红**。
         //    结论不变，理由是上面那句。
-        {
+        void __RunCoreSec_L34638() {
             // 🔴 **先把这一场接回来，否则这一条是恒真的假断言**：上面 (a) 已经把计数清成 0
             //    ⇒ 不接回来就是「0 → 销毁 → 还是 0」，什么都没验。`Begin()` 里会重新挂
             //    `HookAnimFxShake/HookAnimFxCards` 那一串（W4 §三 的注脚也是这么写的）。
@@ -45940,6 +46029,7 @@ public static class BattleScene
             // ⚠️ 销毁的是**组件**（不是 `driver.gameObject` —— 那是 `sceneRoot`）。
             // ⚠️ **仍然没验的那条真路径**：离开战场场景 → 再进一次（场景卸载 → 新 driver）—— 那要真 Play（D39）。
         }
+        __RunCoreSec_L34638();
 
         // ---------------- 🆕 2026-10-12（A431）：A417 接线 + A393 那 5 条场景侧 `AnimFXController` 真建出来了 ----------------
         // 这一段 = **验收**（生产那一跳在 `Battle/ArenaRuntimeLoader.cs:112-114`，H7 已接 —— 本件**只写断言**）。
@@ -46002,7 +46092,7 @@ public static class BattleScene
         Check(envGroupsFound == keys.Length,
               $"（前提）★ A431：三场都要能在旁挂 `sceneStandaloneBuild[]` 里按 `root` 找到一节"
             + $"（实得 {envGroupsFound} / {keys.Length}）—— 少了它，下面那条的期望值会静默变成 0/0/0");
-        {
+        void __RunCoreSec_L46009() {
             int stan = CardPresentation.ScenarioBlendableFactory.SceneStandaloneDataCount();
             Check(stan == 5,
                   $"★ A431：旁挂里 `sceneStandalone` 一节 = **5 条**（实得 {stan}；原版直读 = 5 ——"
@@ -46164,6 +46254,7 @@ public static class BattleScene
                 + $"（期望 **{totalWant}**，现读）—— ⛔ 这不是「没比」：条数为 0 时这两格必须**真的是 0 / 0**，"
                 + "多建一颗、或整节跳过，这里都会红");
         }
+        __RunCoreSec_L46009();
 
         // ---------------- 🆕 2026-10-13（A514）：场景侧 AnimFX 的**静默口**全部改成出声 ----------------
         // 判据 = **红线「不许静默失败」**（`CLAUDE.md` §三）+ **本文件族既有的出声范本**
@@ -46175,7 +46266,7 @@ public static class BattleScene
         //   ⇒ 放前面会把 A431 那一段的数字带偏。恢复是否成功，本段自己**回读一次「5 条」自证**。
         // ⚠️ **如实标一条**：`MakeAnimFx` 里第 3 条（`AddComponent` 回 null）**合成不出来** ⇒ 那一条
         //   **没有断言咬**，只有日志（见 `ScenarioBlendables.cs` 该处的注释）；下面 ④ 只咬得住另两条。
-        {
+        void __RunCoreSec_L46182() {
             var prefab514 = Resources.Load<GameObject>("ArenaPrefabs/battlearena2");
             Check(prefab514 != null,
                   "（前提）`Resources/ArenaPrefabs/battlearena2.prefab` 在（A514 段要用它）");
@@ -46390,6 +46481,7 @@ public static class BattleScene
                 + "（⚠️ 它自己会带出两条**别的**警告：`sounds.count` / `modules.count` 旁挂缺 —— 那是既有的出声口，不在本判据里）");
             UnityEngine.Object.DestroyImmediate(rootD);
         }
+        __RunCoreSec_L46182();
 
         // ---------------- 🆕 2026-10-13（A553 · 本段由 A606 落到宿主里）：场景侧重试闩 —— 「只在成功时置位」 ----------------
         // 判据 = 红线「不许静默失败」+「失败可自愈」：`LoadSceneStandalone()` 的 `_sceneStanTried`
@@ -46406,7 +46498,7 @@ public static class BattleScene
         //   ✅ 自带自证：本段最后一步必须把状态**还原成「已读到 5 条」**（`backE == 5` 那条就是它）。
         //   ⛔ 开关必须放 `finally` 里关掉（写不写对决定后面所有 `BuildSceneAnimFx` 走不走失败路）。
         // 出处 = `资料/普查产出_1013/WSmall2_场景重试闩.md` §五（成品代码逐字照贴，⛔ 一个字没改）。
-        {
+        void __RunCoreSec_L46413() {
             int a0 = CardPresentation.ScenarioBlendableFactory.SceneStandaloneLoadAttempts;
             var gotE = new List<string>();
             Application.LogCallback hE = (string m, string st, LogType ty) => { if (m != null) gotE.Add(m); };
@@ -46442,6 +46534,7 @@ public static class BattleScene
                   $"★ A553：「**重试成功**」那一句**出声一次**（抓到 {healE} 条，期望 1）—— 自愈必须**看得见**"
                 + "（⛔ 不是「悄悄好了」，那也算静默失败）；它只在**失败过之后**第一次读成功时响");
         }
+        __RunCoreSec_L46413();
 
         // ---------------- 🆕 2026-10-14（A394）：场景侧那个控制器也有 `modules` 层（触发点 = `SetData`）----------------
         // 判据（全是实读；全文 → `资料/普查产出_1012/H2_场景侧AnimFX.md` §四 +
@@ -46467,7 +46560,7 @@ public static class BattleScene
         //      「两条轨道是空的」这个**现状**，生成器一开始收字段它按设计必红（W5 当时就写明了）。
         //   ⑤ 生成器把键名写成 `manualTriggerCameraShakes.0.presetSO`（不带方括号）⇒ 也红
         //      （`WFModuleDef.CountList` 数的是 `key[n]` 前缀）。
-        {
+        void __RunCoreSec_L46474() {
             Check(WarpforgeVFX.WFSceneModuleFactory.IsImplemented("AnimFXModuleScreenShake"),
                   "★ A394：**场景侧**模块注册表里有 `AnimFXModuleScreenShake`"
                 + "（= `WFSceneModuleScreenShake` 贴了 `[WFSceneModuleKind]`）—— 没有它，场景侧这一层一个组件都建不出来");
@@ -46656,6 +46749,7 @@ public static class BattleScene
                 UnityEngine.Object.DestroyImmediate(prM);
             }
         }
+        __RunCoreSec_L46474();
 
         // ---------------- 🆕 2026-10-13（A463）：两件原版组件（`TouchInputManager` + `BattleCameraSreenSize`）----------------
         // 判据 = **`d:/2/tools/decomp_full/` 里两件各自的方法体**（逐句）：
@@ -46671,7 +46765,7 @@ public static class BattleScene
         // 🧨 主改坏法（逐条附在各自的断言上）：① 透镜位移的 x 不归零；② `instant` 那支不再抬 Action；
         //   ③ `TouchDragDelta` 取 `touch.position` 而不是 `deltaPosition`（= 本件最大的那处反编译坑）；
         //   ④ 捏合那一格符号取反；⑤ `vcam` 的 setter 不推给真相机；⑥ `UpdateDrag` 的 viewport 分母对调。
-        {
+        void __RunCoreSec_L46678() {
             // ================================================================
             //  一、`TouchInputManager`（原版 TypeDefIndex 2299）—— 原版输入层唯一的真相源
             // ================================================================
@@ -47110,6 +47204,7 @@ public static class BattleScene
             Debug.Log(P + "--- A463 段结束（下面还有别的段）---");
 
         }
+        __RunCoreSec_L46678();
 
         // 收尾：把玩家的 `Auto Zoom` / `Small Screen UI` 两格真设置**放回原样**
         // （本函数开头把它们压成了「关」，全程 `PersistOverride` ⇒ 只改内存、一个字节都没写盘）。
@@ -47153,7 +47248,7 @@ public static class BattleScene
         //    （纯引擎 + VfxMap，不建视图、不进游戏）。画面像不像归真机那一档
         //    （`资料/真Play待验清单.md`）。
         Debug.Log(P + "--- W57/T21：引擎事件缺口 A/E/F ---");
-        {
+        void __RunCoreSec_L47160() {
             // 夹具：一副「督军 + 20 张垫牌 + 指定手牌」的牌库（抽牌是 `pop_back` ⇒ 手牌倒序放）。
             List<CardDef> DeckOf(params CardDef[] hand)
             {
@@ -47307,6 +47402,7 @@ public static class BattleScene
                       "★ W57/T21-F（负例）：`turn_end` 那一拍**不**发 `TurnStart`（相位判据生效）");
             }
         }
+        __RunCoreSec_L47160();
 
         // 🔴 **2026-10-24（`E7`）**：联机活局开局收尾那两拍 —— ⚠️ 调用点已上移到
         //   `DestroyImmediate(driver)` **之前**（见那里 2026-10-24 的订正注）；本处只留说明，⛔ 别把调用搬回来。
@@ -47324,7 +47420,7 @@ public static class BattleScene
         //   未激活父链 → 建 Center 标签 → `SetWrapWidth` → 激活 → 读 `alignment`。
         //   复现不出 ⇒ 按「已被 `A266` 顺带消掉」结案（见 `资料/普查产出_1017/UI/R_界面线剩余条目现核.md`）。
         Debug.Log(P + "--- A1227：`SetWrapWidth` 在未激活父链上会不会改 `alignment` ---");
-        {
+        void __RunCoreSec_L47331() {
             var probeHost = new GameObject("A1227Probe");
             probeHost.SetActive(false);
             var probeLb = Label.Create(probeHost.transform, "probe", Vector3.zero, 5, Color.white,
@@ -47339,6 +47435,7 @@ public static class BattleScene
                 + "｜复现不出 ⇒ 本条按「已被 A266 顺带消掉」结案");
             Object.DestroyImmediate(probeHost);
         }
+        __RunCoreSec_L47331();
 
         // ============================================================ 🆕 **2026-10-24（`E7`）**
         //  **联机活局的开局收尾也要跑 `CombatAutoZoom.Initialize()` 与开场独白**

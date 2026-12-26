@@ -1,0 +1,874 @@
+{
+  "id": "social.chat.send_block_mute",
+  "version": 1,
+  "domain": "D-social",
+  "locale": "zh",
+  "calibrated": false,
+  "description": "聊天写路径（复刻 Player 隔离档，新档种子）：主菜单 ChatPreview 两行 → 点开 ChatPanel(Global) → 输入 ping + Enter 发送（行+1、预览刷新）→ 点 Vesper 头像开 Player Options Panel → Block player → 两钮确认框 OK → 该玩家消息/预览过滤、面板收起 → ESC 回主菜单看预览 → 重开聊天 →（条件段·需外部夹具）Global 禁言后输入/发送/hint 观察。原版离线聊天被 ChatBanProbe 封禁/收件箱替代，⛔ 不作 L4。",
+  "_status": "template_uncalibrated",
+  "state_mutating": true,
+  "requires_isolated_save": true,
+  "_oracle_allowed": false,
+  "_oracle_note": "原版侧 base steps 只记录 ChatPreview 被离线 mod/收件箱替代的不可采处境；不要点击原版信封后当聊天 golden，更不要对原版跑 replica 写 steps。",
+  "_evidence_plan": "replica: L2（🔶本地模拟聊天；无跨账号）；原版 vanilla 聊天运行 golden ⛔ 不可得 → 只能静态规范 + 复刻 L2",
+  "_runtime": "side=replica：需含会话446社交施工 + SocialProbeMap/SocialRuntimeStateProbe 的 PlayerBuild（本轮未重建、未运行）",
+  "env": {
+    "WF_RUNTIME_STATE_INTERVAL": "250"
+  },
+  "_calibration_notes": [
+    "targets_by_side.oracle 全部是候选选择器（出自取证 D 报告 §6.1 候选 + 原版 prefab 注释里的对象名），尚未在 ShellRuntimeOracleProbe 新采树上校准；坐标 [0,0] 是占位。原版离线客户端跑的是 mod + fake server：社交数据行是假数据/自设计，不能当 vanilla 数据 golden；聊天被 ChatBanProbe 封、顶部信封被离线收件箱替代。",
+    "steps 是 oracle 只记录不可采的只读子集；replica 在 steps_by_side.replica。",
+    "输入发送：点输入框 InputHit → 真键盘字母 → wf_click key enter。若发送后 state probe chat.input.value 未清空/消息数未增，先查焦点与 TextInputField.Editing。",
+    "Block 确认：ChatPanel.ShowConfirmation → ShowPopUp(text, OK, onConfirm, Cancel, null) ⇒ 两钮 popup ButtonLeft=OK(确认屏蔽)，ButtonRight=Cancel。",
+    "屏蔽立即移除该 playerId 的全部 ChatMessages 并落 BlockedPlayers；种子另一人 Orin 与本人 ping 保留。重启后仍过滤未在本模板内（另起同一隔离档进程）。",
+    "⛔ 此段需要外部测试夹具：产品没有任何 UI 可调 SetChannelMuted(0,true)，只有 Editor 自检调用它；runner 也不能调用 C# 方法。若以后主代理提供隔离档可用的夹具/开关，在 chat_before_mute 快照后注入，再继续后面的 marker。未注入时后段快照只证明「未禁言基线」，不得记禁言 PASS/FAIL。",
+    "Global 禁言后若已入盟才可见 Alliance 页签可验证「另一频道仍可发」；本场景新档未入盟只有 Global 一键，Alliance 分支留给已入盟隔离档另跑。",
+    "状态变更场景必须在隔离档上跑：当前 PlayerBuild 无存档根覆盖入口（SaveCenter.OverrideRoot 仅 Editor 注入），运行前须备份 C:/warpforgesave/WarpforgeSave 并在结束后恢复核对 hash，或等主代理先落地 WF_RUNTIME_SAVE_ROOT；⛔ 不得在用户真档上直接跑。"
+  ],
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 600
+    },
+    {
+      "op": "marker",
+      "name": "menu_before_chat"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "menu_before_chat",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "menu_chatpreview_before",
+      "targets_by_side": {
+        "replica": [
+          "social.mainmenu.chatpreview.root",
+          "social.mainmenu.chatpreview.container",
+          "social.mainmenu.chatpreview.row0",
+          "social.mainmenu.chatpreview.row1",
+          "social.mainmenu.chatpreview.icon",
+          "social.mainmenu.chatpreview.hit"
+        ],
+        "oracle": [
+          {
+            "key": "social.mainmenu.chatpreview.root",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "ChatPreview"
+          },
+          {
+            "key": "social.mainmenu.chatpreview.container",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "Container"
+          },
+          {
+            "key": "social.mainmenu.chatpreview.row0",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "Message Preview"
+          },
+          {
+            "key": "social.mainmenu.chatpreview.row1",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "Message Preview (1)"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "menu_chatpreview_before"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "主菜单右上 ChatPreview 的点击区（ChatHit，客户区坐标待校准；不是收件箱信封）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 900
+    },
+    {
+      "op": "marker",
+      "name": "chat_open_global"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "chat_open_global",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "chat_open_global",
+      "targets_by_side": {
+        "replica": [
+          "social.chat.root",
+          "social.chat.holder",
+          "social.chat.close_background",
+          "social.chat.close_background.image",
+          "social.chat.close_background.hit",
+          "social.chat.absorb_hit",
+          "social.chat.panel",
+          "social.chat.panel.background",
+          "social.chat.tab_buttons",
+          "social.chat.tab_buttons.buttons",
+          "social.chat.tabs_holder",
+          "social.chat.tab.global.root",
+          "social.chat.tab.global.content",
+          "social.chat.row.root",
+          "social.chat.row.bg",
+          "social.chat.row.friend_header",
+          "social.chat.row.player_header",
+          "social.chat.row.sender",
+          "social.chat.row.time",
+          "social.chat.row.avatar_frame",
+          "social.chat.row.avatar_profile_border",
+          "social.chat.row.message",
+          "social.chat.row.message_hit",
+          "social.chat.enter_text",
+          "social.chat.enter_text.background",
+          "social.chat.input",
+          "social.chat.input.placeholder",
+          "social.chat.input.text",
+          "social.chat.input.hit",
+          "social.chat.send_btn",
+          "social.chat.send_btn.image",
+          "social.chat.send_btn.hit",
+          "social.chat.close_btn",
+          "social.chat.close_btn.background",
+          "social.chat.close_btn.icon",
+          "social.chat.close_btn.hit",
+          "social.chat.options.panel",
+          "social.chat.options.background",
+          "social.chat.options.name",
+          "social.chat.options.buttons",
+          "social.chat.tabbtn.global",
+          "social.chat.tabbtn.global.bg",
+          "social.chat.tabbtn.global.icon",
+          "social.chat.tabbtn.global.label",
+          "social.chat.tabbtn.global.hit",
+          "social.chat.options.add_friend",
+          "social.chat.options.add_friend.image",
+          "social.chat.options.add_friend.text",
+          "social.chat.options.add_friend.hit",
+          "social.chat.options.challenge",
+          "social.chat.options.challenge.image",
+          "social.chat.options.challenge.text",
+          "social.chat.options.challenge.hit",
+          "social.chat.options.report",
+          "social.chat.options.report.image",
+          "social.chat.options.report.text",
+          "social.chat.options.report.hit",
+          "social.chat.options.block",
+          "social.chat.options.block.image",
+          "social.chat.options.block.text",
+          "social.chat.options.block.hit",
+          "social.chat.options.profile",
+          "social.chat.options.profile.image",
+          "social.chat.options.profile.text",
+          "social.chat.options.profile.hit"
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "chat_open_global"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "ChatPanel / Holder/Chat/Enter Text/InputField (TMP) 输入框"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 300
+    },
+    {
+      "op": "key",
+      "key": "p",
+      "_note": "真键盘逐字符键入 ping（TextInputField.InputTextFrame；也可用真 Enter 提交）"
+    },
+    {
+      "op": "key",
+      "key": "i",
+      "_note": "真键盘逐字符键入 ping（TextInputField.InputTextFrame；也可用真 Enter 提交）"
+    },
+    {
+      "op": "key",
+      "key": "n",
+      "_note": "真键盘逐字符键入 ping（TextInputField.InputTextFrame；也可用真 Enter 提交）"
+    },
+    {
+      "op": "key",
+      "key": "g",
+      "_note": "真键盘逐字符键入 ping（TextInputField.InputTextFrame；也可用真 Enter 提交）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 350
+    },
+    {
+      "op": "marker",
+      "name": "chat_input_typed"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "chat_input_typed",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "shot",
+      "name": "chat_input_typed"
+    },
+    {
+      "op": "key",
+      "key": "enter",
+      "_note": "真 Enter 提交：ChatSend.Send → 去重 → TryCacheMessage → PersistChatHistory → 本机回显 + 预览刷新"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 900
+    },
+    {
+      "op": "marker",
+      "name": "chat_after_send"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "chat_after_send",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "chat_after_send",
+      "targets_by_side": {
+        "replica": [
+          "social.chat.root",
+          "social.chat.holder",
+          "social.chat.close_background",
+          "social.chat.close_background.image",
+          "social.chat.close_background.hit",
+          "social.chat.absorb_hit",
+          "social.chat.panel",
+          "social.chat.panel.background",
+          "social.chat.tab_buttons",
+          "social.chat.tab_buttons.buttons",
+          "social.chat.tabs_holder",
+          "social.chat.tab.global.root",
+          "social.chat.tab.global.content",
+          "social.chat.row.root",
+          "social.chat.row.bg",
+          "social.chat.row.friend_header",
+          "social.chat.row.player_header",
+          "social.chat.row.sender",
+          "social.chat.row.time",
+          "social.chat.row.avatar_frame",
+          "social.chat.row.avatar_profile_border",
+          "social.chat.row.message",
+          "social.chat.row.message_hit",
+          "social.chat.enter_text",
+          "social.chat.enter_text.background",
+          "social.chat.input",
+          "social.chat.input.placeholder",
+          "social.chat.input.text",
+          "social.chat.input.hit",
+          "social.chat.send_btn",
+          "social.chat.send_btn.image",
+          "social.chat.send_btn.hit",
+          "social.chat.close_btn",
+          "social.chat.close_btn.background",
+          "social.chat.close_btn.icon",
+          "social.chat.close_btn.hit",
+          "social.chat.options.panel",
+          "social.chat.options.background",
+          "social.chat.options.name",
+          "social.chat.options.buttons",
+          "social.chat.tabbtn.global",
+          "social.chat.tabbtn.global.bg",
+          "social.chat.tabbtn.global.icon",
+          "social.chat.tabbtn.global.label",
+          "social.chat.tabbtn.global.hit",
+          "social.chat.options.add_friend",
+          "social.chat.options.add_friend.image",
+          "social.chat.options.add_friend.text",
+          "social.chat.options.add_friend.hit",
+          "social.chat.options.challenge",
+          "social.chat.options.challenge.image",
+          "social.chat.options.challenge.text",
+          "social.chat.options.challenge.hit",
+          "social.chat.options.report",
+          "social.chat.options.report.image",
+          "social.chat.options.report.text",
+          "social.chat.options.report.hit",
+          "social.chat.options.block",
+          "social.chat.options.block.image",
+          "social.chat.options.block.text",
+          "social.chat.options.block.hit",
+          "social.chat.options.profile",
+          "social.chat.options.profile.image",
+          "social.chat.options.profile.text",
+          "social.chat.options.profile.hit"
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "chat_after_send"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "ChatTab Global / Content 第 1 行（Vesper 的对方消息，Friend Header）→ Profile border/Hit（仅非本人头像有 Hit；点它 ShowOptionsFor）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 700
+    },
+    {
+      "op": "marker",
+      "name": "chat_options_open"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "chat_options_open",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "chat_options_open",
+      "targets_by_side": {
+        "replica": [
+          "social.chat.root",
+          "social.chat.holder",
+          "social.chat.close_background",
+          "social.chat.close_background.image",
+          "social.chat.close_background.hit",
+          "social.chat.absorb_hit",
+          "social.chat.panel",
+          "social.chat.panel.background",
+          "social.chat.tab_buttons",
+          "social.chat.tab_buttons.buttons",
+          "social.chat.tabs_holder",
+          "social.chat.tab.global.root",
+          "social.chat.tab.global.content",
+          "social.chat.row.root",
+          "social.chat.row.bg",
+          "social.chat.row.friend_header",
+          "social.chat.row.player_header",
+          "social.chat.row.sender",
+          "social.chat.row.time",
+          "social.chat.row.avatar_frame",
+          "social.chat.row.avatar_profile_border",
+          "social.chat.row.message",
+          "social.chat.row.message_hit",
+          "social.chat.enter_text",
+          "social.chat.enter_text.background",
+          "social.chat.input",
+          "social.chat.input.placeholder",
+          "social.chat.input.text",
+          "social.chat.input.hit",
+          "social.chat.send_btn",
+          "social.chat.send_btn.image",
+          "social.chat.send_btn.hit",
+          "social.chat.close_btn",
+          "social.chat.close_btn.background",
+          "social.chat.close_btn.icon",
+          "social.chat.close_btn.hit",
+          "social.chat.options.panel",
+          "social.chat.options.background",
+          "social.chat.options.name",
+          "social.chat.options.buttons",
+          "social.chat.tabbtn.global",
+          "social.chat.tabbtn.global.bg",
+          "social.chat.tabbtn.global.icon",
+          "social.chat.tabbtn.global.label",
+          "social.chat.tabbtn.global.hit",
+          "social.chat.options.add_friend",
+          "social.chat.options.add_friend.image",
+          "social.chat.options.add_friend.text",
+          "social.chat.options.add_friend.hit",
+          "social.chat.options.challenge",
+          "social.chat.options.challenge.image",
+          "social.chat.options.challenge.text",
+          "social.chat.options.challenge.hit",
+          "social.chat.options.report",
+          "social.chat.options.report.image",
+          "social.chat.options.report.text",
+          "social.chat.options.report.hit",
+          "social.chat.options.block",
+          "social.chat.options.block.image",
+          "social.chat.options.block.text",
+          "social.chat.options.block.hit",
+          "social.chat.options.profile",
+          "social.chat.options.profile.image",
+          "social.chat.options.profile.text",
+          "social.chat.options.profile.hit",
+          "social.chat.options.panel",
+          "social.chat.options.background",
+          "social.chat.options.name",
+          "social.chat.options.buttons",
+          "social.chat.options.add_friend",
+          "social.chat.options.add_friend.image",
+          "social.chat.options.add_friend.text",
+          "social.chat.options.add_friend.hit",
+          "social.chat.options.challenge",
+          "social.chat.options.challenge.image",
+          "social.chat.options.challenge.text",
+          "social.chat.options.challenge.hit",
+          "social.chat.options.report",
+          "social.chat.options.report.image",
+          "social.chat.options.report.text",
+          "social.chat.options.report.hit",
+          "social.chat.options.block",
+          "social.chat.options.block.image",
+          "social.chat.options.block.text",
+          "social.chat.options.block.hit",
+          "social.chat.options.profile",
+          "social.chat.options.profile.image",
+          "social.chat.options.profile.text",
+          "social.chat.options.profile.hit",
+          "social.chat.panel",
+          "social.chat.tabs_holder",
+          "social.chat.tab.global.root"
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "chat_options_open"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "Player Options Panel / Buttons / Block（节点名 Block，文案官方 Block player）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 700
+    },
+    {
+      "op": "marker",
+      "name": "chat_block_confirm"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "chat_block_confirm",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "chat_block_confirm",
+      "targets_by_side": {
+        "replica": [
+          "social.popup.confirm.root",
+          "social.popup.confirm.dark",
+          "social.popup.confirm.absorb_hit",
+          "social.popup.confirm.window",
+          "social.popup.confirm.background",
+          "social.popup.confirm.mask",
+          "social.popup.confirm.mask.fill",
+          "social.popup.confirm.message",
+          "social.popup.confirm.message_hit",
+          "social.popup.confirm.buttons",
+          "social.popup.confirm.primary.btn",
+          "social.popup.confirm.primary.image",
+          "social.popup.confirm.primary.text",
+          "social.popup.confirm.secondary.btn",
+          "social.popup.confirm.secondary.image",
+          "social.popup.confirm.secondary.text",
+          "social.chat.options.panel",
+          "social.chat.options.buttons"
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "chat_block_confirm"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "两钮确认框 Window/Buttons/ButtonLeft（主回调 primary = OK → onConfirm → SocialOfflineStore.BlockPlayer）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1000
+    },
+    {
+      "op": "marker",
+      "name": "chat_after_block"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "chat_after_block",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "chat_after_block",
+      "targets_by_side": {
+        "replica": [
+          "social.chat.root",
+          "social.chat.holder",
+          "social.chat.close_background",
+          "social.chat.close_background.image",
+          "social.chat.close_background.hit",
+          "social.chat.absorb_hit",
+          "social.chat.panel",
+          "social.chat.panel.background",
+          "social.chat.tab_buttons",
+          "social.chat.tab_buttons.buttons",
+          "social.chat.tabs_holder",
+          "social.chat.tab.global.root",
+          "social.chat.tab.global.content",
+          "social.chat.row.root",
+          "social.chat.row.bg",
+          "social.chat.row.friend_header",
+          "social.chat.row.player_header",
+          "social.chat.row.sender",
+          "social.chat.row.time",
+          "social.chat.row.avatar_frame",
+          "social.chat.row.avatar_profile_border",
+          "social.chat.row.message",
+          "social.chat.row.message_hit",
+          "social.chat.enter_text",
+          "social.chat.enter_text.background",
+          "social.chat.input",
+          "social.chat.input.placeholder",
+          "social.chat.input.text",
+          "social.chat.input.hit",
+          "social.chat.send_btn",
+          "social.chat.send_btn.image",
+          "social.chat.send_btn.hit",
+          "social.chat.close_btn",
+          "social.chat.close_btn.background",
+          "social.chat.close_btn.icon",
+          "social.chat.close_btn.hit",
+          "social.chat.options.panel",
+          "social.chat.options.background",
+          "social.chat.options.name",
+          "social.chat.options.buttons",
+          "social.chat.tabbtn.global",
+          "social.chat.tabbtn.global.bg",
+          "social.chat.tabbtn.global.icon",
+          "social.chat.tabbtn.global.label",
+          "social.chat.tabbtn.global.hit",
+          "social.chat.options.add_friend",
+          "social.chat.options.add_friend.image",
+          "social.chat.options.add_friend.text",
+          "social.chat.options.add_friend.hit",
+          "social.chat.options.challenge",
+          "social.chat.options.challenge.image",
+          "social.chat.options.challenge.text",
+          "social.chat.options.challenge.hit",
+          "social.chat.options.report",
+          "social.chat.options.report.image",
+          "social.chat.options.report.text",
+          "social.chat.options.report.hit",
+          "social.chat.options.block",
+          "social.chat.options.block.image",
+          "social.chat.options.block.text",
+          "social.chat.options.block.hit",
+          "social.chat.options.profile",
+          "social.chat.options.profile.image",
+          "social.chat.options.profile.text",
+          "social.chat.options.profile.hit"
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "chat_after_block"
+    },
+    {
+      "op": "key",
+      "key": "esc",
+      "_note": "ESC 关 ChatPanel（closeOnEsc=true；输入框当前未处于编辑态）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 800
+    },
+    {
+      "op": "marker",
+      "name": "chat_closed_after_block"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "chat_closed_after_block",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "menu_chatpreview_after_block",
+      "targets_by_side": {
+        "replica": [
+          "social.mainmenu.chatpreview.root",
+          "social.mainmenu.chatpreview.container",
+          "social.mainmenu.chatpreview.row0",
+          "social.mainmenu.chatpreview.row1",
+          "social.mainmenu.chatpreview.icon",
+          "social.mainmenu.chatpreview.hit"
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "menu_chatpreview_after_block"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "主菜单 ChatPreview（重新打开聊天看禁言段）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 900
+    },
+    {
+      "op": "marker",
+      "name": "chat_before_mute"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "chat_before_mute",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "chat_before_mute",
+      "targets_by_side": {
+        "replica": [
+          "social.chat.root",
+          "social.chat.holder",
+          "social.chat.close_background",
+          "social.chat.close_background.image",
+          "social.chat.close_background.hit",
+          "social.chat.absorb_hit",
+          "social.chat.panel",
+          "social.chat.panel.background",
+          "social.chat.tab_buttons",
+          "social.chat.tab_buttons.buttons",
+          "social.chat.tabs_holder",
+          "social.chat.tab.global.root",
+          "social.chat.tab.global.content",
+          "social.chat.row.root",
+          "social.chat.row.bg",
+          "social.chat.row.friend_header",
+          "social.chat.row.player_header",
+          "social.chat.row.sender",
+          "social.chat.row.time",
+          "social.chat.row.avatar_frame",
+          "social.chat.row.avatar_profile_border",
+          "social.chat.row.message",
+          "social.chat.row.message_hit",
+          "social.chat.enter_text",
+          "social.chat.enter_text.background",
+          "social.chat.input",
+          "social.chat.input.placeholder",
+          "social.chat.input.text",
+          "social.chat.input.hit",
+          "social.chat.send_btn",
+          "social.chat.send_btn.image",
+          "social.chat.send_btn.hit",
+          "social.chat.close_btn",
+          "social.chat.close_btn.background",
+          "social.chat.close_btn.icon",
+          "social.chat.close_btn.hit",
+          "social.chat.options.panel",
+          "social.chat.options.background",
+          "social.chat.options.name",
+          "social.chat.options.buttons",
+          "social.chat.tabbtn.global",
+          "social.chat.tabbtn.global.bg",
+          "social.chat.tabbtn.global.icon",
+          "social.chat.tabbtn.global.label",
+          "social.chat.tabbtn.global.hit",
+          "social.chat.options.add_friend",
+          "social.chat.options.add_friend.image",
+          "social.chat.options.add_friend.text",
+          "social.chat.options.add_friend.hit",
+          "social.chat.options.challenge",
+          "social.chat.options.challenge.image",
+          "social.chat.options.challenge.text",
+          "social.chat.options.challenge.hit",
+          "social.chat.options.report",
+          "social.chat.options.report.image",
+          "social.chat.options.report.text",
+          "social.chat.options.report.hit",
+          "social.chat.options.block",
+          "social.chat.options.block.image",
+          "social.chat.options.block.text",
+          "social.chat.options.block.hit",
+          "social.chat.options.profile",
+          "social.chat.options.profile.image",
+          "social.chat.options.profile.text",
+          "social.chat.options.profile.hit"
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "chat_before_mute"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 50
+    },
+    {
+      "op": "wait_ms",
+      "ms": 50,
+      "_fixture_required": "外部夹具：SocialOfflineStore.SetChannelMuted(0,true)（产品无 UI 入口；不注入则跳过预期）"
+    },
+    {
+      "op": "marker",
+      "name": "chat_mute_injected_marker_only"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "chat_mute_injected_marker_only",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "chat_mute_global",
+      "targets_by_side": {
+        "replica": [
+          "social.chat.root",
+          "social.chat.holder",
+          "social.chat.close_background",
+          "social.chat.close_background.image",
+          "social.chat.close_background.hit",
+          "social.chat.absorb_hit",
+          "social.chat.panel",
+          "social.chat.panel.background",
+          "social.chat.tab_buttons",
+          "social.chat.tab_buttons.buttons",
+          "social.chat.tabs_holder",
+          "social.chat.tab.global.root",
+          "social.chat.tab.global.content",
+          "social.chat.row.root",
+          "social.chat.row.bg",
+          "social.chat.row.friend_header",
+          "social.chat.row.player_header",
+          "social.chat.row.sender",
+          "social.chat.row.time",
+          "social.chat.row.avatar_frame",
+          "social.chat.row.avatar_profile_border",
+          "social.chat.row.message",
+          "social.chat.row.message_hit",
+          "social.chat.enter_text",
+          "social.chat.enter_text.background",
+          "social.chat.input",
+          "social.chat.input.placeholder",
+          "social.chat.input.text",
+          "social.chat.input.hit",
+          "social.chat.send_btn",
+          "social.chat.send_btn.image",
+          "social.chat.send_btn.hit",
+          "social.chat.close_btn",
+          "social.chat.close_btn.background",
+          "social.chat.close_btn.icon",
+          "social.chat.close_btn.hit",
+          "social.chat.options.panel",
+          "social.chat.options.background",
+          "social.chat.options.name",
+          "social.chat.options.buttons",
+          "social.chat.tabbtn.global",
+          "social.chat.tabbtn.global.bg",
+          "social.chat.tabbtn.global.icon",
+          "social.chat.tabbtn.global.label",
+          "social.chat.tabbtn.global.hit",
+          "social.chat.options.add_friend",
+          "social.chat.options.add_friend.image",
+          "social.chat.options.add_friend.text",
+          "social.chat.options.add_friend.hit",
+          "social.chat.options.challenge",
+          "social.chat.options.challenge.image",
+          "social.chat.options.challenge.text",
+          "social.chat.options.challenge.hit",
+          "social.chat.options.report",
+          "social.chat.options.report.image",
+          "social.chat.options.report.text",
+          "social.chat.options.report.hit",
+          "social.chat.options.block",
+          "social.chat.options.block.image",
+          "social.chat.options.block.text",
+          "social.chat.options.block.hit",
+          "social.chat.options.profile",
+          "social.chat.options.profile.image",
+          "social.chat.options.profile.text",
+          "social.chat.options.profile.hit"
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "chat_mute_global"
+    }
+  ],
+  "expectations_after": [
+    {
+      "marker": "menu_before_chat",
+      "probe": "previews.main_menu.visible==true; row0 Sender含Vesper? 实际两行末两条：row0=Vesper, row1=Orin（种子顺序）; container.fill_amount→1"
+    },
+    {
+      "marker": "chat_input_typed",
+      "probe": "chat_panel.input.value=='ping'; editing==true; send_button_interactable==true; input_hint_text==官方TypeMessage"
+    },
+    {
+      "marker": "chat_after_send",
+      "probe": "messages.total==3; by_channel.Global==3; 最后条 {type:50,channel:'Global',sender:本机ProfileData.PlayerName,text:'ping',mine:true}; built_messages==3; 最后行 Player Header; input.value清空"
+    },
+    {
+      "marker": "chat_options_open",
+      "probe": "options_panel_active==true; options_for.sender=='Vesper（离线样例）'; options_add_friend_interactable==true"
+    },
+    {
+      "marker": "chat_block_confirm",
+      "probe": "popup.two_buttons==true; message_text 含 Vesper; primary_key/text=OK"
+    },
+    {
+      "marker": "chat_after_block",
+      "probe": "blocked.count==1 ids含offline-sample-vesper; messages 不含该 sender; by_channel.Global==2(Orin,本机 ping); options_panel_active==false; built_rows减少Vesper行"
+    },
+    {
+      "marker": "menu_chatpreview_after_block",
+      "probe": "previews.main_menu.row0/row1 为最后两条未被屏弊的 Global 消息（本机 ping、Orin）；不再出现 Vesper"
+    },
+    {
+      "marker": "chat_mute_global",
+      "probe": "仅当夹具注入后：ban.local_muted_global==true; send_button_interactable==false; input_hint_text==官方ChatBanned; input.editing==false; 未注入时保持可发基线(不得判PASS/FAIL)"
+    }
+  ],
+  "_allowed_sides": [
+    "replica"
+  ],
+  "_oracle_policy": "原版离线客户端聊天被 ChatBanProbe 封禁、顶部信封被离线收件箱替代 ⇒ 本场景写 steps 只给 replica；原版不可采记录另见 social.chat.oracle_entry_unavailable.json（只读 L3→不可作 golden）。menu_chatpreview_before 仍列主菜单 ChatPreview oracle 候选选择器。"
+}

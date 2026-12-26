@@ -1,0 +1,144 @@
+{
+  "id": "social.chat.oracle_entry_unavailable",
+  "version": 1,
+  "domain": "D-social",
+  "locale": "zh",
+  "calibrated": false,
+  "description": "原版离线客户端聊天不可采记录（只读，仅 oracle）：主菜单 ChatPreview 候选节点 → 点顶部信封/聊天入口 → 预期被离线 mod 换成 Inbox 收件箱而不是 ChatPanel。只用于留证「vanilla 聊天运行态不可得」，⛔ 不写入 golden、⛔ 不用于 L4。",
+  "_status": "template_uncalibrated",
+  "_allowed_sides": [
+    "oracle"
+  ],
+  "state_mutating": false,
+  "_evidence_plan": "oracle-only L3(mod)：期望结果=不可采(unavailable_modded)；复刻对照只能 L2 + 静态规范",
+  "env": {
+    "WF_RUNTIME_STATE_INTERVAL": "250"
+  },
+  "_calibration_notes": [
+    "targets_by_side.oracle 全部是候选选择器（出自取证 D 报告 §6.1 候选 + 原版 prefab 注释里的对象名），尚未在 ShellRuntimeOracleProbe 新采树上校准；坐标 [0,0] 是占位。原版离线客户端跑的是 mod + fake server：社交数据行是假数据/自设计，不能当 vanilla 数据 golden；聊天被 ChatBanProbe 封、顶部信封被离线收件箱替代。",
+    "xy 占位 [0,0] 待校准。顶部信封在离线客户端由 mod 注入收件箱；若实际打开的是 InboxWindow/收件箱则证实不可采；若真开出 ChatPanel 先确认 ChatBanProbe/ChatProbe 是否被改过，不得直接当 vanilla。",
+    "本文件只读；不点发送/屏蔽/加好友。"
+  ],
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 500
+    },
+    {
+      "op": "marker",
+      "name": "chat_oracle_probe"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "chat_oracle_probe",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "chat_preview_oracle_modded",
+      "targets_by_side": {
+        "oracle": [
+          {
+            "key": "social.mainmenu.chatpreview.root",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "ChatPreview"
+          },
+          {
+            "key": "social.mainmenu.chatpreview.container",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "Container"
+          },
+          {
+            "key": "social.mainmenu.chatpreview.row0",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "Message Preview"
+          },
+          {
+            "key": "social.mainmenu.chatpreview.row1",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "Message Preview (1)"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "chat_preview_oracle_modded"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "原版离线客户端顶部信封/聊天入口（预期被离线 mod 换成 Inbox 收件箱，不是 ChatPanel；只读记录不可采，不写入 golden）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 900
+    },
+    {
+      "op": "marker",
+      "name": "chat_entry_clicked_oracle_expect_inbox"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "chat_entry_clicked_oracle_expect_inbox",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "chat_oracle_after_entry",
+      "targets_by_side": {
+        "oracle": [
+          {
+            "key": "social.mainmenu.chatpreview.root",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "ChatPreview"
+          },
+          {
+            "key": "social.mainmenu.chatpreview.container",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "Container"
+          },
+          {
+            "key": "social.mainmenu.chatpreview.row0",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "Message Preview"
+          },
+          {
+            "key": "social.mainmenu.chatpreview.row1",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "Message Preview (1)"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "chat_oracle_after_entry"
+    }
+  ],
+  "expectations_after": [
+    {
+      "marker": "chat_preview_oracle_modded",
+      "probe": "记录运行时 ChatPreview 节点真实 active/可见性与文本；可能 active 但被收件箱遮挡或 rect=0（D报告 §4.1 SOC-04）——只作 L3(mod) 观察"
+    },
+    {
+      "marker": "chat_entry_clicked_oracle_expect_inbox",
+      "probe": "窗口栈顶为离线 Inbox/收件箱而非 ChatPanel ⇒ 标 unavailable_modded；不产生聊天 golden"
+    }
+  ]
+}

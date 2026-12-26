@@ -2043,7 +2043,7 @@ namespace RuleEngine
             //   要让「正文没写 choose 的选牌卡」也产出一条 `choosecard`（判据/闸门见
             //   `EffectText.InjectChoicesDefinitionOp`）。⚠️ 这里只影响 `PickTarget`/`PickSide`
             //   的候选 op 列表（注入的 choosecard 没有 `Target`，不会改变「要不要选目标」）。
-            var ops = RuleCore.TacticOpsOf(card);   // 2026-11-03（B121_E03F_DATA）：唯一取值口（普通卡 = EffectText.Parse 逐字不变；变身卡 = 一条 warlordtransform op）
+            var ops = RuleCore.TacticOpsOf(card, ctx);   // 2026-11-03（B121_E03F_DATA）：唯一取值口（普通卡 = EffectText.Parse 逐字不变；变身卡 = 一条 warlordtransform op）
 
             // 🆕 2026-10-28（B88 · `A1`）：**答了「付誓约」就要把誓约费一起判够**（原版
             //   `CardScript__CanPlayWithOathNowInHand.c:31-36`：`CurrentCost + oathValue <= ManaLeft`）。
@@ -2619,7 +2619,7 @@ namespace RuleEngine
             var card = inst.Card;
             // 🆕 2026-10-19（`A1960`）：`card` 传进去 —— 正文没写 choose 的 `choicesDefinition` 卡
             //   也要发一条 `choosecard`（候选域 `specific`；闸门见 `EffectText.InjectChoicesDefinitionOp`）。
-            var ops = RuleCore.TacticOpsOf(card);   // 2026-11-03（B121_E03F_DATA）：唯一取值口（普通卡 = EffectText.Parse 逐字不变；变身卡 = 一条 warlordtransform op）
+            var ops = RuleCore.TacticOpsOf(card, ctx);   // 2026-11-03（B121_E03F_DATA）：唯一取值口（普通卡 = EffectText.Parse 逐字不变；变身卡 = 一条 warlordtransform op）
             string side = EffectText.PickSide(ops);
 
             // 🔴 **2026-10-26（批次 9 · 执行代理 `E9ER`）：「点定的那个单位」优先，格号只当兜底。**

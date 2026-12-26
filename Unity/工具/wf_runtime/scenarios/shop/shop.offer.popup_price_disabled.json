@@ -1,0 +1,743 @@
+{
+  "id": "shop.offer.popup_price_disabled",
+  "version": 1,
+  "domain": "C",
+  "locale": "zh",
+  "description": "C-PK-07 / C-BI-01..04 / C-GL-04 守卫：进 Packs → 真点真实卡包整卡开 BoosterInfoPopup → 快照真实条（background/foreground/counter/保底 Slider 各部分/价格/购买钮/WebShop）→ 真点灰价钮 → 再快照确认未变。价格应 `--`、硬禁、无扣款/入库。",
+  "calibrated": false,
+  "_oracle_boundary": "原版侧选择器为 C 调查报告/原版 prefab 节点名派生的候选（path/name/textContains），未在离线客户端校准、不保证命中。离线原版商店由 WfOfflineProbe/假服务端重写：shop_offers.json 自造 26 容器/13 offer/priceGold=0 免费、开包不入库；真实店表/价格/SKU/限购/钱包/库存/保底不可运行复现 ⇒ 原版侧最高 L3 结构观察，数值与经济状态一律不作 golden。",
+  "_state_probe": {
+    "file": "domain_state_shop.jsonl",
+    "schema": "wf-domain-state-shop/1",
+    "written_by": "CardPresentation.ShopEconomyStateProbe（env WF_RUNTIME_DIR 门控；同一 control.jsonl 的 marker/snapshot/stop 触发一行；why=marker|snapshot|stop，marker=名字）",
+    "env": {
+      "WF_RUNTIME_DIR": "<runner 自动设置>",
+      "WF_SHOP_STATE_INTERVAL_MS": "0（本套模板只取 marker 触发的状态行；要周期采样改 1000）"
+    },
+    "not_in_runtime_trace": "state 行写独立文件，不进 wf-runtime-trace/1；wf_runtime_diff.py 不会自动比它，后续按设计文档 §钱包一致性/交易状态机人工或新适配器对拍。",
+    "markers": [
+      "offer_popup_before",
+      "offer_popup_open",
+      "offer_popup_before_price_click",
+      "offer_popup_after_price_click",
+      "offer_popup_price_done"
+    ],
+    "expect": "ui_info_popup.alive=true；buy_button.interactable=false、soft_disabled=true、grayed=true；shown_price='--'；shown_counter='0/30'；guarantee.counter_storage_supported=false。对比 before_price_click 与 after_price_click：wallet.memory_raw/disk、inventory.containers、shop_pages.pages[0].offers[0].owned/trade 相关与 counters.shop_actions 的购买类计数应无扣款/入库；ui_open_window.alive=false。原版侧这些数值字段不可采（离线 mod 自造/免费），不作 L4 判据。"
+  },
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 800,
+      "_calibrate": "等主菜单稳定（占位）"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "button": "left",
+      "times": 1,
+      "_calibrate": "主菜单左导航 SHOP（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1500,
+      "_calibrate": "等 Packs 首屏稳定（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "offer_popup_before"
+    },
+    {
+      "op": "snapshot",
+      "name": "pack_price_btn_before_popup",
+      "targets_by_side": {
+        "replica": [
+          "shop.packs.cell[0].root",
+          "shop.packs.cell[0].name",
+          "shop.packs.cell[0].type",
+          "shop.packs.cell[0].price.btn",
+          "shop.packs.cell[0].price.text",
+          "shop.packs.cell[0].price.hit",
+          "shop.packs.cell[0].price.icon",
+          "shop.packs.cell[0].bg",
+          "shop.packs.cell[0].fg"
+        ],
+        "oracle": [
+          {
+            "key": "shop.packs.cell[0].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[0].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[0].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[0].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[0].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[0].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.packs.cell[0].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[0].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[0].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          }
+        ]
+      }
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "button": "left",
+      "times": 1,
+      "_calibrate": "点第一格 Booster Offer Container 的整卡区（name-bg/立绘，不要点价钮）打开 BoosterInfoPopup（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 900,
+      "_calibrate": "等详情窗稳定（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "offer_popup_open"
+    },
+    {
+      "op": "snapshot",
+      "name": "offer_popup_stable",
+      "targets_by_side": {
+        "replica": [
+          "shop.info.root",
+          "shop.info.shade",
+          "shop.info.closehit",
+          "shop.info.window",
+          "shop.info.window.bg",
+          "shop.info.close",
+          "shop.info.close.face",
+          "shop.info.close.icon",
+          "shop.info.close.hit",
+          "shop.info.art",
+          "shop.info.art.bg",
+          "shop.info.art.fg",
+          "shop.info.text.title",
+          "shop.info.text.category",
+          "shop.info.text.desc",
+          "shop.info.text.cratecounter",
+          "shop.info.guarantee.root",
+          "shop.info.guarantee.bg",
+          "shop.info.guarantee.fill.area",
+          "shop.info.guarantee.fill",
+          "shop.info.guarantee.fill.image",
+          "shop.info.guarantee.end",
+          "shop.info.guarantee.counter",
+          "shop.info.guarantee.outline",
+          "shop.info.guarantee.tooltip.root",
+          "shop.info.guarantee.tooltip.icon",
+          "shop.info.guarantee.tooltip.hit",
+          "shop.info.buyrow",
+          "shop.info.price.root",
+          "shop.info.price.btn",
+          "shop.info.price.text",
+          "shop.info.price.hit",
+          "shop.info.webshop.root",
+          "shop.info.webshop.glow",
+          "shop.info.webshop.bg",
+          "shop.info.webshop.icon",
+          "shop.info.webshop.text",
+          "shop.info.webshop.hit"
+        ],
+        "oracle": [
+          {
+            "key": "shop.info.root",
+            "mode": "node",
+            "name": "Booster Info Popup"
+          },
+          {
+            "key": "shop.info.shade",
+            "mode": "node",
+            "path": "Booster Info Popup",
+            "name": "Menu Dark Background"
+          },
+          {
+            "key": "shop.info.closehit",
+            "mode": "node",
+            "path": "Menu Dark Background",
+            "name": "CloseHit"
+          },
+          {
+            "key": "shop.info.window",
+            "mode": "node",
+            "path": "Booster Info Popup",
+            "name": "window"
+          },
+          {
+            "key": "shop.info.window.bg",
+            "mode": "node",
+            "path": "Booster Info Popup/window",
+            "name": "Generic Window Red Background Big"
+          },
+          {
+            "key": "shop.info.close",
+            "mode": "node",
+            "path": "Booster Info Popup/window",
+            "name": "Generic Close Button Orange"
+          },
+          {
+            "key": "shop.info.close.face",
+            "mode": "node",
+            "path": "Generic Close Button Orange",
+            "name": "Background"
+          },
+          {
+            "key": "shop.info.close.icon",
+            "mode": "node",
+            "path": "Generic Close Button Orange",
+            "name": "Icon"
+          },
+          {
+            "key": "shop.info.close.hit",
+            "mode": "node",
+            "path": "Generic Close Button Orange",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.info.art",
+            "mode": "node",
+            "path": "Booster Info Popup/window",
+            "name": "Artwork"
+          },
+          {
+            "key": "shop.info.art.bg",
+            "mode": "node",
+            "path": "Artwork/background",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.art.fg",
+            "mode": "node",
+            "path": "Artwork/foreground",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.text.title",
+            "mode": "node",
+            "path": "Booster Info Popup/window/Text",
+            "name": "Title"
+          },
+          {
+            "key": "shop.info.text.category",
+            "mode": "node",
+            "path": "Booster Info Popup/window/Text",
+            "name": "Category"
+          },
+          {
+            "key": "shop.info.text.desc",
+            "mode": "node",
+            "path": "Booster Info Popup/window/Text",
+            "name": "Descripton"
+          },
+          {
+            "key": "shop.info.text.cratecounter",
+            "mode": "node",
+            "path": "Booster Info Popup/window/Text",
+            "name": "CrateCounter"
+          },
+          {
+            "key": "shop.info.guarantee.root",
+            "mode": "node",
+            "path": "Booster Info Popup/window/Text",
+            "name": "Booster pack guarantee Slider"
+          },
+          {
+            "key": "shop.info.guarantee.bg",
+            "mode": "node",
+            "path": "Booster pack guarantee Slider/Background",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.guarantee.fill.area",
+            "mode": "node",
+            "path": "Booster pack guarantee Slider",
+            "name": "Fill Area"
+          },
+          {
+            "key": "shop.info.guarantee.fill",
+            "mode": "node",
+            "path": "Fill Area",
+            "name": "Fill"
+          },
+          {
+            "key": "shop.info.guarantee.fill.image",
+            "mode": "node",
+            "path": "Fill Area/Fill",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.guarantee.end",
+            "mode": "node",
+            "path": "Fill Area/Fill/end",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.guarantee.counter",
+            "mode": "node",
+            "path": "Booster pack guarantee Slider",
+            "name": "counter"
+          },
+          {
+            "key": "shop.info.guarantee.outline",
+            "mode": "node",
+            "path": "Booster pack guarantee Slider/Outline",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.guarantee.tooltip.root",
+            "mode": "node",
+            "path": "Booster pack guarantee Slider",
+            "name": "Tooltip"
+          },
+          {
+            "key": "shop.info.guarantee.tooltip.icon",
+            "mode": "node",
+            "path": "Tooltip",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.guarantee.tooltip.hit",
+            "mode": "node",
+            "path": "Tooltip",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.info.buyrow",
+            "mode": "node",
+            "path": "Booster Info Popup/window/Text",
+            "name": "Purchase buttons"
+          },
+          {
+            "key": "shop.info.price.root",
+            "mode": "node",
+            "path": "Purchase buttons",
+            "name": "Price Display"
+          },
+          {
+            "key": "shop.info.price.btn",
+            "mode": "node",
+            "path": "Price Display/Generic UI Button",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.price.text",
+            "mode": "node",
+            "path": "Price Display/Generic UI Button",
+            "name": "Button Text"
+          },
+          {
+            "key": "shop.info.price.hit",
+            "mode": "node",
+            "path": "Price Display",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.info.webshop.root",
+            "mode": "node",
+            "path": "Purchase buttons",
+            "name": "WebShop Button"
+          },
+          {
+            "key": "shop.info.webshop.glow",
+            "mode": "node",
+            "path": "WebShop Button/Highlight",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.webshop.bg",
+            "mode": "node",
+            "path": "WebShop Button/Button Image",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.webshop.icon",
+            "mode": "node",
+            "path": "WebShop Button/Icon",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.webshop.text",
+            "mode": "node",
+            "path": "WebShop Button",
+            "name": "Button Text"
+          },
+          {
+            "key": "shop.info.webshop.hit",
+            "mode": "node",
+            "path": "WebShop Button",
+            "name": "Hit"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "offer_popup_stable"
+    },
+    {
+      "op": "marker",
+      "name": "offer_popup_before_price_click"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "button": "left",
+      "times": 1,
+      "_calibrate": "真鼠标点弹窗的灰色价钮 Purchase buttons/Price Display/Hit（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 500,
+      "_calibrate": "点击后稳定等待（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "offer_popup_after_price_click"
+    },
+    {
+      "op": "snapshot",
+      "name": "offer_popup_after_price_click",
+      "targets_by_side": {
+        "replica": [
+          "shop.info.root",
+          "shop.info.shade",
+          "shop.info.closehit",
+          "shop.info.window",
+          "shop.info.window.bg",
+          "shop.info.close",
+          "shop.info.close.face",
+          "shop.info.close.icon",
+          "shop.info.close.hit",
+          "shop.info.art",
+          "shop.info.art.bg",
+          "shop.info.art.fg",
+          "shop.info.text.title",
+          "shop.info.text.category",
+          "shop.info.text.desc",
+          "shop.info.text.cratecounter",
+          "shop.info.guarantee.root",
+          "shop.info.guarantee.bg",
+          "shop.info.guarantee.fill.area",
+          "shop.info.guarantee.fill",
+          "shop.info.guarantee.fill.image",
+          "shop.info.guarantee.end",
+          "shop.info.guarantee.counter",
+          "shop.info.guarantee.outline",
+          "shop.info.guarantee.tooltip.root",
+          "shop.info.guarantee.tooltip.icon",
+          "shop.info.guarantee.tooltip.hit",
+          "shop.info.buyrow",
+          "shop.info.price.root",
+          "shop.info.price.btn",
+          "shop.info.price.text",
+          "shop.info.price.hit",
+          "shop.info.webshop.root",
+          "shop.info.webshop.glow",
+          "shop.info.webshop.bg",
+          "shop.info.webshop.icon",
+          "shop.info.webshop.text",
+          "shop.info.webshop.hit"
+        ],
+        "oracle": [
+          {
+            "key": "shop.info.root",
+            "mode": "node",
+            "name": "Booster Info Popup"
+          },
+          {
+            "key": "shop.info.shade",
+            "mode": "node",
+            "path": "Booster Info Popup",
+            "name": "Menu Dark Background"
+          },
+          {
+            "key": "shop.info.closehit",
+            "mode": "node",
+            "path": "Menu Dark Background",
+            "name": "CloseHit"
+          },
+          {
+            "key": "shop.info.window",
+            "mode": "node",
+            "path": "Booster Info Popup",
+            "name": "window"
+          },
+          {
+            "key": "shop.info.window.bg",
+            "mode": "node",
+            "path": "Booster Info Popup/window",
+            "name": "Generic Window Red Background Big"
+          },
+          {
+            "key": "shop.info.close",
+            "mode": "node",
+            "path": "Booster Info Popup/window",
+            "name": "Generic Close Button Orange"
+          },
+          {
+            "key": "shop.info.close.face",
+            "mode": "node",
+            "path": "Generic Close Button Orange",
+            "name": "Background"
+          },
+          {
+            "key": "shop.info.close.icon",
+            "mode": "node",
+            "path": "Generic Close Button Orange",
+            "name": "Icon"
+          },
+          {
+            "key": "shop.info.close.hit",
+            "mode": "node",
+            "path": "Generic Close Button Orange",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.info.art",
+            "mode": "node",
+            "path": "Booster Info Popup/window",
+            "name": "Artwork"
+          },
+          {
+            "key": "shop.info.art.bg",
+            "mode": "node",
+            "path": "Artwork/background",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.art.fg",
+            "mode": "node",
+            "path": "Artwork/foreground",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.text.title",
+            "mode": "node",
+            "path": "Booster Info Popup/window/Text",
+            "name": "Title"
+          },
+          {
+            "key": "shop.info.text.category",
+            "mode": "node",
+            "path": "Booster Info Popup/window/Text",
+            "name": "Category"
+          },
+          {
+            "key": "shop.info.text.desc",
+            "mode": "node",
+            "path": "Booster Info Popup/window/Text",
+            "name": "Descripton"
+          },
+          {
+            "key": "shop.info.text.cratecounter",
+            "mode": "node",
+            "path": "Booster Info Popup/window/Text",
+            "name": "CrateCounter"
+          },
+          {
+            "key": "shop.info.guarantee.root",
+            "mode": "node",
+            "path": "Booster Info Popup/window/Text",
+            "name": "Booster pack guarantee Slider"
+          },
+          {
+            "key": "shop.info.guarantee.bg",
+            "mode": "node",
+            "path": "Booster pack guarantee Slider/Background",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.guarantee.fill.area",
+            "mode": "node",
+            "path": "Booster pack guarantee Slider",
+            "name": "Fill Area"
+          },
+          {
+            "key": "shop.info.guarantee.fill",
+            "mode": "node",
+            "path": "Fill Area",
+            "name": "Fill"
+          },
+          {
+            "key": "shop.info.guarantee.fill.image",
+            "mode": "node",
+            "path": "Fill Area/Fill",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.guarantee.end",
+            "mode": "node",
+            "path": "Fill Area/Fill/end",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.guarantee.counter",
+            "mode": "node",
+            "path": "Booster pack guarantee Slider",
+            "name": "counter"
+          },
+          {
+            "key": "shop.info.guarantee.outline",
+            "mode": "node",
+            "path": "Booster pack guarantee Slider/Outline",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.guarantee.tooltip.root",
+            "mode": "node",
+            "path": "Booster pack guarantee Slider",
+            "name": "Tooltip"
+          },
+          {
+            "key": "shop.info.guarantee.tooltip.icon",
+            "mode": "node",
+            "path": "Tooltip",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.guarantee.tooltip.hit",
+            "mode": "node",
+            "path": "Tooltip",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.info.buyrow",
+            "mode": "node",
+            "path": "Booster Info Popup/window/Text",
+            "name": "Purchase buttons"
+          },
+          {
+            "key": "shop.info.price.root",
+            "mode": "node",
+            "path": "Purchase buttons",
+            "name": "Price Display"
+          },
+          {
+            "key": "shop.info.price.btn",
+            "mode": "node",
+            "path": "Price Display/Generic UI Button",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.price.text",
+            "mode": "node",
+            "path": "Price Display/Generic UI Button",
+            "name": "Button Text"
+          },
+          {
+            "key": "shop.info.price.hit",
+            "mode": "node",
+            "path": "Price Display",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.info.webshop.root",
+            "mode": "node",
+            "path": "Purchase buttons",
+            "name": "WebShop Button"
+          },
+          {
+            "key": "shop.info.webshop.glow",
+            "mode": "node",
+            "path": "WebShop Button/Highlight",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.webshop.bg",
+            "mode": "node",
+            "path": "WebShop Button/Button Image",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.webshop.icon",
+            "mode": "node",
+            "path": "WebShop Button/Icon",
+            "name": "Image"
+          },
+          {
+            "key": "shop.info.webshop.text",
+            "mode": "node",
+            "path": "WebShop Button",
+            "name": "Button Text"
+          },
+          {
+            "key": "shop.info.webshop.hit",
+            "mode": "node",
+            "path": "WebShop Button",
+            "name": "Hit"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "offer_popup_after_price_click"
+    },
+    {
+      "op": "marker",
+      "name": "offer_popup_price_done"
+    }
+  ],
+  "env": {
+    "WF_SHOP_STATE_INTERVAL_MS": "0"
+  },
+  "_calibration_notes": [
+    "弹窗节点名逐条来自 BoosterInfoPopup.Build（描述节点产品拼写 `Descripton`；保底条根名 `Booster pack guarantee Slider`）。",
+    "真实条 0/30：SliderFillW≈0 ⇒ `Fill Area/Fill/Image` 与 `end` 不建 → 这两个键预期 unresolved（与 state probe guarantee.counter_storage_supported=false 一起看）。",
+    "生产 Packs 11 件全 Unavailable ⇒ price.icon 不建；本模板只采弹窗内价格文字/底图/按钮。",
+    "WebShop 子件原版存在；复刻只出声不跳外链，点击它不在本场景动作内（另需 S7 守卫）。"
+  ]
+}

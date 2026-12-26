@@ -1,0 +1,2227 @@
+{
+  "id": "b.rewards.tabs_claim",
+  "version": 1,
+  "domain": "B.reward",
+  "calibrated": false,
+  "description": "[B-REW-01..11] 奖励窗：稳定快照 Missions（每日三行/登录/骷髅/周常、Collect 钮与进度）→ 切 Campaign（页签 watch + 稳定快照含可领节点/高级面板）→ 点可领节点 → 切 Forge（页签 watch + 当前等级格/进度/可领 Claim 钮）→ 点 Claim → 切自建 DailyStreak 页。模板未校准，仅 --dry-run。",
+  "_runner_note": "wf_runtime_run.py + CollectionProbeMap(b.reward.*)；同时开 CollectionDeckPersistenceStateProbe 写 daily/forge/campaign/wallet/card_progress 状态与 storage 指纹，对比点领取前后（Forge 纯内存仅本会话；Campaign/Daily/Wallet 落盘字段看指纹变化）。",
+  "_calibration_notes": [
+    "所有 xy=[0,0] 占位；校准后改 calibrated=true。主菜单「奖励」入口坐标按两端各自校准。",
+    "⚠️ 状态变更（点节点/Claim/Collect 会领奖写档）：必须隔离档或先备份真实档并核 hash；当前产品 override 是静态字段、尚无 Player 环境变量入口，实跑前需补隔离档启动方式。",
+    "数据来源：Missions/Daily/连登等 DailyData 为🔶自建（部分落盘部分内存）；ForgeData 为🔶自建纯内存（重启归零）；Campaign 仅 Ultramarines 47 节点为原版真表、其余 12 阵营节点自选；奖励数据≠原版线上真值，只能复刻 L2（UI 结构可 L3/L4 参考）。DailyStreak 第4页为🔶自建，无原版对照。",
+    "点战役可领节点可能打开 CampaignRewardWindow（未注册键，见设计缺口）；快照里 premium.panel 只有在高级面板实际存在时才解析，否则 unresolved 属预期。",
+    "Forge current.* 键跟随 ForgeData.Selected 与 LevelOf 动态解析；claim.* 只在存在 StateAt==ToCollect 格时存在（Claim 钮仅该态构建）。若当前存档夹具无可领格，点 Claim 步骤无的放矢 → 需夹具/跳过并记录。",
+    "watch 页签只采 highlight/label/badge 数值 alpha/x/y/scaleX/scaleY；page 根显隐看稳定 snapshot。红点 Badge Highlight 存在但 alpha 由运行期驱动；UiBadgeNotification 的文本/alpha 由底座 CaptureImageQuad/Label 读。",
+    "原版离线 rewards 页面可能被 mod 改数据/日期文案（L3）；DailyStreak 页原版没有。"
+  ],
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 500
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "主菜单左栏「奖励/Rewards」入口（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1600
+    },
+    {
+      "op": "marker",
+      "name": "b_rewards_open"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "b_rewards_open",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "b_rewards_open_missions",
+      "targets_by_side": {
+        "replica": [
+          "b.reward.root",
+          "b.reward.tab.missions",
+          "b.reward.tab.missions.highlight",
+          "b.reward.tab.missions.label",
+          "b.reward.tab.missions.badge",
+          "b.reward.tab.campaign",
+          "b.reward.tab.campaign.highlight",
+          "b.reward.tab.campaign.label",
+          "b.reward.tab.campaign.badge",
+          "b.reward.tab.forge",
+          "b.reward.tab.forge.highlight",
+          "b.reward.tab.forge.label",
+          "b.reward.tab.forge.badge",
+          "b.reward.tab.dailystreak",
+          "b.reward.tab.dailystreak.highlight",
+          "b.reward.tab.dailystreak.label",
+          "b.reward.tab.dailystreak.badge",
+          "b.reward.tab.master_hidden",
+          "b.reward.tab.master_hidden.highlight",
+          "b.reward.tab.master_hidden.label",
+          "b.reward.tab.master_hidden.badge",
+          "b.reward.tab.missions.page",
+          "b.reward.tab.forge.page",
+          "b.reward.tab.campaign.page",
+          "b.reward.tab.dailystreak.page",
+          "b.reward.missions.daily.root",
+          "b.reward.missions.daily.holder",
+          "b.reward.missions.daily.row[0]",
+          "b.reward.missions.daily.row[0].background",
+          "b.reward.missions.daily.row[0].description",
+          "b.reward.missions.daily.row[0].timer",
+          "b.reward.missions.daily.row[0].progress",
+          "b.reward.missions.daily.row[0].collect",
+          "b.reward.missions.daily.row[0].collect.label",
+          "b.reward.missions.daily.row[1]",
+          "b.reward.missions.daily.row[1].background",
+          "b.reward.missions.daily.row[1].description",
+          "b.reward.missions.daily.row[1].timer",
+          "b.reward.missions.daily.row[1].progress",
+          "b.reward.missions.daily.row[1].collect",
+          "b.reward.missions.daily.row[1].collect.label",
+          "b.reward.missions.daily.row[2]",
+          "b.reward.missions.daily.row[2].background",
+          "b.reward.missions.daily.row[2].description",
+          "b.reward.missions.daily.row[2].timer",
+          "b.reward.missions.daily.row[2].progress",
+          "b.reward.missions.daily.row[2].collect",
+          "b.reward.missions.daily.row[2].collect.label",
+          "b.reward.missions.login.root",
+          "b.reward.missions.login.timer",
+          "b.reward.missions.login.collect",
+          "b.reward.missions.login.collect.label",
+          "b.reward.missions.skulls.root",
+          "b.reward.missions.skulls.timer",
+          "b.reward.missions.skulls.collect",
+          "b.reward.missions.skulls.collect.label",
+          "b.reward.missions.weekly.holder",
+          "b.reward.missions.weekly.card",
+          "b.reward.missions.weekly.timer",
+          "b.reward.missions.weekly.collect",
+          "b.reward.missions.weekly.collect.label"
+        ],
+        "oracle": [
+          {
+            "key": "b.reward.root",
+            "mode": "node",
+            "name": "Rewards Base Submenu Variant"
+          },
+          {
+            "key": "b.reward.tab.missions",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_missions",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.missions.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_missions_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.missions.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_missions_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.missions.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_missions_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.master_hidden",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_master_hidden",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.master_hidden.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_master_hidden_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.master_hidden.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_master_hidden_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.master_hidden.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_master_hidden_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.missions.page",
+            "mode": "node",
+            "name": "Missions Tab"
+          },
+          {
+            "key": "b.reward.tab.forge.page",
+            "mode": "node",
+            "name": "Forge Tab"
+          },
+          {
+            "key": "b.reward.tab.campaign.page",
+            "mode": "node",
+            "name": "Campaign Tab"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.page",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_page",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.root",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_root",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.holder",
+            "mode": "node",
+            "name": "Daily Missions Holder"
+          },
+          {
+            "key": "b.reward.missions.daily.row[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[0].background",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_0_background",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[0].description",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_0_description",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[0].timer",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_0_timer",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[0].progress",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_0_progress",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[0].collect",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_0_collect",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[0].collect.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_0_collect_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[1].background",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_1_background",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[1].description",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_1_description",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[1].timer",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_1_timer",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[1].progress",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_1_progress",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[1].collect",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_1_collect",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[1].collect.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_1_collect_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[2]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_2",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[2].background",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_2_background",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[2].description",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_2_description",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[2].timer",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_2_timer",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[2].progress",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_2_progress",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[2].collect",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_2_collect",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.daily.row[2].collect.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_daily_row_2_collect_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.login.root",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_login_root",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.login.timer",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_login_timer",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.login.collect",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_login_collect",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.login.collect.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_login_collect_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.skulls.root",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_skulls_root",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.skulls.timer",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_skulls_timer",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.skulls.collect",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_skulls_collect",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.skulls.collect.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_skulls_collect_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.weekly.holder",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_weekly_holder",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.weekly.card",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_weekly_card",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.weekly.timer",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_weekly_timer",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.weekly.collect",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_weekly_collect",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.missions.weekly.collect.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_missions_weekly_collect_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "b_rewards_open_missions"
+    },
+    {
+      "op": "watch_begin",
+      "name": "b_rewards_tab_to_campaign",
+      "targets_by_side": {
+        "replica": [
+          "b.reward.tab.missions.highlight",
+          "b.reward.tab.campaign.highlight",
+          "b.reward.tab.campaign.label",
+          "b.reward.tab.campaign.badge",
+          "b.reward.tab.forge.highlight"
+        ],
+        "oracle": [
+          {
+            "key": "b.reward.tab.missions.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_missions_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      },
+      "props": [
+        "alpha",
+        "x",
+        "y",
+        "scaleX",
+        "scaleY"
+      ],
+      "max_ms": 1600
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "奖励左栏「活动/Campaign」页签（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1300
+    },
+    {
+      "op": "watch_end",
+      "name": "b_rewards_tab_to_campaign"
+    },
+    {
+      "op": "wait_until_trace",
+      "kind": "group_done",
+      "group": "b_rewards_tab_to_campaign",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "marker",
+      "name": "b_rewards_campaign"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "b_rewards_campaign",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "b_rewards_campaign",
+      "targets_by_side": {
+        "replica": [
+          "b.reward.root",
+          "b.reward.tab.missions",
+          "b.reward.tab.missions.highlight",
+          "b.reward.tab.missions.label",
+          "b.reward.tab.missions.badge",
+          "b.reward.tab.campaign",
+          "b.reward.tab.campaign.highlight",
+          "b.reward.tab.campaign.label",
+          "b.reward.tab.campaign.badge",
+          "b.reward.tab.forge",
+          "b.reward.tab.forge.highlight",
+          "b.reward.tab.forge.label",
+          "b.reward.tab.forge.badge",
+          "b.reward.tab.dailystreak",
+          "b.reward.tab.dailystreak.highlight",
+          "b.reward.tab.dailystreak.label",
+          "b.reward.tab.dailystreak.badge",
+          "b.reward.tab.master_hidden",
+          "b.reward.tab.master_hidden.highlight",
+          "b.reward.tab.master_hidden.label",
+          "b.reward.tab.master_hidden.badge",
+          "b.reward.tab.missions.page",
+          "b.reward.tab.forge.page",
+          "b.reward.tab.campaign.page",
+          "b.reward.tab.dailystreak.page",
+          "b.reward.tab.campaign.page",
+          "b.reward.campaign.background",
+          "b.reward.campaign.header",
+          "b.reward.campaign.header.title",
+          "b.reward.campaign.header.points",
+          "b.reward.campaign.header.point_bg",
+          "b.reward.campaign.header.army_icon",
+          "b.reward.campaign.header.info",
+          "b.reward.campaign.army.selector",
+          "b.reward.campaign.army.content",
+          "b.reward.campaign.army[0]",
+          "b.reward.campaign.army[1]",
+          "b.reward.campaign.army[2]",
+          "b.reward.campaign.army[3]",
+          "b.reward.campaign.army[4]",
+          "b.reward.campaign.army[5]",
+          "b.reward.campaign.army[6]",
+          "b.reward.campaign.army[7]",
+          "b.reward.campaign.army[8]",
+          "b.reward.campaign.army[9]",
+          "b.reward.campaign.army[10]",
+          "b.reward.campaign.army[11]",
+          "b.reward.campaign.army[12]",
+          "b.reward.campaign.army.selected",
+          "b.reward.campaign.track",
+          "b.reward.campaign.track.content",
+          "b.reward.campaign.node[0]",
+          "b.reward.campaign.node[1]",
+          "b.reward.campaign.node[2]",
+          "b.reward.campaign.node[3]",
+          "b.reward.campaign.node[4]",
+          "b.reward.campaign.node[5]",
+          "b.reward.campaign.node[6]",
+          "b.reward.campaign.node[7]",
+          "b.reward.campaign.node[8]",
+          "b.reward.campaign.node[9]",
+          "b.reward.campaign.node[10]",
+          "b.reward.campaign.node[11]",
+          "b.reward.campaign.node[12]",
+          "b.reward.campaign.node[13]",
+          "b.reward.campaign.node[14]",
+          "b.reward.campaign.node[15]",
+          "b.reward.campaign.node[16]",
+          "b.reward.campaign.node[17]",
+          "b.reward.campaign.node[18]",
+          "b.reward.campaign.node[19]",
+          "b.reward.campaign.claim.node",
+          "b.reward.campaign.claim.bg",
+          "b.reward.campaign.claim.highlight",
+          "b.reward.campaign.claim.item",
+          "b.reward.campaign.claim.hit",
+          "b.reward.campaign.claim.premium_mark",
+          "b.reward.campaign.premium.panel",
+          "b.reward.campaign.premium.points",
+          "b.reward.campaign.premium.button",
+          "b.reward.campaign.premium.timer"
+        ],
+        "oracle": [
+          {
+            "key": "b.reward.root",
+            "mode": "node",
+            "name": "Rewards Base Submenu Variant"
+          },
+          {
+            "key": "b.reward.tab.missions",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_missions",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.missions.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_missions_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.missions.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_missions_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.missions.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_missions_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.master_hidden",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_master_hidden",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.master_hidden.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_master_hidden_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.master_hidden.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_master_hidden_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.master_hidden.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_master_hidden_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.missions.page",
+            "mode": "node",
+            "name": "Missions Tab"
+          },
+          {
+            "key": "b.reward.tab.forge.page",
+            "mode": "node",
+            "name": "Forge Tab"
+          },
+          {
+            "key": "b.reward.tab.campaign.page",
+            "mode": "node",
+            "name": "Campaign Tab"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.page",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_page",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign.page",
+            "mode": "node",
+            "name": "Campaign Tab"
+          },
+          {
+            "key": "b.reward.campaign.background",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_background",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.header",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_header",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.header.title",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_header_title",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.header.points",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_header_points",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.header.point_bg",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_header_point_bg",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.header.army_icon",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_header_army_icon",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.header.info",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_header_info",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army.selector",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_selector",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army.content",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_content",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army[2]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_2",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army[3]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_3",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army[4]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_4",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army[5]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_5",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army[6]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_6",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army[7]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_7",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army[8]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_8",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army[9]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_9",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army[10]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_10",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army[11]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_11",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army[12]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_12",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.army.selected",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_army_selected",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.track",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_track",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.track.content",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_track_content",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[2]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_2",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[3]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_3",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[4]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_4",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[5]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_5",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[6]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_6",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[7]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_7",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[8]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_8",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[9]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_9",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[10]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_10",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[11]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_11",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[12]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_12",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[13]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_13",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[14]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_14",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[15]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_15",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[16]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_16",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[17]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_17",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[18]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_18",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[19]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_19",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.claim.node",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_claim_node",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.claim.bg",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_claim_bg",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.claim.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_claim_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.claim.item",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_claim_item",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.claim.hit",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_claim_hit",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.claim.premium_mark",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_claim_premium_mark",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.premium.panel",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_premium_panel",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.premium.points",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_premium_points",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.premium.button",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_premium_button",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.premium.timer",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_premium_timer",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "b_rewards_campaign"
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "战役当前第一个可领取节点（CampaignNode，占位；无则本步跳过并按 state 判）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1400
+    },
+    {
+      "op": "marker",
+      "name": "b_rewards_campaign_after_click"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "b_rewards_campaign_after_click",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "b_rewards_campaign_after_click",
+      "targets_by_side": {
+        "replica": [
+          "b.reward.root",
+          "b.reward.tab.campaign.highlight",
+          "b.reward.campaign.header.title",
+          "b.reward.campaign.header.points",
+          "b.reward.campaign.claim.node",
+          "b.reward.campaign.claim.bg",
+          "b.reward.campaign.claim.highlight",
+          "b.reward.campaign.claim.item",
+          "b.reward.campaign.claim.hit",
+          "b.reward.campaign.claim.premium_mark",
+          "b.reward.campaign.premium.panel",
+          "b.reward.campaign.premium.points",
+          "b.reward.campaign.premium.button",
+          "b.reward.campaign.premium.timer",
+          "b.reward.campaign.node[0]",
+          "b.reward.campaign.node[1]",
+          "b.reward.campaign.node[2]",
+          "b.reward.campaign.node[3]",
+          "b.reward.campaign.node[4]",
+          "b.reward.campaign.node[5]",
+          "b.reward.campaign.node[6]",
+          "b.reward.campaign.node[7]"
+        ],
+        "oracle": [
+          {
+            "key": "b.reward.root",
+            "mode": "node",
+            "name": "Rewards Base Submenu Variant"
+          },
+          {
+            "key": "b.reward.tab.campaign.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.header.title",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_header_title",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.header.points",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_header_points",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.claim.node",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_claim_node",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.claim.bg",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_claim_bg",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.claim.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_claim_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.claim.item",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_claim_item",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.claim.hit",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_claim_hit",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.claim.premium_mark",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_claim_premium_mark",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.premium.panel",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_premium_panel",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.premium.points",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_premium_points",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.premium.button",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_premium_button",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.premium.timer",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_premium_timer",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[2]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_2",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[3]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_3",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[4]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_4",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[5]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_5",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[6]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_6",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.campaign.node[7]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_campaign_node_7",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "b_rewards_campaign_after_click"
+    },
+    {
+      "op": "watch_begin",
+      "name": "b_rewards_tab_to_forge",
+      "targets_by_side": {
+        "replica": [
+          "b.reward.tab.campaign.highlight",
+          "b.reward.tab.forge.highlight",
+          "b.reward.tab.forge.label",
+          "b.reward.tab.forge.badge"
+        ],
+        "oracle": [
+          {
+            "key": "b.reward.tab.campaign.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      },
+      "props": [
+        "alpha",
+        "x",
+        "y",
+        "scaleX",
+        "scaleY"
+      ],
+      "max_ms": 1600
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "奖励左栏「锻造厂/Forge」页签（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1400
+    },
+    {
+      "op": "watch_end",
+      "name": "b_rewards_tab_to_forge"
+    },
+    {
+      "op": "wait_until_trace",
+      "kind": "group_done",
+      "group": "b_rewards_tab_to_forge",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "marker",
+      "name": "b_rewards_forge"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "b_rewards_forge",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "b_rewards_forge",
+      "targets_by_side": {
+        "replica": [
+          "b.reward.root",
+          "b.reward.tab.missions",
+          "b.reward.tab.missions.highlight",
+          "b.reward.tab.missions.label",
+          "b.reward.tab.missions.badge",
+          "b.reward.tab.campaign",
+          "b.reward.tab.campaign.highlight",
+          "b.reward.tab.campaign.label",
+          "b.reward.tab.campaign.badge",
+          "b.reward.tab.forge",
+          "b.reward.tab.forge.highlight",
+          "b.reward.tab.forge.label",
+          "b.reward.tab.forge.badge",
+          "b.reward.tab.dailystreak",
+          "b.reward.tab.dailystreak.highlight",
+          "b.reward.tab.dailystreak.label",
+          "b.reward.tab.dailystreak.badge",
+          "b.reward.tab.master_hidden",
+          "b.reward.tab.master_hidden.highlight",
+          "b.reward.tab.master_hidden.label",
+          "b.reward.tab.master_hidden.badge",
+          "b.reward.tab.missions.page",
+          "b.reward.tab.forge.page",
+          "b.reward.tab.campaign.page",
+          "b.reward.tab.dailystreak.page",
+          "b.reward.tab.forge.page",
+          "b.reward.forge.background",
+          "b.reward.forge.ready_effect",
+          "b.reward.forge.track.root",
+          "b.reward.forge.track.content",
+          "b.reward.forge.army.selector",
+          "b.reward.forge.army.content",
+          "b.reward.forge.selected_info",
+          "b.reward.forge.army[0]",
+          "b.reward.forge.army[1]",
+          "b.reward.forge.army[2]",
+          "b.reward.forge.army[3]",
+          "b.reward.forge.army[4]",
+          "b.reward.forge.army[5]",
+          "b.reward.forge.army[6]",
+          "b.reward.forge.army[7]",
+          "b.reward.forge.army[8]",
+          "b.reward.forge.army[9]",
+          "b.reward.forge.army[10]",
+          "b.reward.forge.army[11]",
+          "b.reward.forge.army[12]",
+          "b.reward.forge.army.selected",
+          "b.reward.forge.army.selected.highlight_bg",
+          "b.reward.forge.current.cell",
+          "b.reward.forge.current.level_bg",
+          "b.reward.forge.current.level_label",
+          "b.reward.forge.current.progress_bg",
+          "b.reward.forge.current.progress_fill",
+          "b.reward.forge.current.points_label",
+          "b.reward.forge.claim.cell",
+          "b.reward.forge.claim.button",
+          "b.reward.forge.claim.label",
+          "b.reward.forge.claim.hit",
+          "b.reward.forge.claim.reward_transform",
+          "b.reward.forge.claim.glow",
+          "b.reward.forge.cell[0]",
+          "b.reward.forge.cell[1]",
+          "b.reward.forge.cell[2]",
+          "b.reward.forge.cell[3]",
+          "b.reward.forge.cell[4]",
+          "b.reward.forge.cell[5]"
+        ],
+        "oracle": [
+          {
+            "key": "b.reward.root",
+            "mode": "node",
+            "name": "Rewards Base Submenu Variant"
+          },
+          {
+            "key": "b.reward.tab.missions",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_missions",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.missions.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_missions_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.missions.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_missions_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.missions.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_missions_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.campaign.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_campaign_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.master_hidden",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_master_hidden",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.master_hidden.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_master_hidden_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.master_hidden.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_master_hidden_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.master_hidden.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_master_hidden_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.missions.page",
+            "mode": "node",
+            "name": "Missions Tab"
+          },
+          {
+            "key": "b.reward.tab.forge.page",
+            "mode": "node",
+            "name": "Forge Tab"
+          },
+          {
+            "key": "b.reward.tab.campaign.page",
+            "mode": "node",
+            "name": "Campaign Tab"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.page",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_page",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.forge.page",
+            "mode": "node",
+            "name": "Forge Tab"
+          },
+          {
+            "key": "b.reward.forge.background",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_background",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.ready_effect",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_ready_effect",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.track.root",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_track_root",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.track.content",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_track_content",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army.selector",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_selector",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army.content",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_content",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.selected_info",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_selected_info",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army[2]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_2",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army[3]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_3",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army[4]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_4",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army[5]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_5",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army[6]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_6",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army[7]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_7",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army[8]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_8",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army[9]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_9",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army[10]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_10",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army[11]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_11",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army[12]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_12",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army.selected",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_selected",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army.selected.highlight_bg",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_selected_highlight_bg",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.current.cell",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_current_cell",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.current.level_bg",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_current_level_bg",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.current.level_label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_current_level_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.current.progress_bg",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_current_progress_bg",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.current.progress_fill",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_current_progress_fill",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.current.points_label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_current_points_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.claim.cell",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_claim_cell",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.claim.button",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_claim_button",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.claim.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_claim_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.claim.hit",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_claim_hit",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.claim.reward_transform",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_claim_reward_transform",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.claim.glow",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_claim_glow",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.cell[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_cell_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.cell[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_cell_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.cell[2]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_cell_2",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.cell[3]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_cell_3",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.cell[4]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_cell_4",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.cell[5]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_cell_5",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "b_rewards_forge"
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "锻造当前可领格的 Claim 钮（Generic UI Button，占位；仅 StateAt==ToCollect 时存在，否则跳过）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1400
+    },
+    {
+      "op": "marker",
+      "name": "b_rewards_forge_after_claim"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "b_rewards_forge_after_claim",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "b_rewards_forge_after_claim",
+      "targets_by_side": {
+        "replica": [
+          "b.reward.root",
+          "b.reward.tab.forge.highlight",
+          "b.reward.forge.ready_effect",
+          "b.reward.forge.current.cell",
+          "b.reward.forge.current.level_bg",
+          "b.reward.forge.current.level_label",
+          "b.reward.forge.current.progress_bg",
+          "b.reward.forge.current.progress_fill",
+          "b.reward.forge.current.points_label",
+          "b.reward.forge.claim.cell",
+          "b.reward.forge.claim.button",
+          "b.reward.forge.claim.label",
+          "b.reward.forge.claim.hit",
+          "b.reward.forge.claim.reward_transform",
+          "b.reward.forge.claim.glow",
+          "b.reward.forge.army.selected",
+          "b.reward.forge.army.selected.highlight_bg",
+          "b.reward.forge.cell[0]",
+          "b.reward.forge.cell[1]",
+          "b.reward.forge.cell[2]",
+          "b.reward.forge.cell[3]",
+          "b.reward.forge.cell[4]",
+          "b.reward.forge.cell[5]"
+        ],
+        "oracle": [
+          {
+            "key": "b.reward.root",
+            "mode": "node",
+            "name": "Rewards Base Submenu Variant"
+          },
+          {
+            "key": "b.reward.tab.forge.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_forge_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.ready_effect",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_ready_effect",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.current.cell",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_current_cell",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.current.level_bg",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_current_level_bg",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.current.level_label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_current_level_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.current.progress_bg",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_current_progress_bg",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.current.progress_fill",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_current_progress_fill",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.current.points_label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_current_points_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.claim.cell",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_claim_cell",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.claim.button",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_claim_button",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.claim.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_claim_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.claim.hit",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_claim_hit",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.claim.reward_transform",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_claim_reward_transform",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.claim.glow",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_claim_glow",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army.selected",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_selected",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.army.selected.highlight_bg",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_army_selected_highlight_bg",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.cell[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_cell_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.cell[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_cell_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.cell[2]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_cell_2",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.cell[3]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_cell_3",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.cell[4]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_cell_4",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.forge.cell[5]",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_forge_cell_5",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "b_rewards_forge_after_claim"
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "奖励左栏第 4 项「每日连胜/Daily Streak」（🔶自建页；占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 900
+    },
+    {
+      "op": "marker",
+      "name": "b_rewards_dailystreak"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "b_rewards_dailystreak",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "b_rewards_dailystreak",
+      "targets_by_side": {
+        "replica": [
+          "b.reward.root",
+          "b.reward.tab.dailystreak",
+          "b.reward.tab.dailystreak.highlight",
+          "b.reward.tab.dailystreak.label",
+          "b.reward.tab.dailystreak.badge",
+          "b.reward.tab.dailystreak.page",
+          "b.reward.dailystreak.title",
+          "b.reward.dailystreak.label",
+          "b.reward.dailystreak.value",
+          "b.reward.dailystreak.info"
+        ],
+        "oracle": [
+          {
+            "key": "b.reward.root",
+            "mode": "node",
+            "name": "Rewards Base Submenu Variant"
+          },
+          {
+            "key": "b.reward.tab.dailystreak",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.tab.dailystreak.page",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_tab_dailystreak_page",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.dailystreak.title",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_dailystreak_title",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.dailystreak.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_dailystreak_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.dailystreak.value",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_dailystreak_value",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.reward.dailystreak.info",
+            "mode": "node",
+            "path": "TODO_oracle/b_reward_dailystreak_info",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "b_rewards_dailystreak"
+    }
+  ]
+}

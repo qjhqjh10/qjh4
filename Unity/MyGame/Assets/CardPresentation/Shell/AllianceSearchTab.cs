@@ -93,6 +93,9 @@ namespace CardPresentation
         Transform _detail;
         /// <summary>那一棵树里 `Alliance name text` 那个 `Label`（切进详情态时要改字）。</summary>
         Label _detailName;
+        // ---- 🆕 2026-12-26（会话446 · 联盟离线 S2）：详情绑定 / 建盟两下拉句柄 ----
+        AllianceGeneralBinding _searchBinding;
+        AllianceDropdownBox _langBox, _privBox;
         /// <summary>`Join` 键上那句文案（🔴 原版在详情态会把它换成**另一个词条**，见 `LabelBack`）。</summary>
         Label _joinLabel;
         public GameObject CreateAllianceView { get { return _createView != null ? _createView.gameObject : null; } }
@@ -297,8 +300,8 @@ namespace CardPresentation
             if (_detail != null) _detail.gameObject.SetActive(false);
             _onCreateTab = true;         // 原版 `ShowCreateAllianceMenu` 末句（`Initialize` 靠它恢复）
             SwapTabArt(1);
-            Say("`Create` 页：原版这一步是向服务器**建一个联盟**（`CreateAllianceMenu` 的 `createButton`）——"
-              + "本地没有服务器 ⇒ **表填不了、盟也建不了**，按下去的钮会如实出声。");
+            Say("`Create` 页：Name / Desc 可真输入，两个下拉可真选（缺省 Global / Open）；点 `Continue` 走本地权威 "
+              + "`SocialData.AllianceCreateGroup`（🔶 离线模拟建盟，创建者 Leader，不扣费）。");
         }
 
         // ---------------------------------------------------------- `GeneralDetails`（未入盟支那一棵，act F）
@@ -349,7 +352,7 @@ namespace CardPresentation
             _detail = Node(Root, "GeneralDetails", GeneralSearchR);
             _detailName = AllianceGeneralDetails.Build(this, _detail, GeneralSearchR,
                                                        AllianceGeneralDetails.Variant.Search, "",
-                                                       out MenuScroll sc);
+                                                       out MenuScroll sc, out _searchBinding);
             DetailScroll = sc;
             _detail.gameObject.SetActive(false);
         }
@@ -373,11 +376,17 @@ namespace CardPresentation
             SetJoinLabel(LabelBack);
             _onCreateTab = false;        // 原版 `HandleDisplayAlliance` 末句（判据 :270）
             if (_detailName != null) _detailName.SetText(allianceName ?? "");
-            Say("看联盟详情：原版走 `AlliancesController.GetGroupById`（**服务器**）拿整个 group，再 "
-              + "`AllianceView.Draw(group)` 填徽标 / 两个评级 / 简介 / 成员列。本地**只填得起盟名**"
-              + $"（= 你点的那一行：`{allianceName ?? "(空)"}`），其余留白 —— 不是漏做，是没有那个源。"
-              + "退回列表：点 `Join` 那一颗（原版在详情态把两颗页签都置 `isOn = 0`，"
-              + "`ShowJoinAllianceMenu` 再置回 1 —— 就是这一步回去的）。");
+            // 🆕 会话446（审计 A09）：详情不再是空壳 —— 从本地权威目录取完整 Group 快照，铺徽章/名称/双评分/摘要/描述/成员列。
+            if (_searchBinding != null)
+            {
+                _searchBinding.ViewingKey = allianceName;
+                _searchBinding.RefreshFromSocialData();
+                if (_searchBinding.Shown == null)
+                    Debug.LogWarning("[Alliance] 详情：本地目录里找不到「" + (allianceName ?? "") + "」的完整快照 ⇒ 只显示盟名。");
+            }
+            Say("看联盟详情：原版走 `AlliancesController.GetGroupById` 拿整个 group，再 `AllianceView.Draw(group)` 填徽标 / "
+              + "两个评级 / 简介 / 成员列。本地由 `SocialData.AllianceFindGroupSnapshot` 从本地权威目录取完整快照。"
+              + $"正在看：`{allianceName ?? "(空)"}`（只读，无 Edit）。退回列表：点 `Join`/`Back` 那一颗。");
         }
 
         /// <summary>选中态：**换图 + 换色**（原版 `EverguildToggle` 的 `onSprite/offSprite` + `onColor/offColor`，
@@ -624,7 +633,6 @@ namespace CardPresentation
             var rows = new System.Collections.Generic.List<SocialData.AllianceListing>(src.Count);
             for (int i = 0; i < src.Count; i++)
             {
-                if (rows.Count >= MaxOpen) break;                    // ④
                 var m = src[i];
                 if (m == null || m.Members <= 0) continue;            // ②
                 if (q.Length > 0 && (m.Name == null                        // ③
@@ -632,7 +640,44 @@ namespace CardPresentation
                     continue;
                 rows.Add(m);
             }
-            return rows;
+            // 🆕 2026-12-26（会话446 · 审计 A04 / S2.2）：本地补齐原版 `AlliancesController.FetchGroupList/Filtered` 的四段排序：
+            //   ① `OrderBy(IsFull)`（未满在前）② `ThenByDescending(lastActivity 的日期)`（只取 UTC 日期，不取时刻）
+            //   ③ `ThenByDescending(rating)` ④ `ThenBy(memberCount)`；全程稳定（同键保留源序）。
+            var keyIdx = new int[rows.Count];
+            for (int i = 0; i < keyIdx.Length; i++) keyIdx[i] = i;
+            System.Array.Sort(keyIdx, (x, y) =>
+            {
+                var a = rows[x]; var b = rows[y];
+                int c = AlliancRowIsFull(a).CompareTo(AlliancRowIsFull(b));
+                if (c != 0) return c;
+                c = AlliancRowDay(b).CompareTo(AlliancRowDay(a));
+                if (c != 0) return c;
+                c = AlliancRowRating(b).CompareTo(AlliancRowRating(a));
+                if (c != 0) return c;
+                c = AlliancRowMemberCount(b).CompareTo(AlliancRowMemberCount(a));
+                if (c != 0) return c;
+                return x.CompareTo(y);
+            });
+            var sorted = new System.Collections.Generic.List<SocialData.AllianceListing>(keyIdx.Length);
+            for (int i = 0; i < keyIdx.Length; i++) sorted.Add(rows[keyIdx[i]]);
+            if (sorted.Count > MaxOpen) sorted.RemoveRange(MaxOpen, sorted.Count - MaxOpen);   // ④ `Take(200)` 字号沿用原版字面量（🔶 截断上限本身沿用旧实现）
+            return sorted;
+        }
+
+        static int AlliancRowMemberCount(SocialData.AllianceListing m) { return m.Members; }
+        static bool AlliancRowIsFull(SocialData.AllianceListing m)
+        {
+            int max = m.MemberMax > 0 ? m.MemberMax : SocialData.MemberCap;
+            return max > 0 && m.Members >= max;
+        }
+        /// <summary>原版排序键是 `lastActivity.Date`（UTC 日粒度）。0/负值（旧夹具没填）视为最早。</summary>
+        static long AlliancRowDay(SocialData.AllianceListing m)
+        {
+            return m.LastActivityMs > 0 ? (m.LastActivityMs / 86400000L) : long.MinValue / 4;
+        }
+        static int AlliancRowRating(SocialData.AllianceListing m)
+        {
+            int v = 0; if (m.Rating != null) int.TryParse(m.Rating.Trim(), out v); return v;
         }
 
         /// <summary>自检用：喂了数据之后重画（= 原版 `FillOpenAlliances` 那条路）。**只给自检**。</summary>
@@ -715,7 +760,7 @@ namespace CardPresentation
             //    ⚠️ 行上的 `MemberMax` 印的就是那个 `maxMemberCount`（`memberCountText = "{MemberCount}/{max}"`）
             //    ⇒ 用行上的两份数据比即可，⛔ 不另引一份配置。
             RowButton(row, r, 1046.30f, 24.46f, "Join", Loc.T("SocialMenu/Alliances/Join"),
-                () => RefuseServerAction("加入", m.Name, "邀请", "AllianceInvitationEntry.HandleJoin"),
+                () => { var res = SocialData.AllianceAcceptInvitation(m.Name); if (!res.Ok) ShowAllianceError(res.Error); },   // 🆕 会话446（S2.2）：本地权威接受邀请 → 加入当前联盟并发事件/切换视图
                 interactable: m.Members < m.MemberMax, tint: new Color(1f, 0.4739555f, 0.0990566f, 1f));   // ✅ 已复刻（2026-11-04 · B142-E5 · 判据 = `Social Submenu Variant.prefab` 的 `Join < Invitation List Entry` 2 颗 `Image.m_Color` 逐位，sprite = `40K_button_0`）
             // 🔴 **2026-10-18（第十轮 · B 类）**：这颗钮的**文案**走词条（只换第 4 实参）——
             //   键 = 原版那颗 `Reject/Button Text` 的 `Localize.mTerm` 原文 `SocialMenu/Alliances/Dismiss`
@@ -724,8 +769,12 @@ namespace CardPresentation
             //   连它「节点名 `Reject` / 文案 `Dismiss`」这个错位都对得上）。
             //   英文列 = TMP 原文 `Dismiss`；中文列「拒绝」**我们自拟**（`zh_CN.csv` 没有 `Dismiss`）。
             //   ⛔ 节点名 `"Reject"` 与 x/y 那两个实参没动。⚠️ 建行时求值。
-            RowButton(row, r, 1256.30f, 23.70f, "Reject", Loc.T("SocialMenu/Alliances/Dismiss"), () => Say(
-                "`Dismiss`（拒绝邀请）：要**服务器**（原版 `HandleDismiss`）。"));
+            RowButton(row, r, 1256.30f, 23.70f, "Reject", Loc.T("SocialMenu/Alliances/Dismiss"), () =>
+            {
+                // 🆕 会话446（S2.2 / 审计 A07）：Dismiss = RejectInvitation —— 只移出这一条邀请并落盘/刷新徽章，不动当前联盟。
+                var res = SocialData.AllianceRejectInvitation(m.Name);
+                if (!res.Ok) ShowAllianceError(res.Error);
+            });
             // 🆕 2026-10-04（A55②）：**这一条真的通到「看详情」那一态了**（不再只出声）。
             // 判据链：`AllianceInvitationEntry.HandleInfo` 发 `OnInfoClick`（反编译
             // `AllianceInvitationEntry__HandleInfo.c`）→ `JoinAllianceMenu.OnDisplayAlliance` →
@@ -767,7 +816,7 @@ namespace CardPresentation
             string joinText = m.Privacy == 1 ? Loc.T("SocialMenu/Alliances/Privacy/Private")
                                              : Loc.T("SocialMenu/Alliances/Join");
             RowButton(row, r, 1188.00f, 21.18f, "Generic UI Button", joinText,
-                () => RefuseServerAction("加入", m.Name, "公开列表", "AllianceListEntry.TryJoin"),
+                () => { var res = SocialData.AllianceJoinOpen(m.Name); if (!res.Ok) ShowAllianceError(res.Error); },   // 🆕 会话446（S2.2）：本地权威加入（再验 Open/未满/非当前公会）
                 interactable: openForJoin, tint: new Color(1f, 0.4739555f, 0.0990566f, 1f));   // ✅ 已复刻（2026-11-04 · B142-E5 · 判据 = `Generic UI Button < Entry < List < Viewport < Open Alliances` 那颗同值）
             // 🆕 2026-10-04（A55②）：**点公开列表里的某个盟 → 看它的详情**那一态（原版
             // `AllianceListEntry.HandleInfo` → `OnInfoClick` → `JoinAllianceMenu.OnDisplayAlliance`
@@ -952,21 +1001,30 @@ namespace CardPresentation
             // 🆕 A17：原版 `Social Submenu Variant>…Create Alliance Text>…` 是 SpriteSwap（普查 §块 5 第 15 行）
             var pbH = Hit(pb, "Hit", price, L_Hit, () =>
             {
-                // 🔴 **2026-10-30（执行代理 `B102_ALLY`）**：**Name / Desc 两格的输入真的被消费了** ——
-                //   原版这一跳把这两格（连语言 / 隐私两个下拉）组进建盟请求发给服务器（`CreateAllianceMenu`
-                //   的 continue 回调；`Group` 是在**服务端**建出来的）。
-                //   本机**没有服务器**（原版这条调用链断在 `AlliancesManager` 那一跳 —— 也是 P3「玩家账户/云后端」
-                //   那一类）⇒ 照 P2 口径「UI 照原版做、数据本地模拟或**出声**」：
-                //   **把请求参数原样收下 + 明确说出去没发**（先例 = `AllianceMemberTab` 的 `Confirm button`）。
-                //   ⛔ **不造一条本地「建盟」假链**（那会让玩家以为盟真的建了、列表里凭空多一个盟）。
+                // 🆕 2026-12-26（会话446 · 联盟离线 S2.3 / 审计 A12）：建盟表单**真消费**四格 ——
+                //   Name / Desc 两个输入框 + LanguagesDropdown / Privacy Dropdown 两个选中值（缺省 0 = Global / Open）。
+                //   原版 `CreateAllianceMenu.TryCreateAlliance` 把 desc/name/privacy/region/badgeId/minElo 交
+                //   `AlliancesManager.CreateGroup → CloudHandle.CreateGroup(1068)`；本地由 `SocialData.AllianceCreateGroup`
+                //   做 🔶 本地权威校验 + 建组（创建者 Leader(3)）+ 落盘 + 联盟频道 Join 事件 + 通知切 Member。
                 string nm = _nameInput != null ? _nameInput.Value : null;
                 string ds = _descInput != null ? _descInput.Value : null;
-                LastCreateName = nm; LastCreateDesc = ds;
-                Debug.Log("[Alliance] `Continue`（建盟请求的参数已收下）：Name = \"" + (nm ?? "") + "\" · Desc = \""
-                        + (ds ?? "") + "\"（描述长度 " + (ds != null ? ds.Length : 0) + "）"
-                        + " —— 原版把这两格 + 语言/隐私发给服务器；**本机没有服务器** ⇒ 不发请求、不落任何本地状态。");
-                RefuseServerAction("建盟", nm, "建盟表", "CreateAllianceMenu.TryCreateAlliance");
-                // 🔶 自己设计（非原版）：建盟请求（Name/Desc/语言/隐私）原版发 PlayFab CloudScript（`CreateAllianceMenu__TryCreateAlliance.c` → `AlliancesController__CreateGroup.c` 的 `GenericCloudScriptHandler(0x42C, …)`），本地无后端 ⇒ 当帧改走本仓既有 `MessageToast` 横幅并明说「没有建」 · 为什么必须自己定：服务器已关服、回包判据在远端 · 调度台 2026-10-31 裁定
+                LastCreateName = nm; LastCreateDesc = ds;   // 自检读口保留：收到的原始请求参数（Trim 前）
+                int langIdx = _langBox != null ? _langBox.Value : 0;
+                string lang = (langIdx >= 0 && langIdx < SocialData.GroupLanguages.Length) ? SocialData.GroupLanguages[langIdx] : null;
+                int privacy = _privBox != null ? _privBox.Value : 0;
+                LastCreateLanguage = lang; LastCreatePrivacy = privacy;
+                Debug.Log("[Alliance] `Continue`（建盟）：Name = \"" + (nm ?? "") + "\" · Desc 长度 " + (ds != null ? ds.Length : 0)
+                        + " · language = \"" + (lang ?? "<未选>") + "\" · privacy = " + privacy + " → 本地权威 `AllianceCreateGroup`");
+                var res = SocialData.AllianceCreateGroup(nm, ds, lang, privacy);
+                if (!res.Ok)
+                {
+                    Debug.Log("[Alliance] 建盟未通过本地校验/失败：" + res.Error);
+                    ShowAllianceError(res.Error);
+                    return;
+                }
+                _onCreateTab = false;
+                // 注意：成功后**不清空** Name/Desc 输入框（B102ALLY A2e 要回读「收到的参数 == 输入框当下值」；原版也没要求清空）。
+                // 成功：仓库已 RaiseAllianceChanged ⇒ AlliancesTab.Refresh 在同一扇窗内切到 Member（不重开）。
             });
             var pbWb = pbH != null ? pbH.GetComponent<WindowButton>() : null;
             if (pbWb != null) pbWb.BindNine(pbNine, "40K_button");
@@ -984,11 +1042,15 @@ namespace CardPresentation
             Dropdown(_createView, "Select Language", Loc.T("SocialMenu/Alliances/SelectLanguage"),
                      new PxRect(1440.43f, 250.87f, 1690.43f, 307.65f),
                      new PxRect(1440.43f, 307.64f, 1690.43f, 367.04f), "LanguagesDropdown",
-                     SocialData.LanguageOptionLabels());
+                     SocialData.LanguageOptionLabels(), out _langBox);
             Dropdown(_createView, "Select Privacy", Loc.T("SocialMenu/Alliances/SelectPrivacy"),
                      new PxRect(1440.43f, 397.50f, 1690.43f, 454.28f),
                      new PxRect(1440.43f, 454.28f, 1690.43f, 513.68f), "Privacy Dropdown",
-                     SocialData.PrivacyOptionLabels());
+                     SocialData.PrivacyOptionLabels(), out _privBox);
+            // 🆕 2026-12-26（会话446 · 审计 A10）：TMP_Dropdown 缺省 `value = 0` ⇒ 两个下拉初始显示并选中首项
+            // （语言 = `Global`，隐私 = `Open`）；建盟时真正读取它们的选中值（见 `Continue`）。
+            if (_langBox != null) _langBox.SetValue(0);
+            if (_privBox != null) _privBox.SetValue(0);
         }
 
         /// <summary>一个「标题 + 输入框」组（建盟页那两组）。输入框是 `40K_dropdown_bg` 九宫。
@@ -1023,7 +1085,7 @@ namespace CardPresentation
         /// （rect/贴图/九宫/字号见 `普查产出_0927/社交_联盟与好友页.md:191-205`）⇒ 现在真能展开；几何/素材/开合全在
         /// `AllianceDropdownBox`（⛔ 别在这儿抄第二份）。`options` = 展开后那几行。</summary>
         void Dropdown(Transform parent, string name, string title, PxRect titleR, PxRect fieldR, string fieldName,
-                      string[] options)
+                      string[] options, out AllianceDropdownBox box)
         {
             Text(parent, titleR, title, Color.white, name, 40f, L_Text, 18f, wrap: true, alignLeft: true,
                  autoMaxPx: 40f, autoBasePx: 36f);   // A414（表 #15）原版 `auto[18~40] 基准=36.0`
@@ -1033,11 +1095,8 @@ namespace CardPresentation
             //   原版这两颗的箭头矩形 = `fieldR.x1 + 225 … + 245`、`fieldR.y1 + 19.7 … + 39.7`，与那个类按
             //   `x2−25 / cy±10` 算出来的**逐值相同**（fieldR 宽 250）⇒ 传不传那一对都一样，故不再单传。
             //    ⚠️ `Create` 恒返回非 null（节点建不出来时它自己出声）⇒ 这里不判空，也别再补一个空分支。
-            AllianceDropdownBox.Create(this, parent, fieldName, fieldR, options);
+            box = AllianceDropdownBox.Create(this, parent, fieldName, fieldR, options);
         }
-
-        // ============================================================================================
-        // 🆕 2026-10-30（执行代理 `B102_ALLY`）—— **类尾新增**：三处输入件的字段 / 样式档 / 自检读口
         // ============================================================================================
         // 为什么追加在**类尾**：本文件上半部有一批账行是**按行号**引用的（`账/社交_*.tsv`），
         //   往成员之间插东西会让它们整体漂（同 `Shell/NetBattle.cs` 那条教训，见 CLAUDE.md §18·b）。
@@ -1068,7 +1127,37 @@ namespace CardPresentation
 
         /// <summary>自检用：把上面两格读口清回 `null`（点 `Continue` 之前调，防止读到上一轮的残值）。
         /// ⚠️ **只给自检**（生产里这两个值由 `Continue` 那一跳写，没有别的写手）。</summary>
-        public void ResetLastCreateForTest() { LastCreateName = null; LastCreateDesc = null; }
+        public void ResetLastCreateForTest() { LastCreateName = null; LastCreateDesc = null; LastCreateLanguage = null; LastCreatePrivacy = -1; }
+
+        // ============================================================================================
+        // 🆕 2026-12-26（会话446 · 联盟离线 S2）—— 类尾追加：建盟选中值读口 / 下拉句柄 / 数据刷新 / 失败提示
+        // ============================================================================================
+        /// <summary>`Continue` 那一刻两个下拉的选中值（语言 = `GroupLanguages[langIdx]`；隐私 = 0 Open / 1 Private）。</summary>
+        public string LastCreateLanguage { get; private set; }
+        public int LastCreatePrivacy { get; private set; } = -1;
+        /// <summary>自检读口：建盟页两个真下拉（可 `.Pick(i)` 选值；初始值 = 0，原版 TMP_Dropdown 缺省）。</summary>
+        public AllianceDropdownBox LanguageBoxForTest { get { return _langBox; } }
+        public AllianceDropdownBox PrivacyBoxForTest { get { return _privBox; } }
+        /// <summary>自检读口：详情（看别的盟）那一棵的绑定（含最近显示的 Group 快照）。</summary>
+        public AllianceGeneralBinding DetailBindingForTest { get { return _searchBinding; } }
+
+        /// <summary>联盟状态变更后重填本支的两张表（邀请 + 公开目录）；详情态还开着的话同时重读快照。保留当前页签/详情态。</summary>
+        public void RefreshFromSocialData()
+        {
+            if (_listView == null) return;
+            FillInvitations();
+            RebuildOpenAlliances();
+            if (ShowingDetails && _searchBinding != null) _searchBinding.RefreshFromSocialData();
+        }
+
+        /// <summary>本地权威操作的失败提示（🔶 自拟文案；走既有 `MessageToast` 横幅，宿主不在则降级为带全文的 LogWarning）。</summary>
+        static void ShowAllianceError(string msg)
+        {
+            if (string.IsNullOrEmpty(msg)) return;
+            Debug.Log("[Alliance] " + msg);
+            if (!MessageToast.Show(msg, false))
+                Debug.LogWarning("[Alliance] 提示横幅没能弹出（`MessageToast` 宿主不在）—— 文案：" + msg);
+        }
 
         /// <summary>⚠️ 两处都**没有「样式档」常量**（别照着加）：搜索框走 `TextInputField.Bind`（版面/占位字/命中区
         /// 都是本文件 `BuildListView` 里原来那几句画的）；建盟两格走 `Create` 的 `bgTint` / `face` 两个形参

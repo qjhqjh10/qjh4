@@ -1332,6 +1332,8 @@ public static class ShopScene
         //   ⇒ 这里兜住：记一次失败 + 出声；`finally` 里照旧印合计、并以 1 退出（⛔ 不让异常逃出 `Run`）。
         bool runCompleted = false;
         _shopPhaseBExecuted = false;
+        _shopPhaseCExecuted = false;
+        _shopGoldExecuted = false;
         try { RunCore(); runCompleted = true; }
         catch (System.Exception e)
         {
@@ -1347,6 +1349,30 @@ public static class ShopScene
                     Debug.Log(P + $"[ShopPhaseBAssert] 兜底独立跑（旧段异常后）：通过 {ShopPhaseBAssert.Pass} / 失败 {ShopPhaseBAssert.Fail}");
                 }
                 catch (System.Exception e2) { _sink.Fail++; Debug.LogError("[ShopPhaseBAssert] 兜底运行自身抛异常：" + e2); }
+            }
+            // 🆕 会话446：Phase C 同样在旧段异常后独立兜底一次（只一次；自身异常只记失败不逃逸）。
+            if (!_shopPhaseCExecuted)
+            {
+                _shopPhaseCExecuted = true;
+                try
+                {
+                    ShopPhaseCAssert.Run();
+                    _sink.Pass += ShopPhaseCAssert.Pass; _sink.Fail += ShopPhaseCAssert.Fail;
+                    Debug.Log(P + $"[ShopPhaseCAssert] 兜底独立跑（旧段异常后）：通过 {ShopPhaseCAssert.Pass} / 失败 {ShopPhaseCAssert.Fail}");
+                }
+                catch (System.Exception e3) { _sink.Fail++; Debug.LogError("[ShopPhaseCAssert] 兜底运行自身抛异常：" + e3); }
+            }
+            // 🆕 会话447：Gold Tab 真页 + 旧 Daily 样例退出生产清单（显式切生产清单跑，finally 还原夹具模式）。旧段异常后也独立兜底一次。
+            if (!_shopGoldExecuted)
+            {
+                _shopGoldExecuted = true;
+                try
+                {
+                    ShopGoldCatalog_Assert.Run();
+                    _sink.Pass += ShopGoldCatalog_Assert.Pass; _sink.Fail += ShopGoldCatalog_Assert.Fail;
+                    Debug.Log(P + $"[ShopGoldCatalog_Assert] 兜底独立跑（旧段异常后）：通过 {ShopGoldCatalog_Assert.Pass} / 失败 {ShopGoldCatalog_Assert.Fail}");
+                }
+                catch (System.Exception e4) { _sink.Fail++; Debug.LogError("[ShopGoldCatalog_Assert] 兜底运行自身抛异常：" + e4); }
             }
         }
         finally
@@ -1365,6 +1391,10 @@ public static class ShopScene
     /// ⚠️ 入口仍是 `Run`（`-executeMethod ShopScene.Run` 一个字没变）。</summary>
     /// <summary>🆕 会话444：`ShopPhaseBAssert` 是否已在本趟跑过（Run 的异常兜底用；防重复计入）。</summary>
     static bool _shopPhaseBExecuted;
+    /// <summary>🆕 会话446：`ShopPhaseCAssert` 是否已在本趟跑过（Run 的异常兜底用；防重复计入）。</summary>
+    static bool _shopPhaseCExecuted;
+    /// <summary>🆕 会话447：`ShopGoldCatalog_Assert` 是否已在本趟跑过（Run 的异常兜底用；防重复计入）。</summary>
+    static bool _shopGoldExecuted;
 
     static void RunCore()
     {
@@ -2882,11 +2912,15 @@ public static class ShopScene
                 A1125CloseBase("BoosterInfoPopup", pop.transform, "Generic Close Button Orange",
                                "UI_Button_Round_background", 74.39f, 74.39f, 75.61f);
 
-                // ---- 主图：`background` 画商品图、`foreground` 只建节点（原版两处都空）----
-                CheckArt(FindPath(wn, "Artwork/background"), ShopData.Offers(0)[0].Art, "主图 = 商品表的 `Art`");
+                // ---- 主图：🆕 会话447 真实容器条按原版 `BoosterInfoPopup.Open`：`background` ← BackgroundImage（彩色报价底图，挂 BlinkGraphic）；
+                //      `foreground` ← ForegroundImage（卡包立绘，preserveAspect）。旧自编 fixture 才走「o.Art 放 background、foreground 留空」。 ----
+                CheckArt(FindPath(wn, "Artwork/background"), ShopData.Offers(0)[0].BackgroundArt,
+                         "`Artwork/background` = 真实条的报价底图 `o.BackgroundArt`（原版 `LoadAsset(BackgroundImage)`；旧码把卡包立绘放这里）");
                 var fg = FindPath(wn, "Artwork/foreground");
-                CheckTrue(fg != null && fg.GetComponentInChildren<ImageQuad>() == null,
-                          "`foreground` **只建节点、不画**（原版 `m_Sprite` 也是空，判据不足 ⇒ 留白不猜）");
+                CheckArt(fg, ShopData.Offers(0)[0].Art,
+                         "`Artwork/foreground` = 真实条的卡包立绘 `o.Art`（原版 `LoadAsset(ForegroundImage)` · Simple+preserveAspect；旧码只建空节点）");
+                CheckTrue(fg != null && fg.GetComponentInChildren<ImageQuad>() != null,
+                          "`foreground` 真的画出了立绘 quad（不是在背景层重复画立绘）");
 
                 // ---- 四段字：文本 + 字号 + 字距（盯**原版参数**，不是盯我们自己的常量）----
                 var title = FindPath(wn, "Text/Title");
@@ -2918,12 +2952,14 @@ public static class ShopScene
                 var sl = FindPath(wn, "Text/Booster pack guarantee Slider");
                 CheckArt(FindChild(sl, "Background"), "40k_campaign_bar_bg", "进度条底");
                 CheckArt(FindChild(sl, "Outline"), "40k_campaign_bar_outline", "进度条描边");
-                CheckArt(FindPath(sl, "Fill Area/Fill"), "40k_campaign_bar_fill", "进度条填充");
-                CheckArt(FindPath(sl, "Fill Area/Fill/end"), "40k_campaign_bar_end", "填充端帽 `end`");
-                // 填充宽 = 值比例 × 406.58（原版 `Fill Area` 的宽）
-                CheckNear(pop.SliderFillW, 203.29f, 0.5f,
-                          "填充宽 = 100/200 × 406.58（原版 `Slider.m_FillRect` 的语义）");
-                Check(TextOf(FindChild(sl, "counter")), BoosterInfoPopup.CounterSample, "`counter` 出厂占位值");
+                // 🆕 会话447：真实容器条按原版 `BoosterInfoPopup.ToFocus`：计数 = `CratesSinceLastLegendary + "/30"`（来自 PlayerDataManager.crateCounters；
+                //   本地离线无该记录 ⇒ 原版 null 档 `0` ⇒ `0/30`、比例 0 ⇒ 填充宽 0、无可见填充/端帽 quad；⛔ 不再把 prefab 出厂模板 100/200 当真实进度）。
+                CheckTrue(FindPath(sl, "Fill Area/Fill") != null, "真实条 `Fill Area/Fill` 节点仍在（零宽）");
+                CheckTrue(FindPath(sl, "Fill Area/Fill/end") == null, "进度 0 ⇒ 不建填充端帽 `end` quad（无可见填充像素）");
+                CheckNear(pop.SliderFillW, 0f, 0.01f,
+                          "填充宽 = 0/30 × 406.58 = 0（原版 `Slider.m_Value`；⛔ 不再用 100/200 假进度）");
+                Check(pop.ShownCounter, "0/30", "`ShownCounter` = 原版无计数记录档 `0/30`");
+                Check(TextOf(FindChild(sl, "counter")), "0/30", "`counter` 屏上实显 `0/30`（原版 `/30` 保证阈值，不是出厂模板 100/200）");
 
                 // ================================================================
                 //  🆕 A275（2026-10-10 · W5 件②）：`CrateCounter` / `counter` 的**对齐 = 原版 Center**
@@ -6680,6 +6716,15 @@ public static class ShopScene
         _shopPhaseBExecuted = true;
         ShopPhaseBAssert.Run();
         _sink.Pass += ShopPhaseBAssert.Pass; _sink.Fail += ShopPhaseBAssert.Fail;
+        // 🆕 会话446（SHELL-SHOP-001 Phase C）：真实卡包离线交易闭环（价格真源为空保持 -- · 合成价隔离真写盘/重载 · 扣款/入库/Open真五槽/不足/未知/写失败回滚）。口径 → `Editor/ShopPhaseCAssert.cs` 文件头。
+        _shopPhaseCExecuted = true;
+        ShopPhaseCAssert.Run();
+        _sink.Pass += ShopPhaseCAssert.Pass; _sink.Fail += ShopPhaseCAssert.Fail;
+        // 🆕 会话447（SHELL-SHOP-001 续）：Gold Tab 真页（原版 Gold Tab/GoldShopTab · InAppOfferContainer · 官方 GoldTier1..5 · 真钱 IAP `--` 硬禁）+ 旧 Daily 样例退出生产清单。
+        //   本套件内部显式切生产清单（`ShopStorefrontManifest.SetLegacyFixturePagesForTest(false)`），finally 还原 —— 之后的旧断言仍见旧样例夹具清单。
+        _shopGoldExecuted = true;
+        ShopGoldCatalog_Assert.Run();
+        _sink.Pass += ShopGoldCatalog_Assert.Pass; _sink.Fail += ShopGoldCatalog_Assert.Fail;
         B103F4_Assert.RunShop(); _sink.Pass += B103F4_Assert.Pass; _sink.Fail += B103F4_Assert.Fail; B103F5_Assert.RunShopGrid(); _sink.Pass += B103F5_Assert.Pass; _sink.Fail += B103F5_Assert.Fail; B109_E2_Booster_Assert.Run(); _sink.Pass += B109_E2_Booster_Assert.Pass; _sink.Fail += B109_E2_Booster_Assert.Fail; B112B_Assert.Run(); _sink.Pass += B112B_Assert.Pass; _sink.Fail += B112B_Assert.Fail; B116W4_Assert.RunShop(); _sink.Pass += B116W4_Assert.Pass; _sink.Fail += B116W4_Assert.Fail; B117_WSOUNDCOOL_Assert.Run(); _sink.Pass += B117_WSOUNDCOOL_Assert.Pass; _sink.Fail += B117_WSOUNDCOOL_Assert.Fail; B141_W5_Assert.Run(); _sink.Pass += B141_W5_Assert.Pass; _sink.Fail += B141_W5_Assert.Fail; B141_W28_Assert.Run(); _sink.Pass += B141_W28_Assert.Pass; _sink.Fail += B141_W28_Assert.Fail; B142_E55_Assert.Run(); _sink.Pass += B142_E55_Assert.Pass; _sink.Fail += B142_E55_Assert.Fail; Debug.Log(P + $"=== 合计：{_sink.Pass} 通过 / {_sink.Fail} 失败 ===");   // 🆕 2026-11-02（调度台代接线 · B117-WWIREB）：`B117_WSOUNDCOOL`（`AudioCue.timeToPlayAgain` 冷却收口 —— 原版 `AudioCue__ConfigAudioSource.c:19-21` 的 `(Time.time-last < ttp) && (last != 0)`、先写戳再挑 clip、键 = cue 实例）。零前提、不建场景对象、不出声；**A0 是 `Time.time > 0` 硬前提，批处理里为 0 时红是有意的**（原版 `last != 0` 哨兵照抄，⛔ 别改断言）。接在合计行之前、同一物理行追加 ⇒ 行数零变化
         // 🔴 **2026-10-11（A350 · 调度台裁定）**：这一串是失败表的【重列】（`Check` 里已经逐条打过）
         //   ⇒ 行首标记统一成 `失败重列：`（原来写的是 `失败 N：` —— 同一件事四个宿主四种标记：

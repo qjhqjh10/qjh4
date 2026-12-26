@@ -268,7 +268,9 @@ namespace CardPresentation
         /// <para>本地等价 = `DuelPopupWindow.Create(mgr, 对手名)` + `Open()`（那扇窗 = 原版 `MessagePopupWindowDuel`）。
         /// ⚠️ 原版 `data` 里还带「模式 / 是否先手」（`PlayerDuelPopUpData`），我们这扇窗不吃这些格 ⇒ 只传对手名
         /// （那扇窗自己的 doc 已记「Skirmish/Classic 两颗钮要服务器」）。</para></summary>
-        public static DuelPopupWindow OpenStartChallengeWindow(string opponentName, WindowsManager mgr = null)
+        /// <param name="opponentName">被挑战者显示名（原版 `PlayerDuelPopUpData.PlayerName`；聊天选项传消息的 `Sender`，⛔ 不再是 prefab 调试名）。</param>
+        /// <param name="playerId">被挑战者 id（原版 `PlayerDuelPopUpData.PlayerId`；好友行 = friend.Id，聊天 = message.PlayerId；没有就传 null）。</param>
+        public static DuelPopupWindow OpenStartChallengeWindow(string opponentName, WindowsManager mgr = null, string playerId = null)
         {
             // 🔴 **2026-10-28 转调（铁律 5）**：真身已由 `B93_N6` 落在
             //   `Shell/DuelPopupWindow.cs:391`（同名方法）—— 它走 的是 `WindowsManager.OpenWindow(win, data, false)`，
@@ -281,7 +283,7 @@ namespace CardPresentation
                 UnityEngine.Debug.LogError("[Challenge] `OpenStartChallengeWindow`：取不到 `WindowsManager`（原版这一跳 NRE）⇒ 不开窗");
                 return null;
             }
-            return DuelPopupWindow.OpenStartChallengeWindow(wm, new DuelPopupWindow.DuelPopUpData(opponentName, null));
+            return DuelPopupWindow.OpenStartChallengeWindow(wm, new DuelPopupWindow.DuelPopUpData(opponentName, playerId));
         }
 
         // ============================================================ ⑧ 接受挑战 → 建局（原版 245 + 251 行）

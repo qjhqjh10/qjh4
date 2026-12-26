@@ -74,6 +74,52 @@ namespace CardPresentation
         public static AllianceTrophyDef[] Defs { get { return _defs; } }
         public static bool HasDefs { get { return _defs != null && _defs.Length > 0; } }
 
+        // ============================================================ 🆕 2026-12-26（会话446 · 联盟离线 S2 / 审计 S4.1）
+        // 原版唯一一份在本地可得的奖杯定义 = `d:/2/tools/assetripper_out/ExportedProject/Assets/MonoBehaviour/Default_Trophy.asset`
+        // 实读：id Default_Trophy · title `SocialMenu/Alliances/Trophy/Default_Trophy` · description
+        // `SocialMenu/Alliances/Trophies/Default_Trophy/Description` · challenge = ConstantChallenge(targetValue 0) ⇒
+        // rewards = [ { difficulty 0, targetValue 0, rewards [] } ] ⇒ MilestoneTargets = { 0 } · keepPointsOnLeave 0 ·
+        // hideIfNotAchieved 0 · dontShowProgress 0 · reward targetId `Default_Badge`。
+        // `IsFeatured`：本地定义表只有这一枚 ⇒ 默认选中它（`AllianceTrophiesView.Draw` 对 IsFeatured 的那枚 ToggleSelected）。
+        // ⚠️ 其余 15 套 `AllianceTrophyData` SO / 里程碑 / 奖励档位本地查不到 ⇒ **不编**（Defs 只有这一条）。
+        // 安装时机：只在「已入盟」的刷新路径（`SocialData.EnsureAllianceTrophyDefaults`）—— 未入盟时定义表保持空，
+        // 旧自检（`AllianceTrophyModel.ResetForTest` 后按 `VisibleCountOrMinusOne == -1` 退回计数）的语义不被扰动。
+        public const string DefaultTrophyId = "Default_Trophy";
+        /// <summary>定义表是不是由 <see cref="EnsureDefaultDefs"/> 自动装上的（测试复位只撤这一种，不撤自检注入的）。</summary>
+        public static bool DefaultDefsAutoInstalled { get; private set; }
+
+        /// <summary>装原版 `Default_Trophy.asset` 那一条（幂等；已有任何定义 ⇒ 不覆盖、返回 false）。</summary>
+        public static bool EnsureDefaultDefs()
+        {
+            if (_defs != null && _defs.Length > 0) return false;
+            _defs = new[]
+            {
+                new AllianceTrophyDef
+                {
+                    Id = DefaultTrophyId,
+                    TitleTerm = "SocialMenu/Alliances/Trophy/Default_Trophy",
+                    DescTerm = "SocialMenu/Alliances/Trophies/Default_Trophy/Description",
+                    MilestoneTargets = new[] { 0 },
+                    RewardBadgeId = AllianceBadgeArt.DefaultBadgeId,
+                    KeepPointsOnLeave = false, HideIfNotAchieved = false, DontShowProgress = false, IsFeatured = true,
+                },
+            };
+            _states[DefaultTrophyId] = new AllianceTrophyState { GroupScore = 0, SavedTier = 0, PlayerScore = 0 };
+            _warnedDefs = false;
+            DefaultDefsAutoInstalled = true;
+            return true;
+        }
+
+        /// <summary>撤掉自动装上的默认定义（测试复位 / 离盟后的模型复位；自检注入的定义不动）。</summary>
+        public static void RemoveDefaultDefsIfAutoInstalled()
+        {
+            if (!DefaultDefsAutoInstalled) return;
+            _defs = Array.Empty<AllianceTrophyDef>();
+            _states.Remove(DefaultTrophyId);
+            _warnedDefs = false;
+            DefaultDefsAutoInstalled = false;
+        }
+
         // ============================================================ 档位（1:1 复刻）
         /// <summary>= `AllianceTrophy.CurrentTier`：`Math.Max(SavedTier, 已达成里程碑数)`。
         /// 「已达成」= `milestone.targetValue &lt;= GroupScore`（原版谓词的比较方向可读）。</summary>
@@ -177,6 +223,7 @@ namespace CardPresentation
         {
             _defs = defs ?? Array.Empty<AllianceTrophyDef>();
             _warnedDefs = false;
+            DefaultDefsAutoInstalled = false;
         }
 
         public static void SetScoreForTest(string trophyId, int groupScore, int savedTier = 0)
@@ -189,6 +236,7 @@ namespace CardPresentation
             _defs = Array.Empty<AllianceTrophyDef>();
             _states.Clear();
             _warnedDefs = false;
+            DefaultDefsAutoInstalled = false;
         }
 
         /// <summary>自检：**含一条灭自证**（阈值两侧必须换档；任何「恒返回同一档」的实现过不了）。</summary>

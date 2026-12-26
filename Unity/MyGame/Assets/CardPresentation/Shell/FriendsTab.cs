@@ -413,13 +413,18 @@ namespace CardPresentation
             MenuDraw.SetVAlign(lbFr, Label.VAlign.Midline, frNameR);
 
             // 三颗右对齐的图标钮（`a=(1,.5)`，从右往左 −224.771 / −133.8 / −42.829，各 68.644×69.315）
+            // 会话446（S1/F08–F10）：三颗不再是日志 —— 全部走真实入口：
+            //   Show Profile → 既有 PlayerProfileWindow（共用 SocialProfile.Open，ViewedPlayer = 好友名）
+            //   Challenge    → ChallengeManager.OpenStartChallengeWindow(friend.Name, wm, friend.Id)（保留真实 id）
+            //   Delete       → 官方三键确认（DeleteFriendConfirmation 填名字 / DeleteFriendButton / Demo/MainMenu/CancelButton）
+            //                  → 确认后 SocialOfflineStore.RemoveFriend（移除 + 落盘 + 刷新）
+            var captured = f;
             Btn(row, r, -224.771f, "Show Profile Button", "40K_bt_View_Friend",
-                () => Say("`Show Profile Button`：原版开**他的**玩家档案窗 —— 本地没有好友数据 ⇒ 开不了别人的档案。"));
+                () => { if (captured != null) SocialProfile.Open(ResolveManager(), captured.Name, captured.Id); });
             Btn(row, r, -133.8f, "Challenge button", "40K_bt_challenge2",
-                () => Say("`Challenge button`：原版开**好友挑战弹窗**（`MessagePopupWindowDuel`）—— "
-                        + "入口本身已经建好了，但**得有对手**才有意义（本地好友表恒空）。"));
+                () => OpenChallengeFor(captured));
             Btn(row, r, -42.829f, "Delete friend button", "40K_bt_deleteFriend",
-                () => Say("`Delete friend button`：删好友要**服务器**（原版 `RemoveFriend`）。"));
+                () => ConfirmDeleteFriend(captured));
             return row;
         }
 
@@ -444,8 +449,10 @@ namespace CardPresentation
         public static int SortByConnected(SocialData.Friend a, SocialData.Friend b)
         {
             if (a == null || b == null) return 0;
-            if (a.Online && !b.Online) return -1;
-            if (!a.Online && b.Online) return 1;
+            // 原版只把 `Connected` 排前（Away / Disconnected 同档、保持前一趟名字序）；旧实现读 bool Online 会把 Away 也当在线。
+            bool ca = StatusOf(a) == 3, cb = StatusOf(b) == 3;
+            if (ca && !cb) return -1;
+            if (!ca && cb) return 1;
             return 0;
         }
 
@@ -634,9 +641,72 @@ namespace CardPresentation
                 return;
             }
 
-            LastAddFriendNotice = "下一跳 `PlayfabWrapper.GetPlayerIdByName` 要**服务器**（已关服）⇒ 本地取不到玩家 id，"
-                                + "加好友（`PlayerDataManager.AddFriendToList`，后端）这一步做不了。";          // ③
-            Say("`Add Friend Button`：名字 \"" + targetUser + "\" 通过了 `IsValidFriendName`；" + LastAddFriendNotice);
+            // ③ 会话446（F03）：原版下一跳 `GetPlayerIdByName` → `AddFriendToList` 是 PlayFab 后端（已关服）⇒ 走
+            //    🔶 离线本地仓库：合法且离线目录可解析的名字 ⇒ 生成稳定本地 id、入好友表、整表落盘、刷新好友页/红点。
+            //    查无此人（离线目录策略不过：空/超长/含非法符号）⇒ 官方 `Demo/FriendsMenu/CantFind`，列表不变。
+            var res = SocialOfflineStore.AddFriendByName(targetUser);
+            if (res.Ok)
+            {
+                LastAddFriendNotice = "已加入离线本地好友列表（🔶 本地模拟，非跨账号）：" + targetUser
+                                    + (res.Saved ? " · 已落盘" : " · 未落盘");
+                Say("`Add Friend Button`：名字 \"" + targetUser + "\" ⇒ " + LastAddFriendNotice);
+                if (SearchInput != null) { SearchInput.EndEdit(false); SearchInput.Clear(); }   // 成功：清搜索框
+                return;
+            }
+            if (res.Outcome == SocialOfflineStore.AddFriendOutcome.CannotResolve || res.Outcome == SocialOfflineStore.AddFriendOutcome.AlreadyFriend)
+            {
+                LastAddFriendNotice = Loc.T("Demo/FriendsMenu/CantFind");
+                Say("`Add Friend Button`：名字 \"" + targetUser + "\" 在离线可解析目录里查无此人（或已不可加）⇒ 原版 `GetPlayerIdByName` 失败支："
+                  + "`Demo/FriendsMenu/CantFind`。");
+                ShowMessage("Demo/FriendsMenu/CantFind");
+                return;
+            }
+            LastAddFriendNotice = Loc.T("Demo/FriendsMenu/InvalidName");
+            ShowMessage("Demo/FriendsMenu/InvalidName");
+        }
+
+        /// <summary>本页可用的 `WindowsManager`（宿主注入的优先；批处理里没有就返回 null，⛔ 不凭空造宿主）。</summary>
+        WindowsManager ResolveManager()
+        {
+            var wm = Win != null ? Win.Manager : null;
+            if (wm == null) wm = WindowsManager.Instance;
+            return wm;
+        }
+
+        /// <summary>行内 Challenge：原版 `FriendUIElementWarpforge.ClickChallenge → StartChallengeWithUser(friend.name, friend.id)`
+        /// → `ChallengeManager.OpenStartChallengeWindow(PlayerDuelPopUpData(name, id))`。会话446：保留真实好友名与 id。</summary>
+        void OpenChallengeFor(SocialData.Friend f)
+        {
+            if (f == null) return;
+            var wm = ResolveManager();
+            if (wm == null)
+            {
+                Say("`Challenge button`：取不到 `WindowsManager` ⇒ 挑战窗开不出来（原版这一跳会 NRE）；好友 = \"" + f.Name + "\"。");
+                return;
+            }
+            var win = ChallengeManager.OpenStartChallengeWindow(f.Name, wm, f.Id);
+            if (win == null) Say("`Challenge button`：挑战窗没开成（`ChallengeManager.OpenStartChallengeWindow` 返回 null，已出声）。");
+        }
+
+        /// <summary>行内 Delete friend：原版 `FriendsTab.DeleteFriendOpenPopup` 官方三件套 + 确认后 `DeleteFriendFromList`。
+        /// 会话446：确认回调 = `SocialOfflineStore.RemoveFriend`（移除 + 落盘 + 刷新）；取消什么都不变。</summary>
+        void ConfirmDeleteFriend(SocialData.Friend f)
+        {
+            if (f == null) return;
+            var wm = ResolveManager();
+            if (wm == null)
+            {
+                Say("`Delete friend button`：取不到 `WindowsManager` ⇒ 官方确认框弹不出来（不会未经确认就删）。");
+                return;
+            }
+            string text = string.Format(Loc.T("Demo/FriendsMenu/DeleteFriendConfirmation"), f.Name ?? "");
+            var target = f;
+            wm.ShowPopUp(text,
+                         Loc.T("Demo/FriendsMenu/DeleteFriendButton"),
+                         () => { SocialOfflineStore.RemoveFriend(target.Id, target.Name); },
+                         Loc.T("Demo/MainMenu/CancelButton"),
+                         null);
+            Say("`Delete friend button`：「" + f.Name + "」⇒ 官方确认框（" + text + "）");
         }
 
         /// <summary>= 原版 `FriendsTab.ClickDuelPractice()`（**逐句**，判据见本节头部 ②）：

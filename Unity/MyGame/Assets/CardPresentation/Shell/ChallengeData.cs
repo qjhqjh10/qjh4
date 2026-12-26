@@ -86,6 +86,7 @@ namespace CardPresentation
             if (c == null) return;
             _pending.Add(c);
             UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch));
+            UiBadgeNotificationManager.Refresh(typeof(FriendsBadge));   // 会话446：社交窗 Friends 键的红点由 PendingPracticeMatches 驱动（原版 ChatGlobalManager.CheckNotification）⇒ 挂起变化必须即时重算
         }
 
         /// <summary>撤掉一条（`CancelPracticeMatchAndRefresh` / `OnRemoveFriendDuel` 的本地那一半）。</summary>
@@ -96,6 +97,7 @@ namespace CardPresentation
                 if (!string.Equals(_pending[i].PlayerName, playerName, StringComparison.Ordinal)) continue;
                 _pending.RemoveAt(i);
                 UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch));
+                UiBadgeNotificationManager.Refresh(typeof(FriendsBadge));   // 会话446：Friends 键红点即时收
                 return true;
             }
             return false;
@@ -106,6 +108,7 @@ namespace CardPresentation
             if (_pending.Count == 0) return;
             _pending.Clear();
             UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch));
+            UiBadgeNotificationManager.Refresh(typeof(FriendsBadge));   // 会话446：Friends 键红点即时收
         }
 
         // ============================================================ ② 挑战清单（自建）
@@ -211,7 +214,7 @@ namespace CardPresentation
             _pending.Clear();
             TroopsKilled = 0; HealAmount = 0; EffectsAdded = 0;
             DamageEnemyWarlord = 0; SurviveTurns = 0;
-            _refillBase = DateTime.MinValue; UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch));   // 🆕 2026-10-31（`B109_R20` §2·3④ · `C6`）：清 `_pending` 之后**必须广播** —— 否则挑战钮徽标停在旧值（与 `ClearPending` 同一条口径）；同一物理行追加 ⇒ 零行数漂移
+            _refillBase = DateTime.MinValue; UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch)); UiBadgeNotificationManager.Refresh(typeof(FriendsBadge));   // 🆕 2026-10-31（`B109_R20` §2·3④ · `C6`）：清 `_pending` 之后**必须广播** —— 否则挑战钮徽标停在旧值（与 `ClearPending` 同一条口径）；同一物理行追加 ⇒ 零行数漂移；会话446 同拍刷新 FriendsBadge
         }
 
         // ============================================================ ⑦ 🆕 2026-10-31（`B107_W18` · N22）

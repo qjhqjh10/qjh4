@@ -1,0 +1,550 @@
+{
+  "id": "social.alliances.unmember_or_member",
+  "version": 1,
+  "domain": "D-social",
+  "locale": "zh",
+  "calibrated": false,
+  "description": "社交域只读基线（不改任何状态）：主菜单 ChatPreview 两行 → 社交窗 Alliances 页（未入盟 Search/邀请/目录/详情/Create 节点；若资料为已入盟则同一批键读到的显隐会变）→ 切 Friends 页看静态壳与好友行。复刻侧走 seeded 新档（3 合成好友 + 2 条合成 Global + 1 邀请 + 3 目录）；这些合成数据只作 L2 功能观察，⛔ 不与原版比对数据内容。",
+  "_status": "template_uncalibrated",
+  "_evidence_plan": "oracle: L3（未改 UI 壳；数据 fake，不能 L4）；replica: L2；聊天/成员写操作不在本场景",
+  "_runtime": "side=replica：需含会话446社交施工 + SocialProbeMap/SocialRuntimeStateProbe 的 PlayerBuild（本轮未重建、未运行）",
+  "env": {
+    "WF_RUNTIME_STATE_INTERVAL": "250"
+  },
+  "_calibration_notes": [
+    "targets_by_side.oracle 全部是候选选择器（出自取证 D 报告 §6.1 候选 + 原版 prefab 注释里的对象名），尚未在 ShellRuntimeOracleProbe 新采树上校准；坐标 [0,0] 是占位。原版离线客户端跑的是 mod + fake server：社交数据行是假数据/自设计，不能当 vanilla 数据 golden；聊天被 ChatBanProbe 封、顶部信封被离线收件箱替代。",
+    "replica targets 为语义键字符串；由 SocialProbeMap 注册到 RuntimeProbeRegistry。若某键 unresolved 先查该节点在该状态是否真实存在/可见。",
+    "xy 占位 [0,0]；按 1600x900 客户区真机校准后改 calibrated=true。",
+    "状态变更场景必须在隔离档上跑：当前 PlayerBuild 无存档根覆盖入口（SaveCenter.OverrideRoot 仅 Editor 注入），运行前须备份 C:/warpforgesave/WarpforgeSave 并在结束后恢复核对 hash，或等主代理先落地 WF_RUNTIME_SAVE_ROOT；⛔ 不得在用户真档上直接跑。（本场景本身只读）"
+  ],
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 500
+    },
+    {
+      "op": "marker",
+      "name": "menu_ready"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "menu_ready",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "menu_chatpreview",
+      "targets_by_side": {
+        "oracle": [
+          {
+            "key": "social.mainmenu.chatpreview.root",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "ChatPreview"
+          },
+          {
+            "key": "social.mainmenu.chatpreview.container",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "Container"
+          },
+          {
+            "key": "social.mainmenu.chatpreview.row0",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "Message Preview"
+          },
+          {
+            "key": "social.mainmenu.chatpreview.row1",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "Message Preview (1)"
+          },
+          {
+            "key": "social.mainmenu.chatpreview.icon",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "Button"
+          },
+          {
+            "key": "social.mainmenu.chatpreview.hit",
+            "mode": "node",
+            "path": "ChatPreview",
+            "name": "ChatHit"
+          }
+        ],
+        "replica": [
+          "social.mainmenu.chatpreview.root",
+          "social.mainmenu.chatpreview.container",
+          "social.mainmenu.chatpreview.row0",
+          "social.mainmenu.chatpreview.row1",
+          "social.mainmenu.chatpreview.icon",
+          "social.mainmenu.chatpreview.hit"
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "menu_chatpreview"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "主菜单左竖导航 SOCIAL 入口（需登录态：离线原版游客态会被 NavSocialProbe 隐藏）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 900
+    },
+    {
+      "op": "marker",
+      "name": "alliances_state"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "alliances_state",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "alliances_state",
+      "targets_by_side": {
+        "oracle": [
+          {
+            "key": "social.window.root",
+            "mode": "node",
+            "name": "Social Submenu Variant"
+          },
+          {
+            "key": "social.window.tab.alliances.btn",
+            "mode": "node",
+            "path": "Social Submenu Variant",
+            "name": "Alliances Tab Button"
+          },
+          {
+            "key": "social.window.tab.alliances.text",
+            "mode": "node",
+            "path": "Alliances Tab Button",
+            "textContains": "Alliances",
+            "nameContains": "Label"
+          },
+          {
+            "key": "social.window.tab.alliances.badge",
+            "mode": "node",
+            "path": "Alliances Tab Button",
+            "name": "Badge Highlight"
+          },
+          {
+            "key": "social.window.tab.friends.btn",
+            "mode": "node",
+            "path": "Social Submenu Variant",
+            "name": "Friends Tab Button"
+          },
+          {
+            "key": "social.window.tab.friends.text",
+            "mode": "node",
+            "path": "Friends Tab Button",
+            "textContains": "Friends",
+            "nameContains": "Label"
+          },
+          {
+            "key": "social.window.page.alliances",
+            "mode": "node",
+            "name": "Alliances Tab"
+          },
+          {
+            "key": "social.window.page.friends",
+            "mode": "node",
+            "name": "Friends Tab"
+          },
+          {
+            "key": "social.alliances.search.root",
+            "mode": "node",
+            "path": "AllianceNotMemberVariant",
+            "name": "AllianceNotMemberVariant"
+          },
+          {
+            "key": "social.alliances.header",
+            "mode": "node",
+            "path": "AllianceNotMemberVariant",
+            "name": "Alliance Header Buttons"
+          },
+          {
+            "key": "social.alliances.header.join_tab.text",
+            "mode": "node",
+            "path": "Alliance Header Buttons",
+            "textContains": "Join"
+          },
+          {
+            "key": "social.alliances.header.create_tab.text",
+            "mode": "node",
+            "path": "Alliance Header Buttons",
+            "textContains": "Create"
+          },
+          {
+            "key": "social.alliances.search.field",
+            "mode": "node",
+            "path": "List View",
+            "name": "Search Field"
+          },
+          {
+            "key": "social.alliances.search.placeholder",
+            "mode": "node",
+            "path": "Search Field",
+            "name": "Placeholder"
+          },
+          {
+            "key": "social.alliances.invitations.title",
+            "mode": "node",
+            "path": "Invitations",
+            "name": "Title"
+          },
+          {
+            "key": "social.alliances.open.title",
+            "mode": "node",
+            "path": "Open Alliances",
+            "name": "Title"
+          },
+          {
+            "key": "social.alliances.open.row.name",
+            "mode": "node",
+            "path": "Open Alliances",
+            "name": "Title",
+            "nameContains": "Title"
+          },
+          {
+            "key": "social.alliances.open.row.member_count",
+            "mode": "node",
+            "path": "Open Alliances",
+            "name": "Member Count"
+          },
+          {
+            "key": "social.alliances.open.row.ranking_value",
+            "mode": "node",
+            "path": "Open Alliances",
+            "name": "Ranking Value"
+          },
+          {
+            "key": "social.alliances.open.row.join_btn.text",
+            "mode": "node",
+            "path": "Open Alliances",
+            "name": "Button Text"
+          }
+        ],
+        "replica": [
+          "social.window.root",
+          "social.window.content_area",
+          "social.window.tab_buttons",
+          "social.window.tabs_holder",
+          "social.window.page.alliances",
+          "social.window.page.friends",
+          "social.window.tab.alliances.btn",
+          "social.window.tab.alliances.highlight",
+          "social.window.tab.alliances.icon",
+          "social.window.tab.alliances.text_bg",
+          "social.window.tab.alliances.text",
+          "social.window.tab.alliances.badge",
+          "social.window.tab.alliances.hit",
+          "social.window.tab.friends.btn",
+          "social.window.tab.friends.highlight",
+          "social.window.tab.friends.icon",
+          "social.window.tab.friends.text_bg",
+          "social.window.tab.friends.text",
+          "social.window.tab.friends.badge",
+          "social.window.tab.friends.hit",
+          "social.alliances.search.root",
+          "social.alliances.header",
+          "social.alliances.header.join_tab.btn",
+          "social.alliances.header.join_tab.image",
+          "social.alliances.header.join_tab.text",
+          "social.alliances.header.create_tab.btn",
+          "social.alliances.header.create_tab.image",
+          "social.alliances.header.create_tab.text",
+          "social.alliances.header.join_hit",
+          "social.alliances.header.create_hit",
+          "social.alliances.list_view",
+          "social.alliances.search.field",
+          "social.alliances.search.bg",
+          "social.alliances.search.placeholder",
+          "social.alliances.search.text",
+          "social.alliances.search.hit",
+          "social.alliances.search.go_btn",
+          "social.alliances.search.go_bg",
+          "social.alliances.search.go_icon",
+          "social.alliances.search.go_hit",
+          "social.alliances.list_area",
+          "social.alliances.invitations",
+          "social.alliances.invitations.title",
+          "social.alliances.invitations.list",
+          "social.alliances.open",
+          "social.alliances.open.title",
+          "social.alliances.open.viewport",
+          "social.alliances.open.list",
+          "social.alliances.invitations.row.root",
+          "social.alliances.invitations.row.bg",
+          "social.alliances.invitations.row.badge_drawer",
+          "social.alliances.invitations.row.name",
+          "social.alliances.invitations.row.region",
+          "social.alliances.invitations.row.members_header",
+          "social.alliances.invitations.row.member_count",
+          "social.alliances.invitations.row.ranking_header",
+          "social.alliances.invitations.row.ranking_icon",
+          "social.alliances.invitations.row.ranking_value",
+          "social.alliances.invitations.row.join_btn",
+          "social.alliances.invitations.row.join_btn.bg",
+          "social.alliances.invitations.row.join_btn.text",
+          "social.alliances.invitations.row.join_btn.hit",
+          "social.alliances.invitations.row.reject_btn",
+          "social.alliances.invitations.row.reject_btn.bg",
+          "social.alliances.invitations.row.reject_btn.text",
+          "social.alliances.invitations.row.reject_btn.hit",
+          "social.alliances.invitations.row.info_hit",
+          "social.alliances.open.row.root",
+          "social.alliances.open.row.bg",
+          "social.alliances.open.row.badge_drawer",
+          "social.alliances.open.row.name",
+          "social.alliances.open.row.region",
+          "social.alliances.open.row.members_header",
+          "social.alliances.open.row.member_count",
+          "social.alliances.open.row.ranking_header",
+          "social.alliances.open.row.ranking_icon",
+          "social.alliances.open.row.ranking_value",
+          "social.alliances.open.row.join_btn",
+          "social.alliances.open.row.join_btn.bg",
+          "social.alliances.open.row.join_btn.text",
+          "social.alliances.open.row.join_btn.hit",
+          "social.alliances.open.row.info_hit",
+          "social.alliances.details.root",
+          "social.alliances.details.content",
+          "social.alliances.details.badge_drawer",
+          "social.alliances.details.name",
+          "social.alliances.details.alliance_rating.row",
+          "social.alliances.details.alliance_rating.icon",
+          "social.alliances.details.alliance_rating.value",
+          "social.alliances.details.draft_rating.row",
+          "social.alliances.details.draft_rating.icon",
+          "social.alliances.details.draft_rating.value",
+          "social.alliances.details.config_fields",
+          "social.alliances.details.extra_info",
+          "social.alliances.details.description",
+          "social.alliances.details.divisor_members",
+          "social.alliances.details.members_label",
+          "social.alliances.details.member_list",
+          "social.alliances.details.member_scroll_view",
+          "social.alliances.details.member_content",
+          "social.alliances.create.root",
+          "social.alliances.create.title_name",
+          "social.alliances.create.name_input",
+          "social.alliances.create.name_input.placeholder",
+          "social.alliances.create.name_input.text",
+          "social.alliances.create.name_input.hit",
+          "social.alliances.create.title_desc",
+          "social.alliances.create.desc_input",
+          "social.alliances.create.desc_input.placeholder",
+          "social.alliances.create.desc_input.text",
+          "social.alliances.create.desc_input.hit",
+          "social.alliances.create.price_label",
+          "social.alliances.create.price_btn",
+          "social.alliances.create.price_btn.icon",
+          "social.alliances.create.price_btn.text",
+          "social.alliances.create.price_btn.hit",
+          "social.alliances.create.language_title",
+          "social.alliances.create.language_dropdown",
+          "social.alliances.create.language_dropdown.label",
+          "social.alliances.create.privacy_title",
+          "social.alliances.create.privacy_dropdown",
+          "social.alliances.create.privacy_dropdown.label",
+          "social.alliance.member.root",
+          "social.alliance.member.header",
+          "social.alliance.member.tab.info.btn",
+          "social.alliance.member.tab.trophies.btn",
+          "social.alliance.member.general.root",
+          "social.alliance.member.general.name",
+          "social.alliance.member.general.alliance_rating.value",
+          "social.alliance.member.general.draft_rating.value",
+          "social.alliance.member.general.config_fields",
+          "social.alliance.member.edit.btn",
+          "social.alliance.member.trophies.root",
+          "social.alliance.member.chatpreview.root"
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "alliances_state"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "社交窗左栏 Friends 页签（SocialTabButton_1 / 原版 Friends Tab Button）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 700
+    },
+    {
+      "op": "marker",
+      "name": "friends_state"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "friends_state",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "friends_state",
+      "targets_by_side": {
+        "oracle": [
+          {
+            "key": "social.window.page.friends",
+            "mode": "node",
+            "name": "Friends Tab"
+          },
+          {
+            "key": "social.window.tab.friends.btn",
+            "mode": "node",
+            "path": "Social Submenu Variant",
+            "name": "Friends Tab Button"
+          },
+          {
+            "key": "social.friends.header",
+            "mode": "node",
+            "path": "Friends Tab",
+            "name": "Header"
+          },
+          {
+            "key": "social.friends.find_panel",
+            "mode": "node",
+            "path": "Friends Tab",
+            "name": "Find players panel"
+          },
+          {
+            "key": "social.friends.search.field",
+            "mode": "node",
+            "path": "Find players panel",
+            "name": "Search Field"
+          },
+          {
+            "key": "social.friends.search.placeholder",
+            "mode": "node",
+            "path": "Search Field",
+            "name": "Placeholder"
+          },
+          {
+            "key": "social.friends.search.title",
+            "mode": "node",
+            "path": "Find players panel",
+            "name": "Search Player"
+          },
+          {
+            "key": "social.friends.add_btn",
+            "mode": "node",
+            "path": "Find players panel",
+            "name": "Add Friend Button"
+          },
+          {
+            "key": "social.friends.add_btn.icon",
+            "mode": "node",
+            "path": "Add Friend Button",
+            "name": "Icon"
+          },
+          {
+            "key": "social.friends.duel_btn",
+            "mode": "node",
+            "path": "Find players panel",
+            "name": "Instant duel Button"
+          },
+          {
+            "key": "social.friends.duel_btn.icon",
+            "mode": "node",
+            "path": "Instant duel Button",
+            "name": "Icon"
+          },
+          {
+            "key": "social.friends.list.root",
+            "mode": "node",
+            "path": "Friends Tab",
+            "name": "Friends List"
+          },
+          {
+            "key": "social.friends.list.title",
+            "mode": "node",
+            "path": "Friends List",
+            "name": "Friends Title"
+          },
+          {
+            "key": "social.friends.list.container",
+            "mode": "node",
+            "path": "Friends List",
+            "name": "Friends Container"
+          }
+        ],
+        "replica": [
+          "social.window.page.friends",
+          "social.window.tab.friends.btn",
+          "social.window.tab.friends.highlight",
+          "social.window.tab.friends.text",
+          "social.window.tab.friends.badge",
+          "social.window.tab.friends.hit",
+          "social.friends.root",
+          "social.friends.header",
+          "social.friends.find_panel",
+          "social.friends.search.field",
+          "social.friends.search.bg",
+          "social.friends.search.placeholder",
+          "social.friends.search.text",
+          "social.friends.search.hit",
+          "social.friends.search.title",
+          "social.friends.add_btn",
+          "social.friends.add_btn.image",
+          "social.friends.add_btn.icon",
+          "social.friends.add_btn.hit",
+          "social.friends.duel_btn",
+          "social.friends.duel_btn.image",
+          "social.friends.duel_btn.icon",
+          "social.friends.duel_btn.hit",
+          "social.friends.list.root",
+          "social.friends.list.title",
+          "social.friends.list.divisor",
+          "social.friends.list.container",
+          "social.friends.list.viewport",
+          "social.friends.list.content",
+          "social.friends.row.root",
+          "social.friends.row.bg",
+          "social.friends.row.status_container",
+          "social.friends.row.status_connected",
+          "social.friends.row.status_disconnected",
+          "social.friends.row.name",
+          "social.friends.row.profile_btn",
+          "social.friends.row.profile_btn.image",
+          "social.friends.row.profile_btn.hit",
+          "social.friends.row.challenge_btn",
+          "social.friends.row.challenge_btn.image",
+          "social.friends.row.challenge_btn.hit",
+          "social.friends.row.delete_btn",
+          "social.friends.row.delete_btn.image",
+          "social.friends.row.delete_btn.hit"
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "friends_state"
+    }
+  ],
+  "_allowed_sides": [
+    "oracle",
+    "replica"
+  ]
+}

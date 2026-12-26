@@ -171,6 +171,12 @@ namespace CardPresentation
         static readonly PxRect ChatPreviewR = new PxRect(1479.80f, 109.80f, 1879.80f, 169.80f);
 
         Transform _general, _trophies;
+
+        // ---- 🆕 2026-12-26（会话446 · 联盟离线 S2）：General 数据绑定 / 奖杯页头 / 联盟聊天预览 的活句柄 ----
+        /// <summary>`GeneralDetails` 的数据绑定（见 `AllianceGeneralBinding`）；`Build` 时由 `AllianceGeneralDetails.Build` 交出。</summary>
+        public AllianceGeneralBinding GeneralBinding { get; private set; }
+        Label _trophyNameLabel, _trophyCountLabel, _previewRow1, _previewRow2;
+        Transform _trophyBadgeNode; PxRect _trophyBadgeRect;
         /// <summary>两颗页签的**节点**（底图的九宫格挂在它下面、名字仍叫 `Image`）。
         /// 🔴 **2026-10-18（P1 §八 #3）**：类型从 `ImageQuad` 改成 `Transform` —— 九宫格底图是
         /// **九块子件**，换图要走 `AllianceTabBg.Build` 重建（`SetTexture` 换不了角块切分，见那个类的 doc）。</summary>
@@ -292,8 +298,10 @@ namespace CardPresentation
             //    🆕 2026-10-28 B89-E22 · 账 139：那一口 = 原版 `AlliancesManager.GetCurrentPlayerAllianceName` 的等价物）。
             //    未入盟支那一棵传的是「**正在看的那个盟**」的名字，见 `AlliancesTab.cs` 的 `HandleDisplayAlliance`。
             string myAlliance; SocialData.GetCurrentPlayerAllianceName(out myAlliance);
+            AllianceGeneralBinding gb;
             AllianceGeneralDetails.Build(this, _general, GeneralR, AllianceGeneralDetails.Variant.Member,
-                                         myAlliance, out _);
+                                         myAlliance, out _, out gb);
+            GeneralBinding = gb;
             _trophies = Node(Root, "TrophiesWindow", TrophiesR);
             BuildTrophies(_trophies);
             BuildChatPreview();
@@ -467,6 +475,9 @@ namespace CardPresentation
             // 原版这一支末尾 `instance.GetCurrentGroup(generalView.Draw)` = 重拉数据 → 重画。
             // 本地等价物 = 按当前 `SocialData.Members` 清空重填成员列（同一条「清空重填」路）。
             if (_memberContent != null) AllianceMemberRow.BuildAll(this, _memberContent, MemberScroll);
+            // 🆕 会话446：General 的字段全部按当前 Group 快照重铺（未入盟 ⇒ 保持出厂占位），并刷新联盟聊天预览。
+            if (GeneralBinding != null) GeneralBinding.RefreshFromSocialData();
+            RefreshChatPreview();
         }
 
         public void ShowTrophies()
@@ -475,7 +486,80 @@ namespace CardPresentation
             if (_trophies != null) _trophies.gameObject.SetActive(true);
             SwapTabArt(true);
             _onTrophyTab = true;                 // 原版 `ShowTrophiesView`
+            RefreshTrophyHeader();
             if (_trophyContent != null) BuildTrophyRows(_trophyContent);   // 原版 `GetCurrentGroup(trophiesView.Draw)`
+            RefreshChatPreview();
+        }
+
+        // ============================================================ 🆕 2026-12-26（会话446 · 联盟离线 S2）
+        /// <summary>联盟状态变更后由 `AlliancesTab.Refresh` 调用：保留当前二级页签，只把数据重铺一遍。
+        /// 原版 `Initialize` 末尾的 `AlliancesManager.GetCurrentGroup(view.Draw)` 就是重拉数据重画。</summary>
+        public void RefreshFromSocialData()
+        {
+            if (_general == null) return;
+            RefreshTrophyHeader();
+            if (_onTrophyTab)
+            {
+                if (_trophyContent != null) BuildTrophyRows(_trophyContent);
+            }
+            else
+            {
+                if (GeneralBinding != null) GeneralBinding.RefreshFromSocialData();
+                if (_memberContent != null) AllianceMemberRow.BuildAll(this, _memberContent, MemberScroll);
+            }
+            RefreshChatPreview();
+        }
+
+        /// <summary>奖杯页头两行 + 大徽章：按当前 `AllianceTrophyModel` 定义/状态重算（原版 `AllianceTrophiesView.Draw`
+        /// 写 `selectedBadgeText` / `countText` / `selectedBadgeDisplay.Draw(featuredTrophy.GetCurrentStatus())`）。</summary>
+        void RefreshTrophyHeader()
+        {
+            if (_trophyNameLabel != null) _trophyNameLabel.SetText(FeaturedTrophyText());
+            if (_trophyCountLabel != null) _trophyCountLabel.SetText(TrophyCountText());
+            if (_trophyBadgeNode != null)
+            {
+                for (int i = _trophyBadgeNode.childCount - 1; i >= 0; i--) SocialWindow.DestroySafe(_trophyBadgeNode.GetChild(i).gameObject);
+                var fDef = FeaturedTrophyDef();
+                int fTier = fDef != null ? Mathf.Max(1, AllianceTrophyModel.CurrentTier(fDef, AllianceTrophyModel.StateOf(fDef))) : 0;
+                if (fDef == null || AllianceBadgeArt.DrawTierFrame(_trophyBadgeNode, _trophyBadgeRect, fTier, "Frame", Page.Q + QOff + L_Art) == null)
+                    Node(_trophyBadgeNode, "Frame", _trophyBadgeRect);
+                if (fDef == null || AllianceBadgeArt.Draw(_trophyBadgeNode, _trophyBadgeRect, fDef.RewardBadgeId, "Badge", Page.Q + QOff + L_Art + 1) == null)
+                    Node(_trophyBadgeNode, "Badge", _trophyBadgeRect);
+            }
+        }
+
+        /// <summary>联盟聊天预览（`ChatPreview(channelType=1)`）刷新：原版 `ChatPreview.UpdatePreviews(channel, messages)`
+        /// —— 只在本实例对应频道（Alliance）、且消息数 ≥ 1 时取**最后两条**填两行并 `Show`；0 条保持隐藏。
+        /// 已退盟 ⇒ 一律隐藏（Member 整支也不在）。点开走既有 `Win.OpenChat()`（`StartingChannel = Alliance`）。</summary>
+        public void RefreshChatPreview()
+        {
+            if (_chatPreview == null) return;
+            bool inAlliance = SocialData.AllianceIsMember;
+            if (!inAlliance) { SetChatPreviewVisible(false); return; }
+            var all = SocialData.ChatMessages;
+            var picked = new System.Collections.Generic.List<SocialData.ChatMessage>();
+            for (int i = all.Count - 1; i >= 0 && picked.Count < 2; i--)
+                if (all[i] != null && all[i].Channel == SocialData.AllianceChatChannel) picked.Insert(0, all[i]);
+            if (picked.Count == 0) { SetChatPreviewVisible(false); return; }
+            string t0 = SocialData.Text(picked[0]);
+            if (_previewRow1 != null) MainMenuRuntime.SetPreviewRow(_previewRow1, picked[0].Sender, t0);
+            if (_previewRow2 != null)
+            {
+                if (picked.Count > 1) MainMenuRuntime.SetPreviewRow(_previewRow2, picked[1].Sender, SocialData.Text(picked[1]));
+                else if (_previewRow2.gameObject.activeSelf) _previewRow2.gameObject.SetActive(false);
+            }
+            // 预览可见数 = 实际填进两行的条数（1 或 2）；未读/总数读口见 AllianceChannelPreviewCount。
+            AllianceChannelPreviewCount = picked.Count;
+            SetChatPreviewVisible(true);
+        }
+
+        /// <summary>最近一次联盟预览实际填入的行数（0 = 隐藏；1 或 2；自检读口）。</summary>
+        public int AllianceChannelPreviewCount { get; private set; }
+        /// <summary>联盟预览两行当前文字（自检读口；隐藏也返回）。</summary>
+        public string AlliancePreviewRowText(int row)
+        {
+            var lb = row == 0 ? _previewRow1 : _previewRow2;
+            return lb != null ? lb.Text : null;
         }
 
         void SwapTabArt(bool trophiesOn)
@@ -500,16 +584,17 @@ namespace CardPresentation
         {
             var nm = Node(root, "CurrentActiveBadge Name",
                           new PxRect(598.41f, 217.39f, 1493.50f, 267.22f));
-            Text(nm, new PxRect(598.41f, 217.39f, 1493.50f, 267.22f), FeaturedTrophyText(),
+            _trophyNameLabel = Text(nm, new PxRect(598.41f, 217.39f, 1493.50f, 267.22f), FeaturedTrophyText(),
                  Color.white, "Text", 50f, L_Text, 12f, wrap: false, alignLeft: true);   // A319 #2（原版 `Left`(1)）· 原版 `折行=0`（判据见 `Toggle` 那段）
             var cnt = Node(root, "CurrentActiveBadge Count",
                            new PxRect(597.94f, 267.62f, 1504.44f, 318.73f));
-            Text(cnt, new PxRect(597.94f, 267.62f, 1504.44f, 318.73f), TrophyCountText(),
+            _trophyCountLabel = Text(cnt, new PxRect(597.94f, 267.62f, 1504.44f, 318.73f), TrophyCountText(),
                  Color.white, "Text", 40f, L_Text, 12f, wrap: false, alignLeft: true);   // A319 #3（原版 `Left`(1)）· 原版 `折行=0`（同上）
             // `CurrentActiveBadge`：那一枚大徽标（`AllianceBadgeDrawer`）—— 图 = `featuredTrophy.reward` 那一枚
             //   （2026-10-28 B88-B7 起画真图；`AllianceBadgeArt` 的 id→图 表，判据 R8 §二）
             var badgeR = new PxRect(414.00f, 204.89f, 579.95f, 360.62f);
             var badge = Node(root, "CurrentActiveBadge", badgeR);
+            _trophyBadgeNode = badge; _trophyBadgeRect = badgeR;
             // 🔴 **2026-10-27（E9 · 账 73③ 的「可画那一半」）**：原版 `selectedBadgeDisplay.Draw(...)` 会先
             //   `SetTierFrame(tier)`（`AllianceBadgeDrawer__SetTierFrame` → `LoadTierFrame`，下标
             //   `Math.Max(0, tier-1)`）再画那一枚徽记。**档位框的图本地有**（`Alliance_Trophies_TIER1..4`
@@ -998,8 +1083,8 @@ namespace CardPresentation
             var box = Node(cp, "Container", new PxRect(1479.50f, 109.80f, 1851.80f, 169.80f));
             Nine(box, "Closed-Chat_background", new PxRect(1479.50f, 109.80f, 1851.80f, 169.80f),
                  Vector4.zero, "Image", L_Panel);
-            MsgRow(box, new PxRect(1494.50f, 112.80f, 1851.80f, 139.80f), "Message Preview");
-            MsgRow(box, new PxRect(1494.50f, 139.80f, 1851.80f, 166.80f), "Message Preview (1)");
+            _previewRow1 = MsgRow(box, new PxRect(1494.50f, 112.80f, 1851.80f, 139.80f), "Message Preview");
+            _previewRow2 = MsgRow(box, new PxRect(1494.50f, 139.80f, 1851.80f, 166.80f), "Message Preview (1)");
             var btn = Node(cp, "Button", new PxRect(1851.80f, 109.80f, 1879.80f, 169.80f));
             Rect(btn, "40k_alliances_icon_chat", new PxRect(1851.80f, 109.80f, 1879.80f, 169.80f),
                  "Icon", L_Art, null, true);
@@ -1033,11 +1118,11 @@ namespace CardPresentation
         /// （`Find` / `GetComponentsInChildren(true)` **含 inactive**，拿它们断会假绿）。</summary>
         public bool ChatPreviewVisible { get { return _chatPreview != null && _chatPreview.gameObject.activeSelf; } }
 
-        void MsgRow(Transform parent, PxRect r, string name)
+        Label MsgRow(Transform parent, PxRect r, string name)
         {
             var row = Node(parent, name, r);
             // 原版两条预览的文案是富文本（`<color=#00FF20>Player Name:</color> Message`），字号 23
-            Text(row, r, "<color=#00FF20>Player Name:</color> Message", Color.white, "text", 23f, L_Text, 0f,
+            return Text(row, r, "<color=#00FF20>Player Name:</color> Message", Color.white, "text", 23f, L_Text, 0f,
                  wrap: false, alignLeft: true);                                 // A319 #4（原版 `Left`(1)）· 原版 `折行=0`（判据见 `Toggle` 那段）
         }
 
@@ -1364,6 +1449,13 @@ namespace CardPresentation
         public static Label Build(SocialView v, Transform root, PxRect r, Variant variant, string allianceName,
                                   out MenuScroll scroll)
         {
+            AllianceGeneralBinding ignored;
+            return Build(v, root, r, variant, allianceName, out scroll, out ignored);
+        }
+
+        public static Label Build(SocialView v, Transform root, PxRect r, Variant variant, string allianceName,
+                                  out MenuScroll scroll, out AllianceGeneralBinding binding)
+        {
             var g = variant == Variant.Member ? GeoT : GeoF;
 
             // ============================================================ 判据（**铁律 4：先按父链/用途字段判用途，再取那一份的值**）
@@ -1390,16 +1482,20 @@ namespace CardPresentation
             //   —— 我们没有那个异步源（盟数据在服务器）⇒ 这一层**建完就开着**（`Variant.Search` 那棵整棵树出厂关着，
             //   见 `AllianceSearchTab.BuildGeneralDetails`），并把「哪些是服务器数据」在调用方出声。
             var content = Node(root, "Content", r);
+            var bind = new AllianceGeneralBinding { View = v, Variant = variant, Root = root, Content = content, BadgeRect = g.Badge };
+            binding = bind;
 
             // `BadgeDrawer`（盟徽：Frame + Badge）—— 徽标图的来源在服务器（盟自己的存档）
             var bd = Node(content, "BadgeDrawer", g.Badge);
             Node(bd, "Frame", g.Badge);
             Node(bd, "Badge", g.Badge);
+            bind.BadgeDrawer = bd;
 
             // 盟名（原版静态样例是 `Alliance Name bla bla`；我们读数据源，空就空着）
             var nm = Node(content, "Alliance name text", g.Name);
             var nameLabel = v.Text(nm, g.Name, allianceName ?? "", Color.white, "Text", 50f, 3, 18f,
                                    wrap: false, alignLeft: true);   // A319 #5（原版 `Left`(1)）· 原版 `折行=0`（判据见本文件 `Toggle` 那段）
+            bind.NameLabel = nameLabel;
             // 🆕 **2026-10-16（A712 阶段 2）**：原版 `对齐=Left/Midline` ⇒ `m_VerticalAlignment = 4096`
             //  （判据 = 上面那条 `AllianceMemberVariant --depth 20` 的同一次 dump，节点 `Alliance name text`）。
             MenuDraw.SetVAlign(nameLabel, Label.VAlign.Midline, g.Name);
@@ -1409,8 +1505,11 @@ namespace CardPresentation
             //    一个 `40k_battle_Win Skull`（普查 `:273` / `:277`）。
             // 🆕 2026-10-12（A392）：值那一格用 `RateEmpty`（= 原版资产里那一格自己的 `'-------'`），
             //    原来传的是**空串** —— 判据与理由全写在 `RateEmpty` 的头注释里（⛔ 别在这儿抄第二份）。
-            RatingRow(v, content, g, g.RateY1, "Alliance Rating Display", "40k_UI_icon_ranked_Skirmish", RateEmpty);
-            RatingRow(v, content, g, g.RateY2, "Draft Rating Display", "40k_battle_Win_Skull", RateEmpty);
+            Transform aRow, dRow; Label aLb, dLb;
+            RatingRow(v, content, g, g.RateY1, "Alliance Rating Display", "40k_UI_icon_ranked_Skirmish", RateEmpty, out aRow, out aLb);
+            RatingRow(v, content, g, g.RateY2, "Draft Rating Display", "40k_battle_Win_Skull", RateEmpty, out dRow, out dLb);
+            bind.AllianceRatingRow = aRow; bind.AllianceRatingLabel = aLb; bind.AllianceRatingRect = new PxRect(g.RateX1, g.RateY1, g.RateX2, g.RateY1 + g.RateH);
+            bind.DraftRatingRow = dRow; bind.DraftRatingLabel = dLb; bind.DraftRatingRect = new PxRect(g.RateX1, g.RateY2, g.RateX2, g.RateY2 + g.RateH);
 
             var cf = Node(content, "Config fields", g.Cfg);
             // ---- 🆕 2026-10-28（B89-E22 · 账 93⑤ / 97 / 100 / 101③）：改盟设置那一态的六个句柄 ----
@@ -1442,6 +1541,7 @@ namespace CardPresentation
                 var lb = v.Text(cf, ei, "English / Private", Color.white, "extra_info", 40f, 3, 18f,
                                 alignLeft: false, wrap: true);   // A258：原版 `折行=1`
                 if (lb != null) { MenuDraw.AlignRight(lb, ei); regionNode = lb.transform; }
+                bind.RegionLabel = lb;
             }
             if (variant == Variant.Member)
             {
@@ -1449,67 +1549,41 @@ namespace CardPresentation
                 //   `Config fields` 是 `HorizontalLayoutGroup`（spacing 14.5）；
                 //   ⚠️ 五件的 x 是布局跑出来的（逐值照普查 `:281-315`；相邻两件之间正好 = spacing 14.5）。
                 //   ✅ 2026-10-28（`B90-N5`）：展开面**已建**（`AllianceDropdownBox`）—— 原写「靠 Unity 内置 `Template`、不建」已作废。
+                // 🆕 2026-12-26（会话446 · 联盟离线 S2 / 审计 A15）：Edit / Confirm / Cancel 改为真回填、真保存、真取消。
                 var chrome = new EditChrome();
+                AllianceDropdownBox langBox, privBox;
                 langNode = Dropdown(v, cf, "LanguagesDropdown",
                          new PxRect(1130.90f, 210.41f, 1380.90f, 269.81f),      // :281
-                         new PxRect(1355.90f, 230.11f, 1375.90f, 250.11f), SocialData.LanguageOptionLabels());      // :283
+                         new PxRect(1355.90f, 230.11f, 1375.90f, 250.11f), SocialData.LanguageOptionLabels(), out langBox);      // :283
                 privNode = Dropdown(v, cf, "Privacy Dropdown",
                          new PxRect(1395.40f, 210.41f, 1645.40f, 269.81f),      // :294
-                         new PxRect(1620.40f, 230.11f, 1640.40f, 250.11f), SocialData.PrivacyOptionLabels());      // :296
+                         new PxRect(1620.40f, 230.11f, 1640.40f, 250.11f), SocialData.PrivacyOptionLabels(), out privBox);      // :296
+                chrome.LangBox = langBox; chrome.PrivBox = privBox;
+                bind.Chrome = chrome;
                 editNode = YellowBtn(v, cf, "Edit button",
                           new PxRect(1659.90f, 209.81f, 1718.05f, 269.81f),      // :307
                           "40k_general_bt_yellow_edit",
                           new PxRect(1662.00f, 212.49f, 1712.15f, 267.13f),      // :309
-                          () => {
-                              chrome.Apply(true, true);
-                              // 🔴 **2026-10-29（`B95_MISC` · 账 `社交:100` ④）就地订正（铁律 5）**：这段原文写
-                              //   「两条本地落不了：descriptionText.interactable（我们那一格是 Label）/ 两个下拉的 .value（假下拉、没有选项表）」
-                              //   —— **两条都过期了**：① 描述框现在是**真能输入**的 `TextInputField`（见 `chrome.DescInput`）；
-                              //   ② 两个下拉早就是 `AllianceDropdownBox`（`B90-N5` 建的，有选项表）。
-                              //   真残差只剩 **④ 两个下拉的「初值」**：原版 `OnToggleEditClicked.c:52-67` 读的是
-                              //   `alliance.privacy(+0x40)` 与 `IndexOf(GroupLanguages, alliance.region(+0x48))` —— 这两格是
-                              //   **服务器字段**（`Group` 由 `AlliancesManager.GetGroupById` 取；账 142/143 判 D）⇒ 本地无值。
-                              //   按已批口径：**留 prefab 出厂态 + 出声**，⛔ 不造本地初值。
-                              Debug.Log("[Alliance] `Edit button` → 编辑态：语言/隐私两个下拉**保持出厂态**（`OnToggleEditClicked.c:52-67` 那两个 `.value`"
-                                      + " 的初值来自服务器字段 `Group.privacy` / `Group.region`，本地无值 ⇒ ⛔ 不编）；描述框现在**真能输入**。");
-                              SocialPage.Say(
-                                  "`Edit button`：进**改盟设置**那一态（语言 / 隐私两个下拉 + `Confirm` / `Cancel` 一起亮、"
-                                + "`Edit` 与语言/隐私摘要一起灭 —— 原版 `AllianceView.OnToggleEditClicked`）。"
-                                + "⚠️ 两个下拉的**初值**来自服务器（语言 / 隐私是公会数据），本地拿不到 ⇒ 保持出厂那一项；"
-                                + "描述框可以输入，但**提交要服务器**。");
-                          });
+                          () => { bind.BeginEdit(); });
                 confirmNode = YellowBtn(v, cf, "Confirm button",
                           new PxRect(1732.55f, 209.81f, 1790.70f, 269.81f),      // :310
                           "40k_general_bt_yellow_confirm",
                           new PxRect(1734.23f, 215.18f, 1787.20f, 261.95f),      // :312
-                          () => {
-                              // 🆕 2026-10-29（`B95_MISC` · 账 社交:100 ③）：原版 `AllianceView.OnEditSave` = 把
-                              //   `description` / `privacy` / `region` 发云端改盟请求后退出编辑态。**本机没有服务器** ⇒
-                              //   按 P2 口径「UI 照原版做、数据本地模拟或出声」：**收下输入 + 明确说出来没保存**（⛔ 不静默无反应）｜🆕 2026-10-30（`B103_W2`）：取值**照原版 `m_Text.Trim()`**（`out_cpp2il_dev_ilspy/AllianceView.cs:568` 的 `desc`；成功回调 `:559-566` 再 Trim 回写一次）—— 原来读的是**未 Trim** 的原值。
-                              string typed = chrome.DescInput != null ? (chrome.DescInput.Value ?? "").Trim() : null;
-                              Debug.Log("[Alliance] `Confirm button`：描述框当前值 = \"" + (typed ?? "") + "\" —— 原版 `AllianceView.OnEditSave` "
-                                      + "发云端改盟请求；**本机没有服务器** ⇒ 只出声，不落盘、不改任何本地数据");
-                              chrome.Apply(false, true);
-                              SocialPage.Say("`Confirm button`：原版**提交改盟设置**（`AllianceView.OnEditSave`）—— "
-                                           + "**提交需要服务器**：本地已经收下你的输入（见日志），但**不会真的保存**。");
-                          });
+                          () => { bind.ConfirmEdit(); });
                 cancelNode = YellowBtn(v, cf, "Cancel button",
                           new PxRect(1805.20f, 209.81f, 1863.35f, 269.81f),      // :313
                           "40k_general_bt_yellow_back",
                           new PxRect(1804.80f, 208.31f, 1860.95f, 266.31f),      // :315
-                          () => { chrome.Apply(false, true); SocialPage.Say(
-                              "`Cancel button`：退出改盟态（把语言/隐私两个下拉与 `Confirm`/`Cancel` 关掉、"
-                            + "`Edit` 与语言/隐私摘要重新亮起 —— 原版 `AllianceView.OnEditCancel`）。"); });
+                          () => { bind.CancelEdit(); });
                 chrome.Languages = langNode; chrome.Privacy = privNode;
                 chrome.Edit = editNode; chrome.Confirm = confirmNode; chrome.Cancel = cancelNode;
                 chrome.Region = regionNode;
-                // 出厂态 = 原版 `AllianceView.Draw` 末尾那几句：四件关、`regionText` 开、`Edit` = `isCurrentGroup && role>=Admin`
-                //   （`isCurrentGroup` 这一支恒真；`role` 走 `SocialData.SelfRoleId()` —— 原版 `CurrentPlayerCache.role`）。
-                //   ⚠️ `SelfRoleId()` 在本地**恒 0**，而 0 在本工程是**「无数据」哨兵**（`Member.RoleId` / `MyRoleId`
-                //   都还没有写入方，见 `SocialData.SelfRoleId` 的 doc）⇒ 这一档按 **prefab 出厂态**（`Edit` 亮着）走，
-                //   ⛔ 不把「没数据」当成「Members 角色」把钮藏掉；有真 role（>0）时按 `role >= GroupRole.Admin(2)` 切。
+                // 出厂 / 退出编辑态（原版 `AllianceView.Draw` 末尾 + `OnEditCancel`）：四件关、`regionText` 开、
+                // `Edit` = `isCurrentGroup && role >= GroupRole.Admin(2)`。`role` 走 `SocialData.SelfRoleId()`；
+                // ⚠️ 会话446 订正（铁律 5）：旧行 `role <= 0 || role >= 2` 把 **Member(0) 显示 Edit / Moderator(1) 隐藏**
+                // （审计 A14 判偏离；原版 `AllianceView.cs:466-478` 位判据 = role >= Admin）⇒ 现在只认 role >= 2。
                 int role = SocialData.SelfRoleId();
-                chrome.Apply(false, role <= 0 || role >= 2);
+                chrome.Apply(false, role >= 2);
                 // 🆕 2026-10-29（`B95_MISC` · 账 社交:100 ③）：**描述那一格真的能输入** —— 原版它是
                 //   `EverguildInputField`（`TMP_InputField` 子类）「`Description input text`」，prefab 里一直都在；
                 //   本仓没有 uGUI `TMP_InputField` ⇒ 用等价物 `Shell/TextInputField.cs`（同一套 `40K_dropdown_bg`
@@ -1531,6 +1605,7 @@ namespace CardPresentation
             var dtx = Node(desc, "description text", g.DescText);
             var lbDesc = v.Text(dtx, g.DescText, "", new Color(1f, 1f, 1f, 1f), "Text", 38f, 3, 0f, wrap: true,
                    alignLeft: true);   // A319 #7（原版 `Left`(1)）· A258：原版 `折行=1`
+            bind.DescLabel = lbDesc;
             // 🆕 **2026-10-16（A712 阶段 2）**：原版 `对齐=Left/**Top**` ⇒ `m_VerticalAlignment = **256 (Top)**`
             //  （判据 = `python 工具/menu_dump.py bundle_menus_assets_all "AllianceMemberVariant" --depth 20 --md`
             //   ⇒ 节点 `description text` = `717.00×190.07 · 字号=38.0 · 对齐=Left/Top`）。
@@ -1578,6 +1653,7 @@ namespace CardPresentation
                    Loc.T("SocialMenu/Alliances/Members") + " " + SocialData.Members.Count + "/" + SocialData.MemberCap,
                    Color.white, "Text", 38.35f, 3, 0f, wrap: true,
                    alignLeft: true);   // A258：原版 `折行=1`
+            bind.MembersLabel = lbMembers;
             // 🆕 **2026-10-16（A712 阶段 2）**：原版 `members label` = `对齐=Left/**Midline**`
             //  （同一份 dump；`594.83×41.42 · 字号=40.0`）。
             MenuDraw.SetVAlign(lbMembers, Label.VAlign.Midline, g.ListLabel);
@@ -1615,6 +1691,8 @@ namespace CardPresentation
             }
             AllianceMemberRow.BuildAll(v, mcontent, sc);
             scroll = sc;
+            // 🆕 会话446：已入盟（或有旧静态夹具）时立刻把真实 Group 快照铺上；否则保持出厂占位。
+            bind.RefreshFromSocialData();
             return nameLabel;
         }
 
@@ -1624,7 +1702,7 @@ namespace CardPresentation
         /// 🔴 **2026-10-28（`B90-N5`）就地订正**：旧注释写「展开要 `Template`（Unity 内置模板，§B·13 明说别当业务节点）⇒ 不建」
         /// —— **不成立**（`Template` 是原版 prefab **真有的子树**，rect/贴图/九宫/字号见 `普查产出_0927/社交_联盟与好友页.md:284-300`）
         /// ⇒ 现在真能展开；几何/素材/开合全在 `AllianceDropdownBox`（⛔ 别在这儿抄第二份），`options` = 展开后那几行。</summary>
-        static Transform Dropdown(SocialView v, Transform parent, string name, PxRect fieldR, PxRect arrowR, string[] options)
+        static Transform Dropdown(SocialView v, Transform parent, string name, PxRect fieldR, PxRect arrowR, string[] options, out AllianceDropdownBox box)
         {
             // ⚠️ `arrowR` 留着只为「两处实参与原版实值对得上」这一条可核（`AllianceDropdownBox` 内部
             //   按 `fieldR` 算同一个矩形：`x2−25 … x2−5`、`cy±10`）—— 两处调用点传的值与它逐值相同。
@@ -1633,7 +1711,7 @@ namespace CardPresentation
             //   全屏挡板都挂在**这个节点**下面 ⇒ 编辑态一切走（`SetActive(false)`）时连挡板一起失效，
             //   不会留下吃点击的隐形层（`PointerLayer.HitQuad` 那条 `activeInHierarchy`）。
             // ⚠️ 本方法**不加行**：下游还有 5 条 A 行按行号指着（`AllianceMemberEntry` / `AllianceMemberList` 等）。
-            var box = AllianceDropdownBox.Create(v, parent, name, fieldR, options);
+            box = AllianceDropdownBox.Create(v, parent, name, fieldR, options);
             return box.Node;             // `Create` 恒非 null（节点建不出来时它自己出声）
         }
 
@@ -1675,7 +1753,8 @@ namespace CardPresentation
         /// `m_fontSizeBase = 31.3799991607666`、`auto[18.0~42.0]`（上两份 JSON 实读，两颗同值；
         /// `menu_dump` 那一行同报 `字号=42.0 基准=31.38`）。验收：`42 > autoMinPx 18` ⇒ 自适应那条路
         /// **一位不受影响**，改的只是「自适应不跑」那一档会现形的声明值。</para></summary>
-        static void RatingRow(SocialView v, Transform root, Geo g, float y, string name, string art, string value)
+        static void RatingRow(SocialView v, Transform root, Geo g, float y, string name, string art, string value,
+                              out Transform rowOut, out Label labelOut)
         {
             var row = Node(root, name, new PxRect(g.RateX1, y, g.RateX2, y + g.RateH));
             v.Rect(row, art, new PxRect(g.RateX1, y, g.RateIconX2, y + g.RateH), "Main Icon", 2, null, true);
@@ -1686,6 +1765,7 @@ namespace CardPresentation
             // 🆕 **2026-10-16（A712 阶段 2）**：原版 `{Alliance,Draft} Rating Display/Individual rating value`
             //   = `对齐=Left/**Midline**`（同一份 dump，两颗同档）⇒ `m_VerticalAlignment = 4096`。
             MenuDraw.SetVAlign(lbRate, Label.VAlign.Midline, valR); if (lbRate != null) lbRate.SetSmallScreenFontSizes(45f, 0f);   // ✅ 已复刻（2026-11-04 · B142-E74 · 判据 `B90_N2_小屏字号实例.tsv`：`Social Submenu Variant ▸ {Alliance Member Entry ▸ Ratings,Draft Rating Display,Alliance Rating Display}` = 45/0）
+            rowOut = row; labelOut = lbRate;
         }
 
         static Transform Node(Transform parent, string name, PxRect r) { return MenuDraw.Node(parent, name, r); }
@@ -1701,9 +1781,10 @@ namespace CardPresentation
         /// ——🔴 **2026-10-30（`B103_W2`）就地订正（铁律 5）**：原文写「我们那一格是 `Label`，没有 `interactable`」**已过期** —— 2026-10-29（`B95_MISC`）起那一格是**真输入框** `TextInputField`（`DescInput`），「能不能输」由**编辑态才 `SetActive(true)`** 等价实现；`blockDescriptionChange` 两格是**服务器字段**（本地无值）⇒ 恒按可编辑处理；
         /// ② 进编辑时两个下拉的 `.value`（`(int)privacy` / `IndexOf(GroupLanguages, region)`）—— 🔴 **同上就地订正**：原文写「我们那两个是『合上的假下拉』（没有选项表、没有 `Template`）」**已过期**（`B90-N5` 2026-10-28 起 = `AllianceDropdownBox`，选项表与 `Template` 都真有）
         /// ⇒ 真残差只剩「**初值**」这两格（服务器字段 `Group.privacy` / `Group.region`，本地无值）。</para></summary>
-        sealed class EditChrome
+        public sealed class EditChrome
         {
             public Transform Languages, Privacy, Edit, Confirm, Cancel, Region; public TextInputField DescInput;   // 🆕 2026-10-29（B95_MISC · 账 社交:100 ③）
+            public AllianceDropdownBox LangBox, PrivBox;   // 🆕 会话446：两个真下拉句柄（编辑态回填/取值）
             static void On(Transform t, bool on) { if (t != null) t.gameObject.SetActive(on); }
             /// <summary>`editing` = 进/出编辑态；`idleEdit` = **退出编辑时** `Edit` 要不要出现
             /// （出厂那一档由 `role &gt;= Admin` 决定；原版 `OnEditCancel` 是无条件开）。</summary>
@@ -1977,6 +2058,7 @@ namespace CardPresentation
             var mv = new AllianceMemberOptionsPopup.MemberView
             {
                 Name = m != null ? (m.Name ?? "") : "",
+                Id = m != null ? m.Id : null,   // 🆕 会话446：本地权威写操作按 GroupMember.id 定位目标
                 // 🆕 2026-10-27（E9 · 账 30①）：`Role` 改吃 **数值** `Member.RoleId`
                 //   （原版 `AllianceMemberOptionsPopup.MemberView.Role` = `GroupMember.role`，int）。
                 //   原来恒传 0 ⇒ `outrank = SameGroup && Role < MyRole` 恒假 ⇒ Promote/Demote/Kick 永远不出。
@@ -1990,6 +2072,8 @@ namespace CardPresentation
                 // 🆕 2026-10-27（E9 · 账 30①）：`MyRole` 见 `SocialData.SelfRoleId()`（原版
                 //   `AlliancesManager.controller.CurrentPlayerCache.role`）。默认 0 ⇒ 与原版「无数据」等价。
                 MyRole = SocialData.SelfRoleId(),
+                // ⚠️ 会话446：权限判据仍是 `outrank = SameGroup && Role < MyRole`；`Role` 吃的是**成员 DTO 的 RoleId**
+                //   （投影时由本地权威仓库写回）；`IsFriend` 仍走 `SocialData.IsFriend(m.Id)`（核心好友域维护）。
             };
             var win = WindowsManager.OpenAllianceMemberOptions(mv);
             // 🆕 2026-10-28（B89-E22 · 账 30③）：把窗摆到**被点的那一行**上

@@ -1,0 +1,167 @@
+{
+  "id": "mainmenu.nav_hover_selected",
+  "version": 1,
+  "domain": "D1",
+  "description": "D1 已选中导航钮（Home）收到真实鼠标 hover 时不应改变颜色/缩放/高亮的负例 watch 模板。未校准，仅 --dry-run。",
+  "calibrated": false,
+  "_calibration_notes": [
+    "原版判据（D1-NAV-025）：EverguildToggle.OnPointerEnter/OnPointerDown 首句 `if(!allowClickWhenAlreadySelected && m_IsOn) return;`；OnPointerClick 同类 → 已选中那颗不吃 hover/press/点击。复刻 WindowButton.Enter/Press 首句 `if (!allowClickWhenAlreadySelected && isOn != null && isOn()) return;`（导航 Hit 的 wb.isOn=()=>SelectedNav==idx、allowClickWhenAlreadySelected=false）。",
+    "预期（待实跑证实，不是本轮结论）：鼠标从背景移到 Home 上，d1.nav.home.icon 的 tintR/G/B/A 保持白(1,1,1,1)、alpha≈1、scale 不变；d1.nav.home.overlay（Selected highlight quad）tint 保持 (1,0.08054,0,1) 附近、alpha≈1；状态流 nav.items[home].windowButton.hovered 应保持 false。若任一端出现浅蓝/0.9608/变暗或 overlay 抖动 → DIFF。",
+    "props 只用两端交集：alpha/tintR/tintG/tintB/tintA/scaleX/scaleY（fontPx 仅 replica）；targets 两端 key 同名。",
+    "候选坐标（复刻 1920×1080 设计 × 0.8333）：Home 图标中心 [69,179]；neutral [800,875]。未校准。",
+    "原版离线可采性：左导航五颗未被 mod 改；但 Home 选中态在原版由 EverguildToggle/ToggleGroup 驱动、复刻由 SelectedNav+WindowButton.isOn 驱动，语义应一致、实现不同。"
+  ],
+  "_state_probe": {
+    "file": "domain_state_mainmenu.jsonl",
+    "sections": [
+      "mainMenu",
+      "nav"
+    ],
+    "watch_hint": "nav.items[home].windowButton.hovered 应全程 false；nav.items[home].iconTint / overlay.alpha 应不变；mainMenu.selectedNav 应保持 0"
+  },
+  "targets_by_side": {
+    "oracle": [
+      {
+        "key": "d1.nav.home.icon",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Home",
+        "name": "Image",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.home.overlay",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Home",
+        "name": "Selected highlight",
+        "mode": "node",
+        "_cand": "原版五颗各常驻一颗 Selected highlight（Home 出厂 m_IsOn=1 视觉亮）；复刻只有选中的 Home 当前存在这一节点且刚建好 0.1s 淡入"
+      }
+    ],
+    "replica": [
+      {
+        "key": "d1.nav.home.icon"
+      },
+      {
+        "key": "d1.nav.home.overlay"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 300
+    },
+    {
+      "op": "move",
+      "xy": [
+        800,
+        875
+      ],
+      "_calibrate": "真鼠标移离导航（占位/候选背景）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 250
+    },
+    {
+      "op": "marker",
+      "name": "nav_selected_pre"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "nav_selected_pre",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "nav_selected_pre"
+    },
+    {
+      "op": "shot",
+      "name": "nav_selected_pre"
+    },
+    {
+      "op": "watch_begin",
+      "name": "nav_home_hover_selected",
+      "targets_by_side": {
+        "oracle": [
+          {
+            "key": "d1.nav.home.icon",
+            "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Home",
+            "name": "Image",
+            "mode": "node"
+          },
+          {
+            "key": "d1.nav.home.overlay",
+            "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Home",
+            "name": "Selected highlight",
+            "mode": "node",
+            "_cand": "原版五颗各常驻一颗 Selected highlight（Home 出厂 m_IsOn=1 视觉亮）；复刻只有选中的 Home 当前存在这一节点且刚建好 0.1s 淡入"
+          }
+        ],
+        "replica": [
+          {
+            "key": "d1.nav.home.icon"
+          },
+          {
+            "key": "d1.nav.home.overlay"
+          }
+        ]
+      },
+      "props": [
+        "alpha",
+        "tintR",
+        "tintG",
+        "tintB",
+        "tintA",
+        "scaleX",
+        "scaleY"
+      ],
+      "max_ms": 1500
+    },
+    {
+      "op": "move",
+      "xy": [
+        69,
+        179
+      ],
+      "_calibrate": "真鼠标移到已选中的 Home 图标中心（复刻候选 [69,179]）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 900
+    },
+    {
+      "op": "watch_end",
+      "name": "nav_home_hover_selected"
+    },
+    {
+      "op": "wait_until_trace",
+      "kind": "group_done",
+      "group": "nav_home_hover_selected",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "nav_selected_hovered"
+    },
+    {
+      "op": "shot",
+      "name": "nav_selected_hovered"
+    },
+    {
+      "op": "move",
+      "xy": [
+        800,
+        875
+      ],
+      "_calibrate": "收尾把鼠标移回背景"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 200
+    }
+  ]
+}

@@ -1,0 +1,325 @@
+{
+  "id": "notifications.badge_toast",
+  "version": 1,
+  "domain": "A8",
+  "description": "A8 红点徽记（UiBadgeNotification）稳定态基线 + 通知计数变化的淡入/淡出 watch 模板；同时登记 ToastNotificationController 根/Holder（默认 0 条 live）。未校准，仅 --dry-run。",
+  "calibrated": false,
+  "_calibration_notes": [
+    "红点显隐 = alpha 补间不是 SetActive：原版 UiBadgeNotification.Show/Hide 只改 alpha/目标；复刻 UiBadgeNotification 每帧 _alpha 以 FadePerSecond=3.0 向 _target 线性靠拢、|差|≤0.01 贴值，宿主 SetAlpha 写 quad tint.a 与 OneText color.a（O(1/3s≈0.333s) 淡入/淡出）。watch 目标 a8.badge.<loc>（Badge Highlight quad）的 alpha 与 tintA；oracle 侧该 alpha 可能来自 CanvasGroup（原版），复刻来自材质 tint.a ⇒ 首轮要在 diff 里注明载体差：比的是同视觉量 alpha 终值/曲线，不直接比 tintA 载体。",
+    "复刻 7 处常规徽记：nav.home(defs=[]) / nav.collection(CollectionBadge) / nav.shop(ShopBadge+InventoryBadge) / nav.rewards(RewardsBadge) / nav.social(SocialBadge) / topbar.settings([]) / topbar.inbox(InboxBadge)。另有 🔶 自建第六颗 a8.badge.nav.event（不进基线 targets）。",
+    "原版离线端：Inbox 未读规则被 InboxProbe mod 改写（先标已读再计数，P0:inboxbadge.tsv run1 count 0/total5）；奖励/活动红点受离线 mod 通知数据影响 ⇒ 红点运行值只 L3；UiBadgeNotification 的 3.0/s 淡入曲线是原版反编译常量，可作设计判据。",
+    "徽记计数/目标 alpha/当前 alpha/fading/definitions 由 MainMenuRuntimeStateProbe 写 domain_state_mainmenu.jsonl → badges.instances[]（含两键 quadTint、shownText、count、targetAlpha、alpha、fading）；聚合表 managerNotifications[] / providerCount 同段。",
+    "基线 targets 不含 a8.toast.message.*：复刻 MessageToast 池是懒建（首次 MessageToast.Show/Ensure 才建），全新主菜单未弹过提示时 Instance=null → 这些键会 unresolved 属预期；MessageToast 生命周期另见 notifications.message_toast.watch.json。",
+    "a8.toast.notification.templates 是复刻自建的常关模板容器（原版六份是独立 prefab 资产，无场景节点）→ oracle 侧无此键（missing_oracle 属预期）。live 飘窗条目是动态创建的子件，无固定注册键；数量/名字/位置由状态流 toastNotifications.holderChildren[] 记录。",
+    "badge_change 段的 click_xy [0,0] 是占位：必须校准为「真实可重复触发徽记计数变化」的 UI 操作（例：打开含未读的收件箱触发 InboxBadge 淡出；或领取奖励使 RewardsBadge 变化）。若该夹具下所有被观察徽记计数前后不变，watch 平线与状态流无 alpha 变化 = 未触发（inconclusive），⛔ 不算通过。"
+  ],
+  "_state_probe": {
+    "file": "domain_state_mainmenu.jsonl",
+    "sections": [
+      "badges",
+      "toastNotifications"
+    ],
+    "watch_hint": "badges.instances[].alpha/targetAlpha/count/fading/shownText/quadTint 逐帧变化（changed 含 badges）；toastNotifications.liveCount/holderChildren/scheduledCount/showCount"
+  },
+  "targets_by_side": {
+    "oracle": [
+      {
+        "key": "a8.badge.nav.home",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Home",
+        "name": "Badge Highlight",
+        "mode": "node",
+        "_cand": "每颗导航钮右上 35×35；无通知时原版 CanvasGroup alpha 0/OneText 空串。home 原版 definitions=[] 恒不亮"
+      },
+      {
+        "key": "a8.badge.nav.home.text",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Home",
+        "name": "OneText",
+        "mode": "node",
+        "_cand": "计数 TMP；若原版挂在 Badge Highlight 子级，此 path 子串仍命中"
+      },
+      {
+        "key": "a8.badge.nav.collection",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Collection",
+        "name": "Badge Highlight",
+        "mode": "node",
+        "_cand": "每颗导航钮右上 35×35；无通知时原版 CanvasGroup alpha 0/OneText 空串。home 原版 definitions=[] 恒不亮"
+      },
+      {
+        "key": "a8.badge.nav.collection.text",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Collection",
+        "name": "OneText",
+        "mode": "node",
+        "_cand": "计数 TMP；若原版挂在 Badge Highlight 子级，此 path 子串仍命中"
+      },
+      {
+        "key": "a8.badge.nav.shop",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Shop",
+        "name": "Badge Highlight",
+        "mode": "node",
+        "_cand": "每颗导航钮右上 35×35；无通知时原版 CanvasGroup alpha 0/OneText 空串。home 原版 definitions=[] 恒不亮"
+      },
+      {
+        "key": "a8.badge.nav.shop.text",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Shop",
+        "name": "OneText",
+        "mode": "node",
+        "_cand": "计数 TMP；若原版挂在 Badge Highlight 子级，此 path 子串仍命中"
+      },
+      {
+        "key": "a8.badge.nav.rewards",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Rewards",
+        "name": "Badge Highlight",
+        "mode": "node",
+        "_cand": "每颗导航钮右上 35×35；无通知时原版 CanvasGroup alpha 0/OneText 空串。home 原版 definitions=[] 恒不亮"
+      },
+      {
+        "key": "a8.badge.nav.rewards.text",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Rewards",
+        "name": "OneText",
+        "mode": "node",
+        "_cand": "计数 TMP；若原版挂在 Badge Highlight 子级，此 path 子串仍命中"
+      },
+      {
+        "key": "a8.badge.nav.social",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Social",
+        "name": "Badge Highlight",
+        "mode": "node",
+        "_cand": "每颗导航钮右上 35×35；无通知时原版 CanvasGroup alpha 0/OneText 空串。home 原版 definitions=[] 恒不亮"
+      },
+      {
+        "key": "a8.badge.nav.social.text",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Social",
+        "name": "OneText",
+        "mode": "node",
+        "_cand": "计数 TMP；若原版挂在 Badge Highlight 子级，此 path 子串仍命中"
+      },
+      {
+        "key": "a8.badge.topbar.settings",
+        "path": "Safe area Only Horizontal/Upper bar/SettingsBtn",
+        "name": "Badge Highlight",
+        "mode": "node",
+        "_cand": "settings 原版 definitions=[] 恒不亮；inbox=未读计数，但离线 InboxProbe.CheckNotification 先标已读再计数 ⇒ 运行计数被 mod 改，只 L3"
+      },
+      {
+        "key": "a8.badge.topbar.settings.text",
+        "path": "Safe area Only Horizontal/Upper bar/SettingsBtn",
+        "name": "OneText",
+        "mode": "node"
+      },
+      {
+        "key": "a8.badge.topbar.inbox",
+        "path": "Safe area Only Horizontal/Upper bar/TopBarButtons/InboxBtn",
+        "name": "Badge Highlight",
+        "mode": "node",
+        "_cand": "settings 原版 definitions=[] 恒不亮；inbox=未读计数，但离线 InboxProbe.CheckNotification 先标已读再计数 ⇒ 运行计数被 mod 改，只 L3"
+      },
+      {
+        "key": "a8.badge.topbar.inbox.text",
+        "path": "Safe area Only Horizontal/Upper bar/TopBarButtons/InboxBtn",
+        "name": "OneText",
+        "mode": "node"
+      },
+      {
+        "key": "a8.toast.notification.root",
+        "path": "Safe area Only Horizontal",
+        "name": "Toast Notification Controller",
+        "mode": "node",
+        "_cand": "原版场景节点 RT1096（Canvas sortingOrder900 覆盖排序）；离线 run1 未触发任何 toast"
+      },
+      {
+        "key": "a8.toast.notification.holder",
+        "path": "Toast Notification Controller",
+        "name": "Holder",
+        "mode": "node",
+        "_cand": "原版唯一子件 RT1100；live 飘窗在此，默认 0 条"
+      }
+    ],
+    "replica": [
+      {
+        "key": "a8.badge.nav.home"
+      },
+      {
+        "key": "a8.badge.nav.home.text"
+      },
+      {
+        "key": "a8.badge.nav.collection"
+      },
+      {
+        "key": "a8.badge.nav.collection.text"
+      },
+      {
+        "key": "a8.badge.nav.shop"
+      },
+      {
+        "key": "a8.badge.nav.shop.text"
+      },
+      {
+        "key": "a8.badge.nav.rewards"
+      },
+      {
+        "key": "a8.badge.nav.rewards.text"
+      },
+      {
+        "key": "a8.badge.nav.social"
+      },
+      {
+        "key": "a8.badge.nav.social.text"
+      },
+      {
+        "key": "a8.badge.topbar.settings"
+      },
+      {
+        "key": "a8.badge.topbar.settings.text"
+      },
+      {
+        "key": "a8.badge.topbar.inbox"
+      },
+      {
+        "key": "a8.badge.topbar.inbox.text"
+      },
+      {
+        "key": "a8.toast.notification.root"
+      },
+      {
+        "key": "a8.toast.notification.holder"
+      },
+      {
+        "key": "a8.toast.notification.templates"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 300
+    },
+    {
+      "op": "move",
+      "xy": [
+        800,
+        875
+      ],
+      "_calibrate": "真鼠标先停在背景，避免初始悬停干扰"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 250
+    },
+    {
+      "op": "marker",
+      "name": "notifications_baseline"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "notifications_baseline",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "notifications_baseline"
+    },
+    {
+      "op": "shot",
+      "name": "notifications_baseline"
+    },
+    {
+      "op": "watch_begin",
+      "name": "badge_change",
+      "targets_by_side": {
+        "oracle": [
+          {
+            "key": "a8.badge.nav.collection",
+            "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Collection",
+            "name": "Badge Highlight",
+            "mode": "node",
+            "_cand": "每颗导航钮右上 35×35；无通知时原版 CanvasGroup alpha 0/OneText 空串。home 原版 definitions=[] 恒不亮"
+          },
+          {
+            "key": "a8.badge.nav.shop",
+            "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Shop",
+            "name": "Badge Highlight",
+            "mode": "node",
+            "_cand": "每颗导航钮右上 35×35；无通知时原版 CanvasGroup alpha 0/OneText 空串。home 原版 definitions=[] 恒不亮"
+          },
+          {
+            "key": "a8.badge.nav.rewards",
+            "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Rewards",
+            "name": "Badge Highlight",
+            "mode": "node",
+            "_cand": "每颗导航钮右上 35×35；无通知时原版 CanvasGroup alpha 0/OneText 空串。home 原版 definitions=[] 恒不亮"
+          },
+          {
+            "key": "a8.badge.nav.social",
+            "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Social",
+            "name": "Badge Highlight",
+            "mode": "node",
+            "_cand": "每颗导航钮右上 35×35；无通知时原版 CanvasGroup alpha 0/OneText 空串。home 原版 definitions=[] 恒不亮"
+          },
+          {
+            "key": "a8.badge.topbar.inbox",
+            "path": "Safe area Only Horizontal/Upper bar/TopBarButtons/InboxBtn",
+            "name": "Badge Highlight",
+            "mode": "node",
+            "_cand": "settings 原版 definitions=[] 恒不亮；inbox=未读计数，但离线 InboxProbe.CheckNotification 先标已读再计数 ⇒ 运行计数被 mod 改，只 L3"
+          }
+        ],
+        "replica": [
+          {
+            "key": "a8.badge.nav.collection"
+          },
+          {
+            "key": "a8.badge.nav.shop"
+          },
+          {
+            "key": "a8.badge.nav.rewards"
+          },
+          {
+            "key": "a8.badge.nav.social"
+          },
+          {
+            "key": "a8.badge.topbar.inbox"
+          }
+        ]
+      },
+      "props": [
+        "alpha",
+        "tintA"
+      ],
+      "max_ms": 3500
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "占位：真实 UI 操作，触发至少一条会改变被观察徽记计数的动作（打开含未读的收件箱 / 领取奖励等）；需校准为具体控件坐标或拆成单入口场景"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 2200
+    },
+    {
+      "op": "watch_end",
+      "name": "badge_change"
+    },
+    {
+      "op": "wait_until_trace",
+      "kind": "group_done",
+      "group": "badge_change",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "notifications_after_action"
+    },
+    {
+      "op": "shot",
+      "name": "notifications_after_action"
+    }
+  ]
+}

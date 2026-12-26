@@ -1,0 +1,16 @@
+{
+  "tolerances": {
+    "rect": 0.05,
+    "font_size": 0.05,
+    "alpha": 0.002,
+    "color": 0.00392156862745098,
+    "material": 0.00392156862745098,
+    "float": 0.001
+  },
+  "timing": {
+    "crossing_ms": 16.7
+  },
+  "ignore": [],
+  "overrides": [],
+  "allow_material_alias": []
+}

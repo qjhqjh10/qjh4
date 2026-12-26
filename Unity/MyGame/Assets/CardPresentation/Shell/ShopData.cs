@@ -13,6 +13,9 @@
 //    由 `PriceDisplay` 按 `N0` 等原版规则格式化；拥有数走 `CatalogItemContainer.ownedCount`。
 //    🆕 会话443：我们的自编价格也迁成数值 `ShopPrice`（枚举 + Amount + 来源），清单在 `Shell/OfflineShopManifest.cs`（显式 OfflineFixture）；
 //    这里给的是**能让人把界面点通**的一组模拟值，⛔ 别当成原版数字。
+//    🆕 会话446（Phase C · `Shell/OfflineShopLedger.cs`）：**真实卡包货架**（`IsRealContainerOffer`）不再走上面的自编模拟价/旧 `Buy` 记账：
+//    生产态没有原版 store 报价真源 ⇒ 11 件仍 `--` 硬禁回 `BuyTradeNotWired`；只有带证据报价的容器才走 `OfflineShopLedger`：真实 `Wallet` 扣款 → 真实
+//    `Inventories.Containers` +1 → 回读盘确认，写失败退币/撤库存回滚。下方旧 fixture 的「不扣钱」模拟边界保持不动（⛔ 别把两者混成一套）。
 using System.Collections.Generic;
 using UnityEngine;      // 🆕 2026-10-25：拥有数落盘要用 `JsonUtility` / `Debug`（路径走 `SaveRoot.Path`，🆕 2026-11-03 B128）
 
@@ -98,12 +101,23 @@ namespace CardPresentation
         public string[] SlotIds;
         /// <summary>可选：`BoosterInfoPopup` 描述用的官方说明词条键（`Item_Description/BoosterPackExplanation*`）；fixture 为 null。</summary>
         public string DescriptionTerm;
-        /// <summary>非空 = 这一件**禁止走旧离线自拟购买链**（不扣款/不入库/不进 RollPack）的原因。
-        /// 会话444：真实容器货架全部硬禁（Phase C 离线账本未接线）；自编 fixture 为 null（旧模拟边界不变）。</summary>
+        /// <summary>非空 = 这一件**禁止购买**（真钱/无价/无真实价格来源）的原因。
+        /// 会话444：真实容器货架全部硬禁（Phase C 离线账本未接线）；自编 fixture 为 null（旧模拟边界不变）。
+        /// 🆕 会话446（Phase C）：真实容器只有 `OfflineBoosterPriceBook` 给出**带证据的可付报价**时才为 null（生产表为空 ⇒ 11 件仍全非空）。
+        /// 与 <see cref="Price"/> 同源同步：`Price.Source == OriginalStore` ⇔ 这里有价且 `TradeBlockReason == null`。</summary>
         public string TradeBlockReason;
+        /// <summary>🆕 会话446：真实容器报价的**来源证据**（`OfflineBoosterPriceBook` 记录的 Evidence：原版导出文件:行；自检合成价会明写非原版）。自编 fixture/无价 = null。</summary>
+        public string PriceEvidence;
 
         /// <summary>🆕 会话444：这一件是不是「真实容器货架」条目（原版本地 ShopContainer 驱动，交易硬禁）。</summary>
         public bool IsRealContainerOffer { get { return Source == ShopOfferSource.OriginalContainerDerived && !string.IsNullOrEmpty(ContainerId); } }
+
+        /// <summary>🆕 会话447（Gold Tab 真页）：官方档位 1..5（`ShopOffers/GoldTierN`）；非 Gold 条目 = 0。</summary>
+        public int GoldTier;
+        /// <summary>🆕 会话447：官方词条写明的金币数量（400/900/2000/5250/11500）；非 Gold 条目 = 0。⛔ 不是法币价格。</summary>
+        public int GoldAmount;
+        /// <summary>🆕 会话447：Gold Tab 的官方词条派生真货架条目（`OriginalTermDerived` + `InAppRM` + GoldTier&gt;0）。真钱 IAP 无本地价 ⇒ 永远 `--` 硬禁。</summary>
+        public bool IsRealGoldOffer { get { return Source == ShopOfferSource.OriginalTermDerived && Kind == ShopOfferKind.InAppRM && GoldTier > 0; } }
 
         /// <summary>🆕 **2026-10-12（A439）：买到手之后画进【领奖窗】的那几条奖励**
         /// （对位 = 原版 `ShopOfferDataV2.offerItems` 那个 `RewardInfo[]`；我们的类型 = `CampaignData.RewardSpec`）。
@@ -129,12 +143,13 @@ namespace CardPresentation
             Available = avail; AvailableMax = availMax; Timed = timed; NewDiscount = newDiscount;
             Rarity = rarity; Grants = null;      // struct 的 ctor 必须把**每个**字段都赋上
             StrikeThrough = false; ContainerId = null; Kind = kind;
+            GoldTier = 0; GoldAmount = 0;
             Source = ShopOfferSource.OfflineFixture; ItemId = null; ItemIdReason = null;
             // 会话444 新字段：fixture 构造全默认（真实货架由 BoosterOfferShelf 对象初始化器显式填）。
             NameSource = ShopNameSource.None; NameEvidence = null; TypeSource = ShopNameSource.None; TypeEvidence = null;
             BackgroundArt = null; BackgroundSource = null; ArtSource = null;
             ContainerArmy = 0; ContainerTypeCode = 0; ContainerNameKey = null; LegendaryId = null;
-            PreviewSprite = null; ContainerSrc = null; SlotIds = null; DescriptionTerm = null; TradeBlockReason = null;
+            PreviewSprite = null; ContainerSrc = null; SlotIds = null; DescriptionTerm = null; TradeBlockReason = null; PriceEvidence = null;
         }
 
         /// <summary>⚠️ 兼容旧**自检夹具**的 9/10 参构造（唯一外部调用 = `Editor/ShopFamilyAssertB93S1.cs:191-192` 的两条哑报价，只拿去测
@@ -147,11 +162,12 @@ namespace CardPresentation
             Available = avail; AvailableMax = availMax; Timed = timed; NewDiscount = newDiscount;
             Rarity = rarity; Grants = null;
             StrikeThrough = false; ContainerId = null; Kind = ShopOfferKind.Unspecified;
+            GoldTier = 0; GoldAmount = 0;
             Source = ShopOfferSource.OfflineFixture; ItemId = null; ItemIdReason = "旧夹具兼容构造（无 itemId）";
             NameSource = ShopNameSource.None; NameEvidence = null; TypeSource = ShopNameSource.None; TypeEvidence = null;
             BackgroundArt = null; BackgroundSource = null; ArtSource = null;
             ContainerArmy = 0; ContainerTypeCode = 0; ContainerNameKey = null; LegendaryId = null;
-            PreviewSprite = null; ContainerSrc = null; SlotIds = null; DescriptionTerm = null; TradeBlockReason = null;
+            PreviewSprite = null; ContainerSrc = null; SlotIds = null; DescriptionTerm = null; TradeBlockReason = null; PriceEvidence = null;
         }
 
         /// <summary>🆕 **2026-10-25（`C` 商店域）**：价格文本要不要打**删除线**
@@ -217,9 +233,10 @@ namespace CardPresentation
             public string Source, Note;
         }
 
-        /// <summary>生产页表 = 离线 storefront 清单（🆕 会话444）。
-        /// 旧固定五页（`Cards` 假卡包页 + 重复的 Boosters 页）已撤：**真实 11 件卡包只在 Packs 真实页**；
-        /// 其余三页是醒目标注的离线 fixture 样例（Phase B 其余未完成）。</summary>
+        /// <summary>页表 = 离线 storefront 清单（🆕 会话444；会话447 起 Gold 真页进入生产清单）。
+        /// **生产清单**：0 Packs 真实卡包（11 原版容器）· 1 Gold 真页（原版 Gold Tab / 官方 GoldTier1..5）· 2 Items 🔶 离线样例 · 3 VIP 🔶 离线样例。
+        /// 旧 Daily 自造样例只在显式夹具清单（`ShopStorefrontManifest.LegacyFixtureEntries` · Editor 批处理旧断言）出现，⛔ 不在生产清单。
+        /// ⚠️ `SetLegacyFixturePagesForTest` 会原地重写本数组（只测试用）；Player 构建恒为生产清单。</summary>
         public static readonly PageSpec[] Pages = ShopStorefrontManifest.BuildPages();
 
         /// <summary>母版键那张图（`TabButtons.tabButtonPrefab` 的 `Shop Icon` = `40K_shop_bt_boosters`）。</summary>
@@ -248,12 +265,13 @@ namespace CardPresentation
         //
         // 🔶 自己设计（非原版）：商店商品表（名字 / 类型 / 价格 / 拥有数 / 限购数） · 原版商品数据在服务端，本地唯一 store 属战役高级轨 · TODO(谁定的)｜原注：⇒ 下面这些名字 / 类型 / 价格 / 拥有数 / 限购数**都是我们挑的**，只为「把界面点通」。｜🆕 2026-11-05（B143-R4）：**卡包报价 → 容器 `uniqueId` 的映射（`ShopOffer.ContainerId` 列）同样是自设计** —— 原版商店目录来自 PlayFab Title Data（本地 `ShopConfig`/`ShopStoreData`/`Shops` 只有类名、零实例；4 份 `ShopOfferDataV2` 全是 Premium、无卡包报价）⇒ 关服后判据在远端；UM/SW 两格取同名容器 SO，Sautekh/Leviathan/VIP **本地没有容器 SO ⇒ null 并出声**（⛔ 不编 id）。调度台 2026-11-05 裁定；判据 → `资料/完全复刻/判据/B143_奖励背包与待裁四项.md` §6·9。
 
-        // 🔶 自己设计（非原版）：剩余的自编货架仍是显式离线 fixture 清单 → `Shell/OfflineShopManifest.cs`（Daily 3 + Items 3 + VIP 2 仍挂载）。
-        // 旧的 `Cards()` 四件假卡包（Ultramarines/Sautekh/Space Wolves/Leviathan Booster）只保留为**未挂载**的显式离线样例，
-        // 原第 0 页 `Card Shop Tab` 与重复页已下线 —— 它们不在 `Pages` / `Offers()` 的任何生产槽位上。
+        // 🔶 自己设计（非原版）：自编货架唯一数据源 → `Shell/OfflineShopManifest.cs`（12 条显式 OfflineFixture 样例）。
+        //   · 生产清单只挂 `Items()` 3 件（index 2）与 `VipMounted()` 1 件（index 3）两页显式样例；`Daily()` 3 件只在旧样例夹具清单（Editor 批处理旧断言）。
+        //   · `Cards()` 四件假卡包、`Vip()` 的假卡包只保留为**未挂载**样例 —— 不在任何生产槽位。
         // ⛔ 不再在本文件手写自编数组；`OfflineShopManifest.*()` 每次返回全新数组（运行期夹具改表污染不到清单正本）。
         // 🆕 会话444（B2 Phase B 第一片）：第 0 页 = **真实卡包货架**（`BoosterOfferShelf`：只读 `BoosterTables` 的 11 个原版 ShopContainer）。
         //    每次按当前语言惰性重建显示名（官方词条派生）；真实条目的价格/限购/交易全部硬禁（见 BoosterOfferShelf / Buy）。
+        // 🆕 会话447：第 1 页生产 = **Gold Tab 真页**（`GoldOfferShelf`：官方 GoldTier1..5；真钱 IAP 无本地价 ⇒ `--` 灰硬禁）。`_daily` 只在夹具清单模式被读取。
         static ShopOffer[] _packs;
         static string _packsLang;
         static readonly ShopOffer[] _noRealOffers = new ShopOffer[0];
@@ -267,6 +285,21 @@ namespace CardPresentation
             }
             return _packs ?? _noRealOffers;
         }
+        // 🆕 会话447（Gold Tab 真页）：页 1 的官方词条派生真货架（按当前语言惰性重建；⛔ 不读存档/不写状态）。
+        static ShopOffer[] _gold;
+        static string _goldLang;
+        static ShopOffer[] RealGold()
+        {
+            string lang = Loc.Current.ToString();
+            if (_gold == null || _goldLang != lang)
+            {
+                _gold = GoldOfferShelf.Build();
+                _goldLang = lang;
+            }
+            return _gold ?? _noRealOffers;
+        }
+        /// <summary>🆕 会话447：当前生效清单的页 1 是不是 Gold 真页（生产 true；旧样例夹具模式 false → `_daily`）。</summary>
+        public static bool GoldPageMounted { get { return Pages != null && Pages.Length > 1 && Pages[1].Builder == ShopCellBuilder.GoldInAppOfferCell; } }
         static ShopOffer[] _daily = OfflineShopManifest.Daily();
         static ShopOffer[] _items = OfflineShopManifest.Items();
 
@@ -287,7 +320,7 @@ namespace CardPresentation
             switch (pageIndex)
             {
                 case 0: return RealPacks();        // 真实 Packs 页（原版本地 11 个 ShopContainer；只读 BoosterTables）
-                case 1: return _daily;             // 🔶 离线 fixture（旧自创 Daily 页，Phase B 未恢复）
+                case 1: return GoldPageMounted ? RealGold() : _daily;   // 🆕 会话447：生产 = Gold Tab 真页（官方 GoldTier1..5）；仅夹具模式回落旧 Daily 样例
                 case 2: return _items;             // 🔶 离线 fixture（旧 Items 页）
                 case 3: return _vip;               // 🔶 离线 fixture（VIP 壳对齐原版 prefab，货架自编）
                 default: return _items;            // 越界页：沿用旧回落（`Buy`/`GrantsOf` 的越界判据仍在）
@@ -295,7 +328,7 @@ namespace CardPresentation
         }
 
         /// <summary>🆕 会话444：自检用 —— 丢掉按语言缓存的真实卡包货架数组（下一次 `Offers(0)` 重新从只读表构建）。</summary>
-        public static void ResetRealShelfCacheForTest() { _packs = null; _packsLang = null; }
+        public static void ResetRealShelfCacheForTest() { _packs = null; _packsLang = null; _gold = null; _goldLang = null; }
 
         public static string PageLabel(int pageIndex)
         {
@@ -378,6 +411,8 @@ namespace CardPresentation
                     // 🆕 会话444：真实容器货架的「已拥有」只认 BoosterInventory（Inventories.Containers），
                     // ⛔ 不在自编 `Inventories.Shop` 里给它播假拥有数/假限购。
                     if (arr[j].IsRealContainerOffer) continue;
+                    // 🆕 会话447：Gold Tab 真钱 IAP 资源包同上 —— 不播种、不落盘、无旧模拟拥有数。
+                    if (arr[j].IsRealGoldOffer) continue;
                     var it = ItemFor(p, j);
                     if (it == null) continue;
                     // 出厂值 = 表里的 `Owned`（那件出厂是不是已经攥着几张）
@@ -393,7 +428,7 @@ namespace CardPresentation
                     var arr = Offers(p);
                     for (int j = 0; j < arr.Length; j++)
                     {
-                        if (arr[j].IsRealContainerOffer) continue;
+                        if (arr[j].IsRealContainerOffer || arr[j].IsRealGoldOffer) continue;   // 🆕 会话447
                         int av;
                         if (extras.TryGetValue(KeyOf(p, arr[j].Name), out av)) arr[j].Available = av;
                     }
@@ -411,7 +446,7 @@ namespace CardPresentation
             for (int p = 0; p < Pages.Length; p++)
             {
                 var arr = Offers(p);
-                for (int j = 0; j < arr.Length; j++) { if (arr[j].IsRealContainerOffer) continue; extras[KeyOf(p, arr[j].Name)] = arr[j].Available; }
+                for (int j = 0; j < arr.Length; j++) { if (arr[j].IsRealContainerOffer || arr[j].IsRealGoldOffer) continue; extras[KeyOf(p, arr[j].Name)] = arr[j].Available; }
             }
             bool ok = InventoryStore.Save(InventoryName, Inventories.Shop, extras);
             if (ok || !InventoryStore.StoreOn) return true;
@@ -454,6 +489,7 @@ namespace CardPresentation
             // 🆕 会话444：真实容器货架的拥有数 = 真实容器背包 `Inventories.Containers`（经 BoosterOpenOwned.OwnedCount）。
             // ⛔ 不读自编 `_cards` 的 Owned（那些假数已随旧页下线）；真实容器没有库存 ⇒ 0。
             if (o[i].IsRealContainerOffer) return BoosterOpenOwned.OwnedCount(o[i].ContainerId);
+            if (o[i].IsRealGoldOffer) return 0;   // 🆕 会话447：Gold Tab 真钱 IAP 资源包 —— 本地无购买/拥有真源，恒 0（不读旧模拟库存）
             var it = ItemFor(pageIndex, i);
             var info = it != null ? Inventories.Shop.Get(it) : null;
             return info != null ? info.Amount : o[i].Owned;
@@ -466,6 +502,7 @@ namespace CardPresentation
             var o = Offers(pageIndex);
             if (i < 0 || i >= o.Length) return 0;
             if (o[i].IsRealContainerOffer) return 0;   // 🆕 会话444：原版限购余数本地查不到 ⇒ 0（不编）
+            if (o[i].IsRealGoldOffer) return 0;        // 🆕 会话447：IAP 资源包无本地限购真值 ⇒ 0（不编）
             return o[i].Available;
         }
 
@@ -516,8 +553,9 @@ namespace CardPresentation
             return o[i].Grants;
         }
 
-        /// <summary>买一件。**照用户边界②：不做真实经济** ⇒ 不扣钱、不判定余额，
-        /// 只做三件事：**拥有数 +1、限购 -1（有的话）、打一条日志**（红线：点了必须有反应，且**出声**）。
+        /// <summary>买一件。**旧离线 fixture 模拟边界**：不扣钱、不判定余额，只做三件事：**拥有数 +1、限购 -1（有的话）、打一条日志**。
+        /// 🆕 会话446（Phase C）：真实容器条（`IsRealContainerOffer`）先在此分叉 —— 无带证据报价 ⇒ `BuyTradeNotWired`；有 ⇒ `OfflineShopLedger.TryBuyBooster`
+        /// （真实 Wallet 扣款 + 真实 Inventories.Containers 入库 + 回读/回滚），成功回 `名字 ×新拥有数`，失败回 `ShopSentinelOf(outcome)` 且 `PurchaseSucceeded=false`。
         /// 返回一句「买到了什么」给自检/日志用。
         /// <para>🆕 **2026-10-12（A439）**：本函数**只记账**（到手的那几条奖励读
         /// <see cref="GrantsOf"/>，**开窗在 `Shell/ShopWindow.DoBuy`** —— 两件事分家，同原版：
@@ -533,10 +571,17 @@ namespace CardPresentation
         {
             var o = Offers(pageIndex);
             if (i < 0 || i >= o.Length) return BuyNotFound;
-            // 🆕 2026-12-26（会话444 · B2 Phase B 第一片）：**真实容器货架一律不走旧自拟购买链**（Phase C 离线账本未接线）。
-            // 原版 store 的价格/限购/上架期本地查不到 ⇒ 这里不扣款、不入库、不加拥有、不扣假 Available、不触发 RollPack；
-            // 返回专门哨兵（PurchaseSucceeded=false），调用方出声并拒绝。
-            if (o[i].IsRealContainerOffer) return BuyTradeNotWired;
+            // 🆕 2026-12-26（会话444 · B2 Phase B 第一片）：**真实容器货架一律不走旧自拟购买链**（不扣假 Available、不进旧 RollPack）。
+            // 🆕 会话446（Phase C）：真实容器改走 `OfflineShopLedger` 的**真实离线交易**：真实 Wallet 扣款 → 真实 Inventories.Containers +1 → 回读确认，失败回滚。
+            //   但价格只认 `OfflineBoosterPriceBook` 的带证据报价；生产表为空（无原版价格真源）⇒ 11 件在这里仍返回 `BuyTradeNotWired`，不扣款、不入库。
+            if (o[i].IsRealContainerOffer)
+            {
+                if (!OfflineBoosterPriceBook.HasTradablePrice(o[i].ContainerId)) return BuyTradeNotWired;
+                if (!ShopPriceRules.IsPurchasable(o[i].Price)) return o[i].Price.IsRealMoney ? BuyRealMoney : BuyPriceUnavailable;
+                ShopTradeOutcome oc = OfflineShopLedger.TryBuyBooster(o[i].ContainerId);
+                if (oc.Success) return o[i].Name + " ×" + oc.OwnedAfter;
+                return ShopSentinelOf(oc);
+            }
             // 🆕 2026-12-26（会话443 · B2 A4）：**数据层也拒绝不可付的报价**（真钱任何档：离线没有真实支付通道、绝不发起支付；unavailable / 未定义币种：原版即 `--`）。
             // 原版 `PriceDisplayButton.Setup(IShopOffer)` 把这一档做在 `Interactable = false` / IAP 明细上；这里再挡一次 ⇒ 绕过按钮直调 `Buy` / `DoBuy` 也买不走、不动拥有数/限购、不弹等待窗。
             if (!ShopPriceRules.IsPurchasable(o[i].Price)) return o[i].Price.IsRealMoney ? BuyRealMoney : BuyPriceUnavailable;
@@ -783,7 +828,12 @@ namespace CardPresentation
         /// <para>⚠️ **2026-10-29（`B97_SHOP2`）**：`BuySoldOut`（限购售罄）也算**失败**，但调用方要**分开走**——
         /// 原版售罄那一档**没有任何弹窗**（按钮不可点），错误窗只属于服务端回包失败。见 `ShopTabPage.RefuseSoldOut`。</para></summary>
         /// <para>🆕 会话443（B2 A4）：`BuyRealMoney`（真钱离线不可付）/ `BuyPriceUnavailable`（`--`/未定义币种）同样算**失败**。</para></summary>
-        public static bool PurchaseSucceeded(string buyResult) { return buyResult != BuyNotFound && buyResult != BuySoldOut && buyResult != BuyPersistFailed && buyResult != BuyRealMoney && buyResult != BuyPriceUnavailable && buyResult != BuyTradeNotWired; }
+        public static bool PurchaseSucceeded(string buyResult)
+        {
+            return buyResult != BuyNotFound && buyResult != BuySoldOut && buyResult != BuyPersistFailed && buyResult != BuyRealMoney && buyResult != BuyPriceUnavailable
+                && buyResult != BuyTradeNotWired && buyResult != BuyInsufficientFunds && buyResult != BuyUnknownContainer
+                && buyResult != BuyTradePersistFailed && buyResult != BuyTradeRollbackIncomplete;
+        }
 
         // ============================================================ 🆕 2026-10-29（执行代理 `B97_SHOP2`）
         //   账 `商店:297` —— 原版「限购售罄」那一道闸（调度台 2026-10-29 裁定「要做」）。
@@ -836,6 +886,35 @@ namespace CardPresentation
         /// 不弹等待窗、不改拥有数/限购、不进自拟 `RollPack`、不谎报买到。`PurchaseSucceeded` 判 false。</summary>
         public const string BuyTradeNotWired = "真实卡包货架：离线交易未接线（Phase C），未购买";
 
+        // ============================================================ 🆕 会话446（Phase C · `Shell/OfflineShopLedger.cs`）
+        //   真实容器走离线账本后的失败哨兵（全部属失败档，`PurchaseSucceeded` 判 false；调用方 ⛔ 不得谎报成功）。
+        //   生产态因没有原版价格真源 ⇒ 根本到不了这里（仍回 `BuyTradeNotWired`）；这些只在「带证据报价存在」时由账本结果映射。
+        /// <summary>真实容器交易：钱包余额不足（前置拒绝，未扣款、未入库）。</summary>
+        public const string BuyInsufficientFunds = "真实容器：余额不足（未扣款、未入库）";
+        /// <summary>真实容器交易：容器 id 不在 `booster_tables.json` 的 11 个真实 ShopContainer 里（未扣款、未入库）。</summary>
+        public const string BuyUnknownContainer = "真实容器：未知容器（未扣款、未入库）";
+        /// <summary>真实容器交易：钱包或容器库存写盘失败 ⇒ 已退币/撤库存并回读确认（不谎报成功）。</summary>
+        public const string BuyTradePersistFailed = "真实容器：交易落盘失败（已回滚，不扣款不入库）";
+        /// <summary>真实容器交易：写失败**且回滚也没能确认**（最严重；`OfflineShopLedger.RollbackIncompleteCount` 同步 +1，⛔ 绝不能当已回滚）。</summary>
+        public const string BuyTradeRollbackIncomplete = "真实容器：交易失败且回滚未完成（见日志，需人工核对）";
+
+        /// <summary>真实账本失败 → 商店哨兵（唯一映射；成功由调用方直接拼回执，不走这里）。</summary>
+        public static string ShopSentinelOf(ShopTradeOutcome oc)
+        {
+            if (oc.RollbackIncomplete) return BuyTradeRollbackIncomplete;
+            switch (oc.Failure)
+            {
+                case ShopTradeFailure.UnknownContainer: return BuyUnknownContainer;
+                case ShopTradeFailure.PriceUnavailable: return BuyTradeNotWired;
+                case ShopTradeFailure.UnsupportedCurrency: return BuyPriceUnavailable;
+                case ShopTradeFailure.InsufficientFunds: return BuyInsufficientFunds;
+                case ShopTradeFailure.PersistenceUnavailable: return BuyTradePersistFailed;
+                case ShopTradeFailure.WalletWriteFailed:
+                case ShopTradeFailure.ContainerWriteFailed: return BuyTradePersistFailed;
+                default: return BuyTradePersistFailed;
+            }
+        }
+
         // ============================================================ 🆕 2026-10-31（执行代理 `B106_W65` · 类尾）
         //   `ResetForTest()` 原来只还原 `_cards[0]` / `_cards[1]` 两件的限购，其余页/件的 `Available`
         //   一旦被 `Buy` 扣掉就永远停在那个值（`B106_W63` 报告 §⑤·2 实测：`A439 ③` 买走 `_daily[0]`
@@ -853,8 +932,9 @@ namespace CardPresentation
             for (int p = 0; p < Pages.Length; p++)
             {
                 if (IsRealShelfPage(p)) continue;   // 真实货架不参与旧限购快照（也避免 ShopData 静态初始化期就触发 Loc 载入）
+                if (Pages[p].Builder == ShopCellBuilder.GoldInAppOfferCell) continue;   // 🆕 会话447：Gold 真页同理（不触发 Loc、不进退款快照）
                 var arr = Offers(p);
-                for (int j = 0; j < arr.Length; j++) { if (arr[j].IsRealContainerOffer) continue; snap[KeyOf(p, arr[j].Name)] = arr[j].Available; }
+                for (int j = 0; j < arr.Length; j++) { if (arr[j].IsRealContainerOffer || arr[j].IsRealGoldOffer) continue; snap[KeyOf(p, arr[j].Name)] = arr[j].Available; }
             }
             return snap;
         }
@@ -869,7 +949,7 @@ namespace CardPresentation
                 var arr = Offers(p);
                 for (int j = 0; j < arr.Length; j++)
                 {
-                    if (arr[j].IsRealContainerOffer) continue;
+                    if (arr[j].IsRealContainerOffer || arr[j].IsRealGoldOffer) continue;
                     int av;
                     if (_factoryAvailable.TryGetValue(KeyOf(p, arr[j].Name), out av)) arr[j].Available = av;
                 }

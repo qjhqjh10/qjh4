@@ -1,0 +1,235 @@
+{
+  "id": "mainmenu.nav_hover_unselected",
+  "version": 1,
+  "domain": "D1",
+  "description": "D1 未选中导航钮（默认 Home 选中时的 Shop）真实鼠标移入 → 悬停浅蓝 tint 淡入 → 移出回落的 watch 模板。未校准，仅 --dry-run。",
+  "calibrated": false,
+  "_calibration_notes": [
+    "选 Shop 是因为默认 SelectedNav=0(Home)：导航钮未选中才响应 hover（WindowButton.Enter 对已选中 isOn() 早退，对应原版 EverguildToggle.OnPointerEnter 的 !allowClickWhenAlreadySelected && m_IsOn ⇒ return）。",
+    "watch props 只用两端都支持的：tintR/G/B/A、alpha、scaleX、scaleY（replica ShellRuntimeProbe.SupportedProps 与 oracle CanonProp 交集；fontPx 仅 replica 支持，勿放进双边 watch）。",
+    "复刻机制：WindowButton.Hovered=true → SetTarget(HighlightKey=NavHoverKey (0.7216981,0.8151793,1)) → Update 每帧 Color.Lerp(_k,_kTarget,dt/FadeSeconds)（FadeSeconds 0.1s）→ ApplyTint 写 iconQ.Tint = 基准色(白) × _k。因此 watch d1.nav.shop.icon.tintR/G/B/A 应看到白(1,1,1,1)→浅蓝(≈0.722,0.815,1,1) 的逐帧接近；离开反向回落。原版 uGUI Selectable ColorTint.CrossFadeColor 是按通道补间；两者是否同为线性/同通道需首轮实跑定容差。",
+    "本模板不点任何按钮（只 move），不改 SelectedNav/不打开窗；不改存档。",
+    "xy 是由复刻源码几何推的候选（1920×1080 设计坐标 × 0.8333 → 1600×900 客户区）：Shop 图标中心设计(82.8,521.8)→[69,435]；Home 图标中心(82.75,215.1)→[69,179]；neutral 背景[800,875]。实机客户区/DPI 未校准，calibrated 仍 false。",
+    "原版离线端：左导航五颗本体未被 mod 改（MenuLayoutProbe 改模式卡；NavSocialProbe 只可能隐藏 Social 游客态；默认 deviceb 已登录 5 颗在）；属可作 L3/L4 的未改子件，但 hover 曲线首轮需 ≥2 次采样看噪声。"
+  ],
+  "_state_probe": {
+    "file": "domain_state_mainmenu.jsonl",
+    "sections": [
+      "nav"
+    ],
+    "watch_hint": "每条 state 行的 nav.items[shop].windowButton.hovered/pressed/state 与 nav.items[shop].iconTint 逐帧变化（changed 含 nav）；可与 sample 的 app_rel_s 对齐"
+  },
+  "targets_by_side": {
+    "oracle": [
+      {
+        "key": "d1.nav.home.overlay",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Home",
+        "name": "Selected highlight",
+        "mode": "node",
+        "_cand": "原版五颗各一颗常驻、由 Toggle.PlayEffect CrossFadeAlpha 淡入淡出；复刻只在选中颗建"
+      },
+      {
+        "key": "d1.nav.home.icon",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Home",
+        "name": "Image",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.shop.icon",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Shop",
+        "name": "Image",
+        "mode": "node",
+        "_cand": "候选：原版主菜单导航钮图标 Image（agent_nav_social.json 实证同族路径 .../Navigation Panel/Buttons Container/Main Menu Navigation Button - Social）；未改子件可作 L3/L4，但原版 EverguildToggle 浅蓝 hover 由 uGUI ColorTint 驱动，复刻写成 WindowButton 每帧 Lerp → 曲线/终值须实测"
+      },
+      {
+        "key": "d1.nav.shop.title",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Shop",
+        "name": "Text (TMP)",
+        "mode": "node",
+        "_cand": "见 enter 备注：TMP 节点名待校准"
+      },
+      {
+        "key": "d1.nav.panel",
+        "path": "Safe area Only Horizontal/Navigation Panel",
+        "name": "Navigation Panel",
+        "mode": "node"
+      }
+    ],
+    "replica": [
+      {
+        "key": "d1.nav.panel"
+      },
+      {
+        "key": "d1.nav.home.overlay"
+      },
+      {
+        "key": "d1.nav.home.icon"
+      },
+      {
+        "key": "d1.nav.shop.icon"
+      },
+      {
+        "key": "d1.nav.shop.title"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 300
+    },
+    {
+      "op": "move",
+      "xy": [
+        800,
+        875
+      ],
+      "_calibrate": "先把真实鼠标移离所有导航钮（占位/候选：客户区下方背景；避免初始指针正落在 Shop 上）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 250
+    },
+    {
+      "op": "marker",
+      "name": "nav_unselected_pre"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "nav_unselected_pre",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "nav_unselected_pre"
+    },
+    {
+      "op": "shot",
+      "name": "nav_unselected_pre"
+    },
+    {
+      "op": "watch_begin",
+      "name": "nav_shop_hover_enter",
+      "targets_by_side": {
+        "oracle": [
+          {
+            "key": "d1.nav.shop.icon",
+            "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Shop",
+            "name": "Image",
+            "mode": "node",
+            "_cand": "候选：原版主菜单导航钮图标 Image（agent_nav_social.json 实证同族路径 .../Navigation Panel/Buttons Container/Main Menu Navigation Button - Social）；未改子件可作 L3/L4，但原版 EverguildToggle 浅蓝 hover 由 uGUI ColorTint 驱动，复刻写成 WindowButton 每帧 Lerp → 曲线/终值须实测"
+          }
+        ],
+        "replica": [
+          {
+            "key": "d1.nav.shop.icon"
+          }
+        ]
+      },
+      "props": [
+        "tintR",
+        "tintG",
+        "tintB",
+        "tintA",
+        "alpha",
+        "scaleX",
+        "scaleY"
+      ],
+      "max_ms": 1500
+    },
+    {
+      "op": "move",
+      "xy": [
+        69,
+        435
+      ],
+      "_calibrate": "真鼠标移到未选中的 Shop 图标中心（复刻候选 [69,435]；原版同分辨率下需按 oracle 运行树 rect 校准）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 900
+    },
+    {
+      "op": "watch_end",
+      "name": "nav_shop_hover_enter"
+    },
+    {
+      "op": "wait_until_trace",
+      "kind": "group_done",
+      "group": "nav_shop_hover_enter",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "nav_unselected_hovered"
+    },
+    {
+      "op": "shot",
+      "name": "nav_unselected_hovered"
+    },
+    {
+      "op": "watch_begin",
+      "name": "nav_shop_hover_leave",
+      "targets_by_side": {
+        "oracle": [
+          {
+            "key": "d1.nav.shop.icon",
+            "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Shop",
+            "name": "Image",
+            "mode": "node",
+            "_cand": "候选：原版主菜单导航钮图标 Image（agent_nav_social.json 实证同族路径 .../Navigation Panel/Buttons Container/Main Menu Navigation Button - Social）；未改子件可作 L3/L4，但原版 EverguildToggle 浅蓝 hover 由 uGUI ColorTint 驱动，复刻写成 WindowButton 每帧 Lerp → 曲线/终值须实测"
+          }
+        ],
+        "replica": [
+          {
+            "key": "d1.nav.shop.icon"
+          }
+        ]
+      },
+      "props": [
+        "tintR",
+        "tintG",
+        "tintB",
+        "tintA",
+        "alpha",
+        "scaleX",
+        "scaleY"
+      ],
+      "max_ms": 1200
+    },
+    {
+      "op": "move",
+      "xy": [
+        800,
+        875
+      ],
+      "_calibrate": "真鼠标移出 Shop 到背景（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 600
+    },
+    {
+      "op": "watch_end",
+      "name": "nav_shop_hover_leave"
+    },
+    {
+      "op": "wait_until_trace",
+      "kind": "group_done",
+      "group": "nav_shop_hover_leave",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "nav_unselected_after_leave"
+    },
+    {
+      "op": "shot",
+      "name": "nav_unselected_after_leave"
+    }
+  ]
+}

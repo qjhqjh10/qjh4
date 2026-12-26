@@ -715,6 +715,10 @@ public static class MainMenuScene
         // 🆕 2026-10-18（`A1007`）：空图护栏的**基线**（结尾那条断言用它算增量，见收尾那一段）。
         int guardBase = MenuCheck.GuardedShots;
         Debug.Log(P + "=== 主菜单自检 开始 ===");
+        // 会话446：社交域改由离线仓库驱动生产（新档会播种合成好友/聊天）。本宿主下面大量旧断言假设「空表夹具」
+        // （好友 0 条、聊天出厂隐藏…），且 B102FRIEND 会手喂 3 条夹具 ⇒ 在这里做测试隔离：清社交内存、本进程不播种、
+        // 不碰盘、不碰联盟表。播种/预览/持久化由独立入口 SocialChatFriends_Assert.Run 覆盖。
+        SocialOfflineStore.BeginTestIsolation();
 
         var menu = Build(out var root);
         // 🔴 **2026-09-26 加**：主菜单**刚建好、还没开任何弹窗**时先拍一张。
@@ -7756,29 +7760,28 @@ public static class MainMenuScene
                             CheckTrue(Mathf.Abs(qx1 - 1197f) < 0.5f,
                                       $"敌方 `Hero Name` **左对齐到 x=1197**（原版 `Left/Middle` —— 两份不是镜像，逐条不同；实得 {qx1:F2}）");
                             CheckAtWorld(FindChild(pInfo, "Score Icon"), 389.54f, 454.54f, 271.94f, 336.94f, "我方段位图标");
-                            // 🆕 **2026-10-19（界面线尾巴 · `MatchLogRow` 阵营图标）**：`Score Icon (1)` = **这一边那位的阵营徽记**。
-                            //   判据 = 原版 `BattleLogPlayerDisplay.Initialize`：`ownHeroName`/`enemyHeroName` → hero 卡 →
-                            //   它的 `army` → `ArmyIconsSO.GetArmyIcon`（`d:/2/tools/decomp_full/BattleLogPlayerDisplay__Initialize.c`）。
-                            //   夹具 = `Uriel Ventris`（Ultramarines）与 `Ghazghkull Thraka`（Goff/Orks）。
-                            //   ⚠️ 期望值**硬写原版 sprite 名**（= `IconsByArmySO` 逐字节解出的 13 条里的两条），
-                            //   ⛔ 不调 `ArmyIcons.IconName(...)` 当期望 —— 那是被测实现自己的表（同式自证）。
-                            //   🧨 改坏法：把 `MatchLogRow.BuildSide` 那一格改回写死 `ArtFactionIcon`
-                            //   ⇒ 两条都红（我方应为 UM、敌方应为 Orks；出厂兜底是 Sororitas，两边都不对）。
-                            var ownFacQ = QuadOfInactiveToo(FindChild(pInfo, "Score Icon (1)"));
-                            var foeFacQ = QuadOfInactiveToo(FindChild(eInfo, "Score Icon (1)"));
-                            CheckText(ownFacQ != null && ownFacQ.Texture != null ? ownFacQ.Texture.name : null,
-                                      "40k_DeckSelection_icon_FactionUM",
-                                      "★ 我方 `Score Icon (1)` = **Ultramarines** 徽记（督军 `Uriel Ventris` 反解）");
-                            CheckText(foeFacQ != null && foeFacQ.Texture != null ? foeFacQ.Texture.name : null,
-                                      "40k_DeckSelection_icon_FactionOrks",
-                                      "★ 敌方 `Score Icon (1)` = **Goff(Orks)** 徽记（督军 `Ghazghkull Thraka` 反解；**两侧不是同一张**）");
+                            // 🆕 **2026-12-26（会话446 · SHELL-D4-013 ①）就地订正（原版真值，铁律 5）**：
+                            //   旧期望「每条记录两边都画阵营徽（UM/Orks）」是错的。原版 `BattleLogPlayerDisplay.Initialize`
+                            //   收盘 `armyImage.gameObject.SetActive(flag2)`，`flag2` 只在「有排位事件 + 段位是
+                            //   RankedDivisionV2 且非 V3 + (rating≥2500 或 IsLegendary) + 督军卡可解析」时为 true
+                            //   （Ghidra `BattleLogPlayerDisplay__Initialize.c` :121-186；原版实拍 orig/12 练习/铁 I 每边只有
+                            //   一枚金色 rank 图标）。本夹具是普通记录（无排位事件/rating 快照，默认 false）⇒ 两边
+                            //   `Score Icon (1)` **都不该建**（不画蓝/红小徽，也不拿出厂 Sororitas 顶）。
+                            //   正控（快照置 true ⇒ 画真实的 UM/Orks 徽）在 `D4BattleLogType_Assert.Run()` D3 独立夹具里。
+                            //   🧨 改坏法：`MatchLogRow.BuildSide` 改回无条件画 ⇒ 本两条红。
+                            var ownFac = FindChild(pInfo, "Score Icon (1)");
+                            var foeFac = FindChild(eInfo, "Score Icon (1)");
+                            CheckTrue(ownFac == null && QuadOfInactiveToo(ownFac) == null,
+                                      "★ 普通记录我方不画 `Score Icon (1)` 阵营小徽（原版 flag2=false 隐藏；旧码无条件画）");
+                            CheckTrue(foeFac == null && QuadOfInactiveToo(foeFac) == null,
+                                      "★ 普通记录敌方不画 `Score Icon (1)` 阵营小徽（同上；不拿出厂 Sororitas 顶）");
                             // 反解那一跳本身也钉住（数据层唯一口；数字 = 原版 `CardArmy` 枚举值，`dump.cs:45637-45650`）
                             Check(BattleLogData.ResolveArmy("Uriel Ventris"), 10,
                                   "★ `BattleLogData.ResolveArmy(\"Uriel Ventris\")` = **10**（`CardArmy.Ultramarines`）");
                             Check(BattleLogData.ResolveArmy("Ghazghkull Thraka"), 20,
                                   "★ `BattleLogData.ResolveArmy(\"Ghazghkull Thraka\")` = **20**（`CardArmy.Goff`）");
                             Check(BattleLogData.ResolveArmy("这不是任何一个督军"), 0,
-                                  "★ 认不出的督军名 ⇒ **0**（调用方保留原图 + 出声，⛔ 不猜）");
+                                  "★ 认不出的督军名 ⇒ **0**（现代分支成立时按原版隐藏 + 出声，⛔ 不猜）");
                             CheckAtWorld(FindChild(pInfo, "Skulls"), 887.52f, 987.52f, 254.44f, 354.44f, "我方骷髅（100×100）");
                             CheckText(TextOf(FindChild(pInfo, "skullCounter")), "x3", "骷髅数 `x3`");
                             CheckAtWorld(FindChild(row, "ReplayButton"), 1675.47f, 1740.47f, 188.86f, 253.86f,
@@ -15151,6 +15154,12 @@ public static class MainMenuScene
                 //   原版那条 `OnComplete` 回调**第一句 `gameObject.SetActive(false)`**，然后才开聊天窗。
                 //   ⚠️ 两态对照：先把它点亮（出厂是关的，见 A1639 那一条）⇒ 点一下 ⇒ 必须**又关回去**。
                 //   ⛔ 只断「点完是关的」是弱断言 —— 出厂本来就关着，那样写**两种实现都会绿**。
+                // 会话446：聊天页签改为动态（未入盟只有 Global 一键；入盟后才加 Alliance）。本节下面仍按原版两键验
+                // 切换换图 ⇒ 临时给一个本地联盟名夹具让本实例订阅 Alliance；本节收尾还原（不写盘、不碰联盟其它断言）。
+                string keepAllianceForChatTabs = SocialData.AllianceName;
+                bool keepAlliancesFeatureForChatTabs = FeatureChecker.IsEnabled(FeatureChecker.Alliances);
+                FeatureChecker.SetEnabledForTest(FeatureChecker.Alliances, true);
+                SocialData.AllianceName = "SocialOfflineSmokeAlliance";
                 menu.SetChatPreviewVisible(true);
                 CheckTrue(menu.ChatPreviewVisible, "（前提）把预览点亮（否则下面那条是假绿）");
                 cwb.onClick();
@@ -15306,6 +15315,9 @@ public static class MainMenuScene
                     var chal = FindChild(FindChild(FindChild(po, "Buttons"), "Challenge"), "Hit");
                     var chb = chal != null ? chal.GetComponent<WindowButton>() : null;
                     CheckTrue(chb != null && chb.onClick != null, "`Challenge` 键接了点击");
+                    // 会话446（C16）：Challenge 现在用被点消息的真实 Sender/PlayerId（不再硬编码 Everrookie2）。本宿主没有点头像那一步 ⇒
+                    // 直接用生产入口 ShowOptionsFor 喂一条带真名/id 的消息，再点同一个钮。
+                    chatWin.ShowOptionsFor(new SocialData.ChatMessage { Sender = "DuelTarget", PlayerId = "offline-test-duel-id", Text = "duel target probe", Mine = false });
                     if (chb != null) chb.onClick();
                     var duel = DuelPopupWindow.LastOpened;
                     CheckTrue(duel != null && duel.CurrentState == WindowState.Open, "点 `Challenge` ⇒ **开好友挑战弹窗**");
@@ -15326,8 +15338,10 @@ public static class MainMenuScene
                                      "`Generic Popup Background`（`40k_popup` 九宫 169,160,169,160）");
                         // `MessageText`：全文 + `52.5` 号（`{0}` 已被对手名替换）
                         CheckText(TextOf(FindChild(dwin, "MessageText")),
-                                  string.Format(DuelPopupWindow.MessageFormat, "Everrookie2"),
-                                  "`MessageText`（**原档那句的全文**，`{0}` 换成了被挑战者）");
+                                  string.Format(DuelPopupWindow.MessageFormat, "DuelTarget"),
+                                  "`MessageText`（**原档那句的全文**，`{0}` 换成了被挑战者；会话446 起 = 当前被点消息的真实发送者，不再是 prefab 调试名 Everrookie2）");
+                        Check(duel.PlayerId, "offline-test-duel-id",
+                              "会话446（C16）：挑战弹窗带回真实 PlayerId（来自 ShowOptionsFor 的那条消息；旧实现丢弃）");
                         var dbtns = FindChild(dwin, "Buttons");
                         CheckAtWorld(FindChild(dbtns, "Button Skirmish"), 591.15f, 941.15f, 567f, 643f,
                                      "`Button Skirmish`（HLG 排出来的位：x 591.15..941.15 —— 组左沿 572.30 + `offsetInCell` 18.85）");
@@ -15468,6 +15482,8 @@ public static class MainMenuScene
                     SocialData.ChatMessages.Clear();
                     chatWin.RefreshMessages();
                     chatWin.Close();
+                    SocialData.AllianceName = keepAllianceForChatTabs;   // 会话446：还原联盟名夹具
+                    FeatureChecker.SetEnabledForTest(FeatureChecker.Alliances, keepAlliancesFeatureForChatTabs);
                 }
             }
         }

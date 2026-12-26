@@ -1,0 +1,42 @@
+{
+  "id": "d4.profile.open",
+  "version": 1,
+  "domain": "D4",
+  "description": "D4 资料/账户页打开后的稳定态快照模板（原生选择器 + 占位坐标，尚未校准，仅 --dry-run）。",
+  "calibrated": false,
+  "_calibration_notes": [
+    "targets_by_side：两端 key 相同用于 diff 对齐；path/name/type 是探针原生选择器占位，日校准替换为实际游戏对象。当前两份 ShellRuntime*Probe 未预注册语义键，oracle 需要 path/name/textContains 之一，replica 可用 path/name/type。",
+    "xy=[0,0] 是占位坐标（客户区相对 1600x900）；校准后填入实际像素并把 calibrated 改 true。",
+    "watch_begin/watch_end 的 props 两端支持集合不同（oracle 用 localX/localY/active/plainText/mat:* 等，replica 用 x/y/activeSelf/tintA/fontPx 等）；本模板只演示状态快照，不启用 watch。"
+  ],
+  "targets_by_side": {
+    "oracle": [
+      {"key": "d4.profile.tab.achievements.bg", "path": "TODO_oracle/Profile/TabAchievements", "mode": "node"},
+      {"key": "d4.profile.tab.achievements.title", "path": "TODO_oracle/Profile/TabAchievements", "name": "TODO_Title", "mode": "node"},
+      {"key": "d4.profile.tab.avatars.bg", "path": "TODO_oracle/Profile/TabAvatars", "mode": "node"},
+      {"key": "d4.rank.current.card", "path": "TODO_oracle/Profile/RankCurrent", "mode": "node"},
+      {"key": "d4.rank.highest.card", "path": "TODO_oracle/Profile/RankHighest", "mode": "node"},
+      {"key": "d4.battlelog.row0.result", "path": "TODO_oracle/Profile/BattleLog/Row0", "name": "TODO_Result", "mode": "node"},
+      {"key": "d4.battlelog.row0.hero", "path": "TODO_oracle/Profile/BattleLog/Row0", "name": "TODO_Hero", "mode": "node"}
+    ],
+    "replica": [
+      {"key": "d4.profile.tab.achievements.bg", "path": "TODO_Replica/Profile/TabAchievements", "type": "Image"},
+      {"key": "d4.profile.tab.achievements.title", "path": "TODO_Replica/Profile/TabAchievements", "type": "Label"},
+      {"key": "d4.profile.tab.avatars.bg", "path": "TODO_Replica/Profile/TabAvatars", "type": "Image"},
+      {"key": "d4.rank.current.card", "path": "TODO_Replica/Profile/RankCurrent", "type": "Image"},
+      {"key": "d4.rank.highest.card", "path": "TODO_Replica/Profile/RankHighest", "type": "Image"},
+      {"key": "d4.battlelog.row0.result", "path": "TODO_Replica/Profile/BattleLog/Row0", "type": "Label"},
+      {"key": "d4.battlelog.row0.hero", "path": "TODO_Replica/Profile/BattleLog/Row0", "type": "Label"}
+    ]
+  },
+  "steps": [
+    {"op": "wait_window", "timeout_ms": 30000},
+    {"op": "wait_ms", "ms": 300},
+    {"op": "click_xy", "xy": [0, 0], "button": "left", "times": 1, "_calibrate": "打开资料/账户页的入口（客户区相对坐标，占位）"},
+    {"op": "wait_ms", "ms": 800},
+    {"op": "marker", "name": "d4_profile_open"},
+    {"op": "wait_until_trace", "marker": "d4_profile_open", "timeout_ms": 5000},
+    {"op": "snapshot", "name": "d4_profile_open"},
+    {"op": "shot", "name": "d4_profile_open"}
+  ]
+}

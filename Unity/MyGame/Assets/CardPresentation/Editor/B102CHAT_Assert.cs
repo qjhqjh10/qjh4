@@ -73,8 +73,12 @@ public static class B102CHAT_Assert
         MenuCheck.Section(_sink, "B102CHAT 聊天窗：输入框真输入 · 发送键本地回显（原版 `ChatPanel.SendMessage` ⇒ Photon，本地等价）");
 
         // ---- 夹具独立：进来先快照聊天表，收尾原样还原（⛔ 不污染别的谱系的断言）
+        // 会话446：ChatSend.Send 现在走离线仓库（TryPost → 落盘/去重/屏蔽）。本件是「空表 + 手喂」夹具 ⇒ 先隔离，
+        // 免掉新档的合成样例被 EnsureLoaded 播进来（也不让本件的发送写进任何真实存档）。
+        // ⚠️ 先快照再隔离（隔离会清空聊天表）—— finally 把进来前的表原样放回，保住旧件的 save/restore 契约。
         var savedChat = new List<SocialData.ChatMessage>(SocialData.ChatMessages);
         var savedBan = ChatPanel.ChatBanProvider;
+        SocialOfflineStore.BeginTestIsolation();
         SocialData.ChatMessages.Clear();
 
         ChatPanel chat = null;

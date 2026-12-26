@@ -1,0 +1,96 @@
+{
+  "id": "account.settings.tabs",
+  "version": 1,
+  "domain": "D3",
+  "description": "[未校准 · 仅设计] 打开设置窗 → 稳定态快照 → 依次点 Media/Account/Graphics/Support/General 页签：每页稳定快照 + 切页瞬间 watch 页签底图/内容根。复刻侧走 AccountProfileProbeMap 语义键；原版侧为 A 调查报告候选选择器。",
+  "calibrated": false,
+  "_evidence_scope": "UI 外观/显隐/instant swap：L4 候选（设置窗主体未被离线 mod 改写；原版账户页内部内容 mod 化，本场景只取页壳/页签，不取账户字段）。",
+  "_mouse_budget": {"suggested_real_clicks": 6, "suggested_drags": 0, "suggested_wheel": 0, "warmup_ms": 1800, "settle_ms": 900, "note": "一次开窗 + 五颗页签各一次；均为占位坐标，校准后再定。稳定快照与 watch 分开跑，截图只在快照点拍。"},
+  "_calibration_notes": [
+    "targets_by_side 两端 key 逐字相同：replica 为 RuntimeProbeRegistry 已注册语义键（纯字符串 = 走 registry）；oracle 必须是对象选择器。",
+    "oracle 的 path/name 来自 A_shell_system.md §A5 + 原版 prefab 静态对象名（Main Menu Settings Window / Tab Buttons / General·Media·Account·Graphics·Support），本轮未进原版实采，全部待校准。",
+    "xy_by_side 全是占位 [0,0]（1600×900 客户区相对像素）；校准后改 calibrated=true。",
+    "watch props 只列两端白名单交集（alpha/tintA/tintR/tintG/tintB）；tint 类在复刻看 ImageQuad，在原版看 Image.color。若某端读到 unsupported，diff 会计 UNRESOLVED 而不是静默通过。"
+  ],
+  "targets_by_side": {
+    "oracle": [
+      {"key": "d3.window.root", "path": "Main Menu Settings Window", "mode": "node", "first": true},
+      {"key": "d3.window.shade", "path": "Main Menu Settings Window", "name": "Menu Dark Background", "mode": "node", "first": true},
+      {"key": "d3.window.close", "path": "Main Menu Settings Window", "name": "Generic Close Button", "mode": "node", "first": true},
+      {"key": "d3.tab.general.bg", "path": "Tab Buttons/General", "name": "button_bg", "mode": "node", "first": true},
+      {"key": "d3.tab.general.icon", "path": "Tab Buttons/General", "name": "Icon", "mode": "node", "first": true},
+      {"key": "d3.tab.general.title", "path": "Tab Buttons/General", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.tab.media.bg", "path": "Tab Buttons/Media", "name": "button_bg", "mode": "node", "first": true},
+      {"key": "d3.tab.media.title", "path": "Tab Buttons/Media", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.tab.account.bg", "path": "Tab Buttons/Account", "name": "button_bg", "mode": "node", "first": true},
+      {"key": "d3.tab.account.title", "path": "Tab Buttons/Account", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.tab.graphics.bg", "path": "Tab Buttons/Graphics", "name": "button_bg", "mode": "node", "first": true},
+      {"key": "d3.tab.graphics.icon", "path": "Tab Buttons/Graphics", "name": "Icon", "mode": "node", "first": true},
+      {"key": "d3.tab.graphics.title", "path": "Tab Buttons/Graphics", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.tab.support.bg", "path": "Tab Buttons/Support", "name": "button_bg", "mode": "node", "first": true},
+      {"key": "d3.content.general.root", "path": "Main Menu Settings Window", "name": "General Tab", "mode": "node", "first": true},
+      {"key": "d3.content.general.title", "path": "General Tab", "name": "Tab Title", "mode": "node", "first": true},
+      {"key": "d3.content.media.root", "path": "Main Menu Settings Window", "name": "Media Tab", "mode": "node", "first": true},
+      {"key": "d3.content.media.title", "path": "Media Tab", "name": "Tab Title", "mode": "node", "first": true},
+      {"key": "d3.content.account.root", "path": "Main Menu Settings Window", "name": "Account Tab", "mode": "node", "first": true},
+      {"key": "d3.content.account.title", "path": "Account Tab", "name": "Tab Title", "mode": "node", "first": true},
+      {"key": "d3.content.graphics.root", "path": "Main Menu Settings Window", "name": "Graphics Tab", "mode": "node", "first": true},
+      {"key": "d3.content.graphics.title", "path": "Graphics Tab", "name": "Tab Title", "mode": "node", "first": true},
+      {"key": "d3.content.support.root", "path": "Main Menu Settings Window", "name": "Support Tab", "mode": "node", "first": true},
+      {"key": "d3.content.support.title", "path": "Support Tab", "name": "Tab Title", "mode": "node", "first": true}
+    ],
+    "replica": [
+      "d3.window.root", "d3.window.shade", "d3.window.close",
+      "d3.tab.general.bg", "d3.tab.general.icon", "d3.tab.general.title",
+      "d3.tab.media.bg", "d3.tab.media.icon", "d3.tab.media.title",
+      "d3.tab.account.bg", "d3.tab.account.icon", "d3.tab.account.title",
+      "d3.tab.graphics.bg", "d3.tab.graphics.icon", "d3.tab.graphics.title",
+      "d3.tab.support.bg", "d3.tab.support.icon", "d3.tab.support.title",
+      "d3.content.general.root", "d3.content.general.title",
+      "d3.content.media.root", "d3.content.media.title",
+      "d3.content.account.root", "d3.content.account.title",
+      "d3.content.graphics.root", "d3.content.graphics.title",
+      "d3.content.support.root", "d3.content.support.title"
+    ]
+  },
+  "steps": [
+    {"op": "wait_window", "timeout_ms": 30000},
+    {"op": "wait_ms", "ms": 1800},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "主菜单顶栏设置齿轮（占位）→ 打开 Main Menu Settings Window"},
+    {"op": "wait_ms", "ms": 900},
+    {"op": "marker", "name": "settings_open"},
+    {"op": "wait_until_trace", "marker": "settings_open", "timeout_ms": 5000},
+    {"op": "snapshot", "name": "settings_open_general"},
+    {"op": "shot", "name": "settings_open_general"},
+
+    {"op": "watch_begin", "name": "tab_general_to_media", "targets_by_side": {
+      "oracle": [{"key": "d3.tab.general.bg", "path": "Tab Buttons/General", "name": "button_bg", "mode": "node", "first": true}, {"key": "d3.tab.media.bg", "path": "Tab Buttons/Media", "name": "button_bg", "mode": "node", "first": true}],
+      "replica": ["d3.tab.general.bg", "d3.tab.media.bg"]}, "props": ["alpha", "tintA", "tintR", "tintG", "tintB"], "max_ms": 1500},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点 Media 页签（占位）"},
+    {"op": "wait_ms", "ms": 700},
+    {"op": "watch_end"},
+    {"op": "wait_until_trace", "kind": "group_done", "group": "tab_general_to_media", "timeout_ms": 5000},
+    {"op": "marker", "name": "settings_tab_media"}, {"op": "snapshot", "name": "settings_tab_media"}, {"op": "shot", "name": "settings_tab_media"},
+
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点 Account 页签（占位）"},
+    {"op": "wait_ms", "ms": 700},
+    {"op": "marker", "name": "settings_tab_account"}, {"op": "snapshot", "name": "settings_tab_account"}, {"op": "shot", "name": "settings_tab_account"},
+
+    {"op": "watch_begin", "name": "tab_account_to_graphics", "targets_by_side": {
+      "oracle": [{"key": "d3.tab.account.bg", "path": "Tab Buttons/Account", "name": "button_bg", "mode": "node", "first": true}, {"key": "d3.tab.graphics.bg", "path": "Tab Buttons/Graphics", "name": "button_bg", "mode": "node", "first": true}],
+      "replica": ["d3.tab.account.bg", "d3.tab.graphics.bg"]}, "props": ["alpha", "tintA", "tintR", "tintG", "tintB"], "max_ms": 1500},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点 Graphics 页签（占位）"},
+    {"op": "wait_ms", "ms": 700},
+    {"op": "watch_end"},
+    {"op": "wait_until_trace", "kind": "group_done", "group": "tab_account_to_graphics", "timeout_ms": 5000},
+    {"op": "marker", "name": "settings_tab_graphics"}, {"op": "snapshot", "name": "settings_tab_graphics"}, {"op": "shot", "name": "settings_tab_graphics"},
+
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点 Support 页签（占位；原版离线此页被 LanSettingsProbe 替换，只作 L3 观察，不作 vanilla 判据）"},
+    {"op": "wait_ms", "ms": 700},
+    {"op": "marker", "name": "settings_tab_support"}, {"op": "snapshot", "name": "settings_tab_support"}, {"op": "shot", "name": "settings_tab_support"},
+
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "回 General 页签（占位）"},
+    {"op": "wait_ms", "ms": 700},
+    {"op": "marker", "name": "settings_tab_general_again"}, {"op": "snapshot", "name": "settings_tab_general_again"}, {"op": "shot", "name": "settings_tab_general_again"}
+  ]
+}

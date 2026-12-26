@@ -1,0 +1,1180 @@
+{
+  "id": "shop.owned_open_pack",
+  "version": 1,
+  "domain": "C",
+  "locale": "zh",
+  "description": "C-PK-08 / C-BO-01..11：隔离复刻 Player 档预置真实已拥有容器（如 Booster Pack Ultramarines ×2）→ Packs 价签应为 `Open (2)` → 真鼠标点价钮 → 开包窗严格走 ShowOwnedContainer：库存扣 1、五槽卡片/卡背/徽标/命中/提示与关闭节点逐项快照 → 关窗后货架刷新（n−1）。⚠️ 写操作场景：仅隔离档，模板不写 env。",
+  "calibrated": false,
+  "_oracle_boundary": "原版侧选择器为 C 调查报告/原版 prefab 节点名派生的候选（path/name/textContains），未在离线客户端校准、不保证命中。离线原版商店由 WfOfflineProbe/假服务端重写：shop_offers.json 自造 26 容器/13 offer/priceGold=0 免费、开包不入库；真实店表/价格/SKU/限购/钱包/库存/保底不可运行复现 ⇒ 原版侧最高 L3 结构观察，数值与经济状态一律不作 golden。",
+  "_state_probe": {
+    "file": "domain_state_shop.jsonl",
+    "schema": "wf-domain-state-shop/1",
+    "written_by": "CardPresentation.ShopEconomyStateProbe（env WF_RUNTIME_DIR 门控；同一 control.jsonl 的 marker/snapshot/stop 触发一行；why=marker|snapshot|stop，marker=名字）",
+    "env": {
+      "WF_RUNTIME_DIR": "<runner 自动设置>",
+      "WF_SHOP_STATE_INTERVAL_MS": "0（本套模板只取 marker 触发的状态行；要周期采样改 1000）"
+    },
+    "not_in_runtime_trace": "state 行写独立文件，不进 wf-runtime-trace/1；wf_runtime_diff.py 不会自动比它，后续按设计文档 §钱包一致性/交易状态机人工或新适配器对拍。",
+    "markers": [
+      "owned_shelf_before",
+      "owned_open_early",
+      "owned_open_settled",
+      "owned_open_closed_shelf",
+      "owned_open_done"
+    ],
+    "expect": "owned_shelf_before: shop_pages.pages[0].offers[0].owned=N>0、price.text=`Open (N)`、ui_shop.pages[0].cells 里该格 price_button.interactable=true、price_text=Open(N)；inventory.containers.rows[容器].amount=N。owned_open_early/settled: ui_open_window.alive=true、opened_from_real_container=true、opened_container_id=该容器 id、opened_seed=Index(page*1000+idx)、cards.length=5、cards[].id/rarity/faction 为真实抽到卡、slots[].state_name 从 Back→Ready→…→Open（QuickOpenAll 未用时应可见揭示推进）；inventory.containers 该容器 amount=N−1，wallet.memory_raw 不变（开包不扣币），counters.booster_open_owned.rollback_save_fail_count=0、shop_actions.real_container_opens +1。owned_open_closed_shelf: ui_shop 货架 price_text 变 `Open (N−1)`（N−1>0）或 `--`；无保底计数增长字段（guarantee.counter_storage_supported=false）如实记录缺口。"
+  },
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 800,
+      "_calibrate": "等主菜单稳定（占位；隔离档已预置真实容器）"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "button": "left",
+      "times": 1,
+      "_calibrate": "主菜单左导航 SHOP（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1500,
+      "_calibrate": "等 Packs 首屏稳定（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "owned_shelf_before"
+    },
+    {
+      "op": "snapshot",
+      "name": "owned_shelf_open_n",
+      "targets_by_side": {
+        "replica": [
+          "shop.page[0].root",
+          "shop.page[0].content",
+          "shop.packs.cell[0].root",
+          "shop.packs.cell[0].wholehit",
+          "shop.packs.cell[0].name",
+          "shop.packs.cell[0].type",
+          "shop.packs.cell[0].price.btn",
+          "shop.packs.cell[0].price.text",
+          "shop.packs.cell[0].price.hit",
+          "shop.packs.cell[0].bg",
+          "shop.packs.cell[0].fg",
+          "shop.hud.currency.gold.qty",
+          "shop.hud.currency.crystals.qty"
+        ],
+        "oracle": [
+          {
+            "key": "shop.page[0].root",
+            "mode": "node",
+            "name": "Packs Tab"
+          },
+          {
+            "key": "shop.page[0].content",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport",
+            "name": "Content"
+          },
+          {
+            "key": "shop.packs.cell[0].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[0].wholehit",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "raycast target"
+          },
+          {
+            "key": "shop.packs.cell[0].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[0].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[0].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[0].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[0].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.packs.cell[0].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[0].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.hud.currency.gold.qty",
+            "mode": "node",
+            "path": "Upper bar/Resources Bar/Resources Container",
+            "name": "Resource QuantityText"
+          },
+          {
+            "key": "shop.hud.currency.crystals.qty",
+            "mode": "node",
+            "path": "Upper bar/Resources Bar/Resources Container",
+            "name": "Resource QuantityText"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "owned_shelf_open_n"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "button": "left",
+      "times": 1,
+      "_calibrate": "真鼠标点第一格（预置≥2 个真实容器，例如 Booster Pack Ultramarines）的价钮 `Open (n)`（name-bg/Price Display Button/Hit 内，占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 250,
+      "_calibrate": "开包窗刚建出/入场动画早期（占位；仅取结构，不作时序判据）"
+    },
+    {
+      "op": "marker",
+      "name": "owned_open_early"
+    },
+    {
+      "op": "snapshot",
+      "name": "owned_open_window_early",
+      "targets_by_side": {
+        "replica": [
+          "shop.open.root",
+          "shop.open.bg",
+          "shop.open.anchor",
+          "shop.open.cards",
+          "shop.open.discover.root",
+          "shop.open.discover.text",
+          "shop.open.close.root",
+          "shop.open.close.text",
+          "shop.open.close.collider",
+          "shop.open.slot[0].root",
+          "shop.open.slot[0].content",
+          "shop.open.slot[0].back.container",
+          "shop.open.slot[0].back.sdf",
+          "shop.open.slot[0].back.cardback",
+          "shop.open.slot[0].face",
+          "shop.open.slot[0].up",
+          "shop.open.slot[0].new",
+          "shop.open.slot[0].ban",
+          "shop.open.slot[0].hit",
+          "shop.open.slot[1].root",
+          "shop.open.slot[1].content",
+          "shop.open.slot[1].back.container",
+          "shop.open.slot[1].back.sdf",
+          "shop.open.slot[1].back.cardback",
+          "shop.open.slot[1].face",
+          "shop.open.slot[1].up",
+          "shop.open.slot[1].new",
+          "shop.open.slot[1].ban",
+          "shop.open.slot[1].hit",
+          "shop.open.slot[2].root",
+          "shop.open.slot[2].content",
+          "shop.open.slot[2].back.container",
+          "shop.open.slot[2].back.sdf",
+          "shop.open.slot[2].back.cardback",
+          "shop.open.slot[2].face",
+          "shop.open.slot[2].up",
+          "shop.open.slot[2].new",
+          "shop.open.slot[2].ban",
+          "shop.open.slot[2].hit",
+          "shop.open.slot[3].root",
+          "shop.open.slot[3].content",
+          "shop.open.slot[3].back.container",
+          "shop.open.slot[3].back.sdf",
+          "shop.open.slot[3].back.cardback",
+          "shop.open.slot[3].face",
+          "shop.open.slot[3].up",
+          "shop.open.slot[3].new",
+          "shop.open.slot[3].ban",
+          "shop.open.slot[3].hit",
+          "shop.open.slot[4].root",
+          "shop.open.slot[4].content",
+          "shop.open.slot[4].back.container",
+          "shop.open.slot[4].back.sdf",
+          "shop.open.slot[4].back.cardback",
+          "shop.open.slot[4].face",
+          "shop.open.slot[4].up",
+          "shop.open.slot[4].new",
+          "shop.open.slot[4].ban",
+          "shop.open.slot[4].hit"
+        ],
+        "oracle": [
+          {
+            "key": "shop.open.root",
+            "mode": "node",
+            "name": "Booster Pack Open Window"
+          },
+          {
+            "key": "shop.open.bg",
+            "mode": "node",
+            "path": "Booster Pack Open Window",
+            "name": "Booster pack Background"
+          },
+          {
+            "key": "shop.open.anchor",
+            "mode": "node",
+            "path": "Booster Pack Open Window",
+            "name": "Booster Animation Parent"
+          },
+          {
+            "key": "shop.open.cards",
+            "mode": "node",
+            "path": "Booster Animation Parent",
+            "name": "Cards"
+          },
+          {
+            "key": "shop.open.discover.root",
+            "mode": "node",
+            "path": "Booster Pack Open Window",
+            "name": "Tap to discover"
+          },
+          {
+            "key": "shop.open.discover.text",
+            "mode": "node",
+            "path": "Tap to discover",
+            "name": "Text"
+          },
+          {
+            "key": "shop.open.close.root",
+            "mode": "node",
+            "path": "Booster Pack Open Window",
+            "name": "Tap to close"
+          },
+          {
+            "key": "shop.open.close.text",
+            "mode": "node",
+            "path": "Tap to close",
+            "name": "Text"
+          },
+          {
+            "key": "shop.open.close.collider",
+            "mode": "node",
+            "path": "Tap to close",
+            "name": "Collider"
+          },
+          {
+            "key": "shop.open.slot[0].root",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards",
+            "name": "CardInBoosterPack UI 1"
+          },
+          {
+            "key": "shop.open.slot[0].content",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1",
+            "name": "Content"
+          },
+          {
+            "key": "shop.open.slot[0].back.container",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1/Content",
+            "name": "Cardback Container"
+          },
+          {
+            "key": "shop.open.slot[0].back.sdf",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1/Content/Cardback Container",
+            "name": "Cardback Shadow SDF"
+          },
+          {
+            "key": "shop.open.slot[0].back.cardback",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1/Content/Cardback Container",
+            "name": "Cardback"
+          },
+          {
+            "key": "shop.open.slot[0].face",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1/Content",
+            "name": "2DCard"
+          },
+          {
+            "key": "shop.open.slot[0].up",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1/Content",
+            "name": "Card Ready for level up"
+          },
+          {
+            "key": "shop.open.slot[0].new",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1/Content",
+            "name": "New Card Badge"
+          },
+          {
+            "key": "shop.open.slot[0].ban",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1/Content",
+            "name": "Ban Icon"
+          },
+          {
+            "key": "shop.open.slot[0].hit",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.open.slot[1].root",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards",
+            "name": "CardInBoosterPack UI 2"
+          },
+          {
+            "key": "shop.open.slot[1].content",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2",
+            "name": "Content"
+          },
+          {
+            "key": "shop.open.slot[1].back.container",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2/Content",
+            "name": "Cardback Container"
+          },
+          {
+            "key": "shop.open.slot[1].back.sdf",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2/Content/Cardback Container",
+            "name": "Cardback Shadow SDF"
+          },
+          {
+            "key": "shop.open.slot[1].back.cardback",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2/Content/Cardback Container",
+            "name": "Cardback"
+          },
+          {
+            "key": "shop.open.slot[1].face",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2/Content",
+            "name": "2DCard"
+          },
+          {
+            "key": "shop.open.slot[1].up",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2/Content",
+            "name": "Card Ready for level up"
+          },
+          {
+            "key": "shop.open.slot[1].new",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2/Content",
+            "name": "New Card Badge"
+          },
+          {
+            "key": "shop.open.slot[1].ban",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2/Content",
+            "name": "Ban Icon"
+          },
+          {
+            "key": "shop.open.slot[1].hit",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.open.slot[2].root",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards",
+            "name": "CardInBoosterPack UI 3"
+          },
+          {
+            "key": "shop.open.slot[2].content",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3",
+            "name": "Content"
+          },
+          {
+            "key": "shop.open.slot[2].back.container",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3/Content",
+            "name": "Cardback Container"
+          },
+          {
+            "key": "shop.open.slot[2].back.sdf",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3/Content/Cardback Container",
+            "name": "Cardback Shadow SDF"
+          },
+          {
+            "key": "shop.open.slot[2].back.cardback",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3/Content/Cardback Container",
+            "name": "Cardback"
+          },
+          {
+            "key": "shop.open.slot[2].face",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3/Content",
+            "name": "2DCard"
+          },
+          {
+            "key": "shop.open.slot[2].up",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3/Content",
+            "name": "Card Ready for level up"
+          },
+          {
+            "key": "shop.open.slot[2].new",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3/Content",
+            "name": "New Card Badge"
+          },
+          {
+            "key": "shop.open.slot[2].ban",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3/Content",
+            "name": "Ban Icon"
+          },
+          {
+            "key": "shop.open.slot[2].hit",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.open.slot[3].root",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards",
+            "name": "CardInBoosterPack UI 4"
+          },
+          {
+            "key": "shop.open.slot[3].content",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4",
+            "name": "Content"
+          },
+          {
+            "key": "shop.open.slot[3].back.container",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4/Content",
+            "name": "Cardback Container"
+          },
+          {
+            "key": "shop.open.slot[3].back.sdf",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4/Content/Cardback Container",
+            "name": "Cardback Shadow SDF"
+          },
+          {
+            "key": "shop.open.slot[3].back.cardback",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4/Content/Cardback Container",
+            "name": "Cardback"
+          },
+          {
+            "key": "shop.open.slot[3].face",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4/Content",
+            "name": "2DCard"
+          },
+          {
+            "key": "shop.open.slot[3].up",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4/Content",
+            "name": "Card Ready for level up"
+          },
+          {
+            "key": "shop.open.slot[3].new",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4/Content",
+            "name": "New Card Badge"
+          },
+          {
+            "key": "shop.open.slot[3].ban",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4/Content",
+            "name": "Ban Icon"
+          },
+          {
+            "key": "shop.open.slot[3].hit",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.open.slot[4].root",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards",
+            "name": "CardInBoosterPack UI 5"
+          },
+          {
+            "key": "shop.open.slot[4].content",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5",
+            "name": "Content"
+          },
+          {
+            "key": "shop.open.slot[4].back.container",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5/Content",
+            "name": "Cardback Container"
+          },
+          {
+            "key": "shop.open.slot[4].back.sdf",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5/Content/Cardback Container",
+            "name": "Cardback Shadow SDF"
+          },
+          {
+            "key": "shop.open.slot[4].back.cardback",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5/Content/Cardback Container",
+            "name": "Cardback"
+          },
+          {
+            "key": "shop.open.slot[4].face",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5/Content",
+            "name": "2DCard"
+          },
+          {
+            "key": "shop.open.slot[4].up",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5/Content",
+            "name": "Card Ready for level up"
+          },
+          {
+            "key": "shop.open.slot[4].new",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5/Content",
+            "name": "New Card Badge"
+          },
+          {
+            "key": "shop.open.slot[4].ban",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5/Content",
+            "name": "Ban Icon"
+          },
+          {
+            "key": "shop.open.slot[4].hit",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5",
+            "name": "Hit"
+          }
+        ]
+      }
+    },
+    {
+      "op": "wait_ms",
+      "ms": 2800,
+      "_calibrate": "等入场动画+可悬停/可揭示态稳定（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "owned_open_settled"
+    },
+    {
+      "op": "snapshot",
+      "name": "owned_open_window_settled",
+      "targets_by_side": {
+        "replica": [
+          "shop.open.root",
+          "shop.open.bg",
+          "shop.open.anchor",
+          "shop.open.cards",
+          "shop.open.discover.root",
+          "shop.open.discover.text",
+          "shop.open.close.root",
+          "shop.open.close.text",
+          "shop.open.close.collider",
+          "shop.open.slot[0].root",
+          "shop.open.slot[0].content",
+          "shop.open.slot[0].back.container",
+          "shop.open.slot[0].back.sdf",
+          "shop.open.slot[0].back.cardback",
+          "shop.open.slot[0].face",
+          "shop.open.slot[0].up",
+          "shop.open.slot[0].new",
+          "shop.open.slot[0].ban",
+          "shop.open.slot[0].hit",
+          "shop.open.slot[1].root",
+          "shop.open.slot[1].content",
+          "shop.open.slot[1].back.container",
+          "shop.open.slot[1].back.sdf",
+          "shop.open.slot[1].back.cardback",
+          "shop.open.slot[1].face",
+          "shop.open.slot[1].up",
+          "shop.open.slot[1].new",
+          "shop.open.slot[1].ban",
+          "shop.open.slot[1].hit",
+          "shop.open.slot[2].root",
+          "shop.open.slot[2].content",
+          "shop.open.slot[2].back.container",
+          "shop.open.slot[2].back.sdf",
+          "shop.open.slot[2].back.cardback",
+          "shop.open.slot[2].face",
+          "shop.open.slot[2].up",
+          "shop.open.slot[2].new",
+          "shop.open.slot[2].ban",
+          "shop.open.slot[2].hit",
+          "shop.open.slot[3].root",
+          "shop.open.slot[3].content",
+          "shop.open.slot[3].back.container",
+          "shop.open.slot[3].back.sdf",
+          "shop.open.slot[3].back.cardback",
+          "shop.open.slot[3].face",
+          "shop.open.slot[3].up",
+          "shop.open.slot[3].new",
+          "shop.open.slot[3].ban",
+          "shop.open.slot[3].hit",
+          "shop.open.slot[4].root",
+          "shop.open.slot[4].content",
+          "shop.open.slot[4].back.container",
+          "shop.open.slot[4].back.sdf",
+          "shop.open.slot[4].back.cardback",
+          "shop.open.slot[4].face",
+          "shop.open.slot[4].up",
+          "shop.open.slot[4].new",
+          "shop.open.slot[4].ban",
+          "shop.open.slot[4].hit"
+        ],
+        "oracle": [
+          {
+            "key": "shop.open.root",
+            "mode": "node",
+            "name": "Booster Pack Open Window"
+          },
+          {
+            "key": "shop.open.bg",
+            "mode": "node",
+            "path": "Booster Pack Open Window",
+            "name": "Booster pack Background"
+          },
+          {
+            "key": "shop.open.anchor",
+            "mode": "node",
+            "path": "Booster Pack Open Window",
+            "name": "Booster Animation Parent"
+          },
+          {
+            "key": "shop.open.cards",
+            "mode": "node",
+            "path": "Booster Animation Parent",
+            "name": "Cards"
+          },
+          {
+            "key": "shop.open.discover.root",
+            "mode": "node",
+            "path": "Booster Pack Open Window",
+            "name": "Tap to discover"
+          },
+          {
+            "key": "shop.open.discover.text",
+            "mode": "node",
+            "path": "Tap to discover",
+            "name": "Text"
+          },
+          {
+            "key": "shop.open.close.root",
+            "mode": "node",
+            "path": "Booster Pack Open Window",
+            "name": "Tap to close"
+          },
+          {
+            "key": "shop.open.close.text",
+            "mode": "node",
+            "path": "Tap to close",
+            "name": "Text"
+          },
+          {
+            "key": "shop.open.close.collider",
+            "mode": "node",
+            "path": "Tap to close",
+            "name": "Collider"
+          },
+          {
+            "key": "shop.open.slot[0].root",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards",
+            "name": "CardInBoosterPack UI 1"
+          },
+          {
+            "key": "shop.open.slot[0].content",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1",
+            "name": "Content"
+          },
+          {
+            "key": "shop.open.slot[0].back.container",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1/Content",
+            "name": "Cardback Container"
+          },
+          {
+            "key": "shop.open.slot[0].back.sdf",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1/Content/Cardback Container",
+            "name": "Cardback Shadow SDF"
+          },
+          {
+            "key": "shop.open.slot[0].back.cardback",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1/Content/Cardback Container",
+            "name": "Cardback"
+          },
+          {
+            "key": "shop.open.slot[0].face",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1/Content",
+            "name": "2DCard"
+          },
+          {
+            "key": "shop.open.slot[0].up",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1/Content",
+            "name": "Card Ready for level up"
+          },
+          {
+            "key": "shop.open.slot[0].new",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1/Content",
+            "name": "New Card Badge"
+          },
+          {
+            "key": "shop.open.slot[0].ban",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1/Content",
+            "name": "Ban Icon"
+          },
+          {
+            "key": "shop.open.slot[0].hit",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 1",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.open.slot[1].root",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards",
+            "name": "CardInBoosterPack UI 2"
+          },
+          {
+            "key": "shop.open.slot[1].content",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2",
+            "name": "Content"
+          },
+          {
+            "key": "shop.open.slot[1].back.container",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2/Content",
+            "name": "Cardback Container"
+          },
+          {
+            "key": "shop.open.slot[1].back.sdf",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2/Content/Cardback Container",
+            "name": "Cardback Shadow SDF"
+          },
+          {
+            "key": "shop.open.slot[1].back.cardback",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2/Content/Cardback Container",
+            "name": "Cardback"
+          },
+          {
+            "key": "shop.open.slot[1].face",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2/Content",
+            "name": "2DCard"
+          },
+          {
+            "key": "shop.open.slot[1].up",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2/Content",
+            "name": "Card Ready for level up"
+          },
+          {
+            "key": "shop.open.slot[1].new",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2/Content",
+            "name": "New Card Badge"
+          },
+          {
+            "key": "shop.open.slot[1].ban",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2/Content",
+            "name": "Ban Icon"
+          },
+          {
+            "key": "shop.open.slot[1].hit",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 2",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.open.slot[2].root",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards",
+            "name": "CardInBoosterPack UI 3"
+          },
+          {
+            "key": "shop.open.slot[2].content",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3",
+            "name": "Content"
+          },
+          {
+            "key": "shop.open.slot[2].back.container",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3/Content",
+            "name": "Cardback Container"
+          },
+          {
+            "key": "shop.open.slot[2].back.sdf",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3/Content/Cardback Container",
+            "name": "Cardback Shadow SDF"
+          },
+          {
+            "key": "shop.open.slot[2].back.cardback",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3/Content/Cardback Container",
+            "name": "Cardback"
+          },
+          {
+            "key": "shop.open.slot[2].face",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3/Content",
+            "name": "2DCard"
+          },
+          {
+            "key": "shop.open.slot[2].up",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3/Content",
+            "name": "Card Ready for level up"
+          },
+          {
+            "key": "shop.open.slot[2].new",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3/Content",
+            "name": "New Card Badge"
+          },
+          {
+            "key": "shop.open.slot[2].ban",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3/Content",
+            "name": "Ban Icon"
+          },
+          {
+            "key": "shop.open.slot[2].hit",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 3",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.open.slot[3].root",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards",
+            "name": "CardInBoosterPack UI 4"
+          },
+          {
+            "key": "shop.open.slot[3].content",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4",
+            "name": "Content"
+          },
+          {
+            "key": "shop.open.slot[3].back.container",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4/Content",
+            "name": "Cardback Container"
+          },
+          {
+            "key": "shop.open.slot[3].back.sdf",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4/Content/Cardback Container",
+            "name": "Cardback Shadow SDF"
+          },
+          {
+            "key": "shop.open.slot[3].back.cardback",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4/Content/Cardback Container",
+            "name": "Cardback"
+          },
+          {
+            "key": "shop.open.slot[3].face",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4/Content",
+            "name": "2DCard"
+          },
+          {
+            "key": "shop.open.slot[3].up",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4/Content",
+            "name": "Card Ready for level up"
+          },
+          {
+            "key": "shop.open.slot[3].new",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4/Content",
+            "name": "New Card Badge"
+          },
+          {
+            "key": "shop.open.slot[3].ban",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4/Content",
+            "name": "Ban Icon"
+          },
+          {
+            "key": "shop.open.slot[3].hit",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 4",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.open.slot[4].root",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards",
+            "name": "CardInBoosterPack UI 5"
+          },
+          {
+            "key": "shop.open.slot[4].content",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5",
+            "name": "Content"
+          },
+          {
+            "key": "shop.open.slot[4].back.container",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5/Content",
+            "name": "Cardback Container"
+          },
+          {
+            "key": "shop.open.slot[4].back.sdf",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5/Content/Cardback Container",
+            "name": "Cardback Shadow SDF"
+          },
+          {
+            "key": "shop.open.slot[4].back.cardback",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5/Content/Cardback Container",
+            "name": "Cardback"
+          },
+          {
+            "key": "shop.open.slot[4].face",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5/Content",
+            "name": "2DCard"
+          },
+          {
+            "key": "shop.open.slot[4].up",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5/Content",
+            "name": "Card Ready for level up"
+          },
+          {
+            "key": "shop.open.slot[4].new",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5/Content",
+            "name": "New Card Badge"
+          },
+          {
+            "key": "shop.open.slot[4].ban",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5/Content",
+            "name": "Ban Icon"
+          },
+          {
+            "key": "shop.open.slot[4].hit",
+            "mode": "node",
+            "path": "Booster Animation Parent/Cards/CardInBoosterPack UI 5",
+            "name": "Hit"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "owned_open_window_settled"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "button": "left",
+      "times": 1,
+      "_calibrate": "等出现 Tap to close 后点其 Collider/背景（或逐张揭示后用内部 API 不在真鼠标范围）关闭开包窗（占位；校准前勿实跑）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1200,
+      "_calibrate": "等关窗+货架刷新（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "owned_open_closed_shelf"
+    },
+    {
+      "op": "snapshot",
+      "name": "owned_shelf_after_close",
+      "targets_by_side": {
+        "replica": [
+          "shop.page[0].root",
+          "shop.page[0].content",
+          "shop.packs.cell[0].root",
+          "shop.packs.cell[0].wholehit",
+          "shop.packs.cell[0].name",
+          "shop.packs.cell[0].type",
+          "shop.packs.cell[0].price.btn",
+          "shop.packs.cell[0].price.text",
+          "shop.packs.cell[0].price.hit",
+          "shop.packs.cell[0].bg",
+          "shop.packs.cell[0].fg",
+          "shop.hud.currency.gold.qty",
+          "shop.hud.currency.crystals.qty"
+        ],
+        "oracle": [
+          {
+            "key": "shop.page[0].root",
+            "mode": "node",
+            "name": "Packs Tab"
+          },
+          {
+            "key": "shop.page[0].content",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport",
+            "name": "Content"
+          },
+          {
+            "key": "shop.packs.cell[0].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[0].wholehit",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "raycast target"
+          },
+          {
+            "key": "shop.packs.cell[0].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[0].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[0].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[0].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[0].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.packs.cell[0].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[0].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.hud.currency.gold.qty",
+            "mode": "node",
+            "path": "Upper bar/Resources Bar/Resources Container",
+            "name": "Resource QuantityText"
+          },
+          {
+            "key": "shop.hud.currency.crystals.qty",
+            "mode": "node",
+            "path": "Upper bar/Resources Bar/Resources Container",
+            "name": "Resource QuantityText"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "owned_shelf_after_close"
+    },
+    {
+      "op": "marker",
+      "name": "owned_open_done"
+    }
+  ],
+  "env": {
+    "WF_SHOP_STATE_INTERVAL_MS": "0"
+  },
+  "_isolation_required": {
+    "side": "replica",
+    "kind": "isolated_profile_required",
+    "note": "状态变更场景：必须由 runner 对 replica 注入隔离存档根（既有 SaveCenter.OverrideRoot / InventoryStore.OverrideDir 等测试接缝的 env 由 runner env_by_side 提供），并预置 containers 库存；本模板未给出未核实的 env 名，calibrated=false。⛔ 不得对准真实玩家档实跑。",
+    "seed_sketch": "隔离档的 containers.json：Booster Pack Ultramarines 数量 ≥2（容器名取自 booster_tables.json 的 11 个真实容器）。预置由测试夹具脚本完成，不由本探针写。"
+  },
+  "_calibration_notes": [
+    "开包窗节点名逐条来自 BoosterPackOpenWindow.Build/BuildSlot（Booster Animation Parent/Cards/CardInBoosterPack UI 1..5/...）。",
+    "`up`/`new`/`ban` 徽标默认 SetActive(false)（全解锁下 NEW/可升级恒假）→ activeInHierarchy=false 属预期；不是缺节点。",
+    "`face`(2DCard) 只注册容器节点；CardView 卡面内容不在通用快照（见 state probe ui_open_window.cards[].id/rarity）。",
+    "复用真实容器 `ShowOwnedContainer` 会立即扣 1 并摇 5 张（见 BoosterOpenOwned）；若预置只有 0 个则产品回退/拒绝，不触发本窗。",
+    "early/settled 相隔仅为结构两态；逐帧入场/翻牌时序另见设计文档时序建议（本模板不做 watch 时序判定）。"
+  ]
+}

@@ -1,0 +1,441 @@
+{
+  "id": "social.challenge_popup",
+  "version": 1,
+  "domain": "D-social",
+  "locale": "zh",
+  "calibrated": false,
+  "description": "好友挑战弹窗静态外观（只读、不发起挑战）：Social→Friends→输入 ghost→点 Instant duel → DuelPopupWindow(MessagePopupWindowDuel) 快照（正文含对手名、Skirmish/Classic 两模式钮、关闭钮）→ 点关闭钮。原版离线打开此静态弹窗属可采 L3（不点模式钮，模式钮会走远端私聊）；复刻 L2。",
+  "_status": "template_uncalibrated",
+  "state_mutating": false,
+  "_evidence_plan": "双方只读：oracle L3（未点模式钮，不触发远端；mod+fake 环境）；replica L2。模式钮可用性/发邀约后续不在本场景：复刻 DuelPopupWindow.OnMode 已知只日志（DU-03 缺口），探针只如实记录状态，不修功能。",
+  "_runtime": "side=replica：需含会话446社交施工 + SocialProbeMap/SocialRuntimeStateProbe 的 PlayerBuild（本轮未重建、未运行）",
+  "env": {
+    "WF_RUNTIME_STATE_INTERVAL": "250"
+  },
+  "_calibration_notes": [
+    "targets_by_side.oracle 全部是候选选择器（出自取证 D 报告 §6.1 候选 + 原版 prefab 注释里的对象名），尚未在 ShellRuntimeOracleProbe 新采树上校准；坐标 [0,0] 是占位。原版离线客户端跑的是 mod + fake server：社交数据行是假数据/自设计，不能当 vanilla 数据 golden；聊天被 ChatBanProbe 封、顶部信封被离线收件箱替代。",
+    "两端共用同一份 steps（均只读打开/关闭弹窗+键入名字，无持久化写）。",
+    "输入 ghost 仅进 FriendsTab.SearchInput 内存；Instant duel 读未 Trim 原值传 OpenStartChallengeWindow(name, wm, null)。若要验「原样不 Trim」，把键入串改为带首尾空格（key: space 可键入空格）。",
+    "Duel 两模式钮：ConfigureModeButton(node, active) 用 SetActive 整颗隐藏；Classic 在复刻内 const false 必隐，Skirmish 取决于 SkirmishEventWindow.HasActiveSkirmishEvent。可用性/灰化由 state probe duel.skirmish/classic.interactable/soft_disabled 读；不要用截图猜。",
+    "状态变更场景必须在隔离档上跑：当前 PlayerBuild 无存档根覆盖入口（SaveCenter.OverrideRoot 仅 Editor 注入），运行前须备份 C:/warpforgesave/WarpforgeSave 并在结束后恢复核对 hash，或等主代理先落地 WF_RUNTIME_SAVE_ROOT；⛔ 不得在用户真档上直接跑。（本场景只读）"
+  ],
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 500
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "主菜单左竖导航 SOCIAL 入口"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 900
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "社交窗左栏 Friends 页签"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 700
+    },
+    {
+      "op": "marker",
+      "name": "friends_before_duel"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "friends_before_duel",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "friends_before_duel",
+      "targets_by_side": {
+        "oracle": [
+          {
+            "key": "social.window.page.friends",
+            "mode": "node",
+            "name": "Friends Tab"
+          },
+          {
+            "key": "social.friends.header",
+            "mode": "node",
+            "path": "Friends Tab",
+            "name": "Header"
+          },
+          {
+            "key": "social.friends.find_panel",
+            "mode": "node",
+            "path": "Friends Tab",
+            "name": "Find players panel"
+          },
+          {
+            "key": "social.friends.search.field",
+            "mode": "node",
+            "path": "Find players panel",
+            "name": "Search Field"
+          },
+          {
+            "key": "social.friends.search.placeholder",
+            "mode": "node",
+            "path": "Search Field",
+            "name": "Placeholder"
+          },
+          {
+            "key": "social.friends.search.title",
+            "mode": "node",
+            "path": "Find players panel",
+            "name": "Search Player"
+          },
+          {
+            "key": "social.friends.add_btn",
+            "mode": "node",
+            "path": "Find players panel",
+            "name": "Add Friend Button"
+          },
+          {
+            "key": "social.friends.add_btn.icon",
+            "mode": "node",
+            "path": "Add Friend Button",
+            "name": "Icon"
+          },
+          {
+            "key": "social.friends.duel_btn",
+            "mode": "node",
+            "path": "Find players panel",
+            "name": "Instant duel Button"
+          },
+          {
+            "key": "social.friends.duel_btn.icon",
+            "mode": "node",
+            "path": "Instant duel Button",
+            "name": "Icon"
+          },
+          {
+            "key": "social.friends.list.root",
+            "mode": "node",
+            "path": "Friends Tab",
+            "name": "Friends List"
+          },
+          {
+            "key": "social.friends.list.title",
+            "mode": "node",
+            "path": "Friends List",
+            "name": "Friends Title"
+          },
+          {
+            "key": "social.friends.list.container",
+            "mode": "node",
+            "path": "Friends List",
+            "name": "Friends Container"
+          }
+        ],
+        "replica": [
+          "social.window.page.friends",
+          "social.window.tab.friends.text",
+          "social.window.tab.friends.hit",
+          "social.friends.root",
+          "social.friends.header",
+          "social.friends.find_panel",
+          "social.friends.search.field",
+          "social.friends.search.bg",
+          "social.friends.search.placeholder",
+          "social.friends.search.text",
+          "social.friends.search.hit",
+          "social.friends.search.title",
+          "social.friends.add_btn",
+          "social.friends.add_btn.image",
+          "social.friends.add_btn.icon",
+          "social.friends.add_btn.hit",
+          "social.friends.duel_btn",
+          "social.friends.duel_btn.image",
+          "social.friends.duel_btn.icon",
+          "social.friends.duel_btn.hit",
+          "social.friends.list.root",
+          "social.friends.list.title",
+          "social.friends.list.container"
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "friends_before_duel"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "Find players panel / Search Field 输入框"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 300
+    },
+    {
+      "op": "key",
+      "key": "g",
+      "_note": "真键盘逐字符键入 ghost（Instant duel 读输入框原值、不校验不 Trim；校准时可改带首尾空格的名字观察 MessageText 原样）"
+    },
+    {
+      "op": "key",
+      "key": "h",
+      "_note": "真键盘逐字符键入 ghost（Instant duel 读输入框原值、不校验不 Trim；校准时可改带首尾空格的名字观察 MessageText 原样）"
+    },
+    {
+      "op": "key",
+      "key": "o",
+      "_note": "真键盘逐字符键入 ghost（Instant duel 读输入框原值、不校验不 Trim；校准时可改带首尾空格的名字观察 MessageText 原样）"
+    },
+    {
+      "op": "key",
+      "key": "s",
+      "_note": "真键盘逐字符键入 ghost（Instant duel 读输入框原值、不校验不 Trim；校准时可改带首尾空格的名字观察 MessageText 原样）"
+    },
+    {
+      "op": "key",
+      "key": "t",
+      "_note": "真键盘逐字符键入 ghost（Instant duel 读输入框原值、不校验不 Trim；校准时可改带首尾空格的名字观察 MessageText 原样）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 350
+    },
+    {
+      "op": "marker",
+      "name": "friends_duel_name_typed"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "friends_duel_name_typed",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "friends_duel_name_typed",
+      "targets_by_side": {
+        "replica": [
+          "social.friends.search.text",
+          "social.friends.search.placeholder",
+          "social.friends.duel_btn.hit"
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "friends_duel_name_typed"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "Find players panel / Instant duel Button 的命中区 Hit（只开弹窗，不点模式钮）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 900
+    },
+    {
+      "op": "marker",
+      "name": "duel_popup_open"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "duel_popup_open",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "duel_popup_open",
+      "targets_by_side": {
+        "oracle": [
+          {
+            "key": "social.duel.root",
+            "mode": "node",
+            "name": "MessagePopupWindowDuel"
+          },
+          {
+            "key": "social.duel.dark",
+            "mode": "node",
+            "path": "MessagePopupWindowDuel",
+            "name": "Menu Dark Background"
+          },
+          {
+            "key": "social.duel.window",
+            "mode": "node",
+            "path": "MessagePopupWindowDuel",
+            "name": "Window"
+          },
+          {
+            "key": "social.duel.message",
+            "mode": "node",
+            "path": "MessagePopupWindowDuel",
+            "name": "MessageText"
+          },
+          {
+            "key": "social.duel.buttons",
+            "mode": "node",
+            "path": "MessagePopupWindowDuel",
+            "name": "Buttons"
+          },
+          {
+            "key": "social.duel.skirmish.btn",
+            "mode": "node",
+            "path": "MessagePopupWindowDuel",
+            "name": "Button Skirmish"
+          },
+          {
+            "key": "social.duel.skirmish.text",
+            "mode": "node",
+            "path": "Button Skirmish",
+            "name": "Button Text"
+          },
+          {
+            "key": "social.duel.classic.btn",
+            "mode": "node",
+            "path": "MessagePopupWindowDuel",
+            "name": "Button Classic"
+          },
+          {
+            "key": "social.duel.classic.text",
+            "mode": "node",
+            "path": "Button Classic",
+            "name": "Button Text"
+          },
+          {
+            "key": "social.duel.close_btn",
+            "mode": "node",
+            "path": "MessagePopupWindowDuel",
+            "name": "Generic Rounded Button Green"
+          }
+        ],
+        "replica": [
+          "social.duel.root",
+          "social.duel.dark",
+          "social.duel.dark.hit",
+          "social.duel.absorb_hit",
+          "social.duel.window",
+          "social.duel.background",
+          "social.duel.mask",
+          "social.duel.mask.fill",
+          "social.duel.message",
+          "social.duel.buttons",
+          "social.duel.skirmish.btn",
+          "social.duel.skirmish.image",
+          "social.duel.skirmish.icon",
+          "social.duel.skirmish.text",
+          "social.duel.skirmish.hit",
+          "social.duel.classic.btn",
+          "social.duel.classic.image",
+          "social.duel.classic.icon",
+          "social.duel.classic.text",
+          "social.duel.classic.hit",
+          "social.duel.close_btn",
+          "social.duel.close_btn.icon",
+          "social.duel.close_btn.hit"
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "duel_popup_open"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "_calibrate": "Duel 弹窗 Window/Generic Rounded Button Green 的 Hit（关闭钮；只关窗，不点任一模式钮）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 700
+    },
+    {
+      "op": "marker",
+      "name": "duel_popup_closed"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "duel_popup_closed",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "snapshot",
+      "name": "duel_after_close",
+      "targets_by_side": {
+        "replica": [
+          "social.duel.root",
+          "social.duel.dark",
+          "social.duel.dark.hit",
+          "social.duel.absorb_hit",
+          "social.duel.window",
+          "social.duel.background",
+          "social.duel.mask",
+          "social.duel.mask.fill",
+          "social.duel.message",
+          "social.duel.buttons",
+          "social.duel.skirmish.btn",
+          "social.duel.skirmish.image",
+          "social.duel.skirmish.icon",
+          "social.duel.skirmish.text",
+          "social.duel.skirmish.hit",
+          "social.duel.classic.btn",
+          "social.duel.classic.image",
+          "social.duel.classic.icon",
+          "social.duel.classic.text",
+          "social.duel.classic.hit",
+          "social.duel.close_btn",
+          "social.duel.close_btn.icon",
+          "social.duel.close_btn.hit",
+          "social.friends.search.text",
+          "social.friends.duel_btn.hit"
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "duel_after_close"
+    }
+  ],
+  "expectations_after": [
+    {
+      "marker": "friends_before_duel",
+      "probe": "social_window.page_friends_active==true; friends_tab.search_input.value==''; friends_tab.built_rows==3（新档种子）"
+    },
+    {
+      "marker": "friends_duel_name_typed",
+      "probe": "friends_tab.last_duel_name 仍为上次值(null); search_input.value=='ghost'"
+    },
+    {
+      "marker": "duel_popup_open",
+      "probe": "duel.is_open==true; opponent_name=='ghost'; player_id==null; message_text==string.Format(Loc.T('MainMenu/Chat/ChallengeConfirmation'),'ghost'); skirmish/classic 的 node_exists/active_self/interactable/soft_disabled/text 为实际值；Classic 预期 active_self==false（复刻）；duel.popup 窗口栈 top 为 DuelPopupWindow"
+    },
+    {
+      "marker": "duel_popup_closed",
+      "probe": "duel.state!=Open/active_in_hierarchy==false; friends_tab.search_input.value 仍 'ghost'（关窗不清输入）"
+    }
+  ],
+  "_allowed_sides": [
+    "oracle",
+    "replica"
+  ]
+}

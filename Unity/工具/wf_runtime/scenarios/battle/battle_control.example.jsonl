@@ -1,0 +1,6 @@
+{"seq":1,"cmd":"ping"}
+{"seq":2,"cmd":"marker","name":"battle_ready","detail":"示例：runner 在 battle_trace.jsonl 看到 battle_begin 之后写入"}
+{"seq":3,"cmd":"snapshot","name":"after_mulligan_or_key_state"}
+{"seq":4,"cmd":"stop"}
+{"seq":5,"cmd":"start"}
+{"seq":6,"cmd":"flush"}

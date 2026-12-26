@@ -1,0 +1,102 @@
+{
+  "id": "account.settings.media",
+  "version": 1,
+  "domain": "D3",
+  "description": "[未校准 · 仅设计 · 会改音量] Media 页（原版 Media Tab）：三条音量滑条 Music/FX/Voiceovers 的标签/轨道/填条/手柄、WindowMode 下拉。先快照稳定态 → 拖/点音乐滑条并 watch 手柄 → 快照回读 → 展开 WindowMode 下拉快照（不选，避免改窗口模式）。",
+  "calibrated": false,
+  "_evidence_scope": "Media 页主体原版未改可争取 L4；但原版离线带 AudioVolumeFixProbe 改 Music/FX 混合增益、且默认音量档与复刻存档不同 ⇒ 滑条值属状态，不比绝对值；比结构/位置/颜色/相对运动。实际 mixer dB 值见 AccountSettingsStateProbe（仅复刻 L2；原版可参考既有 AudioDiagProbe，非只读序列）。",
+  "_state_mutation_warning": "拖动/点击音量滑条会立即改 WarpforgeAudio、AudioMixer VolumeMusic/VolumeFX/VolumeVoices，并把 MusicVolume 写进 PlayerPrefs；只在隔离档或可还原环境跑。",
+  "_mouse_budget": {"suggested_real_clicks": 4, "suggested_drags": 1, "suggested_wheel": 0, "warmup_ms": 1800, "settle_ms": 800, "note": "开窗1（默认 General）+ Media 页签1 + 手柄拖动1（按住约80ms、每步14ms）+ WindowMode 下拉开1；只读验证可省拖动，停在 media_page。"},
+  "_calibration_notes": [
+    "原版三条滑条路径按 A_shell_system.md §A5.9–5.11：`Media Tab/Audio Settings/{Music Container/Music Slider,FX Container/Sound effects Slider,Voiceovers Container/Voice Over Slider}`。",
+    "复刻节点名：Audio Settings/{Music Container,FX Container,Voiceovers Container}/Label + slider_vol0/1/2（WfSlider.Create 根名 slider_<name>；子件 slider_bg/slider_fill/slider_handle）。语义键 d3.media.{music,fx,voice}.* 两端一致。",
+    "原版 Slider 子件 Handle / Background / Fill Area/Fill 的名称是 uGUI Slider prefab 结构候选，报告只给了 Slider 本体；待原版 tree 校准。",
+    "WindowMode 下拉按 §A5.12：`Media Tab/Visual Settings/WindowMode Selector/Dropdown`；Template/Dropdown List 运行时克隆，打开后快照才请求 list 键。",
+    "复刻手柄为自绘 ImageQuad（拖后位置变化看 snapshot 的 RectTransform/可见几何），watch 只取两端都稳的 alpha/tint/scale 数值避免跨端 local x/y 量纲差。坐标全为占位。"
+  ],
+  "targets_by_side": {
+    "oracle": [
+      {"key": "d3.tab.media.bg", "path": "Tab Buttons/Media", "name": "button_bg", "mode": "node", "first": true},
+      {"key": "d3.content.media.root", "path": "Main Menu Settings Window", "name": "Media Tab", "mode": "node", "first": true},
+      {"key": "d3.content.media.title", "path": "Media Tab", "name": "Tab Title", "mode": "node", "first": true},
+      {"key": "d3.media.music.root", "path": "Media Tab/Audio Settings/Music Container", "mode": "node", "first": true},
+      {"key": "d3.media.music.label", "path": "Media Tab/Audio Settings/Music Container", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.media.music.slider", "path": "Media Tab/Audio Settings/Music Container/Music Slider", "mode": "node", "first": true},
+      {"key": "d3.media.music.bg", "path": "Music Container/Music Slider", "name": "Background", "mode": "node", "first": true},
+      {"key": "d3.media.music.handle", "path": "Music Container/Music Slider", "name": "Handle", "mode": "node", "first": true},
+      {"key": "d3.media.fx.root", "path": "Media Tab/Audio Settings/FX Container", "mode": "node", "first": true},
+      {"key": "d3.media.fx.label", "path": "Media Tab/Audio Settings/FX Container", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.media.fx.slider", "path": "Media Tab/Audio Settings/FX Container/Sound effects Slider", "mode": "node", "first": true},
+      {"key": "d3.media.fx.bg", "path": "FX Container/Sound effects Slider", "name": "Background", "mode": "node", "first": true},
+      {"key": "d3.media.fx.handle", "path": "FX Container/Sound effects Slider", "name": "Handle", "mode": "node", "first": true},
+      {"key": "d3.media.voice.root", "path": "Media Tab/Audio Settings/Voiceovers Container", "mode": "node", "first": true},
+      {"key": "d3.media.voice.label", "path": "Media Tab/Audio Settings/Voiceovers Container", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.media.voice.slider", "path": "Media Tab/Audio Settings/Voiceovers Container/Voice Over Slider", "mode": "node", "first": true},
+      {"key": "d3.media.voice.bg", "path": "Voiceovers Container/Voice Over Slider", "name": "Background", "mode": "node", "first": true},
+      {"key": "d3.media.voice.handle", "path": "Voiceovers Container/Voice Over Slider", "name": "Handle", "mode": "node", "first": true},
+      {"key": "d3.media.window_mode.root", "path": "Media Tab/Visual Settings/WindowMode Selector", "mode": "node", "first": true},
+      {"key": "d3.media.window_mode.field", "path": "Media Tab/Visual Settings/WindowMode Selector/Dropdown", "mode": "node", "first": true},
+      {"key": "d3.media.window_mode.caption", "path": "WindowMode Selector/Dropdown", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.media.window_mode.arrow", "path": "WindowMode Selector/Dropdown", "name": "Arrow", "mode": "node", "first": true},
+      {"key": "d3.media.window_mode.template", "path": "WindowMode Selector/Dropdown", "name": "Template", "mode": "node", "first": true}
+    ],
+    "replica": [
+      "d3.tab.media.bg", "d3.content.media.root", "d3.content.media.title",
+      "d3.media.music.root", "d3.media.music.label", "d3.media.music.slider", "d3.media.music.bg", "d3.media.music.fill", "d3.media.music.handle", "d3.media.music.hit", "d3.media.music.handle_hit",
+      "d3.media.fx.root", "d3.media.fx.label", "d3.media.fx.slider", "d3.media.fx.bg", "d3.media.fx.fill", "d3.media.fx.handle", "d3.media.fx.hit", "d3.media.fx.handle_hit",
+      "d3.media.voice.root", "d3.media.voice.label", "d3.media.voice.slider", "d3.media.voice.bg", "d3.media.voice.fill", "d3.media.voice.handle", "d3.media.voice.hit", "d3.media.voice.handle_hit",
+      "d3.media.window_mode.root", "d3.media.window_mode.rowlabel", "d3.media.window_mode.field", "d3.media.window_mode.bg", "d3.media.window_mode.caption", "d3.media.window_mode.arrow", "d3.media.window_mode.template", "d3.media.window_mode.hit"
+    ]
+  },
+  "steps": [
+    {"op": "wait_window", "timeout_ms": 30000},
+    {"op": "wait_ms", "ms": 1800},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "打开设置齿轮（占位）"},
+    {"op": "wait_ms", "ms": 900},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点 Media/Audio 页签（占位）"},
+    {"op": "wait_ms", "ms": 800},
+    {"op": "marker", "name": "media_page"}, {"op": "snapshot", "name": "media_page"}, {"op": "shot", "name": "media_page"},
+
+    {"op": "watch_begin", "name": "media_music_drag", "targets_by_side": {
+      "oracle": [{"key": "d3.media.music.handle", "path": "Music Container/Music Slider", "name": "Handle", "mode": "node", "first": true}, {"key": "d3.media.music.slider", "path": "Media Tab/Audio Settings/Music Container/Music Slider", "mode": "node", "first": true}],
+      "replica": ["d3.media.music.handle", "d3.media.music.fill", "d3.media.music.slider"]}, "props": ["alpha", "tintA", "tintR", "tintG", "tintB", "scaleX", "scaleY"], "max_ms": 3200},
+    {"op": "drag", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "xy2_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "hold_ms": 80, "step_ms": 14, "_calibrate": "从音乐滑条手柄当前位置（占位）向左拖到轨道约 40% 处（会改音乐音量并写盘）"},
+    {"op": "wait_ms", "ms": 500},
+    {"op": "watch_end"},
+    {"op": "wait_until_trace", "kind": "group_done", "group": "media_music_drag", "timeout_ms": 5000},
+    {"op": "marker", "name": "media_after_music_drag"}, {"op": "snapshot", "name": "media_after_music_drag"}, {"op": "shot", "name": "media_after_music_drag"},
+
+    {"op": "marker", "name": "media_before_fx_click"}, {"op": "snapshot", "name": "media_before_fx_click"},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点音效 FX 滑条轨道上的某点（占位；会改 FX 音量）"},
+    {"op": "wait_ms", "ms": 700},
+    {"op": "marker", "name": "media_after_fx_click"}, {"op": "snapshot", "name": "media_after_fx_click"}, {"op": "shot", "name": "media_after_fx_click"},
+
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点语音配音 Voice Over 滑条轨道上的某点（占位；会改语音音量，不落 PlayerPrefs only mixer）"},
+    {"op": "wait_ms", "ms": 700},
+    {"op": "marker", "name": "media_after_voice_click"}, {"op": "snapshot", "name": "media_after_voice_click"}, {"op": "shot", "name": "media_after_voice_click"},
+
+    {"op": "marker", "name": "media_before_window_mode"}, {"op": "snapshot", "name": "media_before_window_mode"},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点 WindowMode 下拉框本体（占位）展开（不选任何项 ⇒ 不改窗口模式）"},
+    {"op": "wait_ms", "ms": 800},
+    {"op": "marker", "name": "media_window_mode_open"},
+    {"op": "snapshot", "name": "media_window_mode_open", "targets_by_side": {
+      "oracle": [
+        {"key": "d3.media.window_mode.root", "path": "Media Tab/Visual Settings/WindowMode Selector", "mode": "node", "first": true},
+        {"key": "d3.media.window_mode.field", "path": "Media Tab/Visual Settings/WindowMode Selector/Dropdown", "mode": "node", "first": true},
+        {"key": "d3.media.window_mode.caption", "path": "WindowMode Selector/Dropdown", "name": "Label", "mode": "node", "first": true},
+        {"key": "d3.media.window_mode.arrow", "path": "WindowMode Selector/Dropdown", "name": "Arrow", "mode": "node", "first": true},
+        {"key": "d3.media.window_mode.list", "path": "WindowMode Selector/Dropdown", "name": "Dropdown List", "mode": "node", "first": true},
+        {"key": "d3.media.window_mode.list.bg", "path": "WindowMode Selector/Dropdown/Dropdown List", "name": "bg", "mode": "node", "first": true},
+        {"key": "d3.media.window_mode.list.viewport", "path": "WindowMode Selector/Dropdown/Dropdown List/Viewport", "mode": "node", "first": true},
+        {"key": "d3.media.window_mode.list.content", "path": "WindowMode Selector/Dropdown/Dropdown List/Viewport/Content", "mode": "node", "first": true}
+      ],
+      "replica": [
+        "d3.media.window_mode.root", "d3.media.window_mode.rowlabel", "d3.media.window_mode.field", "d3.media.window_mode.bg", "d3.media.window_mode.caption", "d3.media.window_mode.arrow", "d3.media.window_mode.template",
+        "d3.media.window_mode.list", "d3.media.window_mode.list.bg", "d3.media.window_mode.list.viewport", "d3.media.window_mode.list.content"
+      ]}},
+    {"op": "shot", "name": "media_window_mode_open"},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "再点一次下拉框本体（占位）收起列表"},
+    {"op": "wait_ms", "ms": 600},
+    {"op": "marker", "name": "media_after_window_mode_close"}, {"op": "snapshot", "name": "media_after_window_mode_close"}, {"op": "shot", "name": "media_after_window_mode_close"}
+  ]
+}

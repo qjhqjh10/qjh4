@@ -53,13 +53,14 @@ namespace CardPresentation
         /// <summary>🆕 会话440（D4-P2-003 C8）：原版 `Result` auto max = **75**（序列化当前 65.35 只是初始字号）；旧码把上限钳在65.35。</summary>
         const float ResultAutoMax = 75f;
         // 🆕 会话440（D4-P2-003 C3/C4）：原版材质实读的 FaceColor（取证原版P2静态取证 §C.3.2）。
-        // ⚠️ 诚实边界：原版按结果切三份 SDF 材质（带 FaceDilate/Outline），本地复刻只加载了统一通用字体 ⇒ 这里只还原**面色**
-        //    （Defeat 的 HDR 红 2.996 在 LDR 顶点色取 1.0 近似）；描边/膨胀/奶油色细描边的字效**未复刻**，如实记在报告里。
-        static readonly Color ResultVictoryInk = new Color(0f, 1f, 0f, 1f);                 // Asar-Regular Green Face(0,1,0)
-        static readonly Color ResultDefeatInk = new Color(1f, 0.063f, 0f, 1f);              // Asar-Regular Red HDR(2.996,.063,0)→LDR近似
-        static readonly Color ResultDrawInk = new Color(1f, 0.808f, 0.514f, 1f);           // Asar-Regular Cream(1,.808,.514)
-        static readonly Color HeroCreamInk = new Color(0.9922f, 0.8676f, 0.7333f, 1f);     // Pragati Light Cream Face（Hero Name / skullCounter）
-        static readonly Color AsarCreamInk = new Color(1f, 0.8472f, 0.7406f, 1f);          // Asar Cream light outline Face（Player Name / Alliance Name）
+        // 🆕 **会话446（SHELL-D4-010）**：面色不再靠顶点色 —— `MatchLogTypeface.Apply` 把原版材质的面色/膨胀/描边
+        //   写进 TMP 私有材质（顶点色归白，与原版 m_fontColor=(1,1,1,1) 同构）。下面四个常量**降级为兜底**：
+        //   只有在拿不到 TMP 材质（点阵后端/字体资产缺席）或汉字回退档里 Apply 失败时才当顶点色用（⛔ 不静默变白）。
+        static readonly Color ResultVictoryInk = new Color(0f, 1f, 0f, 1f);                 // Asar-Regular Green Face(0,1,0)（兜底顶点色）
+        static readonly Color ResultDefeatInk = new Color(1f, 0.063f, 0f, 1f);              // Asar-Regular Red HDR(2.996,.063,0) 的 LDR 兜底（材质档写原值 HDR）
+        static readonly Color ResultDrawInk = new Color(1f, 0.808f, 0.514f, 1f);           // Asar-Regular Cream(1,.808,.514)（兜底顶点色）
+        static readonly Color HeroCreamInk = new Color(0.9922f, 0.8676f, 0.7333f, 1f);     // Pragati Light Cream Face（Hero Name / skullCounter；兜底）
+        static readonly Color AsarCreamInk = new Color(1f, 0.8472f, 0.7406f, 1f);          // Asar Cream light outline Face（Player Name / Alliance Name；兜底）
         static Color ResultInk(BattleLogData.Outcome r)
         {
             switch (r)
@@ -71,7 +72,7 @@ namespace CardPresentation
         }
         static readonly Vector2 ModeA = UguiRect.A01, ModeP = UguiRect.P01;
         static readonly Vector2 ModePos = new Vector2(20f, -25f), ModeSz = new Vector2(210f, 76.6f);
-        const float ModePx = 40f, ModeAutoMin = 20f;
+        const float ModePx = 40f, ModeAutoMin = 20f, ModeAutoMax = 40f;
 
         /// <summary>🆕 **2026-10-24（`E12` P1-9，调度台落）**：模式串 → **官方词条**。
         /// <para>原来这里直接印 `m.Mode`（= `PlayModeNames.Name` 的**枚举名**），玩家看到的是
@@ -134,11 +135,21 @@ namespace CardPresentation
         static readonly Vector2[] ClanPos = { new Vector2(-163f, -77f), new Vector2(165f, -77f) };
         static readonly Vector2[] ClanSz = { new Vector2(250f, 50f), new Vector2(338f, 50f) };
         const float ClanPx = 30f, ClanAutoMin = 10f;
+        /// <summary>🆕 会话446（SHELL-D4-013 ③ · 取证 §C.3.1）：原版我方 `Player Info/Alliance Name` 的
+        /// `m_margin.x = −89.21039`（其余 y/z/w = 0；敌方 margin 全 0）。负左余量 = 右对齐的长联盟名可向左多占
+        /// 89.21039px ⇒ 可用行宽 250+89.21039 = **339.21039**，右缘不动（仍贴我方框右沿）。
+        /// 敌方 `Alliance Name` margin 全 0（该侧宽 338 已自带余量）。</summary>
+        public const float OwnClanMarginLeftPx = -89.21039f;
         static readonly Vector2[] ScoreA = { new Vector2(0f, 0.5f), new Vector2(1f, 0.5f) };
         static readonly Vector2[] ScoreP = { new Vector2(0f, 0.5f), new Vector2(1f, 0.5f) };
         static readonly Vector2[] ScorePos = { new Vector2(128.51f, -40f), new Vector2(-142.1f, -40f) };
         static readonly Vector2 ScoreSz = new Vector2(116.45f, 50f);
         const float ScorePx = 46.25f, ScorePxEnemy = 35.85f, ScoreAutoMin = 12f;
+        /// <summary>🆕 会话446（C9 字号上限 · 取证 §C.3.1）：两侧 Score 的 `m_fontSizeMax` 都是 **50**（当前值才分 46.25/35.85）；
+        /// 旧码把上限钳在"当前 px" ⇒ 敌方上限只有 35.85。min12 / base36 不变。</summary>
+        const float ScoreAutoMax = 50f;
+        /// <summary>Pragati Light Cream（Hero Name / skullCounter）= `Pragati-Regular Light Cream` 的 `m_sharedMaterial`。</summary>
+        const float SkullCntAutoMax = 45f;
         static readonly Vector2[] ScIcPos = { new Vector2(63.51f, -40f), new Vector2(-71.1f, -40f) };
         static readonly Vector2 ScIcSz = new Vector2(65f, 65f);
         const string ArtScoreIcon = "40k_UI_icon_ranked_Skirmish";
@@ -147,13 +158,11 @@ namespace CardPresentation
         static readonly Vector2 FacA = new Vector2(0f, 0.5f), FacP = new Vector2(0f, 0.5f);
         static readonly Vector2[] FacPos = { new Vector2(9.68039f, -40f), new Vector2(651.87f, -40f) };
         static readonly Vector2 FacSz = new Vector2(53.8296f, 53.8295f);
-        /// <summary>🔴 **2026-10-19（界面线尾巴 · `MatchLogRow` 阵营图标）就地订正**：这一格原来**写死**
-        /// `FactionSororitas`（= 原版 prefab 的**出厂图**）。真实值由<b>两边各自的阵营</b>决定 ——
-        /// 判据 = 原版行画的时候按 `ownHeroName`/`enemyHeroName` 反解 hero 卡、再取它的 `army`
-        /// （`BattleLogPlayerDisplay.Initialize`，见 `Shell/BattleLogData.ResolveArmy` 的 doc）。
-        /// ⇒ 现在这张常量**只剩「认不出时的兜底图」**（= 原版 prefab 出厂那一张），
-        /// 命中时走 `Core/ArmyIcons.cs` 的 13 阵营表（那是 `IconsByArmySO` 逐字节解出来的唯一一份）。
-        /// ⛔ 别把某个阵营的值再写死回这里。</summary>
+        /// <summary>原版根 prefab 里 `Score Icon (1)` 的出厂 sprite（`40k_DeckSelection_icon_FactionSororitas`）。
+        /// 🔴 **会话446（SHELL-D4-013 ①）起它不再被画上屏**：原版该 Image 的显隐由 `armyImage.gameObject.SetActive(flag2)`
+        /// 决定，未进现代排位窄分支时**隐藏**（不会露出厂图，见 `BattleLogData.ArmyGlyphEligible` 的原始 C 判据）；
+        /// 进分支时 sprite 被换成该督军卡的真实阵营图（`Core/ArmyIcons.cs` 的 13 条，`IconsByArmySO` 逐字节解出）。
+        /// 本常量只留作「出厂占位是谁」的对照记录，⛔ 不要再拿它当兜底图。</summary>
         const string ArtFactionIcon = "40k_DeckSelection_icon_FactionSororitas";
         static readonly Vector2 SkullA = UguiRect.P50c, SkullP = UguiRect.P50c;
         static readonly Vector2[] SkullPos = { new Vector2(250f, -40f), new Vector2(-250f, -40f) };
@@ -245,7 +254,8 @@ namespace CardPresentation
         /// （**别用 `SetFontSize(px/108)`** —— 那会大 2.7 倍；底层 `MenuDraw.Text` 走的是 `SetGlyphHeight`）。</summary>
         static Label Text(RowCtx c, Transform p, string s, PxRect r, Color col, string n, float px, int off,
                           bool autoFit = false, float autoMinPx = 0f, bool alignLeft = false, bool wrap = false,
-                          float autoMaxPx = -1f)
+                          float autoMaxPx = -1f, TmpFont.Face face = TmpFont.Face.LatinCardBody,
+                          MatchLogTypeface.Style ink = MatchLogTypeface.Style.Default, bool alignRight = false)
         {
             // 🔴 2026-10-03：这条守卫原来**只判横轴**、而且是**第二份「整块在框外」**（另一份在
             //   `MenuDraw.ClipRect` 里）⇒ 收口到唯一那一份，顺带把**纵轴**也覆盖上
@@ -267,9 +277,19 @@ namespace CardPresentation
             //   「『`Text` 要不要按矩形裁掉一半』是另一条账」，本处就是那条账的落点）。
             //   ✅ 为什么可以：判据 = 原版 `RectMask2D` 对文字与图片一视同仁（本行行底 `Nine` 早在裁）⇒ 更贴原版。
             //   判据全文 → `资料/普查产出_1015/R2_A799全量表.md` §一① #8。
-            var lb = MenuDraw.Text(p, r, s, col, n, px, c.Q + off);
+            var lb = MenuDraw.Text(p, r, s, col, n, px, c.Q + off, face: face);
             if (lb != null)
             {
+                // 🆕 会话446（SHELL-D4-013 ④ · C7/C6）：原版逐颗 TMP 的**水平对齐**是 Left/Right（不是居中）。
+                //   单行时 `MenuDraw.AlignLeft/Right` 把整块摆到框沿已看不出差别；**折行后**逐行怎么排由 TMP 的
+                //   `alignment` 决定（Mode H=Left；我方三行+敌方 Score=Right；敌方三行+我方 Score=Left）。
+                //   必须在 SetWrapWidth/SetAutoFitBox 之前写，让它们随后的 ForceMeshUpdate 按新对齐排版。
+                if (alignLeft) lb.SetAlignLeft();
+                else if (alignRight)
+                {
+                    var tmpAlign = lb.GetComponentInChildren<TMPro.TMP_Text>(true);
+                    if (tmpAlign != null) tmpAlign.alignment = TMPro.TextAlignmentOptions.Right;
+                }
                 if (wrap) lb.SetWrapWidth(LayoutSpace.Px(r.W));
                 if (autoFit && px > autoMinPx)
                     // 🔴 **2026-10-11（A305①）**：第 5 个实参 = 原版 `m_fontSizeBase` **原文**。
@@ -278,10 +298,14 @@ namespace CardPresentation
                     //    而 `auto[min~max]` 是 **7 个不同档**（`Result [40~75]` · `Score [12~50]` ·
                     //    `skullCounter [18~45]` · `Mode [20~40]` · …）—— 逐站表 §二·3 #24。
                     //    ⇒ **base 这一格是统一的，可以在这一个口上一次传对**；
-                    //      ⚠️ 那 7 个 `auto` 档**不在本轮范围**（上限取错字段 = A333）。
-                    //    🆕 会话440（C8）：上限默认仍是 px（其余站不动）；`Result` 显式传 autoMaxPx=75（原版 [40~75]）。
+                    //    🆕 会话440（C8）：`Result` 显式传 autoMaxPx=75（原版 [40~75]）。
+                    //    🆕 会话446（SHELL-D4-013 · C9）：`Score` 两侧显式传 autoMaxPx=50（原版 [12~50]）；
+                    //      `skullCounter` 传 45（原版 [18~45]）。其余站当前 px 本就等于原版 max。
                     lb.SetAutoFitBox(LayoutSpace.Px(r.W), LayoutSpace.Px(r.H), autoMinPx, autoMaxPx > 0f ? autoMaxPx : px, 36f);
                 if (alignLeft) MenuDraw.AlignLeft(lb, r);
+                // 🆕 会话446（SHELL-D4-010）：逐材质字效（面色/膨胀/描边）。`ink != Default` 的站 `col` 只是
+                //   拿不到材质时的兜底顶点色；成功换材质后 Apply 把顶点色归白（与原版 m_fontColor 白一致）。
+                if (ink != MatchLogTypeface.Style.Default) MatchLogTypeface.Apply(lb, ink, col);
             }
             return lb;
         }
@@ -317,17 +341,23 @@ namespace CardPresentation
 
             // `Result`（`Victory` / `Defeat` / `Draw`）—— 文案走 `CardText.Phrase`（与结算面板同一个源）。
             // ✅ 会话440（D4-P2-003 C3）：原版按结果运行期切 `result.fontMaterial`（Green / Red HDR / Cream）——
-            //   材质对象在本工程通用 Label 上仍不能逐材质加载 ⇒ **面色**按原版 FaceColor 上色（`ResultInk`），
-            //   SDF 的 FaceDilate/Outline 重描边字效**未复刻**（如实记在账/报告）。旧码一律纯白。
+            //   当轮只做了面色（顶点色）。🆕 **会话446（SHELL-D4-010）**：`MatchLogTypeface.Apply` 把原版
+            //   `Asar-Regular {Green,Red,Cream}` 的 FaceColor / FaceDilate / OutlineWidth / 描边色 / SDF 比例
+            //   写进 TMP 私有材质（Green .18/.15 · Red .18/.12/HDR红 · Cream 0/0），顶点色归白；字形面 = Asar（原版 b80ad157）。
+            //   `ResultInk` 仅作无 TMP 时的顶点色兜底。字号 auto[40..75]（C8 已做，保持）。
             var resR = UguiRect.Child(r, ResultA, ResultA, ResultP, ResultPos, ResultSz);
-            // 🆕 会话440：按结果上色（原版运行期切 fontMaterial 的 FaceColor；描边/膨胀未复刻，见常量注释）；字号上限 75。
             Text(ctx, row, BattleLogData.ResultText(m.Result), resR, ResultInk(m.Result), "Result", ResultPx, L_Text,
-                 true, ResultAutoMin, autoMaxPx: ResultAutoMax);
+                 true, ResultAutoMin, autoMaxPx: ResultAutoMax, face: TmpFont.Face.LatinUi,
+                 ink: MatchLogTypeface.StyleForResult(m.Result));
 
             var modeR = UguiRect.Child(r, ModeA, ModeA, ModeP, ModePos, ModeSz);
-            // ⚠️ 原版 `Mode` 是 `Left/Top`，我们这套文字只能「居中/左/右」三档 ⇒ 实际是 Left/**Middle**
-            //    （§D4 已如实记着，不是漏做）。
-            Text(ctx, row, ModeText(m.Mode), modeR, Color.white, "Mode", ModePx, L_Text2, true, ModeAutoMin, true, true);
+            // 🆕 会话446（SHELL-D4-013 ④ · 取证 §C.3.1/C7）：原版 `Mode` = Pragati、白、**H Left / V Top(256)**、
+            //   auto[20..40] 当前40、base36、Normal 换行。旧码只做了 `AlignLeft`（每行贴左），垂直仍 Middle。
+            //   现在建完（wrap+autoFit 之后）按原版给 `Label.VAlign.Top`（框高 = Mode 矩形 76.6，用 `r.H`），
+            //   多行时 FirstLine 贴顶；字体面默认 `LatinCardBody`=Pragati、默认材质即原版 `Pragati-Regular Atlas Material`（白）。
+            var modeLb = Text(ctx, row, ModeText(m.Mode), modeR, Color.white, "Mode", ModePx, L_Text2, true, ModeAutoMin, true, true,
+                              autoMaxPx: ModeAutoMax);
+            if (modeLb != null) MenuDraw.SetVAlign(modeLb, Label.VAlign.Top, modeR, Label.OrigFace.Pragati);
 
             // 两个圆钮（**图标挂在钮里面**，照原版树：`ReplayButton > replayicon`）
             var repR = UguiRect.Child(r, BtnA, BtnA, UguiRect.P50c, new Vector2(ReplayDx, BtnDy), BtnSz);
@@ -392,44 +422,65 @@ namespace CardPresentation
             // 对齐**逐格不同**（照 §A·1 的「文字」那一列）：我方那三行是 `Right`、我方的 `Score` 是 `Left`、
             // 敌方那三行是 `Left`、敌方的 `Score` 是 `Right` —— 别按「半边」一刀切。
             var heroR = UguiRect.Child(sideR, HeroA[side], HeroA[side], HeroP[side], HeroPos[side], HeroSz[side]);
-            // 🆕 会话440（D4-P2-003 C4）：面色照原版材质 FaceColor —— Hero=暖奶油 Pragati；Player/Alliance=Asar Cream 米白。
-            //   ⚠️ 描边/下划线等字效未复刻（通用 Label 无逐材质 SDF），只还原基础字色。
+            // 🆕 会话446（SHELL-D4-010）：Hero Name = 原版 Pragati（2548b731）+ `Pragati-Regular Light Cream`
+            //   （面色 .992,.8676,.7333 · FaceDilate .05 · OutlineWidth .05 · 黑描边 · GradientScale 21）。
+            //   会话440 只上了近似顶点色；现在走 `MatchLogTypeface.Style.PragatiLightCream`，顶点色归白。
             TextSide(c, box, mine ? m.OwnHeroName : m.EnemyHeroName, heroR, "Hero Name", HeroPx, L_Text,
-                     HeroAutoMin, mine, ink: HeroCreamInk);
+                     HeroAutoMin, mine, ink: HeroCreamInk, style: MatchLogTypeface.Style.PragatiLightCream);
 
             var nameR = UguiRect.Child(sideR, HeroA[side], HeroA[side], HeroP[side], NamePos[side], NameSz[side]);
+            // 🆕 会话446（SHELL-D4-010）：Player Name = 原版 **Asar**（b80ad157）+ `Asar-Regular Cream light outline`
+            //   （面色 1,.84724,.74057 · FaceDilate .15 · OutlineWidth .20 · 黑描边 · GradientScale 6）
+            //   + **m_fontStyle = 4 Underline**（两方都是，取证 §C.3.1/C5）。旧码纯白无下划线。
             TextSide(c, box, mine ? m.OwnName : m.EnemyName, nameR, "Player Name", NamePx, L_Text,
-                     NameAutoMin, mine, ink: AsarCreamInk);
+                     NameAutoMin, mine, ink: AsarCreamInk, face: TmpFont.Face.LatinUi,
+                     style: MatchLogTypeface.Style.AsarCreamOutline, underline: true);
 
             var clanR = UguiRect.Child(sideR, HeroA[side], HeroA[side], HeroP[side], ClanPos[side], ClanSz[side]);
-            TextSide(c, box, mine ? m.PlayerClan : m.EnemyClan, clanR, "Alliance Name", ClanPx, L_Text2,
-                     ClanAutoMin, mine, true, AsarCreamInk);
+            // 🆕 会话446（SHELL-D4-010/013 ③）：Alliance Name = 原版 **Asar** + `Asar-Regular Cream light outline`
+            //   （同 Player Name 的材质参数，但**无下划线**）、auto[10..30] 当前30/base36、Normal 换行、
+            //   **V = Geometry(4096)**（= 本工程 `Label.VAlign.Midline` 那一档；`OrigFace.Asar`）；
+            //   我方 `m_margin.x = −89.21039`（负左余量 ⇒ 可用行宽 339.21、右缘不动），敌方 margin 全 0；
+            //   对齐：我方 Right、敌方 Left。布局收口在 `LayoutAllianceName`（margin 与实际右缘）。
+            var clanLb = Text(c, box, mine ? m.PlayerClan : m.EnemyClan, clanR, AsarCreamInk, "Alliance Name", ClanPx, L_Text2,
+                              true, ClanAutoMin, !mine, true, face: TmpFont.Face.LatinUi,
+                              ink: MatchLogTypeface.Style.AsarCreamOutline, alignRight: mine);
+            LayoutAllianceName(clanLb, clanR, mine);
 
             var scoreR = UguiRect.Child(sideR, ScoreA[side], ScoreA[side], ScoreP[side], ScorePos[side], ScoreSz);
-            // ⚠️ `Score` 那一格**与外层相反**：我方是 `Left/Middle`、敌方是 `Right/Middle`
+            // ⚠️ `Score` 那一格**与外层相反**：我方是 `Left/Middle`、敌方是 `Right/Middle`；Pragati 白（默认原版 Atlas 材质）。
+            // 🆕 会话446（C9）：auto max 两侧都是原版 50（旧码上限=当前 px：我方46.25/敌方35.85）。
+            //   ⚠️ 文本仍是记录里的 `OwnScore/EnemyScore`；真实单机记录写空串且本地无 rating/exp 源（SHELL-D4-013 ② 缺口，未伪造）。
             TextSide(c, box, mine ? m.OwnScore : m.EnemyScore, scoreR, "Score",
-                     mine ? ScorePx : ScorePxEnemy, L_Text, ScoreAutoMin, !mine);
+                     mine ? ScorePx : ScorePxEnemy, L_Text, ScoreAutoMin, !mine, autoMaxPx: ScoreAutoMax);
 
             var sciR = UguiRect.Child(sideR, ScoreA[side], ScoreA[side], ScoreP[side], ScIcPos[side], ScIcSz);
+            // 原版 `ratingImage`（`Score Icon`，rank/Skirmish 图标）**始终显示**、出厂 sprite `40k_UI_icon_ranked_Skirmish`；
+            // 只有现代排位分支 flag2 且 LiveOps 有 RankingIcon 资产才换图（本地无事件资产 ⇒ 保持出厂图，与原版练习/未达条件同）。
             Rect(c, box, ArtScoreIcon, sciR, "Score Icon", L_Art, null, true);
 
-            var facR = UguiRect.Child(sideR, FacA, FacA, FacP, FacPos[side], FacSz);
-            // 🆕 **2026-10-19（界面线尾巴 · 铁律 11）**：`Score Icon (1)` = **这一边那个督军的阵营徽记**。
-            //   判据 = 原版 `BattleLogPlayerDisplay.Initialize`：拿 `playerData.Hero`（= 我们这一行的
-            //   `OwnHeroName` / `EnemyHeroName`）反解 hero 卡 → 读它的 `army` → `ArmyIconsSO.GetArmyIcon`
-            //   （`d:/2/tools/decomp_full/BattleLogPlayerDisplay__Initialize.c`；`BattleLogMatch` 本身没有 army 字段）。
-            //   ⇒ 数据侧 `Shell/BattleLogData.Add` 已经把两边解进 `Army` / `EnemyArmy`（唯一一份反解口：
-            //   `BattleLogData.ResolveArmy`），这里只按那 13 条映射取图（`Core/ArmyIcons.cs`）。
-            //   ⚠️ 认不出 / 没记录（`army == 0`）⇒ **保留原版 prefab 出厂那张** + 出声（⛔ 不猜、
-            //   不拿别的阵营顶 —— 那会把「不知道」画成一张具体的旗）。
-            int army = mine ? m.Army : m.EnemyArmy;
-            string facArt = ArmyIcons.IconName(army);
-            if (string.IsNullOrEmpty(facArt))
+            // 🆕 **会话446（SHELL-D4-013 ① · C10）**：`Score Icon (1)`（原版 `armyImage`）**只在窄分支显示**。
+            //   原版 `BattleLogPlayerDisplay.Initialize` 收盘 `armyImage.gameObject.SetActive(flag2)`；flag2 只在
+            //   有排位事件 + 段位对象是 RankedDivisionV2 且非 V3 + (currentRating≥2500 或 IsLegendary) +
+            //   督军卡可解析时才置 true（Ghidra 原始 C :121-186；规则副本 `BattleLogData.ArmyGlyphEligible`）。
+            //   复刻旧码每边无条件画（认不出还拿 prefab 出厂 Sororitas 顶）⇒ 实拍多出蓝/红小徽（rep41 vs orig/12）。
+            //   本地单机记录没有排位事件/rating 输入 ⇒ 快照 `OwnModernRankArmyGlyph/EnemyModernRankArmyGlyph` 恒 false ⇒ 不建节点。
+            bool modernRankGlyph = mine ? m.OwnModernRankArmyGlyph : m.EnemyModernRankArmyGlyph;
+            if (modernRankGlyph)
             {
-                facArt = ArtFactionIcon;
-                NoteArmyFallback(mine, army, mine ? m.OwnHeroName : m.EnemyHeroName);
+                int army = mine ? m.Army : m.EnemyArmy;
+                string facArt = ArmyIcons.IconName(army);
+                if (!string.IsNullOrEmpty(facArt))
+                {
+                    var facR = UguiRect.Child(sideR, FacA, FacA, FacP, FacPos[side], FacSz);
+                    Rect(c, box, facArt, facR, "Score Icon (1)", L_Art, null, true);
+                }
+                else
+                {
+                    // 原版：heroCard 解析不到 ⇒ flag2 保持 false（隐藏），不会拿出厂图顶上。
+                    NoteArmyUnresolved(mine, army, mine ? m.OwnHeroName : m.EnemyHeroName);
+                }
             }
-            Rect(c, box, facArt, facR, "Score Icon (1)", L_Art, null, true);
 
             // 🆕 会话440（D4-P2-003 C2）：原版 `Skulls>0` 才画骷髅图并写 `x{N}`；否则骷髅隐藏、文本空串。
             //   旧码无条件画且总写 `"x"+n` ⇒ 0 骷髅的记录多出一枚金骷髅和 `x0`（rep41 实拍）。
@@ -446,9 +497,12 @@ namespace CardPresentation
                 if (skq != null && !mine) skq.SetUvRect(new Rect(1f, 0f, -1f, 1f));
 
                 // 🆕 会话440（C1）：锚点改用 `SkullCntA/P`（两边右中）—— 敌方旧码复用 HeroA[1]=(0,.5) 把 x3 拖到左下。
+                // 🆕 会话446（D4-010）：原版 Pragati + `Pragati-Regular Light Cream`（同 Hero Name 的材质）；
+                //   auto[18..45]：旧码上限钳在 30.2 ⇒ 传 autoMaxPx=45（取证 §C.3.1）。
                 var cntR = UguiRect.Child(sideR, SkullCntA[side], SkullCntA[side], SkullCntP[side], SkullCntPos[side], SkullCntSz);
                 Text(c, box, "x" + skullN, cntR, HeroCreamInk, "skullCounter",
-                     SkullCntPx, L_Text, true, SkullCntAutoMin);
+                     SkullCntPx, L_Text, true, SkullCntAutoMin, autoMaxPx: SkullCntAutoMax,
+                     ink: MatchLogTypeface.Style.PragatiLightCream);
             }
 
             if (!mine)
@@ -461,27 +515,60 @@ namespace CardPresentation
         }
 
         /// <summary>半边里的一段字。`right` = **右对齐**（原版我方那三行是 `Right/Middle`）。
-        /// 右对齐走 `MenuDraw.AlignRight`（同一处实现，别另写一份）。</summary>
+        /// 右对齐走 `MenuDraw.AlignRight`（同一处实现，别另写一份）。
+        /// 🆕 会话446：`face` = 原版该颗的字体面（Pragati/Asar）；`style` = 逐材质字效（见 `MatchLogTypeface`）；
+        /// `underline` = 原版 `m_fontStyle=4`（只 Player Name 两方）。</summary>
         static Label TextSide(RowCtx c, Transform parent, string s, PxRect r, string name, float px, int q,
-                              float autoMin, bool right, bool wrap = false, Color? ink = null)
+                              float autoMin, bool right, bool wrap = false, Color? ink = null,
+                              TmpFont.Face face = TmpFont.Face.LatinCardBody,
+                              MatchLogTypeface.Style style = MatchLogTypeface.Style.Default,
+                              bool underline = false, float autoMaxPx = -1f)
         {
-            var lb = Text(c, parent, s, r, ink ?? Color.white, name, px, q, true, autoMin, !right, wrap);
+            var lb = Text(c, parent, s, r, ink ?? Color.white, name, px, q, true, autoMin, !right, wrap,
+                          autoMaxPx: autoMaxPx, face: face, ink: style, alignRight: right);
+            if (lb != null && underline) lb.SetFontStyle(TMPro.FontStyles.Underline);
             if (lb != null && right) MenuDraw.AlignRight(lb, r);
             return lb;
         }
 
-        /// <summary>🆕 **2026-10-19**：阵营徽记认不出时**出声一次**（每个 `(边, army, 督军名)` 组合一条，
-        /// 免得两扇窗 × 每行把日志刷爆）。⛔ 保留原图这件事由调用点做 —— 本条只负责「不静默」。</summary>
-        static void NoteArmyFallback(bool mine, int army, string heroName)
+        /// <summary>🆕 会话446（SHELL-D4-013 ③ · 原版 `Player Info/Alliance Name`）：把材质/垂直档/margin 与对齐收口在一处。
+        /// <list type="bullet">
+        /// <item>我方：`margin.x = −89.21039px`（其余 0），敌方 margin 全 0（`Label` 出厂）。</item>
+        /// <item>两方 `VAlign = Midline`（原版 `m_VerticalAlignment = 4096 Geometry`；本工程枚举别名，字体面 Asar）。</item>
+        /// <item>我方右对齐到原版框右沿；敌方左对齐到原版框左沿。</item>
+        /// </list>
+        /// <para>⚠️ 我方的对齐补偿：`Label.RefreshBounds` 对 margin 的复刻是「可用区中心的位移」
+        /// `(_margin.x − _margin.z)/2`（A1538，为居中件设）；负左 margin 会让实际字块相对节点左移 44.6052px。
+        /// 原版右对齐时右缘由 `m_margin.z=0` 钉在框右沿、负左 margin 只扩左边可用宽（TMP 自身按 rect 宽减 margin
+        /// 得可用宽 250−(−89.21039)=339.21039px；`Label.SetWrapWidth/SetAutoFitBox` 写的 rect 宽仍是 250px）。
+        /// ⇒ 这里把右对齐目标右移同一位移 `−shift`（`shift=(margin.x−margin.z)/2` 为负），使**实际渲出的右缘**
+        /// 落回框右沿。改坏法：去掉补偿 ⇒ 实测右缘应左移 44.6052px（自检 `D4BattleLogType_Assert` D2 咬住）。</para></summary>
+        static void LayoutAllianceName(Label lb, PxRect r, bool mine)
+        {
+            if (lb == null) return;
+            if (mine) lb.SetMarginPx(OwnClanMarginLeftPx, 0f, 0f, 0f);
+            MenuDraw.SetVAlign(lb, Label.VAlign.Midline, r, Label.OrigFace.Asar);
+            if (!mine)
+            {
+                MenuDraw.AlignLeft(lb, r);
+                return;
+            }
+            var m = lb.MarginPx;
+            float shiftPx = (m.x - m.z) * 0.5f;             // 负值：Label 会把字块左移这么多
+            lb.AlignRightOn(LayoutSpace.FromPixel(r.x2 - shiftPx, 0f).x);
+        }
+
+        /// <summary>🆕 会话446：现代排位分支成立、但督军卡解析不到阵营时**出声一次**（每个 `(边, army, 督军名)` 一条）。
+        /// 原版此时 `flag2` 保持 false ⇒ 隐藏；⛔ 不再用 prefab 出厂 Sororitas 图顶上。</summary>
+        static void NoteArmyUnresolved(bool mine, int army, string heroName)
         {
             string k = (mine ? "own" : "foe") + "|" + army + "|" + (heroName ?? "");
             if (!_armyFallbackWarned.Add(k)) return;
-            Debug.LogWarning("[BattleLog] 对局行那格阵营徽记**认不出**（" + (mine ? "我方" : "敌方")
-                           + " · army=" + army + " · 督军名=\"" + (heroName ?? "") + "\"）"
-                           + " ⇒ **保留原版 prefab 出厂图 `" + ArtFactionIcon + "`**（⛔ 不猜、不拿别的阵营顶）。"
-                           + "判据 = 原版 `BattleLogPlayerDisplay.Initialize` 由督军名反解 hero 卡再取 `army`"
-                           + "（`d:/2/tools/decomp_full/BattleLogPlayerDisplay__Initialize.c`）——"
-                           + "反解口见 `Shell/BattleLogData.ResolveArmy`。");
+            Debug.LogWarning("[BattleLog] 对局行 `Score Icon (1)`（原版 armyImage）：现代排位分支成立但督军卡解析不到阵营"
+                           + "（" + (mine ? "我方" : "敌方") + " · army=" + army + " · 督军名=\"" + (heroName ?? "") + "\"）"
+                           + " ⇒ 按原版 `flag2=false` **隐藏**（⛔ 不拿出厂图/别的阵营顶）。"
+                           + "判据 = `d:/2/tools/decomp_full/BattleLogPlayerDisplay__Initialize.c` :157-172"
+                           + "（`heroCard` 的 `op_Implicit` 为假不置 true）；反解口 `Shell/BattleLogData.ResolveArmy`。");
         }
         static readonly HashSet<string> _armyFallbackWarned = new HashSet<string>();
 

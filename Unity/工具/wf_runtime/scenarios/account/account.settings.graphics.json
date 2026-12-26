@@ -1,0 +1,127 @@
+{
+  "id": "account.settings.graphics",
+  "version": 1,
+  "domain": "D3",
+  "description": "[未校准 · 仅设计 · 会改设置] Graphics 页：稳定快照（画质下拉根/箭头/caption、手牌文本、四个复选、FPS 三档刻度/滑条）→ 展开画质下拉后的 Template/Dropdown List 快照 → （可选）选一档、切 Vsync、拖 FPS 后回读。需一次性隔离档/可还原偏好，不要在真实用户档上直接跑。",
+  "calibrated": false,
+  "_evidence_scope": "Graphics 页主体原版未改可争取 L4；实际渲染档位/帧率数值的「生效」不是节点属性，见 AccountSettingsStateProbe（仅复刻 L2）。",
+  "_state_mutation_warning": "点击画质选项、Vsync 复选、拖动 FPS 会写 PlayerPrefs/改变运行时质量；建议首轮只跑到 graphics_quality_open 就停（纯读），mutation 段另起隔离档并在跑前备份、跑后还原。",
+  "_mouse_budget": {"suggested_real_clicks": 5, "suggested_drags": 1, "suggested_wheel": 0, "warmup_ms": 1800, "settle_ms": 800, "note": "开窗1 + Graphics页签1 + 画质下拉开1 + 选档1 + Vsync 1；FPS 拖动 1 次（约 12 ms/步）。"},
+  "_calibration_notes": [
+    "原版 Quality 选择器路径在 A_shell_system.md §A5.13 记为 `Graphics Tab/Content/Quality  Selector/Quality DropDown`（Quality 与 Selector 之间两个空格）；手牌文本行 §A5.14 记为 `Text In Hand  Selector`（两个空格）。复刻产品节点名为单空格 Quality Selector / Text In Hand Selector，已按真实源码分端写。",
+    "原版小屏复选 §A5.15 名 `Small Screen Size Toggle`、自动缩放 §A5.16 名 `Auto Zoom Toggle`；复刻节点名为 `Small Screen UI` / `Auto Zoom`。两端语义键相同、选择器各写各的。",
+    "原版 Arrow/选项 Label/Handle 等子件名是 TMP_Dropdown/Slider prefab 惯例候选，A 报告只明确点名 Arrow；全部待原版 tree 校准。",
+    "复刻 Dropdown List 与各 Item 只在首次点开后克隆；打开前的基线快照不请求 list 键（否则必 unresolved）；打开后快照用步骤级 targets_by_side 追加。",
+    "所有坐标 [0,0] 为占位。"
+  ],
+  "targets_by_side": {
+    "oracle": [
+      {"key": "d3.tab.graphics.bg", "path": "Tab Buttons/Graphics", "name": "button_bg", "mode": "node", "first": true},
+      {"key": "d3.content.graphics.root", "path": "Main Menu Settings Window", "name": "Graphics Tab", "mode": "node", "first": true},
+      {"key": "d3.content.graphics.title", "path": "Graphics Tab", "name": "Tab Title", "mode": "node", "first": true},
+      {"key": "d3.graphics.quality.root", "path": "Graphics Tab/Content/Quality  Selector/Quality DropDown", "mode": "node", "first": true},
+      {"key": "d3.graphics.quality.bg", "path": "Graphics Tab/Content/Quality  Selector/Quality DropDown", "mode": "node", "first": true},
+      {"key": "d3.graphics.quality.arrow", "path": "Graphics Tab/Content/Quality  Selector/Quality DropDown", "name": "Arrow", "mode": "node", "first": true},
+      {"key": "d3.graphics.quality.caption", "path": "Graphics Tab/Content/Quality  Selector/Quality DropDown", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.graphics.quality.template", "path": "Graphics Tab/Content/Quality  Selector/Quality DropDown", "name": "Template", "mode": "node", "first": true},
+      {"key": "d3.graphics.text_in_hand.root", "path": "Graphics Tab/Content/Text In Hand  Selector", "mode": "node", "first": true},
+      {"key": "d3.graphics.text_in_hand.field", "path": "Graphics Tab/Content/Text In Hand  Selector/Text in Hand DropDown", "mode": "node", "first": true},
+      {"key": "d3.graphics.text_in_hand.arrow", "path": "Graphics Tab/Content/Text In Hand  Selector/Text in Hand DropDown", "name": "Arrow", "mode": "node", "first": true},
+      {"key": "d3.graphics.text_in_hand.caption", "path": "Graphics Tab/Content/Text In Hand  Selector/Text in Hand DropDown", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.graphics.text_in_hand.template", "path": "Graphics Tab/Content/Text In Hand  Selector/Text in Hand DropDown", "name": "Template", "mode": "node", "first": true},
+      {"key": "d3.graphics.scroll.root", "path": "Graphics Tab/Content/Scroll View", "mode": "node", "first": true},
+      {"key": "d3.graphics.scroll.viewport", "path": "Graphics Tab/Content/Scroll View/Viewport", "mode": "node", "first": true},
+      {"key": "d3.graphics.scroll.content", "path": "Graphics Tab/Content/Scroll View/Viewport/Content", "mode": "node", "first": true},
+      {"key": "d3.graphics.small_screen.root", "path": "Graphics Tab/Content/Scroll View/Viewport/Content/Small Screen Size Toggle", "mode": "node", "first": true},
+      {"key": "d3.graphics.small_screen.label", "path": "Content/Small Screen Size Toggle", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.graphics.auto_zoom.root", "path": "Graphics Tab/Content/Scroll View/Viewport/Content/Auto Zoom Toggle", "mode": "node", "first": true},
+      {"key": "d3.graphics.auto_zoom.label", "path": "Content/Auto Zoom Toggle", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.graphics.super_sampling.root", "path": "Graphics Tab/Content/Scroll View/Viewport/Content/Use super sampling", "mode": "node", "first": true},
+      {"key": "d3.graphics.super_sampling.label", "path": "Content/Use super sampling", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.graphics.vsync.root", "path": "Graphics Tab/Content/Scroll View/Viewport/Content/Vsync", "mode": "node", "first": true},
+      {"key": "d3.graphics.vsync.label", "path": "Content/Vsync", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.graphics.fps.root", "path": "Graphics Tab/Content/Scroll View/Viewport/Content/FPS Limit", "mode": "node", "first": true},
+      {"key": "d3.graphics.fps.title", "path": "Content/FPS Limit", "name": "Title", "mode": "node", "first": true},
+      {"key": "d3.graphics.fps.slider", "path": "Content/FPS Limit", "name": "FPS Slider", "mode": "node", "first": true},
+      {"key": "d3.graphics.fps.tick30", "path": "Content/FPS Limit", "textContains": ["30"], "mode": "node", "first": true},
+      {"key": "d3.graphics.fps.tick60", "path": "Content/FPS Limit", "textContains": ["60"], "mode": "node", "first": true},
+      {"key": "d3.graphics.fps.tick_unlimited", "path": "Content/FPS Limit", "name": "Unlimited", "mode": "node", "first": true},
+      {"key": "d3.graphics.fps.handle", "path": "Content/FPS Limit", "name": "Handle", "mode": "node", "max": 1, "first": true}
+    ],
+    "replica": [
+      "d3.tab.graphics.bg", "d3.content.graphics.root", "d3.content.graphics.title",
+      "d3.graphics.quality.root", "d3.graphics.quality.arrow", "d3.graphics.quality.caption", "d3.graphics.quality.rowlabel", "d3.graphics.quality.template", "d3.graphics.quality.hit",
+      "d3.graphics.text_in_hand.root", "d3.graphics.text_in_hand.field", "d3.graphics.text_in_hand.bg", "d3.graphics.text_in_hand.arrow", "d3.graphics.text_in_hand.caption", "d3.graphics.text_in_hand.rowlabel", "d3.graphics.text_in_hand.template", "d3.graphics.text_in_hand.hit",
+      "d3.graphics.scroll.root", "d3.graphics.scroll.viewport", "d3.graphics.scroll.content",
+      "d3.graphics.small_screen.root", "d3.graphics.small_screen.toggle", "d3.graphics.small_screen.check", "d3.graphics.small_screen.label", "d3.graphics.small_screen.hit",
+      "d3.graphics.auto_zoom.root", "d3.graphics.auto_zoom.toggle", "d3.graphics.auto_zoom.check", "d3.graphics.auto_zoom.label", "d3.graphics.auto_zoom.hit",
+      "d3.graphics.super_sampling.root", "d3.graphics.super_sampling.toggle", "d3.graphics.super_sampling.check", "d3.graphics.super_sampling.label", "d3.graphics.super_sampling.hit",
+      "d3.graphics.vsync.root", "d3.graphics.vsync.toggle", "d3.graphics.vsync.check", "d3.graphics.vsync.label", "d3.graphics.vsync.hit",
+      "d3.graphics.fps.root", "d3.graphics.fps.title", "d3.graphics.fps.slider", "d3.graphics.fps.bg", "d3.graphics.fps.fill", "d3.graphics.fps.handle", "d3.graphics.fps.tick30", "d3.graphics.fps.tick60", "d3.graphics.fps.tick_unlimited", "d3.graphics.fps.hit", "d3.graphics.fps.handle_hit"
+    ]
+  },
+  "steps": [
+    {"op": "wait_window", "timeout_ms": 30000},
+    {"op": "wait_ms", "ms": 1800},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "打开设置齿轮（占位）"},
+    {"op": "wait_ms", "ms": 900},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点 Graphics 页签（占位）"},
+    {"op": "wait_ms", "ms": 800},
+    {"op": "marker", "name": "graphics_page"}, {"op": "snapshot", "name": "graphics_page"}, {"op": "shot", "name": "graphics_page"},
+
+    {"op": "watch_begin", "name": "graphics_quality_open", "targets_by_side": {
+      "oracle": [{"key": "d3.graphics.quality.root", "path": "Graphics Tab/Content/Quality  Selector/Quality DropDown", "mode": "node", "first": true}, {"key": "d3.graphics.quality.arrow", "path": "Graphics Tab/Content/Quality  Selector/Quality DropDown", "name": "Arrow", "mode": "node", "first": true}],
+      "replica": ["d3.graphics.quality.root", "d3.graphics.quality.arrow"]}, "props": ["alpha", "tintA", "tintR", "tintG", "tintB", "scaleX", "scaleY"], "max_ms": 1800},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点画质下拉框本体（占位）展开"},
+    {"op": "wait_ms", "ms": 700},
+    {"op": "watch_end"},
+    {"op": "wait_until_trace", "kind": "group_done", "group": "graphics_quality_open", "timeout_ms": 5000},
+    {"op": "marker", "name": "graphics_quality_open"},
+    {"op": "snapshot", "name": "graphics_quality_open", "targets_by_side": {
+      "oracle": [
+        {"key": "d3.graphics.quality.root", "path": "Graphics Tab/Content/Quality  Selector/Quality DropDown", "mode": "node", "first": true},
+        {"key": "d3.graphics.quality.arrow", "path": "Graphics Tab/Content/Quality  Selector/Quality DropDown", "name": "Arrow", "mode": "node", "first": true},
+        {"key": "d3.graphics.quality.caption", "path": "Graphics Tab/Content/Quality  Selector/Quality DropDown", "name": "Label", "mode": "node", "first": true},
+        {"key": "d3.graphics.quality.list", "path": "Quality  Selector/Quality DropDown", "name": "Dropdown List", "mode": "node", "first": true},
+        {"key": "d3.graphics.quality.list.bg", "path": "Quality  Selector/Quality DropDown/Dropdown List", "name": "bg", "mode": "node", "first": true},
+        {"key": "d3.graphics.quality.list.viewport", "path": "Quality  Selector/Quality DropDown/Dropdown List/Viewport", "mode": "node", "first": true},
+        {"key": "d3.graphics.quality.list.content", "path": "Quality  Selector/Quality DropDown/Dropdown List/Viewport/Content", "mode": "node", "first": true}
+      ],
+      "replica": [
+        "d3.graphics.quality.root", "d3.graphics.quality.bg", "d3.graphics.quality.arrow", "d3.graphics.quality.caption", "d3.graphics.quality.template", "d3.graphics.quality.hit",
+        "d3.graphics.quality.list", "d3.graphics.quality.list.bg", "d3.graphics.quality.list.viewport", "d3.graphics.quality.list.content"
+      ]}},
+    {"op": "shot", "name": "graphics_quality_open"},
+
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点下拉列表里目标档位那一行（占位；具体选哪档按夹具决定；会改画质设置）"},
+    {"op": "wait_ms", "ms": 1200},
+    {"op": "marker", "name": "graphics_quality_after_select"},
+    {"op": "snapshot", "name": "graphics_quality_after_select", "targets_by_side": {
+      "oracle": [
+        {"key": "d3.graphics.quality.root", "path": "Graphics Tab/Content/Quality  Selector/Quality DropDown", "mode": "node", "max": 1},
+        {"key": "d3.graphics.quality.arrow", "path": "Graphics Tab/Content/Quality  Selector/Quality DropDown", "name": "Arrow", "mode": "node", "first": true},
+        {"key": "d3.graphics.quality.caption", "path": "Graphics Tab/Content/Quality  Selector/Quality DropDown", "name": "Label", "mode": "node", "first": true}
+      ],
+      "replica": ["d3.graphics.quality.bg", "d3.graphics.quality.arrow", "d3.graphics.quality.caption", "d3.graphics.quality.template"]}},
+    {"op": "shot", "name": "graphics_quality_after_select"},
+
+    {"op": "marker", "name": "graphics_before_toggles"}, {"op": "snapshot", "name": "graphics_before_toggles"},
+    {"op": "watch_begin", "name": "graphics_vsync_toggle", "targets_by_side": {
+      "oracle": [{"key": "d3.graphics.vsync.root", "path": "Graphics Tab/Content/Scroll View/Viewport/Content/Vsync", "mode": "node", "first": true}],
+      "replica": ["d3.graphics.vsync.toggle", "d3.graphics.vsync.check"]}, "props": ["alpha", "tintA", "tintR", "tintG", "tintB", "scaleX", "scaleY"], "max_ms": 1800},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点 Vsync 复选行（占位；写设置，隔离档才点）"},
+    {"op": "wait_ms", "ms": 700},
+    {"op": "watch_end"},
+    {"op": "wait_until_trace", "kind": "group_done", "group": "graphics_vsync_toggle", "timeout_ms": 5000},
+    {"op": "marker", "name": "graphics_after_vsync"}, {"op": "snapshot", "name": "graphics_after_vsync"}, {"op": "shot", "name": "graphics_after_vsync"},
+
+    {"op": "watch_begin", "name": "graphics_fps_drag", "targets_by_side": {
+      "oracle": [{"key": "d3.graphics.fps.handle", "path": "Content/FPS Limit", "name": "Handle", "mode": "node", "max": 1, "first": true}],
+      "replica": ["d3.graphics.fps.handle", "d3.graphics.fps.fill"]}, "props": ["alpha", "tintA", "tintR", "tintG", "tintB", "scaleX", "scaleY"], "max_ms": 3000},
+    {"op": "drag", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "xy2_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "hold_ms": 80, "step_ms": 14, "_calibrate": "从手柄当前位置拖到另一刻度的占位坐标（会改 FPS 上限）"},
+    {"op": "wait_ms", "ms": 500},
+    {"op": "watch_end"},
+    {"op": "wait_until_trace", "kind": "group_done", "group": "graphics_fps_drag", "timeout_ms": 5000},
+    {"op": "marker", "name": "graphics_after_fps_drag"}, {"op": "snapshot", "name": "graphics_after_fps_drag"}, {"op": "shot", "name": "graphics_after_fps_drag"}
+  ]
+}

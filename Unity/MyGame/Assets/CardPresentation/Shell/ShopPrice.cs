@@ -24,7 +24,8 @@
 //  · `PriceDisplay.Setup(string buttonText, Sprite iconSprite = null)`（out_cpp2il_dev_ilspy/PriceDisplay.cs:20-54）：
 //      `text = buttonText ?? "--"`；`if (useStrikeThrough) text = text.Insert(0, "<s>")`（**只插开头、不闭合**；TMP `<s>` 是开关式）；
 //      `icon.gameObject.SetActive(iconSprite != null); icon.sprite = iconSprite;` ⇒ 文本重载（含 Free / Owned / Open / 真钱串）**不画图标**。
-//  · `CurrencyValue.HasEnoughCurrency()`（CurrencyValue.cs:45-60）：realMoney / free 恒 true；其余查 `InventoryManager.HasEnough(ToCurrency(Currency), Amount)`（真实扣款/库存 = Phase C 未做）。
+//  · `CurrencyValue.HasEnoughCurrency()`（CurrencyValue.cs:45-60）：realMoney / free 恒 true；其余查 `InventoryManager.HasEnough(ToCurrency(Currency), Amount)`（原版扣款在 `InventoryManager.Add(currency, -price)`）。
+//    🆕 会话446（Phase C）：真实容器离线交易在 `Shell/OfflineShopLedger.cs` 做**真扣款/真入库/回退/回读**（真实 `Wallet` + `Inventories.Containers`）；`ShopPriceRules.CanAfford` 仍只判不扣。
 //
 // ============================ 图标（价格图标 = Currency.GetIcon(IconSize.Small)）============================
 //  本地 `Currency` SO 只有三份（grep `"smallIcon"` assets_full 全库 3 命中），smallIcon 逐字段实读：
@@ -44,11 +45,12 @@
 // ============================ 🔶 自己设计（非原版）============================
 //  · `ShopPrice` / `ShopPriceStatus` / `ShopPriceSource` 这张离线结构：原版只有 `CurrencyValue` + 运行期 IAP 明细；我们把「来源」与
 //    「IAP 本地化串」显式带上，好让自编 fixture 与将来真实 store 条目分得开（不冒充原版）。
-//  · **离线钱包装水**：原版 `HasEnoughCurrency` 查 `InventoryManager` 真实库存（已关服，无来源）；本工程既有口径 = `Wallet` 固定 2000
-//    （用户 2026-09-17 / 2026-10-24 边界②；每键未记账都给 `StartAmount`）。旧 `ShopTabPage.CurrencyKeyFor` 按 Type/Name 猜币种并映射到
-//    图名键；本文件改成**按枚举决定钱包键** `WalletKeyOf`：gold / crystals / campaignPoints 用既有 `MainMenuRuntime.CounterSpecs.WalletKey`；
+//  · **离线钱包**：原版 `HasEnoughCurrency` 查 `InventoryManager` 真实库存（已关服，无来源）；本工程既有口径 = `Wallet`（`Shell/DailyData.cs`：
+//    每键未记账都给 `StartAmount = 2000`，用户 2026-09-17 / 2026-10-24 边界②；已记账/发放会经 `SaveCenter` 落 `_ours_Wallet` 持久）。
+//    🆕 会话446：`Wallet` 同时是 Phase C 真实交易的扣款/退款对象；`OfflineShopLedger` 严格用 `Wallet.Grant(key, -Amount)` + `+Amount` 回退并回读盘。
+//    旧 `ShopTabPage.CurrencyKeyFor` 已废；本文件按枚举决定钱包键 `WalletKeyOf`：gold / crystals / campaignPoints 用既有 `MainMenuRuntime.CounterSpecs.WalletKey`；
 //    blackStones / gachaTickets 沿用旧商店已在用的两个键（保持余额与买得起判定不变）；其余本地本来没有记账路的币种给
-//    `shop_currency_sim_<名>` 的离线模拟键（同样未记账 ⇒ 默认 2000）。**不扣款**（扣款/入库/回滚 = Phase C，未做）。
+//    `shop_currency_sim_<名>` 的离线模拟键（同样未记账 ⇒ 默认 2000）。`ShopPriceRules.CanAfford` 只判不扣；旧 fixture 购买仍不扣款，真实容器由账本扣。
 //  · **真钱离线边界**：原版有 IAP 明细时可点并走真实支付 SDK；离线版**没有真实支付通道** ⇒ 任何 realMoney 报价一律不可购：
 //    未知 IAP 串 ⇒ 印 `--` + 硬禁；已知本地化串 ⇒ 只按原版显示该串，仍硬禁、`Buy`/`DoBuy` 在数据层拒绝，⛔ 绝不调用真实支付。
 
@@ -77,6 +79,8 @@ namespace CardPresentation
         /// <summary>🆕 会话444：条目取自本地原版 `ShopContainer` SO（`booster_tables.json` 的 11 容器之一，带 uniqueId/army/slots/src）。
         /// ⚠️ 它**不是**原版 store 报价记录（没有远程价格/限购/上架期/商品标签）；展示名是 `ShopNameSource.OfflineDerived`，交易硬禁。</summary>
         OriginalContainerDerived = 2,
+        /// <summary>🆕 会话447：由原版 prefab + 官方词条派生的真货架（Gold Tab 的 `ShopOffers/GoldTier1..5`）；不是远程 store 导出记录，⛔ 不当作有原版报价。</summary>
+        OriginalTermDerived = 3,
     }
 
     /// <summary>🆕 会话444：显示名的证据档位。`None` = 自编 fixture 旧名；`OfficialTerm` = 直接取官方本地化词条；
@@ -290,7 +294,7 @@ namespace CardPresentation
         /// <summary>自检用：清掉缺图记录（让下一次缺图重新出声一次，供日志硬断言）。生产不调用。</summary>
         public static void ResetMissingIconNoticesForTest() { _missingIconNoted.Clear(); }
 
-        /// <summary>🔶 自己设计（非原版）：币种枚举 ⇒ `Wallet` 记账键（原版 `InventoryManager.HasEnough` 的等价物是固定 2000 的离线钱包）。
+        /// <summary>🔶 自己设计（非原版）：币种枚举 ⇒ `Wallet` 记账键（原版 `InventoryManager.HasEnough` 的离线等价物；未记账键默认 2000，已发/已扣则读持久账）。
         /// 不属于「可付币种」的（realMoney/free/unavailable/未定义）返回 null。</summary>
         public static string WalletKeyOf(GameCurrency currency)
         {

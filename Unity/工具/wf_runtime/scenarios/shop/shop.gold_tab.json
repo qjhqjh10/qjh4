@@ -1,0 +1,734 @@
+{
+  "id": "shop.gold_tab",
+  "version": 1,
+  "domain": "C",
+  "locale": "zh",
+  "description": "C-GL-01..06：SHOP → 点 Gold（货币）页签 → 快照 Gold Tab 真页（5 个 InAppShopContainer 格 title/subtitle/价格 `--`/命中节点/页签高亮；金包 bg/fg 本地无艺术预期缺席）→ 真点整卡（离线只记请求，应无详情弹窗）→ 真点灰价钮（硬禁不扣款不支付）。",
+  "calibrated": false,
+  "_oracle_boundary": "原版侧选择器为 C 调查报告/原版 prefab 节点名派生的候选（path/name/textContains），未在离线客户端校准、不保证命中。离线原版商店由 WfOfflineProbe/假服务端重写：shop_offers.json 自造 26 容器/13 offer/priceGold=0 免费、开包不入库；真实店表/价格/SKU/限购/钱包/库存/保底不可运行复现 ⇒ 原版侧最高 L3 结构观察，数值与经济状态一律不作 golden。",
+  "_state_probe": {
+    "file": "domain_state_shop.jsonl",
+    "schema": "wf-domain-state-shop/1",
+    "written_by": "CardPresentation.ShopEconomyStateProbe（env WF_RUNTIME_DIR 门控；同一 control.jsonl 的 marker/snapshot/stop 触发一行；why=marker|snapshot|stop，marker=名字）",
+    "env": {
+      "WF_RUNTIME_DIR": "<runner 自动设置>",
+      "WF_SHOP_STATE_INTERVAL_MS": "0（本套模板只取 marker 触发的状态行；要周期采样改 1000）"
+    },
+    "not_in_runtime_trace": "state 行写独立文件，不进 wf-runtime-trace/1；wf_runtime_diff.py 不会自动比它，后续按设计文档 §钱包一致性/交易状态机人工或新适配器对拍。",
+    "markers": [
+      "before_gold_tab",
+      "gold_tab_open",
+      "after_gold_card_click",
+      "after_gold_price_click",
+      "gold_done"
+    ],
+    "expect": "gold_tab_open: ui_shop.tab_buttons.current_visual_index=1、current_type=ShopDaily（Gold 复用槽位）、pages[1].is_real_gold_page=true、gold_cells=5；shop_pages.pages[1] 5 条 RealMoneyUnknown/Unavailable、purchasable_offline=0；ui_shop 每格 price_text='--'、price_button.interactable=false/soft_disabled=true/grayed=true。after_gold_card_click: counters.shop_actions.gold_info_requests 较前 +1、ui_info_popup.alive=false、ui_open_window.alive=false。after_gold_price_click: wallet.memory_raw/disk、inventory.containers、shop_pages.pages[1] owned 全不变、ledger.success_count/failure_count 不变（真钱硬禁；是否计入 price_refusals 取决于按钮是否派发，校准后以实测为准）。"
+  },
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 800,
+      "_calibrate": "等主菜单稳定（占位）"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "button": "left",
+      "times": 1,
+      "_calibrate": "主菜单左导航 SHOP（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1500,
+      "_calibrate": "等默认落在 Packs 页（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "before_gold_tab"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "button": "left",
+      "times": 1,
+      "_calibrate": "点左栏第 2 颗可见页签（ShopTabButton_1 / 货币 Gold；占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1300,
+      "_calibrate": "等切页 + Gold 货架建完（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "gold_tab_open"
+    },
+    {
+      "op": "snapshot",
+      "name": "gold_tab_stable",
+      "targets_by_side": {
+        "replica": [
+          "shop.window.root",
+          "shop.window.tabs",
+          "shop.tab[0].root",
+          "shop.tab[0].label",
+          "shop.tab[0].highlight",
+          "shop.tab[0].icon",
+          "shop.tab[1].root",
+          "shop.tab[1].label",
+          "shop.tab[1].highlight",
+          "shop.tab[1].icon",
+          "shop.tab[2].root",
+          "shop.tab[2].label",
+          "shop.tab[2].highlight",
+          "shop.tab[2].icon",
+          "shop.tab[3].root",
+          "shop.tab[3].label",
+          "shop.tab[3].highlight",
+          "shop.tab[3].icon",
+          "shop.page[1].root",
+          "shop.page[1].scroll",
+          "shop.page[1].viewport",
+          "shop.page[1].content",
+          "shop.gold.cell[0].root",
+          "shop.gold.cell[0].wholehit",
+          "shop.gold.cell[0].bg",
+          "shop.gold.cell[0].fg",
+          "shop.gold.cell[0].namebg",
+          "shop.gold.cell[0].title",
+          "shop.gold.cell[0].subtitle",
+          "shop.gold.cell[0].price.root",
+          "shop.gold.cell[0].price.btn",
+          "shop.gold.cell[0].price.hit",
+          "shop.gold.cell[0].price.text",
+          "shop.gold.cell[1].root",
+          "shop.gold.cell[1].wholehit",
+          "shop.gold.cell[1].bg",
+          "shop.gold.cell[1].fg",
+          "shop.gold.cell[1].namebg",
+          "shop.gold.cell[1].title",
+          "shop.gold.cell[1].subtitle",
+          "shop.gold.cell[1].price.root",
+          "shop.gold.cell[1].price.btn",
+          "shop.gold.cell[1].price.hit",
+          "shop.gold.cell[1].price.text",
+          "shop.gold.cell[2].root",
+          "shop.gold.cell[2].wholehit",
+          "shop.gold.cell[2].bg",
+          "shop.gold.cell[2].fg",
+          "shop.gold.cell[2].namebg",
+          "shop.gold.cell[2].title",
+          "shop.gold.cell[2].subtitle",
+          "shop.gold.cell[2].price.root",
+          "shop.gold.cell[2].price.btn",
+          "shop.gold.cell[2].price.hit",
+          "shop.gold.cell[2].price.text",
+          "shop.gold.cell[3].root",
+          "shop.gold.cell[3].wholehit",
+          "shop.gold.cell[3].bg",
+          "shop.gold.cell[3].fg",
+          "shop.gold.cell[3].namebg",
+          "shop.gold.cell[3].title",
+          "shop.gold.cell[3].subtitle",
+          "shop.gold.cell[3].price.root",
+          "shop.gold.cell[3].price.btn",
+          "shop.gold.cell[3].price.hit",
+          "shop.gold.cell[3].price.text",
+          "shop.gold.cell[4].root",
+          "shop.gold.cell[4].wholehit",
+          "shop.gold.cell[4].bg",
+          "shop.gold.cell[4].fg",
+          "shop.gold.cell[4].namebg",
+          "shop.gold.cell[4].title",
+          "shop.gold.cell[4].subtitle",
+          "shop.gold.cell[4].price.root",
+          "shop.gold.cell[4].price.btn",
+          "shop.gold.cell[4].price.hit",
+          "shop.gold.cell[4].price.text"
+        ],
+        "oracle": [
+          {
+            "key": "shop.window.root",
+            "mode": "node",
+            "name": "Shop Menu Variant"
+          },
+          {
+            "key": "shop.window.tabs",
+            "mode": "node",
+            "path": "Tab Buttons",
+            "name": "Buttons"
+          },
+          {
+            "key": "shop.tab[0].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_0"
+          },
+          {
+            "key": "shop.tab[0].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[0].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.tab[0].icon",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Icon"
+          },
+          {
+            "key": "shop.tab[1].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_1"
+          },
+          {
+            "key": "shop.tab[1].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[1].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.tab[1].icon",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Icon"
+          },
+          {
+            "key": "shop.tab[2].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_2"
+          },
+          {
+            "key": "shop.tab[2].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[2].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.tab[2].icon",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Icon"
+          },
+          {
+            "key": "shop.tab[3].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_3"
+          },
+          {
+            "key": "shop.tab[3].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[3].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.tab[3].icon",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Icon"
+          },
+          {
+            "key": "shop.page[1].root",
+            "mode": "node",
+            "name": "Gold Tab"
+          },
+          {
+            "key": "shop.page[1].scroll",
+            "mode": "node",
+            "path": "Gold Tab",
+            "name": "Packs Scroll View"
+          },
+          {
+            "key": "shop.page[1].viewport",
+            "mode": "node",
+            "path": "Gold Tab/Packs Scroll View",
+            "name": "Viewport"
+          },
+          {
+            "key": "shop.page[1].content",
+            "mode": "node",
+            "path": "Gold Tab/Packs Scroll View/Viewport",
+            "name": "Content"
+          },
+          {
+            "key": "shop.gold.cell[0].root",
+            "mode": "node",
+            "path": "Gold Tab/Packs Scroll View/Viewport/Content",
+            "name": "InApp Shop Container"
+          },
+          {
+            "key": "shop.gold.cell[0].wholehit",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "raycast target"
+          },
+          {
+            "key": "shop.gold.cell[0].bg",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.gold.cell[0].fg",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.gold.cell[0].namebg",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "name-bg"
+          },
+          {
+            "key": "shop.gold.cell[0].title",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.gold.cell[0].subtitle",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "subtitle"
+          },
+          {
+            "key": "shop.gold.cell[0].price.root",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "Price Display Button"
+          },
+          {
+            "key": "shop.gold.cell[0].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.gold.cell[0].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.gold.cell[0].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.gold.cell[1].root",
+            "mode": "node",
+            "path": "Gold Tab/Packs Scroll View/Viewport/Content",
+            "name": "InApp Shop Container"
+          },
+          {
+            "key": "shop.gold.cell[1].wholehit",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "raycast target"
+          },
+          {
+            "key": "shop.gold.cell[1].bg",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.gold.cell[1].fg",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.gold.cell[1].namebg",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "name-bg"
+          },
+          {
+            "key": "shop.gold.cell[1].title",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.gold.cell[1].subtitle",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "subtitle"
+          },
+          {
+            "key": "shop.gold.cell[1].price.root",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "Price Display Button"
+          },
+          {
+            "key": "shop.gold.cell[1].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.gold.cell[1].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.gold.cell[1].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.gold.cell[2].root",
+            "mode": "node",
+            "path": "Gold Tab/Packs Scroll View/Viewport/Content",
+            "name": "InApp Shop Container"
+          },
+          {
+            "key": "shop.gold.cell[2].wholehit",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "raycast target"
+          },
+          {
+            "key": "shop.gold.cell[2].bg",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.gold.cell[2].fg",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.gold.cell[2].namebg",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "name-bg"
+          },
+          {
+            "key": "shop.gold.cell[2].title",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.gold.cell[2].subtitle",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "subtitle"
+          },
+          {
+            "key": "shop.gold.cell[2].price.root",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "Price Display Button"
+          },
+          {
+            "key": "shop.gold.cell[2].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.gold.cell[2].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.gold.cell[2].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.gold.cell[3].root",
+            "mode": "node",
+            "path": "Gold Tab/Packs Scroll View/Viewport/Content",
+            "name": "InApp Shop Container"
+          },
+          {
+            "key": "shop.gold.cell[3].wholehit",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "raycast target"
+          },
+          {
+            "key": "shop.gold.cell[3].bg",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.gold.cell[3].fg",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.gold.cell[3].namebg",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "name-bg"
+          },
+          {
+            "key": "shop.gold.cell[3].title",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.gold.cell[3].subtitle",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "subtitle"
+          },
+          {
+            "key": "shop.gold.cell[3].price.root",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "Price Display Button"
+          },
+          {
+            "key": "shop.gold.cell[3].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.gold.cell[3].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.gold.cell[3].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.gold.cell[4].root",
+            "mode": "node",
+            "path": "Gold Tab/Packs Scroll View/Viewport/Content",
+            "name": "InApp Shop Container"
+          },
+          {
+            "key": "shop.gold.cell[4].wholehit",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "raycast target"
+          },
+          {
+            "key": "shop.gold.cell[4].bg",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.gold.cell[4].fg",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.gold.cell[4].namebg",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "name-bg"
+          },
+          {
+            "key": "shop.gold.cell[4].title",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.gold.cell[4].subtitle",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "subtitle"
+          },
+          {
+            "key": "shop.gold.cell[4].price.root",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "Price Display Button"
+          },
+          {
+            "key": "shop.gold.cell[4].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.gold.cell[4].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.gold.cell[4].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "gold_tab_stable"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "button": "left",
+      "times": 1,
+      "_calibrate": "真鼠标点 Gold 第一格整卡区（InAppShopContainer_0 的 name-bg/非价钮区域，占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 400,
+      "_calibrate": "点击后稳定等待（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "after_gold_card_click"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "button": "left",
+      "times": 1,
+      "_calibrate": "真鼠标点 Gold 第一格灰色价钮（name-bg/Price Display Button/Hit，占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 500,
+      "_calibrate": "点击后稳定等待（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "after_gold_price_click"
+    },
+    {
+      "op": "snapshot",
+      "name": "gold_price_after_clicks",
+      "targets_by_side": {
+        "replica": [
+          "shop.gold.cell[0].root",
+          "shop.gold.cell[0].title",
+          "shop.gold.cell[0].subtitle",
+          "shop.gold.cell[0].price.btn",
+          "shop.gold.cell[0].price.text",
+          "shop.gold.cell[0].price.hit"
+        ],
+        "oracle": [
+          {
+            "key": "shop.gold.cell[0].root",
+            "mode": "node",
+            "path": "Gold Tab/Packs Scroll View/Viewport/Content",
+            "name": "InApp Shop Container"
+          },
+          {
+            "key": "shop.gold.cell[0].title",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.gold.cell[0].subtitle",
+            "mode": "node",
+            "path": "InApp Shop Container",
+            "name": "subtitle"
+          },
+          {
+            "key": "shop.gold.cell[0].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.gold.cell[0].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.gold.cell[0].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "gold_price_after_clicks"
+    },
+    {
+      "op": "marker",
+      "name": "gold_done"
+    }
+  ],
+  "env": {
+    "WF_SHOP_STATE_INTERVAL_MS": "0"
+  },
+  "_calibration_notes": [
+    "Gold 真页刚施工：GoldOfferShelf/GoldOfferCell 为会话447 交付、尚未验收；本模板只规划采集，不代表已通过。",
+    "`shop.gold.cell[i].bg`/`.fg`：生产 BackgroundArt/Art=null ⇒ 产品不建节点 → 预期 unresolved（金包艺术本地无导出，缺口）；无 `price.icon` 节点（真钱走文本重载，原版不画）。",
+    "整卡点击：GoldOfferCell→ShopTabPage.RequestGoldInfo 只计数+出声，原版应开 offer Popup 而离线 Gold 详情未复刻 ⇒ state probe 看 gold_info_requests +1、ui_info_popup.alive=false。",
+    "原版离线 mod 的 Gold 页未验证存在且商品/价格自造，仅可作 L3 结构参考。"
+  ]
+}

@@ -1,0 +1,993 @@
+{
+  "id": "b.collection.open_tabs",
+  "version": 1,
+  "domain": "B.col",
+  "calibrated": false,
+  "description": "[B-COL-01/02/03/11/13] 收藏窗打开 + 左栏四页签（卡组/张牌/美容品/风格）依次切换：壳体与页签高亮稳定态快照 + 切页 watch + 切页后各页首屏稳定快照。模板未校准，仅 --dry-run。",
+  "_runner_note": "wf_runtime_run.py；复刻语义键由 CollectionProbeMap 注册；原版 targets 为候选（L3，离线 mod 化客户端）。",
+  "_calibration_notes": [
+    "所有 xy 为 [0,0] 占位（1600x900 客户区相对像素）；校准后填真实坐标并把 calibrated 改 true。",
+    "复刻导航：主菜单左栏「收藏」→ CollectionWindow；页签为自绘 CollectionTabButton_<0..3>，不是 uGUI Button。",
+    "初始页/是否有卡组取决于存档夹具：deck 页可能先显「选择游戏模式」大卡（b.col.decks.mode.page 存在、decks.cell[*] 可能 unresolved）。需用隔离/备份档并记录夹具态。",
+    "张牌/风格的入场动画另有 D2 链（ShellOracleProbe/ShellTraceProbe + wf_shell_diff.py，schema wf-shell-trace/1）；本场景只采稳定态与页签切换，勿拿来判入场曲线。",
+    "原版侧候选名来自原版 prefab/离线运行树（L3）；Collection Menu Variant/CardsTab 外多数为 TODO 占位，校准前 unresolved 属预期。",
+    "切页 watch 的 props 只用两端都支持的数值：alpha/x/y/scaleX/scaleY；高亮是九宫合体，取首块 ImageQuad 代表值。"
+  ],
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 500
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "主菜单左栏「收藏」入口（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1000
+    },
+    {
+      "op": "marker",
+      "name": "b_col_open"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "b_col_open",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "b_col_open_shell",
+      "targets_by_side": {
+        "replica": [
+          "b.col.root",
+          "b.col.content",
+          "b.col.tab.decks",
+          "b.col.tab.decks.highlight",
+          "b.col.tab.decks.label",
+          "b.col.tab.decks.badge",
+          "b.col.tab.decks.icon",
+          "b.col.tab.cards",
+          "b.col.tab.cards.highlight",
+          "b.col.tab.cards.label",
+          "b.col.tab.cards.badge",
+          "b.col.tab.cards.icon",
+          "b.col.tab.cosmetics",
+          "b.col.tab.cosmetics.highlight",
+          "b.col.tab.cosmetics.label",
+          "b.col.tab.cosmetics.badge",
+          "b.col.tab.cosmetics.icon",
+          "b.col.tab.styles",
+          "b.col.tab.styles.highlight",
+          "b.col.tab.styles.label",
+          "b.col.tab.styles.badge",
+          "b.col.tab.styles.icon",
+          "b.col.page.decks",
+          "b.col.page.cards",
+          "b.col.page.cosmetics",
+          "b.col.page.styles"
+        ],
+        "oracle": [
+          {
+            "key": "b.col.root",
+            "mode": "node",
+            "name": "Collection Menu Variant"
+          },
+          {
+            "key": "b.col.content",
+            "mode": "node",
+            "name": "Content Area"
+          },
+          {
+            "key": "b.col.tab.decks",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_decks",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.decks.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_decks_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.decks.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_decks_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.decks.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_decks_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.decks.icon",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_decks_icon",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.cards",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cards",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.cards.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cards_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.cards.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cards_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.cards.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cards_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.cards.icon",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cards_icon",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.cosmetics",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cosmetics",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.cosmetics.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cosmetics_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.cosmetics.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cosmetics_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.cosmetics.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cosmetics_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.cosmetics.icon",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cosmetics_icon",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.styles",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_styles",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.styles.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_styles_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.styles.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_styles_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.styles.badge",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_styles_badge",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.styles.icon",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_styles_icon",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.decks",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_decks",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.cards",
+            "mode": "node",
+            "path": "Collection Menu Variant",
+            "name": "CardsTab"
+          },
+          {
+            "key": "b.col.page.cosmetics",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_cosmetics",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.styles",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_styles",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "b_col_open_shell"
+    },
+    {
+      "op": "watch_begin",
+      "name": "b_col_tab_to_cards",
+      "targets_by_side": {
+        "replica": [
+          "b.col.tab.decks.highlight",
+          "b.col.tab.cards.highlight",
+          "b.col.tab.cards.label"
+        ],
+        "oracle": [
+          {
+            "key": "b.col.tab.decks.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_decks_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.cards.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cards_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.cards.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cards_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      },
+      "props": [
+        "alpha",
+        "x",
+        "y",
+        "scaleX",
+        "scaleY"
+      ],
+      "max_ms": 1500
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "收藏左栏「张牌/Cards」页签（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1100
+    },
+    {
+      "op": "watch_end",
+      "name": "b_col_tab_to_cards"
+    },
+    {
+      "op": "wait_until_trace",
+      "kind": "group_done",
+      "group": "b_col_tab_to_cards",
+      "timeout_ms": 8000
+    },
+    {
+      "op": "marker",
+      "name": "b_col_cards_settled"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "b_col_cards_settled",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "b_col_cards_settled",
+      "targets_by_side": {
+        "replica": [
+          "b.col.root",
+          "b.col.content",
+          "b.col.tab.cards.highlight",
+          "b.col.tab.decks.highlight",
+          "b.col.page.decks",
+          "b.col.page.cards",
+          "b.col.page.cosmetics",
+          "b.col.page.styles",
+          "b.col.cards.scroll.holder",
+          "b.col.cards.viewport",
+          "b.col.cards.refpointer",
+          "b.col.cards.filter.toggle",
+          "b.col.cards.filter.toggle.label",
+          "b.col.cards.filter.clear.label",
+          "b.col.cards.wildcard.root",
+          "b.col.cards.wildcard.common",
+          "b.col.cards.wildcard.rare",
+          "b.col.cards.wildcard.epic",
+          "b.col.cards.wildcard.legendary",
+          "b.col.cards.wildcard.army_icon",
+          "b.col.cards.cell[0]",
+          "b.col.cards.cell[1]",
+          "b.col.cards.cell[2]",
+          "b.col.cards.cell[3]",
+          "b.col.cards.cell[4]",
+          "b.col.cards.cell[5]"
+        ],
+        "oracle": [
+          {
+            "key": "b.col.root",
+            "mode": "node",
+            "name": "Collection Menu Variant"
+          },
+          {
+            "key": "b.col.content",
+            "mode": "node",
+            "name": "Content Area"
+          },
+          {
+            "key": "b.col.tab.cards.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cards_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.decks.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_decks_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.decks",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_decks",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.cards",
+            "mode": "node",
+            "path": "Collection Menu Variant",
+            "name": "CardsTab"
+          },
+          {
+            "key": "b.col.page.cosmetics",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_cosmetics",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.styles",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_styles",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.scroll.holder",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_scroll_holder",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.viewport",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_viewport",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.refpointer",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_refpointer",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.filter.toggle",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_filter_toggle",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.filter.toggle.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_filter_toggle_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.filter.clear.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_filter_clear_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.wildcard.root",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_wildcard_root",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.wildcard.common",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_wildcard_common",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.wildcard.rare",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_wildcard_rare",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.wildcard.epic",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_wildcard_epic",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.wildcard.legendary",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_wildcard_legendary",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.wildcard.army_icon",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_wildcard_army_icon",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.cell[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_cell_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.cell[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_cell_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.cell[2]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_cell_2",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.cell[3]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_cell_3",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.cell[4]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_cell_4",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cards.cell[5]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cards_cell_5",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "b_col_cards_settled"
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "收藏左栏「美容品/Cosmetics」页签（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1400
+    },
+    {
+      "op": "marker",
+      "name": "b_col_cosmetics_settled"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "b_col_cosmetics_settled",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "b_col_cosmetics_settled",
+      "targets_by_side": {
+        "replica": [
+          "b.col.root",
+          "b.col.content",
+          "b.col.tab.cosmetics.highlight",
+          "b.col.tab.cards.highlight",
+          "b.col.page.decks",
+          "b.col.page.cards",
+          "b.col.page.cosmetics",
+          "b.col.page.styles",
+          "b.col.cosmetics.scroll.holder",
+          "b.col.cosmetics.viewport",
+          "b.col.cosmetics.filter.drawer",
+          "b.col.cosmetics.filter.toggle",
+          "b.col.cosmetics.cell[0]",
+          "b.col.cosmetics.cell[1]",
+          "b.col.cosmetics.cell[2]",
+          "b.col.cosmetics.cell[3]",
+          "b.col.cosmetics.cell[4]",
+          "b.col.cosmetics.cell[5]"
+        ],
+        "oracle": [
+          {
+            "key": "b.col.root",
+            "mode": "node",
+            "name": "Collection Menu Variant"
+          },
+          {
+            "key": "b.col.content",
+            "mode": "node",
+            "name": "Content Area"
+          },
+          {
+            "key": "b.col.tab.cosmetics.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cosmetics_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.cards.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cards_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.decks",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_decks",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.cards",
+            "mode": "node",
+            "path": "Collection Menu Variant",
+            "name": "CardsTab"
+          },
+          {
+            "key": "b.col.page.cosmetics",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_cosmetics",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.styles",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_styles",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cosmetics.scroll.holder",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cosmetics_scroll_holder",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cosmetics.viewport",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cosmetics_viewport",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cosmetics.filter.drawer",
+            "mode": "node",
+            "name": "Cosmetic FIlter"
+          },
+          {
+            "key": "b.col.cosmetics.filter.toggle",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cosmetics_filter_toggle",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cosmetics.cell[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cosmetics_cell_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cosmetics.cell[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cosmetics_cell_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cosmetics.cell[2]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cosmetics_cell_2",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cosmetics.cell[3]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cosmetics_cell_3",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cosmetics.cell[4]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cosmetics_cell_4",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.cosmetics.cell[5]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_cosmetics_cell_5",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "b_col_cosmetics_settled"
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "收藏左栏「风格/Styles」页签（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1800
+    },
+    {
+      "op": "marker",
+      "name": "b_col_styles_settled"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "b_col_styles_settled",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "b_col_styles_settled",
+      "targets_by_side": {
+        "replica": [
+          "b.col.root",
+          "b.col.content",
+          "b.col.tab.styles.highlight",
+          "b.col.tab.cosmetics.highlight",
+          "b.col.page.decks",
+          "b.col.page.cards",
+          "b.col.page.cosmetics",
+          "b.col.page.styles",
+          "b.col.styles.arrow.left",
+          "b.col.styles.arrow.right",
+          "b.col.styles.logo",
+          "b.col.styles.scroll.holder",
+          "b.col.styles.viewport",
+          "b.col.styles.filter.toggle",
+          "b.col.styles.cell[0]",
+          "b.col.styles.cell[1]",
+          "b.col.styles.cell[2]",
+          "b.col.styles.cell[3]",
+          "b.col.styles.cell[4]",
+          "b.col.styles.cell[5]"
+        ],
+        "oracle": [
+          {
+            "key": "b.col.root",
+            "mode": "node",
+            "name": "Collection Menu Variant"
+          },
+          {
+            "key": "b.col.content",
+            "mode": "node",
+            "name": "Content Area"
+          },
+          {
+            "key": "b.col.tab.styles.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_styles_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.tab.cosmetics.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_cosmetics_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.decks",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_decks",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.cards",
+            "mode": "node",
+            "path": "Collection Menu Variant",
+            "name": "CardsTab"
+          },
+          {
+            "key": "b.col.page.cosmetics",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_cosmetics",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.styles",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_styles",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.arrow.left",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_arrow_left",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.arrow.right",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_arrow_right",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.logo",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_logo",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.scroll.holder",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_scroll_holder",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.viewport",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_viewport",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.filter.toggle",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_filter_toggle",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.cell[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_cell_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.cell[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_cell_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.cell[2]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_cell_2",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.cell[3]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_cell_3",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.cell[4]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_cell_4",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.styles.cell[5]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_styles_cell_5",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "b_col_styles_settled"
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "收藏左栏「卡组/Deck」页签（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1100
+    },
+    {
+      "op": "marker",
+      "name": "b_col_decks_settled"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "b_col_decks_settled",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "b_col_decks_settled",
+      "targets_by_side": {
+        "replica": [
+          "b.col.root",
+          "b.col.content",
+          "b.col.tab.decks.highlight",
+          "b.col.page.decks",
+          "b.col.page.cards",
+          "b.col.page.cosmetics",
+          "b.col.page.styles",
+          "b.col.decks.mode.page",
+          "b.col.decks.scroll.owner",
+          "b.col.decks.cell[0]",
+          "b.col.decks.cell[1]",
+          "b.col.decks.cell[2]"
+        ],
+        "oracle": [
+          {
+            "key": "b.col.root",
+            "mode": "node",
+            "name": "Collection Menu Variant"
+          },
+          {
+            "key": "b.col.content",
+            "mode": "node",
+            "name": "Content Area"
+          },
+          {
+            "key": "b.col.tab.decks.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_decks_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.decks",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_decks",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.cards",
+            "mode": "node",
+            "path": "Collection Menu Variant",
+            "name": "CardsTab"
+          },
+          {
+            "key": "b.col.page.cosmetics",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_cosmetics",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.styles",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_styles",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.decks.mode.page",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_decks_mode_page",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.decks.scroll.owner",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_decks_scroll_owner",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.decks.cell[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_decks_cell_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.decks.cell[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_decks_cell_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.decks.cell[2]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_decks_cell_2",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "b_col_decks_settled"
+    }
+  ]
+}

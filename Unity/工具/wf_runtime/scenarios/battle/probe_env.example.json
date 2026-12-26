@@ -1,0 +1,55 @@
+{
+  "_template": "battle.probe_env.v1",
+  "calibrated": false,
+  "_status": "原始示例/设计模板：本轮只新增探针与文档，未实跑，也未生成任何 trace。当前 wf_runtime_run.py 只服务外壳 runtime_trace.jsonl，不消费本文件；E 域计划由未来的 wf_battle_run.py 消费（设计见 资料/完全复刻/方案/运行时探针分域/Gameplay_Battle_Audio_VFX_探针设计.md §八）。",
+  "_placeholders": {
+    "<RUN_DIR>": "本轮新进程的独立证据目录，例如 D:/4/_tmp_view/runtime_probe/E/battle_practice/s001_replica_run1",
+    "<PLAYER_EXE>": "由当轮源码重建的 _tmp_view/player/WarpforgePlayer.exe（本轮不构建、不启动）"
+  },
+  "replica": {
+    "cwd": "D:/4/_tmp_view/player",
+    "exe": "<PLAYER_EXE>",
+    "argv": [
+      "-screen-fullscreen", "0", "-screen-width", "1600", "-screen-height", "900",
+      "-wfscene", "Battle", "-wfdrive",
+      "-wfshot", "<RUN_DIR>/shots/auto.png",
+      "-wfquit", "240"
+    ],
+    "argv_alt_human_ui": ["-wfscene", "Battle", "-wfhuman"],
+    "env": {
+      "WF_BATTLE_TRACE_DIR": "<RUN_DIR>/replica_battle",
+      "WF_BATTLE_TRACE_HEARTBEAT_MS": "1000",
+      "WF_BATTLE_TRACE_POLL_MS": "250",
+      "WF_BATTLE_TRACE_MAX_MB": "64",
+      "WF_AUDIO_TRACE_DIR": "<RUN_DIR>/replica_audio",
+      "WF_AUDIO_TRACE_INTERVAL_MS": "100",
+      "WF_AUDIO_TRACE_HEARTBEAT_MS": "2000",
+      "WF_AUDIO_TRACE_SOURCES": "1",
+      "WF_PERF_TRACE_DIR": "<RUN_DIR>/replica_perf",
+      "WF_PERF_TRACE_WINDOW_MS": "5000",
+      "WF_PERF_TRACE_RING": "4096",
+      "WF_PERF_TRACE_HITCH_MS": "50",
+      "WF_PERF_TRACE_HITCH_MAX": "200",
+      "WF_ANIM_TRACE": "1"
+    },
+    "outputs": {
+      "battle_trace": "<RUN_DIR>/replica_battle/battle_trace.jsonl",
+      "battle_control": "<RUN_DIR>/replica_battle/battle_control.jsonl",
+      "audio_trace": "<RUN_DIR>/replica_audio/audio_trace.jsonl",
+      "perf_trace": "<RUN_DIR>/replica_perf/perf_trace.jsonl",
+      "anim_trace": "%USERPROFILE%/AppData/LocalLow/QJHWarpforge/WarpforgeReplica/WarpforgeAnimTrace/<yyyyMMdd_HHmmss>.tsv（退出后由 runner 复制进 <RUN_DIR>/replica_anim/）",
+      "log": "<RUN_DIR>/player.log（由 runner 追加 -logFile 或复制 Player.log）"
+    },
+    "notes": [
+      "三个探针各自专用门控；BattleRuntimeProbe 未设 WF_BATTLE_TRACE_DIR 时也可回落到 WF_RUNTIME_DIR。",
+      "同一目录同时设多个专用变量不会冲突（文件名不同），但会互相增加开销；做纯 perf 基线时应只开 WF_PERF_TRACE_DIR。",
+      "-wfdrive / -wfhuman 是现有 PlayerBoot 驱动参数（整局自动）；它们本身不属于产品默认路径，报告须标注 auto_drive 环境标签。",
+      "每轮必须新目录、新进程；禁止把上一轮残留目录当本轮证据。"
+    ]
+  },
+  "oracle": {
+    "_status": "本轮不改 E:/warpforge 任何探针/ModMain/DLL。原版侧现有 BattleProbe/AttackProbe/SfxProbe/AudioDiagProbe/AgentBridge 等为离线 mod 观察（L3），未来 golden runner 只读采集并逐轮归档，见设计文档 §八。",
+    "existing_outputs_to_archive": ["battle.tsv", "attack.tsv", "sfx.tsv", "sfxsrc.tsv", "audiodiag.tsv", "cemetery.tsv", "battleend.tsv", "battlelogprobe.tsv", "battleprofile.tsv", "practice.tsv", "choice.tsv", "draftflow.tsv", "draft.tsv", "tutorialgate.tsv", "perf.tsv", "heartbeat.tsv", "agent.log"],
+    "environment_tags": ["offline_mod", "fake_server", "settlement_fix_probe_installed_by_default", "audio_volume_fix_probe_installed_by_default", "tip_skip_probe_installed_by_default"]
+  }
+}

@@ -400,6 +400,7 @@ namespace CardPresentation
         /// <summary>建整个主菜单。**自检与运行时调同一个**。</summary>
         public void Build()
         {
+            SocialOfflineStore.EnsureLoaded();   // 会话446（S0.2/S0.5）：建主菜单前先载入离线社交仓库（新档在此播种 Global 样例，下面 BuildChatPreview 末尾的 UpdateChatPreviews 才会自然点亮并登记红点）；幂等、不碰联盟表
             _root = transform; BadgeWiring.RegisterDefaults(); SocialBadgeProviders.EnsureRegistered();   // 🔴 2026-10-26（B8_BN）：**红点 provider 的登记点补在这一条生产入口上**（零新增行）。原来只有 `Shell/ShellRuntime.cs:768`（壳）与 `Editor/RewardsScene.cs:3539`（自检）各调一次 ⇒ **主菜单这条独立建场路一个 provider 都没有**：`TopBar` / 左栏那几颗红点挂在 `UiBadgeNotification` 上、`Recount()` 读的是 `UiBadgeNotificationManager` 的空表 ⇒ `CampaignBadge`/`ForgeBadge` **恒 0**（`Editor/MainMenuScene.cs` 那三条红：Campaign 期望 1、锻造期望 3、以及「Notifications 里有 CampaignBadge 那一栏」）。`RegisterDefaults()` 自带 `ProviderCount > 0` 幂等闸 ⇒ 与壳那条路并存无副作用（⛔ 别改成「先清空再登记」：provider 表是全局的、清掉会让 `[PlayerBoot]` 之外的宿主丢档）。
 
             // 🆕 **2026-10-17（界面线 T16 / `N4`）**：`Safe area All` 归**壳**所有（`ShellRuntime` 建的那一颗），
@@ -3817,10 +3818,22 @@ namespace CardPresentation
             var picked = new List<SocialData.ChatMessage>();
             for (int i = all.Count - 1; i >= 0 && picked.Count < 2; i--)
                 if (all[i] != null && all[i].Channel == "Global") picked.Insert(0, all[i]);
-            if (picked.Count == 0) return;      // 原版：没有消息 ⇒ 永远走不到 `Show()`
+            // 会话446（S0.5/C02）：原版「没有消息 ⇒ 不 Show」；离线在**已有预览**时若消息被清空（例如把最后一位发言者屏蔽后
+            // 本地历史立即清除，🔶 离线口径），要同步收起预览并隐藏两行，不能把旧名字留在屏幕上。
+            if (picked.Count == 0)
+            {
+                if (_chatPreviewRow1 != null) SetPreviewRow(_chatPreviewRow1, null, null);
+                if (_chatPreviewRow2 != null) SetPreviewRow(_chatPreviewRow2, null, null);
+                _cpTween = false;
+                SetChatPreviewVisible(false);
+                return;
+            }
             if (_chatPreviewRow1 != null) SetPreviewRow(_chatPreviewRow1, picked[0].Sender, SocialData.Text(picked[0]));
-            if (picked.Count > 1 && _chatPreviewRow2 != null)
-                SetPreviewRow(_chatPreviewRow2, picked[1].Sender, SocialData.Text(picked[1]));
+            if (_chatPreviewRow2 != null)
+            {
+                if (picked.Count > 1) SetPreviewRow(_chatPreviewRow2, picked[1].Sender, SocialData.Text(picked[1]));
+                else SetPreviewRow(_chatPreviewRow2, null, null);      // 只剩 1 条时第二行收起，不残留旧名字
+            }
             ShowChatPreview();      // = 原版 `Show()`（显出 + 出场动画；⚠️ 既有自检用的 `SetChatPreviewVisible` 语义不变）
         }
 

@@ -20,10 +20,13 @@
 //  `Kind` 可为 `RawCard / Cosmetic / BoosterOffer / InAppRM / Currency / Ticket / Wildcard…`；它们**不进本文件**。
 //  ⛔ 不改 `Resources/booster_tables.json` 或任何原版提取表；`ContainerId` 只是照那张只读表的事实标注有/无。
 //
-// ============================ 🆕 会话444（B2 Phase B 第一片）后这些条目挂在哪 ============================
-//  · `Daily()` 3 件 → 生产 fixture 页 index 1（`Daily Shop Tab` 壳）· `Items()` 3 件 → index 2（`Item Shop Tab` 壳）·
-//    `VipMounted()` 1 件（`VIP Wildcard Bundle`）→ index 3（`Card Shop VIP Tab Variant` 壳）；`Vip()` 里的自编假卡包 `VIP Booster Cache` 已下线（未挂载样例）。
-//    三页都由 `ShopStorefrontManifest` 标 `OfflineFixtureSample`，⛔ 不冒充原版货架。
+// ============================ 🆕 会话444（B2 Phase B 第一片）/ 会话447 后这些条目挂在哪 ============================
+//  · 🆕 会话447：**生产清单只有 [0] Packs 真实 + [1] Gold 真实 + [2] Items 样例 + [3] VIP 样例**（`ShopStorefrontManifest.ProductionEntries`）。
+//    生产第 1 页 = 原版 `Gold Tab`（GoldShopTab / Flexible 两行 / InAppOfferContainer），数据 = `GoldOfferShelf`（官方 `ShopOffers/GoldTier1..5`）。
+//  · `Items()` 3 件 → 生产 fixture 页 index 2（`Item Shop Tab` 壳）· `VipMounted()` 1 件（`VIP Wildcard Bundle`）→ index 3（`Card Shop VIP Tab Variant` 壳）；
+//    `Vip()` 里的自编假卡包 `VIP Booster Cache` 已下线（未挂载样例）。两页在**生产清单**里仍由 `ShopStorefrontManifest` 标 `OfflineFixtureSample`，⛔ 不冒充原版货架。
+//  · `Daily()` 3 件 → 🆕 会话447 起**退出生产清单**（原版没有 DailyShopTab）；只在显式旧样例夹具清单
+//    （`ShopStorefrontManifest.LegacyFixtureEntries`，Editor 批处理旧断言用）里挂 index 1；生产货架上不再出现 Daily Gold Cache / Daily Wildcard / Daily Skulls。
 //  · `Cards()` 的 4 个自编卡包 → **已从生产页表下线（不再挂载到任何页）**，只保留为本文件的显式离线样例供历史断言 `All()==12` 与对照；
 //    生产第 0 页（原版 `Packs Tab` / BoosterShopTab）改由 `BoosterOfferShelf` 的 **11 个真实原版 ShopContainer** 驱动。
 //    ⛔ 旧四个自编英文名（Ultramarines/Sautekh/Space Wolves/Leviathan Booster）不得再出现在任何生产可见页。

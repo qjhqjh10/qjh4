@@ -1,0 +1,855 @@
+{
+  "id": "mainmenu.enter",
+  "version": 1,
+  "domain": "D1",
+  "description": "D1 主菜单进入后的稳定态基线（左导航五颗/顶栏/聊天预览/模式卡/运营卡）。只读 snapshot；未校准模板，仅 --dry-run。",
+  "calibrated": false,
+  "_calibration_notes": [
+    "replica targets 用 MainMenuProbeMap 注册的语义键（只写 {\"key\":...}，不要给 path/name/type；给了就变原生选择器查询，不走注册表）。",
+    "oracle targets 是原版离线候选选择器（path 为完整路径子串；name 支持 * ? 通配）；_cand 字段是给人看的待校准备注，oracle 探针不读未知字段。",
+    "⚠️ 原版离线端是重度 mod 化原版：主菜单模式卡被 MenuLayoutProbe 改 sizeY/重排（实拍 7 张 412×319，含 2v2/在线对战/教程注入卡；vanilla 序列化 535×414.4、无在期活动时可为 0 张）；Timer 被 EventDateProbe 改写成绝对日期；顶栏名字/头像/等级/币种被 ProfileFixProbe/CurrencyFixProbe 补写；ChatBanProbe 默认禁聊（ChatPreview 节点 active 但不可见）。这些面只能作 L3 观察，⛔ 不作 vanilla golden；L4 仅限未被改子件（面板/图标/文本结构等）且需在报告中逐项注明。",
+    "资源明细键 d1.topbar.resources.<币种>.qty/.icon 只列在 replica：原版运行期 Resource Counter Item 是克隆实例、当前 oracle 选择器无 ordinal，按币种对齐需先校准实例序号或扩展 oracle；本模板 oracle 侧不映射 → diff 的 missing_oracle 属预期覆盖缺口，不是通过。",
+    "运营/奖励活动卡 d1.mode.ops.reward_event.* 是复刻 🔶 本地模拟 Reward Event Container 1x1（数据 Resources/Art/ranked_army_bonus.json），原版该卡由 liveop 服务端下发；oracle 无对应 → 只作复刻 L2/结构观察。",
+    "默认态不存在的条件键不进本模板：四张计时卡 *.timer.description/.icon/.text（仅 liveop 归属事件带到期时刻才建）、d1.mode.event.*（仅在期活动容器）、d1.topbar.resources.{gacha_tickets,raid_medals,energy}.*、未选中导航的 *.overlay、d1.nav.event.*/a8.badge.nav.event*（🔶 自建第六颗恒隐）。",
+    "本模板只做 snapshot+shot，不做 watch；动画/hover 曲线见 nav_hover_selected / nav_hover_unselected / modecard_hover；通知见 notifications.badge_toast。",
+    "复刻侧同时会输出独立状态流 domain_state_mainmenu.jsonl（MainMenuRuntimeStateProbe）；它不参与 wf_runtime_diff，供专用事件对拍。"
+  ],
+  "_state_probe": {
+    "file": "domain_state_mainmenu.jsonl",
+    "sections": [
+      "mainMenu",
+      "windows",
+      "nav",
+      "topBar",
+      "modeCards",
+      "badges",
+      "messageToast",
+      "toastNotifications",
+      "eventBadges",
+      "inbox"
+    ]
+  },
+  "targets_by_side": {
+    "oracle": [
+      {
+        "key": "d1.menu.root",
+        "path": "Game UI/Main  Canvas/MainMenu",
+        "name": "MainMenu",
+        "first": true,
+        "mode": "node",
+        "_cand": "原版场景 Main  Canvas→MainMenu(pid38)→MainMenu(pid7 窗)；两同名层，first=true 待运行树校准"
+      },
+      {
+        "key": "d1.menu.background",
+        "path": "MainMenu/Background",
+        "name": "Background",
+        "mode": "node",
+        "_cand": "原版 Gradient（UIGradient）节点；具体实例路径待校准"
+      },
+      {
+        "key": "d1.nav.panel",
+        "path": "Safe area Only Horizontal/Navigation Panel",
+        "name": "Navigation Panel",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.panel.background",
+        "path": "Navigation Panel/Background",
+        "name": "Background",
+        "mode": "node",
+        "_cand": "name=Background/父=Navigation Panel；color 走 Image（含四角顶点色，TMP 投影才能读）"
+      },
+      {
+        "key": "d1.nav.panel.shadow",
+        "path": "Navigation Panel",
+        "name": "Panel Shadow",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.panel.separator_left",
+        "path": "Navigation Panel",
+        "name": "Separators Left",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.panel.separator_right",
+        "path": "Navigation Panel",
+        "name": "Separators Right",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.panel.buttons",
+        "path": "Navigation Panel",
+        "name": "Buttons Container",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.home.button",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Home",
+        "name": "Main Menu Navigation Button - Home",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.home.bg",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Home",
+        "name": "Text Background",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.home.icon",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Home",
+        "name": "Image",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.home.title",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Home",
+        "name": "Text (TMP)",
+        "mode": "node",
+        "_cand": "D1-NAV-022 记 TMP 节点为 Text (TMP)；实际运行名待校准（也可能是 Text）"
+      },
+      {
+        "key": "d1.nav.home.overlay",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Home",
+        "name": "Selected highlight",
+        "mode": "node",
+        "_cand": "原版五颗各常驻一颗只变 alpha；复刻只在选中颗建 → 模板只选当前默认选中的 home"
+      },
+      {
+        "key": "d1.nav.collection.button",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Collection",
+        "name": "Main Menu Navigation Button - Collection",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.collection.bg",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Collection",
+        "name": "Text Background",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.collection.icon",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Collection",
+        "name": "Image",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.collection.title",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Collection",
+        "name": "Text (TMP)",
+        "mode": "node",
+        "_cand": "D1-NAV-022 记 TMP 节点为 Text (TMP)；实际运行名待校准（也可能是 Text）"
+      },
+      {
+        "key": "d1.nav.shop.button",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Shop",
+        "name": "Main Menu Navigation Button - Shop",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.shop.bg",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Shop",
+        "name": "Text Background",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.shop.icon",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Shop",
+        "name": "Image",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.shop.title",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Shop",
+        "name": "Text (TMP)",
+        "mode": "node",
+        "_cand": "D1-NAV-022 记 TMP 节点为 Text (TMP)；实际运行名待校准（也可能是 Text）"
+      },
+      {
+        "key": "d1.nav.rewards.button",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Rewards",
+        "name": "Main Menu Navigation Button - Rewards",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.rewards.bg",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Rewards",
+        "name": "Text Background",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.rewards.icon",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Rewards",
+        "name": "Image",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.rewards.title",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Rewards",
+        "name": "Text (TMP)",
+        "mode": "node",
+        "_cand": "D1-NAV-022 记 TMP 节点为 Text (TMP)；实际运行名待校准（也可能是 Text）"
+      },
+      {
+        "key": "d1.nav.social.button",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Social",
+        "name": "Main Menu Navigation Button - Social",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.social.bg",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Social",
+        "name": "Text Background",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.social.icon",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Social",
+        "name": "Image",
+        "mode": "node"
+      },
+      {
+        "key": "d1.nav.social.title",
+        "path": "Safe area Only Horizontal/Navigation Panel/Buttons Container/Main Menu Navigation Button - Social",
+        "name": "Text (TMP)",
+        "mode": "node",
+        "_cand": "D1-NAV-022 记 TMP 节点为 Text (TMP)；实际运行名待校准（也可能是 Text）"
+      },
+      {
+        "key": "d1.topbar.root",
+        "path": "Safe area Only Horizontal/Upper bar",
+        "name": "Upper bar",
+        "mode": "node"
+      },
+      {
+        "key": "d1.topbar.background",
+        "path": "Upper bar/Background",
+        "name": "Background",
+        "mode": "node"
+      },
+      {
+        "key": "d1.topbar.settings.button",
+        "path": "Upper bar",
+        "name": "SettingsBtn",
+        "mode": "node"
+      },
+      {
+        "key": "d1.topbar.settings.icon",
+        "path": "Upper bar/SettingsBtn",
+        "name": "Image",
+        "mode": "node"
+      },
+      {
+        "key": "d1.topbar.inbox.button",
+        "path": "Upper bar/TopBarButtons",
+        "name": "InboxBtn",
+        "mode": "node"
+      },
+      {
+        "key": "d1.topbar.inbox.icon",
+        "path": "Upper bar/TopBarButtons/InboxBtn",
+        "name": "Image",
+        "mode": "node"
+      },
+      {
+        "key": "d1.topbar.challenge.button",
+        "path": "Upper bar/TopBarButtons",
+        "name": "Challenge button",
+        "mode": "node",
+        "_cand": "原版出厂 active=1 但运行期 ChallengeButton.Initialize 按待处理挑战数隐藏（默认不可见）；复刻建+SetActive(false)"
+      },
+      {
+        "key": "d1.topbar.feedback.button",
+        "path": "Upper bar/TopBarButtons",
+        "name": "Feedback Button",
+        "mode": "node",
+        "_cand": "prefab m_IsActive=false（恒隐）"
+      },
+      {
+        "key": "d1.topbar.profile.root",
+        "path": "Upper bar",
+        "name": "Player Profile",
+        "mode": "node"
+      },
+      {
+        "key": "d1.topbar.profile.background",
+        "path": "Player Profile/Background",
+        "name": "Background",
+        "mode": "node"
+      },
+      {
+        "key": "d1.topbar.profile.name",
+        "path": "Player Profile",
+        "name": "Player Name",
+        "mode": "node",
+        "_cand": "离线 ProfileFixProbe 每秒补写名字 → 运行值被 mod 补写，只作 L3"
+      },
+      {
+        "key": "d1.topbar.profile.avatar_border",
+        "path": "Avatar Item Small/Image Container",
+        "name": "Border",
+        "mode": "node",
+        "_cand": "TopBar.cs 注释：活的那面盾=Avatar Item Small/Image Container/Border（旧 prefab 同级还有出厂灰 Border）"
+      },
+      {
+        "key": "d1.topbar.profile.avatar",
+        "path": "Avatar Item Small/Image Container",
+        "name": "Image",
+        "mode": "node",
+        "_cand": "原版立绘节点；离线 ProfileFixProbe 运行时写 sprite"
+      },
+      {
+        "key": "d1.topbar.profile.level.icon",
+        "path": "Player Profile/Player Level",
+        "name": "Image",
+        "mode": "node",
+        "_cand": "D1-TOP-016 只记 Level 图标节点名 Player Level；子节点名 Image 待校准"
+      },
+      {
+        "key": "d1.topbar.profile.level.text",
+        "path": "Player Profile/Player Level",
+        "name": "Player Level Text",
+        "mode": "node"
+      },
+      {
+        "key": "d1.topbar.resources.root",
+        "path": "Upper bar",
+        "name": "Resources Bar",
+        "mode": "node"
+      },
+      {
+        "key": "d1.topbar.resources.container",
+        "path": "Upper bar/Resources Bar",
+        "name": "Resources Container",
+        "mode": "node"
+      },
+      {
+        "key": "d1.chatpreview.root",
+        "path": "Safe area Only Horizontal",
+        "name": "ChatPreview",
+        "mode": "node",
+        "_cand": "离线 ChatBanProbe 默认禁聊：节点 active 但不在屏可见 → 只 L3，不作 vanilla 可见性 golden"
+      },
+      {
+        "key": "d1.chatpreview.container",
+        "path": "ChatPreview",
+        "name": "Container",
+        "mode": "node",
+        "_cand": "原版 Filled Image(fillAmount=0 出厂)；子节点名待校准"
+      },
+      {
+        "key": "d1.chatpreview.icon",
+        "path": "ChatPreview",
+        "name": "Button",
+        "mode": "node",
+        "_cand": "图标节点名待校准（可能 Button/Chat Button）"
+      },
+      {
+        "key": "d1.chatpreview.message0",
+        "path": "ChatPreview",
+        "name": "Message Preview",
+        "mode": "node",
+        "_cand": "名称待校准（离线禁聊态文本被关）"
+      },
+      {
+        "key": "d1.chatpreview.message1",
+        "path": "ChatPreview",
+        "name": "Message Preview (1)",
+        "mode": "node",
+        "_cand": "名称待校准"
+      },
+      {
+        "key": "d1.mode.gamemodes",
+        "path": "Safe area All",
+        "name": "GameModes",
+        "mode": "node",
+        "_cand": "离线原版 GameModes 被 MenuLayoutProbe 重排（sizeY/位置改动）"
+      },
+      {
+        "key": "d1.mode.viewport",
+        "path": "GameModes",
+        "name": "Viewport",
+        "mode": "node"
+      },
+      {
+        "key": "d1.mode.content",
+        "path": "GameModes/Viewport",
+        "name": "Content",
+        "mode": "node",
+        "_cand": "原版 FlexibleGridLayout（rows2 cols20 item535×414.4）；离线 mod 后 item412×319"
+      },
+      {
+        "key": "d1.mode.skirmish.root",
+        "path": "Safe area All/GameModes/Viewport/Content",
+        "name": "*Skirmish*",
+        "first": true,
+        "mode": "node",
+        "_cand": "离线原版被 MenuLayoutProbe 重排成 7 张 412×319 卡（含 2v2/在线对战/教程注入卡）⇒ 数量/尺寸/名字均非 vanilla；此候选必须用 oracle 运行树校准"
+      },
+      {
+        "key": "d1.mode.skirmish.art",
+        "path": "Safe area All/GameModes/Viewport/Content/Skirmish Ranked Game Mode Container 1x2",
+        "name": "Background Image",
+        "mode": "node",
+        "_cand": "path 以原版 prefab 根名猜测；mod 后实例名待校准"
+      },
+      {
+        "key": "d1.mode.skirmish.title",
+        "path": "Safe area All/GameModes/Viewport/Content/Skirmish Ranked Game Mode Container 1x2",
+        "name": "Event Title",
+        "mode": "node",
+        "_cand": "offline EventDateProbe 只改 Timer，不改标题；标题数据仍由离线事件注入，非 vanilla 文案"
+      },
+      {
+        "key": "d1.mode.skirmish.border",
+        "path": "Safe area All/GameModes/Viewport/Content/Skirmish Ranked Game Mode Container 1x2",
+        "name": "Border",
+        "mode": "node",
+        "_cand": "原版 border=40k_square_border + UI Additive 九宫；候选 path 待校准"
+      },
+      {
+        "key": "d1.mode.ranked.root",
+        "path": "Safe area All/GameModes/Viewport/Content",
+        "name": "*Ranked*",
+        "first": true,
+        "mode": "node",
+        "_cand": "离线原版被 MenuLayoutProbe 重排成 7 张 412×319 卡（含 2v2/在线对战/教程注入卡）⇒ 数量/尺寸/名字均非 vanilla；此候选必须用 oracle 运行树校准"
+      },
+      {
+        "key": "d1.mode.ranked.art",
+        "path": "Safe area All/GameModes/Viewport/Content/Ranked Game Mode Container 1x2",
+        "name": "Background Image",
+        "mode": "node",
+        "_cand": "path 以原版 prefab 根名猜测；mod 后实例名待校准"
+      },
+      {
+        "key": "d1.mode.ranked.title",
+        "path": "Safe area All/GameModes/Viewport/Content/Ranked Game Mode Container 1x2",
+        "name": "Event Title",
+        "mode": "node",
+        "_cand": "offline EventDateProbe 只改 Timer，不改标题；标题数据仍由离线事件注入，非 vanilla 文案"
+      },
+      {
+        "key": "d1.mode.ranked.border",
+        "path": "Safe area All/GameModes/Viewport/Content/Ranked Game Mode Container 1x2",
+        "name": "Border",
+        "mode": "node",
+        "_cand": "原版 border=40k_square_border + UI Additive 九宫；候选 path 待校准"
+      },
+      {
+        "key": "d1.mode.draft.root",
+        "path": "Safe area All/GameModes/Viewport/Content",
+        "name": "*Draft*",
+        "first": true,
+        "mode": "node",
+        "_cand": "离线原版被 MenuLayoutProbe 重排成 7 张 412×319 卡（含 2v2/在线对战/教程注入卡）⇒ 数量/尺寸/名字均非 vanilla；此候选必须用 oracle 运行树校准"
+      },
+      {
+        "key": "d1.mode.draft.art",
+        "path": "Safe area All/GameModes/Viewport/Content/Draft Game Mode Container 1x2",
+        "name": "Background Image",
+        "mode": "node",
+        "_cand": "path 以原版 prefab 根名猜测；mod 后实例名待校准"
+      },
+      {
+        "key": "d1.mode.draft.title",
+        "path": "Safe area All/GameModes/Viewport/Content/Draft Game Mode Container 1x2",
+        "name": "Event Title",
+        "mode": "node",
+        "_cand": "offline EventDateProbe 只改 Timer，不改标题；标题数据仍由离线事件注入，非 vanilla 文案"
+      },
+      {
+        "key": "d1.mode.draft.border",
+        "path": "Safe area All/GameModes/Viewport/Content/Draft Game Mode Container 1x2",
+        "name": "Border",
+        "mode": "node",
+        "_cand": "原版 border=40k_square_border + UI Additive 九宫；候选 path 待校准"
+      },
+      {
+        "key": "d1.mode.practice.root",
+        "path": "Safe area All/GameModes/Viewport/Content",
+        "name": "*Practice*",
+        "first": true,
+        "mode": "node",
+        "_cand": "离线原版被 MenuLayoutProbe 重排成 7 张 412×319 卡（含 2v2/在线对战/教程注入卡）⇒ 数量/尺寸/名字均非 vanilla；此候选必须用 oracle 运行树校准"
+      },
+      {
+        "key": "d1.mode.practice.art",
+        "path": "Safe area All/GameModes/Viewport/Content/Base Game Mode Container 1x1",
+        "name": "Background Image",
+        "mode": "node",
+        "_cand": "path 以原版 prefab 根名猜测；mod 后实例名待校准"
+      },
+      {
+        "key": "d1.mode.practice.title",
+        "path": "Safe area All/GameModes/Viewport/Content/Base Game Mode Container 1x1",
+        "name": "Event Title",
+        "mode": "node",
+        "_cand": "offline EventDateProbe 只改 Timer，不改标题；标题数据仍由离线事件注入，非 vanilla 文案"
+      },
+      {
+        "key": "d1.mode.practice.border",
+        "path": "Safe area All/GameModes/Viewport/Content/Base Game Mode Container 1x1",
+        "name": "Border",
+        "mode": "node",
+        "_cand": "原版 border=40k_square_border + UI Additive 九宫；候选 path 待校准"
+      },
+      {
+        "key": "d1.mode.draft.state",
+        "path": "Safe area All/GameModes/Viewport/Content/Draft Game Mode Container 1x2",
+        "name": "State",
+        "mode": "node",
+        "_cand": "原版 Draft 变体专属；离线注入的选秀卡是否同 prefab 待校准"
+      },
+      {
+        "key": "d1.mode.draft.victories",
+        "path": "Safe area All/GameModes/Viewport/Content/Draft Game Mode Container 1x2",
+        "name": "Victories",
+        "mode": "node",
+        "_cand": "子路径 State/Victory Counter Icon/Victories；待校准"
+      },
+      {
+        "key": "d1.mode.ranked.rating",
+        "path": "Safe area All/GameModes/Viewport/Content/Ranked Game Mode Container 1x2",
+        "name": "Rating",
+        "mode": "node",
+        "_cand": "D1-MODE-025：仅 Ranked 变体有 Rating→Mission Milestones Progress→steps；离线 mod 卡子树待校准"
+      },
+      {
+        "key": "d1.mode.ranked.seals",
+        "path": "Safe area All/GameModes/Viewport/Content/Ranked Game Mode Container 1x2/Rating/Mission Milestones Progress",
+        "name": "steps",
+        "mode": "node",
+        "_cand": "D1-MODE-025；名称/层级待校准"
+      },
+      {
+        "key": "d1.mode.ranked.global_rating",
+        "path": "Safe area All/GameModes/Viewport/Content/Ranked Game Mode Container 1x2/Rating",
+        "name": "Global Rating",
+        "mode": "node",
+        "_cand": "待校准"
+      }
+    ],
+    "replica": [
+      {
+        "key": "d1.menu.root"
+      },
+      {
+        "key": "d1.menu.background"
+      },
+      {
+        "key": "d1.nav.panel"
+      },
+      {
+        "key": "d1.nav.panel.background"
+      },
+      {
+        "key": "d1.nav.panel.shadow"
+      },
+      {
+        "key": "d1.nav.panel.separator_left"
+      },
+      {
+        "key": "d1.nav.panel.separator_right"
+      },
+      {
+        "key": "d1.nav.panel.buttons"
+      },
+      {
+        "key": "d1.nav.home.button"
+      },
+      {
+        "key": "d1.nav.home.bg"
+      },
+      {
+        "key": "d1.nav.home.icon"
+      },
+      {
+        "key": "d1.nav.home.title"
+      },
+      {
+        "key": "d1.nav.home.overlay"
+      },
+      {
+        "key": "d1.nav.collection.button"
+      },
+      {
+        "key": "d1.nav.collection.bg"
+      },
+      {
+        "key": "d1.nav.collection.icon"
+      },
+      {
+        "key": "d1.nav.collection.title"
+      },
+      {
+        "key": "d1.nav.shop.button"
+      },
+      {
+        "key": "d1.nav.shop.bg"
+      },
+      {
+        "key": "d1.nav.shop.icon"
+      },
+      {
+        "key": "d1.nav.shop.title"
+      },
+      {
+        "key": "d1.nav.rewards.button"
+      },
+      {
+        "key": "d1.nav.rewards.bg"
+      },
+      {
+        "key": "d1.nav.rewards.icon"
+      },
+      {
+        "key": "d1.nav.rewards.title"
+      },
+      {
+        "key": "d1.nav.social.button"
+      },
+      {
+        "key": "d1.nav.social.bg"
+      },
+      {
+        "key": "d1.nav.social.icon"
+      },
+      {
+        "key": "d1.nav.social.title"
+      },
+      {
+        "key": "d1.topbar.root"
+      },
+      {
+        "key": "d1.topbar.background"
+      },
+      {
+        "key": "d1.topbar.settings.button"
+      },
+      {
+        "key": "d1.topbar.settings.icon"
+      },
+      {
+        "key": "d1.topbar.inbox.button"
+      },
+      {
+        "key": "d1.topbar.inbox.icon"
+      },
+      {
+        "key": "d1.topbar.challenge.button"
+      },
+      {
+        "key": "d1.topbar.feedback.button"
+      },
+      {
+        "key": "d1.topbar.profile.root"
+      },
+      {
+        "key": "d1.topbar.profile.background"
+      },
+      {
+        "key": "d1.topbar.profile.name"
+      },
+      {
+        "key": "d1.topbar.profile.avatar_border"
+      },
+      {
+        "key": "d1.topbar.profile.avatar"
+      },
+      {
+        "key": "d1.topbar.profile.level.icon"
+      },
+      {
+        "key": "d1.topbar.profile.level.text"
+      },
+      {
+        "key": "d1.topbar.resources.root"
+      },
+      {
+        "key": "d1.topbar.resources.container"
+      },
+      {
+        "key": "d1.topbar.resources.campaign_points.qty"
+      },
+      {
+        "key": "d1.topbar.resources.campaign_points.icon"
+      },
+      {
+        "key": "d1.topbar.resources.crystals.qty"
+      },
+      {
+        "key": "d1.topbar.resources.crystals.icon"
+      },
+      {
+        "key": "d1.topbar.resources.black_stones.qty"
+      },
+      {
+        "key": "d1.topbar.resources.black_stones.icon"
+      },
+      {
+        "key": "d1.topbar.resources.gold.qty"
+      },
+      {
+        "key": "d1.topbar.resources.gold.icon"
+      },
+      {
+        "key": "d1.chatpreview.root"
+      },
+      {
+        "key": "d1.chatpreview.container"
+      },
+      {
+        "key": "d1.chatpreview.icon"
+      },
+      {
+        "key": "d1.chatpreview.message0"
+      },
+      {
+        "key": "d1.chatpreview.message1"
+      },
+      {
+        "key": "d1.mode.gamemodes"
+      },
+      {
+        "key": "d1.mode.viewport"
+      },
+      {
+        "key": "d1.mode.content"
+      },
+      {
+        "key": "d1.mode.skirmish.root"
+      },
+      {
+        "key": "d1.mode.skirmish.art"
+      },
+      {
+        "key": "d1.mode.skirmish.title"
+      },
+      {
+        "key": "d1.mode.skirmish.border"
+      },
+      {
+        "key": "d1.mode.ranked.root"
+      },
+      {
+        "key": "d1.mode.ranked.art"
+      },
+      {
+        "key": "d1.mode.ranked.title"
+      },
+      {
+        "key": "d1.mode.ranked.border"
+      },
+      {
+        "key": "d1.mode.draft.root"
+      },
+      {
+        "key": "d1.mode.draft.art"
+      },
+      {
+        "key": "d1.mode.draft.title"
+      },
+      {
+        "key": "d1.mode.draft.border"
+      },
+      {
+        "key": "d1.mode.practice.root"
+      },
+      {
+        "key": "d1.mode.practice.art"
+      },
+      {
+        "key": "d1.mode.practice.title"
+      },
+      {
+        "key": "d1.mode.practice.border"
+      },
+      {
+        "key": "d1.mode.tutorial.root"
+      },
+      {
+        "key": "d1.mode.tutorial.art"
+      },
+      {
+        "key": "d1.mode.tutorial.title"
+      },
+      {
+        "key": "d1.mode.tutorial.border"
+      },
+      {
+        "key": "d1.mode.draft.state"
+      },
+      {
+        "key": "d1.mode.draft.victories"
+      },
+      {
+        "key": "d1.mode.ranked.rating"
+      },
+      {
+        "key": "d1.mode.ranked.seals"
+      },
+      {
+        "key": "d1.mode.ranked.global_rating"
+      },
+      {
+        "key": "d1.mode.ops.reward_event.root"
+      },
+      {
+        "key": "d1.mode.ops.reward_event.title"
+      },
+      {
+        "key": "d1.mode.ops.reward_event.timer.text"
+      },
+      {
+        "key": "d1.mode.ops.reward_event.timer.clock"
+      },
+      {
+        "key": "d1.mode.ops.reward_event.border"
+      },
+      {
+        "key": "d1.mode.ops.reward_event.badge"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000,
+      "_calibrate": "等游戏窗口出现（两端的实际就绪判据由 runner 的 ready 参数决定；首次实跑须盯 run_meta）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 300,
+      "_calibrate": "先等菜单稳定；未校准前不要改成 0"
+    },
+    {
+      "op": "marker",
+      "name": "mainmenu_enter"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "mainmenu_enter",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "mainmenu_enter",
+      "_calibrate": "稳定态快照：须在上一轮 marker 回执之后；如原版启动仍停在加载/Intro，改为先走真实输入到主菜单"
+    },
+    {
+      "op": "shot",
+      "name": "mainmenu_enter",
+      "_calibrate": "客户区截图（1600x900），同分辨率和 wf_pixdiff.py 用"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 250
+    },
+    {
+      "op": "snapshot",
+      "name": "mainmenu_enter_settled",
+      "_calibrate": "第二份稳定快照：确认资源滚数/入场动效已落终态；两次不一致时只以 settled 作基线并注明"
+    }
+  ]
+}

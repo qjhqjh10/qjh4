@@ -1,0 +1,179 @@
+{
+  "id": "mainmenu.modecard_hover",
+  "version": 1,
+  "domain": "D1",
+  "description": "D1 模式卡（默认第一张 Skirmish）真实鼠标 hover → 卡图 tint 变暗淡入的 watch 模板（验证无缩放/位移/上浮，只 ColorTint）。未校准，仅 --dry-run。",
+  "calibrated": false,
+  "_calibration_notes": [
+    "原版判据（D1-MODE-013/014）：卡根 EverguildButton ColorTint，targetGraphic=Background Image(UIParallaxImage)；Normal 白 / Highlighted & Selected 0.9607843 / Pressed 0.7843137 / Fade 0.1s；m_Transition=1 只是色偏，无 Animator、无放大/上浮/轮播位移动效。UIParallaxImage 只有常驻屏幕位置视差（shader UV），与 hover 无关。",
+    "复刻机制：模式卡 `Hit` 上的 WindowButton.TintOn(cardArtQ=Background Image)；HighlightKey 缺省 (0.9607843)*3；Update 每帧 Color.Lerp(dt/FadeSeconds=0.1)。预期 tintR/G/B/A 1→约0.9608；alpha/scaleX/scaleY 不变（1）。⚠️ 复刻的视差（ModeCardParallaxDu）是建卡时把位移烘进 UV 一次，原版是 shader 每帧 _ScreenPosition；generic snapshot/watch 不读 UV/shader 参数 → 视差本身不在本模板对拍范围（列缺口：需 UV/shader 专用探针或像素对比）。",
+    "该卡在原版离线端：菜单被 MenuLayoutProbe 改 sizeY/重排（item 412×319、7 张含 2v2/在线对战/教程等注入卡）；EventDateProbe 改 Timer；文字/贴图来自离线事件注入。所以 oracle 侧只作 L3 观察或按未改子件（Border 九宫/色偏机制）比对，⛔ 不把整卡当 vanilla golden。",
+    "props 只用两端交集 alpha/tintR/G/B/A/scaleX/scaleY。tint 之外若需原版 Image.m_Color 的具体浮点，可另用 snapshot 的 image.tint；oracle 的 ColorTint 是否乘到 m_Color 还是顶点色需首轮读数确认。",
+    "候选坐标（复刻 1920×1080 设计 × 0.8333）：Skirmish 卡 col0 x205..740 / row0 y182.8..1031.6 → 中心(472.5,607.2) → [394,506]；neutral [800,875]。未校准；原版离线卡片位置不同，须用 oracle rect 校准。"
+  ],
+  "_state_probe": {
+    "file": "domain_state_mainmenu.jsonl",
+    "sections": [
+      "modeCards"
+    ],
+    "watch_hint": "modeCards.cards[skirmish].windowButton.hovered 应 true；artTint 逐帧向 0.9608 靠近；x/y 不变；children 集合不应增减"
+  },
+  "targets_by_side": {
+    "oracle": [
+      {
+        "key": "d1.mode.skirmish.root",
+        "path": "Safe area All/GameModes/Viewport/Content",
+        "name": "*Skirmish*",
+        "first": true,
+        "mode": "node",
+        "_cand": "见上：离线原版卡实例名/数量受 mod 影响"
+      },
+      {
+        "key": "d1.mode.skirmish.art",
+        "path": "Safe area All/GameModes/Viewport/Content/Skirmish Ranked Game Mode Container 1x2",
+        "name": "Background Image",
+        "mode": "node",
+        "_cand": "候选 path 以原版 prefab 根名 Skirmish Ranked Game Mode Container 1x2 写；离线原版被 MenuLayoutProbe 重排成 7 张卡（含注入卡）且 EventDateProbe 改 Timer ⇒ 必须用 oracle 运行树校准；hover 未改子件仅 tint 可 L3"
+      },
+      {
+        "key": "d1.mode.skirmish.title",
+        "path": "Safe area All/GameModes/Viewport/Content/Skirmish Ranked Game Mode Container 1x2",
+        "name": "Event Title",
+        "mode": "node",
+        "_cand": "离线标题来自注入事件，非 vanilla 文案；只作 L3"
+      },
+      {
+        "key": "d1.mode.skirmish.border",
+        "path": "Safe area All/GameModes/Viewport/Content/Skirmish Ranked Game Mode Container 1x2",
+        "name": "Border",
+        "mode": "node",
+        "_cand": "候选待校准"
+      }
+    ],
+    "replica": [
+      {
+        "key": "d1.mode.skirmish.root"
+      },
+      {
+        "key": "d1.mode.skirmish.art"
+      },
+      {
+        "key": "d1.mode.skirmish.title"
+      },
+      {
+        "key": "d1.mode.skirmish.border"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 300
+    },
+    {
+      "op": "move",
+      "xy": [
+        800,
+        875
+      ],
+      "_calibrate": "真鼠标先移离模式卡（占位/候选背景〔注意：该点可能仍在某卡下方？若 shot 显示压在卡上需改为导航栏外空白或 [5,890] 等实测安全点〕）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 250
+    },
+    {
+      "op": "marker",
+      "name": "modecard_pre"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "modecard_pre",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "modecard_pre"
+    },
+    {
+      "op": "shot",
+      "name": "modecard_pre"
+    },
+    {
+      "op": "watch_begin",
+      "name": "modecard_skirmish_hover",
+      "targets_by_side": {
+        "oracle": [
+          {
+            "key": "d1.mode.skirmish.art",
+            "path": "Safe area All/GameModes/Viewport/Content/Skirmish Ranked Game Mode Container 1x2",
+            "name": "Background Image",
+            "mode": "node",
+            "_cand": "候选 path 以原版 prefab 根名 Skirmish Ranked Game Mode Container 1x2 写；离线原版被 MenuLayoutProbe 重排成 7 张卡（含注入卡）且 EventDateProbe 改 Timer ⇒ 必须用 oracle 运行树校准；hover 未改子件仅 tint 可 L3"
+          }
+        ],
+        "replica": [
+          {
+            "key": "d1.mode.skirmish.art"
+          }
+        ]
+      },
+      "props": [
+        "tintR",
+        "tintG",
+        "tintB",
+        "tintA",
+        "alpha",
+        "scaleX",
+        "scaleY"
+      ],
+      "max_ms": 1500
+    },
+    {
+      "op": "move",
+      "xy": [
+        394,
+        506
+      ],
+      "_calibrate": "真鼠标移到 Skirmish 卡面中部（复刻候选 [394,506]；原版离线被 mod 重排，需按 oracle 运行 rect 校准）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 900
+    },
+    {
+      "op": "watch_end",
+      "name": "modecard_skirmish_hover"
+    },
+    {
+      "op": "wait_until_trace",
+      "kind": "group_done",
+      "group": "modecard_skirmish_hover",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "modecard_hovered"
+    },
+    {
+      "op": "shot",
+      "name": "modecard_hovered"
+    },
+    {
+      "op": "move",
+      "xy": [
+        800,
+        875
+      ],
+      "_calibrate": "收尾移离卡面"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 200
+    }
+  ]
+}

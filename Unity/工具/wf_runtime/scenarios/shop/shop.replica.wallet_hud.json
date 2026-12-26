@@ -1,0 +1,120 @@
+{
+  "id": "shop.replica.wallet_hud",
+  "version": 1,
+  "domain": "C",
+  "locale": "zh",
+  "description": "C-W-02/03/04/09 跨面只读巡检（仅复刻 replica）：同一时刻采顶栏 shop.hud.* 文本/图标与 state probe 的钱包/价键对照。用于暴露静态已见的键分歧（黑石/票券：顶栏 WalletKey=null 恒 0，商店价键另有默认 2000 的键；卖卡遗留 gold 键）。不改产品、不裁决对错，只列读数。",
+  "calibrated": false,
+  "_oracle_boundary": "原版侧选择器为 C 调查报告/原版 prefab 节点名派生的候选（path/name/textContains），未在离线客户端校准、不保证命中。离线原版商店由 WfOfflineProbe/假服务端重写：shop_offers.json 自造 26 容器/13 offer/priceGold=0 免费、开包不入库；真实店表/价格/SKU/限购/钱包/库存/保底不可运行复现 ⇒ 原版侧最高 L3 结构观察，数值与经济状态一律不作 golden。",
+  "_state_probe": {
+    "file": "domain_state_shop.jsonl",
+    "schema": "wf-domain-state-shop/1",
+    "written_by": "CardPresentation.ShopEconomyStateProbe（env WF_RUNTIME_DIR 门控；同一 control.jsonl 的 marker/snapshot/stop 触发一行；why=marker|snapshot|stop，marker=名字）",
+    "env": {
+      "WF_RUNTIME_DIR": "<runner 自动设置>",
+      "WF_SHOP_STATE_INTERVAL_MS": "0（本套模板只取 marker 触发的状态行；要周期采样改 1000）"
+    },
+    "not_in_runtime_trace": "state 行写独立文件，不进 wf-runtime-trace/1；wf_runtime_diff.py 不会自动比它，后续按设计文档 §钱包一致性/交易状态机人工或新适配器对拍。",
+    "markers": [
+      "wallet_hud_before_shop",
+      "wallet_hud_in_shop",
+      "wallet_hud_done"
+    ],
+    "expect": "wallet.topbar_specs[]：crystals/gold/campaignPoints 的 wallet_key 与 shop_price_keys[].shop_wallet_key 逐字相等(alignment=same_key)；blackStones(topbar key=null, shop key=40k_general_icon_currency_blackstone)、gachaTickets(null vs 40K_icon_ticket_bundle)、energy(null vs shop_currency_sim_energy)、raidMedals(null vs shop_currency_sim_raidMedals) 为 alignment=shop_key_not_read_by_topbar：顶栏按 null 显示 0，而 ShopPriceRules.CanAfford/账本扣款读另一把键(未记账默认 2000)。wallet.candidate_keys[] 里 `gold` 为 orphan_card_sell_key：CardDetailPopup 卖副本写 `gold`，顶栏读 `40k_topmarquee_currency_gold`。ui_hud.counters[].shown/value/target 是顶栏实际显示值（滚动动画时 value 可为中间值、target 为终值）。只读列出对照，是否修产品由主代理裁决。"
+  },
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 800,
+      "_calibrate": "等主菜单与顶栏稳定（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "wallet_hud_before_shop"
+    },
+    {
+      "op": "snapshot",
+      "name": "hud_before_shop",
+      "targets": [
+        "shop.window.root",
+        "shop.hud.root",
+        "shop.hud.currency.gold.qty",
+        "shop.hud.currency.gold.icon",
+        "shop.hud.currency.crystals.qty",
+        "shop.hud.currency.crystals.icon",
+        "shop.hud.currency.blackStones.qty",
+        "shop.hud.currency.blackStones.icon",
+        "shop.hud.currency.gachaTickets.qty",
+        "shop.hud.currency.gachaTickets.icon",
+        "shop.hud.currency.raidMedals.qty",
+        "shop.hud.currency.raidMedals.icon",
+        "shop.hud.currency.campaignPoints.qty",
+        "shop.hud.currency.campaignPoints.icon",
+        "shop.hud.currency.energy.qty",
+        "shop.hud.currency.energy.icon"
+      ]
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "button": "left",
+      "times": 1,
+      "_calibrate": "主菜单左导航 SHOP（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1500,
+      "_calibrate": "等商店打开（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "wallet_hud_in_shop"
+    },
+    {
+      "op": "snapshot",
+      "name": "hud_in_shop",
+      "targets": [
+        "shop.window.root",
+        "shop.hud.root",
+        "shop.hud.currency.gold.qty",
+        "shop.hud.currency.gold.icon",
+        "shop.hud.currency.crystals.qty",
+        "shop.hud.currency.crystals.icon",
+        "shop.hud.currency.blackStones.qty",
+        "shop.hud.currency.blackStones.icon",
+        "shop.hud.currency.gachaTickets.qty",
+        "shop.hud.currency.gachaTickets.icon",
+        "shop.hud.currency.raidMedals.qty",
+        "shop.hud.currency.raidMedals.icon",
+        "shop.hud.currency.campaignPoints.qty",
+        "shop.hud.currency.campaignPoints.icon",
+        "shop.hud.currency.energy.qty",
+        "shop.hud.currency.energy.icon"
+      ]
+    },
+    {
+      "op": "shot",
+      "name": "hud_in_shop"
+    },
+    {
+      "op": "marker",
+      "name": "wallet_hud_done"
+    }
+  ],
+  "env": {
+    "WF_SHOP_STATE_INTERVAL_MS": "0"
+  },
+  "_replica_only": true,
+  "_oracle_unavailable": "原版钱包是服务端库存且离线 mod 重写顶栏/货币，无对应只读运行真值；本场景不给 oracle targets，用 --side replica 跑。",
+  "_calibration_notes": [
+    "只列 replica 注册键（无 targets_by_side.oracle）。",
+    "顶栏实际显示的币种受 MainMenuRuntime.ShouldShow 控制（默认恒显 gold/crystals/blackStones；其余 Owned>0 才出现；energy 仅 EnergyInResourcesBar=true 才插入且默认 false）。未显示的币种/无图标币种 → 对应 shop.hud.* 键预期 unresolved，属预期；以 state probe ui_hud.counters / wallet.topbar_specs 为准。"
+  ]
+}

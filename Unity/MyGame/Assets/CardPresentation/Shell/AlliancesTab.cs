@@ -132,6 +132,8 @@ namespace CardPresentation
 
         public void SetHost(SocialWindow win) { Win = win; }
 
+        bool _allianceSubscribed;
+
         public override void Setup()
         {
             // ---- `AllianceNotMemberVariant`：332.17,70.90→1919.50,1080.02（§A·1 第 48 行）----
@@ -141,16 +143,68 @@ namespace CardPresentation
             Search.Build();
 
             // ---- `AllianceMemberVariant`：332.67,162.04→1919.00,1080.02（§A·1 第 302 行附近）----
-            //   ⚠️ 出厂 act=F ⇒ 建完就关掉（它的内容仍然建出来，「可切到的状态」那一类）。
+            //   ⚠️ 出厂 act=F ⇒ 建完先关掉；下面 `Refresh()` 按当前玩家是否已入盟二选一（原版 `AlliancesTab.ToFocus/Refresh`）。
             var mv = Node(Root, "AllianceMemberVariant", new PxRect(332.67f, 162.04f, 1919.00f, 1080.02f));
             Member = mv.gameObject.AddComponent<AllianceMemberTab>();
             Member.Page = this;
             Member.Build();
             Member.gameObject.SetActive(false);
 
-            Debug.Log("[Social] 联盟页：默认 `AllianceNotMemberVariant`（未入盟）。"
-                    + "⚠️ 原版按 `AlliancesManager.CurrentGroupCached`（服务器）二选一 ⇒ **本地恒走未入盟支**，"
-                    + "`AllianceMemberVariant` 建了但**走不到**（如实记着，不是漏做）。");
+            // 🆕 2026-12-26（会话446 · 联盟离线 S0.3/S2）：载入本地权威状态（存档/沿用核心种子/🔶演示种子），订阅变更。
+            SocialData.EnsureAllianceLoaded();
+            if (!_allianceSubscribed) { SocialData.AllianceChanged += OnAllianceChanged; _allianceSubscribed = true; }
+            Refresh();
+        }
+
+        void OnEnable()
+        {
+            // 从 `Friends` 页签切回来 / 社交窗重新打开时都走这里（Setup 之前 AddComponent 会先触发一次 ⇒ 那时两支还没建）。
+            if (Search == null || Member == null) return;
+            Refresh();
+        }
+
+        void OnDestroy()
+        {
+            if (_allianceSubscribed) { SocialData.AllianceChanged -= OnAllianceChanged; _allianceSubscribed = false; }
+        }
+
+        void OnAllianceChanged()
+        {
+            if (this == null || Search == null || Member == null) return;
+            Refresh();
+        }
+
+        /// <summary>= 原版 `AlliancesTab.ToFocus/Refresh`：`CurrentGroupCached` 非空 ⇒ 只亮 `AllianceMemberVariant` 并
+        /// `Initialize`（保留其 General/Trophies 子页签）；否则只亮 `AllianceNotMemberVariant` 并 `Initialize`（Join/Create）。
+        /// 判断只认当前 Group 缓存（`SocialData.AllianceIsMember`），不按目录里的盟名猜。</summary>
+        public void ApplyMembershipState()
+        {
+            if (Search == null || Member == null) return;
+            bool inAlliance = SocialData.AllianceIsMember;
+            if (inAlliance)
+            {
+                if (Search.gameObject.activeSelf) Search.gameObject.SetActive(false);
+                if (!Member.gameObject.activeSelf) Member.gameObject.SetActive(true);   // OnEnable → Initialize
+                else if (Member.GeneralView != null) Member.RefreshFromSocialData();
+                if (Member.GeneralView == null) Member.Initialize();
+            }
+            else
+            {
+                if (Member.gameObject.activeSelf) Member.gameObject.SetActive(false);
+                if (!Search.gameObject.activeSelf) Search.gameObject.SetActive(true);   // OnEnable → Initialize（按记忆回 Join/Create）
+                if (Search.JoinAllianceView == null) Search.Build();
+                Search.Initialize();
+                Search.RefreshFromSocialData();
+            }
+        }
+
+        /// <summary>数据驱动刷新入口：先保证库存已加载/默认奖杯就位，再按是否入盟切换两支并重铺数据。</summary>
+        public void Refresh()
+        {
+            if (Search == null || Member == null) return;
+            SocialData.EnsureAllianceLoaded();
+            if (SocialData.AllianceIsMember) SocialData.EnsureAllianceTrophyDefaults();
+            ApplyMembershipState();
         }
 
         /// <summary>联盟名（`Alliance name text`）—— 两支共用一份数据源时用得上；本地恒空。

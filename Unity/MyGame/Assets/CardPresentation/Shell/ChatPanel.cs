@@ -114,6 +114,21 @@ namespace CardPresentation
         /// 🔶 自己设计（非原版）：聊天窗两个频道 `Channels = { Global, Alliance }` · 原版频道枚举值与页签文案取不到（判据③） · TODO(谁定的)｜原注：<summary>本窗的两个频道（`ChatRoom` 枚举的值 + 页签文案）。**这是我们挑的**（判据 ③）。</summary>
         public static readonly string[] Channels = { "Global", "Alliance" };
 
+        // 会话446（S3/C04）：`Channels` 是**规范频道名表**（Global=0 / Alliance=1，静态映射与既有断言仍可用）；
+        // 但一个 ChatPanel 实例实际订阅/建页的频道是**动态的**：Global 恒有；Alliance 仅当本地已在盟
+        // （`SocialData.AllianceName` 非空）且 FeatureChecker(Alliances) 开着时才加入（= 原版 ChatGlobalManager.Initialize
+        // 只订 Global，`IsInGroup` 才加订 Alliance）。未入盟时只有 1 个页签、也禁止往 Alliance 发。
+        readonly List<string> _activeChannels = new List<string>();
+        /// <summary>本实例当前订阅/建出的频道（最多 2 个，顺序 Global → Alliance）。自检读口。</summary>
+        public IReadOnlyList<string> ActiveChannels { get { return _activeChannels; } }
+        /// <summary>当前应订阅的频道（静态纯函数，按当下 `SocialData.AllianceName` / FeatureChecker 求值）。</summary>
+        public static List<string> ComputeSubscribedChannels()
+        {
+            var list = new List<string> { "Global" };
+            if (SocialOfflineStore.IsAllianceChannelActive()) list.Add("Alliance");
+            return list;
+        }
+
         public GameObject OptionsPanel { get { return _options != null ? _options.gameObject : null; } }
         public Transform TabsHolder { get { return tabHolder; } }
         public Transform EnterTextNode { get { return _enterText; } }
@@ -202,17 +217,22 @@ namespace CardPresentation
             tabButtons = tb;
             tb.options.Clear();
             visualTypes.Clear();
+            // 会话446：重开/重建时按当下联盟状态重算订阅频道；先清旧实例的引用（页/键已随 ClearChildren 销毁）
+            for (int k = 0; k < _tabBg.Length; k++) { _tabBg[k] = null; _tabBtn[k] = null; _tabRoots[k] = null; }
+            _activeChannels.Clear();
+            _activeChannels.AddRange(ComputeSubscribedChannels());
             var holder = Node(_tabCol, "Buttons", TabBtnColR);
-            for (int i = 0; i < Channels.Length; i++)
+            for (int i = 0; i < _activeChannels.Count; i++)
             {
+                bool isAlliance = _activeChannels[i] == "Alliance";
                 float top = TabBtnColR.y1 + i * TabBtnSz.y;
-                _tabRoots[i] = TabButton(holder, i, Channels[i], top, top + TabBtnSz.y);
+                _tabRoots[i] = TabButton(holder, i, _activeChannels[i], top, top + TabBtnSz.y);
                 tb.options.Add(new TabButtons.Option
                 {
-                    type = i == 0 ? WindowTabType.ChatGlobal : WindowTabType.ChatAlliance,
+                    type = isAlliance ? WindowTabType.ChatAlliance : WindowTabType.ChatGlobal,
                     button = _tabRoots[i].GetComponentInChildren<WindowButton>(true),
                 });
-                visualTypes.Add(i == 0 ? WindowTabType.ChatGlobal : WindowTabType.ChatAlliance);
+                visualTypes.Add(isAlliance ? WindowTabType.ChatAlliance : WindowTabType.ChatGlobal);
             }
             // 🔴 照原版：`tabButtonPrefab` 是**克隆母版**，`Initialize` 一进来就把它关掉。
             //    我们没有第三份，就把最后一个键当母版（原版也是这么用的）—— ⚠️ 但那会让它**不显示**。
@@ -359,8 +379,10 @@ namespace CardPresentation
             //   `Profile` 那颗 prefab 上**没有 `Localize`** ⇒ 保留原 TMP 文本 `Profile`（⛔ 别拿
             //   `PlayerProfile/Profile` 硬套 —— 它是另一扇窗的标题，没有证据表明原版这颗钮用它）。
             //   ⚠️ `acts[i]` 仍是**动作 id**（`OnOption` 按它分支 + 日志），`actTerms[i]` 只决定**印什么字**。
+            // 会话446：第 5 颗 `Profile` 的官方 Localize mTerm = `PlayerProfile/Profile`（prefab GO 1587397909062814 实读，审计 C15；
+            // 旧注释「prefab 没有 Localize」是错的）⇒ 五颗全部走官方词条。
             string[] actTerms = { "MainMenu/Chat/Add", "MainMenu/Chat/Challenge", "MainMenu/Chat/Report",
-                                  "MainMenu/Chat/Block", null };
+                                  "MainMenu/Chat/Block", "PlayerProfile/Profile" };
             for (int i = 0; i < nodes.Length; i++)
             {
                 float y = OptPanelR.y1 + 50f + i * OptRowStep;
@@ -513,11 +535,11 @@ namespace CardPresentation
         void BuildTabs()
         {
             tabs.Clear();
-            for (int i = 0; i < Channels.Length; i++)
+            for (int i = 0; i < _activeChannels.Count; i++)
             {
-                var t = Node(tabHolder, "Chat Tab " + Channels[i], TabsR);
+                var t = Node(tabHolder, "Chat Tab " + _activeChannels[i], TabsR);
                 var page = t.gameObject.AddComponent<ChatTab>();
-                page.SetHost(this, t, TabsR, Channels[i]);
+                page.SetHost(this, t, TabsR, _activeChannels[i]);
                 tabs.Add(page);
                 t.gameObject.SetActive(false);
             }
@@ -551,27 +573,68 @@ namespace CardPresentation
 
         void OnOption(string act)
         {
+            var m = OptionsFor;
+            var wm = Manager != null ? Manager : WindowsManager.Instance;
             if (act == "Challenge")
             {
-                // ★ 这一条**真的能开**（原版 `ChatPlayerOptionsPanel.Challenge` → `ChallengeManager.OpenStartChallengeWindow`）
-                Debug.Log("[Chat] `Challenge` ⇒ 开**好友挑战弹窗**（原版走 `ChallengeManager.OpenStartChallengeWindow`）");
-                var wm = Manager;
-                if (wm != null)
+                // 会话446（C16）：原版 `ChatPlayerOptionsPanel.Challenge` 用**当前消息的 playerName + playerId** 组
+                // `PlayerDuelPopUpData` → `ChallengeManager.OpenStartChallengeWindow`。⛔ 不再硬编码 prefab 调试名 Everrookie2。
+                if (m == null || string.IsNullOrEmpty(m.Sender))
                 {
-                    var d = DuelPopupWindow.Create(wm, "Everrookie2");
-                    wm.OpenWindow(d);
+                    Debug.LogWarning("[Chat] `Challenge`：当前没有选中任何消息（OptionsFor 为空）⇒ 不开挑战窗（⛔ 不用调试名顶替）");
+                    return;
                 }
-                else Debug.LogWarning("[Chat] 没有 `WindowsManager`，挑战弹窗开不了");
+                if (wm == null) wm = WindowsManager.Get();
+                var d = ChallengeManager.OpenStartChallengeWindow(m.Sender, wm, m.PlayerId);
+                if (d == null) Debug.LogWarning("[Chat] `Challenge`：挑战弹窗没开成（ChallengeManager.OpenStartChallengeWindow 返回 null）");
+                return;
+            }
+            if (act == "Profile")
+            {
+                // 会话446（C15）：开**真实对方资料窗**（与好友行 Show Profile 同一个共用口），不再只写日志
+                if (m == null) { Debug.LogWarning("[Chat] `Profile`：没有选中消息 ⇒ 不开资料窗"); return; }
+                SocialProfile.Open(wm, m);
                 return;
             }
             // 🔴 **2026-10-25（N9 · 账 329）**：原版 `Block player` / `Report message` / `Add as a friend` 三条**先弹一次二次确认**
-            //   （`ChatPlayerOptionsPanel.ShowConfirmation`，判据 `ChatPlayerOptionsPanel.cs:168-221`：`ShowPopUp(text, localizeTexts:false, closeOnEsc:false, OK/Cancel)`）
-            //   ——**这一步纯客户端、不碰服务器** ⇒ 本地可复刻、现在真的会弹（原来三条一概直接出声、确认框整个没有）。
-            // 🆕 **2026-10-28（`B90-N5`）：`Block player` 的 onConfirm 也本地化了** —— 原版 = `instance.BlockPlayer(messageData.playerId)`
-            //   （ILSpy `:245`），而它方法体 **0 处后端调用**（`ChatGlobalManager__BlockPlayer.c:27-77`）⇒ `Shell/ChatCache.BlockPlayer`；另两条仍要服务器。
+            //   （`ChatPlayerOptionsPanel.ShowConfirmation`）。会话446：确认文案改官方词条并填入发送者名（审计 C12–C14）；
+            //   Block 走离线仓库（屏蔽名单落盘 + 立刻清历史/预览）；Add 走离线仓库加好友（成功置灰）；Report 仅离线日志边界。
             if (act == "Block player" || act == "Report message" || act == "Add as a friend")
             {
-                ShowConfirmation(ConfirmTextOf(act), () => { if (act == "Block player") ChatCache.BlockPlayer(OptionsFor != null ? OptionsFor.PlayerId : null); else LogServerOnly(act); });
+                string who = m != null ? (m.Sender ?? "") : "";
+                ShowConfirmation(ConfirmTextOf(act, who), () =>
+                {
+                    if (act == "Block player")
+                    {
+                        SocialOfflineStore.BlockPlayer(m != null ? m.PlayerId : null);
+                        if (_options != null) _options.gameObject.SetActive(false);
+                        OptionsFor = null;
+                    }
+                    else if (act == "Add as a friend")
+                    {
+                        var res = m == null ? null : SocialOfflineStore.AddFriend(m.PlayerId, m.Sender);
+                        if (res != null && (res.Ok || res.Outcome == SocialOfflineStore.AddFriendOutcome.AlreadyFriend))
+                        {
+                            if (_optAddFriend != null) _optAddFriend.Interactable = false;      // 原版：成功后 Add 钮置灰
+                            if (res.Ok) Debug.Log("[Chat] `Add as a friend` ⇒ 🔶 离线本地好友表已加入「" + who + "」");
+                        }
+                        else
+                        {
+                            // 原版失败走 `CustomErrors/ErrorCloudscript`；离线目录查无此人时退回官方 CantFind 文案
+                            string err = Loc.T("CustomErrors/ErrorCloudscript");
+                            if (string.IsNullOrEmpty(err) || err == "CustomErrors/ErrorCloudscript") err = Loc.T("Demo/FriendsMenu/CantFind");
+                            MessageToast.Show(err);
+                            Debug.LogWarning("[Chat] `Add as a friend` 失败（" + (res != null ? res.Outcome.ToString() : "null") + "）⇒ 已提示：" + err);
+                        }
+                    }
+                    else
+                    {
+                        // 原版：gameAnalytics.SendReportMessage(playerId, msg+data) —— 分析上报走后端，离线无对等物，只出声、不假装已上报。
+                        Debug.Log("[Chat] `Report message`：基于离线边界，不会上报（原版走 gameAnalytics.SendReportMessage）：playerId="
+                                + (m != null ? m.PlayerId : "<null>") + " sender=" + who);
+                        LogServerOnly(act);
+                    }
+                });
                 return;
             }
             LogServerOnly(act);
@@ -586,15 +649,23 @@ namespace CardPresentation
         /// <summary>三条危险动作的确认文案。⚠️ **这几句是我们自拟的**：原版那三句是 I2 词条
         /// （`资料/普查产出_1013/WL2_四扇小窗.md:297` 现核：`…PopupButtonString` 那几个**不是序列化字段**、
         /// 运行时从 I2 填）⇒ 本地一个 value 都没有，⛔ 不硬套官方键。</summary>
-        static string ConfirmTextOf(string act)
+        static string ConfirmTextOf(string act, string playerName)
         {
+            // 会话446（C12–C14）：原版 `ChatPlayerOptionsPanel.ShowConfirmation` 的正文是 I2 词条（带发送者名）；
+            // 旧实现自拟英文三句。现在逐条走官方键并 `string.Format(译文, 发送者名)`（`{0:0}` / 纯 `{0}` 对 string 都取原名）。
+            string key;
             switch (act)
             {
-                case "Block player": return "Block this player?";
-                case "Report message": return "Report this message?";
-                case "Add as a friend": return "Send a friend request?";
-                default: return "Are you sure?";
+                case "Block player": key = "MainMenu/Chat/BlockConfirmation"; break;
+                case "Report message": key = "MainMenu/Chat/ReportConfirmation"; break;
+                case "Add as a friend": key = "MainMenu/Chat/AddConfirmation"; break;
+                default: key = "MainMenu/General/Confirm"; break;
             }
+            string fmt = Loc.T(key);
+            if (string.IsNullOrEmpty(fmt)) return "";
+            string name = playerName ?? "";
+            try { return string.Format(fmt, name); }
+            catch (System.FormatException) { return fmt; }
         }
 
         /// <summary>确认弹窗（等价实现 = ShowConfirmation，原版判据 `ChatPlayerOptionsPanel.cs:168-221`）：
@@ -654,7 +725,8 @@ namespace CardPresentation
                 _optName.SetText(m != null && !string.IsNullOrEmpty(m.Sender) ? m.Sender : "");
             if (_optAddFriend != null)
             {
-                bool alreadyFriend = m != null && IsFriend(m.PlayerId);
+                // 原版 `AddButton.interactable = 好友表里查不到该 playerId`；离线加好友也可只凭显示名成功入库 ⇒ 名字命中同样置灰
+                bool alreadyFriend = m != null && (IsFriend(m.PlayerId) || SocialOfflineStore.IsFriendName(m.Sender));
                 _optAddFriend.Interactable = !alreadyFriend;
             }
             _options.gameObject.SetActive(true); if (!float.IsNaN(rowCenterY)) { float dy = rowCenterY - (OptPanelR.y1 + OptPanelR.y2) * 0.5f; MenuDraw.ApplyPxRect(_options, _options.parent, new PxRect(OptPanelR.x1, OptPanelR.y1 + dy, OptPanelR.x2, OptPanelR.y2 + dy)); }
@@ -701,12 +773,19 @@ namespace CardPresentation
         public void CheckChatBan()
         {
             int channelType = CurrentChannelType();
-            bool banned = ChatBanProvider != null && ChatBanProvider(channelType);
+            // 会话446（C17）：测试钩子 `ChatBanProvider` 优先（旧 B102CHAT 的注入路径原样可用）；没设时走 🔶 本地可配置
+            // per-channel 模拟禁言（SocialOfflineStore，默认全 false，可落盘）。两者都不是真实服务器封禁。
+            bool banned = ChatBanProvider != null ? ChatBanProvider(channelType) : SocialOfflineStore.IsChannelMuted(channelType);
             if (_sendBtn != null) _sendBtn.Interactable = !banned;
             if (_inputHint != null)
-                _inputHint.SetText(banned ? BannedInputText : Loc.T("MainMenu/Chat/TypeMessage"));
-            Debug.Log("[Chat] 禁言检查：频道 " + channelType + " ⇒ " + (banned ? "**已禁言**（发送键置灰）" : "没禁言")
-                    + (ChatBanProvider == null ? "（本地没有禁言数据源 ⇒ 恒「没禁言」）" : ""));
+                _inputHint.SetText(banned ? Loc.T("MainMenu/Chat/ChatBanned") : Loc.T("MainMenu/Chat/TypeMessage"));   // 官方词条（旧实现自拟英文 BannedInputText 已不用）
+            if (banned)
+            {
+                var input = ChatSend.InputOf(this);
+                if (input != null && input.Editing) input.EndEdit(false);      // 原版 CheckChatBan 把输入置为不可交互：正在编辑的也退出（TextInputField 无 Interactable 属性，闸在 Begin/Send 两道）
+            }
+            Debug.Log("[Chat] 禁言检查：频道 " + channelType + " ⇒ " + (banned ? "**已禁言**（发送键置灰 · 输入不可用 · 官方 ChatBanned 文案）" : "没禁言")
+                    + (ChatBanProvider == null ? "（数据源 = SocialOfflineStore 本地模拟禁言）" : "（数据源 = 测试注入 ChatBanProvider）"));
         }
 
         /// <summary>禁言判据的接线口：参数 = 频道号（`0 = Global` / `1 = Alliance`，同 `ChatChannel.ChannelType`）。
@@ -717,12 +796,21 @@ namespace CardPresentation
         public const string BannedInputText = "You are banned from this chat channel.";
 
         /// <summary>当前页那个频道的号（`0 = Global` / `1 = Alliance`）—— 取不到页时按 0。</summary>
-        int CurrentChannelType()
+        public int CurrentChannelType()
         {
-            var tab = CurrentTabView as ChatTab;
-            string ch = tab != null ? tab.Channel : (Channels.Length > 0 ? Channels[0] : null);
-            for (int i = 0; i < Channels.Length; i++) if (Channels[i] == ch) return i;
-            return 0;
+            string ch = CurrentChannelName;
+            return ch == "Alliance" ? 1 : 0;
+        }
+
+        /// <summary>当前页的频道名（没有活动页 ⇒ 本实例订阅的第一个频道，恒为 Global）。</summary>
+        public string CurrentChannelName
+        {
+            get
+            {
+                var tab = CurrentTabView as ChatTab;
+                if (tab != null && !string.IsNullOrEmpty(tab.Channel)) return tab.Channel;
+                return _activeChannels.Count > 0 ? _activeChannels[0] : "Global";
+            }
         }
     }
 
@@ -1033,20 +1121,17 @@ namespace CardPresentation
         /// 但那边是 `private` ⇒ 本类自己算一遍（⛔ 只有这一份实现：`ChatPanel.Channels` 是唯一真值）。</summary>
         public static int ChannelIndexOf(ChatPanel win)
         {
-            string ch = null;
-            var tab = win != null ? win.CurrentTabView as ChatTab : null;
-            if (tab != null) ch = tab.Channel;
-            if (ch == null && ChatPanel.Channels.Length > 0) ch = ChatPanel.Channels[0];
-            for (int i = 0; i < ChatPanel.Channels.Length; i++) if (ChatPanel.Channels[i] == ch) return i;
-            return 0;
+            // 会话446：频道号按实例当前页的频道名映射（Global=0 / Alliance=1）；没开页回落 0
+            return win != null ? win.CurrentChannelType() : 0;
         }
 
         /// <summary>当前页那个频道是否**已禁言**（原版 `PlayerDataManager.IsBannedFromChat(channelType)`；
         /// 本仓的接线口 = <see cref="ChatPanel.ChatBanProvider"/>，默认 `null` = 一律没禁言）。</summary>
         public static bool IsBanned(ChatPanel win)
         {
+            int ch = ChannelIndexOf(win);
             var p = ChatPanel.ChatBanProvider;
-            return p != null && p(ChannelIndexOf(win));
+            return p != null ? p(ch) : SocialOfflineStore.IsChannelMuted(ch);      // 会话446：测试注入优先；没注入 ⇒ 🔶 本地模拟频道禁言（默认 false）
         }
 
         /// <summary>= 点输入框（原版 `TMP_InputField` 自己吃 `IPointerClickHandler` ⇒ 进编辑态）。
@@ -1117,8 +1202,9 @@ namespace CardPresentation
                 return false;
             }
 
-            int chIdx = ChannelIndexOf(win);
-            string channel = ChatPanel.Channels.Length > chIdx ? ChatPanel.Channels[chIdx] : ChatPanel.Channels[0];
+            // 会话446（S3/C09–C11）：发本机也是走统一离线写口 —— 去重 → 屏蔽过滤 → TryCacheMessage → 落盘 → 通知 UI/主菜单预览。
+            // 频道取本实例当前页（动态订阅：Global 恒有；Alliance 仅入盟后才有这页）。
+            string channel = win.CurrentChannelName;
             var msg = new SocialData.ChatMessage
             {
                 Type = SocialData.ChatMessage.TypeMessage,   // 50 = `Message`（原版 `ChatMessageType.Message`）
@@ -1130,17 +1216,27 @@ namespace CardPresentation
                 // 原版 `ChatMessageData.timestamp` 是**服务器**毫秒；本地没有服务器时钟 ⇒ 取本机 UTC（`TimeText` 会算成「几秒前」）
                 TimestampMs = (long)(System.DateTime.UtcNow - new System.DateTime(1970, 1, 1, 0, 0, 0, System.DateTimeKind.Utc)).TotalMilliseconds,
             };
-            SocialData.ChatMessages.Add(msg);
+            var posted = SocialOfflineStore.TryPost(channel, msg);
+            if (!posted.Posted)
+            {
+                if (posted.Duplicate)
+                    Debug.Log("[Chat] 发送键：与频道最后一条完全相同（原版 `ChatGlobalManager.IsMessageRepeated`）⇒ 不重复发布、不重复入缓存（输入框保留）。");
+                else if (posted.Filtered)
+                    Debug.LogWarning("[Chat] 发送键：发送者在屏蔽名单里 ⇒ 不入缓存。");
+                else
+                    Debug.LogWarning("[Chat] 发送键：离线写口拒收（" + (posted.Reason ?? "?") + "）⇒ 不加行。");
+                return false;
+            }
             LastSent = text;
             SendCount++;
 
             input.EndEdit(true);      // 先收编辑态（保住值，下面 Clear 才有意义）
             input.Clear();            // 原版发完清空输入框 ⇒ 占位字自己亮回来
-            win.RefreshMessages();    // 原版 `ChatTab.CheckMessages`：当前页按新条数重画
+            win.RefreshMessages();    // 原版 `ChatTab.CheckMessages`：当前页按新条数重画（离线仓库已广播过一次，幂等重画）
 
-            Debug.Log("[Chat] ⇒ 本地回显第 " + SendCount + " 条（频道 " + channel + "）：「" + text + "」"
-                    + " —— ⚠️ **离线**：原版这一跳是 `ChatGlobalManager.SendMessage*`（Photon Chat，已关服）⇒ "
-                    + "**对端收不到**，只在本机这一页看得见（用户 2026-09-26 口径）。");
+            Debug.Log("[Chat] ⇒ 本机回显第 " + SendCount + " 条（频道 " + channel + "）：「" + text + "」"
+                    + " —— ⚠️ **离线本地模拟**：原版这一跳是 `ChatGlobalManager.SendMessage*`（Photon Chat，已关服）⇒ "
+                    + "已去重/落盘/刷新预览，但**对端收不到**（不假装跨端投递）。");
             return true;
         }
     }
@@ -1199,7 +1295,14 @@ namespace CardPresentation
 
         int StartTabIndex()
         {
-            int idx = TabIndexForChannel(_startingChannel);
+            // 会话446（C04）：起始频道只在**本实例实际订阅的频道**里找（`FirstOrDefault(t => t.channel.ChannelType == startingChannel)` 的等价）；
+            // 请求 Alliance 但本机没入盟（没有该页）⇒ 回落到 Global 第 0 页。静态 `TabIndexForChannel` 仍是规范映射（Global 0 / Alliance 1）。
+            int idx = 0;
+            if (!string.IsNullOrEmpty(_startingChannel))
+            {
+                int at = _activeChannels.IndexOf(_startingChannel);
+                if (at >= 0) idx = at;
+            }
             _startingChannel = null;      // 原版 context 每次开窗由调用方新传 ⇒ 用完即清（防「上次开 Alliance、这次没传却也落 Alliance」）
             return idx;
         }

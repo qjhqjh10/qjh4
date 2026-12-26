@@ -11,7 +11,8 @@ namespace CardPresentation
     public class ShopTabPage : WindowTabBase
     {
         /// <summary>🆕 会话444：页类型由离线 storefront 清单（`ShopData.Pages[_page].Tab`）驱动，⛔ 不再按固定页号 switch。
-        /// 生产页：0 Packs = `ShopCrates`（原版 BoosterShopTab）· 1 Daily fixture = `ShopDaily` · 2 Items fixture = `ShopItems` · 3 VIP fixture = `ShopVip`。</summary>
+        /// 生产清单：0 Packs = `ShopCrates`（原版 BoosterShopTab）· 1 Gold 真页 = `ShopDaily`（原版 GoldShopTab；枚举槽位复用，枚举本体不在本域白名单）· 2 Items 样例 = `ShopItems` · 3 VIP 样例 = `ShopVip`。
+        /// 旧样例夹具清单（仅 Editor 批处理旧断言 · `ShopStorefrontManifest.LegacyFixtureEntries`）：1 = Daily 样例（Daily Shop Tab）· 2 = Items · 3 = VIP。</summary>
         public override WindowTabType Type
         {
             get
@@ -275,7 +276,8 @@ namespace CardPresentation
             //   §2·3 vs §2·4）：Grid 族 = `329.76,127.62 → 1920,1080`（1590.24×952.38，页头让出 56.68）；
             //   Flexible 族（本页 = `Packs Tab`/`BoosterShopTab`）= `163.5,0 → 1752.8,1009.1`（相对 `Tabs`）⇒
             //   绝对 **`330.67,70.94 → 1919.97,1080`**（1589.31×1009.06，页头 **INACT** ⇒ 从页顶起）。见 `FlexScrollView`。
-            var sv = MainMenuSubmenuWindow.Node(_root, "Packs Scroll View", ScrollRectNow); if (IsFlexiblePage) BuildScrollbarHorizontal(sv);   // 🆕 2026-11-02（`B116_W4` · `B-320`）：`Packs Tab`/`Generic Shop Tab` 的 `Packs Scroll View/Scrollbar Horizontal` 整棵（原版 `m_IsActive: 0`，见 `ScrollbarH` 的 doc）—— **同物理行追加 ⇒ 行数零变化**（本文件被账按 `文件:行号` 引用）
+            // 🆕 会话447：只有原版 `Packs Tab`（BoosterOfferCell 页）有 `Scrollbar Horizontal` 子树（出厂 INACT）；`Gold Tab` dump 里**没有**该子树 ⇒ 按 builder 区分，不再所有 Flexible 页都建。
+            var sv = MainMenuSubmenuWindow.Node(_root, "Packs Scroll View", ScrollRectNow); if (IsFlexiblePage && spec.Builder == ShopCellBuilder.BoosterOfferCell) BuildScrollbarHorizontal(sv);   // 🆕 2026-11-02（`B116_W4` · `B-320`）：`Packs Tab`/`Generic Shop Tab` 的 `Packs Scroll View/Scrollbar Horizontal` 整棵（原版 `m_IsActive: 0`，见 `ScrollbarH` 的 doc）—— **同物理行追加 ⇒ 行数零变化**（本文件被账按 `文件:行号` 引用）
             // ⚠️ `Scroll View`/`Viewport` 自己的 `Image` 是 `UIMask` 且 **alpha = 0** ⇒ 不画
             var vp = MainMenuSubmenuWindow.Node(sv, "Viewport", ScrollRectNow);
             // 🔴 **2026-10-13（A435 阶段 2 · 乙 · A26）**：裁切状态**长在这颗视口节点上** ——
@@ -439,7 +441,7 @@ namespace CardPresentation
             var offers = ShopData.Offers(_page);
             var pageSpec = (_page >= 0 && _page < ShopData.Pages.Length) ? ShopData.Pages[_page] : default(ShopData.PageSpec);
             // 🆕 A8：两条路的计数**每次重建都归零**（`Setup` 与滚动回调都会走到这儿）
-            DrawerCells = 0; FallbackCells = 0; OfferCells = 0;
+            DrawerCells = 0; FallbackCells = 0; OfferCells = 0; GoldCells = 0;
             bool flex = IsFlexiblePage;
             float cw = PageCellW, ch = PageCellH;
             // 列 / 行 / 内容两端（两族各一套式子；Grid 族 = 原来的算式，逐位未变）
@@ -516,6 +518,8 @@ namespace CardPresentation
                 // 🆕 会话444：真实 Packs 页 → 独立 builder `BoosterOfferCell`（原版 Booster Offer Container）；Catalog `BuildCell` 只留 fixture 页。
                 if (pageSpec.Builder == ShopCellBuilder.BoosterOfferCell)
                     BuildOfferCell(MainMenuSubmenuWindow.Node(content, "BoosterOfferContainer_" + i, r), r, i, offers[i]);
+                else if (pageSpec.Builder == ShopCellBuilder.GoldInAppOfferCell)
+                    BuildGoldCell(MainMenuSubmenuWindow.Node(content, "InAppShopContainer_" + i, r), r, i, offers[i]);
                 else
                     BuildCell(MainMenuSubmenuWindow.Node(content, "CatalogItemShopContainer_" + i, r), r, i, offers[i]);
             }
@@ -559,6 +563,56 @@ namespace CardPresentation
             whole = null; price = null;
             var content = _root != null ? _root.Find("Packs Scroll View/Viewport/Content") : null;
             var cell = content != null ? content.Find("BoosterOfferContainer_" + idx) : null;
+            if (cell == null) return;
+            var rt = cell.Find("raycast target");
+            whole = rt != null ? rt.GetComponent<WindowButton>() : null;
+            var pb = cell.Find("name-bg/Price Display Button");
+            var hit = pb != null ? pb.Find("Hit") : null;
+            price = hit != null ? hit.GetComponent<WindowButton>() : null;
+        }
+
+        // ============================================================ 🆕 2026-12-26（会话447 · SHELL-SHOP-001 续）：原版 Gold Tab 真页（GoldShopTab / InAppOfferContainer）
+        //  生产页 1 `store.gold`：原版 `Gold Tab` 壳（Flexible 两行，无 header/计时/滚动条子树）+ `GoldOfferShelf` 5 档官方词条 + `GoldOfferCell`。
+        //  与 Packs 真货架（IsRealOfferPage）分开：Gold 是真钱 IAP，⛔ 不走容器账本/开包/旧模拟库存；价签 `--` + 灰硬禁，直调 Buy 回 BuyRealMoney。
+
+        /// <summary>本页是不是 Gold Tab 真页（清单 `Builder == GoldInAppOfferCell`；生产仅页 1；夹具模式恒 false）。</summary>
+        public bool IsRealGoldPage { get { return _page >= 0 && _page < ShopData.Pages.Length && ShopData.Pages[_page].Builder == ShopCellBuilder.GoldInAppOfferCell; } }
+
+        /// <summary>自检读口：最近一页重建时 Gold `InAppOfferContainer` builder 建了几格。</summary>
+        public int GoldCells { get; private set; }
+        /// <summary>自检读口：整卡点击请求 Gold 详情（原版 OnClick→Popup；离线暂无该弹窗，只出声计数）的次数 / 最近下标。</summary>
+        public static int GoldInfoRequests { get; private set; }
+        public static int LastGoldInfoPage = -1, LastGoldInfoIndex = -1;
+        public static void ResetGoldCountersForTest() { GoldInfoRequests = 0; LastGoldInfoPage = -1; LastGoldInfoIndex = -1; GoldOfferCell.ResetArtGapNoteForTest(); }
+
+        void BuildGoldCell(Transform cell, PxRect r, int idx, ShopOffer o)
+        {
+            GoldCells++;
+            int captured = idx;
+            string txt = PriceTextOf(idx);
+            bool blocked = PriceButtonBlocked(idx);
+            GoldOfferCell.Build(_win, cell, r, idx, o, txt, blocked,
+                                () => RequestGoldInfo(captured),
+                                () => ClickOfferPrice(captured));
+        }
+
+        /// <summary>Gold 整卡点击：原版 `InAppOfferContainer.OnClick → OpenWindow(EventComponentReferenceType.Popup)`；
+        /// 离线 Gold 详情弹窗未复刻 ⇒ 只记请求 + 出声（⛔ 不扣款、不发起支付、不冒充已打开原版弹窗；如实列缺口）。</summary>
+        void RequestGoldInfo(int idx)
+        {
+            GoldInfoRequests++; LastGoldInfoPage = _page; LastGoldInfoIndex = idx;
+            var offs = ShopData.Offers(_page);
+            string nm = offs != null && idx >= 0 && idx < offs.Length ? offs[idx].Name : ("#" + idx);
+            Debug.Log("[Shop][Gold] 整卡点击「" + nm + "」：原版 InAppOfferContainer.OnClick 打开 offer Popup；离线 Gold 详情弹窗尚未复刻 ⇒ 本次只记录请求（不扣款/不发起支付）");
+        }
+
+        /// <summary>自检读口：Gold 页每格 `(WindowButton whole, WindowButton price)`。
+        /// whole = `InAppShopContainer_i/raycast target`；price = `…/name-bg/Price Display Button/Hit`。</summary>
+        public void GoldButtonsForTest(int idx, out WindowButton whole, out WindowButton price)
+        {
+            whole = null; price = null;
+            var content = _root != null ? _root.Find("Packs Scroll View/Viewport/Content") : null;
+            var cell = content != null ? content.Find("InAppShopContainer_" + idx) : null;
             if (cell == null) return;
             var rt = cell.Find("raycast target");
             whole = rt != null ? rt.GetComponent<WindowButton>() : null;
@@ -876,9 +930,11 @@ namespace CardPresentation
             //     出声 + 计数 + 回 `ShopData.BuyTradeNotWired`。⛔ 不弹等待窗、不扣款、不入库、不扣假 Available、不进旧自拟 RollPack。
             if (IsRealOfferPage)
             {
-                // 🆕 会话445：已拥有真实容器走原版 `Open ({n})` 开包（不买卖、不扣币）；未拥有才拒绝。
+                // 🆕 会话445：已拥有真实容器走原版 `Open ({n})` 开包（不买卖、不扣币）。
+                // 🆕 会话446（Phase C）：未拥有 ⇒ `BuyRealContainer`：无带证据报价仍 `RefuseTradeNotWired`（生产恒此档）；
+                //   有真报价才判可付/买得起，进了 `DoBuy → DoRealBuy → ShopData.Buy → OfflineShopLedger` 真实扣款入库。
                 if (ShopData.OwnedOf(_page, idx) > 0) return OpenOwnedOffer(idx);
-                return RefuseTradeNotWired(idx);
+                return BuyRealContainer(idx);
             }
             if (ShopData.SoldOut(_page, idx)) return RefuseSoldOut(idx);
             else if (IsOwnedCell(idx) && IsOfferFamily) return OpenOwnedOffer(idx);
@@ -935,8 +991,10 @@ namespace CardPresentation
         /// <para>🆕 **2026-10-12（A439）：买到手 ⇒ 弹领奖窗**（非容器档那几件）。判据见下面那一段注释。</para></summary>
         string DoBuy(int idx)
         {
-            // 🆕 会话444：真实卡包货架**永远不走 DoBuy**（哪怕被反射/旧回调直调）：回 `ShopData.BuyTradeNotWired` 并出声；不弹等待窗/领奖窗/开包窗。
-            if (IsRealOfferPage) return RefuseTradeNotWired(idx);
+            // 🆕 会话444：真实卡包货架**永不走下方旧自拟 `DoBuy` 链**（不弹领奖窗、不进旧模拟 RollPack）。
+            // 🆕 会话446（Phase C）：真实页分叉到 `DoRealBuy`：无带证据报价 ⇒ 仍拒绝（生产恒此档，不弹等待窗）；
+            //   有真报价 ⇒ 打开原版等待框（同步开合）→ `ShopData.Buy` → `OfflineShopLedger` 真实交易 → 成功后 `Setup()` 刷成 `Open (n)`（不自动拆包，交玩家点 Open）。
+            if (IsRealOfferPage) return DoRealBuy(idx);
             // 🆕 2026-12-26（会话443 · B2 A4）：数据层最后一道闸 —— 进任何弹窗/记账之前，**不可付的报价一律拒绝**
             //   （真钱无论 IAP 串有无、unavailable、未定义币种）。`Buy` 已先挡一次；这里挡传奇确认回调/任何绕过 `Buy` 的直调。
             //   拒绝 = 出声 + 计数，**不开等待窗**、不弹错误窗、不碰拥有数/限购、⛔ 不调用真实支付。
@@ -1670,9 +1728,21 @@ namespace CardPresentation
         public bool PriceButtonBlocked(int idx)
         {
             // 🆕 会话444/445：真实卡包货架 —— **已拥有真实容器 >0 ⇒ 按原版 `PriceDisplayButton.Setup` 可点 `Open ({n})`（不拦）**；
-            //   未拥有 ⇒ 仍硬禁（原版 store 价格/限购本地查不到、Phase C 购买/扣币/入库未接线 ⇒ `--` 灰+硬禁）。
+            //   未拥有 ⇒ 会话446（Phase C）：只有带证据真实报价且余额够才放行（`OfflineShopLedger` 真扣款入库）；生产无价源 ⇒ 仍 `--` 灰+硬禁。
             //   （会话444 曾因 `BoosterPackOpenWindow` 双 Build 先扣后退 RollPack 临时一律硬禁；会话445 已修开包窗为单次延迟 Build + 严格真容器入口。）
-            if (IsRealOfferPage) return !(ShopData.OwnedOf(_page, idx) > 0);
+            if (IsRealOfferPage)
+            {
+                // 🆕 会话446（Phase C）：已拥有 >0 ⇒ `Open (n)` 可点；未拥有 ⇒ 只有**带证据的真实报价**才按原版 `PriceDisplayButton.Setup`
+                //   判 `HasEnoughCurrency`：可付且买得起 ⇒ 可点；无真源价 / 不可付 / 买不起 ⇒ 硬禁 + 灰。
+                //   生产表为空 ⇒ 未拥有 11 件全落回 true（与 Phase B 生产观感/行为逐位相同）。
+                if (ShopData.OwnedOf(_page, idx) > 0) return false;
+                var realOffs = ShopData.Offers(_page);
+                if (realOffs == null || idx < 0 || idx >= realOffs.Length) return true;
+                var ro = realOffs[idx];
+                if (string.IsNullOrEmpty(ro.ContainerId) || !OfflineBoosterPriceBook.HasTradablePrice(ro.ContainerId)) return true;
+                if (!ShopPriceRules.IsPurchasable(ro.Price)) return true;
+                return !ShopPriceRules.CanAfford(ro.Price);
+            }
             if (IsOwnedCell(idx)) return !IsOfferFamily;
             var o = ShopData.Offers(_page);
             if (o == null || idx < 0 || idx >= o.Length) return false;
@@ -1847,12 +1917,13 @@ namespace CardPresentation
 
         /// <summary>真实卡包货架「价钮」的唯一入口（`BoosterOfferCell` 的价钮 onClick 调它；自检也可直调模拟绕过按钮）。
         /// · 🆕 会话445：已拥有真实容器（`ShopData.OwnedOf > 0`＝真实 `BoosterInventory` 库存）⇒ 原版 `Open ({n})` → `OpenOwnedOffer → OpenRealOwnedContainer` 真开包；
-        /// · 未拥有 ⇒ `RefuseTradeNotWired`（`--` 灰+硬禁；⛔ 不扣款/不入库/不扣假限购/不进自拟 RollPack/不谎报买到）。</summary>
+        /// · 🆕 会话446（Phase C）：未拥有 ⇒ `Buy(idx)`：无带证据报价仍 `RefuseTradeNotWired`（生产恒此档）；有真报价且买得起 ⇒ `DoRealBuy → OfflineShopLedger` 真扣款/入库并刷新 `Open (n)`。</summary>
         public string ClickOfferPrice(int idx)
         {
             if (!IsRealOfferPage) return Buy(idx);
             if (ShopData.OwnedOf(_page, idx) > 0) return OpenOwnedOffer(idx);
-            return RefuseTradeNotWired(idx);
+            // 🆕 会话446（Phase C）：未拥有 → 走 `Buy` 的真实页分叉；无带证据报价仍 `RefuseTradeNotWired`（生产恒此档），有真报价才进真实交易。
+            return Buy(idx);
         }
 
         /// <summary>🆕 会话445（SHELL-SHOP-003）：真实已拥有容器的 `Open ({n})` 开包路径。
@@ -1906,11 +1977,60 @@ namespace CardPresentation
             }
             else
             {
-                Debug.LogWarning("[Shop] 真实卡包货架「" + nm + "」（容器 `" + (cid ?? "<无>") + "`）**离线交易未接线**："
-                                 + "Phase C（扣款→入真实容器→回滚）未实现，旧自拟 RollPack 不算真开包 ⇒ **不买**"
-                                 + "（⛔ 不扣款、不入库、不扣假 Available、不弹等待窗、不谎报买到、不进 RollPack）");
+                Debug.LogWarning("[Shop] 真实卡包货架「" + nm + "」（容器 `" + (cid ?? "<无>") + "`）**没有带证据的原版报价**："
+                                 + "Phase C 离线交易引擎 `OfflineShopLedger` 已接通（真实钱包扣款→真实容器入库→回读/回滚），"
+                                 + "但本容器原版 store 价格/币种本地查不到、没有价格真源 ⇒ 价格闸保持 `--` 硬禁：**不买**"
+                                 + "（⛔ 不编价、不扣款、不入库、不扣假 Available、不弹等待窗、不谎报买到、不进 RollPack）");
             }
             return ShopData.BuyTradeNotWired;
+        }
+
+        // ============================================================ 🆕 会话446（Phase C · SHELL-SHOP-001）：真实容器价钮的购买分叉
+        //   ⛔ 生产态（价格真源为空）走不到真实交易：`BuyRealContainer` 第一道就是 `OfflineBoosterPriceBook.HasTradablePrice`，恒 false → `RefuseTradeNotWired`。
+        //   🔶 自己设计（非原版）：原版 `ShopOfferContainer` 点价钮 → `OnClick/TryPurchase` → `ShopStore.TryPurchase`（远端）；离线本地等价物 = `OfflineShopLedger.TryBuyBooster`（见该文件头）。
+        //   等待框仍照既有 `DoBuy`：原版 `MenuShop/WaitingPopup`（0 钮、Esc 不可关）；离线交易同步 ⇒ 同帧开合；⛔ 不加假网络延迟（非本切片范围）。
+
+        /// <summary>真实未拥有条目的购买前置闸（与原版 `PriceDisplayButton.Setup` 同序：可付 → 买得起）。</summary>
+        string BuyRealContainer(int idx)
+        {
+            var offs = ShopData.Offers(_page);
+            if (offs == null || idx < 0 || idx >= offs.Length || !offs[idx].IsRealContainerOffer) return RefuseTradeNotWired(idx);
+            var o = offs[idx];
+            if (string.IsNullOrEmpty(o.ContainerId) || !OfflineBoosterPriceBook.HasTradablePrice(o.ContainerId) || !ShopPriceRules.IsPurchasable(o.Price))
+                return RefuseTradeNotWired(idx);
+            if (!CanAfford(_page, idx)) return RefuseCannotAfford(idx);
+            return DoBuy(idx);   // real page ⇒ DoRealBuy
+        }
+
+        /// <summary>🆕 会话446（Phase C）：真实页的 `DoBuy`。只有带证据可付报价才走到这里（否则 `RefuseTradeNotWired`）。
+        /// 成功 = `ShopData.Buy → OfflineShopLedger` 真扣款 + 真入库 + 两份盘回读确认 ⇒ `Setup()` 刷成官方 `Open (n)`（⛔ 不自动开包/不发假卡）。</summary>
+        string DoRealBuy(int idx)
+        {
+            var pre = ShopData.Offers(_page);
+            if (pre == null || idx < 0 || idx >= pre.Length || !pre[idx].IsRealContainerOffer) return RefuseTradeNotWired(idx);
+            var o = pre[idx];
+            if (string.IsNullOrEmpty(o.ContainerId) || !OfflineBoosterPriceBook.HasTradablePrice(o.ContainerId) || !ShopPriceRules.IsPurchasable(o.Price))
+                return RefuseTradeNotWired(idx);
+            var wm = _win != null ? _win.Manager : null;
+            LastWaitingPopup = null; LastWaitingPopupHadNoButton = false;
+            if (wm != null)
+            {
+                LastWaitingPopup = wm.ShowMessagePopUp(WaitingPopupTerm, null, null, null, null, closeOnEsc: false);
+                LastWaitingPopupHadNoButton = LastWaitingPopup != null && !LastWaitingPopup.PrimaryVisible;
+            }
+            string got = ShopData.Buy(_page, idx);
+            if (wm != null) wm.HidePopUp(true);
+            if (!ShopData.PurchaseSucceeded(got))
+            {
+                Debug.LogWarning("[Shop] 真实容器「" + o.ContainerId + "」购买失败：`" + got + "` ⇒ 未扣款/已回滚、未入库、不刷成 Open (n)、不谎报买到"
+                                 + (OfflineShopLedger.LastOutcome.Reason != null ? "｜" + OfflineShopLedger.LastOutcome.Reason : ""));
+                return got;
+            }
+            var oc = OfflineShopLedger.LastOutcome;
+            Debug.Log("[Shop] 真实容器购买成功：`" + o.ContainerId + "` · 扣 " + oc.PriceAmount + " " + oc.Currency + "（钱包 " + oc.WalletBefore + " → " + oc.WalletAfter
+                      + "）· 真实容器库存 " + oc.OwnedBefore + " → " + oc.OwnedAfter + " · 已落盘；刷新货架为 `Open (" + oc.OwnedAfter + ")`（不自动开包，玩家点 Open 走真五槽）");
+            Setup();   // 价签从带价变为官方 Open (n)；重建同一页（含新库存）
+            return got;
         }
 
         // ============================================================ B106_W79（2026-10-31）：宿主只读口

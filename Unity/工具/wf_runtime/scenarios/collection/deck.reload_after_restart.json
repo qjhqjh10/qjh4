@@ -1,0 +1,668 @@
+{
+  "id": "b.deck.reload_after_restart",
+  "version": 1,
+  "domain": "B.deck",
+  "calibrated": false,
+  "description": "[B-DECK-20/21] 跨进程回载只读核对（第二趟）：新进程启动后打开收藏→卡组→同一套卡组→编辑器，稳定快照逐张行/张数/卡名/计数 + state 的 deck_editor.deck/library/library_decks 与 storage.deck_file 指纹；对照上一趟 deck.save_discard_reload.json 的保存后读数。模板未校准，仅 --dry-run。",
+  "_runner_note": "作为 deck.save_discard_reload.json 的 pass B：同一隔离存档根、新进程运行；只读不改。wf_runtime_run.py 每次运行都是新进程（复刻 / 原版）；不要在同一个 run 内当回载。",
+  "_calibration_notes": [
+    "所有 xy=[0,0] 占位；校准后改 calibrated=true。",
+    "必须在同一隔离存档根下跑两趟（pass A 保存 → pass B 新进程回载）；未隔离/未备份真实档前只 dry-run。",
+    "回载判据：domain_state_collection.jsonl 的 state.deck_editor.deck.card_ids/card_entries、library_decks 中该 DeckId 的逐张、storage.deck_file.fnv1a64；UI 稳定快照行文本/张数/费用分布只作辅助。"
+  ],
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1200
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "主菜单左栏「收藏」入口（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 900
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "收藏左栏「卡组/Deck」页签（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1100
+    },
+    {
+      "op": "marker",
+      "name": "b_reload_deck_list"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "b_reload_deck_list",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "b_reload_deck_list",
+      "targets_by_side": {
+        "replica": [
+          "b.col.root",
+          "b.col.tab.decks.highlight",
+          "b.col.page.decks",
+          "b.col.decks.mode.page",
+          "b.col.decks.scroll.owner",
+          "b.col.decks.cell[0]",
+          "b.col.decks.cell[1]",
+          "b.col.decks.cell[2]"
+        ],
+        "oracle": [
+          {
+            "key": "b.col.root",
+            "mode": "node",
+            "name": "Collection Menu Variant"
+          },
+          {
+            "key": "b.col.tab.decks.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_tab_decks_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.page.decks",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_page_decks",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.decks.mode.page",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_decks_mode_page",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.decks.scroll.owner",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_decks_scroll_owner",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.decks.cell[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_decks_cell_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.decks.cell[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_decks_cell_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.col.decks.cell[2]",
+            "mode": "node",
+            "path": "TODO_oracle/b_col_decks_cell_2",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "b_reload_deck_list"
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "若在模式选择页：点一个模式卡（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 800
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "点 pass A 保存的那套卡组格打开 Deck info Popup（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1000
+    },
+    {
+      "op": "shot",
+      "name": "b_reload_deck_info"
+    },
+    {
+      "op": "click_xy",
+      "xy_by_side": {
+        "oracle": [
+          0,
+          0
+        ],
+        "replica": [
+          0,
+          0
+        ]
+      },
+      "button": "left",
+      "times": 1,
+      "_calibrate": "Deck info Popup 的 Edit Deck 按钮（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1900
+    },
+    {
+      "op": "marker",
+      "name": "b_reload_editor_open"
+    },
+    {
+      "op": "wait_until_trace",
+      "marker": "b_reload_editor_open",
+      "timeout_ms": 5000
+    },
+    {
+      "op": "snapshot",
+      "name": "b_reload_editor_open",
+      "targets_by_side": {
+        "replica": [
+          "b.deck.editor.root",
+          "b.deck.name.text",
+          "b.deck.count.total",
+          "b.deck.done.button",
+          "b.deck.done.label",
+          "b.deck.done.highlight",
+          "b.deck.count.troops",
+          "b.deck.count.stratagems",
+          "b.deck.row[0]",
+          "b.deck.row[0].name",
+          "b.deck.row[0].cost_text",
+          "b.deck.row[0].copies",
+          "b.deck.row[1]",
+          "b.deck.row[1].name",
+          "b.deck.row[1].cost_text",
+          "b.deck.row[1].copies",
+          "b.deck.row[2]",
+          "b.deck.row[2].name",
+          "b.deck.row[2].cost_text",
+          "b.deck.row[2].copies",
+          "b.deck.row[3]",
+          "b.deck.row[3].name",
+          "b.deck.row[3].cost_text",
+          "b.deck.row[3].copies",
+          "b.deck.row[4]",
+          "b.deck.row[4].name",
+          "b.deck.row[4].cost_text",
+          "b.deck.row[4].copies",
+          "b.deck.row[5]",
+          "b.deck.row[5].name",
+          "b.deck.row[5].cost_text",
+          "b.deck.row[5].copies",
+          "b.deck.row[6]",
+          "b.deck.row[6].name",
+          "b.deck.row[6].copies",
+          "b.deck.row[7]",
+          "b.deck.row[7].name",
+          "b.deck.row[7].copies",
+          "b.deck.row[8]",
+          "b.deck.row[8].name",
+          "b.deck.row[8].copies",
+          "b.deck.row[9]",
+          "b.deck.row[9].name",
+          "b.deck.row[9].copies",
+          "b.deck.row[10]",
+          "b.deck.row[10].name",
+          "b.deck.row[10].copies",
+          "b.deck.row[11]",
+          "b.deck.row[11].name",
+          "b.deck.row[11].copies",
+          "b.deck.curve.bg",
+          "b.deck.curve.count_label[0]",
+          "b.deck.curve.count_label[1]",
+          "b.deck.curve.count_label[2]",
+          "b.deck.curve.count_label[3]",
+          "b.deck.curve.count_label[4]",
+          "b.deck.curve.count_label[5]",
+          "b.deck.curve.count_label[6]",
+          "b.deck.curve.count_label[7]",
+          "b.deck.curve.count_label[8]",
+          "b.deck.pool.card[0]",
+          "b.deck.pool.counter[0]",
+          "b.deck.pool.counter[1]"
+        ],
+        "oracle": [
+          {
+            "key": "b.deck.editor.root",
+            "mode": "node",
+            "name": "Deck Editing Menu"
+          },
+          {
+            "key": "b.deck.name.text",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_name_text",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.count.total",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_count_total",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.done.button",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_done_button",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.done.label",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_done_label",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.done.highlight",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_done_highlight",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.count.troops",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_count_troops",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.count.stratagems",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_count_stratagems",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[0].name",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_0_name",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[0].cost_text",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_0_cost_text",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[0].copies",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_0_copies",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[1].name",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_1_name",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[1].cost_text",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_1_cost_text",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[1].copies",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_1_copies",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[2]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_2",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[2].name",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_2_name",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[2].cost_text",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_2_cost_text",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[2].copies",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_2_copies",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[3]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_3",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[3].name",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_3_name",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[3].cost_text",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_3_cost_text",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[3].copies",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_3_copies",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[4]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_4",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[4].name",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_4_name",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[4].cost_text",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_4_cost_text",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[4].copies",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_4_copies",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[5]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_5",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[5].name",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_5_name",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[5].cost_text",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_5_cost_text",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[5].copies",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_5_copies",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[6]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_6",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[6].name",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_6_name",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[6].copies",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_6_copies",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[7]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_7",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[7].name",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_7_name",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[7].copies",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_7_copies",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[8]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_8",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[8].name",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_8_name",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[8].copies",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_8_copies",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[9]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_9",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[9].name",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_9_name",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[9].copies",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_9_copies",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[10]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_10",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[10].name",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_10_name",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[10].copies",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_10_copies",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[11]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_11",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[11].name",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_11_name",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.row[11].copies",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_row_11_copies",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.curve.bg",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_curve_bg",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.curve.count_label[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_curve_count_label_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.curve.count_label[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_curve_count_label_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.curve.count_label[2]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_curve_count_label_2",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.curve.count_label[3]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_curve_count_label_3",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.curve.count_label[4]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_curve_count_label_4",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.curve.count_label[5]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_curve_count_label_5",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.curve.count_label[6]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_curve_count_label_6",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.curve.count_label[7]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_curve_count_label_7",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.curve.count_label[8]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_curve_count_label_8",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.pool.card[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_pool_card_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.pool.counter[0]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_pool_counter_0",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          },
+          {
+            "key": "b.deck.pool.counter[1]",
+            "mode": "node",
+            "path": "TODO_oracle/b_deck_pool_counter_1",
+            "_note": "L3 候选占位：原版/离线 mod 运行树校准后替换为真实 path/name；动态克隆/池格可能需原版探针增强索引选择"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "b_reload_editor_open"
+    }
+  ]
+}

@@ -1,0 +1,960 @@
+{
+  "id": "shop.catalog_items",
+  "version": 1,
+  "domain": "C",
+  "locale": "zh",
+  "description": "C-CAT-02/03/06/08/09/10（🔶 离线样例页）：SHOP → Items 页（Item Shop Tab 壳 + 自编 3 件）稳定快照 → VIP 页（Card Shop VIP Tab Variant 壳 + 自编 1 件 + VIP Status/No VIP 两态节点）稳定快照。仅测通用 Catalog 壳/抽屉降价/文案机制；不是原版真实每日选品/Cosmetics/VIP 资格。",
+  "calibrated": false,
+  "_oracle_boundary": "原版侧选择器为 C 调查报告/原版 prefab 节点名派生的候选（path/name/textContains），未在离线客户端校准、不保证命中。离线原版商店由 WfOfflineProbe/假服务端重写：shop_offers.json 自造 26 容器/13 offer/priceGold=0 免费、开包不入库；真实店表/价格/SKU/限购/钱包/库存/保底不可运行复现 ⇒ 原版侧最高 L3 结构观察，数值与经济状态一律不作 golden。",
+  "_state_probe": {
+    "file": "domain_state_shop.jsonl",
+    "schema": "wf-domain-state-shop/1",
+    "written_by": "CardPresentation.ShopEconomyStateProbe（env WF_RUNTIME_DIR 门控；同一 control.jsonl 的 marker/snapshot/stop 触发一行；why=marker|snapshot|stop，marker=名字）",
+    "env": {
+      "WF_RUNTIME_DIR": "<runner 自动设置>",
+      "WF_SHOP_STATE_INTERVAL_MS": "0（本套模板只取 marker 触发的状态行；要周期采样改 1000）"
+    },
+    "not_in_runtime_trace": "state 行写独立文件，不进 wf-runtime-trace/1；wf_runtime_diff.py 不会自动比它，后续按设计文档 §钱包一致性/交易状态机人工或新适配器对拍。",
+    "markers": [
+      "items_sample_open",
+      "vip_sample_open",
+      "samples_done"
+    ],
+    "expect": "items_sample_open: shop_pages.pages[2].kind=OfflineFixtureSample、builder=LegacyCatalog、offers_count=3、legacy_fixture_pages=false；ui_shop.pages[2].is_flexible_page=false、offer_cells/drawer_cells/fallback_cells 读数；vip_sample_open: pages[3] offers_count=1、ui_shop.pages[3].vip_status_shown=true、vip_block_shown=false；shop_vip.is_vip/required_item_id/vip_expires_known。价格多来自 OfflineFixtureSimulated，不可作原版报价。"
+  },
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 800,
+      "_calibrate": "等主菜单稳定（占位）"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "button": "left",
+      "times": 1,
+      "_calibrate": "主菜单左导航 SHOP（占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1500,
+      "_calibrate": "等商店打开（占位）"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "button": "left",
+      "times": 1,
+      "_calibrate": "点左栏第 3 颗可见页签（ShopTabButton_2 / Items 离线样例；占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1300,
+      "_calibrate": "等切页建完（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "items_sample_open"
+    },
+    {
+      "op": "snapshot",
+      "name": "items_sample_stable",
+      "targets_by_side": {
+        "replica": [
+          "shop.window.root",
+          "shop.window.tabs",
+          "shop.tab[0].root",
+          "shop.tab[0].label",
+          "shop.tab[0].highlight",
+          "shop.tab[1].root",
+          "shop.tab[1].label",
+          "shop.tab[1].highlight",
+          "shop.tab[2].root",
+          "shop.tab[2].label",
+          "shop.tab[2].highlight",
+          "shop.tab[3].root",
+          "shop.tab[3].label",
+          "shop.tab[3].highlight",
+          "shop.page[2].root",
+          "shop.page[2].scroll",
+          "shop.page[2].viewport",
+          "shop.page[2].content",
+          "shop.page[2].header",
+          "shop.page[2].timecounter",
+          "shop.page[2].timecounter.clock",
+          "shop.page[2].timecounter.time",
+          "shop.sample.page[2].root",
+          "shop.sample.page[2].content",
+          "shop.sample.page[2].emptywarn",
+          "shop.sample.page[2].cell[0].root",
+          "shop.sample.page[2].cell[0].bg",
+          "shop.sample.page[2].cell[0].art",
+          "shop.sample.page[2].cell[0].artplaceholder",
+          "shop.sample.page[2].cell[0].placeholder.name",
+          "shop.sample.page[2].cell[0].name",
+          "shop.sample.page[2].cell[0].type",
+          "shop.sample.page[2].cell[0].available",
+          "shop.sample.page[2].cell[0].count",
+          "shop.sample.page[2].cell[0].count.text",
+          "shop.sample.page[2].cell[0].price.btn",
+          "shop.sample.page[2].cell[0].price.icon",
+          "shop.sample.page[2].cell[0].price.text",
+          "shop.sample.page[2].cell[0].price.hit",
+          "shop.sample.page[2].cell[1].root",
+          "shop.sample.page[2].cell[1].bg",
+          "shop.sample.page[2].cell[1].art",
+          "shop.sample.page[2].cell[1].artplaceholder",
+          "shop.sample.page[2].cell[1].placeholder.name",
+          "shop.sample.page[2].cell[1].name",
+          "shop.sample.page[2].cell[1].type",
+          "shop.sample.page[2].cell[1].available",
+          "shop.sample.page[2].cell[1].count",
+          "shop.sample.page[2].cell[1].count.text",
+          "shop.sample.page[2].cell[1].price.btn",
+          "shop.sample.page[2].cell[1].price.icon",
+          "shop.sample.page[2].cell[1].price.text",
+          "shop.sample.page[2].cell[1].price.hit",
+          "shop.sample.page[2].cell[2].root",
+          "shop.sample.page[2].cell[2].bg",
+          "shop.sample.page[2].cell[2].art",
+          "shop.sample.page[2].cell[2].artplaceholder",
+          "shop.sample.page[2].cell[2].placeholder.name",
+          "shop.sample.page[2].cell[2].name",
+          "shop.sample.page[2].cell[2].type",
+          "shop.sample.page[2].cell[2].available",
+          "shop.sample.page[2].cell[2].count",
+          "shop.sample.page[2].cell[2].count.text",
+          "shop.sample.page[2].cell[2].price.btn",
+          "shop.sample.page[2].cell[2].price.icon",
+          "shop.sample.page[2].cell[2].price.text",
+          "shop.sample.page[2].cell[2].price.hit"
+        ],
+        "oracle": [
+          {
+            "key": "shop.window.root",
+            "mode": "node",
+            "name": "Shop Menu Variant"
+          },
+          {
+            "key": "shop.window.tabs",
+            "mode": "node",
+            "path": "Tab Buttons",
+            "name": "Buttons"
+          },
+          {
+            "key": "shop.tab[0].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_0"
+          },
+          {
+            "key": "shop.tab[0].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[0].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.tab[1].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_1"
+          },
+          {
+            "key": "shop.tab[1].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[1].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.tab[2].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_2"
+          },
+          {
+            "key": "shop.tab[2].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[2].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.tab[3].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_3"
+          },
+          {
+            "key": "shop.tab[3].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[3].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.page[2].root",
+            "mode": "node",
+            "name": "Item Shop Tab"
+          },
+          {
+            "key": "shop.page[2].scroll",
+            "mode": "node",
+            "path": "Item Shop Tab",
+            "name": "Packs Scroll View"
+          },
+          {
+            "key": "shop.page[2].viewport",
+            "mode": "node",
+            "path": "Item Shop Tab/Packs Scroll View",
+            "name": "Viewport"
+          },
+          {
+            "key": "shop.page[2].content",
+            "mode": "node",
+            "path": "Item Shop Tab/Packs Scroll View/Viewport",
+            "name": "Content"
+          },
+          {
+            "key": "shop.page[2].header",
+            "mode": "node",
+            "path": "Item Shop Tab",
+            "name": "daily shop header"
+          },
+          {
+            "key": "shop.page[2].timecounter",
+            "mode": "node",
+            "path": "Item Shop Tab/daily shop header",
+            "name": "TimeCounter"
+          },
+          {
+            "key": "shop.page[2].timecounter.clock",
+            "mode": "node",
+            "path": "Item Shop Tab/daily shop header/TimeCounter/Clock Icon",
+            "name": "Icon"
+          },
+          {
+            "key": "shop.page[2].timecounter.time",
+            "mode": "node",
+            "path": "Item Shop Tab/daily shop header/TimeCounter",
+            "name": "Time"
+          },
+          {
+            "key": "shop.sample.page[2].root",
+            "mode": "node",
+            "name": "Item Shop Tab"
+          },
+          {
+            "key": "shop.sample.page[2].content",
+            "mode": "node",
+            "path": "Item Shop Tab/Packs Scroll View/Viewport",
+            "name": "Content"
+          },
+          {
+            "key": "shop.sample.page[2].emptywarn",
+            "mode": "node",
+            "path": "Item Shop Tab",
+            "name": "Empty Collection Warning"
+          },
+          {
+            "key": "shop.sample.page[2].cell[0].root",
+            "mode": "node",
+            "path": "Item Shop Tab/Packs Scroll View/Viewport/Content",
+            "name": "Catalog Item Shop Container"
+          },
+          {
+            "key": "shop.sample.page[2].cell[0].bg",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.sample.page[2].cell[0].art",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Art"
+          },
+          {
+            "key": "shop.sample.page[2].cell[0].artplaceholder",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "ArtPlaceholder"
+          },
+          {
+            "key": "shop.sample.page[2].cell[0].placeholder.name",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "PlaceholderName"
+          },
+          {
+            "key": "shop.sample.page[2].cell[0].name",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Name"
+          },
+          {
+            "key": "shop.sample.page[2].cell[0].type",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Type"
+          },
+          {
+            "key": "shop.sample.page[2].cell[0].available",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Available Counter"
+          },
+          {
+            "key": "shop.sample.page[2].cell[0].count",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Counter"
+          },
+          {
+            "key": "shop.sample.page[2].cell[0].count.text",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Text (TMP)"
+          },
+          {
+            "key": "shop.sample.page[2].cell[0].price.btn",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.sample.page[2].cell[0].price.icon",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Price Icon"
+          },
+          {
+            "key": "shop.sample.page[2].cell[0].price.text",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Button Text"
+          },
+          {
+            "key": "shop.sample.page[2].cell[0].price.hit",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.sample.page[2].cell[1].root",
+            "mode": "node",
+            "path": "Item Shop Tab/Packs Scroll View/Viewport/Content",
+            "name": "Catalog Item Shop Container"
+          },
+          {
+            "key": "shop.sample.page[2].cell[1].bg",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.sample.page[2].cell[1].art",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Art"
+          },
+          {
+            "key": "shop.sample.page[2].cell[1].artplaceholder",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "ArtPlaceholder"
+          },
+          {
+            "key": "shop.sample.page[2].cell[1].placeholder.name",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "PlaceholderName"
+          },
+          {
+            "key": "shop.sample.page[2].cell[1].name",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Name"
+          },
+          {
+            "key": "shop.sample.page[2].cell[1].type",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Type"
+          },
+          {
+            "key": "shop.sample.page[2].cell[1].available",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Available Counter"
+          },
+          {
+            "key": "shop.sample.page[2].cell[1].count",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Counter"
+          },
+          {
+            "key": "shop.sample.page[2].cell[1].count.text",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Text (TMP)"
+          },
+          {
+            "key": "shop.sample.page[2].cell[1].price.btn",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.sample.page[2].cell[1].price.icon",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Price Icon"
+          },
+          {
+            "key": "shop.sample.page[2].cell[1].price.text",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Button Text"
+          },
+          {
+            "key": "shop.sample.page[2].cell[1].price.hit",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.sample.page[2].cell[2].root",
+            "mode": "node",
+            "path": "Item Shop Tab/Packs Scroll View/Viewport/Content",
+            "name": "Catalog Item Shop Container"
+          },
+          {
+            "key": "shop.sample.page[2].cell[2].bg",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.sample.page[2].cell[2].art",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Art"
+          },
+          {
+            "key": "shop.sample.page[2].cell[2].artplaceholder",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "ArtPlaceholder"
+          },
+          {
+            "key": "shop.sample.page[2].cell[2].placeholder.name",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "PlaceholderName"
+          },
+          {
+            "key": "shop.sample.page[2].cell[2].name",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Name"
+          },
+          {
+            "key": "shop.sample.page[2].cell[2].type",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Type"
+          },
+          {
+            "key": "shop.sample.page[2].cell[2].available",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Available Counter"
+          },
+          {
+            "key": "shop.sample.page[2].cell[2].count",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Counter"
+          },
+          {
+            "key": "shop.sample.page[2].cell[2].count.text",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Text (TMP)"
+          },
+          {
+            "key": "shop.sample.page[2].cell[2].price.btn",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.sample.page[2].cell[2].price.icon",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Price Icon"
+          },
+          {
+            "key": "shop.sample.page[2].cell[2].price.text",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Button Text"
+          },
+          {
+            "key": "shop.sample.page[2].cell[2].price.hit",
+            "mode": "node",
+            "path": "Item Shop Tab/Catalog Item Shop Container",
+            "name": "Hit"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "items_sample_stable"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "button": "left",
+      "times": 1,
+      "_calibrate": "点左栏第 4 颗可见页签（ShopTabButton_3 / VIP 离线样例；占位）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1300,
+      "_calibrate": "等切页建完（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "vip_sample_open"
+    },
+    {
+      "op": "snapshot",
+      "name": "vip_sample_stable",
+      "targets_by_side": {
+        "replica": [
+          "shop.window.root",
+          "shop.window.tabs",
+          "shop.tab[0].root",
+          "shop.tab[0].label",
+          "shop.tab[0].highlight",
+          "shop.tab[1].root",
+          "shop.tab[1].label",
+          "shop.tab[1].highlight",
+          "shop.tab[2].root",
+          "shop.tab[2].label",
+          "shop.tab[2].highlight",
+          "shop.tab[3].root",
+          "shop.tab[3].label",
+          "shop.tab[3].highlight",
+          "shop.page[3].root",
+          "shop.page[3].scroll",
+          "shop.page[3].viewport",
+          "shop.page[3].content",
+          "shop.page[3].header",
+          "shop.page[3].timecounter",
+          "shop.page[3].timecounter.refreshtext",
+          "shop.page[3].timecounter.time",
+          "shop.sample.page[3].root",
+          "shop.sample.page[3].content",
+          "shop.sample.page[3].emptywarn",
+          "shop.sample.page[3].cell[0].root",
+          "shop.sample.page[3].cell[0].bg",
+          "shop.sample.page[3].cell[0].art",
+          "shop.sample.page[3].cell[0].artplaceholder",
+          "shop.sample.page[3].cell[0].placeholder.name",
+          "shop.sample.page[3].cell[0].name",
+          "shop.sample.page[3].cell[0].type",
+          "shop.sample.page[3].cell[0].available",
+          "shop.sample.page[3].cell[0].count",
+          "shop.sample.page[3].cell[0].count.text",
+          "shop.sample.page[3].cell[0].price.btn",
+          "shop.sample.page[3].cell[0].price.icon",
+          "shop.sample.page[3].cell[0].price.text",
+          "shop.sample.page[3].cell[0].price.hit",
+          "shop.vip.status",
+          "shop.vip.status.yes",
+          "shop.vip.status.icon",
+          "shop.vip.status.timer",
+          "shop.vip.status.timer.icon",
+          "shop.vip.status.timer.text",
+          "shop.vip.block",
+          "shop.vip.block.input",
+          "shop.vip.block.inputhit",
+          "shop.vip.block.shadow",
+          "shop.vip.block.text",
+          "shop.vip.block.tipicon",
+          "shop.vip.block.tiphit"
+        ],
+        "oracle": [
+          {
+            "key": "shop.window.root",
+            "mode": "node",
+            "name": "Shop Menu Variant"
+          },
+          {
+            "key": "shop.window.tabs",
+            "mode": "node",
+            "path": "Tab Buttons",
+            "name": "Buttons"
+          },
+          {
+            "key": "shop.tab[0].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_0"
+          },
+          {
+            "key": "shop.tab[0].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[0].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.tab[1].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_1"
+          },
+          {
+            "key": "shop.tab[1].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[1].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.tab[2].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_2"
+          },
+          {
+            "key": "shop.tab[2].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[2].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.tab[3].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_3"
+          },
+          {
+            "key": "shop.tab[3].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[3].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.page[3].root",
+            "mode": "node",
+            "name": "Card Shop VIP Tab Variant"
+          },
+          {
+            "key": "shop.page[3].scroll",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant",
+            "name": "Packs Scroll View"
+          },
+          {
+            "key": "shop.page[3].viewport",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Packs Scroll View",
+            "name": "Viewport"
+          },
+          {
+            "key": "shop.page[3].content",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Packs Scroll View/Viewport",
+            "name": "Content"
+          },
+          {
+            "key": "shop.page[3].header",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant",
+            "name": "daily shop header"
+          },
+          {
+            "key": "shop.page[3].timecounter",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/daily shop header",
+            "name": "TimeCounter"
+          },
+          {
+            "key": "shop.page[3].timecounter.refreshtext",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/daily shop header/TimeCounter",
+            "name": "RefreshText"
+          },
+          {
+            "key": "shop.page[3].timecounter.time",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/daily shop header/TimeCounter",
+            "name": "Time"
+          },
+          {
+            "key": "shop.sample.page[3].root",
+            "mode": "node",
+            "name": "Card Shop VIP Tab Variant"
+          },
+          {
+            "key": "shop.sample.page[3].content",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Packs Scroll View/Viewport",
+            "name": "Content"
+          },
+          {
+            "key": "shop.sample.page[3].emptywarn",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant",
+            "name": "Empty Collection Warning"
+          },
+          {
+            "key": "shop.sample.page[3].cell[0].root",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Packs Scroll View/Viewport/Content",
+            "name": "Catalog Item Shop Container"
+          },
+          {
+            "key": "shop.sample.page[3].cell[0].bg",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Catalog Item Shop Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.sample.page[3].cell[0].art",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Catalog Item Shop Container",
+            "name": "Art"
+          },
+          {
+            "key": "shop.sample.page[3].cell[0].artplaceholder",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Catalog Item Shop Container",
+            "name": "ArtPlaceholder"
+          },
+          {
+            "key": "shop.sample.page[3].cell[0].placeholder.name",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Catalog Item Shop Container",
+            "name": "PlaceholderName"
+          },
+          {
+            "key": "shop.sample.page[3].cell[0].name",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Catalog Item Shop Container",
+            "name": "Name"
+          },
+          {
+            "key": "shop.sample.page[3].cell[0].type",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Catalog Item Shop Container",
+            "name": "Type"
+          },
+          {
+            "key": "shop.sample.page[3].cell[0].available",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Catalog Item Shop Container",
+            "name": "Available Counter"
+          },
+          {
+            "key": "shop.sample.page[3].cell[0].count",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Catalog Item Shop Container",
+            "name": "Counter"
+          },
+          {
+            "key": "shop.sample.page[3].cell[0].count.text",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Catalog Item Shop Container",
+            "name": "Text (TMP)"
+          },
+          {
+            "key": "shop.sample.page[3].cell[0].price.btn",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Catalog Item Shop Container",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.sample.page[3].cell[0].price.icon",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Catalog Item Shop Container",
+            "name": "Price Icon"
+          },
+          {
+            "key": "shop.sample.page[3].cell[0].price.text",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Catalog Item Shop Container",
+            "name": "Button Text"
+          },
+          {
+            "key": "shop.sample.page[3].cell[0].price.hit",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Catalog Item Shop Container",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.vip.status",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/daily shop header",
+            "name": "VIP Status"
+          },
+          {
+            "key": "shop.vip.status.yes",
+            "mode": "node",
+            "path": "daily shop header/VIP Status",
+            "name": "Yes VIP"
+          },
+          {
+            "key": "shop.vip.status.icon",
+            "mode": "node",
+            "path": "daily shop header/VIP Status",
+            "name": "VIP Icon"
+          },
+          {
+            "key": "shop.vip.status.timer",
+            "mode": "node",
+            "path": "daily shop header/VIP Status",
+            "name": "VIP Timer"
+          },
+          {
+            "key": "shop.vip.status.timer.icon",
+            "mode": "node",
+            "path": "daily shop header/VIP Status",
+            "name": "Icon"
+          },
+          {
+            "key": "shop.vip.status.timer.text",
+            "mode": "node",
+            "path": "daily shop header/VIP Status",
+            "name": "Timer Text"
+          },
+          {
+            "key": "shop.vip.block",
+            "mode": "node",
+            "path": "Card Shop VIP Tab Variant/Packs Scroll View",
+            "name": "No VIP"
+          },
+          {
+            "key": "shop.vip.block.input",
+            "mode": "node",
+            "path": "Packs Scroll View/No VIP/Block Input"
+          },
+          {
+            "key": "shop.vip.block.inputhit",
+            "mode": "node",
+            "path": "Packs Scroll View/No VIP",
+            "name": "BlockInputHit"
+          },
+          {
+            "key": "shop.vip.block.shadow",
+            "mode": "node",
+            "path": "Packs Scroll View/No VIP",
+            "name": "Shadow drop"
+          },
+          {
+            "key": "shop.vip.block.text",
+            "mode": "node",
+            "path": "Packs Scroll View/No VIP",
+            "name": "No VIP"
+          },
+          {
+            "key": "shop.vip.block.tipicon",
+            "mode": "node",
+            "path": "Packs Scroll View/No VIP",
+            "name": "tooltip trigger"
+          },
+          {
+            "key": "shop.vip.block.tiphit",
+            "mode": "node",
+            "path": "Packs Scroll View/No VIP",
+            "name": "Hit"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "vip_sample_stable"
+    },
+    {
+      "op": "marker",
+      "name": "samples_done"
+    }
+  ],
+  "env": {
+    "WF_SHOP_STATE_INTERVAL_MS": "0"
+  },
+  "_sample_pages": {
+    "2": "fixture.items 🔶 OfflineFixtureSample（生产页 2）",
+    "3": "fixture.vip 🔶 OfflineFixtureSample（生产页 3，VIP 挂载仅 1 件商品档）"
+  },
+  "_calibration_notes": [
+    "`shop.sample.*` 前缀明示离线样例（Fixture），不得当原版目录/价格/资格。",
+    "CatalogItemShopContainer_i 里走 ItemDrawer 时可能没有 `/Art` 或 `/ArtPlaceholder`；两条都为候选键，走抽屉时预期 unresolved（缺口）。`Available Counter` 仅限购>0 建。",
+    "VIP 生产 IsVip=true（RequiredItemId 空 ⇒ CanPurchase 对照原版条件①为真）⇒ `shop.vip.status*` 应解析、`shop.vip.block*` 预期 unresolved；如用夹具切非 VIP 态则相反。",
+    "`shop.page[2].timecounter.clock` 与 `shop.page[3].timecounter.refreshtext` 对应两页不同的第一子件（Clock Icon vs Refreshes in:）；若 PageShowsTimer=false 整块 TimeCounter 会被 SetActive(false) 但仍存在。"
+  ]
+}

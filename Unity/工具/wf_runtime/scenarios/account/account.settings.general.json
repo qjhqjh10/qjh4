@@ -1,0 +1,101 @@
+{
+  "id": "account.settings.general",
+  "version": 1,
+  "domain": "D3",
+  "description": "[未校准 · 仅设计 · 后半段会改设置] General 页（默认页）：版本文字、语言下拉闭合/展开、Disable Bots / Disable Notifications / Touch Input 三行复选、Redeem Code 与退出游戏两钮；Redeem 兑换弹窗/退出确认只登记节点，不点（会出系统/退出流程）。",
+  "calibrated": false,
+  "_evidence_scope": "General 页主体原版未改；原版离线版本文字被 GameVersionProbe 覆盖为中文化版本标签 → version 文本只作 L3；语言下拉展开后列表由 TMP_Dropdown 运行时克隆，可争取 L4（待校准）。",
+  "_state_mutation_warning": "Disable Bots / Touch Input 行点击会写 PlayerPrefs 并改变输入/机器人行为；仅在隔离档或可还原环境跑。语言行只展开/收起不选，不写盘。",
+  "_mouse_budget": {"suggested_real_clicks": 5, "suggested_drags": 0, "suggested_wheel": 0, "warmup_ms": 1800, "settle_ms": 700, "note": "开窗1（默认 General）+ 语言框开1/关1 + Disable Bots 1 + Touch Input 1。若只读验证：停在 general_after_lang_close。"},
+  "_calibration_notes": [
+    "原版语言下拉候选按 A_shell_system.md §A5.3：PREF `General Tab/Language Selector/LanguagesDropdown`；子件 Label/Arrow/Template 为 TMP_Dropdown 结构候选。",
+    "原版复选在 `General Tab/Checkboxes/{Disable Bots,Touch Input}`（§A5.4/5.5）；复刻把它们直接挂在 General Tab 下。",
+    "原版底部两钮在 `General Tab/Bottom Buttons/{Redeem Code,Close Game Button}`（§A5.6/5.7）；复刻直接挂 General Tab。",
+    "Dropdown List 仅在首次展开后存在；闭合基线不请求 list 键。坐标全为占位。"
+  ],
+  "targets_by_side": {
+    "oracle": [
+      {"key": "d3.tab.general.bg", "path": "Tab Buttons/General", "name": "button_bg", "mode": "node", "first": true},
+      {"key": "d3.content.general.root", "path": "Main Menu Settings Window", "name": "General Tab", "mode": "node", "first": true},
+      {"key": "d3.content.general.title", "path": "General Tab", "name": "Tab Title", "mode": "node", "first": true},
+      {"key": "d3.general.version", "path": "General Tab", "name": "VersionText", "mode": "node", "first": true},
+      {"key": "d3.general.lang.root", "path": "General Tab/Language Selector", "mode": "node", "first": true},
+      {"key": "d3.general.lang.field", "path": "General Tab/Language Selector/LanguagesDropdown", "mode": "node", "first": true},
+      {"key": "d3.general.lang.caption", "path": "General Tab/Language Selector/LanguagesDropdown", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.general.lang.arrow", "path": "General Tab/Language Selector/LanguagesDropdown", "name": "Arrow", "mode": "node", "first": true},
+      {"key": "d3.general.lang.template", "path": "General Tab/Language Selector/LanguagesDropdown", "name": "Template", "mode": "node", "first": true},
+      {"key": "d3.general.bots.root", "path": "General Tab/Checkboxes", "name": "Disable Bots", "mode": "node", "first": true},
+      {"key": "d3.general.bots.label", "path": "Checkboxes/Disable Bots", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.general.notifications.root", "path": "General Tab/Checkboxes", "name": "Disable Notifications", "mode": "node", "first": true},
+      {"key": "d3.general.touch.root", "path": "General Tab/Checkboxes", "name": "Touch Input", "mode": "node", "first": true},
+      {"key": "d3.general.touch.label", "path": "Checkboxes/Touch Input", "name": "Label", "mode": "node", "first": true},
+      {"key": "d3.general.redeem.root", "path": "General Tab/Bottom Buttons", "name": "Redeem Code", "mode": "node", "first": true},
+      {"key": "d3.general.redeem.label", "path": "Bottom Buttons/Redeem Code", "name": "Button Text", "mode": "node", "first": true},
+      {"key": "d3.general.exit.root", "path": "General Tab/Bottom Buttons", "name": "Close Game Button", "mode": "node", "first": true},
+      {"key": "d3.general.exit.label", "path": "Bottom Buttons/Close Game Button", "name": "Button Text", "mode": "node", "first": true}
+    ],
+    "replica": [
+      "d3.tab.general.bg", "d3.content.general.root", "d3.content.general.title", "d3.general.version",
+      "d3.general.lang.root", "d3.general.lang.field", "d3.general.lang.bg", "d3.general.lang.caption", "d3.general.lang.arrow", "d3.general.lang.template", "d3.general.lang.label", "d3.general.lang.hit",
+      "d3.general.bots.root", "d3.general.bots.toggle", "d3.general.bots.check", "d3.general.bots.label", "d3.general.bots.hit_box", "d3.general.bots.hit_label",
+      "d3.general.notifications.root", "d3.general.notifications.toggle", "d3.general.notifications.check", "d3.general.notifications.label",
+      "d3.general.touch.root", "d3.general.touch.toggle", "d3.general.touch.check", "d3.general.touch.label", "d3.general.touch.hit_box", "d3.general.touch.hit_label",
+      "d3.general.redeem.root", "d3.general.redeem.bg", "d3.general.redeem.label", "d3.general.redeem.hit",
+      "d3.general.exit.root", "d3.general.exit.bg", "d3.general.exit.label", "d3.general.exit.hit"
+    ]
+  },
+  "steps": [
+    {"op": "wait_window", "timeout_ms": 30000},
+    {"op": "wait_ms", "ms": 1800},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "打开设置齿轮（占位；默认落 General）"},
+    {"op": "wait_ms", "ms": 900},
+    {"op": "marker", "name": "general_page"}, {"op": "snapshot", "name": "general_page"}, {"op": "shot", "name": "general_page"},
+
+    {"op": "watch_begin", "name": "general_lang_open", "targets_by_side": {
+      "oracle": [{"key": "d3.general.lang.field", "path": "General Tab/Language Selector/LanguagesDropdown", "mode": "node", "first": true}, {"key": "d3.general.lang.arrow", "path": "General Tab/Language Selector/LanguagesDropdown", "name": "Arrow", "mode": "node", "first": true}],
+      "replica": ["d3.general.lang.bg", "d3.general.lang.arrow", "d3.general.lang.caption"]}, "props": ["alpha", "tintA", "tintR", "tintG", "tintB", "scaleX", "scaleY"], "max_ms": 1800},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点语言下拉框本体（占位）展开"},
+    {"op": "wait_ms", "ms": 800},
+    {"op": "watch_end"},
+    {"op": "wait_until_trace", "kind": "group_done", "group": "general_lang_open", "timeout_ms": 5000},
+    {"op": "marker", "name": "general_lang_open"},
+    {"op": "snapshot", "name": "general_lang_open", "targets_by_side": {
+      "oracle": [
+        {"key": "d3.general.lang.field", "path": "General Tab/Language Selector/LanguagesDropdown", "mode": "node", "first": true},
+        {"key": "d3.general.lang.caption", "path": "General Tab/Language Selector/LanguagesDropdown", "name": "Label", "mode": "node", "first": true},
+        {"key": "d3.general.lang.arrow", "path": "General Tab/Language Selector/LanguagesDropdown", "name": "Arrow", "mode": "node", "first": true},
+        {"key": "d3.general.lang.list", "path": "General Tab/Language Selector/LanguagesDropdown", "name": "Dropdown List", "mode": "node", "first": true},
+        {"key": "d3.general.lang.list.bg", "path": "LanguagesDropdown/Dropdown List", "name": "bg", "mode": "node", "first": true},
+        {"key": "d3.general.lang.list.viewport", "path": "LanguagesDropdown/Dropdown List/Viewport", "mode": "node", "first": true},
+        {"key": "d3.general.lang.list.content", "path": "LanguagesDropdown/Dropdown List/Viewport/Content", "mode": "node", "first": true}
+      ],
+      "replica": ["d3.general.lang.field", "d3.general.lang.bg", "d3.general.lang.caption", "d3.general.lang.arrow", "d3.general.lang.template", "d3.general.lang.list", "d3.general.lang.list.bg", "d3.general.lang.list.viewport", "d3.general.lang.list.content"]}},
+    {"op": "shot", "name": "general_lang_open"},
+
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "再点一次语言框收起列表（占位；不选任何语言 ⇒ 不写盘）"},
+    {"op": "wait_ms", "ms": 700},
+    {"op": "marker", "name": "general_after_lang_close"},
+    {"op": "snapshot", "name": "general_after_lang_close", "targets_by_side": {
+      "oracle": [
+        {"key": "d3.general.lang.field", "path": "General Tab/Language Selector/LanguagesDropdown", "mode": "node", "first": true},
+        {"key": "d3.general.lang.caption", "path": "General Tab/Language Selector/LanguagesDropdown", "name": "Label", "mode": "node", "first": true},
+        {"key": "d3.general.lang.arrow", "path": "General Tab/Language Selector/LanguagesDropdown", "name": "Arrow", "mode": "node", "first": true},
+        {"key": "d3.general.lang.list", "path": "General Tab/Language Selector/LanguagesDropdown", "name": "Dropdown List", "mode": "node", "first": true}
+      ],
+      "replica": ["d3.general.lang.field", "d3.general.lang.bg", "d3.general.lang.caption", "d3.general.lang.arrow", "d3.general.lang.list"]}},
+    {"op": "shot", "name": "general_after_lang_close"},
+
+    {"op": "watch_begin", "name": "general_bots_toggle", "targets_by_side": {
+      "oracle": [{"key": "d3.general.bots.root", "path": "General Tab/Checkboxes", "name": "Disable Bots", "mode": "node", "first": true}],
+      "replica": ["d3.general.bots.toggle", "d3.general.bots.check"]}, "props": ["alpha", "tintA", "tintR", "tintG", "tintB", "scaleX", "scaleY"], "max_ms": 1800},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点 Disable Bots 行（占位；写 PlayerPrefs）"},
+    {"op": "wait_ms", "ms": 700},
+    {"op": "watch_end"},
+    {"op": "wait_until_trace", "kind": "group_done", "group": "general_bots_toggle", "timeout_ms": 5000},
+    {"op": "marker", "name": "general_after_bots"}, {"op": "snapshot", "name": "general_after_bots"}, {"op": "shot", "name": "general_after_bots"},
+
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点 Touch Input 行（占位；写 PlayerPrefs）"},
+    {"op": "wait_ms", "ms": 700},
+    {"op": "marker", "name": "general_after_touch"}, {"op": "snapshot", "name": "general_after_touch"}, {"op": "shot", "name": "general_after_touch"}
+  ]
+}

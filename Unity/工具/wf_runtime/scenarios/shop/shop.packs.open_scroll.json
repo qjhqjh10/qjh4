@@ -1,0 +1,1406 @@
+{
+  "id": "shop.packs.open_scroll",
+  "version": 1,
+  "domain": "C",
+  "locale": "zh",
+  "description": "C-PK-01/02/04/05/07：进商店 Packs 真实货架 → 首屏稳定快照（页签高亮/结构/首屏各格 name/type/价钮/币种小图/立绘/底图/命中节点）→ 真拖拽横滚到最右 → 末屏快照。状态探针在每个 marker 写钱包/库存/报价/滚动 offset 读数。坐标占位。",
+  "calibrated": false,
+  "_oracle_boundary": "原版侧选择器为 C 调查报告/原版 prefab 节点名派生的候选（path/name/textContains），未在离线客户端校准、不保证命中。离线原版商店由 WfOfflineProbe/假服务端重写：shop_offers.json 自造 26 容器/13 offer/priceGold=0 免费、开包不入库；真实店表/价格/SKU/限购/钱包/库存/保底不可运行复现 ⇒ 原版侧最高 L3 结构观察，数值与经济状态一律不作 golden。",
+  "_state_probe": {
+    "file": "domain_state_shop.jsonl",
+    "schema": "wf-domain-state-shop/1",
+    "written_by": "CardPresentation.ShopEconomyStateProbe（env WF_RUNTIME_DIR 门控；同一 control.jsonl 的 marker/snapshot/stop 触发一行；why=marker|snapshot|stop，marker=名字）",
+    "env": {
+      "WF_RUNTIME_DIR": "<runner 自动设置>",
+      "WF_SHOP_STATE_INTERVAL_MS": "0（本套模板只取 marker 触发的状态行；要周期采样改 1000）"
+    },
+    "not_in_runtime_trace": "state 行写独立文件，不进 wf-runtime-trace/1；wf_runtime_diff.py 不会自动比它，后续按设计文档 §钱包一致性/交易状态机人工或新适配器对拍。",
+    "markers": [
+      "packs_open",
+      "packs_scrolled_end",
+      "packs_scroll_done"
+    ],
+    "expect": "marker=packs_open/packs_scrolled_end 的 ui_shop.pages[0].scroll.offset 应变化、ui_shop.pages[0].cells[].node_name 集合随滚动重建；shop_pages.pages[0].summary 与 wallet 应不变（只读场景）。"
+  },
+  "steps": [
+    {
+      "op": "wait_window",
+      "timeout_ms": 30000
+    },
+    {
+      "op": "wait_ms",
+      "ms": 800,
+      "_calibrate": "等主菜单稳定（占位）"
+    },
+    {
+      "op": "click_xy",
+      "xy": [
+        0,
+        0
+      ],
+      "button": "left",
+      "times": 1,
+      "_calibrate": "主菜单左导航 SHOP（客户区相对坐标，占位）；也可用 wf_agent.py 的导航/click 校准"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1500,
+      "_calibrate": "等商店打开 + Packs 首屏货架建完（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "packs_open"
+    },
+    {
+      "op": "snapshot",
+      "name": "packs_open_first_screen",
+      "targets_by_side": {
+        "replica": [
+          "shop.window.root",
+          "shop.window.background",
+          "shop.window.tabs",
+          "shop.tab[0].root",
+          "shop.tab[0].label",
+          "shop.tab[0].icon",
+          "shop.tab[0].highlight",
+          "shop.tab[1].root",
+          "shop.tab[1].label",
+          "shop.tab[1].icon",
+          "shop.tab[1].highlight",
+          "shop.tab[2].root",
+          "shop.tab[2].label",
+          "shop.tab[2].icon",
+          "shop.tab[2].highlight",
+          "shop.tab[3].root",
+          "shop.tab[3].label",
+          "shop.tab[3].icon",
+          "shop.tab[3].highlight",
+          "shop.tab[4].root",
+          "shop.tab[4].label",
+          "shop.tab[4].icon",
+          "shop.tab[4].highlight",
+          "shop.page[0].root",
+          "shop.page[0].scroll",
+          "shop.page[0].viewport",
+          "shop.page[0].content",
+          "shop.packs.scrollbar",
+          "shop.packs.cell[0].root",
+          "shop.packs.cell[0].wholehit",
+          "shop.packs.cell[0].bg",
+          "shop.packs.cell[0].fg",
+          "shop.packs.cell[0].namebg",
+          "shop.packs.cell[0].name",
+          "shop.packs.cell[0].type",
+          "shop.packs.cell[0].price.root",
+          "shop.packs.cell[0].price.btn",
+          "shop.packs.cell[0].price.hit",
+          "shop.packs.cell[0].price.icon",
+          "shop.packs.cell[0].price.text",
+          "shop.packs.cell[1].root",
+          "shop.packs.cell[1].wholehit",
+          "shop.packs.cell[1].bg",
+          "shop.packs.cell[1].fg",
+          "shop.packs.cell[1].namebg",
+          "shop.packs.cell[1].name",
+          "shop.packs.cell[1].type",
+          "shop.packs.cell[1].price.root",
+          "shop.packs.cell[1].price.btn",
+          "shop.packs.cell[1].price.hit",
+          "shop.packs.cell[1].price.icon",
+          "shop.packs.cell[1].price.text",
+          "shop.packs.cell[2].root",
+          "shop.packs.cell[2].wholehit",
+          "shop.packs.cell[2].bg",
+          "shop.packs.cell[2].fg",
+          "shop.packs.cell[2].namebg",
+          "shop.packs.cell[2].name",
+          "shop.packs.cell[2].type",
+          "shop.packs.cell[2].price.root",
+          "shop.packs.cell[2].price.btn",
+          "shop.packs.cell[2].price.hit",
+          "shop.packs.cell[2].price.icon",
+          "shop.packs.cell[2].price.text",
+          "shop.packs.cell[3].root",
+          "shop.packs.cell[3].wholehit",
+          "shop.packs.cell[3].bg",
+          "shop.packs.cell[3].fg",
+          "shop.packs.cell[3].namebg",
+          "shop.packs.cell[3].name",
+          "shop.packs.cell[3].type",
+          "shop.packs.cell[3].price.root",
+          "shop.packs.cell[3].price.btn",
+          "shop.packs.cell[3].price.hit",
+          "shop.packs.cell[3].price.icon",
+          "shop.packs.cell[3].price.text",
+          "shop.packs.cell[4].root",
+          "shop.packs.cell[4].wholehit",
+          "shop.packs.cell[4].bg",
+          "shop.packs.cell[4].fg",
+          "shop.packs.cell[4].namebg",
+          "shop.packs.cell[4].name",
+          "shop.packs.cell[4].type",
+          "shop.packs.cell[4].price.root",
+          "shop.packs.cell[4].price.btn",
+          "shop.packs.cell[4].price.hit",
+          "shop.packs.cell[4].price.icon",
+          "shop.packs.cell[4].price.text",
+          "shop.packs.cell[5].root",
+          "shop.packs.cell[5].wholehit",
+          "shop.packs.cell[5].bg",
+          "shop.packs.cell[5].fg",
+          "shop.packs.cell[5].namebg",
+          "shop.packs.cell[5].name",
+          "shop.packs.cell[5].type",
+          "shop.packs.cell[5].price.root",
+          "shop.packs.cell[5].price.btn",
+          "shop.packs.cell[5].price.hit",
+          "shop.packs.cell[5].price.icon",
+          "shop.packs.cell[5].price.text",
+          "shop.packs.cell[6].root",
+          "shop.packs.cell[6].wholehit",
+          "shop.packs.cell[6].bg",
+          "shop.packs.cell[6].fg",
+          "shop.packs.cell[6].namebg",
+          "shop.packs.cell[6].name",
+          "shop.packs.cell[6].type",
+          "shop.packs.cell[6].price.root",
+          "shop.packs.cell[6].price.btn",
+          "shop.packs.cell[6].price.hit",
+          "shop.packs.cell[6].price.icon",
+          "shop.packs.cell[6].price.text",
+          "shop.packs.cell[7].root",
+          "shop.packs.cell[7].wholehit",
+          "shop.packs.cell[7].bg",
+          "shop.packs.cell[7].fg",
+          "shop.packs.cell[7].namebg",
+          "shop.packs.cell[7].name",
+          "shop.packs.cell[7].type",
+          "shop.packs.cell[7].price.root",
+          "shop.packs.cell[7].price.btn",
+          "shop.packs.cell[7].price.hit",
+          "shop.packs.cell[7].price.icon",
+          "shop.packs.cell[7].price.text"
+        ],
+        "oracle": [
+          {
+            "key": "shop.window.root",
+            "mode": "node",
+            "name": "Shop Menu Variant"
+          },
+          {
+            "key": "shop.window.background",
+            "mode": "node",
+            "path": "Content Area",
+            "name": "Background"
+          },
+          {
+            "key": "shop.window.tabs",
+            "mode": "node",
+            "path": "Tab Buttons",
+            "name": "Buttons"
+          },
+          {
+            "key": "shop.tab[0].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_0"
+          },
+          {
+            "key": "shop.tab[0].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[0].icon",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Icon"
+          },
+          {
+            "key": "shop.tab[0].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.tab[1].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_1"
+          },
+          {
+            "key": "shop.tab[1].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[1].icon",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Icon"
+          },
+          {
+            "key": "shop.tab[1].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.tab[2].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_2"
+          },
+          {
+            "key": "shop.tab[2].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[2].icon",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Icon"
+          },
+          {
+            "key": "shop.tab[2].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.tab[3].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_3"
+          },
+          {
+            "key": "shop.tab[3].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[3].icon",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Icon"
+          },
+          {
+            "key": "shop.tab[3].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.tab[4].root",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "ShopTabButton_4"
+          },
+          {
+            "key": "shop.tab[4].label",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Text"
+          },
+          {
+            "key": "shop.tab[4].icon",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Icon"
+          },
+          {
+            "key": "shop.tab[4].highlight",
+            "mode": "node",
+            "path": "Content Area/Tab Buttons/Buttons",
+            "name": "Highlight"
+          },
+          {
+            "key": "shop.page[0].root",
+            "mode": "node",
+            "name": "Packs Tab"
+          },
+          {
+            "key": "shop.page[0].scroll",
+            "mode": "node",
+            "path": "Packs Tab",
+            "name": "Packs Scroll View"
+          },
+          {
+            "key": "shop.page[0].viewport",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View",
+            "name": "Viewport"
+          },
+          {
+            "key": "shop.page[0].content",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport",
+            "name": "Content"
+          },
+          {
+            "key": "shop.packs.scrollbar",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View",
+            "name": "Scrollbar Horizontal"
+          },
+          {
+            "key": "shop.packs.cell[0].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[0].wholehit",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "raycast target"
+          },
+          {
+            "key": "shop.packs.cell[0].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[0].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.packs.cell[0].namebg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name-bg"
+          },
+          {
+            "key": "shop.packs.cell[0].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[0].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[0].price.root",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "Price Display Button"
+          },
+          {
+            "key": "shop.packs.cell[0].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[0].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.packs.cell[0].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[0].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[1].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[1].wholehit",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "raycast target"
+          },
+          {
+            "key": "shop.packs.cell[1].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[1].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.packs.cell[1].namebg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name-bg"
+          },
+          {
+            "key": "shop.packs.cell[1].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[1].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[1].price.root",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "Price Display Button"
+          },
+          {
+            "key": "shop.packs.cell[1].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[1].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.packs.cell[1].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[1].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[2].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[2].wholehit",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "raycast target"
+          },
+          {
+            "key": "shop.packs.cell[2].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[2].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.packs.cell[2].namebg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name-bg"
+          },
+          {
+            "key": "shop.packs.cell[2].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[2].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[2].price.root",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "Price Display Button"
+          },
+          {
+            "key": "shop.packs.cell[2].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[2].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.packs.cell[2].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[2].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[3].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[3].wholehit",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "raycast target"
+          },
+          {
+            "key": "shop.packs.cell[3].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[3].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.packs.cell[3].namebg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name-bg"
+          },
+          {
+            "key": "shop.packs.cell[3].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[3].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[3].price.root",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "Price Display Button"
+          },
+          {
+            "key": "shop.packs.cell[3].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[3].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.packs.cell[3].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[3].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[4].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[4].wholehit",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "raycast target"
+          },
+          {
+            "key": "shop.packs.cell[4].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[4].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.packs.cell[4].namebg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name-bg"
+          },
+          {
+            "key": "shop.packs.cell[4].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[4].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[4].price.root",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "Price Display Button"
+          },
+          {
+            "key": "shop.packs.cell[4].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[4].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.packs.cell[4].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[4].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[5].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[5].wholehit",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "raycast target"
+          },
+          {
+            "key": "shop.packs.cell[5].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[5].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.packs.cell[5].namebg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name-bg"
+          },
+          {
+            "key": "shop.packs.cell[5].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[5].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[5].price.root",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "Price Display Button"
+          },
+          {
+            "key": "shop.packs.cell[5].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[5].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.packs.cell[5].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[5].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[6].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[6].wholehit",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "raycast target"
+          },
+          {
+            "key": "shop.packs.cell[6].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[6].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.packs.cell[6].namebg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name-bg"
+          },
+          {
+            "key": "shop.packs.cell[6].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[6].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[6].price.root",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "Price Display Button"
+          },
+          {
+            "key": "shop.packs.cell[6].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[6].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.packs.cell[6].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[6].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[7].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[7].wholehit",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "raycast target"
+          },
+          {
+            "key": "shop.packs.cell[7].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[7].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.packs.cell[7].namebg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name-bg"
+          },
+          {
+            "key": "shop.packs.cell[7].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[7].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[7].price.root",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "Price Display Button"
+          },
+          {
+            "key": "shop.packs.cell[7].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[7].price.hit",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Hit"
+          },
+          {
+            "key": "shop.packs.cell[7].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[7].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "packs_open_first_screen"
+    },
+    {
+      "op": "drag",
+      "xy": [
+        0,
+        0
+      ],
+      "xy2": [
+        0,
+        0
+      ],
+      "hold_ms": 120,
+      "step_ms": 12,
+      "_calibrate": "在 Packs Scroll View 的 Content 上从右向左真拖到最右（起点/终点占位；横向翻滚优先真拖拽，wheel 备选见说明）"
+    },
+    {
+      "op": "wait_ms",
+      "ms": 1800,
+      "_calibrate": "等惯性滚动停稳（占位）"
+    },
+    {
+      "op": "marker",
+      "name": "packs_scrolled_end"
+    },
+    {
+      "op": "snapshot",
+      "name": "packs_scrolled_end",
+      "targets_by_side": {
+        "replica": [
+          "shop.page[0].scroll",
+          "shop.page[0].viewport",
+          "shop.page[0].content",
+          "shop.packs.scrollbar",
+          "shop.packs.cell[4].root",
+          "shop.packs.cell[4].bg",
+          "shop.packs.cell[4].fg",
+          "shop.packs.cell[4].name",
+          "shop.packs.cell[4].type",
+          "shop.packs.cell[4].price.btn",
+          "shop.packs.cell[4].price.icon",
+          "shop.packs.cell[4].price.text",
+          "shop.packs.cell[5].root",
+          "shop.packs.cell[5].bg",
+          "shop.packs.cell[5].fg",
+          "shop.packs.cell[5].name",
+          "shop.packs.cell[5].type",
+          "shop.packs.cell[5].price.btn",
+          "shop.packs.cell[5].price.icon",
+          "shop.packs.cell[5].price.text",
+          "shop.packs.cell[6].root",
+          "shop.packs.cell[6].bg",
+          "shop.packs.cell[6].fg",
+          "shop.packs.cell[6].name",
+          "shop.packs.cell[6].type",
+          "shop.packs.cell[6].price.btn",
+          "shop.packs.cell[6].price.icon",
+          "shop.packs.cell[6].price.text",
+          "shop.packs.cell[7].root",
+          "shop.packs.cell[7].bg",
+          "shop.packs.cell[7].fg",
+          "shop.packs.cell[7].name",
+          "shop.packs.cell[7].type",
+          "shop.packs.cell[7].price.btn",
+          "shop.packs.cell[7].price.icon",
+          "shop.packs.cell[7].price.text",
+          "shop.packs.cell[8].root",
+          "shop.packs.cell[8].bg",
+          "shop.packs.cell[8].fg",
+          "shop.packs.cell[8].name",
+          "shop.packs.cell[8].type",
+          "shop.packs.cell[8].price.btn",
+          "shop.packs.cell[8].price.icon",
+          "shop.packs.cell[8].price.text",
+          "shop.packs.cell[9].root",
+          "shop.packs.cell[9].bg",
+          "shop.packs.cell[9].fg",
+          "shop.packs.cell[9].name",
+          "shop.packs.cell[9].type",
+          "shop.packs.cell[9].price.btn",
+          "shop.packs.cell[9].price.icon",
+          "shop.packs.cell[9].price.text",
+          "shop.packs.cell[10].root",
+          "shop.packs.cell[10].bg",
+          "shop.packs.cell[10].fg",
+          "shop.packs.cell[10].name",
+          "shop.packs.cell[10].type",
+          "shop.packs.cell[10].price.btn",
+          "shop.packs.cell[10].price.icon",
+          "shop.packs.cell[10].price.text"
+        ],
+        "oracle": [
+          {
+            "key": "shop.page[0].scroll",
+            "mode": "node",
+            "path": "Packs Tab",
+            "name": "Packs Scroll View"
+          },
+          {
+            "key": "shop.page[0].viewport",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View",
+            "name": "Viewport"
+          },
+          {
+            "key": "shop.page[0].content",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport",
+            "name": "Content"
+          },
+          {
+            "key": "shop.packs.scrollbar",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View",
+            "name": "Scrollbar Horizontal"
+          },
+          {
+            "key": "shop.packs.cell[4].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[4].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[4].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.packs.cell[4].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[4].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[4].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[4].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[4].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[5].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[5].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[5].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.packs.cell[5].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[5].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[5].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[5].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[5].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[6].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[6].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[6].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.packs.cell[6].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[6].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[6].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[6].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[6].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[7].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[7].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[7].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.packs.cell[7].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[7].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[7].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[7].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[7].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[8].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[8].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[8].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.packs.cell[8].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[8].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[8].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[8].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[8].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[9].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[9].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[9].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.packs.cell[9].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[9].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[9].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[9].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[9].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          },
+          {
+            "key": "shop.packs.cell[10].root",
+            "mode": "node",
+            "path": "Packs Tab/Packs Scroll View/Viewport/Content",
+            "name": "Booster Offer Container"
+          },
+          {
+            "key": "shop.packs.cell[10].bg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "background"
+          },
+          {
+            "key": "shop.packs.cell[10].fg",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "foreground"
+          },
+          {
+            "key": "shop.packs.cell[10].name",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "name"
+          },
+          {
+            "key": "shop.packs.cell[10].type",
+            "mode": "node",
+            "path": "Booster Offer Container",
+            "name": "type"
+          },
+          {
+            "key": "shop.packs.cell[10].price.btn",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "Generic UI Button"
+          },
+          {
+            "key": "shop.packs.cell[10].price.icon",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "icon"
+          },
+          {
+            "key": "shop.packs.cell[10].price.text",
+            "mode": "node",
+            "path": "Price Display Button",
+            "name": "text"
+          }
+        ]
+      }
+    },
+    {
+      "op": "shot",
+      "name": "packs_scrolled_end"
+    },
+    {
+      "op": "marker",
+      "name": "packs_scroll_done"
+    }
+  ],
+  "env": {
+    "WF_SHOP_STATE_INTERVAL_MS": "0"
+  },
+  "_calibration_notes": [
+    "replica 用本域新注册的语义键；oracle 用同名 key + C 调查候选 path/name（全部未校准）。",
+    "首屏哪些格可见由产品虚拟化决定：当前商品 11 件两行横滚，首屏预期 cell[0..7] 建出（离屏格不建 → 该键 unresolved 属预期）。滚到最右后预期 cell[4..10] 可见；若 drag 未达最右，末屏目标会如实 unresolved。",
+    "`shop.packs.cell[i].available` 仅限购数据存在(AvailableMax>0)时建；11 件真实容器均无价无限购，故本模板不列入快照；需要时单独加键。`price.icon` 仅在币种价且有小图时建：生产无价 `--` ⇒ 预期 unresolved（真实反映未画图标）。",
+    "`shop.tab[4]` 是隐藏母版（Booster Packs），未列入本场景。",
+    "查看 wf_runtime_diff 时：unresolved 不计通过；原版候选若全部 no_match 说明 mod 页面名不同，需在离线客户端用 wf_agent 树重新校准。"
+  ]
+}

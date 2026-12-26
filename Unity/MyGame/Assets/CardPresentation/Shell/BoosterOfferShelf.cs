@@ -17,7 +17,10 @@
 //     每条的 `NameSource = OfflineDerived`、`NameEvidence` 写明所用键。⛔ 不把自编名冒充原版 store 标签。
 //  🔶 报价：原版价格/限购/上架期本地查不到 ⇒ `Price = ShopPrice.Unavailable(OfflineUnavailable)`（只印原版字面 `--`），
 //     `AvailableMax=0`（无假 Available Counter）、`Timed=false` / `NewDiscount=null`（无假倒计时/折扣）、无 Badge。
-//     `TradeBlockReason` 非空 ⇒ `ShopData.Buy` 一律拒绝（不扣款/不入库/不扣假限购/不进 RollGen）；购买接线 = Phase C。
+//     🆕 会话446（Phase C）：改问 `OfflineBoosterPriceBook.TryGetTradablePrice`（只认带证据的原版 store 报价）。
+//     会话446 全量查证后生产真表 = 空（见 `Shell/OfflineShopLedger.cs` 文件头）⇒ `TradeBlockReason` 仍非空、`Price` 仍 unavailable，
+//     `ShopData.Buy` 仍回 `BuyTradeNotWired`（不扣款/不入库/不扣假限购/不进 RollGen）；只有将来补进带证据报价的那件才带价并走真实离线账本。
+//     ⛔ 本文件永不写死任何价格数字。
 //  🔶 立绘映射（foreground）：优先用容器行自己的 `previewSprite`（去 `Resources/Art/boosterpack|ui_menu` 找同名原版图）。
 //     该行为空（或指到未导入的图）时才按**同族原版立绘**模拟映射，并在 `ArtSource` 标明：
 //        Ultramarines → `40K_shop_offer_booster_UM`（容器行 previewSprite 实读，存在）
@@ -43,10 +46,11 @@ namespace CardPresentation
         public const int ExpectedDropTables = 34;
         public const int ExpectedSlots = 5;
 
-        /// <summary>🔶 自己设计（非原版）：真实容器在离线版**不能购买**的原因（Phase C 未接线；原版价格/限购/上架期也查不到）。</summary>
+        /// <summary>🔶 自己设计（非原版）：真实容器在离线版**仍不能购买**的原因（会话446：Phase C 交易引擎已在 `OfflineShopLedger` 接通，
+        /// 但**本容器没有带证据的原版 store 报价（币种+金额）** ⇒ 价格闸保留 `--` 硬禁；⛔ 不编价、不扣款、不入库）。</summary>
         public const string TradeBlockReasonText =
-            "🔶 离线版未接真实卡包交易：原版 store 价格/限购/上架期在服务端查不到，Phase C 离线账本（扣款→入库→回滚）未实现、"
-            + "自拟 RollPack 不算真开包 ⇒ 硬禁，不扣款、不入库、不扣假限购、不谎报买到";
+            "🔶 Phase C 离线真实交易引擎已就绪（OfflineShopLedger：真实钱包扣款→真实容器入库→回读确认/回滚），但本容器在原版 store 的报价（币种+金额）本地查不到、"
+            + "没有带证据的价格真源 ⇒ 价格闸保持 `--` 硬禁：不编造价格、不扣款、不入库、不扣假限购、不谎报买到";
 
         const string ArtSourcePreview = "container.previewSprite";
         const string ArtSourceDerived = "🔶 OfflineDerivedFamilyArt（同族原版立绘模拟映射）";
@@ -286,7 +290,12 @@ namespace CardPresentation
                     bgArt = null;
                 }
 
-                var o = new ShopOffer(name, typeWord, fgArt, ShopPrice.Unavailable(ShopPriceSource.OfflineUnavailable), 0, 0, 0, false, null, ShopOfferKind.BoosterOffer)
+                // 🆕 会话446（Phase C）：真实报价闸 —— 只认 `OfflineBoosterPriceBook` 的带证据可付报价（生产表为空 ⇒ 两件都保持 no-price）。
+                ShopPrice offerPrice; string offerPriceEvidence;
+                bool hasVerifiedPrice = OfflineBoosterPriceBook.TryGetTradablePrice(row.id, out offerPrice, out offerPriceEvidence);
+                if (!hasVerifiedPrice) { offerPrice = ShopPrice.Unavailable(ShopPriceSource.OfflineUnavailable); offerPriceEvidence = null; }
+
+                var o = new ShopOffer(name, typeWord, fgArt, offerPrice, 0, 0, 0, false, null, ShopOfferKind.BoosterOffer)
                 {
                     Source = ShopOfferSource.OriginalContainerDerived,
                     ItemId = "",
@@ -307,7 +316,8 @@ namespace CardPresentation
                     ContainerSrc = row.src ?? "",
                     SlotIds = row.slots != null ? (string[])row.slots.Clone() : new string[0],
                     DescriptionTerm = DescriptionKey(fam),
-                    TradeBlockReason = TradeBlockReasonText,
+                    TradeBlockReason = hasVerifiedPrice ? null : TradeBlockReasonText,
+                    PriceEvidence = offerPriceEvidence,
                     Rarity = 0,
                     StrikeThrough = false,
                 };

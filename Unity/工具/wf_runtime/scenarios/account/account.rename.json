@@ -1,0 +1,96 @@
+{
+  "id": "account.rename",
+  "version": 1,
+  "domain": "D4",
+  "description": "[未校准 · 仅设计 · 只读不提交] 打开 Player Profile（Profile 主页）→ 点名字旁铅笔（EditNameHit）→ watch 改名浮层 ChooseNameWindow 出现 → 快照浮层压暗/面板/输入框/占位/按钮文案/价格区/关闭钮 → 点输入框（聚焦态光标/文本）→ 点关闭钮取消回资料页。全程不输入文字、不点确认、不改玩家名。",
+  "calibrated": false,
+  "_evidence_scope": "改名浮层层级/画序（renderQueue：压暗→面板→输入框→按钮/关闭钮）、字体材质、按钮三文案与免费/付费分区可争 L3/L4；原版点确认会走服务器 ChangeName，离线不可得 ⇒ 校验失败态/真实提交/落盘只做复刻 L2（后续隔离档）。",
+  "_state_mutation_warning": "本模板只做打开/聚焦/关闭取消，不提交；点击输入框会启动产品文本输入焦点（BeginNameTyping），关闭窗应还原。不要点 Change Name Button/ChangeNameHit 除非另有隔离档与输入脚本。",
+  "_mouse_budget": {"suggested_real_clicks": 4, "suggested_drags": 0, "suggested_wheel": 0, "warmup_ms": 2000, "settle_ms": 800, "note": "头像入口1 + 铅笔1 + 输入框1 + 关闭钮1；输入框聚焦后原版可能显示系统闪烁光标，截图/颜色比较需 mask 或等稳定（光标闪烁为时间相关）。"},
+  "_calibration_notes": [
+    "复刻真实路径：Player Profile Window/.../Profile Tab/ChooseNameWindow/{Dark Background,DarkBgHit,Generic Popup Background,Mask,Background fill,Choose Name Input Field/(Image,Text Area/Placeholder,Text Area/Text,InputHit),MessageText,Change Name Button/(Generic UI Button,Button Text,Price Display/icon,Price Display/text,ChangeNameHit),Generic Close Button Green/(Icon,Hit)}。",
+    "出厂状态：ChooseNameWindow inactive；Change Name Button/Price Display inactive（首次免费档显示 Button Text）。复刻在 BuildNameWindow 里用独立 QNameOverlayBase 队列 → snapshot 的 renderQueue/absoluteDepth 可直接核对浮层画序。",
+    "原版候选按 A_shell_system.md §A7.8：Player Profile Window 内出厂关闭的 ChooseNameWindow（脚本 ChangeNameWindow），子件 40k_popup/Dark Background/输入框/按钮/价格区；具体节点名与画序待原版 tree 校准。",
+    "输入/提交/校验/付费态的专用事件需求见设计文档 §专用探针需求；本模板仅只读打开/取消。坐标全为占位。"
+  ],
+  "steps": [
+    {"op": "wait_window", "timeout_ms": 30000},
+    {"op": "wait_ms", "ms": 2000},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点主菜单顶栏头像打开 Player Profile Window（占位）"},
+    {"op": "wait_ms", "ms": 1200},
+    {"op": "marker", "name": "rename_before_open"},
+    {"op": "wait_until_trace", "marker": "rename_before_open", "timeout_ms": 5000},
+    {"op": "snapshot", "name": "rename_before_open", "targets_by_side": {
+      "oracle": [
+        {"key": "d4.profile.head.player_name", "path": "Profile Tab", "name": "Player Name", "mode": "node", "first": true},
+        {"key": "d4.profile.head.edit_name.hit", "path": "Profile Tab", "name": "EditNameHit", "mode": "node", "first": true},
+        {"key": "d4.rename.root", "path": "Player Profile Window", "name": "ChooseNameWindow", "mode": "node", "first": true},
+        {"key": "d4.rename.dark_bg", "path": "ChooseNameWindow", "name": "Dark Background", "mode": "node", "first": true},
+        {"key": "d4.rename.confirm.bg", "path": "ChooseNameWindow/Change Name Button", "name": "Generic UI Button", "mode": "node", "first": true}
+      ],
+      "replica": ["d4.rename.root", "d4.profile.head.edit_name.icon", "d4.profile.head.edit_name.hit", "d4.profile.head.player_name"]}},
+
+    {"op": "watch_begin", "name": "rename_open_anim", "targets_by_side": {
+      "oracle": [{"key": "d4.rename.root", "path": "Player Profile Window", "name": "ChooseNameWindow", "mode": "node", "first": true}, {"key": "d4.rename.confirm.bg", "path": "ChooseNameWindow/Change Name Button", "name": "Generic UI Button", "mode": "node", "first": true}],
+      "replica": ["d4.rename.confirm.bg", "d4.rename.dark_bg", "d4.rename.close.root"]},
+      "props_by_side": {"oracle": ["active", "alpha", "tintA", "tintR", "tintG", "tintB", "scaleY"], "replica": ["activeSelf", "activeInHierarchy", "alpha", "tintA", "tintR", "tintG", "tintB", "scaleX", "scaleY"]}, "max_ms": 1800},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点名字旁铅笔按钮 EditNameHit（占位）打开 ChooseNameWindow"},
+    {"op": "wait_ms", "ms": 800},
+    {"op": "watch_end"},
+    {"op": "wait_until_trace", "kind": "group_done", "group": "rename_open_anim", "timeout_ms": 5000},
+    {"op": "marker", "name": "rename_open"},
+    {"op": "snapshot", "name": "rename_open", "targets_by_side": {
+      "oracle": [
+        {"key": "d4.rename.root", "path": "Player Profile Window", "name": "ChooseNameWindow", "mode": "node", "first": true},
+        {"key": "d4.rename.dark_bg", "path": "ChooseNameWindow", "name": "Dark Background", "mode": "node", "first": true},
+        {"key": "d4.rename.panel", "path": "ChooseNameWindow", "name": "Generic Popup Background", "mode": "node", "first": true},
+        {"key": "d4.rename.mask", "path": "ChooseNameWindow", "name": "Mask", "mode": "node", "first": true},
+        {"key": "d4.rename.fill", "path": "ChooseNameWindow/Mask", "name": "Background fill", "mode": "node", "first": true},
+        {"key": "d4.rename.input.root", "path": "ChooseNameWindow", "name": "Choose Name Input Field", "mode": "node", "first": true},
+        {"key": "d4.rename.input.bg", "path": "ChooseNameWindow/Choose Name Input Field", "name": "Image", "mode": "node", "first": true},
+        {"key": "d4.rename.input.placeholder", "path": "Choose Name Input Field/Text Area", "name": "Placeholder", "mode": "node", "first": true},
+        {"key": "d4.rename.input.text", "path": "Choose Name Input Field/Text Area", "name": "Text", "mode": "node", "first": true},
+        {"key": "d4.rename.message", "path": "ChooseNameWindow", "name": "MessageText", "mode": "node", "first": true},
+        {"key": "d4.rename.confirm.root", "path": "ChooseNameWindow", "name": "Change Name Button", "mode": "node", "first": true},
+        {"key": "d4.rename.confirm.bg", "path": "ChooseNameWindow/Change Name Button", "name": "Generic UI Button", "mode": "node", "first": true},
+        {"key": "d4.rename.confirm.label", "path": "ChooseNameWindow/Change Name Button", "name": "Button Text", "mode": "node", "first": true},
+        {"key": "d4.rename.confirm.price_root", "path": "ChooseNameWindow/Change Name Button", "name": "Price Display", "mode": "node", "first": true},
+        {"key": "d4.rename.close.root", "path": "ChooseNameWindow", "name": "Generic Close Button Green", "mode": "node", "first": true},
+        {"key": "d4.rename.close.icon", "path": "ChooseNameWindow/Generic Close Button Green", "name": "Icon", "mode": "node", "first": true}
+      ],
+      "replica": [
+        "d4.rename.root", "d4.rename.dark_bg", "d4.rename.dark_bg_hit", "d4.rename.panel", "d4.rename.mask", "d4.rename.fill",
+        "d4.rename.input.root", "d4.rename.input.bg", "d4.rename.input.text_area", "d4.rename.input.placeholder", "d4.rename.input.text", "d4.rename.input.hit",
+        "d4.rename.message",
+        "d4.rename.confirm.root", "d4.rename.confirm.bg", "d4.rename.confirm.label", "d4.rename.confirm.price_root", "d4.rename.confirm.price_icon", "d4.rename.confirm.price_text", "d4.rename.confirm.hit",
+        "d4.rename.close.root", "d4.rename.close.icon", "d4.rename.close.hit"
+      ]}},
+    {"op": "shot", "name": "rename_open"},
+
+    {"op": "marker", "name": "rename_before_focus"},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点改名输入框中央（占位）进入聚焦；不改文本"},
+    {"op": "wait_ms", "ms": 900},
+    {"op": "marker", "name": "rename_input_focused"},
+    {"op": "snapshot", "name": "rename_input_focused", "targets_by_side": {
+      "oracle": [
+        {"key": "d4.rename.input.root", "path": "ChooseNameWindow", "name": "Choose Name Input Field", "mode": "node", "first": true},
+        {"key": "d4.rename.input.placeholder", "path": "Choose Name Input Field/Text Area", "name": "Placeholder", "mode": "node", "first": true},
+        {"key": "d4.rename.input.text", "path": "Choose Name Input Field/Text Area", "name": "Text", "mode": "node", "first": true},
+        {"key": "d4.rename.confirm.label", "path": "ChooseNameWindow/Change Name Button", "name": "Button Text", "mode": "node", "first": true}
+      ],
+      "replica": ["d4.rename.input.root", "d4.rename.input.bg", "d4.rename.input.placeholder", "d4.rename.input.text", "d4.rename.confirm.label", "d4.rename.confirm.price_root", "d4.rename.message"]}},
+    {"op": "shot", "name": "rename_input_focused"},
+
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点改名浮层右下 Generic Close Button Green（占位）取消关闭；不点确认"},
+    {"op": "wait_ms", "ms": 900},
+    {"op": "marker", "name": "rename_closed"},
+    {"op": "snapshot", "name": "rename_closed", "targets_by_side": {
+      "oracle": [
+        {"key": "d4.rename.root", "path": "Player Profile Window", "name": "ChooseNameWindow", "mode": "node", "first": true},
+        {"key": "d4.profile.head.player_name", "path": "Profile Tab", "name": "Player Name", "mode": "node", "first": true},
+        {"key": "d4.profile.head.edit_name.hit", "path": "Profile Tab", "name": "EditNameHit", "mode": "node", "first": true}
+      ],
+      "replica": ["d4.rename.root", "d4.rename.dark_bg", "d4.rename.confirm.bg", "d4.rename.close.root", "d4.profile.head.edit_name.icon", "d4.profile.head.edit_name.hit", "d4.profile.head.player_name"]}},
+    {"op": "shot", "name": "rename_closed"}
+  ]
+}

@@ -1,0 +1,114 @@
+{
+  "id": "account.profile.rank_battlelog",
+  "version": 1,
+  "domain": "D4",
+  "description": "[未校准 · 仅设计 · 只读] 打开 Player Profile（Profile 主页）→ 排名卡稳定快照（Current/Highest 的卡底/标题/段位名/DivisionImage/封印/传奇点数行，以及复刻出厂关闭的 Legendary Display Profile）→ 切 Battle Log 页签 → 战斗记录首屏行稳定快照（Result/Mode/Pin/Replay/双侧 Hero/Player/Alliance/Score/ScoreIcon/Skull…）→ 滚轮向下后再次快照（可见行池变化）。不点 Pin/Replay，不改对局数据。",
+  "calibrated": false,
+  "_evidence_scope": "排名卡几何/显隐/字体材质：复刻有运行期 VLG 布局（D4-011）可 L2；段位名/数值是复刻演示档非服务器真值，原版离线 deviceb 档也不同 ⇒ 不把文本值当跨端业务一致，只比结构/样式/位置关系。战斗记录：原版有真实历史行才可争取 L4（结果字效/描边/下划线/HDR 字体材质是本场景核心）；行数、胜负、对手名、分数、骷髅数、现代排位徽均依赖存档/战绩夹具，两端默认不同 ⇒ 行存在性/行数差异应先记录夹具差，再在同夹具行上比字段。Pin/Replay 是否可用依赖本地录像。",
+  "_mouse_budget": {"suggested_real_clicks": 3, "suggested_drags": 0, "suggested_wheel": 3, "warmup_ms": 2000, "settle_ms": 900, "note": "头像入口1 + Battle Log 页签1；滚轮 3 格在 Battle Log 页内（如果配置不是 3 行/需要更多可见行再调）。"},
+  "_calibration_notes": [
+    "战斗记录页真实路径（复刻）：Player Profile Window/Menu Area/Tab  Area/Tab Content/Battle Log Tab/Matches/Viewport/Content/Match Log[k]；复刻只给与视口相交的行建节点且全部同名 Match Log，本探针按同名子节点序 0..5 取。首屏典型 3 行 ⇒ row[3..5] 常 unresolved（正常）；滚动后覆盖的是新一组可见行，键序≠记录主键。",
+    "每行双侧字段：我方 Player Info/*，敌方 Enemy Info/*；可选件（Score Icon (1)=现代排位阵营徽、Skulls/skullCounter=仅 Skulls>0、EnemyClickHit/GameObject=仅敌方）在当前无数据时不建 ⇒ 对应键 unresolved 属预期。敌方 Skulls 的 uvRect 做水平镜像（读其 ImageQuad uvRect）。",
+    "Result 字效：三态字体/材质（胜绿/负红/平奶油）+ outline/underlay/underline 由 snapshot 的 Label font/mat 字段直接读；Pin 态看 PinButton/Image 的 tint（白→绿），不是 pinicon。",
+    "oracle 候选只给 row0 的代表字段（原版 Match Log prefab 由 Battle Log Tab 克隆，多行同名；按序取第 N 行需原版 tree 校准后另定选择器）；其余行为 replica 侧先采 L2。",
+    "排名卡 oracle 候选取自原版 prefab 对象名（Player Profile Window/Profile Tab/Ranking/Current Rank/Highest Rank/legendary title…）；复刻自定 4 颗封印（RankedSealFallbackCount=4）与原版真实总颗数可能不同，本场景只作状态记录不当 L4 业务一致。坐标全为占位。"
+  ],
+  "steps": [
+    {"op": "wait_window", "timeout_ms": 30000},
+    {"op": "wait_ms", "ms": 2000},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点主菜单顶栏头像打开 Player Profile Window（占位）"},
+    {"op": "wait_ms", "ms": 1200},
+    {"op": "marker", "name": "rank_cards_profile_main"},
+    {"op": "wait_until_trace", "marker": "rank_cards_profile_main", "timeout_ms": 5000},
+    {"op": "snapshot", "name": "rank_cards_profile_main", "targets_by_side": {
+      "oracle": [
+        {"key": "d4.rank.root", "path": "Profile Tab", "name": "Ranking", "mode": "node", "first": true},
+        {"key": "d4.rank.current.card", "path": "Profile Tab/Ranking", "name": "Current Rank", "mode": "node", "first": true},
+        {"key": "d4.rank.current.bg", "path": "Profile Tab/Ranking/Current Rank", "name": "Generic Window Red Background Small", "mode": "node", "first": true},
+        {"key": "d4.rank.current.title", "path": "Current Rank/Content", "name": "Title", "mode": "node", "first": true},
+        {"key": "d4.rank.current.title_bg", "path": "Current Rank/Content", "name": "RankTitleBG", "mode": "node", "first": true},
+        {"key": "d4.rank.current.division_text", "path": "Current Rank/Content", "name": "DivisionText", "mode": "node", "first": true},
+        {"key": "d4.rank.current.division_image", "path": "Current Rank/Content", "name": "DivisionImage", "mode": "node", "first": true},
+        {"key": "d4.rank.current.footer", "path": "Current Rank/Content", "name": "footer", "mode": "node", "first": true},
+        {"key": "d4.rank.current.main_rating", "path": "Current Rank/Content/footer", "name": "MainRating", "mode": "node", "first": true},
+        {"key": "d4.rank.current.seals.root", "path": "Current Rank/Content/footer/MainRating", "name": "Mission Milestones Progress", "mode": "node", "first": true},
+        {"key": "d4.rank.current.seals.steps", "path": "Mission Milestones Progress", "name": "steps", "mode": "node", "first": true},
+        {"key": "d4.rank.current.seals.step0", "path": "Mission Milestones Progress/steps", "name": "RankedSealStep", "mode": "node", "first": true},
+        {"key": "d4.rank.highest.card", "path": "Profile Tab/Ranking", "name": "Highest Rank", "mode": "node", "first": true},
+        {"key": "d4.rank.highest.bg", "path": "Profile Tab/Ranking/Highest Rank", "name": "Generic Window Red Background Small", "mode": "node", "first": true},
+        {"key": "d4.rank.highest.title", "path": "Highest Rank/Content", "name": "Title", "mode": "node", "first": true},
+        {"key": "d4.rank.highest.division_text", "path": "Highest Rank/Content", "name": "DivisionText", "mode": "node", "first": true},
+        {"key": "d4.rank.highest.division_image", "path": "Highest Rank/Content", "name": "DivisionImage", "mode": "node", "first": true},
+        {"key": "d4.rank.highest.legendary_title", "path": "Highest Rank/Content", "name": "legendary title", "mode": "node", "first": true},
+        {"key": "d4.rank.highest.legendary_counter", "path": "Highest Rank/Content", "name": "Legendarey Counter", "mode": "node", "first": true},
+        {"key": "d4.rank.highest.legendary_counter.value", "path": "Highest Rank/Content/Legendarey Counter/Rating Text", "name": "Individual rating value", "mode": "node", "first": true},
+        {"key": "d4.rank.legendary_display.root", "path": "Profile Tab/Ranking", "name": "Legendary Display Profile", "mode": "node", "first": true}
+      ],
+      "replica": [
+        "d4.rank.root", "d4.profile.page.profile.root",
+        "d4.rank.current.card", "d4.rank.current.bg", "d4.rank.current.content", "d4.rank.current.title", "d4.rank.current.title_bg", "d4.rank.current.division_text", "d4.rank.current.division_image", "d4.rank.current.division_image.rank_image", "d4.rank.current.leaderboard_button", "d4.rank.current.timer",
+        "d4.rank.current.footer", "d4.rank.current.main_rating", "d4.rank.current.seals.root", "d4.rank.current.seals.steps", "d4.rank.current.seals.step0", "d4.rank.current.seals.step0.empty", "d4.rank.current.seals.step1", "d4.rank.current.seals.step1.empty", "d4.rank.current.seals.step2", "d4.rank.current.seals.step2.empty", "d4.rank.current.seals.step3", "d4.rank.current.seals.step3.empty", "d4.rank.current.global_rating", "d4.rank.current.global_rating.value", "d4.rank.current.highest_faction_rating",
+        "d4.rank.highest.card", "d4.rank.highest.bg", "d4.rank.highest.content", "d4.rank.highest.title", "d4.rank.highest.title_bg", "d4.rank.highest.division_text", "d4.rank.highest.division_image", "d4.rank.highest.division_image.rank_image", "d4.rank.highest.leaderboard_button", "d4.rank.highest.timer", "d4.rank.highest.main_rating", "d4.rank.highest.legendary_title", "d4.rank.highest.legendary_counter", "d4.rank.highest.legendary_counter.icon", "d4.rank.highest.legendary_counter.value",
+        "d4.rank.legendary_display.root", "d4.rank.legendary_display.bg", "d4.rank.legendary_display.division_image", "d4.rank.legendary_display.legendary_title", "d4.rank.legendary_display.counter.value", "d4.rank.legendary_display.trophy_gold.root", "d4.rank.legendary_display.trophy_gold.num", "d4.rank.legendary_display.trophy_gold.text", "d4.rank.legendary_display.trophy_silver.root", "d4.rank.legendary_display.trophy_bronze.root"
+      ]}},
+    {"op": "shot", "name": "rank_cards_profile_main"},
+
+    {"op": "watch_begin", "name": "profile_tab_to_battlelog", "targets_by_side": {
+      "oracle": [{"key": "d4.profile.tab.profile.bg", "path": "Tab Buttons/Profile Button", "name": "button_bg", "mode": "node", "first": true}, {"key": "d4.profile.tab.battlelog.bg", "path": "Tab Buttons/Battle Log Button", "name": "button_bg", "mode": "node", "first": true}],
+      "replica": ["d4.profile.tab.profile.bg", "d4.profile.tab.battlelog.bg"]}, "props": ["alpha", "tintA", "tintR", "tintG", "tintB"], "max_ms": 1800},
+    {"op": "click_xy", "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "button": "left", "times": 1, "_calibrate": "点左侧 Battle Log Button 页签（占位）"},
+    {"op": "wait_ms", "ms": 1000},
+    {"op": "watch_end"},
+    {"op": "wait_until_trace", "kind": "group_done", "group": "profile_tab_to_battlelog", "timeout_ms": 5000},
+    {"op": "marker", "name": "battlelog_page"},
+    {"op": "snapshot", "name": "battlelog_page", "targets_by_side": {
+      "oracle": [
+        {"key": "d4.profile.tab.battlelog.bg", "path": "Tab Buttons/Battle Log Button", "name": "button_bg", "mode": "node", "first": true},
+        {"key": "d4.profile.page.battlelog.root", "path": "Player Profile Window", "name": "Battle Log Tab", "mode": "node", "first": true},
+        {"key": "d4.battlelog.matches", "path": "Battle Log Tab", "name": "Matches", "mode": "node", "first": true},
+        {"key": "d4.battlelog.viewport", "path": "Battle Log Tab/Matches", "name": "Viewport", "mode": "node", "first": true},
+        {"key": "d4.battlelog.content", "path": "Battle Log Tab/Matches/Viewport", "name": "Content", "mode": "node", "first": true},
+        {"key": "d4.battlelog.open_popup.root", "path": "Battle Log Tab", "name": "Open Log Popup Button", "mode": "node", "first": true},
+        {"key": "d4.battlelog.row[0].root", "path": "Battle Log Tab/Matches/Viewport/Content", "name": "Match Log*", "mode": "node", "first": true},
+        {"key": "d4.battlelog.row[0].result", "path": "Match Log", "name": "Result", "mode": "node", "first": true},
+        {"key": "d4.battlelog.row[0].mode", "path": "Match Log", "name": "Mode", "mode": "node", "first": true},
+        {"key": "d4.battlelog.row[0].pin.bg", "path": "Match Log", "name": "Image", "mode": "node", "max": 2, "first": true},
+        {"key": "d4.battlelog.row[0].hero", "path": "Match Log", "name": "Hero Name", "mode": "node", "first": true},
+        {"key": "d4.battlelog.row[0].player", "path": "Match Log", "name": "Player Name", "mode": "node", "first": true},
+        {"key": "d4.battlelog.row[0].alliance", "path": "Match Log", "name": "Alliance Name", "mode": "node", "first": true},
+        {"key": "d4.battlelog.row[0].score", "path": "Match Log", "name": "Score", "mode": "node", "first": true},
+        {"key": "d4.battlelog.row[0].scoreicon", "path": "Match Log", "name": "Score Icon", "mode": "node", "first": true},
+        {"key": "d4.battlelog.row[0].skullcounter", "path": "Match Log", "name": "skullCounter", "mode": "node", "first": true}
+      ],
+      "replica": [
+        "d4.profile.page.battlelog.root", "d4.profile.tab.battlelog.bg", "d4.battlelog.root", "d4.battlelog.matches", "d4.battlelog.viewport", "d4.battlelog.content", "d4.battlelog.open_popup.root", "d4.battlelog.open_popup.image",
+        "d4.battlelog.row[0].root", "d4.battlelog.row[0].background", "d4.battlelog.row[0].result", "d4.battlelog.row[0].mode", "d4.battlelog.row[0].replay.root", "d4.battlelog.row[0].replay.bg", "d4.battlelog.row[0].replay.icon", "d4.battlelog.row[0].pin.root", "d4.battlelog.row[0].pin.bg", "d4.battlelog.row[0].pin.icon", "d4.battlelog.row[0].details.root", "d4.battlelog.row[0].details.sword", "d4.battlelog.row[0].hero", "d4.battlelog.row[0].player", "d4.battlelog.row[0].alliance", "d4.battlelog.row[0].score", "d4.battlelog.row[0].scoreicon", "d4.battlelog.row[0].scoreicon_alt", "d4.battlelog.row[0].skull", "d4.battlelog.row[0].skullcounter", "d4.battlelog.row[0].hero_enemy", "d4.battlelog.row[0].player_enemy", "d4.battlelog.row[0].alliance_enemy", "d4.battlelog.row[0].score_enemy", "d4.battlelog.row[0].scoreicon_enemy", "d4.battlelog.row[0].scoreicon_alt_enemy", "d4.battlelog.row[0].skull_enemy", "d4.battlelog.row[0].skullcounter_enemy", "d4.battlelog.row[0].enemy_click_hit", "d4.battlelog.row[0].enemy_catcher",
+        "d4.battlelog.row[1].root", "d4.battlelog.row[1].result", "d4.battlelog.row[1].mode", "d4.battlelog.row[1].pin.bg", "d4.battlelog.row[1].hero", "d4.battlelog.row[1].player", "d4.battlelog.row[1].alliance", "d4.battlelog.row[1].score", "d4.battlelog.row[1].scoreicon", "d4.battlelog.row[1].skull", "d4.battlelog.row[1].skullcounter", "d4.battlelog.row[1].hero_enemy", "d4.battlelog.row[1].player_enemy", "d4.battlelog.row[1].alliance_enemy", "d4.battlelog.row[1].score_enemy", "d4.battlelog.row[1].scoreicon_enemy", "d4.battlelog.row[1].skull_enemy", "d4.battlelog.row[1].skullcounter_enemy",
+        "d4.battlelog.row[2].root", "d4.battlelog.row[2].result", "d4.battlelog.row[2].mode", "d4.battlelog.row[2].pin.bg", "d4.battlelog.row[2].hero", "d4.battlelog.row[2].player", "d4.battlelog.row[2].alliance", "d4.battlelog.row[2].score", "d4.battlelog.row[2].scoreicon", "d4.battlelog.row[2].skull", "d4.battlelog.row[2].skullcounter", "d4.battlelog.row[2].hero_enemy", "d4.battlelog.row[2].player_enemy", "d4.battlelog.row[2].alliance_enemy", "d4.battlelog.row[2].score_enemy", "d4.battlelog.row[2].scoreicon_enemy", "d4.battlelog.row[2].skull_enemy", "d4.battlelog.row[2].skullcounter_enemy",
+        "d4.battlelog.row[3].root", "d4.battlelog.row[3].result", "d4.battlelog.row[3].hero", "d4.battlelog.row[3].pin.bg",
+        "d4.battlelog.row[4].root", "d4.battlelog.row[4].result", "d4.battlelog.row[4].hero", "d4.battlelog.row[4].pin.bg",
+        "d4.battlelog.row[5].root", "d4.battlelog.row[5].result", "d4.battlelog.row[5].hero", "d4.battlelog.row[5].pin.bg"
+      ]}},
+    {"op": "shot", "name": "battlelog_page"},
+
+    {"op": "wheel", "xy": [0, 0], "xy_by_side": {"oracle": [0, 0], "replica": [0, 0]}, "notches": -3, "_calibrate": "鼠标移到战斗记录行区域（占位）向下滚 3 格（负=向下；若两端约定相反以 wf_runtime_run/click 为准）"},
+    {"op": "wait_ms", "ms": 1000},
+    {"op": "marker", "name": "battlelog_scrolled"},
+    {"op": "snapshot", "name": "battlelog_scrolled", "targets_by_side": {
+      "oracle": [
+        {"key": "d4.battlelog.content", "path": "Battle Log Tab/Matches/Viewport", "name": "Content", "mode": "node", "first": true},
+        {"key": "d4.battlelog.row[0].root", "path": "Battle Log Tab/Matches/Viewport/Content", "name": "Match Log*", "mode": "node", "first": true},
+        {"key": "d4.battlelog.row[0].result", "path": "Match Log", "name": "Result", "mode": "node", "first": true},
+        {"key": "d4.battlelog.row[0].hero", "path": "Match Log", "name": "Hero Name", "mode": "node", "first": true},
+        {"key": "d4.battlelog.row[0].player", "path": "Match Log", "name": "Player Name", "mode": "node", "first": true},
+        {"key": "d4.battlelog.row[0].alliance", "path": "Match Log", "name": "Alliance Name", "mode": "node", "first": true}
+      ],
+      "replica": [
+        "d4.battlelog.content",
+        "d4.battlelog.row[0].root", "d4.battlelog.row[0].result", "d4.battlelog.row[0].mode", "d4.battlelog.row[0].pin.bg", "d4.battlelog.row[0].hero", "d4.battlelog.row[0].player", "d4.battlelog.row[0].alliance", "d4.battlelog.row[0].score", "d4.battlelog.row[0].hero_enemy", "d4.battlelog.row[0].player_enemy", "d4.battlelog.row[0].alliance_enemy",
+        "d4.battlelog.row[1].root", "d4.battlelog.row[1].result", "d4.battlelog.row[1].hero", "d4.battlelog.row[1].player", "d4.battlelog.row[1].hero_enemy", "d4.battlelog.row[1].player_enemy",
+        "d4.battlelog.row[2].root", "d4.battlelog.row[2].result", "d4.battlelog.row[2].hero", "d4.battlelog.row[2].player", "d4.battlelog.row[2].hero_enemy", "d4.battlelog.row[2].player_enemy"
+      ]}},
+    {"op": "shot", "name": "battlelog_scrolled"}
+  ]
+}

@@ -28,13 +28,14 @@
 //       本窗的接线在 `BindBlink`，时钟由 `Tick(dt)` 推（`Update` = 帧循环那条路，自检直调 `Tick`）。
 //       判据 = V8 §A315 的 36 实例普查：第 4 个的父链正是 `Booster Info Popup / window / Artwork / background`，
 //       `graphic` = 宿主自己身上那颗 `Image`，参数 36/36 = `(1.0, 0.5)`。
-//   · **`Title` / `Category` / `Descripton` 三栏原版来自服务端 item**，我们的商品表没有后两栏 ⇒
-//     · `Title` = 商品名（**我们编的**）
-//     · `Category` = 按稀有度拼（`Rarity == 4` ⇒ `Legendary Booster Pack`，否则 `Booster Pack`）—— **我们拼的**
-//     · `Descripton` = **prefab 自带的出厂文本原文**（`Contains 5 cards for the Sautekh army.…`）
-//       ⚠️ **它点名 Sautekh** —— 原版运行期会被 item 文案整个覆盖，我们拿不到那份 ⇒
-//       **原样用出厂文本、不自己编词**（同 `ShopTabPage.TxtEmpty` 那条先例）。要换真文案只改 `DescFor()` 一处。
-//   · **保底进度 `100/200`** 同理：**出厂占位值**，我们**没有**「距上次传奇开了几包」这个计数。
+//   · 🆕 会话447：**真实容器货架条**（`o.IsRealContainerOffer`）按原版 `BoosterInfoPopup.ToFocus/Open` 逐参：
+//     `Title` = 派生显示名（官方词条）、`Category` = 官方类型词 `MenuShop/ShopItemType/BoosterPack`、`Descripton` = 官方 `Item_Description/BoosterPackExplanation*`（按家族映射，经 `DescFor`）、
+//     `Artwork/background` = `o.BackgroundArt`（官方族底图模拟映射，挂 BlinkGraphic）、`Artwork/foreground` = `o.Art`（卡包立绘，preserveAspect）、
+//     价格 = `ShopPriceRules.Text(o.Price)`（无价 `--`、无图标、在 `Price Display` HLG 框内居中，硬禁）、
+//     `counter` = 原版运行时 `CratesSinceLastLegendary + "/30"`（`PlayerDataManager.crateCounters`；离线无该记录 ⇒ 原版 null 档 `0/30`、比例 0、填充宽 0）。
+//     仍为派生/近似处：Title/Description 来自官方同族词条而非远程 offer 标签；WebShop Button 保留原版 prefab 外观但离线只出声；`foreground`/`Highlight` 辉光动画未做。
+//   · 旧自编 fixture 条（非真实货架）保留历史行为：`Category` 按稀有度拼、`Descripton` = prefab 出厂原文（点名 Sautekh 的占位，原版运行期会被 item 文案覆盖）、
+//     保底条出厂占位 `100/200`。
 //   · **`WebShop Button`** 原版是外部 WebShop（真钱）⇒ 我们**只出声、不跳转**（用户边界②：不做真实经济）。
 //   · **`Highlight`**（`OctagonUI_Filled_Fade_SDF` + `UIBorderGlow`：`animDelay/animTime/playOnEnable`）
 //     —— 我们**静态画**；那套辉光动画**没做**（出声）。
@@ -151,6 +152,9 @@ namespace CardPresentation
 
         // 底部两个钮（`Purchase buttons` 是 HLG spacing 15 ⇒ 下面两个矩形是**布局跑完的实测值**）
         static readonly PxRect PriceR = new PxRect(963.50f, 716.30f, 1195.67f, 787.30f);
+        /// <summary>🆕 会话447：原版 `Booster Info Popup …/Generic UI Button/Price Display` 的 HLG 实测框（dump 972.3,730.6→1185.1,774.1 · ARF 宽控高 4.8848 · align MiddleCenter · spacing0）。
+        /// 真实容器条对齐原版：文本/图标按 HLG 在框内居中（icon 关掉时纯文本居中），不再沿用旧 fixture 的 Right。</summary>
+        static readonly PxRect PopUpPriceDisplayR = new PxRect(972.30f, 730.60f, 1185.10f, 774.10f);
         static readonly PxRect WebShopR = new PxRect(1210.70f, 725.90f, 1451.94f, 777.75f);
         static readonly PxRect WebGlowR = new PxRect(1173.70f, 687.30f, 1488.93f, 816.40f);
         static readonly PxRect WebIconR = new PxRect(1239.34f, 725.90f, 1291.22f, 777.75f);
@@ -175,8 +179,16 @@ namespace CardPresentation
             "\n\nCheck FAQ for more information on Drop Rates.";
         /// <summary>`CrateCounter` 的出厂文本（**末尾那个空格是原文就有的**）。</summary>
         public const string CrateCounterText = "Boosters opened since last Legendary ";
-        /// <summary>保底进度条的出厂占位值（原版由服务端给）。</summary>
+        /// <summary>保底进度条的出厂占位值（原版 prefab 静态模板；运行时 `BoosterInfoPopup.ToFocus` 必用真实计数覆盖，见 `RealGuaranteeCounter`）。</summary>
         public const string CounterSample = "100/200";
+        /// <summary>🆕 会话447：原版 `BoosterInfoPopup.ToFocus` 的保底阈值字面量 —— `createCounterSliderText.text = CratesSinceLastLegendary + "/30"`（`BoosterInfoPopup__ToFocus.c` 的 `"/30"` 常量）。</summary>
+        public const int GuaranteeThreshold = 30;
+        /// <summary>🆕 会话447：原版真实计数文本 `"{n}/30"`（无 `PlayerDataManager.crateCounters` 记录 ⇒ n=0 ⇒ `0/30`）。</summary>
+        public static string RealGuaranteeCounter(int cratesSinceLastLegendary)
+        {
+            int n = cratesSinceLastLegendary < 0 ? 0 : cratesSinceLastLegendary;
+            return n.ToString() + "/" + GuaranteeThreshold.ToString();
+        }
         /// <summary>`WebShop Button/Button Text` 的出厂文本。</summary>
         public const string WebShopText = "Save More!";
 
@@ -195,6 +207,8 @@ namespace CardPresentation
         public string ShownTitle { get; private set; }
         public string ShownCategory { get; private set; }
         public string ShownPrice { get; private set; }
+        /// <summary>🆕 会话447：屏上 `counter` 实显文本（真实容器条 = `0/30`；旧 fixture = 出厂 `100/200`）。</summary>
+        public string ShownCounter { get; private set; }
 
         /// <summary>取不到的图（出声用 —— 红线：不许静默失败）。</summary>
         public readonly System.Collections.Generic.List<string> MissingArt =
@@ -384,14 +398,26 @@ namespace CardPresentation
                          QHit, () => Close(), faceQ, "40k_general_bt_yellow",
                          "40k_general_bt_yellow_hover", clickCue: WindowSounds.DefaultCloseCue);
 
-            // ④ `Artwork` —— 主图放 `background`（原版两处都空、运行期赋图；见文件头）
+            // ④ `Artwork` —— 🆕 会话447（真实容器货架条逐参对齐原版 `BoosterInfoPopup.Open`）：
+            //   原版 `background` ← `LoadAsset(BackgroundImage)`（彩色报价底图，挂 BlinkGraphic）；`foreground` ← `LoadAsset(ForegroundImage)`（卡包立绘，preserveAspect，不闪）；
+            //   两张都拿不到才 `enabled=false`。旧自编 fixture 条没有 BackgroundArt 字段 ⇒ 仍走旧路（把 o.Art 放 background，foreground 留空）。
+            bool realOffer = o.IsRealContainerOffer;
             var artwork = Node(window, "Artwork", new PxRect(395.72f, 188.35f, 960.00f, 851.65f));
             ArtBgNode = Node(artwork, "background", ArtBgR);
-            var bgQ = Rect(ArtBgNode, o.Art, ArtBgR, "Image", QArt, null, true);
+            string bgArtName = realOffer ? o.BackgroundArt : o.Art;
+            var bgQ = Rect(ArtBgNode, bgArtName, ArtBgR, "Image", QArt, null, true);
             if (bgQ == null)
-                Debug.LogWarning("[BoosterInfo] ⚠️ 商品「" + o.Name + "」的主图 `" + (o.Art ?? "<空>")
+                Debug.LogWarning("[BoosterInfo] ⚠️ 商品「" + o.Name + "」的 `background` 图 `" + (bgArtName ?? "<空>")
                                  + "` 取不到 ⇒ 这一块**空着**（不拿别的图冒充）");
-            ArtFgNode = Node(artwork, "foreground", ArtFgR);          // 原版也是空图 ⇒ 只建节点
+            ArtFgNode = Node(artwork, "foreground", ArtFgR);
+            if (realOffer && !string.IsNullOrEmpty(o.Art))
+            {
+                var fgQ = Rect(ArtFgNode, o.Art, ArtFgR, "Image", QArt, null, true);
+                if (fgQ == null)
+                    Debug.LogWarning("[BoosterInfo] ⚠️ 商品「" + o.Name + "」的 `foreground` 立绘 `" + (o.Art ?? "<空>")
+                                     + "` 取不到 ⇒ 立绘层空着（不拿别的图冒充）");
+            }
+            // 旧 fixture 条：foreground 原样只建节点（历史行为，not real shelf）。
 
             // ④·b 🆕 **2026-10-12（A315）：商品主图那颗 `BlinkGraphic` 接上了** ——
             //   原版这一件**本来就是会呼吸的**，我们此前一直画成静止的。
@@ -406,7 +432,7 @@ namespace CardPresentation
             // ⑤ 右半边四段字 + 进度条 + 两个钮
             var text = Node(window, "Text", new PxRect(960.00f, 204.40f, 1508.28f, 835.60f));
             BuildTexts(text, o);
-            BuildGuaranteeBar(text);
+            BuildGuaranteeBar(text, o);
             BuildButtons(text, o);
 
             if (MissingArt.Count > 0)
@@ -414,8 +440,9 @@ namespace CardPresentation
                                  + string.Join("、", MissingArt.ToArray())
                                  + " —— 导入器：`工具/import_original_art.py` 的 `MENU_IMAGES`");
             Debug.Log("[BoosterInfo] 开了「" + o.Name + "」的卡包详情窗"
-                      + "（⚠️ 入口是**我们定的**：点商店格的商品主图；`Category`/`Descripton`/保底计数"
-                      + " 原版来自服务端 item ⇒ 见 `BoosterInfoPopup.cs` 文件头）");
+                      + (realOffer
+                         ? "（真实容器条：原版 BoosterInfoPopup 版式 + 官方派生标题/类型/说明；无价 `--` 硬禁；保底计数无本地记录 ⇒ 0/30）"
+                         : "（旧自编 fixture 条：Title/Category/Descripton/保底计数为历史占位/拼接）"));
             HintGaps();
         }
 
@@ -479,32 +506,44 @@ namespace CardPresentation
         /// <summary>保底进度条（`Slider` + `ProgressBar`）：底 / 填充 / 描边 / 计数 / 说明图标，五件。
         /// 🔴 **原版的填充宽 = 值比例 × 406.58**（`m_FillRect` = `Fill`，`Fill Area` 是它的锚框）；
         ///    `end` 那枚端帽挂在 `Fill` 下、跟着填充右端走（实测：Fill 宽 0 时端帽中心在 x = 1004.4 − 9.0）。</summary>
-        void BuildGuaranteeBar(Transform text)
+        void BuildGuaranteeBar(Transform text, ShopOffer o)
         {
             var slider = Node(text, "Booster pack guarantee Slider", new PxRect(1004.40f, 664.60f, 1411.00f, 714.60f));
 
             var barBg = Node(slider, "Background", SliderBgR);
             SliderBgGo = Nine(barBg, "40k_campaign_bar_bg", SliderBgR, BarBgBorder, "Image", QBar, BarBgTint);
 
-            float frac = ValueFraction(CounterSample);
+            // 🆕 会话447（真实容器货架条）：原版 `BoosterInfoPopup.ToFocus` 把 `createCounterSliderText.text` 写成
+            //   `CratesSinceLastLegendary + "/30"`；计数来自 `PlayerDataManager.crateCounters[首个 ShopContainerBase 奖励物的 itemId]`，
+            //   无记录时原版走 null 分支 → `0` → 屏上 `0/30`（prefab 静态 `100/200` 只是出厂模板，运行时必被覆盖）。
+            //   离线本地没有该远端开包计数 ⇒ 真实条按原版无记录档显 `0/30`、填充比例 0（⛔ 不拿假 100/200 当真实进度）。
+            //   旧自编 fixture 条保持历史出厂占位（旧断言仍覆盖 100/200 与 203.29px）。
+            bool realOffer = o.IsRealContainerOffer;
+            string counterText = realOffer ? RealGuaranteeCounter(0) : CounterSample;
+            ShownCounter = counterText;
+            float frac = ValueFraction(counterText);
             var fillArea = Node(slider, "Fill Area", SliderFillAreaR);
             float fx2 = SliderFillAreaR.x1 + SliderFillAreaR.W * frac;
             var fillR = new PxRect(SliderFillAreaR.x1, SliderFillAreaR.y1, fx2, SliderFillAreaR.y2);
             var fill = Node(fillArea, "Fill", fillR);
             SliderFillW = fillR.W;
-            SliderFillGo = Nine(fill, "40k_campaign_bar_fill", fillR, BarFillBorder, "Image", QBar, BarFillTint);
-            // `end`：实测尺寸 29.44 × 31.86、中心相对填充右端偏移 (−9.0, +13.3)
-            var endR = new PxRect(fx2 - 9.0f - 29.44f * 0.5f, SliderFillAreaR.CY + 13.3f - 31.86f * 0.5f,
-                                  fx2 - 9.0f + 29.44f * 0.5f, SliderFillAreaR.CY + 13.3f + 31.86f * 0.5f);
-            var end = Node(fill, "end", endR);
-            Rect(end, "40k_campaign_bar_end", endR, "Image", QBar, null, true);
+            if (fillR.W > 0.01f)
+            {
+                SliderFillGo = Nine(fill, "40k_campaign_bar_fill", fillR, BarFillBorder, "Image", QBar, BarFillTint);
+                // `end`：实测尺寸 29.44 × 31.86、中心相对填充右端偏移 (−9.0, +13.3)
+                var endR = new PxRect(fx2 - 9.0f - 29.44f * 0.5f, SliderFillAreaR.CY + 13.3f - 31.86f * 0.5f,
+                                      fx2 - 9.0f + 29.44f * 0.5f, SliderFillAreaR.CY + 13.3f + 31.86f * 0.5f);
+                var end = Node(fill, "end", endR);
+                Rect(end, "40k_campaign_bar_end", endR, "Image", QBar, null, true);
+            }
+            // 进度为 0（原版 `Fill` 宽 = 0）：`Fill` 节点保留零宽，不建填充/端帽 quad（无可见填充像素，等价原版零宽）。
 
             // 🔴 **2026-10-10（A275 · 同族第二处）**：这里原来也有一句 `MenuDraw.AlignLeft(cnt, SliderCounterR)`
             //    —— **同样删掉**：原版 `counter` 的 TMP `m_HorizontalAlignment = **2 (Center)**`
             //    （`MonoBehaviour_8510044244370989743.json`）。框本身是**左锚**的（`RectTransform_7090266904154481327`：
             //    锚 (.2,.2)-(.8,.7) · `sd (0,0)` · pivot (0,0.5)，父 `Slider` 宽 406.576 ⇒ 框 = 1085.729→1329.674）
             //    —— **Center 说的是「框内居中」，框的位置一个字没动**。
-            var cnt = MenuDraw.Text(slider, SliderCounterR, CounterSample, Color.white, "counter", 26.35f, QBarText, face: TmpFont.Face.LatinCardBody);
+            var cnt = MenuDraw.Text(slider, SliderCounterR, counterText, Color.white, "counter", 26.35f, QBarText, face: TmpFont.Face.LatinCardBody);
             if (cnt != null)
             {
                 cnt.SetAutoFitBox(LayoutSpace.Px(SliderCounterR.W), LayoutSpace.Px(SliderCounterR.H), 12f, 35f, 36f);   // A305①：base 36
@@ -624,10 +663,19 @@ namespace CardPresentation
             // 🆕 **2026-10-17（界面线 `T07` · `A1753` #10）**：屏上颜色 = 原版材质 `Pragati-Regular Light Cream`
             //   的 `_FaceColor` **(0.992, 0.868, 0.733)**（顶点白，乘法 ⇒ 就是材质本色）。
             //   判据 = `资料/普查产出_1017/UI/R_T07_剩余四项.md` §4·2 #10（⚠️ 别拿 PnP 卡图的白当判据）。
-            var pt = MenuDraw.Text(gb, PriceR, ShownPrice, new Color(0.992f, 0.868f, 0.733f, 1f), "Button Text", 40f, QBtnText,
-                                   PriceR.W, 13.46f, 40f, 39f, face: TmpFont.Face.LatinCardBody);
+            // 🆕 会话447：真实容器货架条按原版 `BoosterInfoPopup.ToFocus → priceDisplayButton.Setup(offer)`：
+            //   真钱无 IAP 明细 ⇒ `PriceDisplay.Setup("--")`（纯文本、无图标）→ 文本落原版 `Price Display` HLG 框内居中（Center/Capline）；
+            //   旧自编 fixture 条保持历史 Right 摆法（旧断言不迁移）。
+            bool realPopupOffer = o.IsRealContainerOffer;
+            PxRect priceTextR = realPopupOffer ? PopUpPriceDisplayR : PriceR;
+            var pt = MenuDraw.Text(gb, priceTextR, ShownPrice, new Color(0.992f, 0.868f, 0.733f, 1f), "Button Text", 40f, QBtnText,
+                                   priceTextR.W, 13.46f, 40f, 39f, face: TmpFont.Face.LatinCardBody);
             if (pt != null) pt.SetWrapping(false);                    // 原版折行=0（A205：关这一下顺带推版面）
-            if (pt != null) MenuDraw.AlignRight(pt, PriceR);          // 原版 `Button Text` 是 Right（格内那份）
+            if (pt != null)
+            {
+                if (realPopupOffer) MenuDraw.SetVAlign(pt, Label.VAlign.Capline, priceTextR);   // 原版 text 对齐 Center/Capline；横向不调 Align* = 框中心居中
+                else MenuDraw.AlignRight(pt, PriceR);                  // 旧 fixture：历史 Right 摆法
+            }
             // 原版 `window/Text/Purchase buttons/Price Display/Generic UI Button` 的 `m_onClickSound`
             // = `Purchase Click`（R3 §四·A #38）。⚠️ 同一 prefab **只有这 1 颗** Purchase Click ⇒
             // 下面那两颗钮（`WebShop Button` 等）**不接**（R3 §六·3 已逐颗核清）。
@@ -638,7 +686,12 @@ namespace CardPresentation
             _buyBtn = buyHit != null ? buyHit.GetComponent<WindowButton>() : null;
             // 🆕 2026-12-26（会话443 · B2 A4）：离线不可付的报价（真钱任何档 / unavailable / 未定义币种）⇒ 价签**硬禁用 + 原版灰材质**，
             //   沿 A3 口径（`Interactable=false` ⇒ `WindowButton.Click` 早退，不派发 `onClick`、不进 `Buy()`）；`Buy()`/`ShopData.Buy` 另有数据层闸。
-            if (!ShopPriceRules.IsPurchasable(o.Price) && _buyBtn != null) { _buyBtn.SetSoftDisabled(true); _buyBtn.Interactable = false; }
+            // 🆕 会话446（Phase C）：真实容器条还要过「有带证据报价 + 买得起」；生产无价 ⇒ 与之前一样硬禁。原版 `PriceDisplayButton.Setup`：flag = HasEnoughCurrency。
+            bool priceDisabled = !ShopPriceRules.IsPurchasable(o.Price);
+            if (o.IsRealContainerOffer)
+                priceDisabled = string.IsNullOrEmpty(o.ContainerId) || !OfflineBoosterPriceBook.HasTradablePrice(o.ContainerId)
+                                || !ShopPriceRules.IsPurchasable(o.Price) || !ShopPriceRules.CanAfford(o.Price);
+            if (priceDisabled && _buyBtn != null) { _buyBtn.SetSoftDisabled(true); _buyBtn.Interactable = false; }
 
             // `WebShop Button`：自己的 HLG（spacing 0）⇒ 三个子件摆放照实测
             var ws = Node(row, "WebShop Button", WebShopR);
@@ -685,13 +738,19 @@ namespace CardPresentation
             // 🆕 2026-12-26（会话443 · B2 A4）：数据层闸 —— 离线不可付（真钱任何档 / unavailable / 未定义）直调 `Buy()` 也不买，
             //   不置 loading、不改价签、不弹窗、不调用真实支付；⛔ 不依赖按钮层硬禁（脚本/旧入口绕过按钮也安全）。
             var offsPre = ShopData.Offers(Page);
-            // 🆕 会话444：真实容器货架条在弹窗里也**一律不可购买**（Phase C 未接线；即使夹具给它注入软币价也不放行）。
-            //   已拥有时原版 `Open ({n})` 不经过本弹窗的购买钮；本弹窗的价签 `ShownPrice` 仍为原版 `--` 并硬禁。
+            // 🆕 会话444：真实容器货架条在弹窗里**只认带证据的真实报价**（Phase C 账本同 `ShopData.Buy`）。
+            //   生产无价 ⇒ 与之前一样：不购买、不扣款、不入库、不进自拟 RollPack。
+            //   已拥有时原版 `Open ({n})` 不经过本弹窗的购买钮；本弹窗的价签 `ShownPrice` 为原版 `--` 并硬禁。
             if (offsPre != null && Index >= 0 && Index < offsPre.Length && offsPre[Index].IsRealContainerOffer)
             {
-                Debug.LogWarning("[BoosterInfo] 「" + offsPre[Index].Name + "」是真实容器货架条 ⇒ 离线交易未接线（Phase C），"
-                               + "不购买、不扣款、不入库、不进自拟 RollPack（价签硬禁）");
-                return;
+                string cidReal = offsPre[Index].ContainerId;
+                if (string.IsNullOrEmpty(cidReal) || !OfflineBoosterPriceBook.HasTradablePrice(cidReal) || !ShopPriceRules.IsPurchasable(offsPre[Index].Price))
+                {
+                    Debug.LogWarning("[BoosterInfo] 「" + offsPre[Index].Name + "」是真实容器货架条但没有带证据的原版报价（或离线不可付）⇒ "
+                                   + "价格闸保持硬禁：不购买、不编价、不扣款、不入库、不进自拟 RollPack");
+                    return;
+                }
+                // 有真报价 ⇒ 落到下方通用链：`Host → ShopTabPage.Buy → BuyRealContainer/DoRealBuy → OfflineShopLedger`。
             }
             if (offsPre != null && Index >= 0 && Index < offsPre.Length && !ShopPriceRules.IsPurchasable(offsPre[Index].Price))
             {
