@@ -32,6 +32,11 @@
 //   ⇒ `EnsureDefaultDefs()`（= 假服务器同款 `AlliancesConfig.trophies` 的本地投影）装 **Default_Trophy（官方 SO 映射）
 //      + 13 条 `IsOfflinePlaceholder=true` 的占位定义**；标题词条用官方 13 语言表里真实存在的
 //      `SocialMenu/Alliances/Trophy/Trophy_1..13`（Honoured Company…Wolves of Fenris），其余数值/描述是 🔶 占位、不是官方真值。
+//   🆕 会话453（N-08b）：假服务器现行模板把 13 条 reward 全指 `Default_Badge` ⇒ 驱动原版时 13 格同图。本地另有官方
+//      **`AllianceBadge` 资产 16 份**（`bundle_cosmeticsso_assets_all` 实读；13 枚 `*_Forge_Badge` 的 `cardArmy` 与占位 army 一一对应）。
+//      复刻**只在离线占位定义上**把 `RewardBadgeId` 改为该阵营官方 Forge 徽章 id（`AllianceBadgeArt.TryGetForgeBadgeIdForArmy`，🔶 自己设计的
+//      占位映射：官方图是真的、官方「哪枚奖杯发哪枚徽章」的关系仍查不到）。官方 `Default_Trophy` 不变；描述仍借 Default 词条，
+//      但 `TrophyInfoPopup` 对占位条目追加 `OfflinePlaceholderNotice`（明示非官方/占位），安装时也打一行日志。
 //   ⇒ 原版 `AllianceTrophiesView.Draw` 的计数语义一并归位：**格子数 = 可见定义数**（`VisibleCountOrMinusOne`），
 //      **页头「You have achieved N trophies!」的 N = 其中 `CurrentTier > 0` 的枚数**（`AchievedVisibleCount`；旧实现两者共用
 //      可见数，只因当时只有 Default 一条而恰好相等）。假服务器占位下 14 格可见、只有 Default 已达成（tier=1）⇒ 页头仍是单数 1。
@@ -109,6 +114,10 @@ namespace CardPresentation
         public const int OfflineDefCount = OfflinePlaceholderCount + 1;
         /// <summary>占位定义借用的描述词条（假服务器配置同款：`Trophy_1..13` 本地没有独立描述词条，借 `Default_Trophy` 的描述**兜底**，不是判据）。</summary>
         public const string OfflinePlaceholderDescTerm = "SocialMenu/Alliances/Trophies/Default_Trophy/Description";
+        /// <summary>🆕 会话453（N-08b）：13 条离线占位奖杯的详情弹窗（`TrophyInfoPopup`）追加的 🔶 边界说明（自拟中文，不是官方词条）。
+        /// 明示：定义/数值/描述是离线占位、非官方；徽记只是按阵营借官方 Forge 徽章图，不冒充官方奖杯奖励表。</summary>
+        public const string OfflinePlaceholderNotice = "【离线占位·非官方】官方未提供此奖杯的独立定义；描述借自默认奖杯，徽记图按阵营取该阵营官方 Forge 徽章作占位，并非官方奖杯奖励表。";
+        static bool _loggedPlaceholderProjection;
         /// <summary>🔶 假服务器占位 `Trophy_1..13` 的 `GamesPlayed.army`（`add_all_configs.py` 2026-11-07 B168 S3 软判据映射：标题语义 ↔ 阵营，不是字段级官方判据）。</summary>
         public static readonly int[] OfflinePlaceholderArmies = { 10, 50, 20, 60, 40, 30, 80, 70, 90, 100, 110, 120, 130 };
         /// <summary>假服务器占位里程碑（三条 `[10,25,50]`；🔶 自设计，非官方阈值）。</summary>
@@ -119,7 +128,7 @@ namespace CardPresentation
         /// <summary>装「原版可得 + 离线占位」定义集（幂等；已有任何定义 ⇒ 不覆盖、返回 false）。
         /// <para>🆕 会话451：= 离线假服务器 `AlliancesConfig.trophies` 的 14 条投影 —— 第 1 条 `Default_Trophy` 来自原版 SO 实读；
         /// 其后 13 条 `Trophy_1..13` 是 **🔶 离线占位**（`IsOfflinePlaceholder=true`，标题用官方词条表里存在的
-        /// `SocialMenu/Alliances/Trophy/Trophy_N`，里程碑 `[10,25,50]`、奖励 `Default_Badge`、`keepPointsOnLeave=true`、
+        /// `SocialMenu/Alliances/Trophy/Trophy_N`，里程碑 `[10,25,50]`、奖励 = 🔶 该占位阵营的官方 Forge 徽章 id（见 `AllianceBadgeArt.TryGetForgeBadgeIdForArmy`；假服务器现行模板写 `Default_Badge`）、`keepPointsOnLeave=true`、
         /// `hideIfNotAchieved=false`、`dontShowProgress=false`、`IsFeatured=false` 全照假服务器配置；不是官方数值）。</para>
         /// <para>只给假服务器配置里那 13 条做占位：`Trophy_SM2` / `Trophy_UMRF2`（官方词条存在但假服务器配置未列）不装。</para></summary>
         public static bool EnsureDefaultDefs()
@@ -139,15 +148,21 @@ namespace CardPresentation
             for (int i = 0; i < OfflinePlaceholderCount; i++)
             {
                 int n = i + 1;
+                int army = OfflinePlaceholderArmies[i];
+                // 🔶 自己设计（非原版 · N-08b）：占位奖杯的徽记图 = 该阵营的官方 Forge 徽章（SO 的 cardArmy 字段实证一一对应）。
+                // 官方 Trophy_N.reward 真值查不到；这只是本地占位映射，UI 弹窗/日志都明示非官方。
+                string badgeId;
+                if (!AllianceBadgeArt.TryGetForgeBadgeIdForArmy(army, out badgeId))
+                    badgeId = AllianceBadgeArt.DefaultBadgeId;   // 查不到阵营 Forge 徽章才回落到官方 Default（现有 13 阵营全命中）
                 list.Add(new AllianceTrophyDef
                 {
                     Id = "Trophy_" + n,
                     TitleTerm = "SocialMenu/Alliances/Trophy/Trophy_" + n,
                     DescTerm = OfflinePlaceholderDescTerm,   // 🔶 借用兜底（假服务器同款；不是 Trophy_N 的官方描述）
                     MilestoneTargets = (int[])OfflinePlaceholderMilestones.Clone(),
-                    RewardBadgeId = AllianceBadgeArt.DefaultBadgeId,   // 🔶 假服务器占位：13 条统一指 Default_Badge
+                    RewardBadgeId = badgeId,                 // 🔶 占位映射：官方 Forge 徽章图（不是假服务器模板的 Default_Badge；也不是官方奖杯奖励表）
                     KeepPointsOnLeave = true, HideIfNotAchieved = false, DontShowProgress = false, IsFeatured = false,
-                    IsOfflinePlaceholder = true, Army = OfflinePlaceholderArmies[i],
+                    IsOfflinePlaceholder = true, Army = army,
                 });
             }
             _defs = list.ToArray();
@@ -155,6 +170,19 @@ namespace CardPresentation
                 _states[_defs[i].Id] = new AllianceTrophyState { GroupScore = 0, SavedTier = 0, PlayerScore = 0 };
             _warnedDefs = false;
             DefaultDefsAutoInstalled = true;
+            if (!_loggedPlaceholderProjection)
+            {
+                _loggedPlaceholderProjection = true;
+                var sb = new System.Text.StringBuilder();
+                for (int i = 1; i < _defs.Length; i++)
+                {
+                    if (i > 1) sb.Append(" · ");
+                    sb.Append(_defs[i].Id).Append("(army ").Append(_defs[i].Army).Append(")→").Append(_defs[i].RewardBadgeId);
+                }
+                Debug.Log("[AllianceTrophy] 装入 14 条定义：1 条官方 SO Default_Trophy + 13 条 🔶 离线占位 Trophy_1..13（非官方定义）。"
+                        + "占位徽记 = 🔶 自己设计的占位映射，用各阵营官方 AllianceBadge Forge 图（非假服务器模板的 Default_Badge，也非官方奖杯奖励表）；"
+                        + "描述借 Default_Trophy 并在详情弹窗标注离线占位。映射：" + sb);
+            }
             return true;
         }
 

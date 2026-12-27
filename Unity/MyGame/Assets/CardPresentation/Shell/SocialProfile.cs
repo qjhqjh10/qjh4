@@ -1,4 +1,6 @@
 // SocialProfile.cs — 会话446 · 社交三处「看对方资料」共用的开窗口（好友行 Show Profile / 聊天选项 Profile / 成员选项 Profile）。
+// 会话453（N-07a）：第四处入口 = 排行榜行的玩家行（`LeaderboardRow.OnRowClicked` → `OpenReusing`：同一人仍复用同一扇，
+//   开好后同样走 `BuildSnapshot` + `Augment` 铺离线资料卡；其余三处仍走下面的 `Open` 新开一扇，签名/行为不变）。
 // 会话447：他人资料窗不再只有空态 —— 在**真实** `PlayerProfileWindow`（原版 `PlayerProfileMenu`：同样的六页签外壳/压暗/关闭）
 // 之上，用本机离线存档里**确实有**的对方资料铺一张离线资料卡；离线拿不到的字段逐页如实标注边界（不拿本机玩家数据冒充、
 // 不伪造在线拉取/段位/战绩）。原版该页六页的数据来自 PlayFab 在线公开档案，关服后本地可得的只有我们自己仓库里存的那些。
@@ -67,7 +69,7 @@ namespace CardPresentation
     public static class SocialProfile
     {
         /// <summary>🔶 自拟边界文案：替换 `StrangerProfilePage` 原先那句「本地版只有你自己那一份」——现在好友/聊天/成员三处
-        /// 都会带上本机实际保存的对方资料；其余仍由服务器提供的字段如实标注不可得。</summary>
+        /// 与排行榜行（会话453 起 `OpenReusing`）都会带上本机实际保存的对方资料；其余仍由服务器提供的字段如实标注不可得。</summary>
         public const string OfflineBoundaryNote = "离线资料：这里只显示本机存档里实际保存的对方信息；原版其余资料由服务器下发，离线不可得、不伪造。";
         public const string OfflineUnavailableText = "离线不可得（原版由服务器提供）";
 
@@ -148,10 +150,39 @@ namespace CardPresentation
             string who = playerName ?? "";
             var w = PlayerProfileWindow.CreateFor(mgr, who);
             mgr.OpenWindow(w);
+            return Attach(w, who, playerId, "新建");
+        }
+
+        // ---------------------------------------------------------- 🆕 会话453（N-07a）：排行榜行点开他人档案
+        /// <summary>排行榜行（`LeaderboardRow.OnRowClicked`）点开他人档案的入口 —— 与 <see cref="Open(WindowsManager,string,string)"/>
+        /// 走同一套离线资料快照（`BuildSnapshot` + `Augment`），只多保留排行榜行原有的**按引用复用**行为：
+        /// 仍经 `WindowsManager.OpenByRef`（键 = `PrefabRefProfile + "|" + 玩家名`：同一个人已开着 ⇒ 复用同一扇，
+        /// 换一个人 ⇒ 另开一扇；A177 / B89-E22 的既有行为不变）。manager 由 `OpenByRef` 自己 `EnsureHost()` 取，调用方不用传。
+        /// <para>🔶 离线口径与好友/聊天/成员入口完全相同：本机好友表 / 当前联盟成员表里查得到的人 ⇒ 与那三处同一张离线资料卡；
+        /// 查不到的人（含 `LeaderboardLocalSimulation` 的本地模拟行）⇒ 如实边界（无好友记录 / 离线未记录 / 不伪造服务器数据）。
+        /// ⛔ 不造数据：名字 = 行上显示的那个（`LeaderboardRow.EffectiveName`），本地没有 playerId 这一格 ⇒ 不传。</para></summary>
+        public static PlayerProfileWindow OpenReusing(string playerName, string playerId = null)
+        {
+            string who = playerName ?? "";
+            var w = WindowsManager.OpenByRef(WindowsManager.PrefabRefProfile + "|" + who,
+                                             m => PlayerProfileWindow.CreateFor(m, who));
+            if (w == null)
+            {
+                Debug.LogWarning("[SocialProfile] 排行榜行开对方资料窗失败（WindowsManager.OpenByRef 返回 null；对方 = "
+                                 + (playerName ?? "<空>") + "）");
+                return null;
+            }
+            return Attach(w, who, playerId, "排行榜行 · OpenByRef 复用口径");
+        }
+
+        /// <summary>开好窗之后共同的那一半：算离线快照 → 铺离线资料卡（同一份 `Augment`）→ 记读口 → 出声。`via` 只进日志。</summary>
+        static PlayerProfileWindow Attach(PlayerProfileWindow w, string who, string playerId, string via)
+        {
+            if (w == null) return null;
             var snap = BuildSnapshot(who, playerId);
             Augment(w, snap);
             LastOpenedWindow = w; LastOpenedSnapshot = snap;
-            Debug.Log("[SocialProfile] 开对方资料窗：name=" + who + " id=" + (snap.PlayerId ?? "<无>")
+            Debug.Log("[SocialProfile] 开对方资料窗（" + via + "）：name=" + who + " id=" + (snap.PlayerId ?? "<无>")
                     + "（原版 PlayerProfileMenu；真实对方在线档案在服务器 ⇒ 本窗 = 真窗体 + 🔶 离线资料卡："
                     + "好友记录=" + snap.HasFriendRecord + " 好友状态=" + snap.FriendStatusText + " 同盟=" + snap.IsSameAllianceMember
                     + " 可邀请=" + snap.ShowInviteButton + " 样例=" + snap.IsOfflineSample + "）");
@@ -242,11 +273,20 @@ namespace CardPresentation
             string initialTerm = s.HasBeenInvited ? "SocialMenu/Alliances/CancelInvitation" : "SocialMenu/Alliances/InvitePlayer";
             var label = MenuDraw.Text(btn, textR, Loc.T(initialTerm), new Color(0.13f, 0.08f, 0.02f, 1f), "Button Text", 36f, q + 4, wrapPx: textR.W, autoMinPx: 18f);
             string targetId = s.PlayerId, targetName = s.Name;
-            MenuDraw.Hit(btn, "Hit", br, q + 6, () =>
+            WindowButton inviteBtn = null;
+            System.Action onAllianceChanged = null;
+            var inviteHit = MenuDraw.Hit(btn, "Hit", br, q + 6, () =>
             {
                 bool invited = SocialData.AllianceHasInvitedPlayer(targetId, targetName);
                 var res = invited ? SocialData.AllianceCancelInvitation(targetId, targetName)
                                   : SocialData.AllianceInvitePlayer(targetId, targetName);
+                if (res.Pending)
+                {
+                    // 🔶 会话453：自有云在线 ⇒ 已发出、等待服务器确认（⛔ 不在这里切换文案、不当作成功）。回包后由 onAllianceChanged 按服务器真值重画。
+                    Debug.Log("[SocialProfile] 自有云邀请/取消已发出，等待确认（opId=" + res.OpId + "，目标 " + (targetName ?? "") + "）");
+                    if (inviteBtn != null) inviteBtn.Interactable = false;
+                    return;
+                }
                 if (res.Ok)
                 {
                     bool after = SocialData.AllianceHasInvitedPlayer(targetId, targetName);
@@ -262,6 +302,23 @@ namespace CardPresentation
                     try { MessageToast.Show(err, false); } catch (Exception) { }
                 }
             }, face, "40k_general_bt_yellow", "40k_general_bt_yellow_hover", "40k_general_bt_yellow_pressed");
+            inviteBtn = inviteHit != null ? inviteHit.GetComponent<WindowButton>() : null;
+            if (SocialCloudRuntime.Enabled)
+            {
+                // 🔶 会话453：仅开启自有云开关时订阅 —— ack 成功/语义拒绝/结果未确认/离线回退都会广播 AllianceChanged：
+                // 这里恢复按钮并按最新投影重写「邀请/取消」文案 + 快照标记。离线默认（Env 关）不订阅、零变化。
+                onAllianceChanged = () =>
+                {
+                    if (inviteHit == null || inviteBtn == null) { SocialData.AllianceChanged -= onAllianceChanged; return; }   // 资料窗已销毁 ⇒ 自退订
+                    bool busy = SocialCloudAllianceBridge.HasPendingOp;
+                    inviteBtn.Interactable = !busy;
+                    bool invitedNow = SocialData.AllianceHasInvitedPlayer(targetId, targetName);
+                    string termNow = invitedNow ? "SocialMenu/Alliances/CancelInvitation" : "SocialMenu/Alliances/InvitePlayer";
+                    if (label != null) label.SetText(Loc.T(termNow));
+                    if (LastOpenedSnapshot != null && LastOpenedSnapshot.Name == targetName) LastOpenedSnapshot.HasBeenInvited = invitedNow;
+                };
+                SocialData.AllianceChanged += onAllianceChanged;
+            }
             s.HasBeenInvited = SocialData.AllianceHasInvitedPlayer(targetId, targetName);
         }
 

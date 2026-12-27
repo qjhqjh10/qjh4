@@ -211,6 +211,28 @@ public static class B93D3Assert
         Ok(!MainMenuRuntime.NavBadgeHasEventBadgeForTest(0),
            "账 546 灭自证：PLAY/Home 那颗 **没有** `EventNavBadge`（原版那 5 颗导航钮的定义是烘死的，⛔ 不是「全部加一条」）");
 
+        // ---------- 🆕 会话453 · N-07d：本地可领活动奖励回落角标挂**可见的** REWARDS 导航钮（左竖第 4 颗，idx=3），不再挂恒隐的 EVENT 钮（idx=5）----------
+        Ok(MainMenuRuntime.NavItemShown(MainMenuRuntime.RewardsNavIndex),
+           "N-07d：REWARDS 导航钮（左竖第 4 颗 · idx 3）当前可见（NavItemShown(3) == true）⇒ 挂它上面的回落角标才画得出来");
+        Eq(MainMenuRuntime.RewardsNavIndex, 3, "N-07d：回落宿主下标 = 3（0-based；= NavButton(holder, 3, \"Rewards\", …)）");
+        Ok(!MainMenuRuntime.NavItemShown(5),
+           "N-07d 前提：EVENT 导航钮（idx 5）仍按 2026-10-24 口径隐藏（NavItemShown(5) == false；⛔ 没把它放出来）");
+        Ok(MainMenuRuntime.NavBadgeHasLocalEventRewardForTest(MainMenuRuntime.RewardsNavIndex) && MainMenuRuntime.RewardsNavHasLocalEventRewardForTest(),
+           "N-07d ★ 可见的 REWARDS 钮红点定义里有 `LocalEventRewardBadge`（本地可领未领活动奖励档回落，🔶 自设计）");
+        Ok(!MainMenuRuntime.NavBadgeHasLocalEventRewardForTest(5),
+           "N-07d 灭自证：恒隐的 EVENT 钮（idx 5）**不再**挂 `LocalEventRewardBadge`（N-07b 的旧接线已移走，它不是回落宿主）");
+        Ok(!MainMenuRuntime.NavBadgeHasLocalEventRewardForTest(0) && !MainMenuRuntime.NavBadgeHasLocalEventRewardForTest(4),
+           "N-07d 灭自证：PLAY（idx 0）/ SOCIAL（idx 4）**没有** `LocalEventRewardBadge`（⛔ 不是「全部加一条」）");
+        Ok(MainMenuRuntime.LocalEventRewardBadgeProviderRegisteredForTest,
+           "N-07d：`LocalEventRewardBadgeProvider` 已登记进 `UiBadgeNotificationManager`（走可见 REWARDS 钮的 `NavBadgeDefs(3)` → `BadgeWiring.Attach` 路径，幂等；不靠隐藏的 EVENT 钮）");
+        var rewardsNavDefs = MainMenuRuntime.NavBadgeDefsForTest(MainMenuRuntime.RewardsNavIndex);
+        Ok(rewardsNavDefs.Count == 2
+           && rewardsNavDefs[0] != null && rewardsNavDefs[0].notificationType == typeof(RewardsBadge) && rewardsNavDefs[0].useFilter
+           && rewardsNavDefs[1] != null && rewardsNavDefs[1].notificationType == typeof(LocalEventRewardBadge),
+           "N-07d：REWARDS 钮红点定义 = 原有 `RewardsBadge`（useFilter，聚合 Missions/Campaign/Forge）**保留在第 1 条** + 末尾追加 `LocalEventRewardBadge` 1 条 ⇒ `GetCount` 逐条求和 = 既有可领数 + 本地可领档数（本地 0 档贡献 0，不顶掉既有红点）");
+        Ok(!typeof(RewardsBadge).IsAssignableFrom(typeof(LocalEventRewardBadge)),
+           "N-07d 灭自证：`LocalEventRewardBadge` **不是** `RewardsBadge` 派生 ⇒ 只被 REWARDS 钮的独立定义计数，不串进 Missions/Campaign/Forge 页签的 `RewardsBadge` 过滤定义");
+
         // provider：条数 == 本地活动目录里在期 Parent 事件数（今天 13 份 SO 全过期 ⇒ 0 条）
         // 🔴 期望值在**断言侧独立重算**（手写谓词，不回读被测实现的 `ActiveParentEventsForNav`）
         int activeN = 0;

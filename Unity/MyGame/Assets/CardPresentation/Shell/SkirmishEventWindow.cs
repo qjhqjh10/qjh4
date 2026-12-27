@@ -20,11 +20,14 @@
 //   ② 它左列出厂就是 `Reward Display`，运行时**没有任何一句 `SetActive` 开关它**（只有活动期才有它）；
 //   ③ 常驻/排名版走的是 `RankedEventWindowV2` 的**经典式左列** `Ranked Division Info`
 //      （`RankingDisplay`，638×812 @0,146.9 —— 与本窗 `Reward Display` **同一个槽**）。
-// ⇒ 本窗现在按 <see cref="HasActiveSkirmishEvent"/> 分叉：
-//   · **true**（活动在期）⇒ 照旧 `BuildRewardDisplay`（= 原版 prefab 那一棵，一字未改）；
-//   · **false**（本地现况）⇒ `BuildClassicLeftColumn`：`Ranked Division Info` 结构
+// ⇒ 本窗现在按 <see cref="UsesLocalSkirmishRewardDisplay"/> 分叉（会话453 起；官方语义仍看 <see cref="HasActiveSkirmishEvent"/>）：
+//   · **活动在期**（`HasActiveSkirmishEvent == true`）⇒ 照旧 `BuildRewardDisplay`（= 原版 prefab 那一棵）；
+//   · **不在期但本机有真实小冲突胜场**（`MilestoneLocalSimulation.LocalWins() > 0`，会话453 生产实测缺口）⇒ 同一棵
+//     `BuildRewardDisplay` 喂本地离线活动模拟快照（🔶 自设计：进度/阈值/奖励/已领落盘）⇒ `Collect` 真的可达、可领、角标可归 0；
+//   · **不在期且 0 胜（干净新档）** ⇒ `BuildClassicLeftColumn`：`Ranked Division Info` 结构
 //     （`Rank Title` + `DivisionText`/`DivisionImage` + 结束于 + `LeaderboardButton` + 未排名⟷排名 开关）。
 //     ⚠️ **数值本地没有**（段位/名次/分数/结束时刻在服务器）⇒ 结构齐、留空、出声一次（同 R1/E12 口径）。
+//   ⚠️ `DuelPopupWindow` 等外部消费者读的 `HasActiveSkirmishEvent` 不变：本地模拟进度**不**把官方活动判成在期。
 using TMPro;                       // 🆕 A1248：量 `GetPreferredValues()`（复刻原版 CSF）要 TMP 的类型
 using UnityEngine;
 
@@ -191,7 +194,9 @@ namespace CardPresentation
         }
 
         /// <summary>🆕 **2026-10-24（E15）**：「现在有没有一场**在期的 FastMode（遭遇战）活动**」——
-        /// 本窗左列画哪一版的**唯一判据**（`BuildLeftColumn` 与 `BuildExtras` 都读它）。
+        /// **官方活动语义**：`BuildExtras` 的倒计时闸、以及 `DuelPopupWindow` 等外部消费者只认它，
+        /// ⛔ 不因本机有本地模拟进度而变成 true（会话453）。本窗左列画哪一版改由
+        /// <see cref="UsesLocalSkirmishRewardDisplay"/> 决定（= 本判据 || 本机真实小冲突进度）。
         ///
         /// <para>🔴 **它是真判据、不是写死 false**：落到 `LiveOpsLocalCatalog.TrySelectActiveFastMode`
         /// ⇒ 扫 `_fastModeEvents` 那张表（`Selectable && IsInPeriod`），与 Parent / Scoring / PremiumItemOffer
@@ -202,9 +207,10 @@ namespace CardPresentation
         /// <para>判据出处 → `资料/普查产出_1024b/S1_小冲突非活动期界面.md` §①·2（`dump.cs:63944`：
         /// `SkirmishEventWindow : LiveOpsEventWindow&lt;IFastModeEvent&gt;`）+ §②（`LiveOpsEventData.IsActive`）。</para>
         ///
-        /// <para>⚠️ **判不出就出声一次**（`_warnedNoActiveEvent`，每进程一次）：本地永远判不出「小冲突活动在期」
-        /// （13 份 SO 全过期、没有 FastMode 类）—— 这条 warning 就是「屏幕上是**非活动期形态**」的可见凭据，
-        /// ⛔ 不许静默换成经典式左列。</para></summary>
+        /// <para>⚠️ **判不出就出声一次**（`_warnedNoActiveEvent`，每进程一次）：
+        /// · 本机 0 场本地小冲突胜利 ⇒ 照旧这条 warning（左列经典式）；
+        /// · 本机有真实小冲突胜场（会话453）⇒ 左列画本地离线活动模拟的 `Reward Display`，日志如实记那一支
+        ///   （⛔ 不再谎报「本窗左列画经典式」）。判据「是不是在期官方活动」本身不变。</para></summary>
         public static bool HasActiveSkirmishEvent
         {
             get
@@ -219,26 +225,59 @@ namespace CardPresentation
                 if (!_warnedNoActiveEvent)
                 {
                     _warnedNoActiveEvent = true;
-                    Debug.LogWarning("[Event] **小冲突当前不在活动期** ⇒ 本窗左列画**经典式** `Ranked Division Info`"
-                        + "（⛔ 不画 `Reward Display`：活动进度 / 说明 / 胜利数 / 5 档里程碑 / 收集 —— 那些是活动期形态；"
-                        + "用户 2026-10-24 口径）。判据 → " + why);
+                    if (HasLocalSkirmishProgressForDisplay)
+                    {
+                        Debug.Log("[Event] 小冲突当前不在官方 FastMode 活动期（官方活动语义仍为 false）；但本机有真实小冲突胜场 "
+                            + CardPresentation.ScoreBars.MilestoneLocalSimulation.LocalWins()
+                            + " ⇒ 本窗左列画**本地离线活动模拟** `Reward Display`（🔶 自设计，非原版活动；进度/阈值/奖励走 `MilestoneLocalSimulation`，无官方截止时刻 ⇒ 不建倒计时）。判据 → " + why);
+                    }
+                    else
+                    {
+                        Debug.LogWarning("[Event] **小冲突当前不在活动期** ⇒ 本窗左列画**经典式** `Ranked Division Info`"
+                            + "（⛔ 不画 `Reward Display`：活动进度 / 说明 / 胜利数 / 5 档里程碑 / 收集 —— 那些是活动期形态；"
+                            + "用户 2026-10-24 口径）。判据 → " + why);
+                    }
                 }
                 return false;
             }
         }
 
         // ============================================================ 左列
-        /// <summary>🔴 **2026-10-24（E15）分叉**：活动期 ⇒ `Reward Display`（原版 prefab 那一棵，一字未改）；
-        /// 非活动期 ⇒ **经典式** `Ranked Division Info`（见 <see cref="BuildClassicLeftColumn"/>）。</summary>
+        /// <summary>🔴 **2026-10-24（E15）分叉 + 会话453 修订**：
+        /// · 官方 FastMode 活动在期 ⇒ `Reward Display`（原版 prefab 那一棵）；
+        /// · 不在期但本机有真实小冲突胜场（`MilestoneLocalSimulation.LocalWins() &gt; 0`）⇒ 同一棵 `Reward Display`，
+        ///   喂本地离线活动模拟快照（🔶 自设计：真实胜场进度 + 内嵌阈值/奖励 + 磁盘已领档），`Collect` 真发奖；
+        /// · 不在期且 0 胜（干净新档）⇒ **经典式** `Ranked Division Info`（照旧，见 <see cref="BuildClassicLeftColumn"/>）。
+        /// ⚠️ 外部/倒计时读的 `HasActiveSkirmishEvent` 仍是纯官方活动语义，不因本地模拟变 true。</summary>
         protected override void BuildLeftColumn(Transform root)
         {
-            if (HasActiveSkirmishEvent) { BuildRewardDisplay(root); return; }
+            // 🆕 会话453：`Build()` 会销毁旧子件再重建 —— 先清掉上一棵树的引用，
+            //   否则同一实例从 Reward Display 重建为经典式（或反过来）时，旧组件引用还会非 null 地挂着。
+            _victoryCountLabel = null; _collectButton = null; _scoreBar = null; _scoreSlider = null;
+            _classicKnob = null; _classicUnrankedLbl = null; _classicRankedLbl = null;
+            _scoreLines.Clear();
+
+            if (UsesLocalSkirmishRewardDisplay)
+            {
+                bool active = HasActiveSkirmishEvent;
+                _leftMode = active ? LeftColumnKind.RewardDisplay : LeftColumnKind.LocalRewardDisplay;
+                if (!active)
+                    Debug.Log("[Event] 小冲突窗左列 = **本地离线活动模拟 `Reward Display`**（🔶 自设计，非原版活动）："
+                              + "官方 FastMode 活动不在期（`HasActiveSkirmishEvent=false`，倒计时/决斗等官方语义不变），"
+                              + "但本机有真实小冲突胜场 " + CardPresentation.ScoreBars.MilestoneLocalSimulation.LocalWins()
+                              + " ⇒ 走本地进度/里程碑/Collect（`MilestoneLocalSimulation`）；0 胜仍走经典式。");
+                BuildRewardDisplay(root);
+                return;
+            }
+            _leftMode = LeftColumnKind.Classic;
             BuildClassicLeftColumn(root);
         }
 
-        /// <summary>活动期那一版左列 = **原版 `SkirmishModeEventWindow ▸ Reward Display`**（`RewardProgressBarPanel`：
+        /// <summary>左列 `Reward Display` = **原版 `SkirmishModeEventWindow ▸ Reward Display`**（`RewardProgressBarPanel`：
         /// 标题 + 说明 + 胜利数 + 5 档记分条 + `Collect`）。判据 / 逐颗几何见本文件上方那一大段注释。
-        /// <para>⚠️ 这一棵**只在 `HasActiveSkirmishEvent == true` 时建**（原版没有非活动期的这棵）。</para></summary>
+        /// <para>⚠️ 会话453：官方活动在期（`UsesLocalSkirmishRewardDisplay` 的官方支）**或**不在期但本机有真实小冲突胜场
+        /// （本地离线活动模拟支）时建；0 胜且不在期不建（仍是经典式）。树/几何与活动期同一棵，数据由
+        /// `MilestoneLocalSimulation.TakeLocalSnapshot()` 喂。</para></summary>
         void BuildRewardDisplay(Transform root)
         {
             var col = MenuDraw.Node(root, "Reward Display", new PxRect(RDL, RDT, RDR, RDB));
@@ -587,11 +626,14 @@ namespace CardPresentation
                 //   ⚠️ **实读的字段是 col(0.98,0.801,0.0588,1)**（不透明）——
                 //   **我们按「没有活动数据 ⇒ 哪一档都不亮」画 alpha 0，这一条是我们挑的**（不是原版字段值）。
                 //   🆕 会话452：按本地真实进度态决定高亮是否点亮（Unlocked ⇒ 官方金 (0.98,0.801,0.0588,1) 可见；
-                //   Locked/Collected ⇒ alpha 0；`GenericScoreBarLine.Initialize` 仍按 state 开关节点）。
-                bool hiOn = localSnap.Table != null && i < localSnap.Table.Length && localSnap.Table[i].state == GenericScoringMilestoneState.Unlocked;
+                //   Locked/Collected ⇒ 关）。
+                //   🆕 会话453：底色恒为官方金（不透明），亮/灭**只由** `GenericScoreBarLine.Initialize` 按 state 做
+                //   `readyToCollect.SetActive(state == Unlocked)` 控制。改前把创建时的 state 烘进 alpha（Locked ⇒ alpha 0），
+                //   领取后若同一实例再 `RefreshLocalRewardState()` 且某档从 Locked 变 Unlocked，`SetActive(true)` 也点不亮（alpha 仍 0）。
+                //   亮/灭口径不变：Unlocked 亮、Locked/Collected 灭（最终可见态与会话452 一致）。
                 var hiQ = MenuDraw.Rect(row, Tex("Crate_Border_Highlight"),
                               ScoreRect(299f + HiCrateDx, cy + HiCrateDy, HiCrateW * HiCrateScale, HiCrateH * HiCrateScale),
-                              "Highlight Crate", QArt1, new Color(0.98f, 0.801f, 0.0588f, hiOn ? 1f : 0f));
+                              "Highlight Crate", QArt1, new Color(0.98f, 0.801f, 0.0588f, 1f));
                 // 🆕 **2026-10-17（A1221）**：`Score`（原版 `…/Skull/Score`）。判据（同文末命令现读）：
                 //   `'1256'` · 字号 **48** · 基准 **36** · **`auto[18.0~48.0]`** · 对齐 `Right/Midline` ·
                 //   **折行 = 1** · 祖先刻度积 **1.0924350**（见 `ScoreFontScale` 那条 doc）⇒ 四格**一起乘**、框不动。
@@ -657,9 +699,13 @@ namespace CardPresentation
             if (_victoryCountLabel != null) _victoryCountLabel.SetText(wins.ToString());
         }
 
-        /// <summary>按本地离线活动当前快照重刷记分条（`Score` 文本/箱子开闭/高亮/进度条）与 `Collect` 可点态。</summary>
+        /// <summary>按本地离线活动当前快照重刷记分条（`Score` 文本/箱子开闭/高亮/进度条）与 `Collect` 可点态。
+        /// <para>🆕 会话453：只在左列真是 `Reward Display`（官方活动期或本地进度支）时刷；经典式没有这些件（引用已在
+        /// `BuildLeftColumn` 清空 ⇒ 不会碰到上一棵树的已销毁组件）。高亮节点的底色恒为官方金、亮灭由
+        /// `GenericScoreBarLine.Initialize` 按新 state 调 `SetActive` ⇒ 领取后的 Collected 熄灭、Locked→Unlocked 也能点亮。</para></summary>
         public void RefreshLocalRewardState()
         {
+            if (_leftMode != LeftColumnKind.RewardDisplay && _leftMode != LeftColumnKind.LocalRewardDisplay) return;
             var snap = CardPresentation.ScoreBars.MilestoneLocalSimulation.TakeLocalSnapshot();
             if (_scoreBar != null) _scoreBar.Initialize(snap.Score, snap.Table, null);
             RefreshLocalVictoryText(snap.Wins);
@@ -699,6 +745,12 @@ namespace CardPresentation
                 return;
             }
             RefreshLocalRewardState();
+            // 🆕 会话453 · N-07b/N-07d（🔶 自己设计（非原版））：领奖后立刻让红点按新状态重算 —— 本地回落角标
+            //   （`LocalEventRewardBadgeProvider`）只数「够分且未领」的档，刚领完 ⇒ 计数降/归 0。
+            //   N-07d：该角标挂在**可见的 REWARDS 导航钮**（左竖第 4 颗，idx=3；旧 EVENT 钮恒隐藏、已不挂它）⇒ 下面的广播让 REWARDS 钮的
+            //   `UiBadgeNotification` 重数：本地那份贡献减少/归零，可见红点计数降/灭（REWARDS 原有 Missions/Campaign/Forge 计数照旧相加、不受影响）。
+            //   走既有聚合器广播；`UiBadgeNotification.Recount()` 读时刷新、不递归（见 BadgeNotifications 文件头）。
+            UiBadgeNotificationManager.Refresh();
             Debug.Log("[Event] `Collect` 领奖成功：新领 " + claimed + " 档，gold+" + gold + " / crystals+" + crystals
                       + "（本地钱包余额 gold=" + Wallet.Of(Wallet.KeyGold) + " crystals=" + Wallet.Of(Wallet.KeyCrystals)
                       + "；已领 " + CardPresentation.ScoreBars.MilestoneLocalSimulation.LocalCollectedForTest + " 档已落盘）");
@@ -712,6 +764,9 @@ namespace CardPresentation
             //   非活动期**不建** —— 否则屏幕上会同时出现两行「结束于：」（经典式左列自带
             //   `Ranked Division Info ▸ Content ▸ Timer`，那才是常驻形态）；原版任何一扇窗都没有两个倒计时。
             TimerDeadline = ActiveEventDeadline(); if (HasActiveSkirmishEvent) BuildTimer(root);   // 🔴 2026-10-30（`B100_F5`）· **赋值必须写在本行**（插行会让本文件下游账落点漂移，铁律 18·b）：原版 `SkirmishEventWindow__TryOpen.c` 开窗时就把 `活动.GetEndDate()` 喂 `TimerDisplay__Initialize`（目标**定死**在 `+0x78`）⇒ 本字段按**在期 FastMode 活动的 `endDate`** 取值，本机无活动数据时才为 null（原来是恒 null 的字段 ⇒ 活动期永远没有倒计时）。🔴 2026-10-30（B99_A4 · 反向清单 §五 #1）：原版 `TimerDisplay__UpdateTimer.c` 取不到目标时刻是 `return;` 静默 ⇒ 无截止时刻时**建节点、整棵藏**（原版 `TryOpen` 的 `SetActive(activationType != 0)`），⛔ 不印 `--`
+            else if (_leftMode == LeftColumnKind.LocalRewardDisplay)
+                Debug.Log("[Event] `Timer`（活动倒计时）**没建** —— 本机不在 FastMode 活动期（`HasActiveSkirmishEvent == false`）；"
+                         + "左列是本地离线活动模拟 `Reward Display`（🔶 自设计）：没有官方截止时刻 ⇒ 不建倒计时、不编日期、⛔ 不印 `--`");
             else Debug.Log("[Event] `Timer`（活动倒计时）**没建** —— 本窗不是活动期（`HasActiveSkirmishEvent == false`）⇒ 走经典式左列；"
                          + "活动期内缺截止时刻时**节点会建出来并藏掉**（原版 `TryOpen` 的 `SetActive(activationType != 0)`），⛔ 不印 `--`");
             BuildBanned(root);
@@ -1113,9 +1168,10 @@ namespace CardPresentation
 
         // ============================================================ 界面 #4（B99_W2 · 2026-10-29 · 追加在类尾）
         /// <summary>经典式左列 `Content/Timer` 的**结束时刻** —— **本地恒 null**（= 没有这条数据，不是「我们挑的 0」）。
-        /// <para>为什么恒 null（判据，⛔ 不是猜）：`BuildLeftColumn` 按 <see cref="HasActiveSkirmishEvent"/> 分叉 ——
-        /// 经典式那一棵**只在没有 FastMode 活动时**建，而没有活动就**没有结束时刻**（结束时刻 = 活动实例的 `endDate`，
-        /// 由服务端下发；本地 13 份活动 SO 里 FastMode 类 **0 份**）。</para>
+        /// <para>为什么恒 null（判据，⛔ 不是猜）：`BuildLeftColumn` 按 <see cref="UsesLocalSkirmishRewardDisplay"/> 分叉 ——
+        /// 经典式那一棵**只在没有在期官方 FastMode 活动、且本机 0 场本地小冲突胜利时**建（会话453：有本地胜场走本地模拟
+        /// `Reward Display`，不建经典式），而没有活动就**没有结束时刻**（结束时刻 = 活动实例的 `endDate`，
+        /// 由服务端下发；本地 13 份活动 SO 里 FastMode 类 **0 份**）。本地模拟支也没有截止时刻 ⇒ 不建顶层活动倒计时。</para>
         /// <para>原版对照：`SkirmishEventWindow.TryOpen` 拿 `ev.endDate` 喂 `timerDisplay.Initialize(endDate)`；
         /// `TimerDisplay.UpdateTimer` 在取不到目标时刻时**静默 `return;`**（我们自己的 `Shell/TimerDisplay.cs:375`
         /// 注释就写着这句）⇒ 那一行**整棵不建**（先例 = `X4`：`Editor/MainMenuScene.cs` 的「无倒计时 ⇒ 整行不建」）。
@@ -1146,10 +1202,66 @@ namespace CardPresentation
         /// ⇒ 不转的话整整差一个时区（本机 UTC+8 = 少 8 小时）。</para></summary>
         public static System.DateTime? ActiveEventDeadline()
         {
-            if (!HasActiveSkirmishEvent) return null;      // 判据与本窗左列 / 建树那道闸**同一处**（含自检注入口）
+            if (!HasActiveSkirmishEvent) return null;      // 仍是**官方活动语义**（含自检注入口）；本地模拟进度不产生假截止时刻（会话453）
             LiveOpsLocalEvent ev;
             return LiveOpsLocalCatalog.TrySelectActiveFastMode(LiveOpsLocalCatalog.NowUtc, out ev, out _) && ev != null
                  ? ev.EndUtc.ToLocalTime() : (System.DateTime?)null;
+        }
+
+        // ================================================================================================
+        //  🆕 会话453 · 真实 Player 发现（N-07 / 小冲突领奖闭环）：
+        //   本地离线活动模拟（会话452）把「够分未领」的档数喂给 `LocalEventRewardBadgeProvider`，但生产窗的左列仍只按
+        //   `HasActiveSkirmishEvent`（官方 FastMode 在期？）分叉：本机没有官方 FastMode 事件 ⇒ 恒画经典式 `Ranked Division Info`
+        //   ⇒ 屏上没有 `Reward Display` / `Collect`，玩家永远领不到，REWARDS 红点也永远不灭。
+        //  修：**仅本窗的左列显示判据**扩成 `UsesLocalSkirmishRewardDisplay`（官方在期 || 本机真实小冲突胜场 &gt; 0）。
+        //   ⛔ 不改 `HasActiveSkirmishEvent`（Duel 门控 / 模式卡日期 / 倒计时等官方语义仍为 false）。
+        //   ⛔ 0 胜新档：Uses=false ⇒ 仍走原经典式左列（结构与日志照旧，原始动态 golden 不受影响）。
+        //  🔶 自己设计（非原版）：本地离线活动模拟的入口显示条件 —— 服务器已关服，官方 FastMode 活动数据不可得；
+        //     用户 2026-12-27 口径「本地离线用本地数据/模拟补缺」。
+        // ================================================================================================
+        enum LeftColumnKind { None, Classic, RewardDisplay, LocalRewardDisplay }
+        LeftColumnKind _leftMode = LeftColumnKind.None;
+
+        /// <summary>本机是否已有**真实本地小冲突进度**（`BattleLogData.All` 里 Mode=Skirmish ∧ Victory 的记录数 &gt; 0；
+        /// 来源 = `MilestoneLocalSimulation.LocalWins()`，与角标 provider / 记分条同一个快照源）。</summary>
+        static bool HasLocalSkirmishProgressForDisplay
+        {
+            get { return CardPresentation.ScoreBars.MilestoneLocalSimulation.LocalWins() > 0; }
+        }
+
+        /// <summary>🆕 会话453：**本窗左列是否画 `Reward Display`**（官方活动期那棵 / 本地离线活动模拟共用同一棵树）。
+        /// <list type="bullet">
+        /// <item>官方 FastMode 活动在期（`HasActiveSkirmishEvent == true`）⇒ true（照旧）；</item>
+        /// <item>不在期且 0 场本地小冲突胜利（干净新档）⇒ false ⇒ 经典式 `Ranked Division Info`（照旧）；</item>
+        /// <item>不在期但本机有真实小冲突胜场（&gt; 0）⇒ true ⇒ 本地离线活动模拟 `Reward Display`（进度/胜场/阈值/Collect 走
+        ///   `MilestoneLocalSimulation`，`Collect → TryClaimLocal` 真入账并刷新角标）。领取完（已领数 = 可领档数）后本地胜场仍在
+        ///   ⇒ 继续显示 Reward Display（箱子开图/高亮灭/Collect 不可点）；角标由 provider 按新快照数成 0。</item>
+        /// <item>自检 `ForceActiveEventForTest` 有值时沿用旧夹具语义：true ⇒ 活动期树；**false ⇒ 强制经典式树**
+        ///   （不再叠加本地进度支，旧的「非活动期=经典式」断言无需改夹具）。产品路径永远不设它（null）。</item>
+        /// </list>
+        /// ⛔ `HasActiveSkirmishEvent` 本身不读本属性（保持官方语义）；只有本窗 `BuildLeftColumn` / `BuildExtras` 的显示分叉读它。</summary>
+        public static bool UsesLocalSkirmishRewardDisplay
+        {
+            get
+            {
+                if (HasActiveSkirmishEvent) return true;
+                if (ForceActiveEventForTest.HasValue) return false;      // 显式注入 false = 旧「非活动期」夹具 ⇒ 经典式
+                return HasLocalSkirmishProgressForDisplay;
+            }
+        }
+
+        /// <summary>只读诊断（会话453 · 供自检 / 运行期探针）：本窗最近一次 `BuildLeftColumn` 选的是哪一支。
+        /// 取值 = `"None"`（尚未建树）/ `"Classic"` / `"RewardDisplay"`（官方活动在期）/ `"LocalRewardDisplay"`（不在期 + 本地真实胜场&gt;0）。</summary>
+        public string LastLeftModeForTest { get { return _leftMode.ToString(); } }
+
+        /// <summary>只读诊断（会话453）：本窗当前左列是否正因为**本地离线活动模拟**而显示 `Reward Display`
+        /// （= 无官方在期活动、靠本机真实小冲突胜场走到本地支；官方活动在期时该值为 false，那属于 `"RewardDisplay"`）。</summary>
+        public bool LocalRewardDisplayShownForTest { get { return _leftMode == LeftColumnKind.LocalRewardDisplay; } }
+
+        /// <summary>只读诊断（会话453）：本窗当前是否显示 `Reward Display` 这一棵（官方活动期或本地模拟支任一）。</summary>
+        public bool RewardDisplayShownForTest
+        {
+            get { return _leftMode == LeftColumnKind.RewardDisplay || _leftMode == LeftColumnKind.LocalRewardDisplay; }
         }
     }
 }

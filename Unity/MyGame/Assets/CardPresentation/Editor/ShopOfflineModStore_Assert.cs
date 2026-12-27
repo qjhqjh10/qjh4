@@ -247,7 +247,7 @@ public static class ShopOfflineModStore_Assert
                     float hScaleX = handleT != null ? handleT.localScale.x : -1f;
                     Tr(handleT != null && hScaleX > 0.35f && hScaleX < 0.75f, "OFFM-03 ★ 滚动条滑块按 视口/内容 缩到轨道的一部分（localScale.x=" + hScaleX.ToString("F3") + "；不是满轨死滑块，也不为 0）");
                     Tr(hScaleX > 0f && Mathf.Abs(hScaleX - (ShopTabPage.FlexScrollView.W / (ShopTabPage.FlexPadL + 7f * ShopTabPage.FlexItemW + 6f * ShopTabPage.FlexGapX + ShopTabPage.FlexPadR))) < 0.001f,
-                       "OFFM-03 滑块比例 == 视口宽1589.31 / 内容宽2853.30 = 0.557（13 件=7 列的原版 Flexible 内容宽）");
+                       "OFFM-03 滑块比例 == 视口宽1589.30 / 内容宽3054.53 = 0.5203（13 件=7 列 · 会话453 N-06 运行期校正后的 Flexible 内容宽；旧 prefab 档曾是 2853.30 / 0.557）");
                     C(page.PackScrollbarDragPiecesForTest, 9, "OFFM-03 生产九宫格滑块 9 块均挂可拖件（原版 Scrollbar Handle 可拖；直接拖动走 SetOffset 同步内容）");
                     var content = page.transform.Find("Packs Scroll View/Viewport/Content");
                     Tr(content != null, "OFFM-03 Content 节点在");

@@ -47,7 +47,7 @@ namespace CardPresentation
         /// 自检用：`GridScroll.ClipNode` 直接读得到。</summary>
         ViewportClip _gridVp;
 
-        // 🆕 会话451（新口径 · 对齐原版实拍底部的金色横向滚动条）：生产新增强包页（离线自设店 13 件，内容宽 2853.3 > 视口 1589.3）
+        // 🆕 会话451（新口径 · 对齐原版实拍底部的金色横向滚动条）：生产新增强包页（离线自设店 13 件，prefab 时代内容宽 2853.3；🆕 会话453 N-06 运行期校正后内容宽 3054.53 > 视口 1589.3）
         //   原版 `ScrollRect.m_HorizontalScrollbarVisibility = AutoHide(1)` 在**运行期内容溢出时显示滚动条**（uGUI `ScrollRect.cs:1220-1240`
         //   `UpdateOneScrollbarVisibility`：非 Permanent 档 `SetActive(hScrollingNeeded)`；`hScrollingNeeded = content.size.x > view.size.x + .01`）。
         //   旧注释「AutoHide 无条件 SetActive(false)」是误读；原版实拍 `_tmp_view/s450_orig_capture/01_orig_after_nav_shop.png` 底部可见米白滑块。
@@ -327,6 +327,10 @@ namespace CardPresentation
             ew.gameObject.SetActive(false);
 
             if (NoArtOffers.Count > 0) WarnNoArt(); if (_page == CratesPage && _win != null && _win.CurrentTab == WindowTabType.ShopCrates) TryOpenContainerArmy();   // 🆕 2026-10-28（B91_W5）crates 支 —— 判据/时机/为什么带 `CurrentTab` 闸，见 `TryOpenContainerArmy` 的 doc（⛔ 别把这两句拆成两行：本文件多处账按 `文件:行号` 钉着）
+            // 🆕 会话453（N-05 · 🔶 自己设计，非原版）：旧版已购卡包入口。只在生产增强包页挂；旧 7 变体库存全为 0 ⇒ Attach 直接返回 null、一个节点都不建（既有版面/断言逐位不变）。
+            //   放在 BuildGrid 之后：ShopData.RealPacks() 已先跑过既有 4 条迁移，这里读到的旧库存就是迁移后仍未映射的 7 个变体。
+            if (_page == ShopData.RealPacksPage && IsRealOfferPage && ShopStorefrontManifest.ProductionPacksActive)
+                ShopLegacyInventoryEntry.Attach(_win, _root, id => { OpenLegacyOwnedContainer(id); });
         }
 
         /// <summary>`TimeCounter`（`HorizontalLayoutGroup`：spacing 5 · `ChildControlW/H=1` ·
@@ -445,8 +449,10 @@ namespace CardPresentation
         /// 🆕 **2026-10-31（`B106_W14`）：两族分家**（判据 `判据/AUD05_state_matrix_商店窗.md` §1·3/§1·4/§2·2/§2·4/§3·1）：
         /// · **Grid 族**（Cards/Daily/Items/VIP）= 纵向滚动 · `cellSize 335.6×475`（小屏 ×1.18）· 列数现算 · `pad.top 7`；
         /// · **Flexible 族**（本页 = Crates/Boosters，原版 `BoosterShopTab` ↔ prefab `Packs Tab`）=
-        ///   **横向滚动**（`ScrollRect h=1 v=0`）· **恒 2 行** · `itemSize 372.9×427.9`（小屏 ×1.05）·
-        ///   `spacing (28,32)` · `pad (50,25,25,0)` · 列数由**件数**决定（`ceil(n/2)`，序列化 `columns 200` 只是上限）。
+        ///   **横向滚动**（`ScrollRect h=1 v=0`）· **恒 2 行** · `itemSize`/`spacing`/`padding` 见下方
+        ///   `FlexItemW…`（🆕 会话453 N-06：**原版运行期实测** 343×266 actual @1600×900 ⇒ 设计 px 411.6×319.2，
+        ///   列距 355 / 行距 277 actual；序列化 prefab 的 372.9×427.9 / 28,32 / 50,25,25,0 是陈旧静态值，
+        ///   只在显式旧夹具模式 `PrefabFlex*` 里保留给既有断言）。小屏 ×1.05 仍只乘 itemSize。列数由**件数**决定（`ceil(n/2)`，序列化 `columns 200` 只是上限）。
         /// </summary>
         void BuildGrid(Transform content)
         {
@@ -456,6 +462,10 @@ namespace CardPresentation
             DrawerCells = 0; FallbackCells = 0; OfferCells = 0; GoldCells = 0;
             bool flex = IsFlexiblePage;
             float cw = PageCellW, ch = PageCellH;
+            // 🆕 会话453（N-06）：Flexible 的间距/留白按「运行期校正值（生产） / prefab 静态值（仅旧夹具）」分档；
+            //   Grid 族不进这支。位置与内容宽仍走原版 `FlexibleGridLayout` 那两条式子，只是代入值换成原版运行期实测。
+            float fGapX = flex ? FlexGapXNow : 0f, fGapY = flex ? FlexGapYNow : 0f;
+            float fPadL = flex ? FlexPadLNow : 0f, fPadR = flex ? FlexPadRNow : 0f, fPadT = flex ? FlexPadTNow : 0f;
             // 列 / 行 / 内容两端（两族各一套式子；Grid 族 = 原来的算式，逐位未变）
             int cols = flex ? Mathf.Max(1, (offers.Length + 1) / 2) : GridCols;
             int rows = flex ? Mathf.Min(2, Mathf.Max(1, offers.Length)) : (offers.Length + cols - 1) / cols;
@@ -463,7 +473,9 @@ namespace CardPresentation
             float contentH = rows * ch + GridPadT;
             // Grid：原版 `Content` 是**拉伸**的（`ContentSizeFitter` 只控高、anchors (0,0)-(1,1)）⇒ 宽 = 视口宽 **1590.24**，⛔ 不是 `列数×格宽`（那只占左半边 1342.4、右余 247.84 —— `m_ChildAlignment = 0 UpperLeft` 不留左侧）。
             // Flex：`Content` 宽由件数给出（`FlexibleGridLayout.cs:270-280`）= (itemW+gapX)×cols − gapX + padL + padR
-            float contentW = flex ? (cw + FlexGapX) * cols - FlexGapX + FlexPadL + FlexPadR : ScrollRectNow.W;
+            //   🆕 会话453（N-06）：生产档代入运行期校正值（itemW 411.6 · gapX 14.4 · padL 24.53 · padR 62.4）
+            //   ⇒ 13 件 / 7 列 = 3054.53 设计 px；旧夹具档代入 prefab 静态值（372.9 / 28 / 50 / 25）逐位同旧。
+            float contentW = flex ? (cw + fGapX) * cols - fGapX + fPadL + fPadR : ScrollRectNow.W;
             var vpRect = ScrollRectNow;
 
             if (_gridScroll == null)
@@ -517,8 +529,9 @@ namespace CardPresentation
                     //   （它从 `(param_2 = 起始行, param_3 = 固定列)` 起 **行 +1 逐个试**，列不动）＋ 序列化 `rows 2` /
                     //   `columns 200`（上限）⇒ 列数 = `ceil(n/2)`、`col = i / 2 · row = i % 2`。
                     col = i / 2; row = i % 2;
-                    x1 = vpRect.x1 + FlexPadL + col * (cw + FlexGapX);
-                    y1 = vpRect.y1 + FlexPadT + row * (ch + FlexGapY);
+                    // 🆕 会话453（N-06）：生产档用运行期校正的 gap/pad；`cw/ch` 已含小屏 ×1.05（只乘 itemSize，与原版 Setup 一致）。
+                    x1 = vpRect.x1 + fPadL + col * (cw + fGapX);
+                    y1 = vpRect.y1 + fPadT + row * (ch + fGapY);
                 }
                 else
                 {
@@ -1658,12 +1671,41 @@ namespace CardPresentation
         /// <summary>Flexible 族小屏乘数（3 份 prefab 逐份实读 = 1.05）。</summary>
         public const float SmallFlexScale = 1.05f;
 
-        /// <summary>Flexible 族 `FlexibleGridLayout` 的四个序列化值（`Packs Tab` / `Generic Shop Tab` 逐字段相同）。</summary>
-        public const float FlexItemW = 372.9f, FlexItemH = 427.9f;
-        /// <summary>Flexible 族 `spacing (28,32)`。</summary>
-        public const float FlexGapX = 28f, FlexGapY = 32f;
-        /// <summary>Flexible 族 `padding (left 50, right 25, top 25, bottom 0)`。</summary>
-        public const float FlexPadL = 50f, FlexPadR = 25f, FlexPadT = 25f, FlexPadB = 0f;
+        // ============================================================ 🆕 会话453（N-06）：Flexible 生产档改吃「原版运行期矩形」真值
+        //  🔴 真值来源（动态新证据优先于静态 prefab）：主线程实启原版 1600×900（假服务端 strict，pid18000，进商店「增强包」），
+        //    wf_agent find 读到的 SCREEN actual px（记录 `d:/4/_tmp_view/s453_n06_original_runtime_rects.txt`；截图
+        //    `E:/warpforge/_tmp_view/shots/s453_n06_original_shop_1600.png`）：13 件在售，先填满 2 行再换列，共 7 列。
+        //      · 根格 / `foreground`：rect=[296,97,343,266]（col0 上排）· 下排 [296,374,343,266]；列 x=296,651,1006,1361,1716,2071,…（列距 355）· 行距 277（11px 缝）。
+        //      · `name-bg`：rect=[298,264,339,99] · 下排 y=542（行距 278）/ 列 x=298,653,1008,1363,1718,2073,…（列距 355）。
+        //      · `Price Display Button`：rect=[307,323,230,35] · 下排 y=601（行距 278）/ 列 x=307,662,1017,1372,1727,2082,2437,…（列距 355）。
+        //        （name-bg / 价钮的 278 与根格 277 是原版世界角取整到屏幕像素后的 1px 量级差；同一行内都只差 ≤1px。）
+        //  ⇒ 反推设计 px（D4 设计空间 1920×1080 → 1600×900 actual：`LayoutSpace` 世界映射 ×5/6，即设计 px = actual×1.2）：
+        //      itemW = 343×1.2 = 411.6 · itemH = 266×1.2 = 319.2 · gapX = (355−343)×1.2 = 14.4 · gapY = (277−266)×1.2 = 13.2。
+        //  留白（D4 的 FlexScrollView 原点 design 330.67,70.94 → actual 275.56,59.12；原版运行期首格 actual 296,97）：
+        //      padL = 296×1.2 − 330.67 = 355.2 − 330.67 = 24.53 · padT = 97×1.2 − 70.94 = 116.4 − 70.94 = 45.46。
+        //      padR：运行期矩形本身不直接给右留白 ⇒ 用原版运行期底部横向滑块长度反推（唯一可观测的「内容总宽」）：
+        //        原版实拍滑块米白实心段 x≈421..889（含圆角抗锯齿几何宽≈468.4 actual；旧 D4 prefab 档同一公式算 501.4 → 实拍 ≈500，吻合）；
+        //        D4 `SyncPackScrollbar` 几何宽 = SlidingArea.W(1080.31) × 视口宽/contentW ⇒ contentW ≈ 1589.30 ÷ (468.4 ÷ (1080.31×5/6)) ≈ 3054.5 design。
+        //        ⇒ padR ≈ 3054.53 − [(411.6+14.4)×7 − 14.4 + 24.53] = 3054.53 − 2992.13 = 62.4。**这是由运行期滑块反推的估值（±3 design px 量级）**，⛔ 不是 prefab 序列化读数。
+        //      padB：运行期矩形与滑块都量不到它（D4 的 contentH 也不吃它）⇒ 保留 prefab 原值 0，不编新数。
+        //  面板/槽位层级仍与原版静态 prefab `Booster Offer Container` 同构（见 `BoosterOfferCell`）；原版运行期把这一族缩放后的内件位置/尺寸全部一致地映射进 343×266 actual（见该文件头 N-06 注）。
+        //  小屏档保持原版 `ShopTab.Setup` 语义：只把 itemSize 乘 `SmallFlexScale`（1.05），spacing/padding 不乘。
+        //  ⚠️ 下面的 `PrefabFlex*` = 静态 prefab 实读旧值（372.9×427.9 / 28,32 / 50,25,25,0）。它只在 **显式旧夹具模式**
+        //     （`ShopStorefrontManifest.LegacyFixturePagesForTest == true` / Gold 夹具）里生效，供既有 Editor 断言逐位不变地继续验旧夹具；
+        //     Player 生产 / Editor 非批处理（`ProductionPacksActive == true`）一律走上面的运行期校正值。⛔ 别把 `PrefabFlex*` 当生产真值。
+        /// <summary>🆕 会话453 N-06：**原版运行期实测**的 Flexible `itemSize`（1600×900 actual 343×266 → 设计 px 411.6×319.2；生产档生效）。</summary>
+        public const float FlexItemW = 411.6f, FlexItemH = 319.2f;
+        /// <summary>🆕 会话453 N-06：**原版运行期实测**的列距/行距减去 itemSize（actual 355−343=12 / 277−266=11 → 设计 px 14.4 / 13.2）。</summary>
+        public const float FlexGapX = 14.4f, FlexGapY = 13.2f;
+        /// <summary>🆕 会话453 N-06：运行期校正 padding（设计 px）。L/T 由原版首格 actual(296,97) 与 D4 视口原点反推；R 由原版运行期滑块长度反推（估值）；B 沿用 prefab 0。</summary>
+        public const float FlexPadL = 24.53f, FlexPadR = 62.4f, FlexPadT = 45.46f, FlexPadB = 0f;
+
+        /// <summary>prefab 静态实读旧值（`Packs Tab` / `Generic Shop Tab` 逐字段相同）—— ⛔ 仅供显式旧夹具模式；生产用上面的 `Flex*`。</summary>
+        public const float PrefabFlexItemW = 372.9f, PrefabFlexItemH = 427.9f;
+        /// <summary>prefab 静态 `spacing (28,32)`（仅旧夹具）。</summary>
+        public const float PrefabFlexGapX = 28f, PrefabFlexGapY = 32f;
+        /// <summary>prefab 静态 `padding (left 50, right 25, top 25, bottom 0)`（仅旧夹具）。</summary>
+        public const float PrefabFlexPadL = 50f, PrefabFlexPadR = 25f, PrefabFlexPadT = 25f, PrefabFlexPadB = 0f;
 
         // ⑥ **`AdaptFlexibleGridLayoutByAspectRatio.ModifyFlexibleLayout`（非 16:9 那档）· 2026-10-31 现核，本批【没接】**
         //    —— 判据 = `decomp_full/AdaptFlexibleGridLayoutByAspectRatio__ModifyFlexibleLayout.c` 逐句（**方法体在**，R2 报的
@@ -1698,10 +1740,31 @@ namespace CardPresentation
         /// <summary>Grid 族的**有效格高**（= 475 × 小屏 1.18）。</summary>
         public static float CellHNow { get { return CellH * (SmallScreenUI.Enabled ? SmallGridScale : 1f); } }
 
-        /// <summary>**本页**的格宽（Flexible 族 = `372.9 × 小屏 1.05`；Grid 族 = <see cref="CellWNow"/>）。</summary>
-        public float PageCellW { get { return IsFlexiblePage ? FlexItemW * (SmallScreenUI.Enabled ? SmallFlexScale : 1f) : CellWNow; } }
-        /// <summary>**本页**的格高（同上）。</summary>
-        public float PageCellH { get { return IsFlexiblePage ? FlexItemH * (SmallScreenUI.Enabled ? SmallFlexScale : 1f) : CellHNow; } }
+        /// <summary>🆕 会话453（N-06）：本页生效的是不是**原版运行期校正**的 Flexible 几何（= 生产清单的真实增强包页 / Editor 非批处理的同一档）。
+        /// false = Grid 族，或显式旧夹具（旧样例 / Gold 夹具）⇒ 沿用 prefab 静态值，旧断言逐位不变。</summary>
+        public bool RuntimeFlexLayoutActive { get { return IsFlexiblePage && ShopStorefrontManifest.ProductionPacksActive; } }
+
+        /// <summary>🆕 N-06：本页生效的基础 itemW（未乘小屏系数）。生产真货架 = 运行期实测 <see cref="FlexItemW"/>；旧夹具 = <see cref="PrefabFlexItemW"/>。</summary>
+        public float FlexItemWNow { get { return RuntimeFlexLayoutActive ? FlexItemW : PrefabFlexItemW; } }
+        /// <summary>🆕 N-06：本页生效的基础 itemH（未乘小屏系数）。</summary>
+        public float FlexItemHNow { get { return RuntimeFlexLayoutActive ? FlexItemH : PrefabFlexItemH; } }
+        /// <summary>🆕 N-06：本页生效的列间隙（设计 px；不乘小屏系数）。</summary>
+        public float FlexGapXNow { get { return RuntimeFlexLayoutActive ? FlexGapX : PrefabFlexGapX; } }
+        /// <summary>🆕 N-06：本页生效的行间隙（设计 px；不乘小屏系数）。</summary>
+        public float FlexGapYNow { get { return RuntimeFlexLayoutActive ? FlexGapY : PrefabFlexGapY; } }
+        /// <summary>🆕 N-06：本页生效的左留白（设计 px）。</summary>
+        public float FlexPadLNow { get { return RuntimeFlexLayoutActive ? FlexPadL : PrefabFlexPadL; } }
+        /// <summary>🆕 N-06：本页生效的右留白（设计 px；只进 contentW，原版运行期滑块长度反推值见常量注）。</summary>
+        public float FlexPadRNow { get { return RuntimeFlexLayoutActive ? FlexPadR : PrefabFlexPadR; } }
+        /// <summary>🆕 N-06：本页生效的上留白（设计 px）。</summary>
+        public float FlexPadTNow { get { return RuntimeFlexLayoutActive ? FlexPadT : PrefabFlexPadT; } }
+        /// <summary>🆕 N-06：本页生效的下留白（设计 px；D4 的 Flexible 内容高式子不吃它，保留诊断读口）。</summary>
+        public float FlexPadBNow { get { return RuntimeFlexLayoutActive ? FlexPadB : PrefabFlexPadB; } }
+
+        /// <summary>**本页**的格宽（Flexible 生产档 = 运行期校正 `411.6 × 小屏 1.05`；旧夹具档 = prefab `372.9 × 1.05`；Grid 族 = <see cref="CellWNow"/>）。</summary>
+        public float PageCellW { get { return IsFlexiblePage ? FlexItemWNow * (SmallScreenUI.Enabled ? SmallFlexScale : 1f) : CellWNow; } }
+        /// <summary>**本页**的格高（同上：生产 `319.2 × 小屏 1.05`；旧夹具 `427.9 × 1.05`）。</summary>
+        public float PageCellH { get { return IsFlexiblePage ? FlexItemHNow * (SmallScreenUI.Enabled ? SmallFlexScale : 1f) : CellHNow; } }
 
         /// <summary>把「格内局部矩形」换算成绝对矩形 —— **按格的缩放比例映射**。
         /// <para>🔴 判据：原版格子里那些件是**按父的归一化锚点**摆的（`Catalog Item Shop Container` 的 `background`
@@ -1927,7 +1990,7 @@ namespace CardPresentation
         /// <summary>自检读口：已拥有 Open 被拒的次数（⛔ 不扣库存、不开窗、不退 RollPack）。</summary>
         public static int RealOpenRefusals { get; private set; }
         /// <summary>自检收尾：把真实货架读口清零（跨段不污染）。</summary>
-        public static void ResetTradeStateForTest() { TradeRefusals = 0; LastTradeRefusedPage = -1; LastTradeRefusedIndex = -1; RealContainerOpens = 0; RealOpenRefusals = 0; }
+        public static void ResetTradeStateForTest() { TradeRefusals = 0; LastTradeRefusedPage = -1; LastTradeRefusedIndex = -1; RealContainerOpens = 0; RealOpenRefusals = 0; LegacyContainerOpens = 0; LegacyOpenRefusals = 0; LastLegacyOpenedId = null; }
 
         /// <summary>真实卡包货架「价钮」的唯一入口（`BoosterOfferCell` 的价钮 onClick 调它；自检也可直调模拟绕过按钮）。
         /// · 🆕 会话445：已拥有真实容器（`ShopData.OwnedOf > 0`＝真实 `BoosterInventory` 库存）⇒ 原版 `Open ({n})` → `OpenOwnedOffer → OpenRealOwnedContainer` 真开包；
@@ -2371,6 +2434,104 @@ namespace CardPresentation
                 Debug.LogWarning("[Shop] ★ `Scrollbar Horizontal` 的红底没画出来（底图 `" + HandleSprite + "` 取不到 ——"
                                  + " `Resources/Art/ui_menu/GenericRoundedSquare.png` 没导入？"
                                  + " 重导：`python 工具/import_original_art.py --apply --only GenericRoundedSquare`）");
+        }
+
+        // ============================================================ 🆕 会话453（N-05 · 🔶 自己设计，非原版）：旧版已购卡包入口（ShopLegacyInventoryEntry）的页面接线 + 只读诊断口
+        //  追加在类尾（不改既有成员行号）。UI/数据/几何在 `Shell/ShopLegacyInventoryEntry.cs`；这里只提供：
+        //   · 页面回调 `OpenLegacyOwnedContainer`：严格真实已拥有容器链（只走 BoosterOpenLedger，不碰钱包/报价/在售货架）；
+        //   · 自检/诊断读口（入口可见性、种类/总数、折叠条 WindowButton、各行 Open WindowButton、展开状态、打开/拒绝计数）。
+
+        /// <summary>只读：本生产 Packs 页上的旧版已购卡包入口组件（零旧库存/非生产页 ⇒ null）。</summary>
+        public ShopLegacyInventoryEntry LegacyInventoryEntryForTest { get { return ShopLegacyInventoryEntry.Find(_root); } }
+        /// <summary>只读：旧版已购卡包入口此刻是否显示在屏上（有库存且节点 activeInHierarchy）。</summary>
+        public bool LegacyInventoryEntryVisible { get { var e = LegacyInventoryEntryForTest; return e != null && e.gameObject.activeInHierarchy; } }
+        /// <summary>只读：入口面板当前是否展开。</summary>
+        public bool LegacyInventoryExpanded { get { var e = LegacyInventoryEntryForTest; return e != null && e.Expanded; } }
+        /// <summary>只读：即时读 7 个旧变体里有库存的种类数（不看缓存）。</summary>
+        public int LegacyInventoryOwnedKinds { get { return ShopLegacyInventoryEntry.OwnedLegacyKindCount(); } }
+        /// <summary>只读：即时读 7 个旧变体的库存总包数（不看缓存）。</summary>
+        public int LegacyInventoryOwnedTotal { get { return ShopLegacyInventoryEntry.TotalLegacyOwned(); } }
+        /// <summary>自检读口：折叠条命中件（没显示 ⇒ null）。</summary>
+        public WindowButton LegacyInventoryToggleButtonForTest { get { var e = LegacyInventoryEntryForTest; return e != null ? e.ToggleButtonForTest : null; } }
+        /// <summary>自检读口：展开后某旧变体那一行的打开命中件（折叠/无库存/非旧 id ⇒ null）。</summary>
+        public WindowButton LegacyInventoryOpenButtonForTest(string containerId) { var e = LegacyInventoryEntryForTest; return e != null ? e.OpenButtonForTest(containerId) : null; }
+
+        /// <summary>只读：本页经旧版已购入口成功开出的包数。</summary>
+        public static int LegacyContainerOpens { get; private set; }
+        /// <summary>只读：旧版已购入口开包被拒次数（无库存/表缺/落盘失败等；账本不扣或已回滚）。</summary>
+        public static int LegacyOpenRefusals { get; private set; }
+        /// <summary>只读：最近一次成功经本入口开出的旧官方容器 id。</summary>
+        public static string LastLegacyOpenedId { get; private set; }
+
+        /// <summary>🆕 会话453（N-05 · 🔶 自己设计，非原版）：旧版已购容器（旧 7 变体之一）的「打开」入口。
+        /// <para>与官方已拥有 `OpenRealOwnedContainer` 同一条严格链：`BoosterPackOpenWindow.ShowOwnedLegacyContainer(offer, seed)` →
+        /// `BoosterOpenOwned.TryTakeOwnedCards` → `BoosterOpenLedger.TryOpenRealContainer`（扣旧 id 库存 1 并落盘回读 → 官方 `booster_tables.json` 原容器五槽摇卡 → 发卡入库 → 保底计数）。</para>
+        /// <para>⛔ 不扣金币/不碰钱包/不走 OfflineShopLedger/不生成新可售条目；失败 ⇒ 关窗、不谎报、旧库存不扣或已回滚；成功 ⇒ `Setup()` 按最新数量重画入口。</para></summary>
+        public bool OpenLegacyOwnedContainer(string containerId)
+        {
+            int ordinal = ShopLegacyInventoryEntry.OrdinalOf(containerId);
+            if (ordinal < 0)
+            {
+                LegacyOpenRefusals++;
+                Debug.LogWarning("[Shop][LegacyInventory] 旧版入口拒绝：`" + (containerId ?? "<空>") + "` 不在旧 7 变体清单里 ⇒ 不开窗、不扣库存");
+                return false;
+            }
+            if (_win == null || _win.Manager == null)
+            {
+                LegacyOpenRefusals++;
+                Debug.LogWarning("[Shop][LegacyInventory] 旧版入口拒绝：`" + containerId + "` 没有 WindowsManager ⇒ 开不了开包窗（库存原样保留）");
+                return false;
+            }
+            if (_page != ShopData.RealPacksPage || !IsRealOfferPage || !ShopStorefrontManifest.ProductionPacksActive)
+            {
+                LegacyOpenRefusals++;
+                Debug.LogWarning("[Shop][LegacyInventory] 旧版入口拒绝：当前不是生产增强包页（page=" + _page + " · realOffer=" + IsRealOfferPage + " · production=" + ShopStorefrontManifest.ProductionPacksActive + "）⇒ 不开窗、不扣库存");
+                return false;
+            }
+            int have = BoosterOpenOwned.OwnedCount(containerId);
+            ShopOffer offer = default(ShopOffer);
+            bool hasOffer = false;
+            try { hasOffer = ShopLegacyInventoryEntry.TryGetOffer(containerId, out offer); }
+            catch (System.Exception e) { hasOffer = false; Debug.LogWarning("[Shop][LegacyInventory] 读旧官方容器条异常：" + e.GetType().Name + "：" + e.Message); }
+            if (have <= 0 || !hasOffer || !offer.IsRealContainerOffer || !string.Equals(offer.ContainerId, containerId, System.StringComparison.Ordinal))
+            {
+                LegacyOpenRefusals++;
+                Debug.LogWarning("[Shop][LegacyInventory] 旧版容器 Open 被拒：`" + containerId + "` 真实旧库存=" + have + " · 官方容器条=" + (hasOffer ? "有" : "缺（booster_tables.json / BoosterOfferShelf 取不到）") + " ⇒ 不开窗、不扣库存、不谎报");
+                return false;
+            }
+            int seed = ShopLegacyInventoryEntry.SeedForOrdinal(ordinal);
+            BoosterPackOpenWindow w = null;
+            bool ok = false;
+            string why = null;
+            try
+            {
+                w = BoosterPackOpenWindow.Create(_win.Manager);
+                _win.Manager.OpenWindow(w);
+                ok = w.ShowOwnedLegacyContainer(offer, seed);
+                if (!ok) why = w.OpenFailureReason;
+            }
+            catch (System.Exception e)
+            {
+                why = e.GetType().Name + "：" + e.Message;
+                ok = false;
+            }
+            if (w == null || !ok)
+            {
+                LegacyOpenRefusals++;
+                LastBoosterPack = null;
+                Debug.LogWarning("[Shop][LegacyInventory] 旧版容器 `" + containerId + "` 严格 Open 失败：" + (why ?? "窗口未成功建出/严格开包未成功")
+                                 + " ⇒ 关窗、不伪装成功；现有旧库存 " + BoosterOpenOwned.OwnedCount(containerId) + "（原 " + have + "）· 不扣或已回滚、不生成自拟卡");
+                try { if (w != null) w.Close(); } catch (System.Exception) { }
+                return false;
+            }
+            LegacyContainerOpens++;
+            LastLegacyOpenedId = containerId;
+            LastBoosterPack = w;
+            Debug.Log("[Shop][LegacyInventory] 🔶 旧版已购容器 `" + containerId + "` 已拥有 " + have + " 份 ⇒ 既有严格真实容器 Open：旧库存 " + have + " → "
+                      + BoosterOpenOwned.OwnedCount(containerId) + "（扣 1）；BoosterPackOpenWindow 用官方 booster_tables 原容器五槽开出 "
+                      + (w.Cards != null ? w.Cards.Length : 0) + " 张（seed=" + seed + "，不扣金币/不联网）；随后重画商店，入口按最新库存显示/归零隐藏");
+            Setup();   // 整页重建：旧版已购区按最新数量重画；全部开完 ⇒ Attach 不再建任何节点
+            return true;
         }
     }
 }

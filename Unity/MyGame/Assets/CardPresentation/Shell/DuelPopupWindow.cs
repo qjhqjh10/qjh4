@@ -12,7 +12,17 @@
 //    ⚠️ **`extraScaleSmallScreen = 1.15`** —— 逐窗实测，别拿练习窗那个 1.075 或公用的 1.0。
 // ② **三个钮挂到哪**（`OnEnable` 里挂，普查 §D）：`skirmishButton` → `OnSkirmishButtonPressed` ·
 //    `classicButton` → `OnClassicButtonPressed` · `closeButton` / `closeButtonBackground` → `OnCloseButtonPressed`(= `Close()`)。
-// ③ 🔴 **`Button Classic` 的文案是 `Continue`**（节点名叫 `Classic`）—— 原档就这么写，**别「改对」**。
+// ③ 🔴 **`Button Classic` 的序列化 m_text 是 `Continue`，但运行期显示的是 I2 词条 `MainMenu/GameMode/Classic`**
+//    （节点名 `Button Classic`）。原版 prefab 实读（`d:/2/tools/assetripper_out/ExportedProject/Assets/MessagePopupWindowDuel.prefab`）：
+//    · `Button Skirmish/Button Text`（GO 1587765826080250）：TMP `m_text: Skirmish` **＋ 同 GO 挂 `I2.Loc.Localize`**
+//      `mTerm: MainMenu/GameMode/Skirmish`、`LocalizeOnAwake: 1`、`mLocalizeTargetName: I2.Loc.LocalizeTarget_TextMeshPro_UGUI`；
+//    · `Button Classic/Button Text`（GO 1589667821646929）：TMP `m_text: Continue` **＋ 同 GO 挂 `I2.Loc.Localize`**
+//      `mTerm: MainMenu/GameMode/Classic`、`LocalizeOnAwake: 1`、同一 TMP_UGUI 目标。
+//    原版 `DuelPopupWindow.Open()`/`OnEnable()`（ILSpy `DuelPopupWindow.cs`）只设 MessageText 与按钮可用性，
+//    **从不改写两颗 Button Text** ⇒ 激活时由 Localize 把 m_text 换成词条译文。官方 13 语表
+//    （`Resources/official_loc_13lang.json`）：Skirmish = Skirmish…/zh「小冲突」；Classic = Classic…/zh「经典」。
+//    ⇒ 复刻必须走 `Loc.T("MainMenu/GameMode/Skirmish" | "MainMenu/GameMode/Classic")`；
+//      旧口径「原档写 Continue，别改对」只看了 prefab 字面量、漏了同一 GO 上的 Localize，**已作废**（会话453 · N-08c）。
 // ④ **`MessageText` 的全文**（原档没被截断，是索引截的）：
 //      `Do you want to challenge <b><color=#FCDEBB>Everrookie2</b></color>?`
 //    字号 **52.5**、`m_enableAutoSizing = 0`（min18/max72 是**死值**）；⚠️ **闭合标签顺序是反的**
@@ -93,6 +103,10 @@ namespace CardPresentation
         /// `{0:0}` 里那个 `:0` 对字符串实参**不生效**（`string` 不实现 `IFormattable`，`string.Format` 直接用 `ToString()`）。
         /// 改成**属性**不是 `const`：自检（`Editor/MainMenuScene.cs`）要用**当前语档**的值去拼期望串。</summary>
         public static string MessageFormat { get { return Loc.T("MainMenu/Chat/ChallengeConfirmation"); } }
+        /// <summary>原版 `Button Skirmish/Button Text` 的 I2 `mTerm`（运行时译文；en=Skirmish / zh=小冲突）。不是 prefab 出厂字面量本身。</summary>
+        public static string SkirmishButtonText { get { return Loc.T("MainMenu/GameMode/Skirmish"); } }
+        /// <summary>原版 `Button Classic/Button Text` 的 I2 `mTerm`（运行时译文；en=Classic / zh=经典）。prefab 序列化的 `Continue` 在激活时被 Localize 覆盖。</summary>
+        public static string ClassicButtonText { get { return Loc.T("MainMenu/GameMode/Classic"); } }
 
         public readonly System.Collections.Generic.List<string> MissingArt =
             new System.Collections.Generic.List<string>();
@@ -181,11 +195,11 @@ namespace CardPresentation
 
             var btns = Node(win, "Buttons", BtnsR);
             DuelButton(btns, "Button Skirmish", "Skirmish image", "40k_gamemode_icon_skirmish",
-                       SkirmishR, SkirmishTxR, SkirmishIcR, "Skirmish", () => OnMode("Skirmish"),
+                       SkirmishR, SkirmishTxR, SkirmishIcR, SkirmishButtonText, () => OnMode("Skirmish"),
                        null);   // 原版空 cue + `useDefault=1` ⇒ 默认 `ButtonClick`（`AUD` §三 B13）
             SkirmishHit = btns.Find("Button Skirmish/Hit");
             DuelButton(btns, "Button Classic", "Classic Image", "40k_gamemode_icon_classic",
-                       ClassicR, ClassicTxR, ClassicIcR, "Continue", () => OnMode("Classic"),
+                       ClassicR, ClassicTxR, ClassicIcR, ClassicButtonText, () => OnMode("Classic"),
                        WindowSounds.PositiveCue);
             ClassicHit = btns.Find("Button Classic/Hit");
 

@@ -491,6 +491,9 @@ namespace CardPresentation
             oc.Persisted = true;   // 每次 AddOwned/SaveCounters 都回 true，且落盘门开着时已回读；落盘门关着 = 纯内存自检档（同 BoosterInventoryStore.SaveContainers 口径）
             SuccessCount++; if (useLegendary) GuaranteeTriggeredCount++;
             LastOutcome = oc; cards = defs; reason = null;
+            // 🔶 会话453 · N-07（自设计）：真实发卡入库成功并确认落盘后，按自拟稀有度表记一笔本地收藏 XP（原版由服务器回包 RewardInfo.grantedXp 给，离线没有）。
+            //    只在这一处（成功支、回滚/失败支都不经这里）；内部自吞异常，绝不影响已成功的开包事务。规则 / 诊断 → `Shell/LocalCollectionXp.cs`。
+            LocalCollectionXp.AwardForGrantedBoosterCards(defs, containerId);
             Debug.Log("[BoosterOpenLedger] 真实容器开包成功：`" + containerId + "` seed=" + seed + (useLegendary ? " · 保底触发→摇表容器 `" + legendaryId + "`" : "")
                     + " · 5 张真发进库存：" + string.Join(",", ids) + "（重复卡照常 +1 成 spares）"
                     + " · 计数 CratesOpened " + openedBefore + "→" + openedAfter + " · 自上次传奇 " + sinceBefore + "→" + nextRec.SinceLastLegendary

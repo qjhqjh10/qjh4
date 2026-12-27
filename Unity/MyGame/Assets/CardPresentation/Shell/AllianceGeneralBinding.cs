@@ -39,6 +39,8 @@ namespace CardPresentation
         public string LastEditError { get; private set; }
         /// <summary>当前显示的 Group 快照（自检读口；未显示任何真实数据时为 null）。</summary>
         public SocialData.AllianceGroupDto Shown { get; private set; }
+        /// <summary>🔶 会话453：自有云 updateInfo 在途（Confirm 已发出、等服务器确认；期间保持编辑态）。离线恒 false。</summary>
+        bool _cloudEditPending;
 
         // ---------------------------------------------------------- 读数据 → 写控件
         /// <summary>Member 变体：从当前联盟刷新；未入盟（且无旧静态夹具）⇒ 保持出厂占位（Member 整支此时隐藏）。</summary>
@@ -91,6 +93,19 @@ namespace CardPresentation
 
             if (Variant == AllianceGeneralDetails.Variant.Member && Chrome != null)
             {
+                // 🔶 会话453：自有云 updateInfo 在途 ⇒ 保持编辑态与用户输入（旧快照只刷新摘要标签），等回包广播收口。
+                if (_cloudEditPending)
+                {
+                    if (SocialCloudAllianceBridge.HasPendingOp) return;
+                    _cloudEditPending = false;
+                    if (!SocialCloudAllianceBridge.LastOpSucceeded && SocialCloudAllianceBridge.CloudOnlineNow)
+                    {
+                        // 语义拒绝 / 结果未确认但仍在线：留在编辑态、保留输入，桥已弹错误横幅。
+                        LastEditError = SocialCloudAllianceBridge.LastErrorMessage;
+                        return;
+                    }
+                    // ack 成功（或已离线回退到本地离线视图）⇒ 走下面的正常收口：退出编辑态并按最新快照重铺。
+                }
                 Editing = false;
                 int role = SocialData.SelfRoleId();
                 bool showEdit = allowEdit && role >= 2;   // 原版：仅 Admin(2)/Leader(3) 显示 Edit
@@ -129,6 +144,7 @@ namespace CardPresentation
             int role = SocialData.SelfRoleId();
             if (role < 2) { LastEditError = "只有管理员或领袖可以修改联盟设置。"; return; }
             LastEditError = null;
+            _cloudEditPending = false;
             Editing = true;
             if (Chrome.LangBox != null)
             {
@@ -151,6 +167,7 @@ namespace CardPresentation
             if (Chrome == null) return;
             bool wasEditing = Editing;
             Editing = false;
+            _cloudEditPending = false;
             LastEditError = null;
             if (Chrome.LangBox != null) Chrome.LangBox.Close();
             if (Chrome.PrivBox != null) Chrome.PrivBox.Close();
@@ -182,6 +199,16 @@ namespace CardPresentation
             if (Chrome.LangBox != null && Chrome.LangBox.Value >= 0 && Chrome.LangBox.Value < SocialData.GroupLanguages.Length)
                 language = SocialData.GroupLanguages[Chrome.LangBox.Value];
             var res = SocialData.AllianceUpdateCurrentGroup(typed, privacy, language);
+            if (res.Pending)
+            {
+                // 🔶 会话453：自有云在线 ⇒ alliance.op updateInfo 已发出、等待服务器确认（⛔ 不是成功、不是错误）：
+                // 保持编辑态/现有文案，直到回包；ack 成功 ⇒ 桥投影并广播 ⇒ AlliancesTab.Refresh → ApplyGroup 退出编辑态并显示服务器真值；
+                // 语义拒绝/未确认 ⇒ 桥弹错误横幅，这里仍停在编辑态（不丢输入），用户可重试或取消。
+                LastEditError = null;
+                _cloudEditPending = true;
+                Debug.Log("[Alliance] 改盟设置已发给自有云，等待确认（opId=" + res.OpId + "）");
+                return;
+            }
             if (!res.Ok)
             {
                 LastEditError = res.Error ?? "保存失败。";

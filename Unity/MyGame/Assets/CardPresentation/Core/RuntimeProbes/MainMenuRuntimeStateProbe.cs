@@ -714,7 +714,11 @@ namespace CardPresentation
             return b.ToString();
         }
 
-        // ============================================================ eventBadges（A8.3；复刻只有逻辑壳，无视觉节点）
+        // ============================================================ eventBadges（A8.3；原版路径只有逻辑壳，无视觉节点）
+        //   🆕 会话453 · N-07b：另附只读诊断 `eventBadgePath*`（原版逻辑壳路径建了几个/来源）与 `localFallback*`
+        //   （🔶 自己设计（非原版）本地回落角标 provider：本地小冲突活动可领未领档数 = 红点计数；只读静态快照，无副作用）。
+        //   🆕 会话453 · N-07d：`localFallbackNav*` 标明回落角标实际渲染宿主 = 可见的 REWARDS 导航钮（左竖第 4 颗，idx=3，`badges.instances[].key == "nav.rewards"`）；
+        //   EVENT 导航钮（idx=5）仍隐藏、不再是回落宿主。实际聚合计数/alpha/文本看 `badges` 段的 `nav.rewards`（原有 + 本地逐条相加）。
         static string BuildEventBadges()
         {
             var ctl = EventBadgeController.InstanceOrNull;
@@ -722,6 +726,33 @@ namespace CardPresentation
             b.Add("controllerPresent", ctl != null ? "true" : "false");
             int lastBuilt = -1; try { if (ctl != null) lastBuilt = ctl.LastBuiltForTest; } catch { }
             b.Add("lastBuilt", MainMenuJson.I(lastBuilt));
+            int ebPathCreated = -1; string ebPathSource = null;
+            try { ebPathCreated = EventBadgeController.LastCreatedCount; ebPathSource = EventBadgeController.LastSource; } catch { }
+            b.Add("eventBadgePathCreated", MainMenuJson.I(ebPathCreated)).Add("eventBadgePathSource", MainMenuJson.Str(ebPathSource));
+            int fbCount = -1, fbTiers = -1, fbWins = -1, fbScore = -1, fbCollected = -1, fbEvals = -1;
+            string fbSource = null, fbReason = null, fbUtc = null;
+            bool fbNavVisible = false, fbProviderAttached = false;
+            try
+            {
+                fbCount = LocalEventRewardBadgeProvider.LastCreatedCount; fbTiers = LocalEventRewardBadgeProvider.LastClaimableTiers;
+                fbWins = LocalEventRewardBadgeProvider.LastWins; fbScore = LocalEventRewardBadgeProvider.LastScore;
+                fbCollected = LocalEventRewardBadgeProvider.LastCollected; fbEvals = LocalEventRewardBadgeProvider.Evaluations;
+                fbSource = LocalEventRewardBadgeProvider.LastSource; fbReason = LocalEventRewardBadgeProvider.LastReason;
+                fbUtc = LocalEventRewardBadgeProvider.LastEvaluatedUtc;
+                fbNavVisible = MainMenuRuntime.NavItemShown(MainMenuRuntime.RewardsNavIndex);
+                fbProviderAttached = MainMenuRuntime.LocalEventRewardBadgeProviderRegisteredForTest;
+            }
+            catch { }
+            b.Add("localFallbackCreated", MainMenuJson.I(fbCount)).Add("localFallbackClaimableTiers", MainMenuJson.I(fbTiers))
+             .Add("localFallbackWins", MainMenuJson.I(fbWins)).Add("localFallbackScore", MainMenuJson.I(fbScore))
+             .Add("localFallbackCollected", MainMenuJson.I(fbCollected)).Add("localFallbackEvaluations", MainMenuJson.I(fbEvals))
+             .Add("localFallbackSource", MainMenuJson.Str(fbSource)).Add("localFallbackReason", MainMenuJson.Str(fbReason))
+             .Add("localFallbackEvaluatedUtc", MainMenuJson.Str(fbUtc))
+             .Add("localFallbackNavIndex", MainMenuJson.I(MainMenuRuntime.RewardsNavIndex))
+             .Add("localFallbackNavKey", MainMenuJson.Str("Rewards"))
+             .Add("localFallbackNavProbeKey", MainMenuJson.Str("nav.rewards"))
+             .Add("localFallbackNavVisible", fbNavVisible ? "true" : "false")
+             .Add("localFallbackProviderRegistered", fbProviderAttached ? "true" : "false");
             var arr = new List<string>();
             var all = UObject.FindObjectsByType<EventBadge>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             if (all != null)

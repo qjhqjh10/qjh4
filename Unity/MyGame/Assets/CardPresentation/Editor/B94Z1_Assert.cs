@@ -408,18 +408,20 @@ public static class B94Z1_Assert
             Tr(CampaignData.HasContent(CampaignData.ArmiesWithContent), "W54-1 前提：Ultramarines 本地**有**战役内容");
             if (w54Other == null) return;
 
-            CampaignData.Select(w54Other);                  // 切到一个本地没有节点表的阵营
+            // 🆕 2026-12-27（N-07）就地改口径：本地优先补缺口后，其余 12 个阵营也有本地自设计战役轨道 ⇒ `HasContent` 全为真。
+            //   本段原意「选中无战役阵营时红点回退 UM」已无对象；保留断言改为钉住新口径：切到别的阵营后红点**按它自己的轨道**照发一条、
+            //   army 仍 = SelectedArmy（⛔ 不是 UM）。UM 的回退逻辑本身未改（`HasContent` 恒真只是让这条回退不再被走到）。
+            CampaignData.Select(w54Other);                  // 切到另一个阵营（N-07 起它有一套本地自设计轨道）
             C(CampaignData.Selected, w54Other, "W54-1 前提：`Select` 真的换了阵营");
-            Tr(!CampaignData.HasContent(w54Other), "W54-1 前提：新选中的阵营确实 `HasContent == false`");
-            Tr(CampaignData.Claimable(0), "W54-1（前提）UM 那套的根节点此刻可领（`ResetForTest` 后 UM0 = Unlocked、Cost 100）");
+            Tr(CampaignData.HasContent(w54Other), "W54-1 前提（N-07 新口径）：新选中的阵营也有本地自设计战役内容 ⇒ `HasContent == true`");
+            Tr(CampaignData.Claimable(0), "W54-1（前提）所选轨道的根节点此刻可领（`ResetForTest` 后根 = Unlocked、Cost 100）");
 
             int w54N1 = 0; string w54Army1 = null;
             foreach (var n in new CampaignNotificationProvider().CheckNotification())
                 if (n != null) { w54N1++; var cb = n as CampaignBadge; if (cb != null) w54Army1 = cb.army; }
-            C(w54N1, 1, "★★ W54-1：切到**本地无战役**的阵营 ⇒ 战役红点**仍然发 1 条**"
-                      + "（原版：`GetCampaign(SelectedArmy)` 取不到 ⇒ 回退 `GetCampaign(10)`=Ultramarines，"
-                      + "它还有可领节点 ⇒ 发一条）"
-                      + "｜🧨 加回 `HasContent` 闸 ⇒ 0 ⇒ 红");
+            C(w54N1, 1, "★★ W54-1（N-07 订正）：切到**另一个阵营**（现为本地自设计轨道，根节点可领）⇒ 战役红点**发 1 条**"
+                      + "（原版口径：一个战役最多发一条；旧注释「本地无战役回退 UM」已无对象）"
+                      + "｜🧨 加回 `HasContent` 闸 ⇒ 0 ⇒ 红；或本地轨道根节点不可领 ⇒ 0 ⇒ 红");
             C(w54Army1, w54Other, "★★ W54-1：那条 `CampaignBadge.army` 恒 = **SelectedArmy**（⛔ 不是回退后的 UM）"
                                + "（判据：`_CheckNotification_d__21__MoveNext.c:52` 取 `handler + 0x7c` = SelectedArmy）");
         }

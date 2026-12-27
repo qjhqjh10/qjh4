@@ -64,6 +64,16 @@ namespace CardPresentation
         public string ModeKey;
         /// <summary>是否对方先手（原版 `StartChallengeWithUser(..., playFirst, ...)`）。</summary>
         public bool PlayerFirst;
+        // 🆕 会话453（additive 可选字段；本地/P2P/测试直接 new 出来时保持 null，旧行为逐字不变）：
+        // 🔶 自己设计（非原版 · 服务器相关）：自有云决斗信令 `duel.inbox` 邀请 id（如 "duel-1"）。非空 ⇒ 这条挂起项由自有云信令桥管理。
+        public string InvitationId;
+        /// <summary>🔶 自有云邀请的发起方 pid（`invitation.fromPid`）。</summary>
+        public string FromPid;
+        /// <summary>🔶 自有云邀请的接收方 pid（`invitation.toPid`）。</summary>
+        public string ToPid;
+
+        /// <summary>🔶 是否由自有云信令（`duel.inbox`）投递的挂起邀请（`InvitationId` 非空）。</summary>
+        public bool IsCloudInvitation { get { return !string.IsNullOrEmpty(InvitationId); } }
     }
 
     /// <summary>「挑战」的本地状态正本（唯一一份；⛔ 别在别处再存一份计数）。</summary>
@@ -98,6 +108,47 @@ namespace CardPresentation
                 _pending.RemoveAt(i);
                 UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch));
                 UiBadgeNotificationManager.Refresh(typeof(FriendsBadge));   // 会话446：Friends 键红点即时收
+                return true;
+            }
+            return false;
+        }
+
+        // 🆕 会话453（additive；既有 `AddPending` / `RemovePending(name)` / 计数 / 徽标 provider 口径逐字不变）：
+        /// <summary>🔶 按自有云邀请 id 找挂起项（找不到 = null）。只认 `InvitationId` 非空且逐字相等的条目。</summary>
+        public static PracticeChallenge FindPendingByInvitationId(string invitationId)
+        {
+            if (string.IsNullOrEmpty(invitationId)) return null;
+            for (int i = 0; i < _pending.Count; i++)
+            {
+                var c = _pending[i];
+                if (c != null && !string.IsNullOrEmpty(c.InvitationId) && string.Equals(c.InvitationId, invitationId, StringComparison.Ordinal)) return c;
+            }
+            return null;
+        }
+
+        /// <summary>按玩家名找第一条挂起项（找不到 = null）。只读查找，不改队列。</summary>
+        public static PracticeChallenge FindPendingByName(string playerName)
+        {
+            for (int i = 0; i < _pending.Count; i++)
+            {
+                var c = _pending[i];
+                if (c != null && string.Equals(c.PlayerName, playerName, StringComparison.Ordinal)) return c;
+            }
+            return null;
+        }
+
+        /// <summary>🔶 按自有云邀请 id 精准移除一条挂起项（id 感知；不误伤同名或本地来源的条目）。落队后与 <see cref="RemovePending(string)"/> 一样即时重算两枚徽标。</summary>
+        public static bool RemovePendingByInvitationId(string invitationId)
+        {
+            if (string.IsNullOrEmpty(invitationId)) return false;
+            for (int i = 0; i < _pending.Count; i++)
+            {
+                var c = _pending[i];
+                if (c == null || string.IsNullOrEmpty(c.InvitationId)) continue;
+                if (!string.Equals(c.InvitationId, invitationId, StringComparison.Ordinal)) continue;
+                _pending.RemoveAt(i);
+                UiBadgeNotificationManager.Refresh(typeof(ChallengeMatch));
+                UiBadgeNotificationManager.Refresh(typeof(FriendsBadge));
                 return true;
             }
             return false;

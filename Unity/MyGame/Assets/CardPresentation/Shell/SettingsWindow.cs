@@ -2354,9 +2354,12 @@ namespace CardPresentation
             return Loc.HasAnyTerm(key) ? Loc.T(key) : origEn;
         }
 
-        /// <summary>账号版式状态 —— **只作自检注入夹具**（真实玩家路径永远是未登录）。
+        /// <summary>账号版式状态 —— 默认 = **未登录**；本地 `SignIn` 家族只作自检注入夹具。
         /// <para>原版这些值来自 PlayFab 回包；离线无服务器 ⇒ 自检用 SignIn/SignOut/RestoreForTest 注入已登录版式。
-        /// 生产 UI 不再调用 SignIn/SignOut；旧的自设计 PlayerPrefs 键 AcRegistered/AcEmail/AcPlayerId 一律不读、不写。</para></summary>
+        /// 旧的自设计 PlayerPrefs 键 AcRegistered/AcEmail/AcPlayerId 一律不读、不写。</para>
+        /// <para>🆕 🔶 自己设计（非原版 · 服务器相关 · 会话453）：可选自建云（`SocialCloudRuntime`）注册/登录成功时，
+        /// 账号页写 <see cref="SetCloudOnline"/> 这一组**仅内存**的云在线字段（默认关/默认空 ⇒ 与旧行为逐字一致）；
+        /// 它不是 PlayFab 回包、不写盘；登出与 `SignOut`/`ResetForTest`/`RestoreForTest`/`SignIn` 一律清掉。</para></summary>
         public static class AccountState
         {
             public const string EmailPrefKey = "AcEmail";
@@ -2366,6 +2369,9 @@ namespace CardPresentation
             public static bool PersistOverride;
             static bool _loaded, _registered;
             static string _email, _id;
+            // 🔶 自己设计（非原版 · 服务器相关）：自建云账号在线态。仅内存；默认 false/空；只有 SetCloudOnline 写 true。
+            static bool _cloudOnline;
+            static string _cloudName, _cloudPid;
             static void Load()
             {
                 if (_loaded) return;
@@ -2374,15 +2380,26 @@ namespace CardPresentation
                 _email = "";
                 _id = (System.Math.Abs(Environment.TickCount) % 900000000 + 100000000).ToString();
             }
-            public static bool Registered { get { Load(); return _registered; } }
-            public static string Email { get { Load(); return _email ?? ""; } }
-            public static string PlayerId { get { Load(); return _id ?? ""; } }
+            /// <summary>离线态 = 旧语义（`_registered`）；云在线时 `Registered` 也返回 true（登录版式复用原版已登录那一支）。</summary>
+            public static bool Registered { get { Load(); return _registered || _cloudOnline; } }
+            /// <summary>离线/自检 = 旧 `_email`；云在线 = 服务端账号名。</summary>
+            public static string Email { get { Load(); return _cloudOnline ? (_cloudName ?? "") : (_email ?? ""); } }
+            /// <summary>离线/自检 = 旧本地随机 id；云在线 = 服务端账号 pid（⛔ 不回落本地随机值）。</summary>
+            public static string PlayerId { get { Load(); return _cloudOnline ? (_cloudPid ?? "") : (_id ?? ""); } }
+            /// <summary>🔶 自己设计（非原版 · 服务器相关）：当前是否是自建云在线（注册账号或云游客）。</summary>
+            public static bool IsCloudOnline { get { Load(); return _cloudOnline; } }
+            /// <summary>🔶 自己设计（非原版 · 服务器相关）：自建云注册/登录成功回调写入（服务端名 + 服务端 pid）；只改内存、不落盘、
+            /// 不伪造 PlayFab 回包。⛔ 生产上只有 `SocialCloudRuntime` 成功结果能调它。</summary>
+            public static void SetCloudOnline(string name, string pid) { Load(); _cloudOnline = true; _cloudName = name ?? ""; _cloudPid = pid ?? ""; }
+            /// <summary>🔶 自己设计（非原版 · 服务器相关）：清掉自建云在线字段（回离线游客；本地自检夹具字段 `_registered/_email/_id` 不动）。</summary>
+            public static void ClearCloudOnline() { _cloudOnline = false; _cloudName = ""; _cloudPid = ""; }
+            static void ClearCloudFields() { _cloudOnline = false; _cloudName = ""; _cloudPid = ""; }
             /// <summary>自检注入：模拟原版登录成功回包后的内存态（只改内存、不落盘；生产代码不得调用）。</summary>
-            public static void SignIn(string email) { Load(); _registered = true; _email = email ?? ""; }
-            /// <summary>自检注入：模拟登出后内存态（只改内存、不落盘；生产代码不得调用）。</summary>
-            public static void SignOut() { Load(); _registered = false; _email = ""; }
-            public static void ResetForTest() { _loaded = true; _registered = false; _email = ""; }
-            public static void RestoreForTest(bool registered, string email) { _loaded = true; _registered = registered; _email = email ?? ""; }
+            public static void SignIn(string email) { Load(); ClearCloudFields(); _registered = true; _email = email ?? ""; }
+            /// <summary>自检注入 / 登出后内存态（只改内存、不落盘；生产代码不得调用）。同时清自建云在线字段。</summary>
+            public static void SignOut() { Load(); ClearCloudFields(); _registered = false; _email = ""; }
+            public static void ResetForTest() { _loaded = true; ClearCloudFields(); _registered = false; _email = ""; }
+            public static void RestoreForTest(bool registered, string email) { _loaded = true; ClearCloudFields(); _registered = registered; _email = email ?? ""; }
         }
 
         /// <summary>原版 SupportMethods.IsValidEmail：非空 + 同一正则（完整串 = d:/2/tools/cpp2il/out_il2csharp/stringliteral.json，357 字符）。</summary>
@@ -2692,6 +2709,8 @@ namespace CardPresentation
         /// 离线替身只复现校验与失败回包（🔶）：⛔ 不写 AccountState、不写盘、不 Refresh 成已登录、不弹订阅窗。</summary>
         public void AccountRegister()
         {
+            // 🔶 自己设计（非原版 · 服务器相关 · 会话453）：仅当可选自建云开关打开且配置有效时走自建云注册；默认关 ⇒ 下面旧离线路径逐字不动。
+            if (SocialCloudRuntime.Enabled) { CloudAccountRegister(); return; }
             string em = _acEmail != null ? _acEmail.Text : "";
             string pw = _acPwd != null ? _acPwd.Text : "";
             ShowAccountErrorText("");   // 原版 Register 第一句 errorMessage.text = ""
@@ -2752,6 +2771,8 @@ namespace CardPresentation
         /// 先按原版校验（Trim → IsValidEmail → 密码 <6），合法才进白字等待态；离线结果见 FinishLoginWaiting。</summary>
         public void LoginWindowSubmit()
         {
+            // 🔶 自己设计（非原版 · 服务器相关 · 会话453）：自建云开启时 `_lwEmail` 当账号名用，走 `SocialCloudRuntime.Login`；默认关 ⇒ 旧离线路径逐字不动。
+            if (SocialCloudRuntime.Enabled) { CloudLoginSubmit(); return; }
             if (_lwWaiting)
             {
                 Debug.Log("[Settings] 登录请求等待中 ⇒ 这一次点击忽略（原版那颗钮此时 `interactable = false`）");
@@ -2777,6 +2798,8 @@ namespace CardPresentation
         /// <summary>登出（原版按钮恒隐藏且走服务器）。离线只复位自检注入的内存态，不显示自拟说明。</summary>
         public void AccountLogout()
         {
+            // 🔶 自己设计（非原版 · 服务器相关 · 会话453）：自建云开启 ⇒ 登出云会话 + 清云在线内存态回离线游客；默认关 ⇒ 旧路径逐字不动。
+            if (SocialCloudRuntime.Enabled) { CloudAccountLogout(); return; }
             AccountState.SignOut();
             RefreshAccount();
             Debug.Log("[Settings] 账号页 Logout：原版按钮恒隐藏且走服务器；离线只复位测试注入态");
@@ -2804,6 +2827,13 @@ namespace CardPresentation
             {
                 int el = _lwEmail != null ? _lwEmail.Text.Length : 0;
                 int pl = _lwPwd != null ? _lwPwd.Text.Length : 0;
+                // 🔶 自己设计（非原版 · 服务器相关 · 会话453）：自建云开启时第一格是「账号名」不是邮箱 ⇒ 长度闸按 AccountStore 规则
+                //   （去首尾空白后 ≥2 字符 ∧ 密码 ≥6 位；上限 20 由提交时校验并写下限提示，与原版「长度闸只挡太短、格式提交时校」同形）。默认关 ⇒ 原版 `el > 4 && pl > 5` 逐字不变。
+                if (SocialCloudRuntime.Enabled)
+                {
+                    string nm = _lwEmail != null ? _lwEmail.Text.Trim() : "";
+                    return nm.Length >= CloudAccountNameMin && pl >= CloudPasswordMin;
+                }
                 return el > 4 && pl > 5;
             }
         }
@@ -2855,6 +2885,9 @@ namespace CardPresentation
         void TickLoginWait(float dt)
         {
             if (!_lwWaiting) return;
+            // 🔶 自己设计（非原版 · 服务器相关 · 会话453）：自建云登录在途 ⇒ 等待时长由真实回调决定，⛔ 不走离线 0.6s 固定收尾、不扣倒计时。
+            //   默认关时 `_cloudLoginInFlight` 恒 false ⇒ 旧离线行为逐字不变。
+            if (_cloudLoginInFlight) return;
             if (!LoginWindowOpen) { _lwWaiting = false; _loginWaitTimer = 0f; return; }
             _loginWaitTimer -= dt;
             if (_loginWaitTimer <= 0f) FinishLoginWaiting();
@@ -2893,7 +2926,9 @@ namespace CardPresentation
             if (_acPwd != null) _acPwd.SetInteractable(!on);
             ShowAccountErrorText("");
             if (_acPid != null) _acPid.SetText(AcPidPrefix + AccountState.PlayerId);
-            Debug.Log($"[Settings] 账号页刷新：登录态 = {on}（仅自检注入态；生产路径恒未登录）"); MaybeShowNewsletterPopup(on);
+            // 🔶 自己设计（非原版 · 服务器相关 · 会话453）：云在线时记一条明确日志（只含服务端名/pid，不含密码/令牌）；默认关 ⇒ 旧日志逐字不变。
+            if (AccountState.IsCloudOnline) Debug.Log($"[Settings][SocialCloud] 🔶 账号页刷新：自有云在线 name={AccountState.Email} pid={AccountState.PlayerId}（登录版式复用原版已登录那一支）");
+            else Debug.Log($"[Settings] 账号页刷新：登录态 = {on}（仅自检注入态；生产路径恒未登录）"); MaybeShowNewsletterPopup(on);
         }
 
         static void SetAct(Transform t, bool on) { if (t != null) t.gameObject.SetActive(on); }

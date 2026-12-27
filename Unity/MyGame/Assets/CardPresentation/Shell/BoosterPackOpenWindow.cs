@@ -237,11 +237,17 @@ namespace CardPresentation
         //   · 既有自检/旧样例的 `AddComponent→Show(page,index)` 与无库存的 `Show` 仍走原行为（`_strictOwnedOnly=false`），不影响 B109_E2/B102PACK/B117 等。
         bool _awaitingInitialShow;
         bool _strictOwnedOnly;
+        // 🆕 会话453（N-05 · 🔶 自设计）：旧版已购容器专用严格入口直接注入的货架条 + 显式种子。
+        //   只给 `ShowOwnedLegacyContainer` 用；普通 `Show` / `ShowOwnedContainer` 一进来就清空 ⇒ 既有路径逐位不变。
+        bool _hasOwnedOfferOverride;
+        ShopOffer _ownedOfferOverride;
+        bool _hasOwnedSeedOverride;
+        int _ownedSeedOverride;
         /// <summary>自检读口：本次 Build 是否经 `ShowOwnedContainer` 成功从**真实原版容器库存**开出。</summary>
         public bool OpenedFromRealContainer { get; private set; }
         /// <summary>自检读口：本次严格 Open 的目标原版容器 uniqueId（仅 `ShowOwnedContainer`；否则 null）。</summary>
         public string OpenedContainerId { get; private set; }
-        /// <summary>自检读口：本次严格 Open 用的随机种子（`unchecked(Page*1000+Index)`，与 `BoosterOpenOwned.TryTakeOwnedCards` 一致）。</summary>
+        /// <summary>自检读口：本次严格 Open 用的随机种子（普通/官方严格条 = `unchecked(Page*1000+Index)`，与 `BoosterOpenOwned.TryTakeOwnedCards` 一致；旧版已购注入条 = 调用方给的稳定种子）。</summary>
         public int OpenedSeed { get; private set; }
         /// <summary>自检读口：严格 Open 失败原因（成功/非严格 = null）。</summary>
         public string OpenFailureReason { get; private set; }
@@ -437,6 +443,7 @@ namespace CardPresentation
             Page = page; Index = index;
             _awaitingInitialShow = false;
             _strictOwnedOnly = false;
+            _hasOwnedOfferOverride = false; _ownedOfferOverride = default(ShopOffer); _hasOwnedSeedOverride = false; _ownedSeedOverride = 0;
             Build();
         }
 
@@ -448,6 +455,25 @@ namespace CardPresentation
             Page = page; Index = index;
             _awaitingInitialShow = false;
             _strictOwnedOnly = true;
+            _hasOwnedOfferOverride = false; _ownedOfferOverride = default(ShopOffer); _hasOwnedSeedOverride = false; _ownedSeedOverride = 0;
+            Build();
+            return OpenedFromRealContainer;
+        }
+
+        /// <summary>🆕 会话453（N-05 · 🔶 自己设计，非原版）：**旧版已购容器**的严格开包入口。
+        /// 旧 7 个变体（传奇/扩展）不在新生产货架 13 件里 ⇒ 不能按 Page/Index 取条；这里把 `BoosterOfferShelf.Build()` 里同 id 的真实容器条直接喂进来。
+        /// 与 <see cref="ShowOwnedContainer"/> **同一条严格消费链**（`_strictOwnedOnly=true` ⇒ `BoosterOpenOwned.TryTakeOwnedCards` → `BoosterOpenLedger.TryOpenRealContainer`，
+        /// 扣真实库存 1 + 官方 `booster_tables.json` 原容器五槽权重 + 发卡入库）；失败不扣/已回滚、不回退自拟 RollPack。
+        /// <paramref name="legacyOffer"/> 必须是 `IsRealContainerOffer` 且 `ContainerId` 为旧官方 id；<paramref name="seed"/> 由调用方给稳定种子（旧库存条没有货架下标）。</summary>
+        public bool ShowOwnedLegacyContainer(ShopOffer legacyOffer, int seed)
+        {
+            Page = -1; Index = -1;                       // 不指向任何在售货架页/下标
+            _awaitingInitialShow = false;
+            _strictOwnedOnly = true;
+            _hasOwnedOfferOverride = true;
+            _ownedOfferOverride = legacyOffer;
+            _hasOwnedSeedOverride = true;
+            _ownedSeedOverride = seed;
             Build();
             return OpenedFromRealContainer;
         }
@@ -495,16 +521,27 @@ namespace CardPresentation
                 _idleT[i] = 0f; _shakeT[i] = 0f; _shakeDur[i] = 0f;
             }
 
-            var offers = ShopData.Offers(Page);
-            if (offers == null || Index < 0 || Index >= offers.Length)
+            ShopOffer o;
+            int openSeed;
+            if (_hasOwnedOfferOverride)
             {
-                Debug.LogWarning("[BoosterPack] 商品下标越界（page=" + Page + " idx=" + Index + "）⇒ 不铺内容");
-                BindBlink(null);                 // 🆕 A426：这一轮**连字都没建** ⇒ 解绑 + 静音（上面刚报过一条）
-                return;
+                // 🆕 会话453（N-05）：旧版已购容器注入条（非货架下标）；种子显式给，其余流程与货架严格条完全同一份。
+                o = _ownedOfferOverride;
+                openSeed = _hasOwnedSeedOverride ? _ownedSeedOverride : unchecked(Page * 1000 + Index);
             }
-            var o = offers[Index];
+            else
+            {
+                var offers = ShopData.Offers(Page);
+                if (offers == null || Index < 0 || Index >= offers.Length)
+                {
+                    Debug.LogWarning("[BoosterPack] 商品下标越界（page=" + Page + " idx=" + Index + "）⇒ 不铺内容");
+                    BindBlink(null);                 // 🆕 A426：这一轮**连字都没建** ⇒ 解绑 + 静音（上面刚报过一条）
+                    return;
+                }
+                o = offers[Index];
+                openSeed = unchecked(Page * 1000 + Index);
+            }
             Army = ArmyOfArt(o.Art);
-            int openSeed = unchecked(Page * 1000 + Index);
             if (_strictOwnedOnly)
             {
                 // 🆕 会话445（SHELL-SHOP-003）：真实已拥有容器 Open —— 只认真库存 + 原版五槽，失败不回退 RollPack。

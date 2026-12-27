@@ -926,7 +926,10 @@ namespace CardPresentation
             try
             {
                 string sel = G(() => CampaignData.Selected, null);
-                bool official = G(() => CampaignData.HasContent(sel), false);
+                // 🆕 2026-12-27（N-07）：`HasContent` 现在 13 阵营全为真（12 套本地自设计轨道）⇒「是不是官方原表」只能看是不是 Ultramarines；
+                //   「所选阵营有没有内容」另报 `selected_has_content`（下面），两件事别再混成一个 bool。
+                bool official = string.Equals(sel, CampaignData.ArmiesWithContent, StringComparison.Ordinal);
+                bool selectedHasContent = G(() => CampaignData.HasContent(sel), false);
                 int n = G(() => CampaignData.NodeCount, 0);
                 var nodes = new List<object>();
                 for (int i = 0; i < n; i++)
@@ -942,7 +945,9 @@ namespace CardPresentation
                     nodes.Add(nd);
                 }
                 return CollectionProbeIo.Obj("origin", official ? "original_ultramarines_table_progress_adapted" : "self_designed_nodes_progress_adapted",
-                    "selected", sel, "is_official_original_table", official, "origines_note", "Ultramarines 47 节点为原版真表；其余 12 阵营节点/点数规则🔶自选", "selected_has_content", official,
+                    "selected", sel, "is_official_original_table", official, "origines_note", "Ultramarines 47 节点为原版真表；其余 12 阵营节点/奖励分布/点数与高级档规则🔶自选（CampaignLocalTracks 懒生成）", "selected_has_content", selectedHasContent,
+                    "local_designed_track", G(() => CampaignLocalTracks.IsLocalArmy(sel), false),
+                    "local_premium_owned", G(() => CampaignData.LocalPremiumOwned, false), "local_premium_claimed_today", G(() => CampaignData.LocalPremiumClaimedToday, false),
                     "available_points", G(() => CampaignData.AvailablePoints, -1), "claimed_count", G(() => CampaignData.ClaimedCount, -1),
                     "node_count", n, "all_nodes_claimed", G(() => CampaignData.AllNodesClaimed(), false), "nodes", nodes);
             }

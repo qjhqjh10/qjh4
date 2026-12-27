@@ -777,6 +777,13 @@ namespace CardPresentation
             w.P("economy_currency", eco != null ? (eco.currency ?? "") : "").P("economy_default_booster_price", eco != null ? eco.defaultBoosterPrice : 0).P("economy_entry_count", SafeInt(() => ShopEconomyConfig.EntryCount));
             w.P("economy_self_designed_nonofficial", true);
             w.P("legacy_migration_ran", SafeBool(() => ShopLegacyBoosterMigration.Ran)).P("legacy_migration_last_moved", SafeInt(() => ShopLegacyBoosterMigration.LastMovedCount)).P("legacy_migration_total_moved", SafeInt(() => ShopLegacyBoosterMigration.TotalMoved)).P("legacy_migration_save_failed", SafeInt(() => ShopLegacyBoosterMigration.LastSaveFailed));
+            // 🆕 会话453（N-05 · 只读诊断）：旧版已购卡包入口（🔶 自设计，非在售）。只读库存计数；全 0 ⇒ 入口不建任何节点。
+            w.P("legacy_inventory_expected_variants", ShopLegacyInventoryEntry.ExpectedLegacyVariants)
+             .P("legacy_inventory_owned_kinds", SafeInt(() => ShopLegacyInventoryEntry.OwnedLegacyKindCount()))
+             .P("legacy_inventory_owned_total", SafeInt(() => ShopLegacyInventoryEntry.TotalLegacyOwned()))
+             .P("legacy_inventory_opens", SafeInt(() => ShopTabPage.LegacyContainerOpens))
+             .P("legacy_inventory_refusals", SafeInt(() => ShopTabPage.LegacyOpenRefusals))
+             .P("legacy_inventory_last_opened", SafeToString(() => ShopTabPage.LastLegacyOpenedId ?? ""));
             int totOffers = 0, priced = 0, freeN = 0, rmUnknown = 0, rmPriced = 0, unavailable = 0, other = 0, purchasable = 0, ownedPositive = 0, soldOut = 0, realContainers = 0, realGold = 0, tradeBlocked = 0, withGrants = 0;
 
             w.K("pages").BeginArr();

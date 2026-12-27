@@ -5893,15 +5893,18 @@ if (glowFx != null)
                         // ⚠️ **不许有 `Arrow`** —— 这一变体**没有这个节点**（母版与 Forge 版才有）
                         CheckTrue(FindChild(it0, "Arrow") == null,
                                   "战役页的阵营格**没有 `Arrow`**（直读：`Campaign Army Item Button` 没有这个节点）");
-                        // 进度条是**逐阵营**的：**没有内容的阵营一条填充都不该有**。
-                        // 🔴 第一版对全部 13 格都填同一个值 —— 那是错的（本地只有 Ultramarines 有内容）。
+                        // 进度条是**逐阵营**的（🆕 2026-12-27 N-07 订正）：旧版找「没有内容的阵营」验无填充 ——
+                        //   现在 13 个阵营都有内容（UM 官方 + 12 套本地自设计轨道），于是改为验**还没领过任何一格**的阵营
+                        //   （`ClaimedCountOf(army) == 0`）不画填充：0 表示「它自己的进度为 0」，⛔ 不是照抄选中阵营的已领数。
                         for (int k = 0; k < 3 && k < CampaignData.Armies.Length; k++)
                         {
-                            if (CampaignData.HasContent(CampaignData.Armies[k])) continue;
+                            string chkArmy = CampaignData.Armies[k];
+                            if (!CampaignData.HasContent(chkArmy)) continue;
+                            if (CampaignData.ClaimedCountOf(chkArmy) != 0) continue;
                             var nit = FindChild(cArmy, "CampaignArmyItem_" + k);
                             if (nit == null) continue;
                             CheckTrue(FindChild(nit, "Slider/Fill") == null,
-                                      $"没有内容的阵营（{CampaignData.Armies[k]}，第 {k + 1} 格）**不画进度条填充**");
+                                      $"进度为 0 的阵营（{chkArmy}，第 {k + 1} 格）**不画进度条填充**（N-07：它有本地自设计战役，只是还没领过 → 逐阵营进度读的是它自己的 ClaimedCountOf）");
                             break;
                         }
                     }
@@ -6270,20 +6273,27 @@ if (glowFx != null)
                               "★★ 灭自证：标题**不是**枚举名 `" + campOther + "`（写回 `SetText(a)` ⇒ 本条红）");
                     CheckArt(FindChild(chdr, "Army Icon"), DeckRuntime.FactionIcon(campOther),
                              "★ FP-CAMP-01：页头徽记换成新阵营（`CampaignHeaderDisplay.Initialize` 的 `armyIcon`）");
-                    // 逐阵营进度条：有内容的阵营格才有 `Slider/Fill`（值 = ClaimedCount/NodeCount > 0）；
-                    // 没内容的阵营格 = 0 ⇒ **一条填充都不建**（`Shell/CampaignTab.cs` 的 `BuildArmySlider`）。
+                    // 逐阵营进度条（🆕 2026-12-27 N-07 订正）：13 个阵营现在都有内容，滑条读**各自**的 `ClaimedCountOf(army)/NodeCountOf(army)`。
+                    // 此时 home（UM）已领过 ≥1 格 ⇒ 有 Fill；campOther（Goff）本地自设计轨道刚生成、一格未领 ⇒ 0 ⇒ 无 Fill。
+                    // （旧注释「没内容的阵营格」已无对象；现在「无 Fill」证明的是**逐阵营进度互不串**：Goff 不照抄 UM 的已领数。）
                     CheckTrue(FindChild(FindChild(cArmy, "CampaignArmyItem_" + iHome), "Slider/Fill") != null,
-                              "★ FP-CAMP-01：**有战役内容**的阵营格（" + campHome + "）有 `Slider/Fill`（进度值 > 0）");
+                              "★ FP-CAMP-01：有已领进度的阵营格（" + campHome + "）有 `Slider/Fill`（它自己的进度值 > 0）");
                     CheckTrue(FindChild(FindChild(cArmy, "CampaignArmyItem_" + iOther), "Slider/Fill") == null,
-                              "★ …而**没有内容**的阵营格（" + campOther + "）一条填充都没有（值 = 0 ⇒ 不建）"
-                              + " —— 对 13 格填同一个值的实现这里红");
+                              "★ …而**未领过任何一格**的阵营格（" + campOther + "，本地自设计轨道进度 0）一条填充都没有"
+                              + " —— 对 13 格填同一个值（或读选中阵营 ClaimedCount）的实现这里红");
                     {
                         int nodesOther = 0;
                         foreach (var t in cContent.GetComponentsInChildren<Transform>(true))
                             if (t.name.StartsWith("CampaignNode_")) nodesOther++;
-                        Check(nodesOther, 0,
-                              "★ FP-CAMP-01：切到**本地没有战役内容**的阵营 ⇒ 轨道**空态**（0 个 `CampaignNode_*`）"
-                              + "—— 生产那句 `[Campaign] 选中了 … 本地没有` 走的就是这一支");
+                        CheckTrue(nodesOther > 0,
+                              "★ FP-CAMP-01（N-07 订正）：切到 `" + campOther + "` ⇒ 它的 🔶 本地自设计轨道**照常建出视口内节点**（" + nodesOther
+                              + " 个；旧口径「非 UM ⇒ 0 个节点」已被 13 阵营补全取代）");
+                        Check(CampaignData.At(0).Id, "GOF0",
+                              "★★ …而且现在读的是 Goff 自己的轨道（根节点 id = `GOF0`，⛔ 不是 UM 的 `UM0`）");
+                        var gofRootRewards = CampaignData.RewardsOf(0);
+                        CheckTrue(gofRootRewards.Length >= 1 && gofRootRewards[0].Id == "ORK_SK_Starter",
+                              "★★ …根节点奖励也按阵营映射（`" + (gofRootRewards.Length >= 1 ? gofRootRewards[0].Id : "<空>")
+                              + "` = Goff 官方新手预组 `ORK_SK_Starter`；🔶 本地自设计分配，不是官方掉落表）");
                     }
                     // ---- FP-CAMP-06 ①：背景图（`CampaignUIBackground`：淡出到 0 那一拍才换图，`changeSpeed = 2f`）----
                     cTab.Tick(0.25f);       // alpha 1 → 0.5（2f × 0.25s）——这一步只淡出，**图还没换**
@@ -6346,7 +6356,7 @@ if (glowFx != null)
                     cTab.Tick(0.5f); cTab.Tick(0.5f);
                     win.RefreshBadges();
                     Check(cBadgeC != null ? cBadgeC.CurrentCount : -1, 1,
-                          "★★ FP-CAMP-06：切到**本地无战役**的阵营（回退 Ultramarines）⇒ 红点计数 = **1**（原版 `GetCampaign(SelectedArmy) ?? GetCampaign(10)`）；🧨 把 `HasContent` 闸加回 provider ⇒ 0 ⇒ 红");
+                          "★★ FP-CAMP-06（N-07 订正）：切到 Goff（ResetForTest 后它的本地自设计轨道根节点可领）⇒ 红点计数 = **1**（一个阵营最多一条 CampaignBadge；不再走「无战役回退 UM」那条）；🧨 把 `HasContent` 闸加回 provider 或本地轨道根不可领 ⇒ 0 ⇒ 红");
                     CheckNear(AlphaOf(cBadgeN), 1f, 0.01f, "★★ …而且 alpha = **1**（原版 `UiBadgeNotification.Show()`）—— 红点灭的唯一一路是**点数不够**（见 W54-2）");
                     cTab.SelectArmy(campHome);
                     cTab.Tick(0.5f); cTab.Tick(0.5f);

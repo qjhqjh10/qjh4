@@ -17,7 +17,8 @@
 //
 // ============================ 覆盖哪八件（判据逐条写在断言消息里） ============================
 //  P0-1 `Events` 三格的标题**逐格不同**、且各走官方词条（原版三格：战将精通 / 最高锻造厂等级 / 当前战役）
-//  P0-2 `Highest Rank` 卡里补的「传奇点数」两件（`legendary title` + `Legendarey Counter`）在、可见、值为 0
+//  P0-2 `Highest Rank` 卡里补的「传奇点数」两件（`legendary title` + `Legendarey Counter`）在、可见、
+//       值 = `ProfileTab.LegendaryPointsTextForTest()`（会话453 N-07b：🔶 自己设计（非原版）本地排位账本只读映射——有正分对局⇒该分，无⇒空态 0）
 //  P0-3 标签本地化（`Current Rank` / `Highest Rank` / `Player id` / `Level` / `Victories` / `Trophies` / `Legendary Points`）
 //  P0-4 个人资料点头像 ⇒ 切到 `Avatar` 页
 //  P1-7 头像页格子里那些 `Avatar Name` **建了但关着**（原版 `m_IsActive = F`）
@@ -131,8 +132,12 @@ public static class ProfileWindowAssertE12
         string wantTitle = Loc.OfficialCurrent(ProfileTab.LegendaryRankTerm);   // `Legendary Points` / 传奇点数
         Ok(!string.IsNullOrEmpty(wantTitle) && TextOf(title) == wantTitle,
            "P0-2：标题走官方词条 `" + ProfileTab.LegendaryRankTerm + "`「" + wantTitle + "」（实得「" + TextOf(title) + "」）");
-        Ok(TextOf(value) == ProfileTab.LegendaryPointsValue,
-           "P0-2：值是 `" + ProfileTab.LegendaryPointsValue + "`（本地没有传奇点数 ⇒ 0；prefab 那颗 `'32'` 是示例数据）"
+        // 🆕 会话453 · N-07b：原断言要求恒等于 `LegendaryPointsValue`（"0"）；现改为与 🔶 本地只读映射规则对齐 ——
+        //   有正分本地排位对局时那一格显示账本分（与 Global Rating 同值），无对局才是空态 "0"。期望值走同一个读口（规则唯一来源）。
+        string wantPoints = ProfileTab.LegendaryPointsTextForTest();
+        Ok(TextOf(value) == wantPoints,
+           "P0-2：值是 `" + wantPoints + "`（🔶 自己设计（非原版）：本地排位账本只读映射——有正分对局⇒该分，无⇒空态 0；"
+           + "prefab 那颗 `'32'` 是示例数据；非官方传奇点数公式）"
            + "（实得「" + TextOf(value) + "」）");
 
         // 互斥支没被碰坏：`Legendary Display Profile` 仍然关着（判据 `ProfileRankingSection.Initialize:103-111`）
@@ -150,8 +155,10 @@ public static class ProfileWindowAssertE12
         CheckTerm(prof.transform, "Ranking/Current Rank/Content/Title", ProfileTab.RankTermCurrent, null, "排名卡标题");
         CheckTerm(prof.transform, "Ranking/Highest Rank/Content/Title", ProfileTab.RankTermHighest, null, "排名卡标题");
 
-        // `Player id: {0}` / `玩家ID：{0}`（值 = 空态 `-`）
-        CheckTerm(prof.transform, "PlayerId/playerIdText", "PlayerProfile/PlayerIdDisplay", "-", "PlayerId 那一行");
+        // `Player id: {0}` / `玩家ID：{0}`（值 = 🔶 自己设计（非原版）离线本地 ID `LOCAL-…`，不是 PlayFabId；原版这一格是服务器下发值）
+        CheckTerm(prof.transform, "PlayerId/playerIdText", "PlayerProfile/PlayerIdDisplay", ProfileData.LocalPlayerId, "PlayerId 那一行（离线本地 ID）");
+        Ok(ProfileData.IsValidLocalPlayerId(ProfileData.LocalPlayerId),
+           "P0-3：PlayerId 行的值形如 `LOCAL-` + 12 位 Crockford Base32 大写字符（总长 18；实得「" + ProfileData.LocalPlayerId + "」）");
 
         // `Events/*/Level`：战将格印**胜利数**、另两格印**等级**（参考图 `胜利 : 487` / `等级 : 32`）
         CheckTerm(prof.transform, "Events/Warlord  Mastery Container/Level",

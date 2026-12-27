@@ -46,7 +46,10 @@ namespace CardPresentation
         }
 
         static readonly List<Friend> _friends = new List<Friend>();
-        public static List<Friend> Friends { get { return _friends; } }
+        /// <summary>🆕 会话453（🔶 自有云好友桥）：本地离线好友表**本体**（只给 SocialOfflineStore 的落盘/读盘与旧自检夹具用；不随云叠加切换）。</summary>
+        internal static List<Friend> LocalFriends { get { return _friends; } }
+        /// <summary>好友表的读口：🔶 会话453 · 自有云在线且好友叠加态生效时返回 SocialCloudFriendsBridge 的内存云投影（只读视图；只来自服务器 friends.*，不含本地离线样例）；默认关 / 离线 / 降级 / 登出 / 401 ⇒ 恒返回本地离线表（逐字旧行为）。⛔ 云数据不写进 `_friends`。</summary>
+        public static List<Friend> Friends { get { var overlay = SocialCloudFriendsBridge.ActiveOverlayOrNull; return overlay != null ? overlay : _friends; } }
 
         // ============================================================ 联盟邀请（`AllianceInvitationEntry`）
 
@@ -177,6 +180,11 @@ namespace CardPresentation
             public string AvatarArt;
             /// <summary>行高。&lt;= 0 就用原版 `_DefaultItemSize` = 60。</summary>
             public float Height; public string TranslatedText;   // TranslatedText = 原版 `ChatMessageData.translatedMessage`（译好的正文；**非空** ⇒ `GetMessage()` 用它，见 `Text()`）。写方 = 远端 `TranslationService` 成功回调（P3/关服）⇒ 本地恒 null。🆕 2026-10-31 `B109_E21`（追加在同物理行 ⇒ 本文件零行号漂移）
+            // 🔶 自己设计（非原版 · 服务器相关 · 会话453 自建云聊天桥，SocialCloudChatBridge）：下面两格只服务自建云 Global 频道，离线本地消息默认 0 / null（旧行为不变）。
+            /// <summary>🔶 服务端消息 id（`chat.send.message.id` / `chat.history.messages[].id`）；0 = 纯本地消息（无服务端身份，不参与云端举报/历史去重）。</summary>
+            public long ServerId;
+            /// <summary>🔶 云端发送的客户端幂等键 `opId`（`chat.send.opId`）；不确定失败后的本地回退行也保留它，供历史轮询把己方回声就地升级（见 SocialCloudChatBridge）；null/"" = 非云端发送。</summary>
+            public string ClientOpId;
         }
 
         static readonly List<ChatMessage> _chat = new List<ChatMessage>();
@@ -261,8 +269,10 @@ namespace CardPresentation
         public static bool IsFriend(string playerId)
         {
             if (string.IsNullOrEmpty(playerId)) return false;
-            for (int i = 0; i < _friends.Count; i++)
-                if (_friends[i] != null && _friends[i].Id == playerId) return true;
+            // 🔶 会话453：走 `Friends` 读口 ⇒ 自有云叠加生效时按云端好友 pid 判断（云在线）；否则仍是本地离线表。
+            var list = Friends;
+            for (int i = 0; i < list.Count; i++)
+                if (list[i] != null && list[i].Id == playerId) return true;
             return false;
         }
 

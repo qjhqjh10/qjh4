@@ -75,6 +75,7 @@ public static class B99G2_Assert
         }
         finally
         {
+            CampaignData.SetLocalPremiumOwnedForTest(false);   // 🆕 N-07：本地模拟高级档资格还原（会落盘才还原得掉）
             CampaignData.ResetForTest();
             ProfileData.SetAchievementValue(ProfileData.IdAchCompleteCampaign, ach0);
         }
@@ -118,6 +119,7 @@ public static class B99G2_Assert
     static void SectionA_GateIsOnlyState10Or40()
     {
         CampaignData.ResetForTest();
+        CampaignData.SetLocalPremiumOwnedForTest(true);   // 🆕 N-07：高级档领取要求本地模拟已开通（默认未拥有）
         string why;
         int i0 = CampaignData.IndexOf("UM0");
         int last = CampaignData.NodeCount - 1;
@@ -143,6 +145,7 @@ public static class B99G2_Assert
     static void SectionB_PremiumDoesNotWriteBase()
     {
         CampaignData.ResetForTest();
+        CampaignData.SetLocalPremiumOwnedForTest(true);   // 🆕 N-07：同上（本地模拟已开通）
         string why;
         int i0 = CampaignData.IndexOf("UM0");
         int i1 = CampaignData.IndexOf("UM1");
@@ -170,6 +173,7 @@ public static class B99G2_Assert
     static void SectionC_CompletionIsLastNode()
     {
         CampaignData.ResetForTest();
+        CampaignData.SetPointsForTest(1000000);   // 🆕 N-07：基础档领取现在真扣点（UM0→UM47 一条路径累计 16100 > 初始 9999）⇒ 自检给足
         int last = CampaignData.NodeCount - 1;
         List<int> path = PathTo(last);
         if (path.Count < 2) { Tr(false, "C0 前提：`UM0 → 末节点` 有路径（BFS 失败，本段无法继续）"); return; }
@@ -213,6 +217,8 @@ public static class B99G2_Assert
     static void SectionD_Repeatable()
     {
         CampaignData.ResetForTest();
+        CampaignData.SetPointsForTest(1000000);            // 🆕 N-07：基础档真扣点 ⇒ 给足（D5 重复领基础档也会再扣一次）
+        CampaignData.SetLocalPremiumOwnedForTest(true);    // 🆕 N-07：D7 领高级档要求本地模拟已开通
         int last = CampaignData.NodeCount - 1;
         List<int> path = PathTo(last);
         if (path.Count < 2) { Tr(false, "D0 前提：`UM0 → 末节点` 有路径（BFS 失败，本段无法继续）"); return; }

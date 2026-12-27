@@ -105,6 +105,30 @@ namespace CardPresentation
             return _byId[DefaultBadgeId];
         }
 
+        /// <summary>🆕 会话453（N-08b）🔶 **自己设计（非原版）**：按 `CardArmy` 数值找该阵营的官方 **Forge 徽章**
+        /// （`*_Forge_Badge`，13 个阵营各恰好 1 枚）。
+        /// <para>**有证据的那一半**：`d:/2/新解包资源/assets_full/bundle_cosmeticsso_assets_all/MonoBehaviour/*_Badge.json`
+        /// 16 份官方 `AllianceBadge` SO 的 `uniqueId` / `cardArmy` / `badgeImage.m_AssetGUID`；上面的 `Entries[]` 即逐份实读。
+        /// 其中 13 枚是 `*_Forge_Badge`（`cardArmy` 分别 10/50/20/60/40/30/80/70/90/100/110/120/130）；
+        /// `UM_Event_Badge`、`BL_Event1_Badge` 是活动徽章，`Default_Badge` 是回落。</para>
+        /// <para>**自己设计的那一半**：官方 `AllianceTrophyData`（奖杯定义）不告诉我们 `Trophy_1..13` 的 `reward` 是哪枚；
+        /// 这里**只给离线占位奖杯**做「占位阵营 → 该阵营官方 Forge 徽章图」的映射（假服务器 `add_all_configs.py:814-818`
+        /// 注释里也写过同一意愿，但其现行模板仍统一回 `Default_Badge`）。它不是官方奖杯奖励表，⛔ 不用于真实联盟组/真实存档。</para>
+        /// <para>返回 false（未知 army / 没这枚）⇒ 调用方自行决定回落，本函数不替它挑。</para></summary>
+        public static bool TryGetForgeBadgeIdForArmy(int army, out string badgeId)
+        {
+            badgeId = null;
+            if (army <= 0) return false;
+            for (int i = 0; i < Entries.Length; i++)
+            {
+                if (Entries[i].Army != army) continue;
+                if (!Entries[i].Id.EndsWith("_Forge_Badge", System.StringComparison.Ordinal)) continue;
+                badgeId = Entries[i].Id;
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>该 id 的徽章贴图。取不到（图没导进 `Resources`）⇒ **null + 出声一次**。
         /// <para>⚠️ 这一层对应原版那句「连 `DefaultTrophy` 都没有 ⇒ **抛异常**」——
         /// 我们退化成 `LogError`（抛异常会把整扇窗建到一半打死，而图缺失是**资产问题**不是逻辑问题）。</para></summary>

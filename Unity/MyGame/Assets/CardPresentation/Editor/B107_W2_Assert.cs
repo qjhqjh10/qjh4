@@ -91,12 +91,18 @@ public static class B107W2_Assert
     }
 
     // ==================================================================
-    //  B 段：战役轨道的空态（两条入口）＋ 切回能建
+    //  B 段：切阵营时轨道重建（🆕 2026-12-27 N-07 订正：13 个阵营现在都有内容）
     // ==================================================================
+    //  ⚠️ 旧版 B 段验的是「切到一个本地没有战役内容的阵营 ⇒ 0 节点 / 零跨度」——那是「本地只有 UM 一套」时代的口径。
+    //  N-07（用户授权本地优先补缺口）之后其余 12 个阵营各有一套 🔶 本地自设计轨道（`CampaignLocalTracks` 懒生成，47 节点），
+    //  `HasContent` 13/13 为真 ⇒ 旧的「无内容空态」再也选不出来。本段改成钉住新口径：
+    //    ① 13 个阵营 `HasContent` 全为真；② UM 与另一个阵营（Goff）各自建出**视口内**的节点、滚动跨度 > 0、节点 id 换前缀；
+    //    ③ `RefreshNodes` 与 `BuildTrackForTest` 两条入口切到别的阵营都能重建；④ 切回原阵营节点与跨度都回来（W73 `_nodeTf == null` 防线仍在）。
+    //  （生产代码里 `HasContent` 空态闸保留；只是不再由「选择阵营」触发。）
     /// <summary>B 段入口。`tab` / `trackContent` 由宿主给（`cTab` / `Campaign Track/Viewport/Content`）。</summary>
     public static void RunCampaignTrack(CampaignTab tab, Transform trackContent)
     {
-        MenuCheck.Section(_sink, "🆕 B107_W2 · B：空态轨道（`RefreshNodes` + `BuildTrack` 两条入口都不建、跨度也归零）＋ 切回能建");
+        MenuCheck.Section(_sink, "🆕 B107_W2 · B（N-07 订正）：13 阵营都有内容 · 切到本地自设计轨道重建 · 切回也回来");
         T(tab != null, "（前提）拿到 `CampaignTab` 实体（`BuildTrackForTest` 要它）");
         T(trackContent != null, "（前提）拿到 `Campaign Track/Viewport/Content` 这颗节点（数节点要它）");
         if (tab == null || trackContent == null) return;
@@ -104,54 +110,70 @@ public static class B107W2_Assert
         T(ts != null, "（前提）轨道横向滚动区在（`MenuScroll`）");
         if (ts == null) return;
 
+        int withContent = 0;
+        for (int i = 0; i < CampaignData.Armies.Length; i++)
+            if (CampaignData.HasContent(CampaignData.Armies[i])) withContent++;
+        C(withContent, CampaignData.Armies.Length,
+          "★ N-07：13/13 个阵营 `HasContent` 为真（UM 官方表 + 12 套 🔶 本地自设计轨道）；旧「无内容空态」不再由选择阵营触发");
+
         string other = null;
         for (int i = 0; i < CampaignData.Armies.Length; i++)
-            if (!CampaignData.HasContent(CampaignData.Armies[i])) { other = CampaignData.Armies[i]; break; }
-        T(!string.IsNullOrEmpty(other),
-          "（前提）能找到「本地没有战役内容」的阵营（本地只有 " + CampaignData.ArmiesWithContent + " 有内容）");
+            if (CampaignData.Armies[i] != CampaignData.ArmiesWithContent) { other = CampaignData.Armies[i]; break; }
+        T(!string.IsNullOrEmpty(other), "（前提）找得到一个 ≠ Ultramarines 的阵营（用它的本地自设计轨道做对照）");
         if (string.IsNullOrEmpty(other)) return;
 
         string home = CampaignData.Selected;   // 进来时的阵营（`finally` 原样还原）
 
         try
         {
-            // ---- ① 有内容那一态：先立基准（下面「空态」才有对照）----
+            // ---- ① UM（官方表）：立基准 ----
             CampaignData.Select(CampaignData.ArmiesWithContent);
             tab.RefreshNodes();
             int builtHome = CountNodes(trackContent);
-            T(builtHome > 0, "（前提）有内容时轨道**建出了节点**（" + builtHome + " 个；全车 `CampaignData.NodeCount` = "
+            T(builtHome > 0, "（前提）UM 轨道**建出了节点**（" + builtHome + " 个；全车 `CampaignData.NodeCount` = "
                              + CampaignData.NodeCount + "，我们只建视口内的那几个）");
-            T(ts.MaxOffset > 100f, "（前提）有内容时右边**滚得过去**（MaxOffset " + ts.MaxOffset.ToString("F1") + " > 100）");
+            T(ts.MaxOffset > 100f, "（前提）UM 轨道右边**滚得过去**（MaxOffset " + ts.MaxOffset.ToString("F1") + " > 100）");
+            C(CampaignData.At(0).Id, "UM0", "（前提）UM 的根节点 id 仍是官方 `UM0`");
+            C(CampaignData.RewardsOf(0).Length, 2, "（前提）UM 根节点奖励仍是官方那 2 条");
 
-            // ---- ② 空态 · `RefreshNodes` 那条入口（`B106_W73` 修的）----
+            // ---- ② 切到另一个阵营（本地自设计轨道）· `RefreshNodes` 那条入口 ----
             CampaignData.Select(other);
             tab.RefreshNodes();
-            C(CountNodes(trackContent), 0, "★ 空态（`RefreshNodes` 这条路口）⇒ **0 个 `CampaignNode_*`**");
-            N(ts.MaxOffset, 0f, 0.01f,
-              "★ …而且**滚动区零宽**（`ContentX2` 收成 `ContentX1`）—— 否则「空态还能横向滚进一大片空白」");
+            int builtOther = CountNodes(trackContent);
+            T(builtOther > 0, "★★ N-07：切到 `" + other + "` ⇒ 本地自设计轨道**建出了节点**（" + builtOther + " 个；不再是空态）");
+            T(ts.MaxOffset > 100f, "★★ …滚动跨度也按它的 47 节点轨道算出来（MaxOffset " + ts.MaxOffset.ToString("F1") + " > 100）");
+            string otherRoot = CampaignData.At(0).Id;
+            T(otherRoot != "UM0" && otherRoot != null && otherRoot.Length >= 2,
+              "★★ …节点 id 换成该阵营的前缀（根 = `" + otherRoot + "`，⛔ 不是 UM 的 `UM0`）");
+            C(CampaignData.RewardsOf(0).Length, 2, "★★ …根节点奖励也来自它自己的轨道（同结构 2 条：预组 + 高级掉落表）");
+            int wantOther = 0;
+            for (int i = 0; i < CampaignData.NodeCount; i++) if (ts.Intersects(tab.NodeRectForTest(i))) wantOther++;
+            C(builtOther, wantOther, "★★ 建出的节点数 = 该阵营**视口内**的那几个（" + wantOther + " / 全车 " + CampaignData.NodeCount + "）");
+            T(wantOther > 0 && wantOther <= CampaignData.NodeCount,
+              "（前提）视口内节点数落在 1..NodeCount 之间（" + wantOther + "）");
 
-            // ---- ③ 空态 · `BuildTrack()` 那条入口（本轮修的；`Build()` / `BuildTrackForTest()` 都走它）----
+            // ---- ③ 另一条入口 `BuildTrack()`（`BuildTrackForTest` 会先清再建）----
             tab.BuildTrackForTest();
-            C(CountNodes(trackContent), 0,
-              "★★ 空态 ⇒ `BuildTrack()` 这条入口也**一个节点都不建**"
-              + "（原来是照建 47 个 ⇒ 存档里选中一个没有战役的阵营时，整条空轨道照铺、能滚进空白）");
-            N(ts.MaxOffset, 0f, 0.01f, "★★ …`BuildTrack()` 这条路也只给**零跨度**");
+            int builtTrack = CountNodes(trackContent);
+            T(builtTrack > 0, "★★ `BuildTrack()` 切到本地自设计轨道也**建出节点**（" + builtTrack + " 个）");
+            T(ts.MaxOffset > 100f, "★★ …`BuildTrack()` 同一跨度（MaxOffset " + ts.MaxOffset.ToString("F1") + "）");
 
-            // ---- ④ 空态 → 切回有内容阵营：节点与跨度都要回来（W73 那个 `_nodeTf == null` 的坑）----
+            // ---- ④ 切回原阵营：节点与跨度都要回来（W73 那个 `_nodeTf == null` 的坑）----
             CampaignData.Select(home);
             if (!CampaignData.HasContent(CampaignData.Selected)) CampaignData.Select(CampaignData.ArmiesWithContent);
             tab.RefreshNodes();
             int builtBack = CountNodes(trackContent);
-            T(builtBack > 0, "★★ 空态 → 切回有内容阵营 ⇒ 轨道**重建得回来**（" + builtBack + " 个节点）"
-                             + " —— `ClearTrackContent()` 自己把 `_nodeTf` 置 null，早退之后必须还能再建");
+            T(builtBack > 0, "★★ 切回原阵营 ⇒ 轨道**重建得回来**（" + builtBack + " 个节点）"
+                             + " —— 上一轮是另一个阵营的轨道，清空后必须还能再建");
             T(ts.MaxOffset > 100f, "★★ …滚动跨度也跟着回来（MaxOffset " + ts.MaxOffset.ToString("F1") + "）"
                                    + " —— ⛔ 不然重建出来的节点滚不动");
+            string homeRoot = CampaignData.Selected == CampaignData.ArmiesWithContent ? "UM0" : null;
+            if (homeRoot != null) C(CampaignData.At(0).Id, homeRoot, "（收工）切回 UM ⇒ 根节点 id 回到官方 `UM0`");
 
-            // ---- ⑤ 有内容时节点数 = 「视口内那几个」（原版全车 = `CampaignData.NodeCount`；我们是 A435 的裁剪口径）----
+            // ---- ⑤ 切回后节点数 = 「视口内那几个」（原版全车 47；我们是 A435 的裁剪口径）----
             int want = 0;
             for (int i = 0; i < CampaignData.NodeCount; i++) if (ts.Intersects(tab.NodeRectForTest(i))) want++;
-            C(builtBack, want, "★ 有内容时建出的节点数 = **视口内那几个**（" + want + " / 全车 " + CampaignData.NodeCount
-                               + "；空态闸不许误伤有内容的那一趟）");
+            C(builtBack, want, "★ 切回后建出的节点数 = **视口内那几个**（" + want + " / 全车 " + CampaignData.NodeCount + "）");
             T(want > 0 && want <= CampaignData.NodeCount,
               "（前提）视口内节点数落在 1..NodeCount 之间（" + want + "）");
         }

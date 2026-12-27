@@ -58,6 +58,32 @@ namespace CardPresentation.Net
         /// <summary>主机发的**对局钥匙** —— 重连时凭它认人（§5·6）。⚠️ **不进日志**。</summary>
         public string sessionToken;
     }
+    /// <summary>🔶 自己设计（非原版）：**可选的公开外观档案**帧（`NetKind.PeerProfile`）。纯展示装饰、非身份、非授权。
+    ///
+    /// <para>**为什么单开一个 kind、不改 `MsgProof`/`MsgAck`**：原版对手档案的称号/头像/边框来自 PlayFab 对战服务，
+    /// 我们的 P2P 握手只带名字。把外观塞进 `MsgProof`/`MsgAck` 会改既有握手消息的形状（老端解析缺省 / 版本判断都要跟着动）；
+    /// 单开一个**附加帧**则两端旧消息逐字不变 —— 同 `Chat`/`MatchFinished`/`ModeMismatch` 的兼容口径：
+    /// **只新增 kind、不改任何既有消息格式与语义 ⇒ `NetProtocol.Version` 仍为 3，不 +1**。</para>
+    ///
+    /// <para>**线上形状**：`Envelope{kind="peer.profile", payload=JsonUtility(MsgPeerProfile)}`，其中
+    /// `json = NetPeerProfile` 的 schema v1 JSON（`{"schema":"wf.peer.profile.v1","name":…,"avatarId":…,"titleId":…,"borderId":…}`，
+    /// UTF-8 ≤ 2 KB，无 pid/token/设备/存档）。两层 JSON 同 `MsgDeck.deckJson` / `MsgResume.actionsJson`。</para>
+    ///
+    /// <para>**谁什么时候发**（只有 `NetSession` 在两处已验证的时刻调）：① 普通大厅握手成功（主机验完 `Proof` 回 `Ack ok`
+    /// 进 `Lobby`；客机收到 `Ack ok` 进 `Lobby`）—— 两端各发**自己**的一份；② 对局中掉线后重连已被 `Resume` 确认
+    /// （主机 `PromotePendingReplacement`/`Reconnect` 验过钥匙之后；客机收到 `Resume` 之后）—— 重发自己的一份刷新对面缓存。
+    /// ⛔ 不在候选替换的 `Challenge/Proof/Ack` 鉴权阶段发，也⛔ 不在 `NetBattle` 的任何动作/哈希/结算包里发。</para>
+    ///
+    /// <para>**收侧兼容**：新端在 `NetSession.Handle` 里**就地消费**（只认 `Lobby`/`InBattle` 且解析通过的），
+    /// ⛔ 不放进 `Inbox` ⇒ 不会漏进 `NetBattle.Dispatch` 被当「不认识的联机消息」，更不碰动作流/指纹。
+    /// **老端**（不认识本 kind）收到时：大厅阶段走 `NetMatchmaking.PumpLobby` 的 `default:` ⇒ `LogWarning`「不认识的消息」后丢掉；
+    /// 若迟到进了对局则走 `NetBattle.Dispatch` 末尾 `LogWarning`「不认识的联机消息」后丢掉 —— 两处都**不关连接、不改名字/握手/对局**。
+    /// 新端遇到老端（对端不发本帧）⇒ `PeerProfile` 保持 null（未知），名字/握手/对局照旧。</para></summary>
+    [Serializable] public class MsgPeerProfile
+    {
+        /// <summary>`NetPeerProfile` schema v1 的 JSON 原文（对端可控 ⇒ 收侧只走 `NetPeerProfile.TryParse`）。</summary>
+        public string json;
+    }
     [Serializable] public class MsgDeck
     {
         public string deckJson;     // JsonUtility 化的 PlayerDeck
@@ -321,6 +347,12 @@ namespace CardPresentation.Net
         public const string Bye       = "bye";
         public const string Reconnect = "reconnect";
         public const string Resume    = "resume";
+        /// <summary>🔶 自己设计（非原版）：**可选的公开外观档案**（载荷 = <see cref="MsgPeerProfile"/>，内层 `NetPeerProfile` schema v1）。
+        /// 握手成功进 `Lobby` 后两端各发一条（重连经 `Resume` 确认后重发）；纯展示装饰，⛔ 不进动作流 / 指纹 / 授权判断。
+        /// <para>⚠️ **不 +`NetProtocol.Version`**：只新增 kind、既有消息（含 `MsgProof`/`MsgAck`）逐字未改。
+        /// 旧端收到 ⇒ `PumpLobby` 的 `default:` 或 `NetBattle.Dispatch` 末尾出声丢掉，不断线、不影响名字/握手/对局；
+        /// 新端侧在 `NetSession.Handle` 就地消费、不进 `Inbox`。完整说明 → <see cref="MsgPeerProfile"/> 的 doc。</para></summary>
+        public const string PeerProfile = "peer.profile";
     }
 
     /// <summary>🆕 🔴 **A1038 / P6d（2026-10-19）：走线文案的「词条键 ⇄ 本机语言」编解码。**
@@ -403,7 +435,11 @@ namespace CardPresentation.Net
         /// 负攻值 `clamp0` 这三处是新旧分界）⇒ 新旧版互通必然 desync，必须挡住。
         /// ⚠️ **值本身今天多半一样**（池内没有带 `blind`/`set` 修饰的督军局面）—— 但**语义边界**变了，
         /// 不能靠「碰巧一样」互通：那类差异只会在特定局面上现形，表现为**打到一半 desync**。
-        /// ⛔ **别把版本号改回去**：它挡的是「新旧引擎混连」，不是某一个具体字段。</summary>
+        /// ⛔ **别把版本号改回去**：它挡的是「新旧引擎混连」，不是某一个具体字段。
+        /// 🆕 **仍为 3（未因可选外观档案 +1）**：`NetKind.PeerProfile` 只是**新增一个旁路 kind**、不改任何既有消息的
+        /// 字段/语义/默认值，也不动引擎与指纹输入面 ⇒ 按 `Chat`/`MatchFinished`/`ModeMismatch` 的同一条兼容口径不加版本号。
+        /// 老端不认识该 kind ⇒ 出声丢掉、不断线；新端没收到 ⇒ 外观档案为 null。⛔ 若以后要改 `MsgProof`/`MsgAck` 等
+        /// 既有消息的形状，那才必须 +1（见 <see cref="MsgPeerProfile"/> 的 doc）。</summary>
         public const int Version = 3;
 
         /// <summary>单帧上限（防对面塞个巨大帧把内存吃光）。1000 条动作的 `resume` 也就几十 KB。</summary>

@@ -139,6 +139,10 @@ public static class SkirmishWindowAssertE15
         var keepLast = LiveOpsEventWindow.LastOpened;
         var keepForce = SkirmishEventWindow.ForceActiveEventForTest;
         var keepFastOverride = LiveOpsLocalCatalog.FastModeEventsOverrideForTest;
+        // 🆕 会话453：A 组 = **零本地小冲突胜场**的干净新档夹具（生产左列判据还看 `MilestoneLocalSimulation.LocalWins()>0`）。
+        //   只备份/清空内存里的对局记录（⛔ 不碰盘），跑完 finally 原样放回；否则前面用例留下的本地胜场会让 A 组按新口径走本地 Reward Display。
+        var keepLog = BattleLogData.All;
+        List<BattleLogData.Match> logBackup = keepLog != null ? new List<BattleLogData.Match>(keepLog) : null;
         SkirmishEventWindow skOff = null, skOn = null;
 
         try
@@ -147,6 +151,7 @@ public static class SkirmishWindowAssertE15
             DeckStore.OverridePath = tmp;
             try { System.IO.File.Delete(tmp); } catch { }
             CollectionData.ResetForTest();
+            if (keepLog != null) keepLog.Clear();
 
             // 判据起点：**不给任何数据 / 不注入** ⇒ 必须是「非活动期」。
             SkirmishEventWindow.ResetEventProbeForTest();
@@ -154,11 +159,17 @@ public static class SkirmishWindowAssertE15
             CheckTrue(!SkirmishEventWindow.HasActiveSkirmishEvent,
                       "（前提·A）`HasActiveSkirmishEvent = false` —— 本机没有 FastMode 活动（表空）；"
                     + "🧨 注入点没复位会把这一条连带后面整组弄红");
+            CheckTrue(!SkirmishEventWindow.UsesLocalSkirmishRewardDisplay && CardPresentation.ScoreBars.MilestoneLocalSimulation.LocalWins() == 0,
+                      "（前提·A0）干净新档：本地小冲突胜场 = 0 ⇒ `UsesLocalSkirmishRewardDisplay = false`（左列仍走经典式；会话453）");
 
             // ========================================================== A：非活动期 ⇒ 经典式左列
             skOff = SkirmishEventWindow.Create(mgr);
             if (mgr != null) mgr.OpenWindow(skOff); else skOff.Open();   // ⚠️  不调 base ⇒ 状态要由管理器置 Open
             CheckTrue(skOff != null && skOff.CurrentState == WindowState.Open, "（前提·A）遭遇战窗开起来了");
+            Check(skOff.LastLeftModeForTest, "Classic",
+                  "★ A0a 零胜干净档：`LastLeftModeForTest = Classic`（会话453 只读诊断）");
+            CheckTrue(!skOff.LocalRewardDisplayShownForTest && !skOff.RewardDisplayShownForTest,
+                      "★ A0b 零胜干净档：`LocalRewardDisplayShownForTest=false` 且 `RewardDisplayShownForTest=false`（默认观感不变）");
 
             var colOff = DirectChild(skOff.transform, "Ranked Division Info");
             CheckTrue(colOff != null,
@@ -259,6 +270,10 @@ public static class SkirmishWindowAssertE15
 
             skOn = SkirmishEventWindow.Create(mgr);
             if (mgr != null) mgr.OpenWindow(skOn); else skOn.Open();
+            Check(skOn.LastLeftModeForTest, "RewardDisplay",
+                  "★ B0b 官方活动在期 ⇒ `LastLeftModeForTest = RewardDisplay`（与本地模拟支 `LocalRewardDisplay` 区分；会话453）");
+            CheckTrue(!skOn.LocalRewardDisplayShownForTest && skOn.RewardDisplayShownForTest,
+                      "★ B0c 官方活动在期：`LocalRewardDisplayShownForTest=false`（不是靠本地胜场才显示的）· `RewardDisplayShownForTest=true`");
 
             var rewardOn = DirectChild(skOn.transform, "Reward Display");
             CheckTrue(rewardOn != null,
@@ -349,6 +364,8 @@ public static class SkirmishWindowAssertE15
             // ---- 收尾：拆窗 + 复位所有注入点 + 复原存档指向（⛔ 不留窗、不碰玩家真存档）
             if (skOff != null) RewardsWindow.DestroySafe(skOff.gameObject);
             if (skOn != null) RewardsWindow.DestroySafe(skOn.gameObject);
+            // 会话453：还原内存里的对局记录（A 组零胜夹具只动内存；⛔ 不写盘）
+            if (keepLog != null && logBackup != null) { keepLog.Clear(); keepLog.AddRange(logBackup); }
             LiveOpsLocalCatalog.FastModeEventsOverrideForTest = keepFastOverride;
             SkirmishEventWindow.ResetEventProbeForTest();     // 先把闸/闩清干净…
             SkirmishEventWindow.ForceActiveEventForTest = keepForce;   // …再把宿主原来的注入值放回去

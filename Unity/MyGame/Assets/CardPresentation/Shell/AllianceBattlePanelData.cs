@@ -40,6 +40,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using CardPresentation.Net;
 
 namespace CardPresentation
 {
@@ -190,7 +191,12 @@ namespace CardPresentation
         /// <param name="avatarArt">HUD 上对手实际用的头像美术键（`ProfileData.Avatars[BotAvatarIndex()].Art`）。</param>
         /// <param name="foeFaction">本局对手阵营名（`BattleDriver._foeFaction`，如 `Goff` / `Ultramarines`）。</param>
         /// <param name="seed">本局种子（`BattleDriver._seed`），用于确定性地选择/生成模拟值。</param>
-        public static View Resolve(string displayedName, bool opponentIsOnlinePeer, string displayedTitle, string avatarArt, string foeFaction, int seed)
+        /// <param name="peerProfile">🔶 自己设计（非原版）· 可选：真实在线 P2P 对端在握手成功后自报的公开外观档案
+        /// （`NetMatchmaking.FoeProfile` / `NetSession.PeerProfile`，schema v1）。**只在 `opponentIsOnlinePeer == true` 时生效**，
+        /// 且只用来把 `titleId/avatarId/borderId` 在**本机**外观表里查成真实展示值（称号名/头像美术键/头像框美术键）；
+        /// 缺省 / null / 查不到的格子保持原行为（HUD 同源近似 / 无边框）。名字仍用 `displayedName`（握手名，档案不改身份）；
+        /// 联盟/评级/个人分不在档案里 ⇒ 仍是空联盟 + -1 哨兵，`Source` 语义不变。离线人机调用方不传 ⇒ 行为逐字不变。</param>
+        public static View Resolve(string displayedName, bool opponentIsOnlinePeer, string displayedTitle, string avatarArt, string foeFaction, int seed, NetPeerProfile peerProfile = null)
         {
             string name = displayedName ?? "";
             string title = displayedTitle ?? "";
@@ -205,7 +211,7 @@ namespace CardPresentation
 
             if (opponentIsOnlinePeer)
             {
-                // 真实在线 P2P 对端：名字是真名；称号/头像沿用 HUD 现有种子近似（🔶，与本局名牌实际显示一致）；
+                // 真实在线 P2P 对端：名字是真名；称号/头像默认沿用 HUD 现有种子近似（🔶，与本局名牌实际显示一致）；
                 // 联盟/评级/个人分 P2P 握手不带 ⇒ 不模拟真人资料，保留原版「无联盟」空态 + -1 哨兵。
                 view.Title = title;
                 view.AllianceName = "";
@@ -216,8 +222,52 @@ namespace CardPresentation
                 view.AllianceSimulated = false;
                 view.Source = SourceOnlineNoPayload;
                 view.SourceMembers = 0;
-                Debug.Log("[AllianceBattlePanel] 真实在线 P2P 对端「" + name + "」：只给真实可得字段（名字；称号/头像沿用 HUD 同源近似「" + title + "」）；"
-                        + "对手联盟/联盟评级/徽章/个人分不在现有 P2P 握手字段里 ⇒ 保持原版 NotInAnAlliance 空态（不拿模拟值冒充真人；接云端/扩协议见交付说明接口清单）。");
+
+                // 🔶 自己设计（非原版）· 可选公开外观档案（对端自报、纯展示装饰、不可信）：只把 id 拿到**本机**外观表里查，
+                //   查到才替换；⛔ 不把 id/名字直接印到面板上，⛔ 不改 PlayerName（握手名）/联盟/评级/个人分/模拟旗标/Source。
+                //   没有档案 / 档案是别的版本 / 查不到 ⇒ 保持上面的原行为（HUD 近似、无边框）。传给离线人机分支也不会被用到。
+                bool titleFilled = false, avatarFilled = false, borderFilled = false;
+                if (peerProfile != null)
+                {
+                    string tid = peerProfile.titleId;
+                    if (!string.IsNullOrEmpty(tid))
+                    {
+                        int ti = ProfileData.IndexOfTitleId(tid);
+                        var titles = ProfileData.Titles;
+                        if (ti >= 0 && titles != null && ti < titles.Count && titles[ti] != null && !string.IsNullOrEmpty(titles[ti].Name))
+                        { view.Title = titles[ti].Name; titleFilled = true; }
+                    }
+                    string aid = peerProfile.avatarId;
+                    if (!string.IsNullOrEmpty(aid))
+                    {
+                        int ai = ProfileData.IndexOfAvatarId(aid);
+                        var avatars = ProfileData.Avatars;
+                        if (ai >= 0 && avatars != null && ai < avatars.Count && avatars[ai] != null && !string.IsNullOrEmpty(avatars[ai].Art))
+                        { view.AvatarArt = avatars[ai].Art; avatarFilled = true; }
+                    }
+                    string bid = peerProfile.borderId;
+                    if (!string.IsNullOrEmpty(bid))
+                    {
+                        var borders = ProfileData.Borders;
+                        if (borders != null)
+                        {
+                            for (int i = 0; i < borders.Count; i++)
+                            {
+                                var b = borders[i];
+                                if (b == null || !string.Equals(b.id, bid, StringComparison.Ordinal)) continue;
+                                // 与 `ProfileData.EquippedBorderArtName` 同一条归一（原版美术名含空格，资源键用下划线）。
+                                if (!string.IsNullOrEmpty(b.art)) { view.AvatarBorderArt = b.art.Replace(' ', '_'); borderFilled = true; }
+                                break;
+                            }
+                        }
+                    }
+                }
+                bool anyFromProfile = titleFilled || avatarFilled || borderFilled;
+                Debug.Log("[AllianceBattlePanel] 真实在线 P2P 对端「" + name + "」：只给真实可得字段（名字；称号/头像"
+                        + (anyFromProfile ? "优先用对端公开外观档案（schema v1）在本机外观表查到的真实选择" : "沿用 HUD 同源近似「" + title + "」") + "）；"
+                        + (anyFromProfile ? "（档案命中：称号=" + (titleFilled ? "是" : "否") + " · 头像=" + (avatarFilled ? "是" : "否") + " · 头像框=" + (borderFilled ? "是" : "否")
+                                          + "；档案没给的格子保持原行为）" : "")
+                        + "对手联盟/联盟评级/徽章/个人分不在 P2P 握手/公开外观档案里 ⇒ 保持原版 NotInAnAlliance 空态（不拿模拟值冒充真人；接云端/扩协议见交付说明接口清单）。");
                 return view;
             }
 

@@ -47,8 +47,11 @@
 //   ⚠️ 能力边界（如实标）：`PointerLayer` 是**纯字符流**（`onTextInput` + Backspace + Enter/Esc），
 //   **没有**光标 / 选区 / 拖选 / 多行编辑 —— 原版是 `TMP_InputField`。⛔ 别宣称「和原版一样能编辑」。
 // · **`Free feedback`**：prefab 出厂 `m_IsActive = false`（旧版单行反馈面板），照建、整颗关着。
-// · **提交**：`Submit()` 做完整的本地校验与交互，但**上报不实现**（原版走 `UploadOnlineDemoData` → PlayFab；
-//   本地没有后端）⇒ 出声 + 照原版弹「感谢」消息窗 + `Close()`。
+// · **提交**：`Submit()` 做完整的本地校验与交互；原版 `UploadOnlineDemoData` → PlayFab **上报仍未实现**
+//   （本地没有后端，⛔ 不发送、不假装已上报官方）。
+//   🔶 自己设计（非原版）：本地校验通过后把本次作答落到 SaveCenter `_ours_FeedbackSubmissions`
+//   （只留最近 20 次，`uploaded=false` / `status="local_only_not_uploaded"`，见文件末尾 `FeedbackLocalStore`）。
+//   落盘不可用或失败 ⇒ 只留在本进程内存并出声，⛔ 不抛进 UI；随后照原版弹「感谢」消息窗 + `Close()`（UI 流程不变）。
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -889,7 +892,10 @@ namespace CardPresentation
         }
 
         /// <summary>原版 `Submit`：本地校验 → 收答案 → 弹「感谢」→ 关窗。
-        /// 🔴 **上报未实现**（原版 `UploadOnlineDemoData` → PlayFab，本地没有后端）⇒ 出声，⛔ 不假装成功。</summary>
+        /// 🔴 **上报仍未实现**（原版 `UploadOnlineDemoData` → PlayFab，本地没有后端）⇒ ⛔ 不发送、不假装已上报官方。
+        /// <para>🔶 自己设计（非原版）：本地校验通过后先把本次作答落到本机 SaveCenter `_ours_FeedbackSubmissions`
+        /// （只留最近 20 次，状态恒为 `local_only_not_uploaded`）。落盘不可用 / 失败 ⇒ 只留在本进程内存并如实出声；
+        /// 无论落盘结果如何，随后照原版弹「感谢」+ `Close()`（UI 流程不变，⛔ 保存失败不打断玩家）。</para></summary>
         public void Submit()
         {
             if (!AllRequiredAnswered())
@@ -898,13 +904,43 @@ namespace CardPresentation
                                + "点它不会有反应。**本窗照此不提交**。");
                 return;
             }
-            int answers = 0;
-            foreach (var kv in _selected) answers += kv.Value.Count;
-            answers += _score.Count;
-            answers += _text.Count;      // 🆕 `N48③`：开放题作答也计入「收齐了多少条」
-            Debug.LogWarning("[GiveFeedback] **问卷上报未实现**：原版 `Submit()` → `UploadOnlineDemoData` → PlayFab，"
-                           + "本地没有后端 ⇒ 只收齐了 " + answers + " 条答案（内存里），**不发送**。"
-                           + "（`GameAnalytics.SendFeedbackEvent` 同样没有对应实现。）");
+
+            // 🔶 自己设计（非原版）：本地留存。整段吞异常（只出声）—— 保存失败绝不抛进 UI、不影响其后的「感谢」窗。
+            FeedbackSubmissionRecord record = null;
+            string captureError = null;
+            try { record = CaptureSubmission(); }
+            catch (System.Exception e) { captureError = e.GetType().Name + ": " + e.Message; }
+
+            if (record != null)
+            {
+                bool kept = false;
+                bool saved = false;
+                string detail = null;
+                try { saved = FeedbackLocalStore.Record(record, out kept, out detail); }
+                catch (System.Exception e)
+                {
+                    detail = "FeedbackLocalStore.Record 抛异常：" + e.GetType().Name + ": " + e.Message;
+                }
+                try
+                {
+                    if (saved)
+                        Debug.Log("[GiveFeedback] 问卷已保存到本机（🔶 离线自设计，未上报官方/云）：本次 " + record.answers.Count + " 道题作答 · "
+                                + detail + "。原版 `UploadOnlineDemoData` → PlayFab 没有实现，**没有发送任何数据**。");
+                    else if (kept)
+                        Debug.LogWarning("[GiveFeedback] 问卷**没能保存到本机磁盘**：" + detail + " ⇒ 本次 " + record.answers.Count
+                                       + " 道题作答只保留在本进程内存里（重启会丢；未上报官方/云）。");
+                    else
+                        Debug.LogWarning("[GiveFeedback] 问卷**未能保存到本机**：" + detail + " ⇒ 本次 " + record.answers.Count
+                                       + " 道题作答没有留存（未上报官方/云）。");
+                }
+                catch (System.Exception) { /* 只读诊断属性出问题也不影响 UI 流程 */ }
+            }
+            else
+            {
+                Debug.LogWarning("[GiveFeedback] 问卷**未能保存到本机**：收答案时出错（" + (captureError ?? "未知") + "）⇒ 本次作答没有留存（未上报官方/云）。");
+            }
+            // 原版 `UploadOnlineDemoData` / `GameAnalytics.SendFeedbackEvent` 仍未实现：上面只写本机，不发送任何东西。
+
             // 🔴 **2026-10-19（本批 · `N48②` · 铁律 5 就地订正）**：这里原来有一条兜底
             //   「`Demo/FeedbackSurvey/OnSubmitMessage` 本地没有官方译文 ⇒ 回 `Demo/Feedback/Thanks`」——
             //   **已过期**：官方 13 语言表现读有该键（en `Thank you for your time!` / zh `感谢您的时间！`）
@@ -1251,6 +1287,375 @@ namespace CardPresentation
         {
             _text[qid] = text ?? "";
             RefreshSubmitState();
+        }
+
+        // ============================================================ 追加区 · 会话453 · 本地留存（🔶 自己设计，非原版）
+        //   原版 `Submit` 收齐答案后只走 PlayFab 上报；关服后没有后端。这里**只把自己收齐的问卷作答落到本机**，
+        //   ⛔ 不上报、不声称已提交给官方。持久化 / 上界 / 诊断在文件末尾 `FeedbackLocalStore`。
+
+        /// <summary>🔶 自己设计（非原版）：把当前作答采成一条本地记录。只收**已答**的题：选项按题面顺序记 id + 当档显示文案，
+        /// 评分记 1–5 数值，开放题记输入原文（生产路径已 trim）。不夹带账号名 / 令牌 / 密码。</summary>
+        FeedbackSubmissionRecord CaptureSubmission()
+        {
+            var rec = new FeedbackSubmissionRecord
+            {
+                submittedAtUtcMs = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                appVersion = Application.version ?? "",
+                status = FeedbackLocalStore.StatusLocalOnly,
+                uploaded = false,
+                freeFeedback = _freeText ?? "",
+            };
+            foreach (var sec in Sections)
+                foreach (var it in sec.Items)
+                {
+                    switch (it.Kind)
+                    {
+                        case ItemKind.Choice:
+                            {
+                                HashSet<int> sel;
+                                if (!_selected.TryGetValue(it.Name, out sel) || sel == null || sel.Count == 0) break;
+                                var a = new FeedbackAnswerRecord
+                                {
+                                    questionId = it.Name,
+                                    questionText = QuestionText(it),
+                                    kind = "choice",
+                                };
+                                if (it.Opts != null)
+                                    for (int i = 0; i < it.Opts.Length; i++)
+                                        if (sel.Contains(i))
+                                            a.selected.Add(new FeedbackOptionRecord
+                                            { id = it.Opts[i].Id ?? "", text = Term(it.Opts[i].Term, it.Opts[i].Id) });
+                                if (a.selected.Count > 0) rec.answers.Add(a);
+                                break;
+                            }
+                        case ItemKind.Numeric:
+                            {
+                                int v;
+                                if (!_score.TryGetValue(it.Name, out v) || v <= 0) break;
+                                rec.answers.Add(new FeedbackAnswerRecord
+                                {
+                                    questionId = it.Name,
+                                    questionText = QuestionText(it),
+                                    kind = "score",
+                                    score = v,
+                                });
+                                break;
+                            }
+                        case ItemKind.Open:
+                            {
+                                string t;
+                                if (!_text.TryGetValue(it.Name, out t) || string.IsNullOrEmpty(t)) break;
+                                rec.answers.Add(new FeedbackAnswerRecord
+                                {
+                                    questionId = it.Name,
+                                    questionText = QuestionText(it),
+                                    kind = "open",
+                                    text = t,
+                                });
+                                break;
+                            }
+                    }
+                }
+            return rec;
+        }
+
+        /// <summary>🔶 自己设计（非原版）：题干显示文案 —— 普通题取自己的 `TitleTerm`；评分题 S2Q1/S2Q2 在 prefab 里
+        /// 题干挂在相邻的 `&lt;题号&gt; Header` 上（本窗 `Num` 项自身 `TitleTerm` 为空）⇒ 回查同段 Header。
+        /// 取不到才退回题号。</summary>
+        static string QuestionText(Item it)
+        {
+            if (!string.IsNullOrEmpty(it.TitleTerm) || !string.IsNullOrEmpty(it.TitleEn))
+                return Term(it.TitleTerm, it.TitleEn);
+            string headerName = it.Name + " Header";
+            foreach (var sec in Sections)
+                foreach (var h in sec.Items)
+                    if (h.Kind == ItemKind.Header && string.Equals(h.Name, headerName, System.StringComparison.Ordinal))
+                        return Term(h.TitleTerm, h.TitleEn);
+            return it.Name ?? "";
+        }
+
+        /// <summary>只读诊断：最近一次本地留存尝试是否真的写盘成功（🔶 离线自设计；初值 false = 本进程还没成功写过）。</summary>
+        public bool LastLocalSaveOk { get { return FeedbackLocalStore.LastLocalSaveOk; } }
+        /// <summary>只读诊断：当前历史里已确认落盘的条数（≤ 20）。</summary>
+        public int LocalSavedCount { get { return FeedbackLocalStore.LocalSavedCount; } }
+        /// <summary>只读诊断：当前本进程内存历史条数（含未落盘的）。</summary>
+        public int LocalMemoryCount { get { return FeedbackLocalStore.MemoryCount; } }
+    }
+
+    // ============================================================ 反馈问卷 · 本地留存 DTO / 仓库
+    //  🔶 自己设计（非原版）：原版 `GiveFeedbackMenuDemo.Submit` 只把答案送 PlayFab（`UploadOnlineDemoData`）+ GameAnalytics，
+    //  本地不存问卷历史。官方后端已不在 ⇒ 本机留存一份**只写本机、绝不上报**的历史。
+    //  · key = `_ours_FeedbackSubmissions`（`_ours_` 前缀由 SaveKeys.IsKnown 放行，不改 51 条原版键表）
+    //  · 形状 = FeedbackSubmissionsFile { schema, submissions: [FeedbackSubmissionRecord] }，由 SaveCenter.Set 套 `_v` 信封原子写盘
+    //  · 上限 = 最近 MaxHistory=20 条；每条 ≤ MaxAnswersPerRecord 道题；每题 ≤ MaxSelectedOptionsPerAnswer 个选项；字符串按 Max*Len 截断
+    //  · 状态恒为 `local_only_not_uploaded` / `uploaded=false` —— 没有上传代码，也不声称已提交官方
+    //  · 落盘不可用 / 失败 ⇒ 记录留在本进程内存并出声，**不抛进 UI**；`LastLocalSaveOk=false` 如实反映
+    //  ⚠️ DTO 放文件级（不嵌进 MonoBehaviour / 静态类）：JsonUtility 对嵌套类型支持各版本不一，全部是普通 [Serializable] 类。
+
+    /// <summary>🔶 离线自设计：问卷某道选择题里被勾选的一个选项（原版 option id + 当档显示文案）。</summary>
+    [System.Serializable]
+    public class FeedbackOptionRecord
+    {
+        public string id = "";
+        public string text = "";
+    }
+
+    /// <summary>🔶 离线自设计：问卷一道已答题的作答。`kind` = "choice"（看 `selected`）/ "score"（看 `score`）/ "open"（看 `text`）。</summary>
+    [System.Serializable]
+    public class FeedbackAnswerRecord
+    {
+        public string questionId = "";       // Item.Name（prefab 题号，如 S2Q3 / S4Q2_Extra）
+        public string questionText = "";     // 当档显示题干（Loc.T）
+        public string kind = "choice";       // choice | score | open
+        public List<FeedbackOptionRecord> selected = new List<FeedbackOptionRecord>();
+        public int score;                    // 评分题 1–5；非评分为 0
+        public string text = "";             // 开放题输入原文（生产路径已 trim）；非开放题为空
+    }
+
+    /// <summary>🔶 离线自设计：一次本地留存的问卷作答（⛔ 不是已上报记录：`uploaded` 恒 false，`status` 恒 `local_only_not_uploaded`）。</summary>
+    [System.Serializable]
+    public class FeedbackSubmissionRecord
+    {
+        public long submittedAtUtcMs;        // 本地校验通过 / 收答案那一刻的 UTC 毫秒
+        public string appVersion = "";       // Application.version（复刻客户端版本；取不到为空串）
+        public string status = FeedbackLocalStore.StatusLocalOnly;
+        public bool uploaded;                // 恒 false —— 没有上传
+        public string freeFeedback = "";     // 旧版 `Free feedback` 隐藏框的文本（出厂关着，通常为空）
+        public List<FeedbackAnswerRecord> answers = new List<FeedbackAnswerRecord>();
+    }
+
+    /// <summary>🔶 离线自设计：SaveCenter `_ours_FeedbackSubmissions` 的 payload（外面由 SaveCenter 套 `_v` 信封）。</summary>
+    [System.Serializable]
+    public class FeedbackSubmissionsFile
+    {
+        public int schema = FeedbackLocalStore.Schema;
+        public List<FeedbackSubmissionRecord> submissions = new List<FeedbackSubmissionRecord>();
+    }
+
+    /// <summary>🔶 自己设计（非原版）：反馈问卷的**本机留存仓库**（只写 SaveCenter `_ours_FeedbackSubmissions`，不联网）。
+    /// <para>原版 `GiveFeedbackMenuDemo.Submit` 不落盘；官方后台已不在 ⇒ 离线复刻把作答留在本机，⛔ 不冒充已上报官方。</para>
+    /// <para>只读诊断：<see cref="MemoryCount"/>（内存历史条数）· <see cref="LocalSavedCount"/>（其中已确认落盘的条数）·
+    /// <see cref="UnsavedMemoryCount"/>（只在内存、未落盘的条数）· <see cref="LastLocalSaveOk"/> / <see cref="LastLocalSaveError"/>。</para>
+    /// <para>落盘门沿用 <see cref="SaveCenter.StoreOn"/>：Editor 批处理 / 没设 `OverrideRoot` 的进程 ⇒ 不读不写玩家真档，只留内存并出声。</para></summary>
+    public static class FeedbackLocalStore
+    {
+        /// <summary>🔶 离线新增的存档键（`_ours_` 前缀由 `SaveKeys.IsKnown` 放行，不改 51 条原版键表）。</summary>
+        public const string Key = SaveKeys.OursPrefix + "FeedbackSubmissions";   // "_ours_FeedbackSubmissions"
+        public const int Schema = 1;
+        public const int MaxHistory = 20;
+        public const int MaxAnswersPerRecord = 32;
+        public const int MaxSelectedOptionsPerAnswer = 16;
+        public const int MaxAppVersionLen = 64;
+        public const int MaxQuestionIdLen = 64;
+        public const int MaxQuestionTextLen = 320;
+        public const int MaxOptionIdLen = 64;
+        public const int MaxOptionTextLen = 200;
+        public const int MaxTextLen = 500;       // 与 PointerLayer.BeginText 的开放题 / 旧自由反馈框上限一致
+        public const int MaxKindLen = 16;
+        /// <summary>记录状态：只在本机、未上报官方或云。⛔ 本仓库没有任何上传路径。</summary>
+        public const string StatusLocalOnly = "local_only_not_uploaded";
+
+        static readonly List<FeedbackSubmissionRecord> _records = new List<FeedbackSubmissionRecord>();
+        static bool _diskLoaded;                  // 本进程是否已从盘载入（StoreOn=false 时不算尝试，等真允许写盘再读）
+        static int _confirmedCount;               // `_records` 最旧前缀里已确认落盘的条数（0.._records.Count）
+        static bool _lastLocalSaveOk;             // 本进程还没成功写过 ⇒ 初值 false
+        static string _lastLocalSaveError;
+
+        /// <summary>本进程内存里保留的历史条数（≤ <see cref="MaxHistory"/>；含还没落盘的）。</summary>
+        public static int MemoryCount { get { return _records.Count; } }
+        /// <summary>内存历史里已确认落盘的条数（从盘载入成功 / 本次 SaveCenter.Set 成功）。恒 ≤ <see cref="MemoryCount"/>。</summary>
+        public static int LocalSavedCount { get { return _confirmedCount; } }
+        /// <summary>内存历史里**尚未落盘**的条数（落盘关着 / 写失败时 &gt; 0）。</summary>
+        public static int UnsavedMemoryCount { get { return _records.Count - _confirmedCount; } }
+        /// <summary>最近一次留存尝试是否真的写盘成功（初值 false = 本进程还没成功写过；写失败 / 落盘关着 ⇒ false）。</summary>
+        public static bool LastLocalSaveOk { get { return _lastLocalSaveOk; } }
+        /// <summary>最近一次没写成的原因（成功时为 null）。</summary>
+        public static string LastLocalSaveError { get { return _lastLocalSaveError; } }
+        /// <summary>历史档完整路径（只读诊断；不碰盘）。</summary>
+        public static string FilePath { get { try { return SaveCenter.PathOf(Key); } catch (System.Exception) { return "?"; } } }
+
+        /// <summary>记下一条问卷作答并尝试落盘。返回 true **仅当** `SaveCenter.Set` 确认写成功；
+        /// `keptInMemory` = 这条记录此刻在本进程内存历史里（落盘关着 / 写失败 ⇒ true、返回 false）。
+        /// 任何异常都在本层收住并转成 false + <paramref name="detail"/>，⛔ 不抛给 UI。</summary>
+        public static bool Record(FeedbackSubmissionRecord record, out bool keptInMemory, out string detail)
+        {
+            keptInMemory = false;
+            detail = null;
+            if (record == null) { detail = "记录是 null"; return false; }
+            try
+            {
+                record.status = StatusLocalOnly;   // 本仓库只收「只在本机、未上报」的记录
+                record.uploaded = false;
+                if (record.submittedAtUtcMs <= 0) record.submittedAtUtcMs = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                Normalize(record);
+            }
+            catch (System.Exception e)
+            {
+                _lastLocalSaveOk = false;
+                _lastLocalSaveError = "整理待存记录失败：" + e.GetType().Name + ": " + e.Message;
+                detail = _lastLocalSaveError;
+                Debug.LogWarning("[FeedbackLocalStore] 问卷作答**未能留存**：" + detail + "（未上报官方/云）");
+                return false;
+            }
+
+            try { EnsureDiskLoaded(); }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[FeedbackLocalStore] 载入本机问卷历史出错（按空历史继续）：" + e.GetType().Name + ": " + e.Message);
+            }
+
+            _records.Add(record);
+            TrimToCap();
+            keptInMemory = _records.Count > 0 && ReferenceEquals(_records[_records.Count - 1], record);
+            if (!keptInMemory)
+            {
+                _lastLocalSaveOk = false;
+                _lastLocalSaveError = "记录未进入内存历史（上限 " + MaxHistory + "）";
+                detail = _lastLocalSaveError;
+                return false;
+            }
+
+            if (!SaveCenter.StoreOn)
+            {
+                _lastLocalSaveOk = false;
+                _lastLocalSaveError = "SaveCenter.StoreOn=false（批处理 / 未设 OverrideRoot：本次不写盘，只保留在本进程内存）";
+                detail = _lastLocalSaveError;
+                Debug.LogWarning("[FeedbackLocalStore] 问卷作答未落盘：" + _lastLocalSaveError + " · 内存历史 " + MemoryCount
+                               + " 条 · 已确认落盘 " + LocalSavedCount + " 条 · 未上报官方/云");
+                return false;
+            }
+
+            try
+            {
+                var dto = new FeedbackSubmissionsFile { schema = Schema, submissions = new List<FeedbackSubmissionRecord>(_records) };
+                if (SaveCenter.Set(Key, dto))
+                {
+                    _confirmedCount = _records.Count;
+                    _lastLocalSaveOk = true;
+                    _lastLocalSaveError = null;
+                    detail = "key=" + Key + " · 本机历史 " + _records.Count + "/" + MaxHistory + " 条 · `" + FilePath + "`";
+                    return true;
+                }
+                _lastLocalSaveOk = false;
+                _lastLocalSaveError = SaveCenter.LastWriteError ?? "SaveCenter.Set 返回 false（原因见上一条 [SaveCenter] 日志）";
+            }
+            catch (System.Exception e)
+            {
+                _lastLocalSaveOk = false;
+                _lastLocalSaveError = "SaveCenter.Set 抛异常：" + e.GetType().Name + ": " + e.Message;
+            }
+            detail = _lastLocalSaveError;
+            Debug.LogWarning("[FeedbackLocalStore] 问卷作答**没能落盘**：" + detail + " ⇒ 只保留在本进程内存（未落盘 "
+                           + UnsavedMemoryCount + " 条）· 未上报官方/云");
+            return false;
+        }
+
+        /// <summary>自检用：清空本进程内存历史与「最近一次落盘」状态（⛔ 不碰盘；盘上档要清自己删或走 SaveCenter.Delete）。</summary>
+        public static void ResetForTest()
+        {
+            _records.Clear();
+            _confirmedCount = 0;
+            _diskLoaded = false;
+            _lastLocalSaveOk = false;
+            _lastLocalSaveError = null;
+        }
+
+        // ------------------------------------------------------------ 内部
+
+        /// <summary>懒载入盘上历史（只在 StoreOn=true 时读；批处理 / 编辑器不碰玩家真档）。
+        /// 盘上记录比本进程「落盘不可用期间」暂存的待落盘记录旧 ⇒ 放前面；只保留最近 MaxHistory 条。</summary>
+        static void EnsureDiskLoaded()
+        {
+            if (_diskLoaded) return;
+            if (!SaveCenter.StoreOn) return;
+            _diskLoaded = true;
+            try
+            {
+                if (!SaveCenter.Exists(Key)) return;
+                FeedbackSubmissionsFile dto = SaveCenter.Get<FeedbackSubmissionsFile>(Key);
+                if (dto == null || dto.submissions == null)
+                {
+                    Debug.LogWarning("[FeedbackLocalStore] 本机问卷历史档存在但读不出来 ⇒ 本进程按空历史起步（原文件由 SaveCenter 处理，"
+                                   + "下次成功保存时以内存历史为准）");
+                    return;
+                }
+                var loaded = new List<FeedbackSubmissionRecord>();
+                for (int i = 0; i < dto.submissions.Count; i++)
+                {
+                    var r = dto.submissions[i];
+                    if (r == null) continue;
+                    try { Normalize(r); } catch (System.Exception) { continue; }
+                    loaded.Add(r);
+                }
+                int skip = System.Math.Max(0, loaded.Count - MaxHistory);
+                int take = loaded.Count - skip;
+                if (take > 0)
+                {
+                    _records.InsertRange(0, loaded.GetRange(skip, take));
+                    _confirmedCount += take;
+                    TrimToCap();
+                }
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[FeedbackLocalStore] 读本机问卷历史出错（按空历史继续）：" + e.GetType().Name + ": " + e.Message);
+            }
+        }
+
+        /// <summary>只留最近 <see cref="MaxHistory"/> 条（从最旧的开始丢）；已确认落盘的是最旧前缀 ⇒ 同步扣减。</summary>
+        static void TrimToCap()
+        {
+            while (_records.Count > MaxHistory)
+            {
+                _records.RemoveAt(0);
+                if (_confirmedCount > 0) _confirmedCount--;
+            }
+            if (_confirmedCount > _records.Count) _confirmedCount = _records.Count;
+            if (_confirmedCount < 0) _confirmedCount = 0;
+        }
+
+        /// <summary>🔶 离线自设计：入库 / 读回时统一按上界裁剪（字符串截断、列表裁短、null 列表补空），坏数据不抛。</summary>
+        static void Normalize(FeedbackSubmissionRecord r)
+        {
+            if (r == null) return;
+            r.appVersion = Clip(r.appVersion, MaxAppVersionLen);
+            r.freeFeedback = Clip(r.freeFeedback, MaxTextLen);
+            if (r.answers == null) r.answers = new List<FeedbackAnswerRecord>();
+            for (int i = r.answers.Count - 1; i >= 0; i--)
+                if (r.answers[i] == null) r.answers.RemoveAt(i);
+            if (r.answers.Count > MaxAnswersPerRecord)
+                r.answers.RemoveRange(MaxAnswersPerRecord, r.answers.Count - MaxAnswersPerRecord);
+            for (int i = 0; i < r.answers.Count; i++)
+            {
+                var a = r.answers[i];
+                a.questionId = Clip(a.questionId, MaxQuestionIdLen);
+                a.questionText = Clip(a.questionText, MaxQuestionTextLen);
+                a.kind = Clip(a.kind, MaxKindLen);
+                a.text = Clip(a.text, MaxTextLen);
+                if (a.score < 0) a.score = 0;
+                if (a.selected == null) a.selected = new List<FeedbackOptionRecord>();
+                for (int k = a.selected.Count - 1; k >= 0; k--)
+                    if (a.selected[k] == null) a.selected.RemoveAt(k);
+                if (a.selected.Count > MaxSelectedOptionsPerAnswer)
+                    a.selected.RemoveRange(MaxSelectedOptionsPerAnswer, a.selected.Count - MaxSelectedOptionsPerAnswer);
+                for (int k = 0; k < a.selected.Count; k++)
+                {
+                    var o = a.selected[k];
+                    o.id = Clip(o.id, MaxOptionIdLen);
+                    o.text = Clip(o.text, MaxOptionTextLen);
+                }
+            }
+        }
+
+        /// <summary>null → ""；超过 max 个 UTF-16 码元就截断（不把代理对切成半个）。</summary>
+        static string Clip(string s, int max)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            if (max <= 0) return "";
+            if (s.Length <= max) return s;
+            int n = max;
+            if (char.IsHighSurrogate(s[n - 1])) n--;
+            return s.Substring(0, n);
         }
     }
 }

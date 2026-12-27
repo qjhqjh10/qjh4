@@ -310,6 +310,9 @@ namespace CardPresentation
         /// 🆕 2026-10-03（§三第 29 条 A3②）：我们**照做**（开**同一扇** `PlayerProfileWindow`），
         /// 但走 `CreateFor(mgr, 名字)` 那一支 ⇒ 六页画的是「服务器数据、本地没有」的**如实说明**，
         /// 🔴 **不拿本地自己那一份冒充他**（那会是假信息）。
+        /// 🆕 会话453（N-07a）：改走 `SocialProfile.OpenReusing(EffectiveName(d))` —— 仍保留下面这条 A177 的 `OpenByRef` 复用口径，
+        /// 并在开好之后与好友/聊天/成员入口走同一套 `SocialProfile.Augment` 离线资料卡：本机确实保存的好友/同盟成员资料显示同一张
+        /// 🔶 离线快照卡；本机不认识的（含本地模拟行）保留 `SocialProfile.OfflineBoundaryNote` 如实边界，⛔ 不伪造在线档案数据。
         /// 🆕 **2026-10-11（A177）**：改走 `WindowsManager.OpenByRef`（= 原版 `automaticallyLoadedWindows`
         /// 命中就复用）—— 原来直调 `CreateFor` ⇒ **连点两次叠出两扇**档案窗。
         /// 🔴 **键为什么带上玩家的名字**（这条是**我们挑的**、如实标注）：纯 prefab 引用的复用**不会**把新的
@@ -323,10 +326,14 @@ namespace CardPresentation
             // 🔴 2026-10-28（B89-E22 · 账 90）：键与 `ViewedPlayer` 都走 `EffectiveName` —— 与`Name`那一格**同一份口径**，
             //   否则「自己那一行」会出现「显示我的名字、点开却是 `data.Name` 的档案」。原版按 **playerId** 取
             //   （`PlayerUIRankingRow.CheckProfile` 用 `playerId`、与名字无关），我们本地没有 id 这一格 ⇒ 名字是唯一可用的键。
-            WindowsManager.OpenByRef(WindowsManager.PrefabRefProfile + "|" + EffectiveName(d),
-                                     m => PlayerProfileWindow.CreateFor(m, EffectiveName(d)));
-            Debug.Log("[Leaderboard] 点了第 " + d.Rank + " 名「" + (EffectiveName(d) ?? "") + "」⇒ **开他的档案窗**"
-                      + "（原版 `profileButton` 的语义）。⚠️ 他的资料在服务器 ⇒ 六页是如实说明那一支");
+            // 🆕 会话453（N-07a）：不再直调 `OpenByRef` + 裸 `CreateFor` —— 改走 `SocialProfile.OpenReusing`（同一个 SocialProfile
+            //   共用口：内部仍是上面那把 `PrefabRefProfile + "|" + 名字` 的 `OpenByRef`，同一人复用/换人另开不变），开好后与
+            //   好友/聊天/成员入口走同一套 `BuildSnapshot` + `Augment`：本机好友/同盟成员显示同一张 🔶 离线资料卡，
+            //   未知的本地模拟行保留如实边界说明；不造任何对方数据（id 本地没有 ⇒ 不传）。
+            string who = EffectiveName(d);
+            SocialProfile.OpenReusing(who);
+            Debug.Log("[Leaderboard] 点了第 " + d.Rank + " 名「" + (who ?? "") + "」⇒ **开他的档案窗**"
+                      + "（原版 `profileButton` 的语义；经 SocialProfile.OpenReusing：OpenByRef 复用口径 + 离线资料快照/如实边界）");
         }
 
         /// <summary>🆕 **2026-10-28（B89-E22 · 账 90）**：这一行「这个人叫什么」——原版

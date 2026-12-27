@@ -76,6 +76,10 @@ namespace CardPresentation
         /// <summary>原版 `PrivateMessageData` 里那个 `playFirst` 位。</summary>
         public static bool TargetPlayerFirst { get; private set; }
 
+        /// <summary>🆕 会话453（additive）：当前这条「已发出邀约」若由可选自有云信令（`duel.send`）确认，则为服务器邀请 id（如 "duel-1"）；本地离线邀约为 null。
+        /// 只在 ack ok 后由 <see cref="SocialCloudDuelBridge"/> 写入；<see cref="Reset"/> 清空。`CancelPracticeInvitation` 靠它在 Reset 之前捕获 id 去发 `duel.cancel`。</summary>
+        public static string TargetInvitationId { get; private set; }
+
         // ============================================================ ① 事件（= 原版挂在那两条回调上的转发）
 
         /// <summary>我发出一份邀约（原版 = `ChatGlobalManager.SendPrivateMessage` 成功那一拍）。</summary>
@@ -92,6 +96,9 @@ namespace CardPresentation
         {
             State = DuelState.Idle;
             TargetPlayerName = null; TargetModeKey = null; TargetPlayerFirst = false;
+            TargetInvitationId = null;
+            // 🔶 会话453：通知自有云信令桥丢弃本地活动邀请跟踪（默认关时只是清几个静态字段；⛔ 不发网络、不改离线行为）
+            SocialCloudDuelBridge.NotifyChallengeManagerReset();
         }
 
         // ============================================================ 会话447：挑战模式按钮的离线边界（DuelPopupWindow.OnMode 的落点）
@@ -103,7 +110,7 @@ namespace CardPresentation
         // 🆕 会话451：生产路径已收口到 `DuelPopupWindow.OnMode` 自己调本方法（按钮可见性适配也在那扇窗 `Build` 里）；
         //   本类不再从外面重绑 `WindowButton.onClick`（旧 447 适配代码已删，同一条规则只留一处）。
         public const string DuelOfflineBoundaryKey = "offline_no_transport";
-        /// <summary>最近一次从挑战弹窗点模式的结果：空 = 还没点过；否则为 <see cref="DuelOfflineBoundaryKey"/>（离线未发送）。</summary>
+        /// <summary>最近一次从挑战弹窗点模式的结果：空 = 还没点过（或最近一次由自有云信令接管、等待 ack/解析中或已确认）；否则为 <see cref="DuelOfflineBoundaryKey"/>（离线未发送 / 自有云失败回退）。</summary>
         public static string LastDuelBoundary { get; private set; }
         public static string LastDuelMode { get; private set; }
         public static string LastDuelOpponent { get; private set; }
@@ -113,22 +120,59 @@ namespace CardPresentation
         public static void ClearDuelAttemptForTest() { LastDuelBoundary = null; LastDuelMode = null; LastDuelOpponent = null; LastDuelPlayerId = null; }
 
         /// <summary>`DuelPopupWindow` 的模式钮（`"Skirmish"` / `"Classic"`）过了 `CanPlay` 之后调本方法（生产唯一调用点 = `DuelPopupWindow.OnMode`）。
-        /// 离线行为：记录这次尝试（含对手 id）→ 弹一条明确的离线边界横幅（`MessageToast`，不伪装已发送）→ 返回 false（未发起）。
-        /// ⚠️ 不改 `State`（不会留下假的 `InviteSent`）。</summary>
+        /// 离线行为（默认；`SocialCloudRuntime` 关/离线/降级/目标不可解析/自有云失败时逐字落回）：记录这次尝试（含对手 id）→ 弹一条明确的离线边界横幅（`MessageToast`，不伪装已发送）→ 返回 false（未发起）。
+        /// ⚠️ 不改 `State`（不会留下假的 `InviteSent`）。
+        /// 🆕 会话453：仅当可选自有云在线且目标解析为真实云 pid 时交给 <see cref="SocialCloudDuelBridge"/> 发 `duel.send`；
+        /// ack 前也返回 false / State 仍 Idle，ack ok 后由桥回调置 `InviteSent` 并抛 <see cref="InvitationSent"/>（同步得到 ack 时本方法返回 true）。</summary>
         public static bool HandleDuelModePressed(string mode, string opponentName, string playerId)
         {
             string m = string.IsNullOrEmpty(mode) ? "Skirmish" : mode;
             string who = opponentName ?? "";
+            LastDuelBoundary = null;
+            LastDuelMode = m;
+            LastDuelOpponent = who;
+            LastDuelPlayerId = string.IsNullOrEmpty(playerId) ? "" : playerId;
+
+            // 🆕 会话453（🔶 自己设计（非原版 · 服务器相关）：可选自有云信令；默认关）：
+            //   只有在 `SocialCloudRuntime.IsCloudOnline` 且目标能解析成真实云 pid 时才交给桥发 `duel.send`。
+            //   · ack 之前：State 保持 Idle、不抛 InvitationSent、本方法返回 false（尚未发出，⛔ 不提前宣称成功）；
+            //   · ack ok 后由桥回调 `CloudEnterInviteSent` ⇒ State=InviteSent + 抛 InvitationSent（沿用既有事件参数形状）；
+            //   · 开关关 / 离线 / 降级 / 目标不可解析 / 语义或传输失败 ⇒ 逐字落回下面这段原离线边界（同一记录、同一提示、同一日志、返回 false）。
+            bool cloudAckedNow = false;
+            bool handledByCloud = false;
+            try { handledByCloud = SocialCloudDuelBridge.TryHandleDuelModePressed(m, who, playerId ?? "", out cloudAckedNow); }
+            catch (Exception e)
+            {
+                UnityEngine.Debug.LogWarning("[Challenge][SocialCloud] 🔶 duel.send 派发异常 " + e.GetType().Name + " ⇒ 回退离线边界");
+                handledByCloud = false;
+            }
+            if (handledByCloud)
+            {
+                // 云已接管（在途/解析中/已 ack）；LastDuelBoundary 已在入口清空。⚠️ 不再回写 null：若桥在本次调用内同步失败，
+                // ShowOfflineDuelBoundary 已把 DuelOfflineBoundaryKey 填好，这里必须保留。
+                return cloudAckedNow;
+            }
+            return ShowOfflineDuelBoundary(m, who, playerId, null);
+        }
+
+        /// <summary>会话453：既有离线边界提示的单一出口（离线原路径逐字不变；自有云信令失败时 <paramref name="cloudReason"/> 非空，只在句尾补一个括号说明）。
+        /// <see cref="HandleDuelModePressed"/> 与 <see cref="SocialCloudDuelBridge"/> 失败回退共用；始终返回 false（未发起）。</summary>
+        internal static bool ShowOfflineDuelBoundary(string mode, string who, string playerId, string cloudReason)
+        {
+            string m = string.IsNullOrEmpty(mode) ? "Skirmish" : mode;
+            who = who ?? "";
             string modeName = m == "Classic" ? Loc.T("MainMenu/GameMode/Classic") : Loc.T("MainMenu/GameMode/Skirmish");
             LastDuelBoundary = DuelOfflineBoundaryKey;
             LastDuelMode = m;
             LastDuelOpponent = who;
             LastDuelPlayerId = string.IsNullOrEmpty(playerId) ? "" : playerId;
-            string notice = "离线边界：好友挑战需要在线服务器转发邀约，当前未连接，未向「" + who + "」发出" + modeName + "挑战。";
+            string suffix = string.IsNullOrEmpty(cloudReason) ? "" : "（" + cloudReason + "）";
+            string notice = "离线边界：好友挑战需要在线服务器转发邀约，当前未连接，未向「" + who + "」发出" + modeName + "挑战。" + suffix;
             bool shown = false;
             try { shown = MessageToast.Show(notice, false); } catch (Exception) { }
             UnityEngine.Debug.LogWarning("[Challenge] 挑战弹窗模式「" + m + "」：CanPlay 已通过，但原版 `StartChallengeWithUser → SendPracticeInvitation` 要在线私聊 + 服务器匹配 ⇒ "
-                + "离线不发邀约、不进等待态（State 保持 " + State + "）。对手=" + who + " id=" + (playerId ?? "<无>") + " 提示已" + (shown ? "弹出" : "记录（横幅宿主不在）") + "：" + notice);
+                + "离线不发邀约、不进等待态（State 保持 " + State + "）。对手=" + who + " id=" + (playerId ?? "<无>") + " 提示已" + (shown ? "弹出" : "记录（横幅宿主不在）") + "：" + notice
+                + (string.IsNullOrEmpty(cloudReason) ? "" : " 自有云失败=" + cloudReason));
             return false;
         }
 
@@ -145,6 +189,8 @@ namespace CardPresentation
             UnityEngine.Debug.Log("[Challenge] `Start()`：本机没有 `ChatGlobalManager`（PlayFab 私聊通道）⇒ 原版那两条回调"
                       + "（`+0xa0` 收到挑战 / `+0xa8` 对方撤回）**挂不上**；等价物 = `ChallengeData.PendingPracticeMatches`"
                       + "（本地队列，生产者为 P2P 邀约 / 测试）。");
+            // 🔶 会话453：可选自有云信令桥——只在 `SocialCloudRuntime.Enabled` 时确保隐藏轮询泵存在（默认关 ⇒ 空操作；不自动登录、不发网络）
+            SocialCloudDuelBridge.OnChallengeManagerStart();
         }
 
         // ============================================================ ③ 发/撤邀约（原版两个 SendPrivateMessage）
@@ -174,17 +220,74 @@ namespace CardPresentation
         /// <para>同样 P3 ⇒ 本地 = 发 <see cref="InvitationCancelled"/> + 状态回 `Idle` + 出声。</para></summary>
         public static void CancelPracticeInvitation()
         {
+            // 🔴 会话453：云端邀约要在 Reset 清字段【之前】先捕获邀请 id（🔶 自己设计（非原版 · 服务器相关）：自有云信令）
+            string cloudInvitationId = TargetInvitationId;
             string who = TargetPlayerName;
             if (string.IsNullOrEmpty(who))
             {
+                if (!string.IsNullOrEmpty(cloudInvitationId)) SocialCloudDuelBridge.OnOutgoingInviteCancelledLocally(cloudInvitationId);
                 UnityEngine.Debug.LogWarning("[Challenge] `CancelPracticeInvitation`：没有对手名（原版这一格为 null 时那台单例是 null ⇒ 走 `FUN_1803f47a0` = 崩溃支）⇒ 只清状态");
                 Reset();
+                return;
+            }
+            if (!string.IsNullOrEmpty(cloudInvitationId))
+            {
+                // 云端持有的活动邀请：先发 duel.cancel（捕获到的 id），再走既有事件与立即复位（本地不等服务器 ack）
+                SocialCloudDuelBridge.OnOutgoingInviteCancelledLocally(cloudInvitationId);
+                var hc = InvitationCancelled;
+                if (hc != null) hc(who);
+                Reset();
+                UnityEngine.Debug.Log("[Challenge] 撤回练习邀约 → " + who + "（🔶 自有云信令：已按邀请 id=" + cloudInvitationId + " 请求 `duel.cancel`；本地状态已立即复位）");
                 return;
             }
             var h = InvitationCancelled;
             if (h != null) h(who);
             Reset();
             UnityEngine.Debug.Log("[Challenge] 撤回练习邀约 → " + who + "（原版 = `PrivateMessageData(type=2)` 私聊 = P3；本地只走事件）");
+        }
+
+        // ============================================================ ③-b 自有云信令回调口（🔶 自己设计（非原版 · 服务器相关）：会话453 · 只被 SocialCloudDuelBridge 调）
+
+        /// <summary>🔶 自有云 `duel.send` 已由服务器 ack 确认（ok:true, state=pending）：此刻才进入 `InviteSent` 并抛既有 <see cref="InvitationSent"/> 事件。
+        /// 事件参数形状与离线 <see cref="SendPracticeInvitation"/> 相同：(对手名, 模式键, 先手)。⛔ 不启动任何对局。</summary>
+        internal static void CloudEnterInviteSent(string invitationId, string targetName, string modeKey, bool playFirst)
+        {
+            TargetInvitationId = invitationId;
+            TargetPlayerName = targetName;
+            TargetModeKey = modeKey;
+            TargetPlayerFirst = playFirst;
+            State = DuelState.InviteSent;                 // 原版 `SendPracticeInvitation` 那一格 = 3
+            var h = InvitationSent;
+            if (h != null) h(TargetPlayerName, TargetModeKey, TargetPlayerFirst);
+            UnityEngine.Debug.Log("[Challenge][SocialCloud] 🔶 `duel.send` 已由自有云确认（邀请 " + (invitationId ?? "<空>") + "）⇒ State=InviteSent、已抛 InvitationSent → "
+                      + (targetName ?? "<空>") + "（模式 = " + (modeKey ?? "<空>") + " · 先手 = " + playFirst + "）；联机对局开局暂缓，不自动开局。");
+        }
+
+        /// <summary>🔶 自有云回包/inbox 给出**当前活动邀请**的终态（accepted/declined/cancelled/expired…）：只把本地状态收回 Idle 并出声，⛔ 不自动开局、不抛 InvitationCancelled（不是本地撤回）。返回是否命中当前邀请。</summary>
+        internal static bool CloudSettleOutgoing(string invitationId, string resolvedState)
+        {
+            if (string.IsNullOrEmpty(invitationId) || !string.Equals(TargetInvitationId, invitationId, StringComparison.Ordinal))
+            {
+                UnityEngine.Debug.Log("[Challenge][SocialCloud] 🔶 邀请 " + (invitationId ?? "<空>") + " 已不是当前云端活动邀约（当前 = " + (TargetInvitationId ?? "<无>") + "）⇒ 不回退 State、不自动开局");
+                return false;
+            }
+            string who = TargetPlayerName;
+            string mode = TargetModeKey;
+            Reset();
+            UnityEngine.Debug.Log("[Challenge][SocialCloud] 🔶 自有云邀请 " + invitationId + " 终态 = " + (resolvedState ?? "<空>") + "（对手 " + (who ?? "<空>") + " · 模式 " + (mode ?? "<空>")
+                      + "）⇒ State 回 Idle；联机对局开局暂缓，不自动开局。");
+            return true;
+        }
+
+        /// <summary>🔶 收到方接受成功后的本地元数据（与离线 <see cref="AcceptPracticeChallenge"/> 设的 Target* 同形），⛔ 不调用 <see cref="TryChallengeMatchStart"/>。</summary>
+        internal static void CloudNoteIncomingAccepted(PracticeChallenge incoming)
+        {
+            if (incoming == null) return;
+            TargetPlayerName = incoming.PlayerName;
+            TargetModeKey = incoming.ModeKey;
+            TargetPlayerFirst = incoming.PlayerFirst;
+            UnityEngine.Debug.Log("[Challenge][SocialCloud] 🔶 已接受 " + (incoming.PlayerName ?? "<空>") + " 的挑战邀请 " + (incoming.InvitationId ?? "<无>") + "（模式 " + (incoming.ModeKey ?? "<空>")
+                      + " · 先手 = " + incoming.PlayerFirst + "）；联机对局开局暂缓，未调用 TryChallengeMatchStart。");
         }
 
         // ============================================================ ④ 收到对方的回应（原版那两条 23 行）
@@ -284,7 +387,30 @@ namespace CardPresentation
         /// <paramref name="who"/> = 要撤的那一条的玩家名（原版从挂起项里取）。</summary>
         public static bool CancelPracticeMatchAndRefresh(string who)
         {
-            bool removed = ChallengeData.RemovePending(who);
+            // 🆕 会话453（🔶 自有云信令）：若这条挂起项来自自有云 `duel.inbox`，本入口是「收到方点确认框左钮 = 拒绝/取消」⇒ 按邀请 id 精准移除 + 发 duel.respond accept=false。
+            //   本地来源的条目（InvitationId 为空）行为逐字不变（仍按名字 RemovePending）。
+            PracticeChallenge cloudEntry = null;
+            var pendSnap = ChallengeData.PendingPracticeMatches;
+            if (pendSnap != null)
+            {
+                for (int i = 0; i < pendSnap.Count; i++)
+                {
+                    var pc = pendSnap[i];
+                    if (pc != null && pc.IsCloudInvitation && string.Equals(pc.PlayerName, who, StringComparison.Ordinal)) { cloudEntry = pc; break; }
+                }
+            }
+            bool removed;
+            if (cloudEntry != null)
+            {
+                removed = ChallengeData.RemovePendingByInvitationId(cloudEntry.InvitationId);
+                if (!removed) removed = ChallengeData.RemovePending(who);
+                SocialCloudDuelBridge.OnIncomingInviteDeclinedLocally(cloudEntry);   // 本地已立即移除；随后发应答（异步）
+                UnityEngine.Debug.Log("[Challenge][SocialCloud] 🔶 拒绝/撤回收到的挂起挑战 `" + (who ?? "<null>") + "`（自有云邀请 " + cloudEntry.InvitationId + "）⇒ 本地挂起项已移除并请求 `duel.respond accept=false`");
+            }
+            else
+            {
+                removed = ChallengeData.RemovePending(who);
+            }
             // 🔴 **原版尾部那一句**（`ChallengeManager__CancelPracticeMatchAndRefresh.c:44-46`）：
             //   `ChatGlobalManager.RemovePracticeMatchPending(sender)` 之后再 `ChallengeManager.CancelDueling(this, 0)`。
             //   ⛔ 本代理改前这里**自己关了一次 `DuelPopupWindow`** —— 那是 `CancelDueling` 里已有的同一支（同一条规则写两处），已删；
@@ -336,6 +462,9 @@ namespace CardPresentation
         public static bool AcceptPracticeChallenge(PracticeChallenge incoming)
         {
             if (incoming == null) { UnityEngine.Debug.LogWarning("[Challenge] `AcceptPracticeChallenge(null)`（原版这一格 NRE）⇒ 不做"); return false; }
+            // 🆕 会话453（🔶 自己设计（非原版 · 服务器相关）：自有云信令）：云端投递的邀请只回执 `duel.respond accept=true`，
+            //   成功后移除挂起项并提示「联机对局开局暂缓」；⛔ 不调用 TryChallengeMatchStart、不开任何对局。本地来源的邀请（InvitationId 为空）逐字走旧路径。
+            if (incoming.IsCloudInvitation) return SocialCloudDuelBridge.TryAcceptIncoming(incoming);
             ChallengeData.RemovePending(incoming.PlayerName);
             TargetPlayerName = incoming.PlayerName;
             TargetModeKey = incoming.ModeKey;

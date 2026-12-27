@@ -38,6 +38,14 @@ namespace CardPresentation.Net
         public string PeerName { get; private set; }
         /// <summary>主机发给客机的对局钥匙（重连凭它认人）。⚠️ **不进日志**。</summary>
         public string SessionToken { get; private set; }
+        /// <summary>🔶 自己设计（非原版）：对端在**握手成功后**（或重连经 `Resume` 确认后）报来的公开外观档案
+        /// （`NetPeerProfile` schema v1：name/avatarId/titleId/borderId）。**纯展示装饰、只读快照**：
+        /// 未收到 / 老对端 / 畸形 / 掉线 / 关闭 ⇒ `null`。⛔ 不是身份或授权依据，不进 `Inbox`、动作流、指纹。
+        /// 生命周期 = 当前这条已验证的连接（换握手/掉线/关闭即清）。</summary>
+        public NetPeerProfile PeerProfile { get; private set; }
+        /// <summary>🔶 自己设计（非原版）：<see cref="PeerProfile"/> 变化（收到新的 / 被清空为 null）时回调（主线程）。
+        /// 订阅方抛异常会被吞掉并出声，⛔ 不影响会话/握手/对局。接线方 = `NetMatchmaking.WireLobby`（镜像到 `FoeProfile`）。</summary>
+        public Action<NetPeerProfile> OnPeerProfileChanged;
 
         public INetTransport Transport { get { return _t; } }
         /// <summary>握手过了以后，上层从这取消息（`Pump` 会把非会话类的帧放进来）。</summary>
@@ -67,6 +75,10 @@ namespace CardPresentation.Net
         string _hostPassword = "";
         /// <summary>已经发过握手包的那条连接的序号（边沿触发用，见 `INetTransport.AcceptedCount`）。</summary>
         int _lastAccepted = -1;
+        /// <summary>🔶 自己设计（非原版）：公开外观档案（`NetKind.PeerProfile`）的「同一条连接只警告一次」集合。
+        /// 只在**新连接/新握手/关闭**时清（`BeginNewPeerConnection`）；⛔ 别在每次清空档案时清（否则坏帧刷屏）。
+        /// 键：`build` / `invalid` / `send-state` / `send-failed` / `recv-state` / `recv-badframe` / `recv-badjson`。</summary>
+        readonly HashSet<string> _profileLogged = new HashSet<string>();
 
         // ---- 🆕 🔴 **2026-10-20（W58-S6FIX · 缺陷 S6）：待替换候选的状态**（主机侧）----
         // 只在 `IPendingReplacementHost` 上跑（真 TCP）。候选的帧走**独立队列**，凭据没过之前
@@ -243,6 +255,7 @@ namespace CardPresentation.Net
                 && State != NetState.Off)
             {
                 _wasInBattle = State == NetState.InBattle; _wasInLobbyMatch |= !_wasInBattle && NetMatchmaking.InLobbyMatch;   // 🔴 必须在下面 `OnPeerLost()` **之前**：它会 `RevokeMatchLocal → ClearMatch` 把 `_myDeck` 清掉，事后读恒假
+                ApplyPeerProfile(null, "peer-lost");   // 🔶 对端掉线 ⇒ 公开外观档案作废（不让旧装饰留给下一条连接/下一局）
                 string why = _t.LastError;
                 SetState(NetState.WaitingReconnect,
                          (_wasInBattle ? Loc.T("Settings/Online/St/PeerLostInBattle")
@@ -283,6 +296,7 @@ namespace CardPresentation.Net
                 //    ⇒ 要「边沿不被吃掉」请走**别的**路（例如给这一支加 `&& _t.IsConnected`），**别挪这一句**。
                 _lastAccepted = _t.AcceptedCount;
                 _lastRecvMs = now;
+                BeginNewPeerConnection("new-connection");   // 🔶 新连接进来 ⇒ 旧对端的公开外观档案作废、只警告一次记录复位（在发 Challenge 之前；尚未收到新对端的任何档案）
                 bool wasReconnect = _wasInBattle;
                 _nonce = NewToken();
                 // 🔴 **2026-10-18（账：「`Send()` 静默丢」）**：这一句原来是**放空**的。
@@ -332,6 +346,7 @@ namespace CardPresentation.Net
                     // ⚠️ 用 `ClosePeer` 而**不是** `Close` —— 主机要把监听留着，否则等不到重连
                     _t.ClosePeer();
                     _wasInBattle = State == NetState.InBattle; _wasInLobbyMatch |= !_wasInBattle && NetMatchmaking.InLobbyMatch;   // 同上：捕获必须在 `OnPeerLost()` 之前
+                    ApplyPeerProfile(null, "silent-timeout");   // 🔶 静默超时 = 对端没了 ⇒ 公开外观档案作废
                     LastError = string.Format(Loc.T("Settings/Online/St/SilentTimeout"), SilentTimeoutMs / 1000);
                     // 🆕 2026-10-17（B23·A902）：这行字**要按在不在对局里分开说** —— 原来无条件是
                     //   「对局已暂停」，而大厅阶段（还没进对局）根本不是那么回事（**说错话** = 另一种静默）。
@@ -365,6 +380,7 @@ namespace CardPresentation.Net
                 if (_t.Connect(cfg.ip, cfg.port, ConnectTimeoutMs))
                 {
                     _lastRecvMs = now;
+                    BeginNewPeerConnection("reconnect-new-connection");   // 🔶 重连开了新连接 ⇒ 旧档案与警告记录复位；等新握手/Resume 确认后再收新档案
                     SetState(NetState.Handshaking, Loc.T("Settings/Online/St/CaughtUp"));
                 }
                 else
@@ -564,6 +580,9 @@ namespace CardPresentation.Net
                     long nowMs = NowMs;
                     _lastRecvMs = nowMs;
                     _lastPingMs = nowMs;
+                    // 🔶 公开外观档案：到这里钥匙已验过、候选已提升 ⇒ 旧连接上的那份先作废，待会只在 `Resume` 之后重发自己的一份；
+                    //   对端的档案要等它在新连接上重发（老端不会发 ⇒ 保持 null，不沿用认证前的任何东西）。
+                    ApplyPeerProfile(null, "replacement-promoted");
                     // 从这里起 `Send` 走的是**新**连接（`_stream` 已被提升那一步换掉）
                     Send(NetKind.Resume, new MsgResume
                     {
@@ -573,6 +592,9 @@ namespace CardPresentation.Net
                     SetState(NetState.InBattle, string.Format(Loc.T("Settings/Online/St/ResumeSent"),
                                                               PeerName, actions?.Count ?? 0));
                     _wasInBattle = false;
+                    // 🔶 重连已被 Resume 确认（钥匙验过、新连接已是当前连接）⇒ 重发自己的一份公开外观档案（纯装饰）；
+                    //   ⛔ 上面凭据阶段（Challenge/Proof/Ack）一个字都没发过。
+                    SendOwnPeerProfile();
                     Debug.Log("[Net] NET/BYE-S6/replaced 候选（第 " + _pendingGen + " 代 · " + PeerName
                             + "）凭据齐全 ⇒ **接管当前连接**（旧连接已在传输层走有界优雅收尾）；"
                             + "已灌 `resume`（权威动作流 " + (actions?.Count ?? 0) + " 条）");
@@ -633,6 +655,86 @@ namespace CardPresentation.Net
         }
 
         // ==================================================================
+        //  🔶 自己设计（非原版）：**可选公开外观档案**（`NetKind.PeerProfile`）的收发 / 清空
+        //  · 发：只在两处「已验证」的时刻 —— ① 普通大厅握手成功（主机验完 Proof 回 Ack ok 进 Lobby /
+        //    客机收到 Ack ok 进 Lobby）；② 对局中掉线重连被 Resume 确认之后（主机验过 sessionToken / 客机收到 Resume）。
+        //    ⛔ 不在候选替换的 Challenge/Proof/Ack 鉴权阶段发；⛔ 不在任何动作/哈希/结算包里发。
+        //  · 收：只在 `Handle`（当前已验证连接）就地消费，只认 Lobby/InBattle；⛔ 不进 `Inbox` ⇒ 不惊动 NetBattle/动作流/指纹。
+        //    候选连接的帧走 `HandlePendingFrame`（只认 Proof/Reconnect/Ping/Pong/bye）⇒ 候选发本 kind 只会被「凭据阶段不认」丢掉。
+        //  · 清：新连接/新握手/关闭/掉线/对方 bye/握手被拒/替换提升与 Resume 刷新；`NetMatchmaking` 经事件镜像并随 Reset/Leave 清。
+        //  · 纯展示装饰：这里的任何失败都不关连接、不改 PeerName/proof/对局状态。
+        // ==================================================================
+
+        /// <summary>新连接/新握手起点：清掉上一条连接的外观档案与「只警告一次」记录。</summary>
+        void BeginNewPeerConnection(string why)
+        {
+            _profileLogged.Clear();
+            ApplyPeerProfile(null, why);
+        }
+
+        /// <summary>写入/清空当前对端公开外观档案并通知镜像方（`p == null` = 未知/作废）。⛔ 不抛给调用方。</summary>
+        void ApplyPeerProfile(NetPeerProfile p, string why)
+        {
+            bool had = PeerProfile != null;
+            PeerProfile = p;
+            if (p != null)
+                Debug.Log("[Net][PeerProfile] 收到对端公开外观档案（" + why + "）：name=" + p.name
+                        + " · avatar=" + (p.avatarId ?? "<未提供>") + " · title=" + (p.titleId ?? "<未提供>")
+                        + " · border=" + (p.borderId ?? "<未提供>") + " —— 纯展示装饰，不参与身份/握手/对局同步");
+            else if (had)
+                Debug.Log("[Net][PeerProfile] 已清空对端公开外观档案（" + why + "）—— 只影响展示装饰，握手/对局不受影响");
+            var h = OnPeerProfileChanged;
+            if (h == null) return;
+            try { h(p); }
+            catch (Exception e)
+            {
+                // 订阅方（镜像缓存等）出错不许拖垮握手/收包
+                Debug.LogWarning("[Net][PeerProfile] OnPeerProfileChanged 订阅方抛异常（已吞掉，不影响会话）：" + e);
+            }
+        }
+
+        /// <summary>同一条连接上同一个原因只警告一次（避免坏帧/断线刷屏）。</summary>
+        void ProfileLogOnce(string key, string message)
+        {
+            if (_profileLogged.Add(key)) Debug.LogWarning(message);
+        }
+
+        /// <summary>发送本机公开外观档案（仅上述已验证时刻调用）。读 `ProfileData` 只在主线程（本方法只从 Pump/Handle 调）。</summary>
+        void SendOwnPeerProfile()
+        {
+            if (State != NetState.Lobby && State != NetState.InBattle)
+            {
+                ProfileLogOnce("send-state", "[Net][PeerProfile] 当前会话状态 " + State
+                             + " 不是握手成功后的 Lobby/InBattle ⇒ 不发送本机公开外观档案");
+                return;
+            }
+            NetPeerProfile local;
+            try { local = NetPeerProfile.FromLocalProfile(); }
+            catch (Exception e)
+            {
+                ProfileLogOnce("build", "[Net][PeerProfile] 读本机公开外观档案失败 ⇒ 这次不发（只影响装饰，不影响握手/对局）：" + e.Message);
+                return;
+            }
+            string json;
+            if (local == null || !NetPeerProfile.TryToJson(local, out json))
+            {
+                ProfileLogOnce("invalid", "[Net][PeerProfile] 本机公开外观档案不完整（缺显示名/超出上限）⇒ 这次不发；"
+                             + "对端会当作「未提供」，握手/对局不受影响");
+                return;
+            }
+            if (!Send(NetKind.PeerProfile, new MsgPeerProfile { json = json }))
+            {
+                ProfileLogOnce("send-failed", "[Net][PeerProfile] 本机的公开外观档案没发出去（连接不可用）⇒ 对端拿不到我的称号/头像/边框"
+                             + "（只是装饰缺失，不影响握手与对局）");
+                return;
+            }
+            Debug.Log("[Net][PeerProfile] 已发送本机公开外观档案（schema " + NetPeerProfile.SchemaV1 + " · " + json.Length
+                    + " 字符）：name=" + local.name + " · avatar=" + (local.avatarId ?? "<未提供>")
+                    + " · title=" + (local.titleId ?? "<未提供>") + " · border=" + (local.borderId ?? "<未提供>")
+                    + " —— 纯展示装饰，不进动作流/指纹");
+        }
+
+        // ==================================================================
         //  收包
         // ==================================================================
 
@@ -648,6 +750,42 @@ namespace CardPresentation.Net
                     return;
                 }
                 case NetKind.Pong: return;                       // 心跳往返，记时间就够了
+
+                // 🔶 自己设计（非原版）：可选的公开外观档案 —— 只在**当前已验证连接**的 `Handle` 里**就地消费**：
+                //   ⛔ 不放进 `Inbox` ⇒ 不会进 NetBattle.Dispatch（不触发「不认识的联机消息」）、不碰动作流/指纹/`_lastSeq`。
+                //   只认握手成功后的 `Lobby` / `InBattle`；未认证阶段（Handshaking/Connecting/Listening/WaitingReconnect）来的
+                //   一律忽略（同一条连接只出声一次）。畸形/超限/缺名字 ⇒ 清空为「未知」，⛔ 不关连接、不改 PeerName/proof/对局。
+                //   候选替换连接的帧走 `HandlePendingFrame`（到不了这里）⇒ 候选在鉴权阶段发本 kind 只会被丢掉、不会被提升。
+                case NetKind.PeerProfile:
+                {
+                    if (State != NetState.Lobby && State != NetState.InBattle)
+                    {
+                        ProfileLogOnce("recv-state", "[Net][PeerProfile] 在 " + State
+                                     + " 状态收到对端公开外观档案 ⇒ 忽略这一帧（只收握手成功后的 Lobby/InBattle；"
+                                     + "不关连接、不改名字/握手/对局；同一条连接只警告这一次）");
+                        return;
+                    }
+                    var pm = NetProtocol.Unpack<MsgPeerProfile>(f.payload);
+                    if (pm == null || string.IsNullOrEmpty(pm.json))
+                    {
+                        ProfileLogOnce("recv-badframe", "[Net][PeerProfile] 对端发来的 `peer.profile` 帧解不出来（载荷空/坏）"
+                                     + " ⇒ 视为未提供（FoeProfile = null）；不关连接、不影响握手/对局");
+                        ApplyPeerProfile(null, "bad-frame");
+                        return;
+                    }
+                    NetPeerProfile pp;
+                    if (!NetPeerProfile.TryParse(pm.json, out pp))
+                    {
+                        // ⛔ 不把对端原始 json 打进日志（长度/内容不可控）；只说原因分类。
+                        ProfileLogOnce("recv-badjson", "[Net][PeerProfile] 对端发来的公开外观档案不合 schema v1"
+                                     + "（超过 2 KB / 畸形 / 未知 schema / 缺名字）⇒ 丢弃、视为未提供（FoeProfile = null）；"
+                                     + "不关连接、不影响握手/对局");
+                        ApplyPeerProfile(null, "bad-json");
+                        return;
+                    }
+                    ApplyPeerProfile(pp, "recv");
+                    return;
+                }
 
                 case NetKind.Challenge:                          // 只有客机会收到
                 {
@@ -718,6 +856,7 @@ namespace CardPresentation.Net
                     if (why != null)
                     {
                         LastError = why;
+                        ApplyPeerProfile(null, "proof-rejected");   // 🔶 未通过握手 ⇒ 不保留/不接受任何外观档案
                         SetState(NetState.Closed, string.Format(Loc.T("Settings/Online/St/Refused"), why));
                         // 🔴 **2026-10-20（W58-NETFIX · NETPROBE ④）**：原来是 `Send(Ack ok=false, 理由)` 之后
                         //   **立刻** `_t.Close()` —— 与 `bye` 旧形状同构，那句**拒绝理由**可能到不了对面
@@ -735,6 +874,9 @@ namespace CardPresentation.Net
                     else
                     {
                         SetState(NetState.Lobby, string.Format(Loc.T("Settings/Online/St/PeerInLobby"), PeerName));
+                        // 🔶 普通大厅握手成功（Ack ok 已发出）⇒ 在 Lobby 里发**自己**的公开外观档案（纯装饰，可选）；
+                        //   对局中掉线后的 `_wasInBattle` 分支（等 reconnect 报告）不发。
+                        SendOwnPeerProfile();
                         if (OnPeerReady != null) OnPeerReady();
                     }
                     return;
@@ -753,6 +895,7 @@ namespace CardPresentation.Net
                                    ? NetWireText.Unpack(ClampPeerText(m.reason))
                                    : Loc.T("Settings/Online/St/PeerRefused");
                         LastError = why;
+                        ApplyPeerProfile(null, "ack-rejected");   // 🔶 握手被拒 ⇒ 外观档案作废
                         SetState(NetState.Closed, why);
                         // 🔴 **2026-10-20（W58-NETFIX · NETPROBE ③ 的同族顺手）**：这一支原来也是
                         //   `_t.Close()` **硬拆**。对端（主机）在 `case Proof` 拒绝支里刚发完这句
@@ -787,6 +930,9 @@ namespace CardPresentation.Net
                     else
                     {
                         SetState(NetState.Lobby, Loc.T("Settings/Online/St/ClientLobby"));
+                        // 🔶 普通大厅握手成功（收到 Ack ok）⇒ 在 Lobby 里发**自己**的公开外观档案（纯装饰，可选）；
+                        //   对局中重连的 `_wasInBattle` 分支（发 Reconnect 等 Resume）⛔ 不在这里发。
+                        SendOwnPeerProfile();
                         if (OnPeerReady != null) OnPeerReady();
                     }
                     return;
@@ -802,6 +948,7 @@ namespace CardPresentation.Net
                         //   —— 那是 X2 里被点名的旧形状（同一族两处都改成优雅收尾）⇒ 走唯一收口点。
                         bool sentBye = Send(NetKind.Bye, new MsgBye { reason = NetWireText.Pack("Settings/Online/Wire/BadKey") });
                         LastError = Loc.T("Settings/Online/St/RejectBadKey");
+                        ApplyPeerProfile(null, "reconnect-bad-key");   // 🔶 钥匙不对 ⇒ 视为新对端，旧外观档案作废
                         SetState(NetState.Closed, LastError);
                         CloseTransportAfterBye(sentBye);
                         return;
@@ -811,11 +958,15 @@ namespace CardPresentation.Net
                         // 🔴 **2026-10-19（`A1264` X2 · T05）**：同上（`Wire/NoRecord` 那一支）。
                         bool sentBye = Send(NetKind.Bye, new MsgBye { reason = NetWireText.Pack("Settings/Online/Wire/NoRecord") });
                         LastError = Loc.T("Settings/Online/St/RejectNoLog");
+                        ApplyPeerProfile(null, "reconnect-no-record");   // 🔶 重连不成立 ⇒ 旧外观档案作废
                         SetState(NetState.Closed, LastError);
                         CloseTransportAfterBye(sentBye);
                         return;
                     }
                     var (start, actions) = ResumeProvider();
+                    // 🔶 钥匙/重放记录都验过了才走到这里：旧档案先作废，重发 `Resume` 之后再重发自己的一份公开外观档案
+                    //   （纯装饰；上面对 BadKey/NoRecord 两支一个字都不发）。
+                    ApplyPeerProfile(null, "reconnect-resumed");
                     Send(NetKind.Resume, new MsgResume
                     {
                         start = start,
@@ -823,6 +974,7 @@ namespace CardPresentation.Net
                     });
                     SetState(NetState.InBattle, string.Format(Loc.T("Settings/Online/St/ResumeSent"), PeerName, actions?.Count ?? 0));
                     _wasInBattle = false;                      // 追平了：再有人连进来就是新的一桌
+                    SendOwnPeerProfile();                      // 🔶 重连已被确认 ⇒ 重发自己的一份（对端收到 Resume 后也会重发它自己的那份）
                     return;
                 }
                 case NetKind.Resume:                             // 客机收到：全量重放
@@ -839,6 +991,10 @@ namespace CardPresentation.Net
                     var actions = list != null ? list.items : new List<MsgAction>();
                     SetState(NetState.InBattle, string.Format(Loc.T("Settings/Online/St/ResumeCaughtUp"), actions.Count));
                     _wasInBattle = false;
+                    // 🔶 收到 `Resume` = 重连已被主机确认（钥匙验过）⇒ 旧档案先作废；随后重发**自己**的一份公开外观档案，
+                    //   并接收主机在 `Resume` 之后重发的那份（TCP 有序：先 Resume 后 PeerProfile）。纯装饰，不改重放/指纹。
+                    ApplyPeerProfile(null, "resumed");
+                    SendOwnPeerProfile();
                     if (OnResumed != null) OnResumed(m.start, actions);
                     return;
                 }
@@ -872,6 +1028,7 @@ namespace CardPresentation.Net
                                 + "这一档只剩「本机没走 Close 的换会话/夹具路径」，正常真连应看不到它】");
                     Debug.Log("[Net] 收到 `bye`（reason = "
                             + (m != null && m.reason != null ? ClampPeerText(m.reason) : "<null>") + "）");
+                    ApplyPeerProfile(null, "peer-bye");   // 🔶 对端离开 ⇒ 公开外观档案作废（不让旧装饰留给下一位对端）
                     SetState(NetState.Closed, why);
                     // 🔴 **2026-10-20（W58-NETFIX · NETPROBE ③）**：原来这里 `_t.Close()` **硬拆** ——
                     //   本机确实没东西要发，但对端可能还在它那 200 ms 排空里（`CloseGracefully` 等 FIN），
@@ -976,6 +1133,7 @@ namespace CardPresentation.Net
         {
             string key = reason ?? "Settings/Online/Wire/PeerDone";
             bool sentBye = false; _wasInLobbyMatch = false;   // 🔴 2026-10-28（B88-E8c）：本机主动关台 ⇒ 那条粘性标志作废（别让它把下一次会话拖进自动重连）
+            BeginNewPeerConnection("close");                  // 🔶 关台/换连接（构造后的 StartHost/Connect/CheckConnection 也先走这里）⇒ 公开外观档案与警告记录复位
             if (say)
             {
                 if (_t == null || !_t.IsConnected || State == NetState.Off)

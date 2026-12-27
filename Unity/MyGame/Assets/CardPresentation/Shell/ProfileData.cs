@@ -2006,5 +2006,161 @@ namespace CardPresentation
             v.highestValue = AchievementHighestValue(id);
             return v;
         }
+
+        // ============================================================ 会话453 · N-07b：离线本地 Player ID（类尾追加）
+        //
+        // 🔶 自己设计（非原版）：**离线本地 Player ID**（`LOCAL-` + 12 位 Crockford Base32）。
+        //   · 原版这一格 = `PlayerDataManager.PlayfabId`（服务器下发的 PlayFab 账户 id，32 位 hex）；本仓离线形态没有那条
+        //     账户域 ⇒ 那一串**本地不存在**，⛔ 不伪造、⛔ 不拿玩家名 / 硬件 / 账号 / 密码派生它；
+        //   · local-first 补缺口径：每一份 D4 存档 / 安装有一个**稳定**、**一眼看得出是离线本地**的 id，只用于档案页显示与
+        //     「点击复制」；它**不是官方账户 id**，不代表任何 PlayFab 身份；
+        //   · 存在哪儿 = `SaveCenter` 的独立自定键 `_ours_LocalPlayerId`（⛔ 不进 `SaveDto` / `LegacySaveReader.ProfileFields`，
+        //     ⛔ 不动 `profile.json` 与 `CosmeticData` 的既有形状 ⇒ 零迁移、老档一个字节不变）；
+        //     真 Play：`SaveRoot.Path/WarpforgeSave/_ours_LocalPlayerId.json`（= `SaveCenter.PathOf(LocalPlayerIdKey)`；
+        //     env `WF_REPLICA_SAVE_ROOT` 启用时跟随隔离根 / 自检 `SaveCenter.OverrideRoot` 跟随临时根）；
+        //     批处理且没设 `OverrideRoot` ⇒ `SaveCenter.StoreOn == false` ⇒ **只在内存里**，⛔ 绝不碰玩家真存档；
+        //   · 生成时机 = 第一次读 `LocalPlayerId`（档案窗建 `PlayerId` 行 / 点复制）。生成一次后缓存；落盘成功后再读只回缓存，
+        //     **不重复生成**；重启后从 `_ours_LocalPlayerId` 读回同一条。键缺失 / 值不合法 ⇒ 生成新的并尝试写回一次；
+        //     写盘失败（无落盘 / 磁盘错误 / 未来版本被拒）⇒ 本次运行仍稳定用内存里那一条，出声说明重启会变；
+        //   · ⛔ 与 `SettingsWindow.AccountState.PlayerId`（账户页本地夹具 / 云账户 pid）**没有任何关系**，互不读写。
+
+        /// <summary>🔶 自己设计（非原版）：离线本地 Player ID 在 `SaveCenter` 的存档键（`_ours_` 前缀由 `SaveKeys.IsKnown` 放行 ⇒ 不改 51 条键表）。</summary>
+        public const string LocalPlayerIdKey = "_ours_LocalPlayerId";
+
+        /// <summary>🔶 自己设计（非原版）：离线本地 Player ID 的可见前缀 —— 一眼区别于 PlayFab 的 32 位 hex。</summary>
+        public const string LocalPlayerIdPrefix = "LOCAL-";
+
+        /// <summary>🔶 自己设计（非原版）：前缀之后的随机字符数（12 × 5 bit = 60 bit 熵）。</summary>
+        public const int LocalPlayerIdChars = 12;
+
+        /// <summary>Crockford Base32 字母表（去掉易混的 I / L / O / U；只出大写，格式校验大小写敏感）。</summary>
+        const string LocalPlayerIdAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+        /// <summary>`_ours_LocalPlayerId` 的 payload 形状（`JsonUtility` 只认 public 字段；`_v` 信封由 `SaveCenter` 套）。</summary>
+        [Serializable]
+        public class LocalPlayerIdDto
+        {
+            public string localPlayerId = "";
+        }
+
+        static readonly object _localPlayerIdGate = new object();
+        static string _localPlayerId;          // null = 还没解析过（懒生成一次后一直有值）
+
+        /// <summary>🔶 自己设计（非原版）：本存档 / 安装的**离线本地 Player ID**（形如 `LOCAL-7K3M9Q2XW4RT`，**不是 PlayFabId**）。
+        /// <para>**全工程唯一来源**：档案页 `PlayerId` 那一行的值（<see cref="ProfileTab.IdLine"/>）与点击复制
+        /// （`ProfileTab.PlayerIdForCopy`）都读这里；⛔ 别在别处另生成 / 另存一份。</para>
+        /// <para>第一次读时解析：存档里有合法值 ⇒ 原样返回；没有 ⇒ 用密码学随机数生成并落盘一次。之后只读缓存。</para></summary>
+        public static string LocalPlayerId
+        {
+            get
+            {
+                string id = _localPlayerId;
+                if (id != null) return id;
+                lock (_localPlayerIdGate)
+                {
+                    if (_localPlayerId == null) _localPlayerId = ResolveOrCreateLocalPlayerId();
+                    return _localPlayerId;
+                }
+            }
+        }
+
+        /// <summary>🔶 自己设计（非原版）：新生成一条离线本地 ID（**纯函数，不读不写存档**；生产只由 <see cref="ResolveOrCreateLocalPlayerId"/> 调，自检可直接验格式）。
+        /// 熵源 = `System.Security.Cryptography.RandomNumberGenerator`（密码学随机，⛔ 非 `UnityEngine.Random` / 时间种子 / 硬件 id），
+        /// 取 8 字节（64 bit）编成 12 个 Crockford Base32 字符（高 4 bit 不参与 ⇒ 60 bit 熵）；与账户 / 密码无关。</summary>
+        public static string NewLocalPlayerId()
+        {
+            var bytes = new byte[8];
+            using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create())
+                rng.GetBytes(bytes);
+            ulong v = 0;
+            for (int i = 0; i < bytes.Length; i++) v = (v << 8) | bytes[i];
+            var sb = new System.Text.StringBuilder(LocalPlayerIdPrefix.Length + LocalPlayerIdChars);
+            sb.Append(LocalPlayerIdPrefix);
+            for (int i = 0; i < LocalPlayerIdChars; i++)
+            {
+                sb.Append(LocalPlayerIdAlphabet[(int)(v & 31UL)]);
+                v >>= 5;
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>🔶 自己设计（非原版）：离线本地 ID 的纯格式校验 —— `LOCAL-` 前缀 + 恰好 12 位 Crockford Base32 大写字符
+        /// （`0-9` / `A-Z` 去掉 `I L O U`；总长 18）。⚠️ 只验形状、不碰盘，不代替存档读取的合法性判断。</summary>
+        public static bool IsValidLocalPlayerId(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return false;
+            if (id.Length != LocalPlayerIdPrefix.Length + LocalPlayerIdChars) return false;
+            if (!id.StartsWith(LocalPlayerIdPrefix, StringComparison.Ordinal)) return false;
+            for (int i = LocalPlayerIdPrefix.Length; i < id.Length; i++)
+                if (LocalPlayerIdAlphabet.IndexOf(id[i]) < 0) return false;
+            return true;
+        }
+
+        /// <summary>第一次读 <see cref="LocalPlayerId"/> 时走这里：先读 `_ours_LocalPlayerId`，没有 / 不合法才生成并落盘一次。
+        /// 🔶 自己设计（非原版）：离线本地 ID 的生成 / 读取 / 落盘（原版从服务器拿 `PlayfabId`）。</summary>
+        static string ResolveOrCreateLocalPlayerId()
+        {
+            string why = "首次运行（存档里没有 `" + LocalPlayerIdKey + "`）";
+            if (SaveCenter.Exists(LocalPlayerIdKey))   // 先探存在性：键缺失是正常首跑，⛔ 别让 GetRaw 刷一条「缺 key」日志
+            {
+                string raw = SaveCenter.GetRaw(LocalPlayerIdKey);   // 坏档 / 未来版本 ⇒ null（SaveCenter 已出声；未来版本写回也会被它拒绝）
+                if (!string.IsNullOrEmpty(raw))
+                {
+                    string stored = null;
+                    try
+                    {
+                        var dto = JsonUtility.FromJson<LocalPlayerIdDto>(raw);
+                        stored = dto != null ? dto.localPlayerId : null;
+                    }
+                    catch (Exception e)
+                    {
+                        Debug.LogWarning("[Profile] 离线本地 Player ID 存档解析失败（`" + LocalPlayerIdKey + "`）：" + e.Message + " ⇒ 重新生成");
+                    }
+                    if (IsValidLocalPlayerId(stored))
+                    {
+                        Debug.Log("[Profile] 离线本地 Player ID 从存档读回（🔶 自己设计（非原版）：离线本地 ID，不是 PlayfabId；长度 " + stored.Length
+                                + " · key `" + LocalPlayerIdKey + "`）");
+                        return stored;
+                    }
+                    if (stored != null) why = "存档里的值不合法（长度 " + stored.Length + "）";
+                    else why = "存档 payload 里没有 localPlayerId";
+                }
+                else why = "存档读不出来（坏档 / 未来版本；见上面 `[SaveCenter]` 日志）";
+            }
+
+            string fresh = NewLocalPlayerId();
+            if (!SaveCenter.StoreOn)
+            {
+                // 批处理 / 没设 OverrideRoot：按 SaveCenter 的落盘门**不写盘**（⛔ 不碰玩家真档）⇒ 只在内存里，本进程内稳定
+                Debug.Log("[Profile] 已生成离线本地 Player ID（🔶 自己设计（非原版）：离线本地 ID，不是 PlayfabId；" + why
+                        + "；长度 " + fresh.Length + "）⇒ 落盘关着（批处理 / 无落盘）⇒ **只在内存里**，本进程内稳定、不碰真存档");
+                return fresh;
+            }
+
+            bool ok = false;
+            try
+            {
+                var dto = new LocalPlayerIdDto { localPlayerId = fresh };
+                ok = SaveCenter.SetRaw(LocalPlayerIdKey, JsonUtility.ToJson(dto));
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Profile] 离线本地 Player ID 写盘抛异常（`" + LocalPlayerIdKey + "`）：" + e.Message);
+            }
+            if (ok)
+                Debug.Log("[Profile] 已生成并落盘离线本地 Player ID（🔶 自己设计（非原版）：离线本地 ID，不是 PlayfabId；" + why
+                        + "；长度 " + fresh.Length + " · `" + SaveCenter.PathOf(LocalPlayerIdKey) + "`）");
+            else
+                Debug.LogWarning("[Profile] 离线本地 Player ID 已生成但**没能落盘**（`" + LocalPlayerIdKey + "`："
+                               + (SaveCenter.LastWriteError ?? "未知原因") + "；" + why + "）⇒ 本次运行只在内存里，重启会变（⛔ 不是账户 id，不影响云账户）");
+            return fresh;
+        }
+
+        /// <summary>🔶 仅 Editor 自检：把内存缓存清掉，让下一次读 <see cref="LocalPlayerId"/> 重新走「读盘 / 生成」。
+        /// ⚠️ **不删盘上任何东西**（⛔ 生产路径别调）；自检配合 `SaveCenter.OverrideRoot = 临时目录` 验重启稳定。</summary>
+        public static void ResetLocalPlayerIdCacheForTest()
+        {
+            lock (_localPlayerIdGate) { _localPlayerId = null; }
+        }
     }
 }

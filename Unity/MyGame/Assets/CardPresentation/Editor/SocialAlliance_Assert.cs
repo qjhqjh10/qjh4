@@ -1089,6 +1089,15 @@ public static class SocialAlliance_Assert
                 {
                     var bs = Deep(duel.transform, "Button Skirmish"); var bc = Deep(duel.transform, "Button Classic");
                     Tr(bs != null && bc != null && bs.gameObject.activeSelf && bc.gameObject.activeSelf, "N6 ★ 离线适配：两个模式钮都可见（原版不在活动期会整颗隐藏 ⇒ 离线显式放开入口）");
+                    // 🆕 会话453（N-08c）：原版两颗 Button Text 各挂 I2.Localize（MainMenu/GameMode/Skirmish|Classic，LocalizeOnAwake=1）；
+                    // prefab 的 'Skirmish'/'Continue' 只是 m_text 出厂字面量。复刻运行时文案 = 当前语档词条译文。
+                    string skTxt = bs != null ? LabelText(Child(bs, "Button Text")) : null;
+                    string clTxt = bc != null ? LabelText(Child(bc, "Button Text")) : null;
+                    C(skTxt, Loc.T("MainMenu/GameMode/Skirmish"), "N6b ★ Duel `Button Skirmish/Button Text` = 原版词条 MainMenu/GameMode/Skirmish 当前语档译文（实得 " + (skTxt ?? "<null>") + "）");
+                    C(clTxt, Loc.T("MainMenu/GameMode/Classic"), "N6c ★ Duel `Button Classic/Button Text` = 原版词条 MainMenu/GameMode/Classic 当前语档译文，不再是模板字面量 Continue（实得 " + (clTxt ?? "<null>") + "）");
+                    Tr(Loc.T("MainMenu/GameMode/Skirmish") != "MainMenu/GameMode/Skirmish" && Loc.T("MainMenu/GameMode/Classic") != "MainMenu/GameMode/Classic"
+                       && Loc.T("MainMenu/GameMode/Classic") != "Continue",
+                       "N6d （前提）两条词条当前语档有真译文且 Classic ≠ 模板字面量 Continue（防键名退化/英文旧值假绿）");
                     var skWb = bs != null && Child(bs, "Hit") != null ? ButtonOf(Child(bs, "Hit")) : null;
                     var clWb = bc != null && Child(bc, "Hit") != null ? ButtonOf(Child(bc, "Hit")) : null;
                     Tr(skWb != null && skWb.Interactable && !skWb.SoftDisabled, "N7 ★ Skirmish 钮可交互（不再因无活动卡组而灰）");
@@ -1230,6 +1239,17 @@ public static class SocialAlliance_Assert
                         var icQ = pbQ != null ? Child(pbQ, "icon") : null;
                         C(txQ != null ? LabelText(txQ) : null, wantFree, "Q5 ★ UI `Price Display Button/text` 显示官方 MainMenu/Free（原版 Initialize → createButton.Setup(price) → PriceDisplay.Setup 会重写 prefab 样例）");
                         Tr(icQ != null && !icQ.gameObject.activeSelf, "Q6 ★ UI 上免费货币图标已隐藏（icon 节点 inactive）");
+                        // 🆕 会话453（N-08a）：原版 HLG 重排。纯函数断两态几何（模板双件=prefab dump；免费单件=组中心），
+                        // 再断建盟页这次构建真的走了免费重排（节点最终世界位置另由 MainMenuScene 的 CheckAtWorld 逐 px 钉住）。
+                        string layWhy;
+                        Tr(AllianceCreationPriceLayout.SelfCheck(out layWhy),
+                           "Q6b ★ 原版 HLG 模型：模板态(icon可见+文本67.06) 复现 dump text 546.75..613.81 / icon 495.15..542.06；免费单件态文字中心=组中心 552.134、宽88左右对称" + (layWhy == null ? "" : " —— 异常：" + layWhy));
+                        Tr(AllianceCreationPriceLayout.LastReflowApplied && txQ != null && txQ.GetComponent<Label>() != null,
+                           "Q6c ★★ 建盟页构建走过免费态 HLG 重排（icon 隐藏 + FixLayout ⇒ MiddleCenter 单文字居中；LastReflowApplied=" + AllianceCreationPriceLayout.LastReflowApplied
+                           + " · 量宽有效=" + AllianceCreationPriceLayout.LastMeasureValid + " · 量得首选宽 " + AllianceCreationPriceLayout.LastMeasuredWidthPx.ToString("F2") + "px · 写回排版框 " + AllianceCreationPriceLayout.LastBoxWidthPx.ToString("F2") + "px）");
+                        Tr(AllianceCreationPriceLayout.GroupCenterPx > 552.13f && AllianceCreationPriceLayout.GroupCenterPx < 552.14f
+                            && Mathf.Abs(AllianceCreationPriceLayout.IconAdvancePx - 56.295912f) < 0.001f,
+                           "Q6d 模型常量来自原版 prefab：组中心 " + AllianceCreationPriceLayout.GroupCenterPx.ToString("F5") + "px（437.553+229.162/2）· 图标推进 46.91326×1.2=" + AllianceCreationPriceLayout.IconAdvancePx.ToString("F6"));
                         var noteQ = Deep(cvQ.transform, "OfflinePriceBoundary");
                         string noteQt = noteQ != null ? LabelText(noteQ) : null;
                         Tr(!string.IsNullOrEmpty(noteQt) && noteQt.Contains("非官方") && noteQt.Contains("假服务器") && noteQt.Contains("C1"),
@@ -1311,7 +1331,13 @@ public static class SocialAlliance_Assert
                     C(defsR[0].Id, AllianceTrophyModel.DefaultTrophyId, "R2 第 1 条仍是 Default_Trophy");
                     Tr(!defsR[0].IsOfflinePlaceholder && defsR[0].IsFeatured, "R2b Default_Trophy 不标离线占位且是 featured（当前组徽章 Default_Trophy）");
                     int[] wantArmy = { 10, 50, 20, 60, 40, 30, 80, 70, 90, 100, 110, 120, 130 };
-                    bool okIds = true, okTitles = true, okFlags = true, okMile = true, okArmy = true, okDesc = true; string bad = "";
+                    // 🆕 会话453（N-08b）：占位徽记改走各阵营官方 Forge 徽章（AllianceBadge SO 的 cardArmy 实读；id 表 = AllianceBadgeArt.Entries）。
+                    // 这是 🔶 自己设计的「占位阵营 → 官方 Forge 徽章图」映射；假服务器现行模板仍是 Default_Badge，官方奖杯奖励表仍查不到。
+                    string[] wantBadge = { "UM_Forge_Badge", "BL_Forge_Badge", "GOFF_Forge_Badge", "LEV_Forge_Badge", "SAU_Forge_Badge",
+                                           "SH_Forge_Badge", "SOR_Forge_Badge", "TAU_Forge_Badge", "GSC_Forge_Badge", "AM_Forge_Badge",
+                                           "DA_Forge_Badge", "EC_Forge_Badge", "SW_Forge_Badge" };
+                    bool okIds = true, okTitles = true, okFlags = true, okMile = true, okArmy = true, okBadgeMap = true, okBadgeArt = true, okDesc = true; string bad = "", badBadge = "";
+                    var seenBadgeIdsR = new HashSet<string>(); var seenSpritesR = new HashSet<string>();
                     for (int i = 0; i < 13; i++)
                     {
                         var d = defsR[i + 1]; string wantId = "Trophy_" + (i + 1);
@@ -1319,19 +1345,26 @@ public static class SocialAlliance_Assert
                         string tt = Loc.T(d.TitleTerm) ?? "";
                         if (d.TitleTerm != "SocialMenu/Alliances/Trophy/" + wantId || tt.Length == 0 || tt == d.TitleTerm) { okTitles = false; bad += " title#" + wantId + "=" + tt; }
                         if (d.IsFeatured || !d.KeepPointsOnLeave || d.HideIfNotAchieved || d.DontShowProgress) okFlags = false;
-                        if (d.RewardBadgeId != "Default_Badge" || d.Army != wantArmy[i]) okArmy = false;
+                        if (d.Army != wantArmy[i]) okArmy = false;
+                        if (d.RewardBadgeId != wantBadge[i]) { okBadgeMap = false; badBadge += " " + wantId + "→" + (d.RewardBadgeId ?? "<null>") + "(期望" + wantBadge[i] + ")"; }
+                        string spriteR;
+                        if (!AllianceBadgeArt.TryGetSpriteName(d.RewardBadgeId, out spriteR) || !seenBadgeIdsR.Add(d.RewardBadgeId) || !seenSpritesR.Add(spriteR))
+                        { okBadgeArt = false; badBadge += " art#" + wantId + "=" + (spriteR ?? "<无>"); }
                         if (d.DescTerm != AllianceTrophyModel.OfflinePlaceholderDescTerm) okDesc = false;
                         var m = d.MilestoneTargets;
                         if (m == null || m.Length != 3 || m[0] != 10 || m[1] != 25 || m[2] != 50) okMile = false;
                     }
                     Tr(okIds, "R3 ★ 后 13 条 = Trophy_1..Trophy_13 且全部 IsOfflinePlaceholder=true（🔶 照假服务器自设计配置投影，不冒充官方 SO）" + (okIds ? "" : " 异常:" + bad));
                     Tr(okTitles, "R4 13 条标题都走官方 13 语言表实存词条 SocialMenu/Alliances/Trophy/Trophy_1..13（有真实译文，不是自造键）" + (okTitles ? "" : " 异常:" + bad));
-                    Tr(okMile && okArmy && okFlags, "R5 ★ 占位数值照假服务器配置：里程碑 [10,25,50] · 奖励 Default_Badge · keepPointsOnLeave=true · hideIfNotAchieved=false · dontShowProgress=false · IsFeatured=false · army 映射 10/50/20/60/40/30/80/70/90/100/110/120/130");
-                    Tr(okDesc, "R6 描述借 Default_Trophy 的描述词条（假服务器同款兜底；🔶 不是 Trophy_N 的官方独立描述）");
+                    Tr(okMile && okArmy && okFlags, "R5 ★ 占位数值照假服务器配置：里程碑 [10,25,50] · keepPointsOnLeave=true · hideIfNotAchieved=false · dontShowProgress=false · IsFeatured=false · army 映射 10/50/20/60/40/30/80/70/90/100/110/120/130");
+                    Tr(okBadgeMap, "R5b ★★ 占位徽记 = 🔶 自己设计的占位映射：按 army 取该阵营官方 Forge 徽章 id（UM/BL/GOFF/LEV/SAU/SH/SOR/TAU/GSC/AM/DA/EC/SW_Forge_Badge；不是假服务器模板的 Default_Badge，也不声称官方奖杯奖励表）" + (okBadgeMap ? "" : " 异常:" + badBadge));
+                    Tr(okBadgeArt && seenBadgeIdsR.Count == 13 && seenSpritesR.Count == 13 && !seenBadgeIdsR.Contains(AllianceBadgeArt.DefaultBadgeId),
+                       "R5c ★ 13 个占位奖励徽章 id 互异、全部命中官方 AllianceBadge SO 映射（13 个不同 Sprite）、无一回落 Default_Badge（实得 " + seenBadgeIdsR.Count + " ids / " + seenSpritesR.Count + " sprites）" + (okBadgeArt ? "" : " 异常:" + badBadge));
+                    Tr(okDesc, "R6 描述仍借 Default_Trophy 的描述词条（官方 Trophy_N 独立描述查不到；假服务器同款兜底，🔶 非官方）");
                     C(AllianceTrophyModel.VisibleCountOrMinusOne, 14, "R7 ★ 可见定义数（网格格数）= 14：假服务器 14 条 hideIfNotAchieved 全 false");
                     C(AllianceTrophyModel.AchievedVisibleCount, 1, "R8 ★★ 已达成数 = 1：只有 targetValue=0 的 Default_Trophy CurrentTier=1；13 条占位 0 分停 0 档（原版页头计数 = currentTier>0 的枚数）");
                     C(SocialData.AllianceTrophies, 1, "R9 SocialData.AllianceTrophies（达成数投影）仍 = 1");
-                    // 页头（H31 已在 H 段断过真实节点）：featured 仍是 Default，不因多了 13 条占位而变
+                    // 页头（H31 已在 H 段断过真实节点）：featured 仍是 Default，不因多了 13 条占位（或换了占位徽记图）而变
                     var feat = defsR[0]; Tr(feat.IsFeatured && AllianceTrophyModel.IsVisible(feat, AllianceTrophyModel.StateOf(feat)), "R10 featured 仍是 Default_Trophy 且可见（占位全 IsFeatured=false ⇒ 页头展示/描边不变）");
                     var t1 = AllianceTrophyModel.Find("Trophy_1"); var s1 = AllianceTrophyModel.StateOf(t1);
                     C(AllianceTrophyModel.CurrentTier(t1, s1), 0, "R11 Trophy_1 在 0 分组分下 = 0 档（不伪造已达成进度）");
@@ -1340,6 +1373,33 @@ public static class SocialAlliance_Assert
                     AllianceTrophyModel.SetScoreForTest("Trophy_1", 10); var s1b = AllianceTrophyModel.StateOf(t1);
                     C(AllianceTrophyModel.CurrentTier(t1, s1b), 1, "R13 注分 10 到 Trophy_1 ⇒ 到第 1 档（占位定义走同一档位换算）");
                     C(AllianceTrophyModel.AchievedVisibleCount, 2, "R14 达成数随之 1 → 2（Default + Trophy_1）");
+                    // ---- R16–R18（会话453 · N-08b）：占位映射 helper 的两侧 + 详情弹窗展示文案显式标注占位 ----
+                    string fbR;
+                    bool mapUm = AllianceBadgeArt.TryGetForgeBadgeIdForArmy(10, out fbR) && fbR == "UM_Forge_Badge";
+                    bool mapBl = AllianceBadgeArt.TryGetForgeBadgeIdForArmy(50, out fbR) && fbR == "BL_Forge_Badge";
+                    bool mapNone = !AllianceBadgeArt.TryGetForgeBadgeIdForArmy(0, out fbR) && !AllianceBadgeArt.TryGetForgeBadgeIdForArmy(-10, out fbR)
+                                   && !AllianceBadgeArt.TryGetForgeBadgeIdForArmy(999, out fbR) && fbR == null;
+                    int forgeHits = 0; bool onlyForge = true;
+                    for (int a = 10; a <= 130; a += 10)
+                    {
+                        string idA;
+                        if (AllianceBadgeArt.TryGetForgeBadgeIdForArmy(a, out idA)) { forgeHits++; if (!idA.EndsWith("_Forge_Badge", StringComparison.Ordinal)) onlyForge = false; }
+                    }
+                    Tr(mapUm && mapBl && mapNone && forgeHits == 13 && onlyForge,
+                       "R16 占位徽章 helper：army10→UM_Forge_Badge（不是 UM_Event_Badge）· army50→BL_Forge_Badge（不是 BL_Event1_Badge）· 13 个 army 全命中 Forge 徽章 · 0/负/未知(999) 返回 false 且不出 id（实得 hits=" + forgeHits + "）");
+                    string baseDescR = Loc.T(AllianceTrophyModel.OfflinePlaceholderDescTerm) ?? "";
+                    var viewDefR = AllianceMemberTab.BuildTrophyView(defsR[0], AllianceTrophyModel.StateOf(defsR[0]), AllianceTrophyModel.CurrentTier(defsR[0], AllianceTrophyModel.StateOf(defsR[0])));
+                    Tr(baseDescR.Length > 0 && viewDefR.Description == baseDescR && !viewDefR.Description.Contains("离线占位"),
+                       "R17 官方 Default_Trophy 的详情弹窗描述 = 官方词条原文、**不加**占位声明（实得「" + (viewDefR.Description ?? "<null>") + "」）");
+                    bool allNoticeR = true; string noticeR = AllianceTrophyModel.OfflinePlaceholderNotice;
+                    for (int i = 1; i < defsR.Length; i++)
+                    {
+                        var dv = defsR[i]; var sv = AllianceTrophyModel.StateOf(dv);
+                        var vv = AllianceMemberTab.BuildTrophyView(dv, sv, AllianceTrophyModel.CurrentTier(dv, sv));
+                        if (vv.Description != baseDescR + "\n\n" + noticeR) { allNoticeR = false; bad += " notice#" + dv.Id; }
+                    }
+                    Tr(allNoticeR && noticeR.Contains("离线占位") && noticeR.Contains("非官方") && noticeR.Contains("Forge"),
+                       "R18 ★ 13 条占位奖杯的详情弹窗展示描述 = 借 Default 正文 + 🔶 自拟《离线占位·非官方》声明（明示定义/描述非官方、徽记是按阵营借的官方 Forge 图占位）" + (allNoticeR ? "" : " 异常:" + bad));
                 }
                 SocialData.ResetAllianceOfflineForTest();
                 Tr(!AllianceTrophyModel.HasDefs && AllianceTrophyModel.Find("Trophy_1") == null && AllianceTrophyModel.AchievedVisibleCount == -1,

@@ -240,19 +240,21 @@ public static class B143_R4_Assert
         C(BoosterOpenOwned.OwnedDropTableCount("DT Ultramarines All"), 2, "G8 展开后掉落表 **−1**（3 → 2）");
 
         // ---------------------------------------------------------------- H 商店格 → 容器 id 映射（`🔶 自己设计`）
-        MenuCheck.Section(_sink, "H 商店格 → 容器 `uniqueId` 映射：UM/SW 有值且能查到；Sautekh/Leviathan/VIP 显式 null + 出声");
+        MenuCheck.Section(_sink, "H 商店格 → 容器 `uniqueId` 映射（会话444起第0页 = 官方 11 个 ShopContainer 货架）：逐件查到真实容器 id；VIP 页显式 null + 出声");
         BoosterOpenOwned.ResetUnmappedNotesForTest();
         C(BoosterOpenOwned.ContainerIdOf(0, 0), "Booster Pack Ultramarines",
-           "H1 第 0 页第 0 件（`Ultramarines Booster`）⇒ `Booster Pack Ultramarines`");
-        C(BoosterOpenOwned.ContainerIdOf(0, 2), "Booster Pack Space Wolves",
-           "H2 第 0 页第 2 件（`Space Wolves Booster`）⇒ `Booster Pack Space Wolves`");
+           "H1 第 0 页第 0 件（官方货架首件）⇒ `Booster Pack Ultramarines`");
+        C(BoosterOpenOwned.ContainerIdOf(0, 2), "Booster Pack Legendary Ultramarines",
+           "H2 第 0 页第 2 件（官方货架序）⇒ `Booster Pack Legendary Ultramarines`");
         BoosterContainerRow _crow;
         Tr(BoosterTables.TryGetContainer(BoosterOpenOwned.ContainerIdOf(0, 0), out _crow) && _crow != null,
            "H3 映射到的 id **能在 `booster_tables.json` 里查到**（⛔ 不是编的）");
         Tr(BoosterTables.TryGetContainer(BoosterOpenOwned.ContainerIdOf(0, 2), out _crow) && _crow != null,
-           "H4 同上（Space Wolves）");
-        C(BoosterOpenOwned.ContainerIdOf(0, 1), null, "H5 `Sautekh Booster` ⇒ **显式 null**（本地没有这一族的容器 SO，⛔ 编 id）");
-        C(BoosterOpenOwned.ContainerIdOf(0, 3), null, "H6 `Leviathan Booster` ⇒ 显式 null");
+           "H4 同上（Legendary Ultramarines）");
+        C(BoosterOpenOwned.ContainerIdOf(0, 1), "Booster Pack Ultramarines Expansion",
+           "H5 第 0 页第 1 件（官方货架序）⇒ `Booster Pack Ultramarines Expansion`");
+        C(BoosterOpenOwned.ContainerIdOf(0, 3), "Booster Pack Legendary Ultramarines Expansion",
+           "H6 第 0 页第 3 件（官方货架序）⇒ `Booster Pack Legendary Ultramarines Expansion`");
         C(BoosterOpenOwned.ContainerIdOf(3, 0), null, "H7 `VIP Booster Cache` ⇒ 显式 null");
         string _r;
         RuleEngine.CardDef[] _defs;

@@ -42,6 +42,11 @@ namespace CardPresentation
                 // 与「服务端回包 → `CollectSingleReward`」同一形状：原版拿到的就是 `RewardInfo` 列表。
                 RewardService.CollectSingleReward(RewardInfo.FromSpec(rewards[k]));
             }
+            // 🔶 自己设计（非原版）：**本地锻造点来源**（2026-12-27 N-07 离线闭环）。原版锻造点只由服务端奖励项发；离线版
+            //   改为「每完成一次本地战役节点领奖 ⇒ 给锻造厂当前选中的阵营 +10 点」（`ForgeData.CampaignRewardClaimPoints`），
+            //   由 ForgeData 落盘 `_ours_ForgeLocal` 并刷 ForgeBadge。一次节点领奖只调一次（不是每条奖励各一次）；
+            //   ⛔ 不挂战斗结算、不挂锻造自己（避免自循环刷点）。只在 `ClaimForTest` 的 Claimable 闸之后 / 教程首节点自动领取时走到。
+            ForgeData.AwardCampaignRewardClaimPoints();
         }
     }
 }

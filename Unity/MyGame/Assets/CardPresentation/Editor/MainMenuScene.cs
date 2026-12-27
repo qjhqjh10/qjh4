@@ -7257,7 +7257,7 @@ public static class MainMenuScene
                         CheckAtWorld(FindChild(pidN, "Image"), 350.67f, 377.85f, 867.88f, 906.87f,
                                      "`PlayerId/Image`（复制图标 `40k_profile_icon_copy` 27×39 · preserveAspect）");
                         CheckText(TextOf(FindChild(pidN, "playerIdText")), ProfileTab.IdLine,
-                                  "PlayerId 那一行 = **空态**（ⓒ：原版拷的是服务器上的 PlayfabId，我们一条都没有）");
+                                  "PlayerId 那一行 = 🔶 离线本地 ID 行（`LOCAL-` + 12 位 Crockford Base32，会话453 N-07b 起；⛔ 不是原版服务器上的 PlayfabId）");
                         var clN = FindChild(pf, "Consecutive login days");
                         CheckTrue(clN != null && !clN.gameObject.activeSelf,
                                   "`Consecutive login days` **建成但关着**（prefab 出厂 F + 全包查不到激活点）");
@@ -12344,33 +12344,37 @@ public static class MainMenuScene
                     CheckAtWorld(FindChild(cav, "Name Input"), 432.47f, 1332.47f, 307.95f, 367.35f,
                                  "`Name Input`（打不了字 —— 出声，不静默）");
 
-                    // 🆕 **2026-10-08（波 C3 · A214③）**：`AlliancesTab` 建盟页那颗价格的矩形
-                    //   （`AlliancesTab.cs` 里 `"text"` 那行）**此前没有任何断言** —— A62 ⑫④ 把它按修好的
-                    //   `menu_dump.py` 从 `542.06→609.12` 改成 `546.75→613.81`，而全仓 0 处引用 ⇒ 改回去也不会红。
-                    //   期望值 = **原版 dump 的字面量**（⛔ 不从 `AlliancesTab.cs` 的常量读 —— 那是自证）：
-                    //   `python 工具/menu_dump.py bundle_menus_assets_all "Social Submenu Variant" --depth 16 --md`
-                    //   ⇒ `…/Price Display Button/…/Price Display/text` = **546.75,730.73 → 613.81,777.65**
-                    //   （`字号=40 auto[13.46~40]` · `Center/Capline` · **折行=0**）。
-                    //   🔴 那 **+4.69** 的机理：该格是 `HorizontalLayoutGroup` 的**第二个子件**，前一件 `icon`
-                    //   自带 `m_LocalScale = 1.2` ⇒ 推进量按 `childSize × scaleFactor`、组内居中的起始偏移又按
-                    //   乘过缩放的 requiredSpace 折半 ⇒ 净位移 `46.91 × (1.2 − 1) ÷ 2` = **+4.69**。
-                    //   🔴 **2026-10-11（A317）订正 —— 这一格已经不是「左对齐」那一档了**（原来写的是
-                    //   「`alignLeft` 缺省是 `true` ⇒ 节点被推到**左边缘**」）：W5（A255）把 `AlliancesTab.cs`
-                    //   那一行改成 `alignLeft: false`（原版这一格是 `Center/Capline`）⇒ 节点**不再被推到左边缘**，
-                    //   而是留在 `MenuDraw.Local` 摆的**矩形中心** ⇒ 旧量法（左边缘 = 546.75）**过期**：
-                    //   左边缘现在 = 中心 − **渲染字宽/2**，而字宽是 `SetAutoFitBox` 现算的
-                    //   ⇒ 它**碰巧绿**（字刚好占满框）与**直接红**都可能 —— 两种都不该留。
-                    //   ⇒ 改成**量中心**：`CheckAtWorld` 拿原版**矩形字面量**比节点世界坐标
-                    //   （与 A214③ 那条**兄弟常量** `Change Name Button/Price Display > text` 同一写法）。
-                    //   ⚠️ **鉴别力没变**：这一格在 `HorizontalLayoutGroup` 里是**纯平移**（宽不变）
-                    //   ⇒ 断中心与断左边缘对那 **4.69px** 是等价检出；顺带 y 也被钉上了（旧写法只断 x）。
-                    //   **怎么改坏就红**：把那对常量改回 `542.06/609.12` ⇒ 中心左移 4.69px ≈ 0.0434 世界单位
-                    //   （`CheckAtWorld` 的阈值是 0.01 世界单位 = 1.08px）⇒ 这一条红。
+                    // 🆕 **2026-10-08（波 C3 · A214③）**：`AlliancesTab` 建盟页那颗价格的矩形；原期望
+                    //   `546.75,730.73 → 613.81,777.65`（`menu_dump.py bundle_menus_assets_all "Social Submenu Variant" --depth 16 --md`）
+                    //   是 **prefab 模板双件态**（`icon` 可见 + 文本 `"1000"` 宽67.06）的 HLG 排布结果：
+                    //   前一件 `icon` 自带 `m_LocalScale = 1.2` ⇒ 净位移 `46.91 × (1.2 − 1) ÷ 2 = +4.69`。
+                    //   🔴 **2026-12-27（会话453 · N-08a）订正 —— 那条模板几何不能直接当「运行期默认价」的期望**：
+                    //     · 原版 `CreateAllianceMenu.Initialize` → `PriceDisplayButton.Setup(Price)` → `PriceDisplay.Setup(CurrencyValue)`；
+                    //       免费支（`type==0x28`，离线假服务器 `C1×0`）→ `SetupFree()` → `Setup(Loc("MainMenu/Free"), null)`：
+                    //       先把 `icon.gameObject.SetActive(false)`，末尾 **`contentFixer.FixLayout()`**
+                    //       （`PriceDisplay.cs` ILSpy；`PriceDisplay__Setup.c`/`SetupFree.c`；`LayoutGroupContentFixer__FixLayout.c`）。
+                    //     · `Price Display` prefab 实读：`HorizontalLayoutGroup` `childAlignment=4(MiddleCenter)`、`childControlWidth=0`、
+                    //       `childForceExpandWidth=0`、`childScaleWidth=1`；`LayoutGroupContentFixer.layouts=[这颗 HLG]`、`fixOnEnable=1`；
+                    //       `text` 挂 `ContentSizeFitter m_HorizontalFit=2(PreferredSize)`。
+                    //     · 免费态 icon inactive ⇒ HLG 只排仍激活的 `text` 一个子件 ⇒ `MiddleCenter` 把文字中心放到
+                    //       **`Price Display` 组中心 = x 552.134**（`437.553 + 229.162×0.5`，由 prefab 锚点 (0.037843835..0.9543087) 算），
+                    //       与文字具体宽度无关；左/右 = 552.134 ∓ 首选宽/2。相对旧模板中心 580.282 **左移 28.148px**。
+                    //     · 算式/证据全文 → `Shell/AllianceCreationPriceLayout.cs`；其纯函数 `Compute(true, 67.06)` 仍复现
+                    //       原版模板两格（下方先断，保住历史 prefab 读数），`Compute(false, w)` 给免费态。
+                    //   ⚠️ 原版动态截图里的「Free/免费」精确像素宽（首选宽）本地未实采；中心是布局恒等式，宽度只影响对称两边。
+                    //   ⛔ **怎么改坏会红**：把 `BuildCreateView` 里免费态 `ApplyFreeTextReflow` 调用删掉 ⇒ 节点留在旧模板中心 580.28，
+                    //      离 552.14 差 28px ≫ 1.08px 阈值；只把期望改回旧 546.75..613.81 同理。
                     {
+                        string _whyLay;
+                        CheckTrue(AllianceCreationPriceLayout.SelfCheck(out _whyLay),
+                                  "（N-08a 纯函数）原版 HLG 模型：模板双件态复现 dump icon 495.15..542.06 / text 546.75..613.81；"
+                                + "免费单件态中心 = 组中心 552.134、宽变则对称换边" + (_whyLay == null ? "" : " —— 实得：" + _whyLay));
                         var ptTx = FindChild(FindChild(cav, "Price Display Button"), "text");
-                        CheckAtWorld(ptTx, 546.75f, 613.81f, 730.73f, 777.65f,
-                                     "`Price Display Button … text` 的矩形 = 原版 **546.75,730.73→613.81,777.65**"
-                                     + "（HLG 净位移 +4.69 = `46.91 × (1.2−1) ÷ 2`；旧值 542.06 是丢了这个半格的读数）");
+                        // 免费态文字中心 = 原版 HLG 组中心 552.134（x 区间这里只是围绕该中心的对称占位，中心与宽度无关）；
+                        // y 仍为原版 text 框 730.73..777.65 的中心 754.19（HLG 水平轴不动 y）。
+                        CheckAtWorld(ptTx, 552.134f - 33.53f, 552.134f + 33.53f, 730.73f, 777.65f,
+                                     "`Price Display Button … text`（运行期免费默认价）= 原版 HLG 免费态：**中心 x 552.134**（组中心），"
+                                   + "y 754.19 不变（icon 隐藏后 FixLayout 重排；旧模板双件态中心 580.282 已不适用）");
                         // 🆕 **2026-10-08（波 C3 · A213）**：这一格的 `折行` 也是判例本体 ——
                         //   原版 **`折行=0 · auto[13.46~40] · Center/Capline`**（同一条 dump 的 `折行=` 列），
                         //   而 `SocialWindow.Text` 原来恒折行 ⇒ `AlliancesTab.cs` 那一行本批补了 `wrap: false`。
@@ -15321,8 +15325,23 @@ public static class MainMenuScene
                                       "★ `Button Classic/Hit` = **同一套并集**（350 × 100；实测 "
                                       + $"x {cx1:F2}..{cx2:F2} · y {cy1:F2}..{cy2:F2}）");
                         }
-                        CheckText(TextOf(FindChild(dbtns, "Button Classic")), "Continue",
-                                  "⚠️ `Button Classic` 的文案是 **`Continue`**（节点名叫 `Classic` —— 原档如此）");
+                        // 🆕 **2026-12-27（会话453 · N-08c）**：原期望 `"Continue"` 只抄了 prefab 的序列化 `m_text`。
+                        //   原版 prefab 实读：两颗 Button Text 的同 GO 上各挂 `I2.Loc.Localize`（LocalizeOnAwake=1）：
+                        //   `Button Skirmish/Button Text` → `MainMenu/GameMode/Skirmish`；`Button Classic/Button Text` → `MainMenu/GameMode/Classic`。
+                        //   原版 `DuelPopupWindow.Open()/OnEnable()`（ILSpy）只写 MessageText，不覆盖按钮字 ⇒ 运行期显示词条译文
+                        //   （en：Skirmish / Classic；zh：小冲突 / 经典）。复刻旧实现写死 "Skirmish"/"Continue" = 漏了 Localize，已改走 Loc.T。
+                        //   ⚠️ 期望不能写死英文：当前宿主语档可能是中文。先断词条在表里且有译文，再断两颗钮。
+                        CheckTrue(Loc.HasAnyTerm("MainMenu/GameMode/Skirmish") && Loc.HasAnyTerm("MainMenu/GameMode/Classic"),
+                                  "（前提·N-08c）原版两颗模式钮的 I2 词条 `MainMenu/GameMode/Skirmish` / `MainMenu/GameMode/Classic` 都在表里");
+                        CheckTrue(Loc.T("MainMenu/GameMode/Skirmish") != "MainMenu/GameMode/Skirmish"
+                                  && Loc.T("MainMenu/GameMode/Classic") != "MainMenu/GameMode/Classic",
+                                  "（前提·N-08c）两条词条在当前语档解析得到真译文（不是退化成键名）");
+                        CheckText(TextOf(FindChild(dbtns, "Button Skirmish")), Loc.T("MainMenu/GameMode/Skirmish"),
+                                  "★ `Button Skirmish` 的文案 = 原版运行期词条 `MainMenu/GameMode/Skirmish`（Skirmish/小冲突…；"
+                                + "旧写死英文在中文档必错；prefab 的 m_text='Skirmish' 只是默认值）");
+                        CheckText(TextOf(FindChild(dbtns, "Button Classic")), Loc.T("MainMenu/GameMode/Classic"),
+                                  "★ `Button Classic` 的文案 = 原版运行期词条 `MainMenu/GameMode/Classic`（Classic/经典…；"
+                                + "prefab 序列化 m_text='Continue' 被同 GO 的 Localize 覆盖，不再是运行期文案）");
                         // 🆕 2026-10-09（`A1125`）：关窗钮的**命中区 + 换图层**四连断 ——
                         //   本扇是**绿族**（`Generic Rounded Button Green` → 脸 `Icon` / 图 `40k_bt_close`）。
                         //   ⚠️ 关窗钮的命中节点叫 `Hit`（`:201`）；压暗层那颗才叫 `CloseHit`（`MenuDraw.ShadeHit`）——

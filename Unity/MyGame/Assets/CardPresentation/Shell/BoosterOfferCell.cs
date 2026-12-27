@@ -16,6 +16,15 @@
 //                  icon                      65.7,369.9→112.6,416.8 46.88² ×1.2
 //                  text                     114.7,369.9→206.9,416.8 fs40/base39/auto[13.46~40] Center/Capline 白 NoWrap
 //        Timer / TimedOffer / New / WebShop Button Square Variant —— 原版模板存在但只在有真实数据/开关时启用；本轮真实 11 件均无数据 ⇒ 不画。
+//  · 🆕 会话453（N-06）**原版运行期 rect**（1600×900 actual，实拍+`wf_agent find`；记录 `d:/4/_tmp_view/s453_n06_original_runtime_rects.txt`）：
+//      原版实跑的格根是 `Shop Item Container(Clone)`（`UiContainer`），不是静态 prefab 里那个 372.9×427.9 的归一盒：
+//        根格/`foreground` [296,97,343,266] · `name-bg` [298,264,339,99] · `Price Display Button` [307,323,230,35]（col0,row0；余格见 ShopTabPage.Flex* 注）。
+//      ① `foreground` 运行期**正好铺满根格**（343×266 actual），没有 prefab dump 的 −11.3,−34 越格；生产档改用 `RuntimeForegroundFillRect`（映射 = 整格）。
+//      ② `name-bg`/价钮外框由 Map 的归一化缩放落进新格：设计 px 预测 actual `name-bg`≈[298.30,264.97,338.12,98.65]（原版取整 [298,264,339,99]）·
+//         价钮≈[306.39,323.65,229.86,35.25]（原版取整 [307,323,230,35]）—— 均在 ±1 actual px 内。
+//      ③ 价钮内件：运行期实拍「0」价钮可见金条图标约 x390..434 / y317..363（中心≈actual 413,340.8）、白字「0」墨迹质心≈actual(446.64,340.71)，
+//         整组在 `Price Display` 内居中（图标+文字可见组中点≈420.5 ≈ Price Display 盒中心 420.45）；prefab 时代 D4 把图标钉在 pdr 左沿（旧实拍中心≈354）
+//         会偏到框外。⇒ 生产档启用下方 `RuntimePrice*` 运行期锚点（由原版实拍反推，±1 actual px）；旧夹具仍走 prefab 锚点。
 //  · 反编译 `d:/2/tools/cpp2il/out_cpp2il_dev_ilspy/ShopOfferContainer.cs`：`OnClick → OpenContainer()`（整卡开报价详情窗）；
 //    `Refresh` 调 `priceDisplayButton.Setup(offer)`；`SetAvailableText(hasLimit, purchasedCount)`：`hasLimit=availability>0` 才显示
 //    Available Counter，固定文案 `Loc(MenuShop/Available)+": "+max(0, availability−已购)+"/"+availability`。
@@ -56,6 +65,17 @@ namespace CardPresentation
         public static readonly PxRect PriceTextRect = new PxRect(114.7f, 369.9f, 206.9f, 416.8f);
         /// <summary>🔶 自己设计（非原版）：`Available Counter` 矩形（理由见文件头；真实 11 件不会建）。</summary>
         public static readonly PxRect OfferAvailableRect = new PxRect(262f, 378f, 362f, 410f);
+
+        // ---- 🆕 会话453（N-06）：原版运行期实测的内件锚点（只用于生产档 `ShopStorefrontManifest.ProductionPacksActive`）----
+        /// <summary>原版运行期 `foreground` 的 rect = 整格（实测 [296,97,343,266] = 根格）；按 RootW×RootH 归一 => Map 后恰好等于 cellRect。</summary>
+        public static readonly PxRect RuntimeForegroundFillRect = new PxRect(0f, 0f, RootW, RootH);
+        /// <summary>🆕 N-06：生产档价钮图标视觉中心相对 `Price Display` 盒中心的偏移（**设计 px**；`Price Display` 新映射盒中心 design≈(504.54,409.83) actual≈(420.45,341.52)）。
+        /// 目标中心 = 原版实拍金条可见中心≈actual(413.0~413.6,340.7~340.8) → 取 actual(413.33,340.77) = design(496.0,408.93) ⇒ dx=496.0−504.54≈−8.55 · dy=408.93−409.83≈−0.9。
+        /// 图标视觉边长仍 = `PriceIconLayoutSide(46.88)×1.2` design = 56.26 design → 46.88 actual（与旧实拍外接方框 47×45 同档；仅中心跟随运行期价格组）。</summary>
+        public const float RuntimePriceIconCenterDx = -8.55f, RuntimePriceIconCenterDy = -0.9f;
+        /// <summary>🆕 N-06：生产档价签文字盒中心相对 `Price Display` 盒中心右移（设计 px）。原版实拍白字「0」质心≈actual(446.64,340.71)；D4 同字体旧实拍「字墨质心−文字盒中心」≈(−0.58,−0.68) actual
+        /// ⇒ 运行期文字盒中心应≈actual(447.21,341.5)=design(536.65,409.8)；pdr 中心 design x=504.54 ⇒ dx≈+32.11；y 与 pdr 中心同档（Capline 大字盒心落框心，不随框高变）。</summary>
+        public const float RuntimePriceTextCenterDx = 32.11f;
 
         // ---- 原版字号/颜色（dump 字面量）----
         public const float NameFs = 42f, NameBase = 46f, NameMin = 10f, NameMax = 42f, NameCharSpacing = -3f;
@@ -113,6 +133,8 @@ namespace CardPresentation
                                  System.Action onWholeClick, System.Action onPriceClick)
         {
             if (win == null || cell == null || o.IsRealContainerOffer == false && o.Name == null) return;
+            // 🆕 会话453（N-06）：生产档 = 原版运行期实测几何（foreground 铺满整格 · 价钮内件按运行期锚点）；旧夹具档逐位走 prefab 时代代码。
+            bool runtimeLayout = ShopStorefrontManifest.ProductionPacksActive;
 
             // ① `raycast target`：整格透明命中区（原版 EverguildButton）→ 报价详情窗。队列 QOfferHitWhole 低于价钮。
             {
@@ -137,9 +159,11 @@ namespace CardPresentation
                 else MenuDraw.Rect(cell, bgTex, bgRect, "background", QOfferBg, null, false);
             }
 
-            // ③ `foreground`：卡包立绘（矩形 -11.3,-34→383.9,419.5 · Simple + preserveAspect；可越出根格 —— 原版如此）
+            // ③ `foreground`：卡包立绘（Simple + preserveAspect）。
+            //   prefab 静态归一：矩形 -11.3,-34→383.9,419.5（可越出根格）—— 仅旧夹具；
+            //   🆕 会话453 N-06 原版运行期实测：rect = 整格 [296,97,343,266] ⇒ 生产档按整格映射（`RuntimeForegroundFillRect`）。
             {
-                var fgRect = Map(cellRect, ForegroundRect);
+                var fgRect = Map(cellRect, runtimeLayout ? RuntimeForegroundFillRect : ForegroundRect);
                 var fgTex = BoosterOfferShelf.OfferArtTexture(o.Art);
                 if (fgTex == null)
                     Debug.LogWarning("[Shop][BoosterOfferCell] 第 " + (idx + 1) + " 格 `" + o.Name + "` 的 `foreground` 取不到立绘（`"
@@ -219,8 +243,19 @@ namespace CardPresentation
                     {
                         // 原版 icon 布局框 46.88² × localScale 1.2 ⇒ 视觉 56.256²，绕布局中心放大；本工程 quad 无 localScale ⇒ 直接画视觉框。
                         float side = PriceIconLayoutSide * PriceIconVisualScale;
-                        float cx = pdr.x1 + PriceIconLayoutSide * 0.5f;
-                        float cy = (pdr.y1 + pdr.y2) * 0.5f;
+                        float cx, cy;
+                        if (runtimeLayout)
+                        {
+                            // 🆕 会话453 N-06：原版运行期价钮里「图标+文字」整组在 Price Display 内居中（实拍金条中心≈actual413.3,340.8），
+                            //   不再钉在 prefab 时代的 pdr 左沿（那会从收窄后的钮面左边溢出）。偏移见 RuntimePriceIconCenterDx/Dy 注。
+                            cx = pdr.CX + RuntimePriceIconCenterDx;
+                            cy = pdr.CY + RuntimePriceIconCenterDy;
+                        }
+                        else
+                        {
+                            cx = pdr.x1 + PriceIconLayoutSide * 0.5f;
+                            cy = (pdr.y1 + pdr.y2) * 0.5f;
+                        }
                         var vis = new PxRect(cx - side * 0.5f, cy - side * 0.5f, cx + side * 0.5f, cy + side * 0.5f);
                         iconQ = MenuDraw.Rect(pdNode, iconTex, vis, "icon", QOfferPriceIcon, null, true);
                     }
@@ -231,9 +266,22 @@ namespace CardPresentation
                 }
 
                 // 价格文字：原版 `Price Display/text` fs40/base39/auto[13.46~40] · Center/Capline · 白 · NoWrap。
-                // 有图标时：图标占左侧 46.88 + 间隔 2 ⇒ 文字在余下区域居中 ⇒ 整组水平居中（原版 HLG 的效果）。
-                float textX1 = pdr.x1 + (hasIcon ? PriceIconLayoutSide + 2f : 0f);
-                var txtRect = new PxRect(textX1, pdr.y1, pdr.x2, pdr.y2);
+                // 有图标时：prefab 时代 D4 = 图标占左侧 46.88 + 间隔 2 ⇒ 文字在余下区域居中（仅旧夹具保留）。
+                // 🆕 会话453 N-06 生产档：按原版运行期实拍把文字盒中心右移到 Price Display 中心 + RuntimePriceTextCenterDx（原版 HLG 组居中效果），
+                //   盒宽仍取「去掉图标位后的余宽」；y 仍与 pdr 同高（Capline 的不动点=框心）。
+                float textX1, textX2;
+                if (runtimeLayout && hasIcon)
+                {
+                    float tw = Mathf.Max(1f, pdr.W - (PriceIconLayoutSide + 2f));
+                    float tcx = pdr.CX + RuntimePriceTextCenterDx;
+                    textX1 = tcx - tw * 0.5f; textX2 = tcx + tw * 0.5f;
+                }
+                else
+                {
+                    textX1 = pdr.x1 + (hasIcon ? PriceIconLayoutSide + 2f : 0f);
+                    textX2 = pdr.x2;
+                }
+                var txtRect = new PxRect(textX1, pdr.y1, textX2, pdr.y2);
                 var tl = win.Text(pdNode, priceText ?? ShopPriceRules.Dash, txtRect.x1, txtRect.x2, txtRect.y1, txtRect.y2, 5,
                                   PriceTextColor, "text", PriceFs, wrapPx: txtRect.W, autoMinPx: PriceMin, autoMaxPx: PriceMax,
                                   autoBasePx: PriceBase, face: TmpFont.Face.LatinCardBody);

@@ -1002,18 +1002,34 @@ namespace CardPresentation
                 return;
             }
             if (def == null) { TrophyInfoPopup.Open(wm); return; }     // 无定义表 ⇒ 零值态（同改前）
+            TrophyInfoPopup.Open(wm, BuildTrophyView(def, st, tier));
+        }
+
+        /// <summary>点一格奖杯时交给 `TrophyInfoPopup.Open` 的那份视图数据（原版 `TrophyInfoPopup.Open` 从 `AllianceTrophy` 读数的那几格）。
+        /// 🆕 会话453（N-08b）抽成公开纯函数：`Editor/SocialAlliance_Assert` 的 R 段据此直接断「占位奖杯的展示描述带离线占位声明、
+        /// 官方 Default_Trophy 不带」，不用起窗口也能验。
+        /// <para>占位奖杯的描述 = 借 `Default_Trophy` 的官方词条正文 **+ `OfflinePlaceholderNotice`（🔶 自拟边界说明）**；
+        /// 只改弹窗展示，不改 `def.DescTerm` 模型字段（仍对齐假服务器投影）。</para></summary>
+        public static TrophyInfoPopup.TrophyView BuildTrophyView(AllianceTrophyDef def, AllianceTrophyState st, int tier)
+        {
+            if (def == null) return TrophyInfoPopup.TrophyView.Empty;
             int target = AllianceTrophyModel.TargetMilestone(def, st);
-            var view = new TrophyInfoPopup.TrophyView
+            // 🆕 会话453（N-08b）：13 条离线占位奖杯的描述是**借 Default_Trophy 的官方词条**（官方独立描述查不到）。
+            // 详情弹窗在借来的正文后追加一段 🔶 自拟边界说明，明示「离线占位·非官方 / 徽记是占位映射」，不冒充官方定义。
+            // 只改传给弹窗的展示文案；`def.DescTerm` 模型字段保持借用词条（对齐假服务器投影），官方 Default_Trophy 不加。
+            string descText = string.IsNullOrEmpty(def.DescTerm) ? "" : Loc.T(def.DescTerm);
+            if (def.IsOfflinePlaceholder)
+                descText = (descText.Length > 0 ? descText + "\n\n" : "") + AllianceTrophyModel.OfflinePlaceholderNotice;
+            return new TrophyInfoPopup.TrophyView
             {
                 Name = TrophyTitleOf(def),
-                Description = string.IsNullOrEmpty(def.DescTerm) ? "" : Loc.T(def.DescTerm),
+                Description = descText,
                 Value = st.GroupScore,
                 Max = target == int.MinValue ? 0 : target,
                 Featured = def.IsFeatured,
                 // 原版：`progressHolder.SetActive(!progressBar.IsFilled && !Data.DontShowProgress)`
                 ShowProgress = ShowTrophyProgress(def, st, tier),
             };
-            TrophyInfoPopup.Open(wm, view);
         }
 
         // ============================================================ 软边（`RectMask2D.m_Softness`）

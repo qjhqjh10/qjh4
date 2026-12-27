@@ -263,9 +263,29 @@ namespace CardPresentation
         const float HrLcL = 789.43f, HrLcR = 1122.24f;
         /// <summary>counter 的值：fs 32 · 基准 31.38 · auto[18~32] · **Left/Midline** · 折行 1 · 白。</summary>
         const float HrLcValPx = 32f, HrLcValAutoMin = 18f;
-        /// <summary>值 = `0` —— 本地没有传奇点数（服务器数据）。⚠️ prefab 那颗 TMP 的 `m_text` 是**示例** `'32'`
-        /// ⇒ ⛔ 不用它；`0` 与参考图那一格一致，也不是我们编的数字（空态就是 0）。</summary>
+        /// <summary>空态值 = `0`。⚠️ prefab 那颗 TMP 的 `m_text` 是**示例** `'32'` ⇒ ⛔ 不用它。
+        /// 会话453 · N-07b 起它只是「本地排位账本没有可用正分对局」时的回落值；有本地对局时那一格显示
+        /// <see cref="LegendaryPointsTextForTest"/> 的结果（🔶 自己设计（非原版）的本地只读映射，见该方法的 doc）。
+        /// 说明：原版这一格是服务器下发的官方传奇点数，本地没有官方公式/线上数据。</summary>
         public const string LegendaryPointsValue = "0";
+
+        /// <summary>🔶 自己设计（非原版）：「传奇点数」格的口径摘要（日志/自检读口）。</summary>
+        public const string LegendaryPointsRuleNote =
+            "🔶 自己设计（非原版）：本地没有官方传奇点数（服务器数据/公式不可得）⇒ 资料页「传奇点数」格只读映射本地排位账本分：" +
+            "复用 LocalLedgerRatingDisplay.Resolve 的同一份结果（classic/fast 里 wins+losses>0 且 rating>0 的最高分，并列取经典）；" +
+            "有候选 = 显示该分（与同页 Global Rating 同值）；无候选 = 显示空态 \"0\"。只读，不写账本、不改段位号/封印/PlayerRankDisplay";
+
+        /// <summary>🔶 自己设计（非原版）：资料页 `Highest Rank ▸ Legendarey Counter` 现在应显示的文本（自检/日志读口）。
+        /// <para>规则 = <see cref="LegendaryPointsRuleNote"/>：取 <see cref="LocalLedgerRatingDisplay.Resolve"/> 的同一份结果
+        /// （caller 写「资料页传奇点数」、purpose 写「传奇点数」只为日志好分辨）；有值 ⇒ 该本地账本分的十进制串（与
+        /// Global Rating 同值），无值/读账本失败 ⇒ <see cref="LegendaryPointsValue"/>（`"0"`）。</para>
+        /// <para>⚠️ 这不是官方传奇点数公式，也不改变「段位号默认传奇 7」或封印；它是离线本地账本分的只读显示映射。
+        /// 只读，不写账本/存档；每次调用会经 `LocalLedgerRatingDisplay` 打一行来源日志。</para></summary>
+        public static string LegendaryPointsTextForTest()
+        {
+            var r = LocalLedgerRatingDisplay.Resolve("资料页传奇点数", "传奇点数");
+            return r.HasValue ? r.Rating.ToString(System.Globalization.CultureInfo.InvariantCulture) : LegendaryPointsValue;
+        }
 
         /// <summary>`Legendary Display Profile`（`LegendaryRankAllTrophiesDisplay`）—— **出厂 T，但与 `Highest Rank` 互斥**（判据 ②）⇒ 走非传奇支时**关掉**。</summary>
         const float LgCtL = 798.26f, LgCtT = 340.49f, LgCtR = 1113.41f, LgCtB = 806.70f;
@@ -416,12 +436,12 @@ namespace CardPresentation
         /// `Ranked/Division/&lt;演示号&gt;`（见 `BuildRanking` 的 `_rankDivisionName` 与 `DivisionText` 那一格的注释）；
         /// 评分/封印/里程碑那些**仍然是服务器数据**，照样留空/不画。</summary>
         // （`DivisionEmpty` 常量随那条旧口径一起删掉了 —— 别再加回来：段位名现在有唯一来源。）
-        /// <summary>`PlayerId` 那一行 —— 标签走官方词条 `PlayerProfile/PlayerIdDisplay`
-        /// （`Player id: {0}` / `玩家ID：{0}`），值按既定口径取空态 `-`（Player ID 在服务器，§C）。
-        /// 🆕 **2026-10-24（E12 · P0-3）**：原来是写死的英文常量 `"Player id: -"` ⇒ 中文档下仍印英文
-        /// （用户点名）。⚠️ 从 `const` 改成 `static` 属性只影响读取点 —— `Editor/MainMenuScene.cs:6666`
-        /// 那句 `ProfileTab.IdLine` 照样编译，而且它比的是**同一个动态值**（口径不变）。</summary>
-        public static string IdLine { get { return string.Format(Loc.T("PlayerProfile/PlayerIdDisplay"), Dash); } }
+        /// <summary>`PlayerId` 那一行 —— 标签走官方词条 `PlayerProfile/PlayerIdDisplay`（`Player id: {0}` / `玩家ID：{0}`），
+        /// 值 = `ProfileData.LocalPlayerId`：🔶 自己设计（非原版）**离线本地 ID**（`LOCAL-` + 12 位 Crockford Base32；
+        /// **不是 PlayFabId** —— 原版这一格是服务器下发的那一串，本仓离线没有那条账户域，⛔ 不伪造官方账户 id）。
+        /// 🆕 **2026-10-24（E12 · P0-3）**：原来是写死的英文常量 `"Player id: -"` ⇒ 中文档下仍印英文（用户点名）；
+        /// ⚠️ 从 `const` 改成 `static` 属性只影响读取点 —— `Editor/MainMenuScene.cs` 那句 `ProfileTab.IdLine` 照样编译，且比的是**同一个动态值**。</summary>
+        public static string IdLine { get { return string.Format(Loc.T("PlayerProfile/PlayerIdDisplay"), ProfileData.LocalPlayerId); } }
         /// <summary>`Consecutive login days` 那一行（同上；原版串是 `'Consecutive login days: 312 days'`）。</summary>
         public const string LoginLine = "Consecutive login days: -";
         /// <summary>`Invite to alliance` 的文案（原版由 `HasBeenInvited` 在两句话里二选一，§A.1）。</summary>
@@ -557,7 +577,7 @@ namespace CardPresentation
 
         void BuildTopRow()
         {
-            // `PlayerId`：点它 = 复制 Player ID（`GUIUtility.set_systemCopyBuffer(PlayfabId)` + 一条提示，§B.2）
+            // `PlayerId`：点它 = 复制 Player ID（原版 `GUIUtility.set_systemCopyBuffer(PlayfabId)` + 一条白档提示，§B.2；🔶 本仓离线改拷离线本地 ID `ProfileData.LocalPlayerId`，不是 PlayFabId）
             var pid = Node("PlayerId", new PxRect(PidL, PidT, PidR, PidB));
             Rect(pid, ArtCopyIcon, new PxRect(PidIcL, PidIcT, PidIcR, PidIcB), "Image", L_Art, null, true);
             // 🔴 **2026-10-07（A62 子表 A · A1）**：原版 `playerIdText` 是 **`折行=0`**
@@ -779,12 +799,22 @@ namespace CardPresentation
             CurrentRankLayout = ProfileRankLayout.ComputeCurrent(legendary);
             HighestRankLayout = ProfileRankLayout.ComputeHighest(legendary);
 
-            BuildRankCard(rk, true, legendary, CurrentRankLayout, artName);
-            var hrContent = BuildRankCard(rk, false, legendary, HighestRankLayout, artName);
+            // 🆕 会话453（N-07a · 🔶 自己设计（非原版））：两卡的 `Global Rating` 不再恒留空 —— 本机本地排位账本有正分对局时
+            //   显示账本分（资料页与模式无关 ⇒ 规则 = classic/fast 里 wins+losses>0 且 rating>0 的最高分，并列取经典；
+            //   口径唯一一份 → `Shell/LocalLedgerRatingDisplay.cs`）。没有对局 ⇒ 仍回原空态串 `Dash6`（逐字不变）。
+            //   ⛔ 不动段位名/大图、封印；也不写账本。
+            //   🆕 会话453 N-07b：「传奇点数」格同时改成同一份本地账本结果的只读映射（🔶 自己设计（非原版），口径见
+            //   `LegendaryPointsRuleNote` / `LegendaryPointsTextForTest`）：有候选 ⇒ 与 Global Rating 同一个分；无候选 ⇒ 空态 `0`。
+            var localGlobalRating = LocalLedgerRatingDisplay.Resolve("资料页 ProfileTab");
+            string globalRatingText = localGlobalRating.HasValue ? localGlobalRating.Text : Dash6;
+            string legendaryPointsText = localGlobalRating.HasValue ? localGlobalRating.Text : LegendaryPointsValue;
+
+            BuildRankCard(rk, true, legendary, CurrentRankLayout, artName, globalRatingText);
+            var hrContent = BuildRankCard(rk, false, legendary, HighestRankLayout, artName, globalRatingText);
 
             // `Highest Rank` 里那两件「传奇点数」（`legendary title` + `Legendarey Counter`）在**两支都 ON**（`ProfileRankingSection`
             // 非传奇支只关独立的奖杯卡 `Legendary Display Profile`）；它们与外层同一轮 VLG 结果一起下移（旧实现钉作者态 ⇒ 压字约120px）。
-            BuildLegendaryPointsRow(hrContent, HighestRankLayout);
+            BuildLegendaryPointsRow(hrContent, HighestRankLayout, legendaryPointsText);
 
             // 独立的奖杯卡 `Legendary Display Profile`：只由 `ProfileRankingSection.Initialize` 的 SeasonPositions 分支决定，本地无数据 ⇒ 保持关。
             BuildLegendaryCard(rk);
@@ -792,7 +822,15 @@ namespace CardPresentation
             Debug.Log("[Profile] `Ranking`：段位号 " + divNo + " ← `PlayerRankDisplay.Current`（来源："
                     + PlayerRankDisplay.SourceLabel + "；" + (_rankDivisionName ?? "") + " · " + (artName ?? "<无图>")
                     + "）⇒ 原版 " + (legendary ? "**传奇支**（两卡 MainRating/Global Rating ON、封印 OFF）" : "**非传奇支**（Current 封印 ON/Global OFF；Highest MainRating OFF）")
-                    + "；徽章/文字/footer 全按 Content 的 VLG 运行值落位（非作者态）；评分与传奇点数值仍无服务器数据。");
+                    + "；徽章/文字/footer 全按 Content 的 VLG 运行值落位（非作者态）；Global Rating = "
+                    + (localGlobalRating.HasValue
+                        ? "本地排位账本分 " + globalRatingText + "（" + localGlobalRating.SourceLabel + "；🔶 自己设计（非原版），非官方线上分）"
+                        : "原空态串 `" + Dash6 + "`（本地排位账本没有可用的正分对局）")
+                    + "；传奇点数 = " + (localGlobalRating.HasValue
+                        ? "本地排位账本分 " + legendaryPointsText + "（" + localGlobalRating.SourceLabel
+                          + "；🔶 自己设计（非原版）本地只读映射，与 Global Rating 同值；⚠️ 不是官方传奇点数公式/线上数据）"
+                        : "空态串 `" + LegendaryPointsValue + "`（🔶 自己设计（非原版）：本地排位账本没有可用的正分对局 ⇒ 回落 0，不编数字；非官方传奇点数）")
+                    + "。");
         }
 
         /// <summary>点 `Ranking/{Current,Highest} Rank/LeaderboardButton` ⇒ 开**经典榜**
@@ -827,8 +865,10 @@ namespace CardPresentation
         /// Highest 非传奇徽章 284.480 中心(955.831,559.556)、footer 空高32.620、legendary title y710.710..741.696；
         /// Highest 传奇徽章 249.536 中心(955.831,544.685)、footer y648.658..711.619、legendary title y711.619..742.484。
         /// <see cref="ProfileRankLayout"/> 的「改坏法」列出回退旧 0.72/作者态时哪条断言会红。</para>
+        /// <param name="globalRatingText">`Global Rating/Individual rating value` 的上屏文本：本机本地排位账本有正分对局时是账本分
+        /// （🔶 自己设计，规则见 `LocalLedgerRatingDisplay`），否则是原空态串 `Dash6`。两卡共用同一份（`BuildRanking` 算一次）。</param>
         /// <returns>`Content` 那棵（给 `Highest Rank` 再挂「传奇点数」两件用）。</returns></summary>
-        Transform BuildRankCard(Transform parent, bool isCurrent, bool legendary, ProfileRankLayout lay, string artName)
+        Transform BuildRankCard(Transform parent, bool isCurrent, bool legendary, ProfileRankLayout lay, string artName, string globalRatingText)
         {
             string name = isCurrent ? "Current Rank" : "Highest Rank";
             float l = isCurrent ? CrL : HrL, t = isCurrent ? CrT : CrT, r = isCurrent ? CrR : HrR, b = CrB;
@@ -934,10 +974,12 @@ namespace CardPresentation
             if (gs != null) gs.gameObject.SetActive(false);
             Rect(gl, ArtRankIcon, new PxRect(lay.GlobalIconLeft, lay.GlobalIconTop, lay.GlobalIconRight, lay.GlobalIconBottom), "Main Icon", L_Art, null, true);
             // 值：原版 `AllianceRatingDisplay.Initialize(points,…)` → 无活动事件时 `ratingText.text = points.ToString()`。
-            // 🔶 复刻本地没有服务器排位分 ⇒ 沿用 prefab 作者空态串 `------`（Dash6）；⛔ 不编一个分数。非传奇支整块 Global Rating 被关 ⇒ 不再多画这行白破折号。
+            // 🔶 会话453（N-07a · 自己设计，非原版）：本机本地排位账本有正分对局 ⇒ 印账本分（`globalRatingText`，规则只此一份 →
+            //   `LocalLedgerRatingDisplay`）；没有对局 ⇒ 沿用 prefab 作者空态串 `------`（Dash6），逐字不变；⛔ 不编一个分数。
+            //   非传奇支整块 Global Rating 被关 ⇒ 不再多画这行白破折号（可见性仍只由 lay.GlobalRatingOn 决定）。
             // A406：Current fs40 / Highest fs36.3（两卡作者态不同）；auto[18~40] 基准31.38；Left/Midline；两卡都吃小屏 45/0。
             float gvPx = isCurrent ? RvPx : 36.3f;
-            var glLb = Text(gl, Dash6, new PxRect(lay.GlobalValueLeft, lay.GlobalTop, lay.GlobalValueRight, lay.GlobalBottom), Color.white,
+            var glLb = Text(gl, globalRatingText ?? Dash6, new PxRect(lay.GlobalValueLeft, lay.GlobalTop, lay.GlobalValueRight, lay.GlobalBottom), Color.white,
                             "Individual rating value", gvPx, L_Text, autoFit: true, autoMinPx: RvAutoMin, alignLeft: true, wrap: true,
                             autoMaxPx: 40f, basePx: 31.3799991607666f, face: TmpFont.Face.LatinCardBody);
             if (glLb != null) glLb.SetSmallScreenFontSizes(45f, 0f);   // B142-E74：Global Rating/Individual rating value = 45/0
@@ -998,8 +1040,11 @@ namespace CardPresentation
         /// （取证 §A.3.3 / §A.3.4）。旧实现把它们钉在作者态 `y590.33..624.59 / 624.59..784.40`，同时徽章画到707.26
         /// ⇒ 「传奇点数」被徽章包住纵叠约120px。现在非传奇支 title y710.710..741.696 / Counter y741.696..784.402；
         /// 传奇支 title y711.619..742.484 / Counter y742.484..784.402（徽章不透明底约585屏，字顶约592屏，恢复间隙）。
-        /// <para>⚠️ 原版拼写 `Legendarey`（a 不是 e）照抄节点名。`Rating Text` 的位置由 Counter 的 HLG 居中推出。</para></summary>
-        void BuildLegendaryPointsRow(Transform content, ProfileRankLayout lay)
+        /// <para>⚠️ 原版拼写 `Legendarey`（a 不是 e）照抄节点名。`Rating Text` 的位置由 Counter 的 HLG 居中推出。</para>
+        /// <para>🆕 会话453 · N-07b：显示值改由调用方传入 <paramref name="valueText"/>（🔶 自己设计（非原版）的本地只读映射：
+        /// 本地排位账本有正分对局 ⇒ 该账本分，没有 ⇒ 空态 `"0"`；口径唯一一份 → <see cref="LegendaryPointsTextForTest"/> /
+        /// <see cref="LegendaryPointsRuleNote"/>）。几何与节点名不变；这只是本地显示映射，不是官方传奇点数公式。</para></summary>
+        void BuildLegendaryPointsRow(Transform content, ProfileRankLayout lay, string valueText)
         {
             if (content == null)
             {
@@ -1032,10 +1077,12 @@ namespace CardPresentation
             Rect(rt, ArtRankIcon,
                  new PxRect(lay.CounterIconLeft, lay.CounterIconTop, lay.CounterIconLeft + lay.CounterIconW, lay.CounterIconTop + lay.CounterIconH),
                  "Main Icon", L_Frame, null, true);
-            // 值框左沿=图标右沿，垂直用 Rating Text 运行框（中心与 prefab 值框中心一致 18.1454）。prefab 示例串 '32' 不采用；本地传奇点数=0（与 E12 口径一致）。
+            // 值框左沿=图标右沿，垂直用 Rating Text 运行框（中心与 prefab 值框中心一致 18.1454）。prefab 示例串 '32' 不采用。
+            // 会话453 · N-07b：显示值 = 调用方按本地排位账本算好的只读映射（有正分对局 ⇒ 该分；否则空态 "0"；🔶 自己设计（非原版））。
+            string shownValue = string.IsNullOrEmpty(valueText) ? LegendaryPointsValue : valueText;
             float iconRight = lay.CounterIconLeft + lay.CounterIconW;
             var valR = new PxRect(iconRight, lay.CounterRatingTop, lay.CounterRatingLeft + lay.CounterRatingW, lay.CounterRatingTop + lay.CounterRatingH);
-            var val = Text(rt, LegendaryPointsValue, valR, Color.white, "Individual rating value",
+            var val = Text(rt, shownValue, valR, Color.white, "Individual rating value",
                            HrLcValPx, L_Text, autoFit: true, autoMinPx: HrLcValAutoMin, alignLeft: true, wrap: true,
                            autoMaxPx: 32f, basePx: 31.3799991607666f, face: TmpFont.Face.LatinCardBody);
             // 原版这一格 `Left/**Midline**`（dump 行），纵向另设；小屏 45/0（B142-E74）。
@@ -1752,42 +1799,42 @@ namespace CardPresentation
                                : "评级段**关**、联盟名回占位串（原版内联版：空 ⇒ `SetActive(false)`）"));
         }
 
-        // ============================================================ 复制 Player ID（🆕 2026-10-28 · B89-E16c，追加在类尾）
-        // 判据 = `decomp_full/ProfileTab.__c__DisplayClass11_0___Initialize_b__0.c:20-23`（🥇 全文现读）：
+        // ============================================================ 复制 Player ID（🆕 2026-10-28 · B89-E16c，追加在类尾；会话453 N-07b：改拷离线本地 ID）
+        // 原版判据 = `decomp_full/ProfileTab.__c__DisplayClass11_0___Initialize_b__0.c:20-23`（🥇 全文现读）：
         //   ① `UnityEngine_GUIUtility__set_systemCopyBuffer(PlayfabId)`（**写系统剪贴板**）；
         //   ② `UIMessageController__ShowMessage("Settings/CopiedToClipboard", localize = 1)` —— **白档**横幅
         //      （`ShowMessage` 走 `messageColor` 白；红档是 `ShowError` → `errorColor`，⛔ 别弄反）。
-        //   键字面量判据 = `d:/2/tools/il2cpp_out/stringliteral.json` 的 `0x42448C8`；该键在
-        //   `Resources/official_loc_13lang.json` 现读**命中**。
-        /// <summary>点 `PlayerId` 那一颗 ⇒ 复制 + 一条白档提示（原版 `ProfileTab.<Initialize>b__11_0`）。
-        /// <para>⚠️ **数据缺口（如实出声）**：原版拷的是 **`PlayfabId`（服务器账户域 = P3）**，本仓**没有那一串**
-        /// ⇒ <see cref="PlayerIdForCopy"/> 今天返回 null，本方法**只出声**：不写剪贴板、也不弹「已复制」
-        /// （⛔ 不编一个假 ID、⛔ 不拿玩家名冒充它）。将来接上账户域时**只改 `PlayerIdForCopy` 一处**。</para></summary>
+        //   键字面量判据 = `d:/2/tools/il2cpp_out/stringliteral.json` 的 `0x42448C8`；该键在 `official_loc_13lang.json` 现读**命中**。
+        // 🔶 自己设计（非原版）：原版拷服务器下发的 `PlayfabId`；本仓离线没有那条账户域 ⇒ 同一拍改拷 `ProfileData.LocalPlayerId`（离线本地 ID，不是官方账户 id）。
+        /// <summary>点 `PlayerId` 那一颗 ⇒ 复制 + 一条白档提示（原版 `ProfileTab.<Initialize>b__11_0` 的交互口径）｜🔶 自己设计（非原版）：拷的是 <see cref="ProfileData.LocalPlayerId"/>（离线本地 ID，不是 PlayFabId）；写剪贴板抛异常（无头环境）⇒ 出声、不弹「已复制」。其余照原版：写系统剪贴板 + 白档横幅。</summary>
         void CopyPlayerIdToClipboard()
         {
             string id = PlayerIdForCopy();
             if (string.IsNullOrEmpty(id))
             {
-                Debug.LogWarning("[Profile] 复制 Player ID：**本地没有可复制的 id** —— 原版拷的是 `PlayfabId`（服务器，P3），"
-                               + "本仓没有那一串 ⇒ 剪贴板**没写**、也**没弹**「已复制」（⛔ 不骗玩家）");
+                Debug.LogWarning("[Profile] 复制 Player ID：离线本地 ID 取不到 ⇒ 剪贴板**没写**、也**没弹**「已复制」（⛔ 不编假值）");
                 return;
             }
-            GUIUtility.systemCopyBuffer = id;
+            try { GUIUtility.systemCopyBuffer = id; }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[Profile] 复制 Player ID：当前环境写不了系统剪贴板（" + e.GetType().Name + "：" + e.Message
+                               + "）⇒ 不弹「已复制」（⛔ 不骗玩家）");
+                return;
+            }
             bool shown = MessageToast.Show("Settings/CopiedToClipboard", true);   // 白档（原版 `ShowMessage`，⛔ 不是 `ShowError`）
-            Debug.Log("[Profile] Player ID 已写进系统剪贴板（" + id.Length + " 字符）；提示横幅 "
+            Debug.Log("[Profile] 离线本地 Player ID 已写进系统剪贴板（" + id.Length + " 字符；🔶 自己设计（非原版）：离线本地 ID，不是 PlayfabId）；提示横幅 "
                     + (shown ? "已弹" : "**没弹**（壳里没有 `MessageToast` 宿主 —— 那一步已经出过声）"));
         }
 
-        /// <summary>要复制的 Player ID —— **全仓唯一来源口**（点 `PlayerId` 与将来的账户域都读它）。
-        /// <para>🔶 自己设计（非原版）：原版这一格是 `PlayerDataManager` 里的 `PlayfabId`（服务器下发）；
-        /// 本仓没有账户域 ⇒ 恒 null · 调度台 2026-10-28（B89-E16c）裁定。</para></summary>
+        /// <summary>要复制的 Player ID —— **全仓唯一来源口**（点 `PlayerId` 与将来的账户域都读它）：🔶 自己设计（非原版）= 离线本地 ID
+        /// <see cref="ProfileData.LocalPlayerId"/>（`LOCAL-` + 12 位 Crockford Base32），**不是 PlayFabId**；原版这一格是 `PlayerDataManager` 的服务器下发值。</summary>
         static string PlayerIdForCopy()
         {
-            return null;
+            return ProfileData.LocalPlayerId;
         }
 
-        /// <summary>自检口（B89-E16d 追加在类尾；⛔ 生产路径别调）：`CopyPlayerIdToClipboard` 的公开转发
-        /// —— Editor 是**另一个程序集**，那个私有方法调不到。</summary>
+        /// <summary>自检口（B89-E16d 追加在类尾；⛔ 生产路径别调）：`CopyPlayerIdToClipboard` 的公开转发 —— Editor 是另一个程序集，私有方法调不到。</summary>
         public void CopyPlayerIdForTest() { CopyPlayerIdToClipboard(); }
 
         // ============================================================ `Forge Profile Container` 的三处数据（2026-10-28 · B90-N1 补）

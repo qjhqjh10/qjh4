@@ -1034,13 +1034,17 @@ namespace CardPresentation
             var band = new PxRect(r.x1, barY1, r.x2, barY1 + ArmyBarH);
             _win.Nine(item, "40k_campaign_bar_bg", band, ArmyBarBorder, QArmySlider,
                       ArmyBarBgTint, true, "Slider/Background", ArmyBarBorderOut);
-            bool hasContent = CampaignData.HasContent(army) && CampaignData.NodeCount > 0;
+            // 🆕 2026-12-27（N-07）：逐阵营进度 —— 13 个阵营现在都有内容（UM 官方 + 12 套本地自设计轨道），
+            //   每条滑条读**它自己**的已领格数 / 节点数（⛔ 不能再读 `CampaignData.ClaimedCount` = 当前选中阵营的）。
+            int armyNodes = CampaignData.NodeCountOf(army);
+            int armyClaimed = CampaignData.ClaimedCountOf(army);
+            bool hasContent = CampaignData.HasContent(army) && armyNodes > 0;
             float frac = hasContent
-                ? Mathf.Clamp01(CampaignData.ClaimedCount / (float)CampaignData.NodeCount) : 0f;
+                ? Mathf.Clamp01(armyClaimed / (float)armyNodes) : 0f;
             // 原版 `CheckFillColor` 的判定式：`当前值 == 最大值 ∧ 最大值 ≥ 1`
             // （`CampaignArmyUIDecorator__CheckFillColor.c:26`）；满档时 **fill 与 outline 同色**。
-            bool completed = hasContent && CampaignData.NodeCount >= 1
-                             && CampaignData.ClaimedCount >= CampaignData.NodeCount;
+            bool completed = hasContent && armyNodes >= 1
+                             && armyClaimed >= armyNodes;
             var fill = new PxRect(band.x1, band.y1, band.x1 + band.W * frac, band.y2);
             if (fill.W > 0.01f)
                 _win.Nine(item, "40k_campaign_bar_fill", fill, ArmyBarFillBorder, QArmySlider + 1,
@@ -1108,7 +1112,9 @@ namespace CardPresentation
                 //   等主对话把 `Rewards Menu/Points` 补进 Loc，这一句**自动换成原版文案**（中文 = 官方「积分：」）。
                 const string PointsTerm = "Rewards Menu/Points";
                 string fmt = Loc.HasAnyTerm(PointsTerm) ? Loc.T(PointsTerm) : Loc.T("MainMenu/Campaign/Points");
-                _points.SetText(fmt.Replace("{0}", CampaignData.Points.ToString()));
+                // 🆕 2026-12-27（N-07）：印**当前可花余额**（`AvailablePoints` = 初始 9999 扣掉基础档领取后的真实值，并随领取/本地高级每日点数刷新）。
+                //   旧写法印常量 `Points`（9999）只是旧「固定给足、不扣点」口径的遗物。
+                _points.SetText(fmt.Replace("{0}", CampaignData.AvailablePoints.ToString()));
                 MenuDraw.AlignLeft(_points, _pointsR);
             }
             if (_armyIcon != null)
@@ -1278,8 +1284,10 @@ namespace CardPresentation
         }
 
         /// <summary>组 context。**照原版 `CampaignRewardsWindowContext` 的 8 个字段**（正本 §十四）。
-        /// ⚠️ 我们的口径下 `IsPremiumLocked` **恒 false** —— 用户 2026-09-22 裁决「Premium 轨全解锁」
-        /// （`资料/阶段二外壳_待裁决清单_0922.md` #2）。</summary>
+        /// 🆕 2026-12-27（N-07）就地改口径（旧注「IsPremiumLocked 恒 false —— 用户 2026-09-22 裁决 Premium 轨全解锁」已被本轮本地优先补缺口取代）：
+        /// · `IsPremiumLocked = !CampaignData.LocalPremiumOwned` —— 默认未开通 ⇒ 原版锁定支（高级列显 Warning、无 Unlock 钮），
+        ///   只有本地模拟解锁（`SetLocalPremiumOwnedForTest(true)`）才放开；⛔ 不伪造购买。
+        /// · `Army` = 当前所选阵营的 `CardArmy`（UM 仍是 10；其余阵营按 `TryPremium` 取），不再写死 10。</summary>
         public CampaignRewardsContext BuildContext(int i)
         {
             return new CampaignRewardsContext
@@ -1288,9 +1296,9 @@ namespace CardPresentation
                 BaseCollected = CampaignData.BaseClaimed(i),
                 PremiumCollected = CampaignData.PremiumClaimed(i),
                 Claimable = CampaignData.Claimable(i),
-                IsPremiumLocked = false,
+                IsPremiumLocked = !CampaignData.LocalPremiumOwned,
                 PointCost = CampaignData.At(i).Cost,
-                Army = 10,                                   // `filter.army 10` = Ultramarines（`Ultramarines Campaign.json` 实读到）
+                Army = CampaignArmyOfSelected(),             // UM = 10（`filter.army 10` 实读）；其余阵营 = 各自 `CardArmy`
                 OnCollect = tier => ClaimForTest(i, tier),
             };
         }
@@ -1333,6 +1341,12 @@ namespace CardPresentation
             {
                 int s = CampaignData.StateOf(i);
                 Debug.Log("[Campaign] 节点 " + CampaignData.NodeName(i) + " 领不了：" + (s == CampaignData.Locked ? "这一格还没解锁（前驱没领）" : "这一格现在领不了（战役点不够 / 已领过）"));
+                return false;
+            }
+            // 🆕 2026-12-27（N-07）🔶 自己设计（非原版）：本地模拟高级档未开通（默认）⇒ 高级档在**发奖之前**就拒绝（⛔ 不能先发奖再在关窗 Claim 失败）。
+            if (tier == CampaignData.TierPremium && !CampaignData.LocalPremiumOwned)
+            {
+                Debug.Log("[Campaign] 节点 " + CampaignData.NodeName(i) + " 的高级档领不了：🔶 本地模拟高级战役未开通（未购买 / 未用测试口解锁）");
                 return false;
             }
             GrantCampaignRewards(i, tier);   // ① 先发奖（原版 `RewardService__Collect.c:117` 的 for 循环在开窗 `:202` 之前）
@@ -1523,18 +1537,20 @@ namespace CardPresentation
         public int PremiumPanelState { get { return _premState; } }
         int _premState = -1;
 
-        /// 🔶 自己设计（非原版）：Premium Panel 三态来源 · 原版两个输入都来自服务端（反编译 `CampaignPremiumPointsPanel.Initialize`：`Campaign.IsPremium` 与当日 `collected`）· 调度台 2026-10-29 裁定（服务端已关服 ⇒ 按本会话口径「本地模拟 + 出声」，不判 D）｜原注：<summary>**我们挑的**三态来源（⛔ 不是原版的）。原版 =
-        /// `CampaignPremiumPointsPanel.Initialize` 里 `collected ? AlreadyCollected : (campaign.IsPremium ? PremiumPurchased : PremiumNotPurchased)`
-        /// （反编译 `CampaignPremiumPointsPanel__Initialize.c:36-43`）—— 两个输入**都来自服务端**
-        /// （`Campaign.IsPremium` 与当日 `collected`），而本地数据模型里**一个都没有**：
-        /// `Shell/CampaignData.cs` 全文 0 个 `DateTime` / 0 个 `*Time*`，也没有「高级已购 / 今日已领」字段。
-        /// ⇒ 我们挑的口径 = **无活动数据 ⇒ state 2（`AlreadyCollected`）**：
-        ///   ① 与用户实拍一致（实拍正好是 state 2：只留标题 + 倒计时）；
-        ///   ② 不假装有「可领取」行为 —— 原版 `Collect` 走 PlayFab 云脚本，单机没有服务器。
-        /// ⚠️ 将来若接了活动数据，只需换这一个函数的返回值（`ApplyPremiumState` 已经把三档都接好了）。</summary>
+        /// 🔶 自己设计（非原版）：Premium Panel 三态来源。
+        /// <para>原版 `CampaignPremiumPointsPanel.Initialize` = `collected ? AlreadyCollected : (campaign.IsPremium ? PremiumPurchased : PremiumNotPurchased)`
+        /// （`CampaignPremiumPointsPanel__Initialize.c:36-43`），两个输入都来自服务端。旧实现一律回 2 `AlreadyCollected` 是假状态
+        /// （既没买也没领，却显示「今天已领」）。🆕 2026-12-27（N-07）改成与 `CampaignData` 的本地模拟模型一致：</para>
+        /// <list type="bullet">
+        /// <item>未在本地模拟开通高级档（默认）⇒ 1 `PremiumNotPurchased`（点数行 + 官方「高级」钮；点它走原版开 PurchasePremiumWindow，⛔ 不伪造购买）。</item>
+        /// <item>已用 `CampaignData.SetLocalPremiumOwnedForTest(true)` 模拟开通、本机本地日历日**还没领**每日点数 ⇒ 0 `PremiumPurchased`（点数行 + Collect）。</item>
+        /// <item>已开通、今天已领过（`CampaignData.LocalPremiumClaimedToday`）⇒ 2 `AlreadyCollected`（只留标题 + 计时器；次日自动回 0）。</item>
+        /// </list>
+        /// <para>三档都是原版既有状态，`ApplyPremiumState` 的接线未改；计时器文案仍 `--`（无服务端倒计时）。</para>
         static int LocalPremiumState()
         {
-            return PremStateCollected;
+            if (!CampaignData.LocalPremiumOwned) return PremStateNotPurchased;
+            return CampaignData.LocalPremiumClaimedToday ? PremStateCollected : PremStatePurchased;
         }
 
         /// <summary>按原版 `CampaignPremiumPointsPanel.ChangeState` 三态表开关件（逐条出处见下）：
@@ -1775,8 +1791,10 @@ namespace CardPresentation
         //   ⇒ 走**出声**，⛔ 不编一条「看起来会领到」的链。这一条账维持 **B**（形到、远端输入不在）。
 
         /// <summary>= 原版 `CampaignPremiumPointsPanel.CollectButtonClicked()`。三档见本节头。
-        /// <para>`_premState` 由 <see cref="ApplyPremiumState"/> 写（`LocalPremiumState()` 恒 2）⇒ **今天恒走第 3 档
-        /// （无动作）**；两态断言靠 `LastCollectBranch` 读。</para></summary>
+        /// <para>🆕 2026-12-27（N-07）：`_premState` 由 <see cref="ApplyPremiumState"/> 写；`BuildPremiumPanel` 现在按
+        /// `LocalPremiumState()`（默认 1 未购买；本地模拟开通后 0/2）落档。state 0 的 Collect：外部订阅方优先（保持原注入口）；
+        /// 没有订阅方时走 🔶 本地模拟每日点数 `CampaignData.TryClaimLocalPremiumDaily(PremiumPoints())`——只有本地模拟开通且今天未领才真加
+        /// `AvailablePoints` 并转 2；否则出声、不假装领到。</para></summary>
         public void CollectButtonClicked()
         {
             CollectClicks++;
@@ -1786,9 +1804,18 @@ namespace CardPresentation
                 LastCollectBranch = 0;
                 var sub = OnCollectSubscriber;
                 if (sub != null) { sub(); return; }
+                // 🔶 自己设计（非原版）：本地模拟高级档每日点数（原版订阅方在服务端链上，单机没有）。
+                string why;
+                if (CampaignData.TryClaimLocalPremiumDaily(PremiumPoints(), out why))
+                {
+                    ApplyPremiumState(LocalPremiumState());   // 已开通且今天领过 ⇒ 2 AlreadyCollected（计时器态）
+                    Refresh();                                // 刷页头点数等（幂等；裸组件自检无宿主字段时各支早退）
+                    return;
+                }
                 Debug.LogWarning("[Campaign] `Premium Panel` 的 Collect 没落地：原版 state 0 会调**订阅方委托**"
                                + "（`CampaignPremiumPointsPanel__CollectButtonClicked.c:17-23`），"
-                               + "那个订阅方在服务端链上（PlayFab 云脚本领高级每日奖励）⇒ 单机没有订阅方，**不假装领到**。");
+                               + "那个订阅方在服务端链上（PlayFab 云脚本领高级每日奖励）⇒ 单机没有订阅方；"
+                               + "本地模拟每日点数领取也没成：" + why + "（⛔ 不假装领到）");
                 return;
             }
             if (_premState == PremStateNotPurchased)

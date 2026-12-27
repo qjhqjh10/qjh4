@@ -555,7 +555,11 @@ namespace CardPresentation
             Rect(gr, ArtRankIcon, new PxRect(gx, GrT, gx + SIconW, GrB), "Main Icon", L_Art, null, true);
             // 🔴 **A406**：`Ranking Tab/Top4/content/center/footer/MainRating/Global Rating/Individual rating value`
             //   原版 `auto[18.0~40.0] 基准=31.3799991607666` ⇒ 上限 40（= 标称）· base 31.38。
-            var lbGr = Text(gr, ScoreEmpty, new PxRect(gx + SIconW, GrT, 946.73f, GrB), Color.white,
+            // 🆕 会话453（N-07a · 🔶 自己设计（非原版））：本机本地排位账本有正分对局时，这一格显示账本分（与资料页两卡同一规则，
+            //   唯一一份 → `Shell/LocalLedgerRatingDisplay.cs`：classic/fast 里 wins+losses>0 且 rating>0 的最高分，并列取经典）；
+            //   没有对局 ⇒ 仍是原空态串 `ScoreEmpty`（`------`，逐字不变）。⛔ 不动段位大图/名次图，也不写账本；分数是本地离线自设计数据、非官方线上分。
+            string globalRatingText = LocalLedgerRatingDisplay.TextOr(ScoreEmpty, "排名页 RankedTab");
+            var lbGr = Text(gr, globalRatingText, new PxRect(gx + SIconW, GrT, 946.73f, GrB), Color.white,
                  "Individual rating value", 40f, L_Text, autoFit: true, autoMinPx: 18f, alignLeft: false, wrap: true,
                  autoMaxPx: 40f, basePx: ScoreAutoBase, face: TmpFont.Face.LatinCardBody); if (lbGr != null) lbGr.SetSmallScreenFontSizes(45f, 0f);   // ✅ 已复刻（2026-11-04 · B142-E74 · 判据 `B90_N2_小屏字号实例.tsv`：Player Profile Window `Top4/center/footer/MainRating/Global Rating` = 45/0）
         }

@@ -239,6 +239,37 @@ namespace CardPresentation
         readonly Transform[] _btnNodes = new Transform[8];
         readonly Label[] _btnTexts = new Label[8];
         readonly ImageQuad[] _btnBgs = new ImageQuad[8];
+        readonly WindowButton[] _btnWb = new WindowButton[8];   // 🔶 会话453：自有云在途写命令时把这些钮置灰（仅云在线且已发出时）
+
+        // ============================================================ 🔶 会话453：自有云联盟桥配合（Pending 期间禁用写钮；结算后恢复/成功关窗；离线默认不触发）
+        bool _cloudSettledSubscribed;
+
+        static bool IsCloudWriteButton(int i) { return i == IPromote || i == IDemote || i == IKick || i == IQuit; }
+
+        void SetCloudPendingButtons(bool busy)
+        {
+            for (int i = 0; i < _btnWb.Length; i++)
+            {
+                if (!IsCloudWriteButton(i) || _btnWb[i] == null) continue;
+                _btnWb[i].Interactable = !busy;
+            }
+        }
+
+        void OnCloudAllianceSettled()
+        {
+            if (this == null)
+            {
+                SocialData.AllianceChanged -= OnCloudAllianceSettled;
+                _cloudSettledSubscribed = false;
+                return;
+            }
+            if (SocialCloudAllianceBridge.HasPendingOp) return;      // 仍在等待确认
+            _cloudSettledSubscribed = false;
+            SocialData.AllianceChanged -= OnCloudAllianceSettled;
+            SetCloudPendingButtons(false);
+            // 只有收到服务器 ack 成功才按原版成功路径关窗；语义拒绝/未确认保持打开（桥已弹错误横幅，成员表已由 AlliancesTab 按最新快照重铺）。
+            if (SocialCloudAllianceBridge.LastOpSucceeded) CloseAfterSuccess();
+        }
 
         // ============================================================ 开
 
@@ -453,6 +484,7 @@ namespace CardPresentation
                     if (wb != null) wb.BindNine(bgo, ArtBtn, ArtBtnHover, ArtBtnPressed);
                     else Debug.LogWarning("[MemberOptions] `" + bt.Node + "` 的命中区上没有 `WindowButton`"
                                         + " ⇒ 悬停/按下**不换图**。");
+                    _btnWb[i] = wb;   // 🔶 会话453：留给自有云在途态置灰（仅云在线写命令时用）
                 }
                 _btnNodes[i] = bn; _btnTexts[i] = tx; _btnBgs[i] = bq;
             }
@@ -496,6 +528,7 @@ namespace CardPresentation
             // 🆕 2026-12-26（会话446 · 审计 A18）：以前这里只打日志不改字（旧注释「本地没有词条表」已过期，官方全表在本地）。
             if (HasData && _btnTexts[IPromote] != null)
                 _btnTexts[IPromote].SetText(Loc.T(role == 2 ? TermTransferLeadership : TermPromote));
+            if (SocialCloudAllianceBridge.HasPendingOp) SetCloudPendingButtons(true);   // 🔶 会话453：在途写命令期间重铺时保持写钮置灰
         }
 
         /// <summary>最近一次 `ShowConfirmation` 的正文（自检读口）。</summary>
@@ -542,6 +575,18 @@ namespace CardPresentation
 
         void ReportAllianceResult(SocialData.AllianceOpResult r, string what)
         {
+            if (r.Pending)
+            {
+                // 🔶 会话453：自有云在线 ⇒ 请求已发出、等待服务器确认（⛔ 不是错误、更不是成功）：保持面板打开、写钮置灰，回包后由 AllianceChanged 收口。
+                Debug.Log("[MemberOptions] 自有云操作已发出，等待确认：" + what + " opId=" + (r.OpId ?? ""));
+                SetCloudPendingButtons(true);
+                if (!_cloudSettledSubscribed)
+                {
+                    _cloudSettledSubscribed = true;
+                    SocialData.AllianceChanged += OnCloudAllianceSettled;
+                }
+                return;
+            }
             if (r.Ok) return;
             string msg = r.Error ?? "操作失败。";
             Debug.LogWarning("[MemberOptions] `" + what + "` 失败：" + msg);
@@ -628,6 +673,44 @@ namespace CardPresentation
         {
             if (!HasData) return;
             string id = _view.Id ?? "", nm = _view.Name ?? "";
+            // 🔶 会话453（自建云好友桥）：云在线 ⇒ 用成员行的真实服务器 pid 走自有云 `friends.add`（异步）。
+            //   ⛔ 不写本地离线表、⛔ 不调 `AllianceAddFriendHandler` / 不落回离线假装成功；合成/缺失 id、自己、已是好友由桥立即收口并 toast。
+            //   只有服务器 `ok:true`（done 回调 r.Success）才把按钮置灰（_view.IsFriend = true; Apply()）；回包前不改任何好友/按钮状态。
+            //   云未启用 / 离线 / 降级 ⇒ CloudOnlineNow=false ⇒ 下面的旧本地路径逐字不变。
+            if (SocialCloudFriendsBridge.CloudOnlineNow)
+            {
+                bool started;
+                try
+                {
+                    started = SocialCloudFriendsBridge.TryBeginAddFriendByPid(id, nm, delegate (SocialCloudFriendsBridge.SocialCloudFriendOpResult r)
+                    {
+                        if (r == null || !r.Success)
+                        {
+                            Debug.LogWarning("[MemberOptions] Add as a friend（自有云）未成功：code=" + (r != null ? r.Code : "null") + " name=\"" + nm + "\" ⇒ " + (r != null ? r.Message : ""));
+                            return;
+                        }
+                        if (this == null || gameObject == null)
+                        {
+                            Debug.Log("[MemberOptions] Add as a friend（自有云）已确认，但选项面板已关闭 ⇒ 不刷新按钮");
+                            return;
+                        }
+                        _view.IsFriend = true;
+                        Apply();
+                        Debug.Log("[MemberOptions] Add as a friend ⇒ 自有云 friends.add 已确认：「" + (r.TargetName ?? nm) + "」already=" + r.Already + " ⇒ Add 钮置灰");
+                    });
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogWarning("[MemberOptions] Add as a friend 自有云派发异常：" + e.GetType().Name);
+                    started = false;
+                }
+                if (started) return;
+                // 检查后瞬间降级/离线：如实提示，⛔ 不落回离线本地表假装成功（toast 由这里弹，桥未接管）。
+                const string cloudGone = "自有云连接不可用，添加好友请求未发送（已切回离线好友视图）。";
+                Debug.LogWarning("[MemberOptions] Add as a friend：自有云在线态刚结束（未发送）⇒ " + cloudGone);
+                try { MessageToast.ShowError(cloudGone, false); } catch (System.Exception) { }
+                return;
+            }
             bool ok = false;
             try
             {

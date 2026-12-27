@@ -624,6 +624,45 @@ namespace CardPresentation
                     }
                     else if (act == "Add as a friend")
                     {
+                        // 🔶 会话453（自建云好友桥）：云在线 ⇒ 用这条消息的真实云 pid（= 服务端 senderPid）走自有云 `friends.add`（异步）。
+                        //    ⛔ 不写本地离线表、⛔ 不落回离线 `SocialOfflineStore.AddFriend` 假装成功；合成 id（offline-* / wf-seed* …）/ 缺失 / 是自己 / 已是好友
+                        //    由桥立即以可读错误（或 already 成功）收口 + toast。成功与否只认桥回调（服务器回包），回包前不清/不宣告任何结果；
+                        //    成功且面板仍对着同一条消息 ⇒ 原版：Add 钮置灰。云未启用 / 离线 / 降级时 CloudOnlineNow=false ⇒ 下面的旧离线路径逐字不变。
+                        if (SocialCloudFriendsBridge.CloudOnlineNow)
+                        {
+                            string cloudPid = m != null ? (m.PlayerId ?? "") : "";
+                            LastCloudAddNotice = "正在自有云添加好友…";
+                            Debug.Log("[Chat] `Add as a friend` ⇒ 自有云在线，发送 friends.add（pid=" + (cloudPid.Length == 0 ? "<无>" : cloudPid) + "，等待服务器确认）");
+                            bool started;
+                            try
+                            {
+                                started = SocialCloudFriendsBridge.TryBeginAddFriendByPid(cloudPid, m != null ? m.Sender : null, delegate (SocialCloudFriendsBridge.SocialCloudFriendOpResult r)
+                                {
+                                    if (r != null && r.Success)
+                                    {
+                                        LastCloudAddNotice = r.Message ?? "";
+                                        if (_optAddFriend != null && ReferenceEquals(OptionsFor, m)) _optAddFriend.Interactable = false;      // 原版：云回包确认成功后才把 Add 钮置灰
+                                        Debug.Log("[Chat] `Add as a friend` ⇒ 自有云 friends.add 已确认：「" + (r.TargetName ?? who) + "」already=" + r.Already);
+                                    }
+                                    else
+                                    {
+                                        LastCloudAddNotice = r != null ? (r.Message ?? "") : "添加好友失败。";
+                                        Debug.LogWarning("[Chat] `Add as a friend` 自有云未成功（code=" + (r != null ? r.Code : "null") + "，unconfirmed=" + (r != null && r.Unconfirmed) + "）⇒ " + LastCloudAddNotice);
+                                    }
+                                });
+                            }
+                            catch (System.Exception e)
+                            {
+                                Debug.LogWarning("[Chat] `Add as a friend` 自有云派发异常：" + e.GetType().Name);
+                                started = false;
+                            }
+                            if (started) return;
+                            // 检查后瞬间降级/离线：如实提示，⛔ 不落回离线本地表假装成功（toast 由这里弹，桥未接管）。
+                            LastCloudAddNotice = "自有云连接不可用，添加好友请求未发送（已切回离线好友视图）。";
+                            try { MessageToast.ShowError(LastCloudAddNotice, false); } catch (System.Exception) { }
+                            Debug.LogWarning("[Chat] `Add as a friend` 自有云在线态刚结束（未发送）：" + LastCloudAddNotice);
+                            return;
+                        }
                         var res = m == null ? null : SocialOfflineStore.AddFriend(m.PlayerId, m.Sender);
                         if (res != null && (res.Ok || res.Outcome == SocialOfflineStore.AddFriendOutcome.AlreadyFriend))
                         {
@@ -641,13 +680,19 @@ namespace CardPresentation
                     }
                     else
                     {
-                        // 原版：`Report` 确认后走 `gameAnalytics.SendReportMessage(playerId, msg+data)`（分析/后台上报，无本地可见状态改变）。
-                        // 会话447：离线无后端 ⇒ **不上报、不伪造成功**；但确认后不能毫无反应 ⇒ 给一条明确的离线边界提示（🔶 自拟文案）。
-                        Debug.LogWarning("[Chat] `Report message`：离线边界 —— 未上报（原版走 `gameAnalytics.SendReportMessage`，需在线后端）。"
-                                + " 待上报内容：playerId=" + (m != null ? m.PlayerId : "<null>") + " sender=" + who
-                                + " text=\"" + (m != null ? (m.Text ?? "") : "") + "\"");
-                        try { MessageToast.Show(OfflineReportNotice, false); } catch (System.Exception) { }
-                        LastOfflineNotice = OfflineReportNotice;
+                        // 🔶 自己设计（非原版 · 服务器相关 / 会话453 自建云聊天桥）：云在线 ⇒ 走自建云 `moderation.report`
+                        //（有服务端 messageId 按消息举报；本地消息有 PlayerId 时退 `{reportedPid,reason}`；ok:true 只记日志、不弹离线提示；
+                        // 语义失败/超时/401 由桥按既有 OfflineReportNotice 收口）。云未启用/离线/降级时 TryReport 返回 false ⇒ 下面的旧离线分支逐字不变。
+                        if (!SocialCloudChatBridge.TryReport(m))
+                        {
+                            // 原版：`Report` 确认后走 `gameAnalytics.SendReportMessage(playerId, msg+data)`（分析/后台上报，无本地可见状态改变）。
+                            // 会话447：离线无后端 ⇒ **不上报、不伪造成功**；但确认后不能毫无反应 ⇒ 给一条明确的离线边界提示（🔶 自拟文案）。
+                            Debug.LogWarning("[Chat] `Report message`：离线边界 —— 未上报（原版走 `gameAnalytics.SendReportMessage`，需在线后端）。"
+                                    + " 待上报内容：playerId=" + (m != null ? m.PlayerId : "<null>") + " sender=" + who
+                                    + " text=\"" + (m != null ? (m.Text ?? "") : "") + "\"");
+                            try { MessageToast.Show(OfflineReportNotice, false); } catch (System.Exception) { }
+                            LastOfflineNotice = OfflineReportNotice;
+                        }
                     }
                 });
                 return;
@@ -782,6 +827,10 @@ namespace CardPresentation
         public const string OfflineBlockNoIdNotice = "离线边界：这条消息没有玩家标识，无法屏蔽。";
         /// <summary>会话447：最近一次给用户看的离线边界提示（Report / 无 id 屏蔽 / 翻译收口）；自检读口（也允许自检清空）。</summary>
         public static string LastOfflineNotice { get; set; }
+
+        /// <summary>🔶 会话453（自拟文案，非原版词条）：最近一次聊天选项 `Add as a friend` 走自有云 `friends.add` 的收口提示
+        /// （pending = 等待服务器确认；成功 / 失败 = 桥回调里的 Message）。自检读口；默认 null ⇒ 离线路径从不写它。</summary>
+        public static string LastCloudAddNotice { get; set; }
 
         /// <summary>= 原版 `ChatPanel.CheckChatBan()`（判据 `ChatPanel.cs:472-530`，逐句）：
         /// 按**当前页那个频道**问一次禁言 —— 禁言 ⇒ 发送键 / 输入框 `interactable = false` + 输入框写那句禁言文案；
@@ -1125,6 +1174,12 @@ namespace CardPresentation
         /// <summary>成功本地回显的条数（自检读口）。</summary>
         public static int SendCount { get; private set; }
 
+        /// <summary>🔶 自己设计（非原版 · 服务器相关 / 会话453 自建云聊天桥）：云端已异步受理一条发送（只记「最后发出的正文」，回执/回退落地前不计入 SendCount）。</summary>
+        internal static void NoteCloudSendAccepted(string text) { LastSent = text ?? ""; }
+
+        /// <summary>🔶 与上同：云端发送最终在本机落地一行（回执并入 / 己方历史回声认领 / 回退本机回显）⇒ 计入 SendCount 恰好一次（由桥的发送记录保证不重复）。</summary>
+        internal static void NoteCloudSendLanded(string text) { LastSent = text ?? ""; SendCount++; }
+
         /// <summary>输入框那颗可输入件（没建起来 ⇒ `null`，调用方必须**出声**）。</summary>
         public static TextInputField InputOf(ChatPanel win)
         {
@@ -1240,6 +1295,17 @@ namespace CardPresentation
                 // 原版 `ChatMessageData.timestamp` 是**服务器**毫秒；本地没有服务器时钟 ⇒ 取本机 UTC（`TimeText` 会算成「几秒前」）
                 TimestampMs = (long)(System.DateTime.UtcNow - new System.DateTime(1970, 1, 1, 0, 0, 0, System.DateTimeKind.Utc)).TotalMilliseconds,
             };
+            // 🔶 自己设计（非原版 · 服务器相关 / 会话453 自建云聊天桥）：云在线且当前是 Global ⇒ 走自建云 `chat.send`（异步受理）。
+            //   · 不立即 TryPost 假装已发出：回执成功才由桥按服务端 message.id/senderPid/文本并入本地表；
+            //   · 失败/超时/401/畸形回包由桥回退到本方法原来那条 `SocialOfflineStore.TryPost` 本机回显 + 离线风格提示；
+            //   · 只有 Global 走云（Alliance 仍本地）；离线/降级/未启用时 TryBeginSend 直接返回 false ⇒ 下面逐字不变。
+            if (SocialCloudChatBridge.TryBeginSend(win, channel, text, msg))
+            {
+                input.EndEdit(true);      // 已异步受理：与原版发完清输入框一致（回执前不写本地表；失败回退由桥本机回显）
+                input.Clear();
+                return true;
+            }
+
             var posted = SocialOfflineStore.TryPost(channel, msg);
             if (!posted.Posted)
             {
@@ -1369,6 +1435,9 @@ namespace CardPresentation
         void Update()
         {
             ChatMessageRow.TickTranslations();   // 会话447：到期的离线翻译请求按 onError 收口（无请求时是一次空表早退）
+            // 🔶 自己设计（非原版 · 服务器相关 / 会话453 自建云聊天桥）：只有自建云开关打开时才驱动桥的主线程 Tick
+            //（Global 历史轮询 / 云端在途翻译·发送·举报看门狗）；默认关闭 ⇒ 这一行不进，旧离线路径零新增工作、零线程/网络/UI。
+            if (SocialCloudRuntime.Enabled) SocialCloudChatBridge.Tick(this);
             var input = ChatSend.InputOf(this);
             if (input == null || !input.Editing) return;
             string v = input.Value ?? "";
@@ -1376,10 +1445,12 @@ namespace CardPresentation
             if (!string.Equals(s, v, System.StringComparison.Ordinal)) input.SetValue(s);
         }
 
-        /// <summary>会话447：窗被关掉/销毁时把在途的离线翻译请求回 Normal（请求是内存态，不留在消息上装「正在转换」）。</summary>
+        /// <summary>会话447：窗被关掉/销毁时把在途的离线翻译请求回 Normal（请求是内存态，不留在消息上装「正在转换」）。
+        /// 🔶 会话453：同时通知自建云聊天桥停历史轮询 / 作废在途回包（云未启用时该调用只做一次空表清理）。</summary>
         void OnDisable()
         {
             ChatMessageRow.RecoverPendingTranslations();
+            SocialCloudChatBridge.OnPanelClosed(this);
         }
     }
 
@@ -1499,7 +1570,15 @@ namespace CardPresentation
         /// <summary>🔶 自己设计（非原版文案）：离线无翻译服务时的明确边界提示（不冒充「已翻译/翻译失败」的服务器错误）。</summary>
         public const string OfflineTranslateNotice = "离线边界：翻译服务不可用，未翻译，保持原文。";
 
-        sealed class PendingTranslation { public SocialData.ChatMessage Message; public long DeadlineMs; }
+        sealed class PendingTranslation
+        {
+            public SocialData.ChatMessage Message;
+            public long DeadlineMs;
+            // 🔶 自己设计（非原版 · 服务器相关 / 会话453 自建云聊天桥）：云端在途翻译标记。Cloud=true 的条目由 SocialCloudChatBridge 的回包 / 看门狗 / 离线收口，
+            // 本地 450ms 离线计时器（TickTranslations）**跳过**它们；RequestId 把桥的回调与这一条对应起来。离线条目 Cloud=false，行为逐字不变。
+            public bool Cloud;
+            public string RequestId;
+        }
         static readonly List<PendingTranslation> _translating = new List<PendingTranslation>();
         static long _transClockMs;
         /// <summary>自检用：最近一次点行翻译的模拟时钟（毫秒；只在没给 nowMs 的自检推进时使用）。</summary>
@@ -1516,6 +1595,9 @@ namespace CardPresentation
             if (m == null) return false;
             if (m.Type != SocialData.ChatMessage.TypeMessage && m.Type != SocialData.ChatMessage.TypeAnnouncement) return false;
             if (m.TranslationStatus != TransNormal) return false;       // 原版：非 Normal 直接 return（不重复提交）
+            // 🔶 自己设计（非原版 · 服务器相关 / 会话453 自建云聊天桥）：云在线 ⇒ 走自建云 `chat.translate`（标 Cloud=true 的在途条目，本地 450ms 计时器不碰）；
+            // 服务端当前恒回 HTTP 200 ok:false unavailable ⇒ 桥收到后回 Normal + OfflineTranslateNotice；只有将来回 translatedText 才进 Translated。离线时返回 false ⇒ 下面逐字不变。
+            if (SocialCloudChatBridge.TryBeginCloudTranslate(win, m)) return true;
             m.TranslationStatus = TransTranslating;
             long baseNow = _transClockMs > 0 ? _transClockMs : WallMs();     // 自检可钉时钟（TranslateClockForTest）；生产走真实墙钟
             _translating.Add(new PendingTranslation { Message = m, DeadlineMs = baseNow + OfflineTranslatePendingMs });
@@ -1538,6 +1620,7 @@ namespace CardPresentation
             {
                 var p = _translating[i];
                 if (p == null || p.Message == null) { _translating.RemoveAt(i); continue; }
+                if (p.Cloud) continue;                           // 🔶 云端在途翻译不归本地 450ms 离线计时器管（由 SocialCloudChatBridge.Tick 的回包/看门狗收口）
                 if (now < p.DeadlineMs) continue;
                 p.Message.TranslationStatus = TransNormal;       // = 原版 onError：translationStatus = Normal
                 _translating.RemoveAt(i); any = true;
@@ -1554,6 +1637,7 @@ namespace CardPresentation
         /// 不弹提示（用户已离开）。</summary>
         public static void RecoverPendingTranslations()
         {
+            SocialCloudChatBridge.ForgetPendingTranslations();   // 🔶 同步忘掉云端在途记录（迟到回包静默忽略；云未启用时是空表清理）
             if (_translating.Count == 0) return;
             for (int i = 0; i < _translating.Count; i++)
             {
@@ -1564,7 +1648,68 @@ namespace CardPresentation
             Debug.Log("[Chat] 翻译请求随聊天窗关闭/重建而取消 ⇒ 在途项全部回 `Normal`（原版请求也是内存态）。");
         }
 
+        // ============================================================ 🆕 会话453 · 自建云聊天桥的翻译在途口（🔶 自己设计 · 服务器相关）
+        /// <summary>🔶 自己设计（非原版 · 服务器相关）：`SocialCloudChatBridge.TryBeginCloudTranslate` 用 —— 把 Normal 消息置 Translating、
+        /// 记一条 **Cloud=true** 的在途翻译（本地 450ms 计时器跳过它）、重画当前页。返回 false = 状态已变 / 类型不符，桥不得派发。</summary>
+        internal static bool BeginCloudTranslatePending(ChatPanel win, SocialData.ChatMessage m, string requestId)
+        {
+            if (m == null || string.IsNullOrEmpty(requestId)) return false;
+            if (m.Type != SocialData.ChatMessage.TypeMessage && m.Type != SocialData.ChatMessage.TypeAnnouncement) return false;
+            if (m.TranslationStatus != TransNormal) return false;       // 原版：非 Normal 直接 return（不重复提交）
+            m.TranslationStatus = TransTranslating;
+            _translating.Add(new PendingTranslation { Message = m, DeadlineMs = 0, Cloud = true, RequestId = requestId });
+            if (win != null) win.RefreshMessages();
+            return true;
+        }
+
+        /// <summary>🔶 自己设计（非原版 · 服务器相关）：云端翻译回包 / 看门狗 / 掉线的统一收口。按 RequestId 找 **Cloud=true** 的在途条目（找不到 = 已关窗复原或重复回包 ⇒ 忽略、不动消息）。
+        /// 成功且带非空译文 ⇒ `TranslatedText = 译文` + `Translated`（原文 Text 保留）；否则一律按原版 onError 回 `Normal`、保持原文，并在 notifyOnFailure 时给既有 OfflineTranslateNotice（不伪造译文）。</summary>
+        internal static bool CompleteCloudTranslate(string requestId, bool success, string translatedText, bool notifyOnFailure)
+        {
+            if (string.IsNullOrEmpty(requestId)) return false;
+            PendingTranslation hit = null;
+            for (int i = 0; i < _translating.Count; i++)
+            {
+                var p = _translating[i];
+                if (p != null && p.Cloud && string.Equals(p.RequestId, requestId, System.StringComparison.Ordinal))
+                {
+                    hit = p;
+                    _translating.RemoveAt(i);
+                    break;
+                }
+            }
+            if (hit == null) return false;
+            var m = hit.Message;
+            bool ok = success && m != null && !string.IsNullOrEmpty(translatedText);
+            if (ok)
+            {
+                m.TranslatedText = translatedText;
+                m.TranslationStatus = TransTranslated;
+            }
+            else if (m != null)
+            {
+                m.TranslationStatus = TransNormal;       // = 原版 onError：translationStatus = Normal（原文不改、绝不进 Translated）
+            }
+            var cp = ChatPanel.LastOpened;
+            if (cp != null && cp.CurrentState == WindowState.Open) cp.RefreshMessages();
+            if (ok)
+            {
+                Debug.Log("[Chat] 云端翻译成功 ⇒ Translated：显示服务端回包 translatedText（原文仍在 Text，Text 字段未被改写）。");
+            }
+            else
+            {
+                if (notifyOnFailure)
+                {
+                    ChatPanel.LastOfflineNotice = OfflineTranslateNotice;
+                    try { MessageToast.Show(OfflineTranslateNotice, false); } catch (System.Exception) { }
+                }
+                Debug.LogWarning("[Chat] 云端翻译未能产出译文 ⇒ 按原版 onError 回 Normal、保持原文（不伪造）"
+                                 + (m == null ? "；消息已不在" : "") + (notifyOnFailure ? "；已提示用户：" + OfflineTranslateNotice : "（关窗/重建中，不弹提示）"));
+            }
+            return true;
+        }
+
         /// <summary>自检用：重置翻译在途表（不动消息数据）。</summary>
-        public static void ResetTranslationStateForTest() { _translating.Clear(); _transClockMs = 0; }
+        public static void ResetTranslationStateForTest() { _translating.Clear(); _transClockMs = 0; SocialCloudChatBridge.ForgetPendingTranslations(); }
     }
 }

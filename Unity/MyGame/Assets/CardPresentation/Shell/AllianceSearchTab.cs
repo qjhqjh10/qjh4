@@ -151,6 +151,31 @@ namespace CardPresentation
             BuildCreateView();
             BuildGeneralDetails();   // 🆕 A55②：未入盟支那一棵 `GeneralDetails`（出厂 act F）
             ShowJoin();          // 出厂：`Create Alliance View` act F ⇒ 默认是 Join 那一支
+            EnsureCloudUiSubscription();   // 🔶 会话453：仅 SocialCloudRuntime.Enabled 时订阅（离线默认零新增）
+        }
+
+        // ============================================================ 🔶 会话453：自有云联盟桥 UI 配合（仅 Enabled 时订阅；离线零变化）
+        // 在途写命令期间：建盟 Continue 置灰（行内 Join/Dismiss/Entry.Join 在重建行时按 `HasPendingOp` 置灰）；
+        // 桥在 ack 成功/语义拒绝/结果未确认/离线回退时都会广播 `SocialData.AllianceChanged` → 本回调恢复按钮，AlliancesTab 既有订阅负责重铺数据。
+        WindowButton _createBtnWb;
+        bool _cloudUiSubscribed;
+
+        void EnsureCloudUiSubscription()
+        {
+            if (_cloudUiSubscribed || !SocialCloudRuntime.Enabled) return;
+            SocialData.AllianceChanged += OnAllianceChangedCloudUi;
+            _cloudUiSubscribed = true;
+        }
+
+        void OnDestroy()
+        {
+            if (_cloudUiSubscribed) { SocialData.AllianceChanged -= OnAllianceChangedCloudUi; _cloudUiSubscribed = false; }
+        }
+
+        void OnAllianceChangedCloudUi()
+        {
+            if (this == null) return;
+            if (_createBtnWb != null && _createBtnWb.gameObject != null) _createBtnWb.Interactable = !SocialCloudAllianceBridge.HasPendingOp;
         }
 
         /// <summary>= 原版 `AllianceSearchTab.Initialize()`（**逐句**，判据
@@ -494,6 +519,20 @@ namespace CardPresentation
                 // `searchButton.interactable = false` / `= true`（`JoinAllianceMenu.cs:1189/1203`）
                 // —— 取数期间这颗钮**不可点**（我们的取数是同步的 ⇒ 同一个调用栈里关掉又开回来）。
                 if (_searchBtn != null) _searchBtn.Interactable = false;
+                if (SocialCloudAllianceBridge.CloudOnlineNow)
+                {
+                    // 🔶 会话453：自有云在线 ⇒ 真去服务器拉 alliance.list（保留转圈到回包/失败；结果由桥投影并广播重填本列）。离线默认不走这里。
+                    var cloudLoading = Loading;
+                    if (cloudLoading != null) cloudLoading.Show();
+                    Say("搜索联盟：自有云在线 ⇒ 向服务器请求 `alliance.list`（全量目录），回包后按搜索框在本地过滤。");
+                    SocialCloudAllianceBridge.RefreshDirectory(() =>
+                    {
+                        if (this == null) return;
+                        if (_searchBtn != null) _searchBtn.Interactable = true;
+                        if (cloudLoading != null) cloudLoading.Hide();
+                    });
+                    return;
+                }
                 try { WithLoading(RebuildOpenAlliances); }   // 原版 `FillOpenAlliances` 本身也是「清空重填」
                 finally { if (_searchBtn != null) _searchBtn.Interactable = true; }
                 // 🆕 2026-10-30（`B102_ALLY`）：搜索串现在有来源了 —— 原版 `FillOpenAlliances` 先读它再发请求，
@@ -768,8 +807,13 @@ namespace CardPresentation
             //    ⚠️ 行上的 `MemberMax` 印的就是那个 `maxMemberCount`（`memberCountText = "{MemberCount}/{max}"`）
             //    ⇒ 用行上的两份数据比即可，⛔ 不另引一份配置。
             RowButton(row, r, 1046.30f, 24.46f, "Join", Loc.T("SocialMenu/Alliances/Join"),
-                () => { var res = SocialData.AllianceAcceptInvitation(m.Name); if (!res.Ok) ShowAllianceError(res.Error); },   // 🆕 会话446（S2.2）：本地权威接受邀请 → 加入当前联盟并发事件/切换视图
-                interactable: m.Members < m.MemberMax, tint: new Color(1f, 0.4739555f, 0.0990566f, 1f));   // ✅ 已复刻（2026-11-04 · B142-E5 · 判据 = `Social Submenu Variant.prefab` 的 `Join < Invitation List Entry` 2 颗 `Image.m_Color` 逐位，sprite = `40K_button_0`）
+                () =>
+                {
+                    var res = SocialData.AllianceAcceptInvitation(m.Name);   // 🆕 会话446（S2.2）：本地权威接受邀请 → 加入当前联盟并发事件/切换视图；🔶 会话453：自有云在线时转 alliance.acceptInvite（Pending，等回包）
+                    if (res.Pending) { Debug.Log("[Alliance] 接受邀请已发给自有云，等待确认（opId=" + res.OpId + "）"); return; }   // ⛔ 不当作成功、不报错；回包经 AllianceChanged 刷新
+                    if (!res.Ok) ShowAllianceError(res.Error);
+                },
+                interactable: m.Members < m.MemberMax && !SocialCloudAllianceBridge.HasPendingOp, tint: new Color(1f, 0.4739555f, 0.0990566f, 1f));   // ✅ 已复刻（2026-11-04 · B142-E5 · 判据 = `Social Submenu Variant.prefab` 的 `Join < Invitation List Entry` 2 颗 `Image.m_Color` 逐位，sprite = `40K_button_0`）
             // 🔴 **2026-10-18（第十轮 · B 类）**：这颗钮的**文案**走词条（只换第 4 实参）——
             //   键 = 原版那颗 `Reject/Button Text` 的 `Localize.mTerm` 原文 `SocialMenu/Alliances/Dismiss`
             //   （3 颗同键；父链 = `Button Text < Reject < Invitation List Entry < List < Invitations < List Area
@@ -780,9 +824,11 @@ namespace CardPresentation
             RowButton(row, r, 1256.30f, 23.70f, "Reject", Loc.T("SocialMenu/Alliances/Dismiss"), () =>
             {
                 // 🆕 会话446（S2.2 / 审计 A07）：Dismiss = RejectInvitation —— 只移出这一条邀请并落盘/刷新徽章，不动当前联盟。
+                // 🔶 会话453：自有云在线 ⇒ alliance.rejectInvite（Pending 等回包）。
                 var res = SocialData.AllianceRejectInvitation(m.Name);
+                if (res.Pending) { Debug.Log("[Alliance] 拒绝邀请已发给自有云，等待确认（opId=" + res.OpId + "）"); return; }
                 if (!res.Ok) ShowAllianceError(res.Error);
-            });
+            }, interactable: !SocialCloudAllianceBridge.HasPendingOp);
             // 🆕 2026-10-04（A55②）：**这一条真的通到「看详情」那一态了**（不再只出声）。
             // 判据链：`AllianceInvitationEntry.HandleInfo` 发 `OnInfoClick`（反编译
             // `AllianceInvitationEntry__HandleInfo.c`）→ `JoinAllianceMenu.OnDisplayAlliance` →
@@ -824,8 +870,13 @@ namespace CardPresentation
             string joinText = m.Privacy == 1 ? Loc.T("SocialMenu/Alliances/Privacy/Private")
                                              : Loc.T("SocialMenu/Alliances/Join");
             RowButton(row, r, 1188.00f, 21.18f, "Generic UI Button", joinText,
-                () => { var res = SocialData.AllianceJoinOpen(m.Name); if (!res.Ok) ShowAllianceError(res.Error); },   // 🆕 会话446（S2.2）：本地权威加入（再验 Open/未满/非当前公会）
-                interactable: openForJoin, tint: new Color(1f, 0.4739555f, 0.0990566f, 1f));   // ✅ 已复刻（2026-11-04 · B142-E5 · 判据 = `Generic UI Button < Entry < List < Viewport < Open Alliances` 那颗同值）
+                () =>
+                {
+                    var res = SocialData.AllianceJoinOpen(m.Name);   // 🆕 会话446（S2.2）：本地权威加入（再验 Open/未满/非当前公会）；🔶 会话453：自有云在线时转 alliance.join（Pending）
+                    if (res.Pending) { Debug.Log("[Alliance] 加入联盟已发给自有云，等待确认（opId=" + res.OpId + "）"); return; }
+                    if (!res.Ok) ShowAllianceError(res.Error);
+                },
+                interactable: openForJoin && !SocialCloudAllianceBridge.HasPendingOp, tint: new Color(1f, 0.4739555f, 0.0990566f, 1f));   // ✅ 已复刻（2026-11-04 · B142-E5 · 判据 = `Generic UI Button < Entry < List < Viewport < Open Alliances` 那颗同值）
             // 🆕 2026-10-04（A55②）：**点公开列表里的某个盟 → 看它的详情**那一态（原版
             // `AllianceListEntry.HandleInfo` → `OnInfoClick` → `JoinAllianceMenu.OnDisplayAlliance`
             // → `AllianceSearchTab.HandleDisplayAlliance`）。
@@ -998,12 +1049,19 @@ namespace CardPresentation
             //   · 离线默认价 = 假服务器 AlliancesConfig 自设计占位 `{C1(free,type=40), amount:0}`（🔶 非官方原价，见 `AllianceCreationPrice.cs`）；
             //   · 免费货币(0x28) ⇒ 原版走 `SetupFree`：文本 = 官方 `MainMenu/Free`（Free / 免费），**货币图标隐藏**；
             //     非免费/测试价才显示数额 + 水晶样例图标。prefab 静态 `1000` 只是未 Initialize 的样例，运行期会被整格重写。
-            //   · 字号/矩形/折行/纵向对齐仍保持原版 prefab 真值（不随文案变；老 MainMenuScene 的几何断言继续成立）。
+            //   · 字号/折行/纵向对齐仍保持原版 prefab 真值；模板矩形只是**双件态（图标 + "1000"）**的布局结果。
+            //   · 会话453（N-08a）：原版 `PriceDisplay.Setup` 隐藏图标后必调 `contentFixer.FixLayout()`
+            //     → `LayoutRebuilder.ForceRebuildLayoutImmediate(Price Display)`；免费态该格是 HLG 唯一 active 子件，
+            //     `MiddleCenter` 把它排到组中心 **x=552.134**（不再停在模板 "1000" 的 x≈580.28）。
+            //     证据与算式见 `Shell/AllianceCreationPriceLayout.cs`；下面仅对免费默认价做这次重排（付费测试价不重排）。
             var lbPrice = Text(pb, priceTextR, AllianceCreationPrice.ButtonText, Color.white, "text", 40f, L_Text, 13.46f,
                  alignLeft: false, wrap: false, autoMaxPx: 40f, autoBasePx: 39f);
             if (priceIconQuad != null && !AllianceCreationPrice.ShowsCurrencyIcon) priceIconQuad.gameObject.SetActive(false);
+            if (lbPrice != null && !AllianceCreationPrice.ShowsCurrencyIcon)
+                AllianceCreationPriceLayout.ApplyFreeTextReflow(lbPrice, 40f, 13.46f, 40f, 39f, priceTextR.H);
             // 🆕 **2026-10-16（A712 阶段 2）**：纵向那一半 —— 原版 `m_VerticalAlignment = 8192 (Capline)`
-            //   （判据 = 上面 `Center/Capline` 那一条 dump）。
+            //   （判据 = 上面 `Center/Capline` 那一条 dump）。⚠️ 排在免费态重排之后：重排只动根节点 x 与 TMP 框宽，
+            //   y 仍按原版 730.73..777.65 的框高/档位算。
             MenuDraw.SetVAlign(lbPrice, Label.VAlign.Capline, priceTextR);
             // 🆕 会话447 加、会话451 改写（A11/A12 边界标注 · 🔶 自己设计的离线说明文字）：原版建盟成功回调确实按
             //   `AlliancesConfig.createAlliancePrice` 扣款；**官方原价查不到**，现在显示/扣费用的是离线假服务器的占位 `C1×0`（免费）。
@@ -1038,6 +1096,12 @@ namespace CardPresentation
                 Debug.Log("[Alliance] `Continue`（建盟）：Name = \"" + (nm ?? "") + "\" · Desc 长度 " + (ds != null ? ds.Length : 0)
                         + " · language = \"" + (lang ?? "<未选>") + "\" · privacy = " + privacy + " → 本地权威 `AllianceCreateGroup`");
                 var res = SocialData.AllianceCreateGroup(nm, ds, lang, privacy);
+                if (res.Pending)
+                {
+                    // 🔶 会话453：自有云在线 ⇒ 已发 alliance.create，等待服务器确认（Continue 已由 AllianceChanged 置灰；成功/失败都会再广播恢复/切页）。
+                    Debug.Log("[Alliance] 建盟已发给自有云，等待确认（opId=" + res.OpId + "；成功与否以服务器回包为准）");
+                    return;
+                }
                 if (!res.Ok)
                 {
                     Debug.Log("[Alliance] 建盟未通过本地校验/失败：" + res.Error);
@@ -1049,7 +1113,7 @@ namespace CardPresentation
                 // 成功：仓库已 RaiseAllianceChanged ⇒ AlliancesTab.Refresh 在同一扇窗内切到 Member（不重开）。
             });
             var pbWb = pbH != null ? pbH.GetComponent<WindowButton>() : null;
-            if (pbWb != null) pbWb.BindNine(pbNine, "40K_button");
+            if (pbWb != null) { pbWb.BindNine(pbNine, "40K_button"); _createBtnWb = pbWb; }   // 🔶 会话453：留给自有云在途态置灰/恢复
 
             // 语言 / 隐私两个下拉（只建「合上的那一面」：底图 + 空 Label + 箭头）
             // 🔴 **2026-10-18（第十轮 · B 类）**：两个标题的**文案**走词条（只换 `title` 那一个实参）——

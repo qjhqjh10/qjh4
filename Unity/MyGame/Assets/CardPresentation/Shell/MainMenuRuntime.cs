@@ -4589,26 +4589,58 @@ namespace CardPresentation
         /// 给（`OpenEventButton__Initialize.c` 里那句反射取值），本机 13 份活动 SO 里没有那一格 ⇒ 我们定义
         /// `EventNavBadge` 一类，数据源 = 本地活动目录里**在期且可选中**的 Parent 事件（每场一条）。
         /// 为什么必须自定：判据在远端 liveops 数据里，关服后本地拿不到 —— 按铁律 18·0 这一格属于「与服务器有关」
-        /// ⇒ 允许本地模拟 · 调度台 B93 批次 2026-10-28 授权。</para></summary>
+        /// ⇒ 允许本地模拟 · 调度台 B93 批次 2026-10-28 授权。</para>
+        /// <para>🆕 会话453 · N-07d（🔶 自己设计（非原版）本地回落；取代 N-07b 挂在 EVENT 钮的接线）：本地可领未领的活动奖励角标
+        /// `LocalEventRewardBadge` 挂到**可见的 REWARDS 导航钮**（左竖第 4 颗，0-based `idx = RewardsNavIndex = 3`）上，由**这颗钮自己的**
+        /// `BadgeWiring.Attach` 一并登记 provider `LocalEventRewardBadgeProvider`（见 `Shell/EventBadgeController.cs` 文件头 N-07b/N-07d 段）。
+        /// 为什么改挂：EVENT 钮（`idx >= 5`）按 2026-10-24 用户口径在 `NavItemShown` 恒隐藏（节点 `SetActive(false)`、不建命中区）⇒ 挂那里永远画不出来；
+        /// ⛔ 没有把 EVENT 钮放出来、也没有改 `NavItemShown`。触发 = 本地小冲突活动模拟 5 档里有 `Unlocked`（够分且未领）的档数 &gt; 0；计数 = 该档数；0 ⇒ 隐藏。
+        /// 聚合（判据 = `UiBadgeNotificationManager.GetCount`）：红点计数 = 对 `defs` **逐条求和**。REWARDS 原有的 `RewardsBadge`（useFilter `parentId=""`）
+        /// 继续数 Missions/Campaign/Forge；`LocalEventRewardBadge` 是独立类型（`: BadgeNotification`，不是 `RewardsBadge` 派生）⇒ 只在 REWARDS 这颗上
+        /// 与原有计数**相加**，互不顶替；本地可领 0 档 ⇒ 贡献 0，既有红点计数/显隐逐值不变。复用本钮原版就有的 `Badge Highlight` + `UiBadgeNotification`
+        /// （不新增美术/节点、不改 `EventNavBadge` 的口径）。</para></summary>
         static List<BadgeNotificationDefinition> NavBadgeDefs(int idx)
         {
             var defs = BadgeWiring.DefinitionsFor(NavBadgeKey(idx));
+            if (idx == RewardsNavIndex)
+            {
+                // 🔶 自己设计（非原版）· 会话453 N-07d：本地活动奖励回落挂**可见的** REWARDS 钮（idx=3）。
+                //   只在本机有可领未领档时计数 > 0；默认新档/已领完 ⇒ 0 ⇒ 外观不变。provider 登记与其它 Rewards provider 同一条 Attach 路径（幂等）。
+                EnsureLocalEventRewardBadgeProvider();
+                defs.Add(new BadgeNotificationDefinition(typeof(LocalEventRewardBadge)));
+            }
             if (idx >= 5)
             {
+                // 隐藏的 EVENT 钮 / 在期活动钮：只保留原口径的在期 Parent 活动红点（⛔ 不再挂 LocalEventRewardBadge）。
                 EnsureEventNavBadgeProvider();
                 defs.Add(new BadgeNotificationDefinition(typeof(EventNavBadge)));
             }
             return defs;
         }
 
-        static EventNavBadgeProvider _eventNavBadgeProvider;
+        /// <summary>可见的 REWARDS 导航钮下标（0-based；= `NavButton(holder, 3, "Rewards", …)` / 探针 `badges.instances[].key == "nav.rewards"`）。
+        /// 🆕 会话453 · N-07d：本地可领活动奖励回落角标（`LocalEventRewardBadge`）的宿主。</summary>
+        public const int RewardsNavIndex = 3;
 
-        /// <summary>登记「活动钮红点」的 provider（幂等）。</summary>
+        static EventNavBadgeProvider _eventNavBadgeProvider;
+        static LocalEventRewardBadgeProvider _localEventRewardBadgeProvider;
+
+        /// <summary>登记活动钮红点 provider（幂等）：原口径 `EventNavBadgeProvider`（在期 Parent 活动；EVENT 钮 / 活动页签共用）。
+        /// ⛔ 不再顺带登记本地回落 provider（N-07d 起它跟着可见的 REWARDS 钮走 `EnsureLocalEventRewardBadgeProvider`）。</summary>
         static void EnsureEventNavBadgeProvider()
         {
             if (_eventNavBadgeProvider != null) return;
             _eventNavBadgeProvider = new EventNavBadgeProvider();
             UiBadgeNotificationManager.Register(_eventNavBadgeProvider);
+        }
+
+        /// <summary>登记 🆕 N-07d 本地回落 provider（幂等）：`LocalEventRewardBadgeProvider`（🔶 自己设计（非原版）：本地可领未领活动奖励档；只读）。
+        /// 接线点 = 可见的 REWARDS 导航钮（`NavBadgeDefs(RewardsNavIndex)` → `BadgeWiring.Attach` 的 Recount），⛔ 不依赖隐藏的 EVENT 钮。</summary>
+        static void EnsureLocalEventRewardBadgeProvider()
+        {
+            if (_localEventRewardBadgeProvider != null) return;
+            _localEventRewardBadgeProvider = new LocalEventRewardBadgeProvider();
+            UiBadgeNotificationManager.Register(_localEventRewardBadgeProvider);
         }
 
         /// <summary>给**活动窗左栏那几颗事件页签**用的同一条口（`Shell/ParentEventWindow.CreateEventTab` 里那句
@@ -4617,13 +4649,33 @@ namespace CardPresentation
         /// ⇒ provider 只登记一次、两边共用（⛔ 别在 `ParentEventWindow` 再建一条）。</summary>
         internal static void EnsureEventNavBadgeProviderForTabs() { EnsureEventNavBadgeProvider(); }
 
-        /// <summary>自检用：摘掉活动钮红点 provider（生产不收）。</summary>
+        /// <summary>自检用：摘掉活动钮红点 provider（生产不收）。含 🆕 N-07d 的本地回落 provider（它挂 REWARDS 钮；旧名保留兼容）。</summary>
         public static void DetachEventNavBadgeProviderForTest()
         {
-            if (_eventNavBadgeProvider == null) return;
-            UiBadgeNotificationManager.Unregister(_eventNavBadgeProvider);
-            _eventNavBadgeProvider = null;
+            if (_eventNavBadgeProvider != null) { UiBadgeNotificationManager.Unregister(_eventNavBadgeProvider); _eventNavBadgeProvider = null; }
+            if (_localEventRewardBadgeProvider != null) { UiBadgeNotificationManager.Unregister(_localEventRewardBadgeProvider); _localEventRewardBadgeProvider = null; }
         }
+
+        /// <summary>自检读口（🆕 N-07d）：本地活动奖励回落 provider 是否已由 REWARDS 钮接线路径登记（幂等）。只读，不做任何状态变更。</summary>
+        public static bool LocalEventRewardBadgeProviderRegisteredForTest { get { return _localEventRewardBadgeProvider != null; } }
+
+        /// <summary>自检读口（N-07b 兼容名；N-07d 起本地回落实际挂钩 = 可见的 REWARDS 导航钮 `RewardsNavIndex`，不再是隐藏的 EVENT 钮）：
+        /// 第 <paramref name="idx"/> 颗导航钮的红点定义里有没有 `LocalEventRewardBadge`（本地活动奖励回落）。
+        /// ⚠️ 与生产 `NavButton` 走同一份 `NavBadgeDefs(idx)`（内含幂等 provider 登记）⇒ 不是零副作用的纯查询。</summary>
+        public static bool NavBadgeHasLocalEventRewardForTest(int idx)
+        {
+            var defs = NavBadgeDefs(idx);
+            for (int i = 0; i < defs.Count; i++)
+                if (defs[i] != null && defs[i].notificationType == typeof(LocalEventRewardBadge)) return true;
+            return false;
+        }
+
+        /// <summary>自检读口（🆕 N-07d · 推荐名）：**可见的 REWARDS 导航钮**（左竖第 4 颗，idx=3）的红点定义里有没有 `LocalEventRewardBadge`。
+        /// 等价于 `NavBadgeHasLocalEventRewardForTest(RewardsNavIndex)`；旧名 `NavBadgeHasLocalEventRewardForTest` 保留作兼容别名。</summary>
+        public static bool RewardsNavHasLocalEventRewardForTest() { return NavBadgeHasLocalEventRewardForTest(RewardsNavIndex); }
+
+        /// <summary>自检读口（🆕 N-07d）：第 idx 颗导航钮的红点定义表（与生产 `NavButton` → `BadgeWiring.Attach` 同一份 `NavBadgeDefs(idx)`；provider 登记幂等）。</summary>
+        public static List<BadgeNotificationDefinition> NavBadgeDefsForTest(int idx) { return NavBadgeDefs(idx); }
 
         /// <summary>自检口：第 <paramref name="idx"/> 颗导航钮的红点定义里有没有 `EventNavBadge`
         /// （= 原版 `OpenEventButton.Initialize` 那句运行期 `AddNotificationType`）。</summary>

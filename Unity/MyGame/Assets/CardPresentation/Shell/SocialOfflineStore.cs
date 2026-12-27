@@ -19,7 +19,10 @@
 //  `WF_REPLICA_SAVE_ROOT`（会话447）；④ 进程内自检仍用 `BeginTestIsolation()` / `ResetForTest()`。
 //  假服务器已关服，真实跨账号好友/聊天不在本层范围。
 //
-//  单表原则：内存里的唯一真值仍是 `SocialData.Friends` / `SocialData.ChatMessages`（既有测试与 UI 都读它们）；
+//  单表原则：离线好友表的**本体**是 `SocialData.LocalFriends`（本仓库所有读盘/落盘/增删只碰它）；UI/读口读 `SocialData.Friends`。
+//  🆕 会话453（🔶 自有云好友桥 `SocialCloudFriendsBridge`）：云在线时 `SocialData.Friends` 读口切到桥的内存云叠加（只读、只来自服务器），
+//  本地离线表 `LocalFriends` 原样保留、绝不写进云数据；叠加生效期间本仓库的同步离线写口（AddFriend / AddFriendByName / RemoveFriend /
+//  SetFriendStatus）一律拒绝并如实返回失败；登出/降级/401/换号后读口自动回到本地离线表。聊天表 `SocialData.ChatMessages` 的语义不变；
 //  本类只负责「从盘载入 → 填表」「表变后整份写回盘」。聊天入站/发送统一走 `TryPost`（去重→屏蔽→TryCacheMessage→落盘→通知）。
 // ============================================================================
 using System;
@@ -99,6 +102,9 @@ namespace CardPresentation
             public string avatarArt;
             public float height;
             public string translatedText;
+            // 🔶 自己设计（非原版 · 服务器相关 · 会话453 自建云聊天桥）：追加在末尾、旧档缺省 0 / null（JsonUtility 缺字段留默认）⇒ 旧聊天档照读、本地消息照写为 0 / ""。
+            public long serverId;
+            public string clientOpId;
         }
 
         [Serializable]
@@ -124,6 +130,16 @@ namespace CardPresentation
         static bool _lastSaveOk = true;
         static string _lastSaveError;
 
+        /// <summary>🆕 会话453（🔶 自有云好友桥）：本地离线好友表**本体**（`SocialData.LocalFriends`）。本仓库所有读盘/落盘/增删只碰这一份；
+        /// 云在线时 `SocialData.Friends` 读口会切到 `SocialCloudFriendsBridge` 的内存叠加 ⇒ 这里绝不能经读口写，免得把云数据落盘或把本地数据混进云列表。</summary>
+        static List<SocialData.Friend> OfflineFriends { get { return SocialData.LocalFriends; } }
+
+        /// <summary>🆕 会话453：自有云好友桥改动了读口投影（上线 / 轮询变化 / 写回包 / 回退离线）后，走既有好友变化广播 + 红点 + 好友页重画。</summary>
+        internal static void NotifyFriendsChangedExternally()
+        {
+            RefreshFriendsUi();
+        }
+
         /// <summary>最近一次落盘是否成功（批处理 / 没设 OverrideRoot 时没写盘也算「未失败」）。</summary>
         public static bool LastSaveOk { get { return _lastSaveOk; } }
         public static string LastSaveError { get { return _lastSaveError; } }
@@ -147,7 +163,7 @@ namespace CardPresentation
 
             // 单表：先把内存表清成干净状态再灌盘上的数据（本类只写好友/聊天/禁言三张表；联盟的成员/邀请/目录归
             // `SocialData.AllianceRuntime.cs` 的本地权威仓库，下面末尾只**委托它载入**，⛔ 不在这里直接写那些表）。
-            SocialData.Friends.Clear();
+            OfflineFriends.Clear();
             SocialData.ChatMessages.Clear();
             _muteGlobal = false; _muteAlliance = false;
 
@@ -160,7 +176,7 @@ namespace CardPresentation
             //   否则重开应用后、社交窗未打开前 `SocialData.Invitations` 还是空表 ⇒ 主菜单 SOCIAL 角标 / 联盟键红点数不到待处理邀请。
             //   幂等；EnsureAllianceLoaded 自己会 RaiseAllianceChanged 一次（红点按新数据重算）。
             SocialData.EnsureAllianceLoaded();
-            UnityEngine.Debug.Log("[SocialStore] 🔶 离线社交仓库已载入：好友 " + SocialData.Friends.Count + " 条 · 聊天 "
+            UnityEngine.Debug.Log("[SocialStore] 🔶 离线社交仓库已载入：好友 " + OfflineFriends.Count + " 条 · 聊天 "
                                 + SocialData.ChatMessages.Count + " 条 · 禁言 Global=" + _muteGlobal + " Alliance=" + _muteAlliance
                                 + " · 联盟已入盟=" + SocialData.AllianceIsMember
                                 + "（本地模拟后端，非跨账号同步）");
@@ -182,10 +198,11 @@ namespace CardPresentation
         /// 仍按「空表夹具」跑的地方在开头调它。生产永远不调。</summary>
         public static void BeginTestIsolation()
         {
+            SocialCloudFriendsBridge.ResetForTest();   // 🔶 会话453：撤掉自有云好友叠加（默认关时是空操作），旧宿主只隔离本地离线表
             _loaded = true;
             _seedEnabled = false;
             _muteGlobal = false; _muteAlliance = false;
-            SocialData.Friends.Clear();
+            OfflineFriends.Clear();
             SocialData.ChatMessages.Clear();
             ChatCache.ResetForTest();
             // 旧宿主也假设联盟邀请/公开目录为空：把联盟离线仓库一并按「未入盟空表」隔离（不删盘；联盟代理提供的测试钩子）
@@ -197,11 +214,12 @@ namespace CardPresentation
         /// 绝不碰玩家真档），并恢复「下次载入重新播种」。调用方负责先设/后还原 OverrideRoot。</summary>
         public static void ResetForTest()
         {
+            SocialCloudFriendsBridge.ResetForTest();   // 🔶 会话453：撤掉自有云好友叠加（默认关时是空操作）
             _loaded = false;
             _seedEnabled = true;
             _muteGlobal = false; _muteAlliance = false;
             _lastSaveOk = true; _lastSaveError = null;
-            SocialData.Friends.Clear();
+            OfflineFriends.Clear();
             SocialData.ChatMessages.Clear();
             ChatCache.ResetForTest();
             // 会话447：联盟离线仓库的内存态也一并复位成「未入盟空表」（不删盘的那一半走 ResetAllianceOfflineForTest）；
@@ -236,9 +254,10 @@ namespace CardPresentation
         /// 生产不调。</summary>
         public static void ReloadForTest()
         {
+            SocialCloudFriendsBridge.ResetForTest();   // 🔶 会话453：撤掉自有云好友叠加（默认关时是空操作）
             _loaded = false;
             _muteGlobal = false; _muteAlliance = false;
-            SocialData.Friends.Clear();
+            OfflineFriends.Clear();
             SocialData.ChatMessages.Clear();
             ChatCache.ResetForTest();
             EnsureLoaded();
@@ -260,7 +279,7 @@ namespace CardPresentation
                 {
                     var r = dto.friends[i];
                     if (r == null || string.IsNullOrEmpty(r.name)) continue;
-                    SocialData.Friends.Add(new SocialData.Friend { Name = r.name, Id = r.id ?? "", Status = r.status, Online = r.online });
+                    OfflineFriends.Add(new SocialData.Friend { Name = r.name, Id = r.id ?? "", Status = r.status, Online = r.online });
                 }
                 return;
             }
@@ -272,18 +291,18 @@ namespace CardPresentation
         /// <summary>🔶 合成种子：覆盖 Connected(3) / Away(2) / Disconnected(1) 各一，全带「（离线样例）」后缀。</summary>
         static void SeedFriends()
         {
-            SocialData.Friends.Add(new SocialData.Friend { Name = "Vesper" + SampleMark, Id = "offline-sample-vesper", Status = 3, Online = true });
-            SocialData.Friends.Add(new SocialData.Friend { Name = "Kestrel" + SampleMark, Id = "offline-sample-kestrel", Status = 2, Online = true });
-            SocialData.Friends.Add(new SocialData.Friend { Name = "Bram" + SampleMark, Id = "offline-sample-bram", Status = 1, Online = false });
+            OfflineFriends.Add(new SocialData.Friend { Name = "Vesper" + SampleMark, Id = "offline-sample-vesper", Status = 3, Online = true });
+            OfflineFriends.Add(new SocialData.Friend { Name = "Kestrel" + SampleMark, Id = "offline-sample-kestrel", Status = 2, Online = true });
+            OfflineFriends.Add(new SocialData.Friend { Name = "Bram" + SampleMark, Id = "offline-sample-bram", Status = 1, Online = false });
         }
 
         static bool PersistFriends()
         {
             if (!SaveCenter.StoreOn) { _lastSaveOk = true; return false; }
             var dto = new FriendsFile();
-            for (int i = 0; i < SocialData.Friends.Count; i++)
+            for (int i = 0; i < OfflineFriends.Count; i++)
             {
-                var f = SocialData.Friends[i];
+                var f = OfflineFriends[i];
                 if (f == null) continue;
                 dto.friends.Add(new FriendRecord { id = f.Id ?? "", name = f.Name ?? "", status = f.Status, online = f.Online });
             }
@@ -296,7 +315,7 @@ namespace CardPresentation
 
         // ============================================================ 好友：写 API
 
-        public enum AddFriendOutcome { Added, AlreadyFriend, InvalidName, CannotResolve }
+        public enum AddFriendOutcome { Added, AlreadyFriend, InvalidName, CannotResolve, CloudOnline }
         public sealed class AddFriendResult
         {
             public AddFriendOutcome Outcome;
@@ -351,6 +370,14 @@ namespace CardPresentation
             string name = (displayName ?? "").Trim();
             string pid = string.IsNullOrEmpty(playerId) ? "" : playerId.Trim();
             var res = new AddFriendResult();
+            // 🔶 会话453（自有云好友桥）：云在线叠加生效时好友表以服务器为准 ⇒ 这个**同步离线写口**不写本地表、不混进云列表、不假装成功。
+            //   好友页 Add Friend 走 SocialCloudFriendsBridge.TryBeginAddFriendByName（friends.add）；其余同步入口（聊天/联盟成员选项）如实返回失败，见桥头注释。
+            if (SocialCloudFriendsBridge.OverlayActive)
+            {
+                res.Outcome = AddFriendOutcome.CloudOnline;
+                UnityEngine.Debug.LogWarning("[SocialStore] 离线加好友被拒：自有云好友叠加生效中（名字=\"" + name + "\"）⇒ 请走自有云 friends.add，不写本地离线表。");
+                return res;
+            }
             if (name.Length == 0 || string.Equals(name, ProfileData.PlayerName, StringComparison.OrdinalIgnoreCase))
             {
                 res.Outcome = AddFriendOutcome.InvalidName; return res;
@@ -359,7 +386,7 @@ namespace CardPresentation
             if (!CanResolveOfflineName(name)) { res.Outcome = AddFriendOutcome.CannotResolve; return res; }
             if (pid.Length == 0) pid = LocalIdForName(name);
             var f = new SocialData.Friend { Name = name, Id = pid, Status = 1, Online = false };   // 新加的本机好友：离线未知在线态 ⇒ Disconnected(1)
-            SocialData.Friends.Add(f);
+            OfflineFriends.Add(f);
             res.Friend = f;
             res.Saved = PersistFriends();
             res.Outcome = AddFriendOutcome.Added;
@@ -370,9 +397,9 @@ namespace CardPresentation
 
         static bool AlreadyFriend(string playerId, string name)
         {
-            for (int i = 0; i < SocialData.Friends.Count; i++)
+            for (int i = 0; i < OfflineFriends.Count; i++)
             {
-                var f = SocialData.Friends[i];
+                var f = OfflineFriends[i];
                 if (f == null) continue;
                 if (!string.IsNullOrEmpty(playerId) && f.Id == playerId) return true;
                 if (!string.IsNullOrEmpty(name) && string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) return true;
@@ -380,44 +407,57 @@ namespace CardPresentation
             return false;
         }
 
-        /// <summary>好友表里有没有这个显示名（忽略大小写）。</summary>
+        /// <summary>好友表里有没有这个显示名（忽略大小写）。读口 = `SocialData.Friends`（🔶 会话453：云叠加生效时查云端好友名，否则本地离线表）。</summary>
         public static bool IsFriendName(string name)
         {
             if (string.IsNullOrEmpty(name)) return false;
-            for (int i = 0; i < SocialData.Friends.Count; i++)
-                if (SocialData.Friends[i] != null && string.Equals(SocialData.Friends[i].Name, name, StringComparison.OrdinalIgnoreCase)) return true;
+            var list = SocialData.Friends;
+            for (int i = 0; i < list.Count; i++)
+                if (list[i] != null && string.Equals(list[i].Name, name, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
 
-        /// <summary>删好友（按 id 优先、其次按名）。真移除 + 整表落盘 + 刷新；不存在 ⇒ false。</summary>
+        /// <summary>删好友（按 id 优先、其次按名）。真移除 + 整表落盘 + 刷新；不存在 ⇒ false。
+        /// 🔶 会话453：只操作本地离线表 `OfflineFriends`；自有云叠加生效时直接返回 false（云在线删好友走 SocialCloudFriendsBridge → friends.remove）。</summary>
         public static bool RemoveFriend(string playerId, string name)
         {
             EnsureLoaded();
-            int at = -1;
-            for (int i = 0; i < SocialData.Friends.Count; i++)
+            if (SocialCloudFriendsBridge.OverlayActive)
             {
-                var f = SocialData.Friends[i];
+                UnityEngine.Debug.LogWarning("[SocialStore] 离线删好友被拒：自有云好友叠加生效中 ⇒ 请走自有云 friends.remove，本地离线表保持不变。");
+                return false;
+            }
+            int at = -1;
+            for (int i = 0; i < OfflineFriends.Count; i++)
+            {
+                var f = OfflineFriends[i];
                 if (f == null) continue;
                 if (!string.IsNullOrEmpty(playerId) && f.Id == playerId) { at = i; break; }
                 if (string.IsNullOrEmpty(playerId) && !string.IsNullOrEmpty(name) && string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase)) { at = i; break; }
             }
             if (at < 0) return false;
-            string who = SocialData.Friends[at].Name;
-            SocialData.Friends.RemoveAt(at);
+            string who = OfflineFriends[at].Name;
+            OfflineFriends.RemoveAt(at);
             bool saved = PersistFriends();
             RefreshFriendsUi();
             UnityEngine.Debug.Log("[SocialStore] 已删除好友「" + who + "」" + (saved ? " · 已落盘" : " · 未落盘"));
             return true;
         }
 
-        /// <summary>脚本化在线状态（🔶 本地模拟在线表）：status = ChatPlayerStatus 0..3；落盘 + 刷新。找不到 ⇒ false。</summary>
+        /// <summary>脚本化在线状态（🔶 本地模拟在线表）：status = ChatPlayerStatus 0..3；落盘 + 刷新。找不到 ⇒ false。
+        /// 🔶 会话453：云叠加生效时在线状态是服务器真值（presence 心跳）⇒ 拒绝本地脚本改写、返回 false。</summary>
         public static bool SetFriendStatus(string playerIdOrName, int status)
         {
             EnsureLoaded();
-            if (status < 0) status = 0; if (status > 3) status = 3;
-            for (int i = 0; i < SocialData.Friends.Count; i++)
+            if (SocialCloudFriendsBridge.OverlayActive)
             {
-                var f = SocialData.Friends[i];
+                UnityEngine.Debug.LogWarning("[SocialStore] SetFriendStatus 被拒：自有云好友叠加生效中，在线状态以服务器为准。");
+                return false;
+            }
+            if (status < 0) status = 0; if (status > 3) status = 3;
+            for (int i = 0; i < OfflineFriends.Count; i++)
+            {
+                var f = OfflineFriends[i];
                 if (f == null) continue;
                 if (f.Id == playerIdOrName || string.Equals(f.Name, playerIdOrName, StringComparison.OrdinalIgnoreCase))
                 {
@@ -526,6 +566,7 @@ namespace CardPresentation
                         Type = r.type, Channel = r.channel, Sender = r.sender ?? "", Time = r.time ?? "", TimestampMs = r.timestampMs,
                         LocData = r.locData, TargetPlayer = r.targetPlayer, TranslationStatus = trans, Text = r.text ?? "",
                         Mine = r.mine, PlayerId = r.playerId, AvatarArt = r.avatarArt, Height = r.height, TranslatedText = r.translatedText,
+                        ServerId = r.serverId, ClientOpId = r.clientOpId,
                     });
                 }
                 return;
@@ -567,6 +608,7 @@ namespace CardPresentation
                     // 会话447：瞬态 `Translating(1)` 不写进档（请求随进程/界面消失，原版只在内存里翻三态）
                     translationStatus = m.TranslationStatus == 1 ? 0 : m.TranslationStatus, text = m.Text ?? "",
                     mine = m.Mine, playerId = m.PlayerId, avatarArt = m.AvatarArt, height = m.Height, translatedText = m.TranslatedText,
+                    serverId = m.ServerId, clientOpId = m.ClientOpId,
                 });
             }
             bool ok = SaveCenter.Set(ChatHistoryKey, dto);
@@ -614,7 +656,7 @@ namespace CardPresentation
         {
             EnsureLoaded();
             var res = new ClearSamplesResult();
-            var fr = SocialData.Friends;
+            var fr = OfflineFriends;        // 🔶 会话453：清样例只动本地离线表本体（云叠加是只读投影，不碰）
             for (int i = fr.Count - 1; i >= 0; i--)
                 if (IsSampleFriend(fr[i])) { fr.RemoveAt(i); res.FriendsRemoved++; }
             var msgs = SocialData.ChatMessages;
@@ -726,6 +768,38 @@ namespace CardPresentation
                 }
                 catch (Exception e) { UnityEngine.Debug.LogWarning("[SocialStore] 刷新主菜单预览失败：" + e.Message); }
             }
+        }
+
+        // ============================================================ 🆕 会话453 · 自建云聊天桥的本地落库口（🔶 自己设计 · 服务器相关）
+        /// <summary>🔶 自己设计（非原版 · 服务器相关）：把**已由 `SocialCloudChatBridge` 判过 ServerId/opId 去重与己方回声对账**的云端 Global 消息并入本机聊天表。
+        /// 唯一调用方 = 桥（回执 / 历史页 / 回退行就地升级后的提交）。与 <see cref="TryPost"/> 的差别：
+        ///   · 不套 `ChatCache.IsMessageRepeated`（那只比频道末条五格，挡不住「同 id 再次到达」；云端去重由桥按 ServerId/opId 做完）；
+        ///   · 仍逐条走 `ChatCache.TryCacheMessage` ⇒ 屏蔽名单（`CheckBlockedList(PlayerId)`）与 100 条/频道裁旧照旧生效；
+        ///   · 一批只整份落盘一次、广播一次（`PersistChatHistory` + `RefreshAfterChatChange`），避免一页 100 条刷 100 次 UI。
+        /// <paramref name="reconciledExisting"/> = 桥已就地改过表里某条既有回退行（需落盘+刷新）。离线本地写口 <see cref="TryPost"/> 未改。</summary>
+        public static int ImportCloudChat(string channel, List<SocialData.ChatMessage> freshMessages, bool reconciledExisting)
+        {
+            EnsureLoaded();
+            channel = string.IsNullOrEmpty(channel) ? "Global" : channel;
+            int added = 0;
+            if (freshMessages != null)
+            {
+                for (int i = 0; i < freshMessages.Count; i++)
+                {
+                    var msg = freshMessages[i];
+                    if (msg == null) continue;
+                    msg.Channel = channel;
+                    if (!string.IsNullOrEmpty(msg.PlayerId) && ChatCache.CheckBlockedList(msg.PlayerId)) continue;   // 与 TryPost / TryCacheMessage 同一道屏蔽过滤
+                    ChatCache.TryCacheMessage(channel, msg);
+                    added++;
+                }
+            }
+            if (added > 0 || reconciledExisting)
+            {
+                PersistChatHistory();
+                RefreshAfterChatChange(channel);
+            }
+            return added;
         }
     }
 }

@@ -244,7 +244,10 @@ public static class D4ProfileFixes_Assert
                 "A-节点 Highest Counter Main Icon 中心 = (" + F3(icx) + "," + F3(icy) + ") ≈ (942.416,763.443)（Rating Text HLG 居中：rtLeft+121.919+30，随行下移；旧中心704.5）");
         else Ok(false, "A-节点 Highest Counter Main Icon 量不到（节点不在/无 quad）");
         var hrValLb = hrCn != null ? F(hrCn, "Rating Text/Individual rating value")?.GetComponent<Label>() : null;
-        Ok(hrValLb != null && hrValLb.Text == ProfileTab.LegendaryPointsValue, "A-节点 Highest 传奇点数仍 = `" + ProfileTab.LegendaryPointsValue + "`（E12 既有口径不变）");
+        // 🆕 会话453 · N-07b：值不再恒 0 —— 与 `ProfileTab.LegendaryPointsTextForTest()`（🔶 本地排位账本只读映射）对齐：
+        //   有正分对局 ⇒ 该账本分（与 Global Rating 同值）；无对局 ⇒ 空态 "0"。几何/标题断言不变。
+        string hrWantPoints = ProfileTab.LegendaryPointsTextForTest();
+        Ok(hrValLb != null && hrValLb.Text == hrWantPoints, "A-节点 Highest 传奇点数 = `" + hrWantPoints + "`（🔶 自己设计（非原版）：本地排位账本只读映射，有分⇒该分 / 无⇒0；非官方传奇点数）");
 
         // 结构防线：Highest 徽章实绘底已不与「传奇点数」行重叠；footer 不越 Content/卡底
         float qx1, qy1, qx2, qy2;
@@ -342,7 +345,9 @@ public static class D4ProfileFixes_Assert
                     "A-非传奇 Highest Counter Main Icon 中心 = (" + F3(icx) + "," + F3(icy) + ") ≈ (942.416,763.049)（随行下移约58.55；旧中心704.5）");
             else Ok(false, "A-非传奇 Highest Counter Main Icon 量不到");
             var hrValLb = hrCn != null ? F(hrCn, "Rating Text/Individual rating value")?.GetComponent<Label>() : null;
-            Ok(hrValLb != null && hrValLb.Text == ProfileTab.LegendaryPointsValue, "A-非传奇 Highest 传奇点数值仍 `" + ProfileTab.LegendaryPointsValue + "`");
+            // 🆕 会话453 · N-07b：同传奇支 —— 期望值走 `LegendaryPointsTextForTest()`（🔶 本地排位账本只读映射，无对局才 "0"）。
+            string hrWantPoints2 = ProfileTab.LegendaryPointsTextForTest();
+            Ok(hrValLb != null && hrValLb.Text == hrWantPoints2, "A-非传奇 Highest 传奇点数值 = `" + hrWantPoints2 + "`（🔶 自己设计（非原版）：本地排位账本只读映射，有分⇒该分 / 无⇒0）");
             var legTrophy = F(prof.transform, "Ranking/Legendary Display Profile");
             Ok(legTrophy != null && !legTrophy.gameObject.activeSelf, "A-非传奇 独立奖杯卡 Legendary Display Profile 仍关");
         }

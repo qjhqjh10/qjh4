@@ -311,5 +311,39 @@ namespace CardPresentation
             if (showToast) ToastNotifications.ShowGrantedXpToast(xp);   // 原版同一条链的下一句
             return xp;
         }
+
+        // ======================================================== 🔶 本地动作发的收藏 XP（会话453 · N-07 切片，追加在类尾）
+        /// <summary>🔶 自己设计（非原版）：**本地先记一笔**收藏 XP —— 只给「离线没有服务端回包、由本地真实动作产生」的来源用。
+        /// <para>当前唯一调用方 = <see cref="LocalCollectionXp.AwardForGrantedBoosterCards"/>：本地开包真把卡发进库存后，按自拟稀有度表计分。</para>
+        /// <para>与 <see cref="AddCollectorXp"/> 的记账 / 落盘 / 升级判定同形（增量层 <see cref="CollectorXpGranted"/> → <c>PersistCollectorXp</c> → 算总 XP / 新等级 → 过阈值才升级），
+        /// 唯一差别 = **两条飘窗只在真有活着的 toast 控制器（<see cref="ToastNotifications.Instance"/> 且 <c>Built</c>）时才调**：
+        /// 批处理 / 编辑模式自检没有 UI 控制器 ⇒ 不发飘窗，也不会让 <c>ShowNotification → Ensure → Build</c> 在场景里凭空建一棵 toast 树；记账（StoreOn 时连同落盘）照常。
+        /// 生产主菜单的 <c>ToastNotifications.Build</c> 已建好控制器 ⇒ 两条飘窗照弹。原版 <see cref="AddCollectorXp"/> 不改（它按原版没有这道闸）。</para>
+        /// <para>⚠️ 与库存反推的 XP 不重复计：库存那份来自卡牌**升级档**（<c>CardProgress.XpAward</c>，Tier1 = 0）；开包只加副本 / 新卡，不改档位 ⇒
+        /// <c>GetTotalPlayerXPFromInventory</c> 不动，这一笔只进增量层（<see cref="TotalCollectorXp"/> 与 <see cref="CardTierConfig.PlayerLevel"/> 都已把它算进去）。</para></summary>
+        /// <param name="grantedXp">本次要记的收藏 XP（调用方保证 &gt; 0；本方法照 <see cref="AddCollectorXp"/> 的形状不判正负）。</param>
+        /// <param name="allowToast">true = 有活控制器时弹飘窗；false = 只记账。</param>
+        /// <param name="gainToastShown">「+N 收藏点数」那条真被调用了没有（= <see cref="ToastNotifications.ShowGrantedXpToast"/> 的返回值）。</param>
+        /// <param name="levelUpToastShown">升级飘窗真被调用了没有（= <see cref="ToastNotifications.ShowCollectionLevelUp"/> 的返回值）。</param>
+        /// <returns>记完之后的收藏等级（= <c>GetLevelForXP(TotalCollectorXp)</c>）。</returns>
+        public static int AddLocalCollectorXp(int grantedXp, bool allowToast, out bool gainToastShown, out bool levelUpToastShown)
+        {
+            gainToastShown = false;
+            levelUpToastShown = false;
+            int previousLevel = CardTierConfig.PlayerLevel;
+            CollectorXpGranted += grantedXp;
+            PersistCollectorXp();                             // 与 AddCollectorXp 同一个落盘口（StoreOn 关着 ⇒ SaveCenter 丢弃写并出声一次，内存仍记）
+            int total = TotalCollectorXp;
+            int currentLevel = CardTierConfig.Instance.GetLevelForXP(total);
+            var ui = ToastNotifications.Instance;
+            bool uiReady = allowToast && ui != null && ui.Built;
+            if (uiReady)
+            {
+                float need = CardTierConfig.Instance.GetAccumulatedXPForLevel(previousLevel + 1);
+                if (total >= need) levelUpToastShown = ToastNotifications.ShowCollectionLevelUp(currentLevel);   // 原版升级飘窗不受 showToast 管；这里只受「有没有 UI」管
+                gainToastShown = ToastNotifications.ShowGrantedXpToast(grantedXp);                              // 原版词条/档位，不在这里另写文案
+            }
+            return currentLevel;
+        }
     }
 }

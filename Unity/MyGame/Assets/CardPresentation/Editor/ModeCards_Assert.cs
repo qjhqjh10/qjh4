@@ -79,6 +79,7 @@ public static class ModeCards_Assert
             SectionD_RewardBonusCardClick();
             SectionE_LeaderboardLocal();
             SectionF_SkirmishLocalRewards();
+            SectionF2_LocalOnlySkirmishRewardDisplay();
             SectionG_DraftLocalEconomy();
             SectionH_RankedDivisionLocalLedger();
             SectionI_GoldenSevenCards();
@@ -502,6 +503,131 @@ public static class ModeCards_Assert
             LiveOpsLocalCatalog.FastModeEventsOverrideForTest = prevOverride;
             SkirmishEventWindow.ForceActiveEventForTest = prevForce; SkirmishEventWindow.ForceMilestoneStatesForTest = prevStates;
             if (backup != null) { log.Clear(); log.AddRange(backup); }
+            if (hadGold) Wallet.Gold[Wallet.KeyGold] = keepGold; else Wallet.Gold.Remove(Wallet.KeyGold);
+            if (hadCry) Wallet.Gold[Wallet.KeyCrystals] = keepCry; else Wallet.Gold.Remove(Wallet.KeyCrystals);
+            try { MilestoneLocalSimulation.DeleteLocalStateForTest(); } catch { }
+            MilestoneLocalSimulation.OverrideDir = prevDir;
+            MilestoneLocalSimulation.ReloadLocalStateForTest();
+            try { if (!string.IsNullOrEmpty(tmp) && Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch { }
+        }
+    }
+
+    // ------------------------------------------------------------------ F2 会话453：本地小冲突进度（无官方 FastMode 事件）也必须在生产窗里可领
+    //   真实 Player 发现：种子档有 1 场本地小冲突胜利 ⇒ REWARDS 角标 local+1，但点小冲突只画经典式左列（无 Reward Display/Collect），
+    //   领不到、角标不灭。本段走**生产路径**（无 FastMode 事件、ForceActiveEventForTest=null）：真实胜场>0 ⇒ UsesLocalSkirmishRewardDisplay=true
+    //   ⇒ Reward Display + Collect 真发奖/落盘/刷新，领完 provider=0；官方 HasActiveSkirmishEvent 仍 false（不误开活动语义）。
+    static void SectionF2_LocalOnlySkirmishRewardDisplay()
+    {
+        MenuCheck.Section(_sink, "F2 会话453：无官方活动但本机真实小冲突胜场>0 ⇒ 生产窗本地 Reward Display · Collect 真领 · 回落角标归 0");
+        string prevDir = MilestoneLocalSimulation.OverrideDir;
+        string tmp = Path.Combine(Path.GetTempPath(), "wf_s453_skclaim_" + Guid.NewGuid().ToString("N"));
+        bool hadGold = Wallet.Gold.ContainsKey(Wallet.KeyGold), hadCry = Wallet.Gold.ContainsKey(Wallet.KeyCrystals);
+        int keepGold = Wallet.Of(Wallet.KeyGold), keepCry = Wallet.Of(Wallet.KeyCrystals);
+        var prevForce = SkirmishEventWindow.ForceActiveEventForTest;
+        var prevStates = SkirmishEventWindow.ForceMilestoneStatesForTest;
+        var prevOverride = LiveOpsLocalCatalog.FastModeEventsOverrideForTest;
+        var log = BattleLogData.All;
+        List<BattleLogData.Match> backup = log != null ? new List<BattleLogData.Match>(log) : null;
+        SkirmishEventWindow sk = null;
+        try
+        {
+            MilestoneLocalSimulation.OverrideDir = tmp;
+            MilestoneLocalSimulation.ReloadLocalStateForTest();
+            MilestoneLocalSimulation.DeleteLocalStateForTest();
+            Wallet.Gold[Wallet.KeyGold] = 2000; Wallet.Gold[Wallet.KeyCrystals] = 2000;
+            if (log == null) { Tr(false, "F2-0 前提：BattleLogData.All 非空"); return; }
+            log.Clear();
+            // 生产判据：不注入 ForceActiveEventForTest、不给在期 FastMode 事件（只动内存/临时目录，finally 全复原）
+            SkirmishEventWindow.ResetEventProbeForTest();
+            SkirmishEventWindow.ForceMilestoneStatesForTest = null;
+            LiveOpsLocalCatalog.FastModeEventsOverrideForTest = null;
+
+            Tr(!SkirmishEventWindow.HasActiveSkirmishEvent, "F2-1 前提：官方 FastMode 活动不在期（HasActiveSkirmishEvent=false）");
+            Tr(!SkirmishEventWindow.UsesLocalSkirmishRewardDisplay && MilestoneLocalSimulation.LocalWins() == 0,
+               "F2-2 零胜干净档：LocalWins=0 ⇒ UsesLocalSkirmishRewardDisplay=false（左列仍经典式；默认观感不变）");
+
+            log.Add(new BattleLogData.Match { Result = BattleLogData.Outcome.Victory, Mode = "Skirmish" });
+            Tr(MilestoneLocalSimulation.LocalWins() == 1, "F2-3 种入 1 场真实本地小冲突胜利（Mode=Skirmish / Result=Victory，同真实 Player 档）");
+            Tr(!SkirmishEventWindow.HasActiveSkirmishEvent,
+               "F2-4 ★ 全局官方语义不变：本地有胜场但无在期 FastMode ⇒ HasActiveSkirmishEvent 仍 false（Duel 门控/模式卡/倒计时不误判为官方活动期）");
+            Tr(SkirmishEventWindow.UsesLocalSkirmishRewardDisplay,
+               "F2-5 ★ 本地有真实胜场 ⇒ UsesLocalSkirmishRewardDisplay=true（仅本窗左列显示判据扩展）");
+
+            var mgr = WindowsManager.Instance;
+            if (mgr == null) { Tr(false, "F2-6 前提：WindowsManager.Instance 非空"); return; }
+            sk = SkirmishEventWindow.Create(mgr);
+            mgr.OpenWindow(sk);
+            Tr(sk.CurrentState == WindowState.Open, "F2-6 前提：小冲突窗打开（无官方活动、无 Force 注入，走生产路径）");
+            C(sk.LastLeftModeForTest, "LocalRewardDisplay",
+              "F2-7 ★ 左列模式 = LocalRewardDisplay（官方活动不在期，靠本地真实胜场画 Reward Display）");
+            Tr(sk.LocalRewardDisplayShownForTest && sk.RewardDisplayShownForTest,
+               "F2-8 ★ LocalRewardDisplayShownForTest=true 且 RewardDisplayShownForTest=true（只读诊断）");
+            Tr(FindDeep(sk.transform, "Reward Display") != null,
+               "F2-9 ★ 左列建出 `Reward Display`（改前此路只建经典式 `Ranked Division Info` ⇒ 玩家看不到奖励/领不了）");
+            Tr(FindDeep(sk.transform, "Ranked Division Info") == null, "F2-10 ★ 不建经典式 `Ranked Division Info`（两棵互斥）");
+            C(sk.VictoryCountTextForTest, "1", "F2-11 ★ `Total Victories` = 本机真实小冲突胜场 1");
+            C(TextOf(sk.transform, "Reward Help"), Loc.T("Ranked/Skirmish/Progression"), "F2-12 `Reward Help` 仍为官方词条 `Ranked/Skirmish/Progression`");
+            C(TextOf(sk.transform, "Score Bar Line Level 1"), MilestoneLocalSimulation.LocalThresholds[0].ToString(), "F2-13 第1档 Score = 本地阈值 10");
+            C(TextOf(sk.transform, "Score Bar Line Level 5"), MilestoneLocalSimulation.LocalThresholds[4].ToString(), "F2-14 第5档 Score = 本地阈值 150");
+            Tr(FindDeep(sk.transform, "Timer") == null && FindDeep(sk.transform, "Timer Icon") == null && !SkirmishEventWindow.TimerDeadline.HasValue,
+               "F2-15 ★ 无官方截止时刻 ⇒ 不建活动倒计时 Timer/Timer Icon、TimerDeadline=null（不编日期、不印 `--`、不冒充官方活动）");
+
+            var lines = sk.ScoreBarForTest != null ? sk.ScoreBarForTest.ScoringLines : null;
+            Tr(lines != null && lines.Length == 5 && lines[0] != null && lines[0].ReadyToCollectVisible
+               && lines[1] != null && !lines[1].ReadyToCollectVisible,
+               "F2-16 ★ 记分条按本地进度：1 胜=10分 ⇒ 第1档高亮亮、第2档灭");
+            var chN = FindDeep(sk.transform, "CollectHit");
+            var chWb = chN != null ? chN.GetComponent<WindowButton>() : null;
+            Tr(chWb != null && chWb.Interactable, "F2-17 ★ 1 胜已达首档 ⇒ 生产窗 `Collect` 可点（改前无 Reward Display/Collect，永远领不到）");
+
+            var prov = new LocalEventRewardBadgeProvider();
+            int badgeBefore = 0; foreach (var _ in prov.CheckNotification()) badgeBefore++;
+            C(badgeBefore, 1, "F2-18 领前本地回落角标可领档数 = 1（REWARDS 红点的本地贡献）");
+            int goldBefore = Wallet.Of(Wallet.KeyGold), cryBefore = Wallet.Of(Wallet.KeyCrystals);
+            if (chWb != null) chWb.Click();    // 与鼠标点击同一 WindowButton 派发口（Editor 无真鼠标；真鼠标实拍由运行期验收）
+            C(Wallet.Of(Wallet.KeyGold), goldBefore + MilestoneLocalSimulation.LocalRewardAmounts[0],
+              "F2-19 ★ 点 Collect ⇒ TryClaimLocal 真发首档 gold+" + MilestoneLocalSimulation.LocalRewardAmounts[0] + " 进本地钱包");
+            C(Wallet.Of(Wallet.KeyCrystals), cryBefore, "F2-20 首档不发水晶（余额不变）");
+            C(MilestoneLocalSimulation.LocalCollectedForTest, 1, "F2-21 已领档数 0→1");
+            Tr(File.Exists(MilestoneLocalSimulation.StorePath), "F2-22 ★ 已领档数写盘 `skirmish_event.json`（临时目录夹具）");
+            Tr(chWb != null && !chWb.Interactable, "F2-23 ★ RefreshLocalRewardState：领完唯一可领档 ⇒ Collect 变不可点");
+            var snapAfter = MilestoneLocalSimulation.TakeLocalSnapshot();
+            C(snapAfter.Table[0].state, GenericScoringMilestoneState.Collected, "F2-24 ★ 领后第1档状态 = Collected（已领）");
+            C(snapAfter.Table[1].state, GenericScoringMilestoneState.Locked, "F2-25 第2档仍 Locked（30分/3胜才够）");
+            Tr(lines != null && lines[0] != null && !lines[0].ReadyToCollectVisible, "F2-26 ★ 领后刷新：第1档高亮灭（ReadyToCollectVisible=false）");
+            C(sk.VictoryCountTextForTest, "1", "F2-27 领后胜场文本仍 = 1");
+            int badgeAfter = 0; foreach (var _ in prov.CheckNotification()) badgeAfter++;
+            C(badgeAfter, 0, "F2-28 ★★ 领完全部可领档 ⇒ 本地回落 provider 发出 0 条（角标本地贡献 0，REWARDS 红点本地部分熄灭）");
+            Tr(LocalEventRewardBadgeProvider.LastCreatedCount == 0 && LocalEventRewardBadgeProvider.LastClaimableTiers == 0 && LocalEventRewardBadgeProvider.LastCollected == 1,
+               "F2-29 provider 诊断：LastCreatedCount=0 · LastClaimableTiers=0 · LastCollected=1");
+
+            // 重启模拟（从盘重读已领档）+ 重开同一扇窗：胜场仍在 ⇒ 仍显示本地 Reward Display，不回退经典式、不重复发奖、角标仍 0
+            sk.Close(); RewardsWindow.DestroySafe(sk.gameObject); sk = null;
+            MilestoneLocalSimulation.ReloadLocalStateForTest();
+            C(MilestoneLocalSimulation.LocalCollectedForTest, 1, "F2-30 重启模拟：从 `skirmish_event.json` 读回已领档数 1");
+            var sk2 = SkirmishEventWindow.Create(mgr);
+            sk = sk2;
+            mgr.OpenWindow(sk2);
+            C(sk2.CurrentState, WindowState.Open, "F2-30b 重开后窗状态 Open");
+            C(sk2.LastLeftModeForTest, "LocalRewardDisplay", "F2-31 重开：仍有 1 胜 ⇒ LastLeftMode 仍 LocalRewardDisplay（领完不回退经典式）");
+            Tr(sk2.LocalRewardDisplayShownForTest, "F2-32 重开：LocalRewardDisplayShownForTest 仍 true");
+            C(sk2.VictoryCountTextForTest, "1", "F2-33 重开：胜场文本仍 1");
+            var ch2N = FindDeep(sk2.transform, "CollectHit");
+            var ch2Wb = ch2N != null ? ch2N.GetComponent<WindowButton>() : null;
+            Tr(ch2Wb != null && !ch2Wb.Interactable, "F2-34 重开：已无可领档 ⇒ Collect 仍不可点（不重复发奖）");
+            var lines2 = sk2.ScoreBarForTest != null ? sk2.ScoreBarForTest.ScoringLines : null;
+            Tr(lines2 != null && lines2[0] != null && !lines2[0].ReadyToCollectVisible && lines2[1] != null && !lines2[1].ReadyToCollectVisible,
+               "F2-35 重开：第1档（已领）高亮灭、第2档（未达）高亮灭");
+            int badgeAfterReopen = 0; foreach (var _ in prov.CheckNotification()) badgeAfterReopen++;
+            C(badgeAfterReopen, 0, "F2-36 重开后 provider 仍 0（角标不再亮）");
+        }
+        catch (Exception e) { Tr(false, "F2 段异常：" + e.GetType().Name + "：" + e.Message); }
+        finally
+        {
+            if (sk != null) { try { if (sk.CurrentState != WindowState.Closed) sk.Close(); } catch { } RewardsWindow.DestroySafe(sk.gameObject); }
+            LiveOpsLocalCatalog.FastModeEventsOverrideForTest = prevOverride;
+            SkirmishEventWindow.ForceActiveEventForTest = prevForce; SkirmishEventWindow.ForceMilestoneStatesForTest = prevStates;
+            if (backup != null && log != null) { log.Clear(); log.AddRange(backup); }
             if (hadGold) Wallet.Gold[Wallet.KeyGold] = keepGold; else Wallet.Gold.Remove(Wallet.KeyGold);
             if (hadCry) Wallet.Gold[Wallet.KeyCrystals] = keepCry; else Wallet.Gold.Remove(Wallet.KeyCrystals);
             try { MilestoneLocalSimulation.DeleteLocalStateForTest(); } catch { }

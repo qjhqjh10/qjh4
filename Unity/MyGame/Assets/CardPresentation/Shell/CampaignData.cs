@@ -13,8 +13,26 @@
 //    当前进度（原版在 PlayFab 存档里）· 战役点余额的规则（见下面 `POINTS` 的注释）·
 //    每个节点奖励物品的**图标**（原版走 `ItemDrawer` + 服务端 `RewardInfo`，本轮**不画物品图标**，见 §九）。
 //
-// ⚠️ **本地**只读得出 UM 一套 ⇒ 阵营选择条上其余 12 个阵营**照原版那样列出来**（`Campaign Army Selector`
-//    的列表本来就是「当前有战役的阵营」），但选中它们时**明说「这一套本地没有」**（不许静默失败）。
+// 🆕 2026-12-27（N-07 Campaign 切片）🔶 自己设计（非原版）：**其余 12 个阵营也有本地可玩的战役轨道** ——
+//    全部由 `Shell/CampaignLocalTracks.cs` 懒生成（复用 UM 的 47 节点拓扑 + 同结构 89 条奖励槽，换成该阵营的现有物品 id；
+//    **不是官方数值/掉落/排期**）。`At/IndexOf/StateOf/Claimable/RewardsOf/Claim/ClaimedCount/AllNodesClaimed`
+//    这一组读口按 `Selected` 分派：Ultramarines 仍走上表原版数据，其余 12 个走 `CampaignLocalTracks.Track`。
+//    ⇐ 旧口径（已被上面这段取代）：「本地只读得出 UM 一套 ⇒ 选中其余 12 个时明说本地没有」。那条「无内容空态」
+//    现在选不出来了（13 个阵营都有内容）；空态代码保留但不再由选择阵营触发。
+//
+// ============================ 战役点 / 高级档（服务器侧缺口的本地口径）============================
+//  🔶 自己设计（非原版）：`Points = 9999` 是**每个本地存档的初始战役点余额**（单一全局池，跨 13 阵营共用）。
+//    · 基础档领取：照原版 `Campaign.OnCollect`（`decomp_full/…CollectRewards_g__OnCollect_2.c:65-129`）**扣该节点 Cost**，
+//      不允许透支（`Claimable` 先闸 `AvailablePoints >= Cost`）；扣后余额随进度一起落盘；⛔ 不退点。
+//    · 高级档领取：同样要求 `AvailablePoints >= Cost` 才能点开，但**不扣点**（同一份反编译 `:133-150` 的 else 支只写
+//      premium 列表、不碰余额 —— 照原版）；高级档资格由下面的本地模拟解锁位把关。
+//    · 与旧的「固定 9999、领了不扣」相比：这是本轮按用户「本地优先补缺口」口径改的**自设计局内经济**，不是原版数值。
+//  🔶 自己设计（非原版）：高级档资格 `LocalPremiumOwned`（默认 **false = 未拥有**，落盘 `ActiveCampaign` 的 additive 字段）。
+//    · 未拥有：`LocalPremiumState` = 1 `PremiumNotPurchased`（面板显示官方「高级」购买钮；点它开官方 PurchasePremiumWindow，
+//      ⛔ 不伪造购买成功）；节点奖励窗的高级列 `IsPremiumLocked = true`；`Claim(i, TierPremium)` / `ClaimForTest(..., TierPremium)` 拒绝。
+//    · 本地模拟解锁（仅测试 / 诊断 API `SetLocalPremiumOwnedForTest(true)`，会落盘）：面板变 0 `PremiumPurchased`；
+//      每天可点一次 Collect 领 `PremiumPoints()`（200，本就是 🔶 自设计注入值）实加到 `AvailablePoints` 并落盘当天日期；
+//      领过当天 ⇒ 2 `AlreadyCollected`（次日自动回 0）。⛔ 不改商店/订单，不冒充官方购买。
 using System;
 using System.Collections.Generic;
 
@@ -37,13 +55,11 @@ namespace CardPresentation
         /// <summary>每升一级给的战役点。**照原版** `CampaignEventData.PointsPerLevel = 100`（本地实读到）。</summary>
         public const int PointsPerLevel = 100;
 
-        /// 🔶 自己设计（非原版）：战役点余额固定给足（不做真实经济） · 用户边界「资源固定、卡池/锻造厂/卡牌/头像全解锁」（判据不适用：原版是真实经济、本项由用户拍板） · 用户 2026-09-17｜原注：<summary>🔴 **我们挑的**：战役点余额**固定给足**（照用户 2026-09-17 的边界
-        /// 「不做真实经济：资源固定 2000、卡池/锻造厂/卡牌/头像全解锁」——
-        /// ⚠️ 钱包那笔的固定值用户 2026-10-24 已由 9999 改为 2000；
-        /// **本行这个战役点 `Points` 仍是 9999、本批未动**，用户 2026-10-24 只改 `Wallet.StartAmount`）。
-        /// ⇒ **领取不扣点**，进度只由**节点图**卡着（原版是真扣的）。
-        /// 好处：47 个节点可以一路点到底，页面上五种状态都能亲眼看到。</summary>
-        public const int Points = 9999;      // ⚠️ 战役点（不是 `Wallet` 的钱包余额）—— 2026-10-24 未改
+        /// 🔶 自己设计（非原版）：战役点**初始余额**。原版 `AvailablePoints` 来自服务端存档，本地没有真值。
+        /// <para>沿革：2026-09-17 用户边界「不做真实经济」时这是**固定 9999、领取不扣点**；2026-12-27（N-07）按「本地优先补缺口」
+        /// 改成**自设计局内经济**：初始 9999，基础档领取按节点 `Cost` 扣减并落盘（见文件头「战役点 / 高级档」）。</para>
+        /// <para>⚠️ 这不是 `Wallet` 的钱包余额；`Points` 常量保留 9999 = 每个新档的起手值 / `ResetForTest` / `ResetPointsForTest` 的还原值。</para>
+        public const int Points = 9999;      // ⚠️ 战役点（不是 `Wallet` 的钱包余额）—— 现为本地初始余额 / 自检还原值
 
         // ============================================================ 节点表（照 SO 抄出）
 
@@ -119,10 +135,29 @@ namespace CardPresentation
             new NodeSpec("UM47", 6712, -8, 1100, true, false, new int[]{  }),
         };
 
-        public static int NodeCount { get { return Nodes.Length; } }
-        public static NodeSpec At(int i) { return Nodes[i]; }
+        // 🆕 2026-12-27（N-07）🔶 自己设计（非原版）：非 UM 阵营的本地自设计轨道（懒生成；UM 返回 null）。
+        static CampaignLocalTracks.Track CurrentLocal { get { return CampaignLocalTracks.ForArmy(Selected); } }
+
+        // 给 `CampaignLocalTracks` 生成器读取的**官方 UM 原表**（只读引用；生成器只读、各自 Clone，⛔ 不改这两张表）。
+        internal static NodeSpec[] OfficialNodes { get { return Nodes; } }
+        internal static RewardSpec[][] OfficialRewards { get { return Rewards; } }
+
+        /// <summary>节点数：UM = 原版 47；本地自设计轨道同样复用 47 格拓扑。</summary>
+        public static int NodeCount { get { var t = CurrentLocal; return t != null ? t.Nodes.Length : Nodes.Length; } }
+
+        /// <summary>当前所选阵营的第 `i` 格。UM ⇒ 原版表；其余 12 个 ⇒ `CampaignLocalTracks` 的本地自设计表。</summary>
+        public static NodeSpec At(int i) { var t = CurrentLocal; return t != null ? t.Nodes[i] : Nodes[i]; }
+
+        /// <summary>在当前所选阵营的节点表里按 id 找下标（UM 仍只认 `UM0`…；本地轨道认 `GOF0`… 这类前缀 id）。
+        /// 兼容旧调用：当前是本地轨道但传的是 UM 官方 id（`UM0`…）时仍回官方表下标（旧 `IndexOf` 只认官方表）。</summary>
         public static int IndexOf(string nodeId)
         {
+            var t = CurrentLocal;
+            if (t != null)
+            {
+                int k = t.IndexOf(nodeId);
+                if (k >= 0) return k;
+            }
             for (int i = 0; i < Nodes.Length; i++) if (Nodes[i].Id == nodeId) return i;
             return -1;
         }
@@ -191,9 +226,27 @@ namespace CardPresentation
             for (int i = 0; i < Nodes.Length; i++) _prev[i] = tmp[i].ToArray();
         }
 
-        /// <summary>这一格是不是「开着」的。**照原版语义**：根节点起手就开；其余只要**任一前驱已领基础档**就开；外加 `_sessionUnlocked`（原版 `Collect` 当场把相邻 `locked` 置 10 那一拍，见类尾）。</summary>
+        // ---- 本地自设计轨道的状态派生（与 UM 同一套语义；数组在 `CampaignLocalTracks.Track` 里）----
+        static bool LocalIsUnlocked(CampaignLocalTracks.Track t, int i)
+        {
+            if (i == 0 || t.SessionUnlocked[i]) return true;
+            var pr = t.Prev[i];
+            for (int k = 0; k < pr.Length; k++) if (t.Base[pr[k]]) return true;
+            return false;
+        }
+        static int LocalStateOf(CampaignLocalTracks.Track t, int i)
+        {
+            if (t.Prem[i]) return t.Nodes[i].Repeatable ? Repeatable : AllCollected;
+            if (t.Base[i]) return t.Nodes[i].Repeatable ? Repeatable : BaseCollected;
+            return LocalIsUnlocked(t, i) ? Unlocked : Locked;
+        }
+
+        /// <summary>这一格是不是「开着」的。**照原版语义**：根节点起手就开；其余只要**任一前驱已领基础档**就开；外加 `_sessionUnlocked`（原版 `Collect` 当场把相邻 `locked` 置 10 那一拍，见类尾）。
+        /// 本地自设计轨道用同一公式（各阵营一份独立状态）。</summary>
         public static bool IsUnlocked(int i)
         {
+            var t = CurrentLocal;
+            if (t != null) return LocalIsUnlocked(t, i);
             if (i == 0 || _sessionUnlocked[i]) return true;    // `UM0` 是根；`_sessionUnlocked` 见类尾「会话内解锁」
             var pr = _prev[i];
             for (int k = 0; k < pr.Length; k++) if (_base[pr[k]]) return true;
@@ -206,6 +259,8 @@ namespace CardPresentation
         /// （`CampaignTrack__GetNodeState.c:27-58` 的 `LAB_1806b9a30` ⇒ 可重复节点永远可再领）。</summary>
         public static int StateOf(int i)
         {
+            var t = CurrentLocal;
+            if (t != null) return LocalStateOf(t, i);
             if (_prem[i]) return Nodes[i].Repeatable ? Repeatable : AllCollected;   // 原版：premList 命中即 30，再被 IsRepeatable 覆盖成 40
             if (_base[i]) return Nodes[i].Repeatable ? Repeatable : BaseCollected;
             return IsUnlocked(i) ? Unlocked : Locked;
@@ -213,8 +268,9 @@ namespace CardPresentation
 
         /// <summary>这一格现在能不能领（原版 `CampaignRewardsWindowContext.Claimable` 的口径：
         /// `State ∈ {Unlocked, Repeatable}` **且** `AvailablePoints ≥ NodeCost`）。
-        /// 🔴 2026-10-31（B106_W54）**点数闸已补上**：`AvailablePoints ≥ Nodes[i].Cost`（判据 = `decomp_full/CampaignWindowTab__OnNodeClicked.c:36-46` 的 `bVar11` + `cpp2il/out_il2csharp/…/Everguild/LiveOps/Campaign.cs:153-160` 的 `_get_AvailableNodes_b__7_1`）。🔶 自己设计（非原版）：本地无中立点数来源 · 调度台 2026-10-31 裁定 —— 原版 `AvailablePoints = NeutralPoints + ArmySpecificPoints` 两个都在服务端存档（`CampaignHandler+0x78` / `CampaignPersistence+0x44−+0x40`），本地 `PointsCatalog` 零登记、`CurrencyExtensions.CampaignPointsOf` 从未注入 ⇒ 用**单一全局 `Points`** 近似（见类尾 `AvailablePoints`）。</summary>
-        public static bool Claimable(int i) { int s = StateOf(i); return (s == Unlocked || s == Repeatable) && AvailablePoints >= Nodes[i].Cost; }
+        /// 🔴 2026-10-31（B106_W54）**点数闸已补上**：`AvailablePoints ≥ Nodes[i].Cost`（判据 = `decomp_full/CampaignWindowTab__OnNodeClicked.c:36-46` 的 `bVar11` + `cpp2il/out_il2csharp/…/Everguild/LiveOps/Campaign.cs:153-160` 的 `_get_AvailableNodes_b__7_1`）。🔶 自己设计（非原版）：本地无中立点数来源 · 调度台 2026-10-31 裁定 —— 原版 `AvailablePoints = NeutralPoints + ArmySpecificPoints` 两个都在服务端存档（`CampaignHandler+0x78` / `CampaignPersistence+0x44−+0x40`），本地 `PointsCatalog` 零登记、`CurrencyExtensions.CampaignPointsOf` 从未注入 ⇒ 用**单一全局 `Points`** 近似（见类尾 `AvailablePoints`）。
+        /// 🆕 2026-12-27：本地自设计轨道同用此闸（成本取当前轨道节点）；全局余量现在真扣（见 `Claim`）。</summary>
+        public static bool Claimable(int i) { var t = CurrentLocal; int cost = t != null ? t.Nodes[i].Cost : Nodes[i].Cost; int s = StateOf(i); return (s == Unlocked || s == Repeatable) && AvailablePoints >= cost; }
 
         /// <summary>基础档领过没有（原版 `CampaignRewardsWindowContext.BaseCollected` = `State ∈ {20,30}`；⚠️ 可重复节点待领时 `State=40` ⇒ **false**，与 `_base[i]` **不等价**）。</summary>
         public static bool BaseClaimed(int i) { if (i < 0 || i >= _base.Length) return false; int s = StateOf(i); return s == BaseCollected || s == AllCollected; }
@@ -228,12 +284,23 @@ namespace CardPresentation
         public static bool Claim(int i, int tier, out string why)
         {
             why = null;
-            if (i < 0 || i >= Nodes.Length) { why = "格号越界"; return false; }
+            var t = CurrentLocal;
+            NodeSpec[] nodes = t != null ? t.Nodes : Nodes;
+            if (i < 0 || i >= nodes.Length) { why = "格号越界"; return false; }
+            int cost = nodes[i].Cost;
             if (!Claimable(i))
             {
                 int s = StateOf(i);
                 why = s == Locked ? "这一格还没解锁（前驱没领）"
-                                  : (AvailablePoints < Nodes[i].Cost ? "战役点不够（需要 " + Nodes[i].Cost + "，可花 " + AvailablePoints + "）" : "这一格的基础档已经领过了");
+                                  : (AvailablePoints < cost ? "战役点不够（需要 " + cost + "，可花 " + AvailablePoints + "）" : "这一格的基础档已经领过了");
+                return false;
+            }
+            bool premium = tier == TierPremium;
+            // 🔶 自己设计（非原版）：高级档资格 = 本地模拟解锁位（默认未拥有）。官方资格来自服务器购买校验；本地不伪造购买。
+            //   `Claimable` 的 State/点数闸先判（沿用原版报错文字），过了闸才问资格。
+            if (premium && !_localPremiumOwned)
+            {
+                why = "高级档还没解锁（🔶 本地模拟：高级战役未开通；官方购买未接入，不伪造购买）";
                 return false;
             }
             // 🔴 原版 `CampaignNode.Collect` 的闸**只有** `State ∈ {10, 40}`（`CampaignNode__Collect.c:29-33`）⇒ **没有逐档拒绝**：
@@ -242,18 +309,24 @@ namespace CardPresentation
             //    而 `SaveToSave()` 的返回值被丢掉 ⇒ **写盘失败也 `return true`（窗上显示「已领取」，重启后却没有）**。
             //    现在 = **改标记 → 落盘 → 成功了才做那两件副作用**；落盘失败 ⇒ 撤销标记 + `why` 说清 + `false`。
             //    （`MarkSuccessorsUnlocked` 与 `NotifyCampaignCompletionIfAllClaimed` 都**只读**标记表 ⇒ 挪到落盘之后语义不变。）
-            if (tier == TierPremium)
+            // 🆕 2026-12-27（N-07）🔶 本地点数经济：基础档照原版 `OnCollect` **先扣 Cost**；高级档只写 prem 列表、**不扣点**。
+            //    两者与标记改动一起进 `SaveToSave()`；落盘失败 ⇒ 标记与余额都撤回。扣点后余额 >= 0 由 `Claimable` 的闸保证。
+            bool[] basic = t != null ? t.Base : _base;
+            bool[] premA = t != null ? t.Prem : _prem;
+            int pointsBefore = _points;
+            if (!premium) _points = pointsBefore - cost;
+            if (premium)
             {
-                _prem[i] = true;                           // 原版：高级档**只**写 premList、⛔ 不写 basicList（`…_g__OnCollect_2.c:140-165`）
-                if (!SaveToSave()) { _prem[i] = false; why = "这一格的进度**没能落盘**（存档写不进去）⇒ 这次领取不算数"; return false; }
-                MarkSuccessorsUnlocked(i);                 // 原版 `Collect` 末段：相邻 `locked(0)` 节点 → `unlocked(10)`（会话内有效）
+                premA[i] = true;                           // 原版：高级档**只**写 premList、⛔ 不写 basicList（`…_g__OnCollect_2.c:140-165`）
+                if (!SaveToSave()) { premA[i] = false; _points = pointsBefore; why = "这一格的进度**没能落盘**（存档写不进去）⇒ 这次领取不算数"; return false; }
+                MarkSuccessorsUnlocked(t, i);              // 原版 `Collect` 末段：相邻 `locked(0)` 节点 → `unlocked(10)`（会话内有效）
                 // 🆕 **2026-10-25（执行代理 `X18`）**：`Ach_16`（完成战役）的唯一写点（判据 §B-3 #8）。
                 NotifyCampaignCompletionIfAllClaimed();
                 return true;
             }
-            _base[i] = true;
-            if (!SaveToSave()) { _base[i] = false; why = "这一格的进度**没能落盘**（存档写不进去）⇒ 这次领取不算数"; return false; }
-            MarkSuccessorsUnlocked(i);                     // 原版 `Collect` 末段（同上）
+            basic[i] = true;
+            if (!SaveToSave()) { basic[i] = false; _points = pointsBefore; why = "这一格的进度**没能落盘**（存档写不进去）⇒ 这次领取不算数"; return false; }
+            MarkSuccessorsUnlocked(t, i);                  // 原版 `Collect` 末段（同上）
             // 🆕 同上：这一格领完可能就是**最后一格** ⇒ 每次成功领取都问一次（幂等，见那个方法）。
             NotifyCampaignCompletionIfAllClaimed();
             return true;
@@ -267,6 +340,8 @@ namespace CardPresentation
         /// ⚠️ 名字为兼容保留（全仓调用点只在本类的 `NotifyCampaignCompletionIfAllClaimed`）。</para></summary>
         public static bool AllNodesClaimed()
         {
+            var t = CurrentLocal;
+            if (t != null) return t.Nodes.Length > 0 && t.Base[t.Nodes.Length - 1];   // 本地自设计轨道同一判据：末节点 ∈ 基础档列表
             if (Nodes.Length == 0) return false;
             // 原版 `IsComplete` = 末节点 ∈ 基础档列表（`Campaign__get_IsComplete.c:29-31`）——「末节点」= `Nodes` 表末项 `UM47`
             return _base[Nodes.Length - 1];
@@ -292,24 +367,65 @@ namespace CardPresentation
         /// 真机里调它 = 内存清空，下一次 `Claim`/`Select` 才把清空后的状态写回去）。</summary>
         public static void ResetForTest()
         {
-            for (int i = 0; i < Nodes.Length; i++) { _base[i] = false; _prem[i] = false; _sessionUnlocked[i] = false; _points = Points; }   // 🆕 2026-10-31（B106_W54）`_points` = 自检缝的战役点，一并还原（见类尾）
+            for (int i = 0; i < Nodes.Length; i++) { _base[i] = false; _prem[i] = false; _sessionUnlocked[i] = false; }
+            _points = Points;                              // 🆕 2026-10-31（B106_W54）`_points` = 自检缝的战役点，一并还原（见类尾）
+            // 🆕 2026-12-27（N-07）：本地自设计的 12 套轨道进度 + 本地高级档模拟位也回初值（只清内存、不碰盘；`Selected` 照旧不动）。
+            CampaignLocalTracks.ResetAllForTest();
+            _localPremiumOwned = false;
+            _localPremiumClaimDay = null;
         }
 
-        /// <summary>已领**基础档**的格数（= 原版 `CampaignPersistence.NodesCollected.Count` 的等价物，**高级档不计**；🔴 生产读口 = `ProfileTab.FillCampaignContainer` 的「战役等级」那一行 —— ⛔ 别再当它只是「诊断用」；⚠️ 原版数**条目**、我们数**格** ⇒ 可重复节点的重复领取我们数不到）。</summary>
+        /// <summary>已领**基础档**的格数（= 原版 `CampaignPersistence.NodesCollected.Count` 的等价物，**高级档不计**；🔴 生产读口 = `ProfileTab.FillCampaignContainer` 的「战役等级」那一行 —— ⛔ 别再当它只是「诊断用」；⚠️ 原版数**条目**、我们数**格** ⇒ 可重复节点的重复领取我们数不到）。
+        /// 🆕 2026-12-27：按 `Selected` 分派（本地轨道数它自己的 `Base`）。逐阵营进度条用 <see cref="ClaimedCountOf"/>。</summary>
         public static int ClaimedCount
         {
-            get { int n = 0; for (int i = 0; i < Nodes.Length; i++) if (_base[i]) n++; return n; }
+            get
+            {
+                var t = CurrentLocal;
+                if (t != null) { int m = 0; for (int i = 0; i < t.Base.Length; i++) if (t.Base[i]) m++; return m; }
+                int n = 0; for (int i = 0; i < Nodes.Length; i++) if (_base[i]) n++; return n;
+            }
+        }
+
+        /// <summary>🆕 2026-12-27（N-07）：**指定阵营**已领基础档格数（逐阵营进度条 / 自检用；与 `Selected` 无关）。不认识的阵营 ⇒ 0。
+        /// UM 走官方 `_base`；其余 12 个走各自 `Track.Base`（未生成过的本地轨道视为 0 已领、不触发懒生成）。</summary>
+        public static int ClaimedCountOf(string army)
+        {
+            if (string.IsNullOrEmpty(army)) return 0;
+            if (army == ArmiesWithContent) { int n = 0; for (int i = 0; i < _base.Length; i++) if (_base[i]) n++; return n; }
+            if (!CampaignLocalTracks.IsLocalArmy(army)) return 0;
+            var t = CampaignLocalTracks.ForArmy(army);
+            if (t == null) return 0;
+            int m = 0; for (int i = 0; i < t.Base.Length; i++) if (t.Base[i]) m++;
+            return m;
+        }
+
+        /// <summary>🆕 2026-12-27（N-07）：指定阵营的节点总数（UM / 12 套本地轨道均为 47；不认识 ⇒ 0）。</summary>
+        public static int NodeCountOf(string army)
+        {
+            if (string.IsNullOrEmpty(army)) return 0;
+            if (army == ArmiesWithContent) return Nodes.Length;
+            if (!CampaignLocalTracks.IsLocalArmy(army)) return 0;
+            var t = CampaignLocalTracks.ForArmy(army);
+            return t != null ? t.Nodes.Length : 0;
         }
 
         // ============================================================ 阵营 / 背景
 
         /// <summary>13 个阵营。**顺序照卡池实测**（与 `ForgeData.Armies` 同一批；徽记图走 `DeckRuntime.FactionIcon`）。
-        /// ⚠️ **本地只有 Ultramarines 那一套战役** ⇒ 其余 12 个在页面上**照列**，选中时**如实说明**。</summary>
+        /// 🆕 2026-12-27：13 个阵营现在**都有**本地可玩战役 —— Ultramarines 是官方导出表，其余 12 个是 `CampaignLocalTracks` 的 🔶 本地自设计轨道。</summary>
         public static readonly string[] Armies = ForgeData.Armies;
 
-        /// <summary>本地有战役内容的阵营。**照实说：只有 UM**（原版 13 个阵营各一套，本地只导出这一套的节点表）。</summary>
+        /// <summary>唯一一套**官方导出**节点表的阵营（测试 / 诊断 / 文档口径仍用它区分「官方表」与「本地自设计轨道」）。</summary>
         public const string ArmiesWithContent = "Ultramarines";
-        public static bool HasContent(string army) { return army == ArmiesWithContent; }
+
+        /// <summary>该阵营本地有没有可玩的战役内容。🆕 2026-12-27：13 个阵营全为 true（UM 官方 + 12 套本地自设计）；认不出的名字 false。</summary>
+        public static bool HasContent(string army)
+        {
+            if (string.IsNullOrEmpty(army)) return false;
+            if (army == ArmiesWithContent) return true;
+            return CampaignLocalTracks.IsLocalArmy(army);
+        }
 
         /// <summary>阵营 → 战役背景图。**GUID ↔ 阵营 已闭环**（`Ultramarines Campaign.json` 的
         /// `Background.m_AssetGUID` = `2cca2c1f…` → `Campaign_Faction_Bck_Ultramarines`）；
@@ -349,8 +465,9 @@ namespace CardPresentation
             foreach (var a in Armies) if (a == army) { string prev = Selected; Selected = a; if (!SaveToSave()) { Selected = prev; } return; }   // 🆕 2026-10-27（E3CMP）：选中的阵营也落盘
         }
 
-        /// <summary>节点图上某一格的**显示名**（我们只有 `NodeId`；原版节点上也不印名字，这里给 tooltip/诊断用）。</summary>
-        public static string NodeName(int i) { return Nodes[i].Id; }
+        /// <summary>节点图上某一格的**显示名**（我们只有 `NodeId`；原版节点上也不印名字，这里给 tooltip/诊断用）。
+        /// 🆕 2026-12-27：按所选阵营取（UM `UM0`…；本地自设计轨道 `GOF0`… 等）。</summary>
+        public static string NodeName(int i) { return At(i).Id; }
 
         // ============================================================ 奖励表（照 SO 抄出）
 
@@ -472,9 +589,12 @@ namespace CardPresentation
             new RewardSpec[] { new RewardSpec("Booster Pack Ultramarines", 1, TierBasic) },	// UM47
         };
 
-        /// <summary>第 `i` 格的全部奖励（**原样，不分档**）。</summary>
+        /// <summary>第 `i` 格的全部奖励（**原样，不分档**）。
+        /// 🆕 2026-12-27：UM ⇒ 上面原版表；其余 12 个阵营 ⇒ `CampaignLocalTracks.ForArmy(Selected).Rewards[i]`（🔶 本地自设计分配）。</summary>
         public static RewardSpec[] RewardsOf(int i)
         {
+            var t = CurrentLocal;
+            if (t != null) return (i >= 0 && i < t.Rewards.Length) ? t.Rewards[i] : new RewardSpec[0];
             return (i >= 0 && i < Rewards.Length) ? Rewards[i] : new RewardSpec[0];
         }
 
@@ -491,7 +611,9 @@ namespace CardPresentation
             return o;
         }
 
-        /// <summary>第 `i` 格的奖励列表在 `Rewards` 里的下标（导出数据与 `Nodes` 对不上时报出来）。</summary>
+        /// <summary>第 `i` 格的奖励列表在 `Rewards` 里的下标（导出数据与 `Nodes` 对不上时报出来）。
+        /// ⚠️ 本口**恒查官方 UM 两张表**（与 `Selected` 无关；`RewardsScene` 的 47/89 与 47 份 SO 对拍靠它）。
+        /// 本地 12 套自设计轨道的自洽检查在 `CampaignLocalTracks.SelfCheck`。</summary>
         public static void SelfCheck(out int nodeCount, out int rewardCount, out int mismatch)
         {
             nodeCount = Nodes.Length;
@@ -531,12 +653,22 @@ namespace CardPresentation
         /// <item>其余（`DT Ultramarines *` · `C2` · `UMxx` · 32 位 hex）**没有图标** ——
         ///   `DT Ultramarines All` 等 SO **没有** `containerPreviewImage`；`C2`／hex 连 SO 都没导出。
         ///   ⇒ 返回 `null`，由 `CampaignRewardWindow` **逐条打日志**（项目红线：不许静默失败）。</item>
+        /// </list>
+        /// 🆕 2026-12-27（N-07）本地自设计轨道的奖励 id 也走这里，**只用现有图**：
+        /// <list type="bullet">
+        /// <item>`Wildcard&lt;Army&gt;1..4`（12 阵营）→ 与 UM 同一族四张野牌图（后缀仍是档位 1..4）。</item>
+        /// <item>卡包（官方 `booster_tables.json` 的 Goff / EmperorsChildren / SpaceWolves，以及既有 offline_mod overlay 的
+        ///   `offline_mod::Booster Pack …`）→ 该容器行自己的 `previewSprite`（原版 SO 的 `containerPreviewImage` 字段）。
+        ///   官方三个空 `previewSprite` 的容器（Goff Expansion / Emperors Children / Space Wolves）退到既有同阵营包图：
+        ///   `40K_shop_offer_booster_Goff`（官方 Legendary Goff 那行实读）/ `…_Emperors_Children` / `…_Space_Wolves`（offline_mod 行实读）。</item>
+        /// <item>掉落表（`DT … All/R3/R4`）· 预组（`*_SK_Starter`）· 卡（`GOF101`…）· 外观（hex）→ 与 UM 同口径：
+        ///   这张表返回 `null`，由抽屉库按卡面 / 占位板处理（⛔ 不新造图）。</item>
         /// </list></summary>
         public static string ItemIcon(string targetId)
         {
             if (string.IsNullOrEmpty(targetId)) return null;
             if (targetId == "Booster Pack Ultramarines") return "40K_shop_offer_booster_UM";
-            if (targetId.StartsWith("WildcardUltramarines"))
+            if (targetId.StartsWith("WildcardUltramarines", StringComparison.Ordinal))
             {
                 // 后缀 1..4 = SO 的 `cardRarity` 1..4（已逐条实读）
                 switch (targetId.Substring("WildcardUltramarines".Length))
@@ -547,6 +679,26 @@ namespace CardPresentation
                     case "4": return "40k_general_wildcard_legendary_small";
                 }
             }
+            // 🆕 2026-12-27：其余阵营的 Wildcard<Army>1..4 —— 同一族四张图（后缀 = 稀有度档；写法与 ItemDrawer.Spec 的识别模式一致）。
+            if (targetId.StartsWith("Wildcard", StringComparison.Ordinal) && targetId.Length > 9)
+            {
+                char tail = targetId[targetId.Length - 1];
+                switch (tail)
+                {
+                    case '1': return "40k_general_wildcard_common_small";
+                    case '2': return "40k_general_wildcard_rare_small";
+                    case '3': return "40k_general_wildcard_epic_small";
+                    case '4': return "40k_general_wildcard_legendary_small";
+                }
+            }
+            // 🆕 2026-12-27：卡包容器 —— 官方表优先、overlay 回落（BoosterTables.TryGetContainer 自己就是这两档）。
+            BoosterContainerRow row;
+            if (BoosterTables.TryGetContainer(targetId, out row) && row != null && !string.IsNullOrEmpty(row.previewSprite))
+                return row.previewSprite;
+            // 官方表里 previewSprite 为空的同阵营包：退到既有同阵营包图（见上面 doc）。
+            if (targetId == "Booster Pack Goff Expansion") return "40K_shop_offer_booster_Goff";
+            if (targetId == "Booster Pack Emperors Children") return "40K_shop_offer_booster_Emperors_Children";
+            if (targetId == "Booster Pack Space Wolves") return "40K_shop_offer_booster_Space_Wolves";
             return null;
         }
 
@@ -645,20 +797,40 @@ namespace CardPresentation
         //  🔴 **读档只在「会写盘的那一趟」**（`SaveCenter.StoreOn`）：批处理自检 / 探针保持**干净起手态**
         //     —— 与 `SaveCenter.StoreOn` 自己的那条 doc（「② 否则只有真在一局里才允许」）同源。
 
-        /// <summary>`SaveKeys.ActiveCampaign` 的 payload。字段名即 JSON 键（`JsonUtility`）。</summary>
+        /// <summary>`SaveKeys.ActiveCampaign` 的 payload。字段名即 JSON 键（`JsonUtility`）。
+        /// <para>🆕 2026-12-27（N-07）：**additive 扩展**（不改原有 `ver/selected/baseClaimed/premClaimed` 的名字与含义）：
+        /// · `baseClaimed` / `premClaimed` 现在也收 12 套本地自设计轨道的节点 id（`GOF0`…；与 UM 的 `UM0`… 天然不撞）；
+        ///   旧档只有 `UM…` ⇒ 原样读回，一个字不用迁。
+        /// · `hasLocalPoints/localPoints` = 🔶 本地战役点余额（`hasLocalPoints=false` 的旧档 ⇒ 用初始 `Points`；⛔ 不能只靠 `int` 默认 0 区分「旧档没这字段」与「余额真的 0」）。
+        /// · `localPremiumOwned/localPremiumClaimDay` = 🔶 本地模拟高级档资格 / 上次领每日点数的本地日期（`yyyy-MM-dd`，旧档缺 ⇒ 未拥有 / 未领）。</para></summary>
         [Serializable]
         public sealed class SaveBlob
         {
             public int ver = 1;
             /// <summary>选中的阵营（`Selected`）。</summary>
             public string selected;
-            /// <summary>领过**基础档**的节点 id。</summary>
+            /// <summary>领过**基础档**的节点 id（UM 官方 id + 本地自设计轨道 id）。</summary>
             public List<string> baseClaimed = new List<string>();
-            /// <summary>领过**高级档**的节点 id。</summary>
+            /// <summary>领过**高级档**的节点 id（UM 官方 id + 本地自设计轨道 id）。</summary>
             public List<string> premClaimed = new List<string>();
+            /// <summary>🆕 2026-12-27：这份档是不是写过本地战役点余额（旧档无此字段 ⇒ false ⇒ 用初始 `Points`）。</summary>
+            public bool hasLocalPoints;
+            /// <summary>🆕 2026-12-27 🔶 本地战役点余额（`hasLocalPoints` 为真时有效）。</summary>
+            public int localPoints;
+            /// <summary>🆕 2026-12-27 🔶 本地模拟高级档资格（默认 false = 未拥有；不是官方购买结果）。</summary>
+            public bool localPremiumOwned;
+            /// <summary>🆕 2026-12-27 🔶 上次领取本地高级档每日点数的本地日期（`yyyy-MM-dd`；空 = 未领过）。</summary>
+            public string localPremiumClaimDay;
         }
 
-        /// <summary>把盘上的进度并进来（静态构造的最后一步）。**认不出的 id 跳过**（表变过也不炸）。</summary>
+        static int IndexOfOfficialNode(string nodeId)
+        {
+            for (int i = 0; i < Nodes.Length; i++) if (Nodes[i].Id == nodeId) return i;
+            return -1;
+        }
+
+        /// <summary>把盘上的进度并进来（静态构造的最后一步）。**认不出的 id 跳过**（表变过也不炸）。
+        /// 🆕 2026-12-27：UM 官方 id → `_base/_prem`；本地自设计轨道 id（`GOF0`…）→ `CampaignLocalTracks.MarkClaimedFromSave`；再加本地余额/高级档字段。</summary>
         static void LoadFromSave()
         {
             if (!SaveCenter.StoreOn) return;
@@ -667,9 +839,32 @@ namespace CardPresentation
             if (!string.IsNullOrEmpty(b.selected))
                 foreach (var a in Armies) if (a == b.selected) { Selected = a; break; }
             if (b.baseClaimed != null)
-                for (int k = 0; k < b.baseClaimed.Count; k++) { int i = IndexOf(b.baseClaimed[k]); if (i >= 0) _base[i] = true; }
+                for (int k = 0; k < b.baseClaimed.Count; k++)
+                {
+                    string id = b.baseClaimed[k];
+                    int i = IndexOfOfficialNode(id);
+                    if (i >= 0) _base[i] = true;
+                    else if (!CampaignLocalTracks.MarkClaimedFromSave(id, false))
+                        UnityEngine.Debug.LogWarning("[Campaign] 存档里基础档 id `" + id + "` 两边表都认不出 ⇒ 跳过（表变过也不炸）");
+                }
             if (b.premClaimed != null)
-                for (int k = 0; k < b.premClaimed.Count; k++) { int i = IndexOf(b.premClaimed[k]); if (i >= 0) _prem[i] = true; }
+                for (int k = 0; k < b.premClaimed.Count; k++)
+                {
+                    string id = b.premClaimed[k];
+                    int i = IndexOfOfficialNode(id);
+                    if (i >= 0) _prem[i] = true;
+                    else if (!CampaignLocalTracks.MarkClaimedFromSave(id, true))
+                        UnityEngine.Debug.LogWarning("[Campaign] 存档里高级档 id `" + id + "` 两边表都认不出 ⇒ 跳过（表变过也不炸）");
+                }
+            // 🔶 自己设计（非原版）本地余额：旧档没有 `hasLocalPoints` ⇒ 保持 `ResetForTest` 给的初始 `Points`；
+            //   新档里可能合法地是 0，所以必须用 bool 判「有没有写过」，不能看 `localPoints == 0`。负数（手改坏档）夹到 0。
+            if (b.hasLocalPoints) _points = b.localPoints < 0 ? 0 : b.localPoints;
+            _localPremiumOwned = b.localPremiumOwned;
+            _localPremiumClaimDay = string.IsNullOrEmpty(b.localPremiumClaimDay) ? null : b.localPremiumClaimDay;
+            if (b.hasLocalPoints || _localPremiumOwned || !string.IsNullOrEmpty(_localPremiumClaimDay))
+                UnityEngine.Debug.Log("[Campaign] 🔶 自己设计（非原版）：已从 `" + SaveKeys.ActiveCampaign + "` 恢复本地战役点余额 " + _points
+                    + " · 本地模拟高级档 " + (_localPremiumOwned ? "已开通" : "未拥有")
+                    + (_localPremiumClaimDay == null ? "" : " · 每日点数上次领取 " + _localPremiumClaimDay));
         }
 
         /// <summary>把当前进度写回盘（`Claim` 成功 / `Select` 之后）。`StoreOn == false` 时它自己会丢弃并出声。</summary>
@@ -677,11 +872,28 @@ namespace CardPresentation
         /// ⇒ `true`；门**开着却写失败** ⇒ `false`（已 `LogError` 出声）。调用方据此**撤销内存改动 / 不报成功**。</returns>
         static bool SaveToSave()
         {
-            var b = new SaveBlob { selected = Selected };
+            var b = new SaveBlob
+            {
+                selected = Selected,
+                hasLocalPoints = true, localPoints = _points,
+                localPremiumOwned = _localPremiumOwned,
+                localPremiumClaimDay = _localPremiumClaimDay ?? "",
+            };
             for (int i = 0; i < Nodes.Length; i++)
             {
                 if (_base[i]) b.baseClaimed.Add(Nodes[i].Id);
                 if (_prem[i]) b.premClaimed.Add(Nodes[i].Id);
+            }
+            // 🆕 2026-12-27（N-07）：12 套本地自设计轨道也按节点 id 存进同一份 payload（每套一份独立 Base/Prem）。
+            for (int a = 0; a < CampaignLocalTracks.Armies.Length; a++)
+            {
+                var t = CampaignLocalTracks.ForArmy(CampaignLocalTracks.Armies[a]);
+                if (t == null) continue;
+                for (int i = 0; i < t.Nodes.Length; i++)
+                {
+                    if (t.Base[i]) b.baseClaimed.Add(t.Nodes[i].Id);
+                    if (t.Prem[i]) b.premClaimed.Add(t.Nodes[i].Id);
+                }
             }
             bool ok = SaveCenter.Set(SaveKeys.ActiveCampaign, b);   // 🔴 原来这句的返回值被丢掉 ⇒ 写盘失败也当成功
             if (ok || !SaveCenter.StoreOn) return true;
@@ -703,9 +915,20 @@ namespace CardPresentation
         static readonly bool[] _sessionUnlocked = new bool[Nodes.Length];
 
         /// <summary>原版 `CampaignNode.Collect` 末段：把本节点的**相邻节点**里还锁着（`State == locked(0)`）的置为已解锁
-        /// （会话内有效）。⚠️ 只写 `_sessionUnlocked`，⛔ **不写** `_base` —— 高级档不得污染基础档列表。</summary>
-        static void MarkSuccessorsUnlocked(int i)
+        /// （会话内有效）。⚠️ 只写 `_sessionUnlocked`，⛔ **不写** `_base` —— 高级档不得污染基础档列表。
+        /// 🆕 2026-12-27：传 `null` = UM 官方轨道；非 null = 该本地自设计轨道（写它自己的 `SessionUnlocked`，互不串）。</summary>
+        static void MarkSuccessorsUnlocked(CampaignLocalTracks.Track t, int i)
         {
+            if (t != null)
+            {
+                int[] lnx = t.Nodes[i].Next;
+                for (int k = 0; k < lnx.Length; k++)
+                {
+                    int n = lnx[k];
+                    if (n >= 0 && n < t.SessionUnlocked.Length) t.SessionUnlocked[n] = true;
+                }
+                return;
+            }
             int[] nx = Nodes[i].Next;
             for (int k = 0; k < nx.Length; k++)
             {
@@ -726,21 +949,100 @@ namespace CardPresentation
         //  🔶 自己设计（非原版）：本地无中立点数来源 · 调度台 2026-10-31 裁定
         //    —— `NeutralPoints` 原版在服务端存档（`CampaignHandler+0x78`）；本地 `PointsCatalog` 里
         //       **一份 `campaignPoints` 都没登记**、`CurrencyExtensions.CampaignPointsOf` 也从未注入
-        //       ⇒ 用**单一全局 `Points`（9999）**近似「可花点数」，并按 `Points` 的同一口径（用户 2026-09-17
-        //       边界「不做真实经济」）恒足。
-        //  ⚠️ 默认值就是 `Points` ⇒ 生产行为与修前**逐字节一致**；只有自检把它调低时才会变。
+        //       ⇒ 用**单一全局 `_points`（初始 `Points` = 9999，13 个阵营共用一个池）**近似「可花点数」。
+        //  🆕 2026-12-27（N-07）就地改口径（上面「恒足」已过期）：这是一条**会扣、会落盘**的本地自设计经济 ——
+        //    · 起手 / `ResetForTest` = `Points`（9999）。
+        //    · 基础档 `Claim` 成功：`_points -= 节点.Cost`（照原版 OnCollect 的扣点支）；`Claimable` 先闸 `AvailablePoints >= Cost`，⛔ 不允许负余额。
+        //    · 高级档 `Claim` 成功：**不扣点**（照原版 OnCollect 的 premium 支）；但 Claimable 仍要求 `AvailablePoints >= Cost`（原版 UI 闸）。
+        //    · 余额持久化在 `SaveKeys.ActiveCampaign` 的 additive 字段 `hasLocalPoints/localPoints`；写盘失败时 `Claim` 把余额与标记一并撤回。
+        //    · 本地模拟高级档每日 Collect（仅 `LocalPremiumOwned == true` 时可达）会把 `PremiumPoints()`（默认 200）加回 `_points` 并落盘。
+        //    ⚠️ 全部是本地的自设计经济，⛔ 不声称是官方点数曲线 / 官方奖励。
 
         static int _points = Points;
 
         /// <summary>可花的战役点（原版 `Campaign.AvailablePoints` 的本地近似，见本段头）。
-        /// `Claimable` 的「点数闸」读它。</summary>
+        /// `Claimable` 的「点数闸」读它；基础档领取后真扣（初始 `Points` = 9999）。</summary>
         public static int AvailablePoints { get { return _points; } }
 
-        /// <summary>自检缝：把可花点数调到指定值（原版无此口 —— 那数来自服务端存档）。
+        /// <summary>自检缝：把可花点数调到指定值（原版无此口 —— 那数来自服务端存档）。只改内存、不落盘。
         /// ⚠️ 用完必须 `ResetPointsForTest()`（或 `ResetForTest()`）还原，否则会漏到后面的用例。</summary>
-        public static void SetPointsForTest(int v) { _points = v; }
+        public static void SetPointsForTest(int v) { if (v < 0) v = 0; _points = v; }
 
-        /// <summary>自检缝：把可花点数还原成默认（= `Points`）。</summary>
+        /// <summary>自检缝：把可花点数还原成默认（= `Points`）。只改内存。</summary>
         public static void ResetPointsForTest() { _points = Points; }
+
+        // ============================================================ 🔶 自己设计（非原版）：本地高级档（Premium）模拟
+        //
+        //  原版两输入都在服务端：`Campaign.IsPremium`（真买了高级战役）与当天是否已领；旧实现恒回 `AlreadyCollected(2)` 是假状态。
+        //  现在：
+        //    `_localPremiumOwned`（默认 false，落盘）—— 本地模拟「是否开通高级档」。**没有任何生产 UI/订单会把它置真**：
+        //      官方 `PurchasePremiumWindow` 还是它自己那套（不改、不拦截、不伪造购买成功）；只有下面 `SetLocalPremiumOwnedForTest` 能拨。
+        //    `_localPremiumClaimDay`（默认 null，落盘）—— 上次领本地高级每日奖励的**本地日历日**（`yyyy-MM-dd`）。
+        //  三态映射（由 `CampaignTab.LocalPremiumState` 读下面两个只读口）：
+        //    未拥有 → 1 `PremiumNotPurchased`（面板显示官方「高级」购买钮；节点高级列 IsPremiumLocked=true、Claim 高级档被拒）。
+        //    已拥有且今天未领 → 0 `PremiumPurchased`（显示点数 200 + Collect；点 Collect → `TryClaimLocalPremiumDaily` 成功才真加余额并转 2）。
+        //    已拥有且今天已领 → 2 `AlreadyCollected`（只留计时器；次日自动回 0）。Timer 文案仍是 `--`（无服务端倒计时，沿用原状）。
+        //  ⛔ 这不是官方数值 / 官方购买 / 官方每日奖励；只是离线本地优先的诚实模拟，全部路径打 `🔶 自己设计（非原版）` 日志。
+
+        static bool _localPremiumOwned;
+        static string _localPremiumClaimDay;
+
+        /// <summary>🔶 本地模拟：高级档是否已开通（默认 false；见上段）。</summary>
+        public static bool LocalPremiumOwned { get { return _localPremiumOwned; } }
+        /// <summary>🔶 本地模拟：上次领取高级档每日点数的本地日期（`yyyy-MM-dd`；未领过 = 空串）。只读。</summary>
+        public static string LocalPremiumClaimDay { get { return _localPremiumClaimDay ?? ""; } }
+
+        static string LocalTodayKey()
+        {
+            return DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>🔶 本地模拟：高级档**今天**的每日点数是否已领（未拥有 ⇒ false）。按本机本地日历日切换。</summary>
+        public static bool LocalPremiumClaimedToday
+        {
+            get { return _localPremiumOwned && _localPremiumClaimDay == LocalTodayKey(); }
+        }
+
+        /// <summary>🔶 自己设计（非原版）：测试 / 诊断用「本地模拟开通或撤销高级档」。
+        /// 会尝试落盘（`StoreOn == false` 时只在内存）；写盘失败 ⇒ 回滚内存并返回 false。⛔ 生产 UI 不调用它、不伪造官方购买。</summary>
+        public static bool SetLocalPremiumOwnedForTest(bool owned)
+        {
+            bool prev = _localPremiumOwned;
+            _localPremiumOwned = owned;   // 即使值相同也写一次：自检用它把盘上的模拟位还原成 false 时也要落盘
+            if (!SaveToSave())
+            {
+                _localPremiumOwned = prev;
+                UnityEngine.Debug.LogError("[Campaign] 🔶 本地高级档模拟位改成 " + owned + " **没能落盘** ⇒ 已回滚为 " + prev);
+                return false;
+            }
+            UnityEngine.Debug.Log("[Campaign] 🔶 自己设计（非原版）：本地模拟高级档资格 → " + (owned ? "已开通（仅本地模拟，不是官方购买）" : "未拥有")
+                + " · " + (SaveCenter.StoreOn ? "已写 `" + SaveKeys.ActiveCampaign + "`" : "仅内存（StoreOn=false）"));
+            return true;
+        }
+
+        /// <summary>🔶 自己设计（非原版）：领**今天**的本地模拟高级档每日点数（`amount` 由 `CampaignTab.PremiumPoints()` 给，默认 200，本就是自设计注入值）。
+        /// 只有 `LocalPremiumOwned == true` 且今天未领才成功；+amount 进 `AvailablePoints`，记下当天本地日期，一并落盘；失败回滚。<para>返回 false 时 `why` 说清原因（未开通 / 今天已领 / 数量非正 / 落盘失败）。</para></summary>
+        public static bool TryClaimLocalPremiumDaily(int amount, out string why)
+        {
+            why = null;
+            if (!_localPremiumOwned) { why = "高级战役未开通（本地模拟未解锁；官方购买未接入，不伪造已购买）"; return false; }
+            string today = LocalTodayKey();
+            if (_localPremiumClaimDay == today) { why = "今天的高级战役每日点数已经领过了（" + today + "）"; return false; }
+            if (amount <= 0) { why = "每日点数必须是正数（给的是 " + amount + "）"; return false; }
+            int prevPoints = _points;
+            string prevDay = _localPremiumClaimDay;
+            long sum = (long)_points + (long)amount;
+            _points = sum > int.MaxValue ? int.MaxValue : (int)sum;
+            _localPremiumClaimDay = today;
+            if (!SaveToSave())
+            {
+                _points = prevPoints; _localPremiumClaimDay = prevDay;
+                why = "每日点数**没能落盘**（存档写不进去）⇒ 这次领取不算数";
+                return false;
+            }
+            UnityEngine.Debug.Log("[Campaign] 🔶 自己设计（非原版）：本地模拟高级档每日点数 +" + amount + " ⇒ AvailablePoints "
+                + prevPoints + " → " + _points + " · 已记 " + today + "（" + (SaveCenter.StoreOn ? "已落盘" : "仅内存") + "）");
+            return true;
+        }
     }
 }

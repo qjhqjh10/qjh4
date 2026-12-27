@@ -577,7 +577,9 @@ public static class MenuCheck
             True(s, WindowsManager.Instance == null || WindowsManager.Instance.popUpWindow == null,
                  what + "②：**没有模态窗**（原版这一支是瞬时横幅，⛔ 不是 `ShowPopUp`）");
 
-            // ── ③ 点 Player ID：**没有 id 就不许弹「已复制」**（原版 `ProfileTab.<Initialize>b__11_0` 是**白档**横幅）──
+            // ── ③ 点 Player ID：**剪贴板真写进去了才弹「已复制」**（原版 `ProfileTab.<Initialize>b__11_0` 是**白档**横幅）──
+            //    会话453 N-07b：PlayerIdForCopy() = ProfileData.LocalPlayerId（🔶 自己设计（非原版）离线本地 ID `LOCAL-…`，不是 PlayFabId）；
+            //    正常环境剪贴板写成功 ⇒ 期望两边都是 1；剪贴板不可用（写抛异常）⇒ 降级为两边都是 0（⛔ 不弹「已复制」骗玩家）。
             var ptGo = new GameObject("E16d_ProfileTab"); made.Add(ptGo);
             var pt = ptGo.AddComponent<ProfileTab>();
             int c4 = mt != null ? mt.ShowCount : 0;
@@ -587,9 +589,15 @@ public static class MenuCheck
             bool copied = !string.Equals(clipAfter, clipBefore, System.StringComparison.Ordinal);
             Check(s, c5 - c4, copied ? 1 : 0,
                   what + "③：**剪贴板变了 ⇔ 弹了提示**（⛔ 不许「弹了却说没复制」，也⛔ 不许「复制了却静默」）"
-                + "（今天 `PlayerIdForCopy()` 恒 null = PlayfabId 属 P3 ⇒ 期望两边都是 0；接上账户域后自动变 1）");
-            if (copied) True(s, !string.IsNullOrEmpty(clipAfter) && clipAfter != ProfileTab.Dash,
-                             what + "③：真复制了 ⇒ 剪贴板非空、且**不是**空态占位 `-`（⛔ 不拿假值糊弄）");
+                + "（会话453 N-07b：`PlayerIdForCopy()` = 离线本地 ID `ProfileData.LocalPlayerId` ⇒ 正常环境期望两边都是 1；剪贴板不可用 ⇒ 两边都是 0）");
+            if (copied)
+            {
+                True(s, !string.IsNullOrEmpty(clipAfter) && clipAfter != ProfileTab.Dash,
+                     what + "③：真复制了 ⇒ 剪贴板非空、且**不是**空态占位 `-`（⛔ 不拿假值糊弄）");
+                True(s, ProfileData.IsValidLocalPlayerId(clipAfter),
+                     what + "③：真复制了 ⇒ 剪贴板是离线本地 ID（`LOCAL-` + 12 位 Crockford Base32；🔶 自己设计（非原版），不是 PlayFabId；实得「" + clipAfter + "」）");
+                Check(s, clipAfter, ProfileData.LocalPlayerId, what + "③：剪贴板 = 唯一来源 `ProfileData.LocalPlayerId`（与档案页 PlayerId 行同一份）");
+            }
 
             // ── ④ 卡组信息窗「导入态点编辑」⇒ 也必须是横幅（原版 `DeckInfoPopup__EditDeck.c:21-45`）──
             string src = Path.Combine(Application.dataPath, "CardPresentation/Shell/DeckInfoPopup.cs");

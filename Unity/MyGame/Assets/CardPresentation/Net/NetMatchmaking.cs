@@ -131,8 +131,17 @@ namespace CardPresentation.Net
             _myDeck = null; _foeDeck = null; ClearDraftRoomProps();   // 🆕 步骤 4：房属性是**这一局**的状态，换局/取消一起清
             _myMode = _foeMode = null; _myFaction = _foeFaction = null; _myName = null;
             FoeName = null;
+            _foeProfile = null;                              // 🔶 自己设计（非原版）：公开外观档案（纯展示）随这一局清空；同一条已握手连接的对端档案仍留在会话里，新一局由 TryStart 重新取回
             _sentStart = false; _receivedStart = false;      // 🔴 A1323：两格都得清（只清一格 = 另一格带着上一局的意思）
             _revokedForLateCancel = false;                   // 🔴 A1322：那一档也是「这一局」的状态
+        }
+
+        /// <summary>🔶 自己设计（非原版）：会话的公开外观档案变了（收到新的 / 被清空为 null）⇒ 镜像到本局只读缓存 `FoeProfile`。
+        /// 由 `NetSession` 在 `Handle` 收到合法档案、或掉线/bye/关闭/重握手清空时回调（主线程）。
+        /// ⛔ 仅展示：不参与 `HasOpponent` / `Started` / `FoeName` / 开局或任何对局判断。</summary>
+        static void HandlePeerProfileChanged(NetPeerProfile p)
+        {
+            _foeProfile = p;
         }
 
         // ==================================================================
@@ -181,14 +190,17 @@ namespace CardPresentation.Net
         public static void WireLobby(NetSession s)
         {
             if (ReferenceEquals(_wired, s)) return;
-            if (_wired != null) { _wired.OnPeerLost -= HandleLobbyPeerLost; _wired.OnClosed -= HandleLobbyPeerClosed; }
+            if (_wired != null) { _wired.OnPeerLost -= HandleLobbyPeerLost; _wired.OnClosed -= HandleLobbyPeerClosed; _wired.OnPeerProfileChanged -= HandlePeerProfileChanged; }
             _wired = s;
-            if (s != null) { s.OnPeerLost += HandleLobbyPeerLost; s.OnClosed += HandleLobbyPeerClosed; }
+            if (s != null) { s.OnPeerLost += HandleLobbyPeerLost; s.OnClosed += HandleLobbyPeerClosed; s.OnPeerProfileChanged += HandlePeerProfileChanged; }
             // 换会话 = 换了一台对端 ⇒ 那个「对面不在」的边沿**作废**。
             // 🔴 不在这儿清会**静默地错**：`_peerGone` 一直挂着的话，下一台会话一握手到 `Lobby`，
             //    `PumpLobby` 那条「回来了 ⇒ 撤销」就会**对着一个从来没掉过线的对端**说「回来了」，
             //    还会顺手 `HideNoticePopup()` 把玩家这一刻自己开着的那扇窗关掉。
             _peerGone = false; _peerGonePopup = false;
+            // 🔶 公开外观档案（可选、纯展示）：缓存严格跟随当前这台已验证的会话；换会话 = 旧对端的档案清零
+            //   （新会话若在被接线前就已收到档案——只有自检 AttachForTest 会这样——则取它当前那一份）。
+            _foeProfile = s != null ? s.PeerProfile : null;
             Debug.Log(s == null
                 ? "[Net] 大厅掉线接线：已摘掉（会话换掉了）"
                 : "[Net] 大厅掉线接线：已挂在当前会话上（对面掉线/离开 ⇒ 出声 + 撤这一局的匹配）");
@@ -489,6 +501,16 @@ namespace CardPresentation.Net
         /// 主机侧来自握手包（`NetSession.PeerName`）；客机侧来自 `MsgStart.myName`。</summary>
         public static string FoeName { get; private set; }
 
+        /// <summary>🔶 自己设计（非原版）：**对手握手成功后自报的公开外观档案**（`NetPeerProfile` schema v1：
+        /// name / avatarId / titleId / borderId）。**只读、纯展示装饰**。
+        /// <para>来源 = `NetSession` 在已认证连接上收到并经 `NetPeerProfile.TryParse` 校验的那一份；`WireLobby` 把
+        /// `NetSession.OnPeerProfileChanged` 镜像到这里（因此对局中经 `Resume` 重发的刷新也能到）。</para>
+        /// <para>null = 未收到 / 老对端不发 / 畸形被丢 / 掉线·bye·关闭·`Reset`/`ClearMatch` 之后。
+        /// ⛔ 不是身份或授权依据（认人仍靠 proof/sessionToken），⛔ 不进 `Fingerprint`/`StateHash`/动作流，
+        /// 也不影响 `FoeName`（握手名）与 `HasOpponent`/`Started` 等任何既有状态。</para></summary>
+        public static NetPeerProfile FoeProfile { get { return _foeProfile; } }
+        static NetPeerProfile _foeProfile;
+
         /// <summary>
         /// 🔴 **切战场之前的那一口气** —— 给界面把「找到对手」展示出来用的。
         /// 界面注册它：返回 `true` = **界面接管这一次切场景**，它自己展示完再调 <see cref="GoNow"/>。
@@ -569,6 +591,10 @@ namespace CardPresentation.Net
             if (deck == null) { why = Loc.T("Settings/Online/Lobby/BotEmptyDeck"); return false; }
 
             Reset();
+            // 🔶 自己设计（非原版）：`Reset()` 已按口径清掉本局的公开外观档案缓存；这里面对的是**同一条已握手的连接**
+            //   （TryStart 上面已确认会话处于 Lobby/InBattle 且连着）⇒ 把会话持有的那份对端档案重新取回本局缓存。
+            //   会话在掉线/bye/关闭/新握手时已把它清成 null ⇒ 这里取到的只会是当前对端的新鲜档案（旧对端不会残留）。
+            _foeProfile = s.PeerProfile;
             _myDeck = deck; _myMode = mode ?? "Classic"; _myFaction = faction;
             SetLocalDraftRoomProps(draftC1, draftC4, draftC5);   // 🆕 步骤 4：本机房属性（`draftC1 < 0` = 没带）。⚠️ 必须在 `Reset()` 之后
             // 🔴 **2026-09-28 收口**：原来这里自己取 `Environment.MachineName`（**第二份名字**）——
@@ -620,6 +646,15 @@ namespace CardPresentation.Net
             var rt = NetRuntime.Instance;
             var s = rt != null ? rt.Session : null;
             if (s == null) return;
+
+            // 🔶 自己设计（非原版）· 可选公开外观档案（`NetKind.PeerProfile`）：正常路径下它**不会出现在 `s.Inbox` 里** ——
+            //   `NetSession.Handle` 在当前已验证连接上（只认 Lobby/InBattle）就地解析消费，再经 `OnPeerProfileChanged`
+            //   （`WireLobby` 已订阅 → `HandlePeerProfileChanged`）写入本局只读缓存 `FoeProfile`。因此对局中经 `Resume`
+            //   重发的刷新也能到；老端碰到本 kind 仍走它们自己的 `default:` 出声丢掉。下面循环里的 `case NetKind.PeerProfile`
+            //   只是兜底「帧被直接塞进 Inbox」的夹具/极端路径（同样只认 Lobby/InBattle、只走 `TryParse`、只写展示缓存）。
+            //   ⚠️ 这里**不**做「从 `s.PeerProfile` 无条件回填」：`Reset()`/`ClearMatch()` 必须真的能把本局缓存清空；
+            //   新一局由 `TryStart` 在 `Reset()` 之后从会话重新取回同一条已验证连接的对端档案（会话在掉线/bye/关闭时已清空）。
+            //   纯展示：不计入 `HasOpponent`/`Waiting`/`Started`，也不参与任何开局/胜负/指纹判断。
 
             // 🆕 2026-10-17（B23·A902）：**对面回来了 ⇒ 撤销**（撤窗 + 提示行改口）。
             //   判据（原版那一刻）：连接状态回到 `connected(0)` ⇒ `BattleErrorUIManager__ConnectionStatusChanged`
@@ -806,6 +841,34 @@ namespace CardPresentation.Net
                             break;
                         }
                         RevokeForModeMismatch(mm != null ? mm.playMode : null, sendToPeer: false);
+                        break;
+                    }
+                    case NetKind.PeerProfile:                           // 🔶 自己设计（非原版）：可选公开外观档案（兜底入口）
+                    {
+                        // 正常路径：`NetSession.Handle` 在已验证连接上就地消费、根本不会把它放进 `Inbox`（见本方法开头注释）。
+                        // 这一支只兜底「帧被直接塞进 Inbox」的夹具/极端路径：同样只认 Lobby/InBattle，同样只经 `TryParse`，
+                        // 只写展示缓存 `_foeProfile`，⛔ 不碰任何对局/匹配状态。
+                        var pm = NetProtocol.Unpack<MsgPeerProfile>(f.payload);
+                        NetPeerProfile parsed;
+                        if (s.State == NetState.Lobby || s.State == NetState.InBattle)
+                        {
+                            if (pm != null && NetPeerProfile.TryParse(pm.json, out parsed))
+                            {
+                                _foeProfile = parsed;
+                                Debug.Log("[Net][PeerProfile] 已从大厅收件箱消费对端公开外观档案（兜底路径）：name=" + parsed.name
+                                        + " —— 纯展示装饰，不参与对局");
+                            }
+                            else
+                            {
+                                _foeProfile = null;
+                                Debug.LogWarning("[Net][PeerProfile] 收件箱里的 `peer.profile` 不合 schema v1 / 缺名字 ⇒ 视为未提供（FoeProfile = null）；不影响对局");
+                            }
+                        }
+                        else
+                        {
+                            Debug.Log("[Net][PeerProfile] 收件箱里的 `peer.profile` 到达时会话状态是 " + s.State
+                                    + "（不是已握手的 Lobby/InBattle）⇒ 忽略；不影响对局");
+                        }
                         break;
                     }
                     default:

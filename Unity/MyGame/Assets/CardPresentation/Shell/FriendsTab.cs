@@ -644,6 +644,7 @@ namespace CardPresentation
             // ③ 会话446（F03）：原版下一跳 `GetPlayerIdByName` → `AddFriendToList` 是 PlayFab 后端（已关服）⇒ 走
             //    🔶 离线本地仓库：合法且离线目录可解析的名字 ⇒ 生成稳定本地 id、入好友表、整表落盘、刷新好友页/红点。
             //    查无此人（离线目录策略不过：空/超长/含非法符号）⇒ 官方 `Demo/FriendsMenu/CantFind`，列表不变。
+            if (SocialCloudFriendsBridge.CloudOnlineNow) { AddFriendViaCloud(targetUser); return; }   // 🔶 会话453：自有云在线 ⇒ 只走名册解析 + friends.add（⛔ 不落回离线假装成功；默认关/离线时逐字走下面旧路径）
             var res = SocialOfflineStore.AddFriendByName(targetUser);
             if (res.Ok)
             {
@@ -703,7 +704,7 @@ namespace CardPresentation
             var target = f;
             wm.ShowPopUp(text,
                          Loc.T("Demo/FriendsMenu/DeleteFriendButton"),
-                         () => { SocialOfflineStore.RemoveFriend(target.Id, target.Name); },
+                         () => { if (!SocialCloudFriendsBridge.TryBeginRemoveFriend(target)) SocialOfflineStore.RemoveFriend(target.Id, target.Name); },   // 🔶 会话453：云在线且是真实云好友 ⇒ friends.remove（确认后才移除）；默认关/离线/合成 id ⇒ 逐字旧离线删除
                          Loc.T("Demo/MainMenu/CancelButton"),
                          null);
             Say("`Delete friend button`：「" + f.Name + "」⇒ 官方确认框（" + text + "）");
@@ -768,6 +769,62 @@ namespace CardPresentation
                 return;
             }
             wm.ShowPopUp(text, Loc.T("MainMenu/General/OK"), null);
+        }
+
+        // ============================================================ 🔶 会话453：自有云好友（追加在类尾；上面原有离线路径未改语义）
+        // 口径（与 SocialCloudFriendsBridge 头注释一致）：
+        //   · 云在线（OnlineRegistered / OnlineCloudGuest）时 Add Friend 只走自有云：按搜索框名字在 `directory.list` 名册里解析**真实云 pid**
+        //     （精确同名优先，否则忽略大小写唯一命中；查无此人 / 同名不唯一 / 名册刷新失败 ⇒ 可读错误 toast + LastAddFriendNotice，⛔ 不发请求、不造假好友）。
+        //     只有 `friends.add` 回包 `ok:true` 才用返回的 friends[] 替换叠加（好友页随 FriendsUpdated 重画）+ 成功 toast + 清空搜索框。
+        //     语义失败 / 传输失败由桥负责可读错误 toast + 重拉对账 / 回退离线视图；⛔ 绝不落回 `SocialOfflineStore.AddFriendByName` 假装发送成功。
+        //   · 本页行数据来自 `SocialData.Friends`（云叠加生效时 = 桥的只读云投影：名字 + 服务器 online 真值的 Connected/Disconnected 圆点）；
+        //     Offline 模式（默认关 / 离线 / 降级 / 登出 / 401）下 `SocialCloudFriendsBridge.CloudOnlineNow` 恒 false ⇒ 上面的旧代码一行不变。
+        //   · 文案是本仓自拟（MessageToast / LastAddFriendNotice），不是原版词条。
+
+        /// <summary>🔶 云在线时 Add Friend 的落点：交给桥（异步，结果回到 <see cref="OnCloudAddFinished"/>）。不触碰离线仓库。</summary>
+        void AddFriendViaCloud(string targetUser)
+        {
+            AddFriendViaCloud(targetUser, null);
+        }
+
+        /// <summary>自检可注入回调的重载（生产 = 上面那个）。`done` 在桥收口后主线程回调一次。</summary>
+        void AddFriendViaCloud(string targetUser, System.Action<SocialCloudFriendsBridge.SocialCloudFriendOpResult> done)
+        {
+            LastAddFriendNotice = "正在自有云添加好友…";
+            Say("`Add Friend Button`：名字 \"" + targetUser + "\" ⇒ 自有云在线，解析名册并发送 friends.add（等待服务器确认）");
+            bool started;
+            try
+            {
+                started = SocialCloudFriendsBridge.TryBeginAddFriendByName(targetUser, delegate (SocialCloudFriendsBridge.SocialCloudFriendOpResult r)
+                {
+                    OnCloudAddFinished(r);
+                    if (done != null) done(r);
+                });
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[Friends] 自有云添加好友派发异常：" + e.GetType().Name);
+                started = false;
+            }
+            if (started) return;
+            // 走到这里 = 点击云在线路径的瞬间已降级/离线：如实失败提示，⛔ 不落回离线假装发送。
+            LastAddFriendNotice = "自有云连接不可用，添加好友请求未发送（已切回离线好友视图）。";
+            try { MessageToast.ShowError(LastAddFriendNotice, false); } catch (System.Exception) { }
+            Say("`Add Friend Button`：名字 \"" + targetUser + "\" ⇒ " + LastAddFriendNotice);
+        }
+
+        /// <summary>🔶 云好友添加收口：成功才清搜索框；失败保留输入方便重试，提示落 LastAddFriendNotice（toast 由桥弹）。</summary>
+        void OnCloudAddFinished(SocialCloudFriendsBridge.SocialCloudFriendOpResult res)
+        {
+            if (res != null && res.Success)
+            {
+                LastAddFriendNotice = res.Message ?? "";
+                Say("`Add Friend Button`：自有云 friends.add 已确认 ⇒ " + LastAddFriendNotice);
+                if (SearchInput != null) { SearchInput.EndEdit(false); SearchInput.Clear(); }
+                return;
+            }
+            LastAddFriendNotice = res != null ? (res.Message ?? "") : "添加好友失败。";
+            Say("`Add Friend Button`：自有云添加未成功 ⇒ " + LastAddFriendNotice);
         }
     }
 }

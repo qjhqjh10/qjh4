@@ -121,13 +121,22 @@ namespace CardPresentation
             public List<AllianceSentInviteDto> SentInvites = new List<AllianceSentInviteDto>();
         }
 
-        /// <summary>写命令的结果（不抛异常；失败带原因，UI 用它出提示）。</summary>
+        /// <summary>写命令的结果（不抛异常；失败带原因，UI 用它出提示）。
+        /// <para>🆕 会话453（🔶 自有云联盟桥 `SocialCloudAllianceBridge`）：新增 <see cref="Pending"/> / <see cref="OpId"/>。
+        /// <see cref="Pending"/> = 请求已发给自有云、**尚未收到服务器确认**（⛔ 不等于成功：此时 Ok 恒 false、Error 为空串）。
+        /// 完成/失败由桥在回包后经既有 `AllianceChanged` 广播刷新；离线（默认）路径永远只回 Success / Fail，Pending 恒 false。</para></summary>
         public struct AllianceOpResult
         {
             public bool Ok;
             public string Error;
+            /// <summary>🔶 会话453：自有云在线时「已发出、等待确认」（⛔ 不是成功）。</summary>
+            public bool Pending;
+            /// <summary>🔶 会话453：本次写命令的客户端幂等键 opId（仅 Pending 时非空；离线为空）。</summary>
+            public string OpId;
             public static AllianceOpResult Success { get { return new AllianceOpResult { Ok = true }; } }
             public static AllianceOpResult Fail(string error) { return new AllianceOpResult { Ok = false, Error = error ?? "" }; }
+            /// <summary>🔶 会话453：已发给自有云、等待服务器确认（⛔ 不置 Ok）。</summary>
+            public static AllianceOpResult Waiting(string opId) { return new AllianceOpResult { Ok = false, Pending = true, Error = "", OpId = opId ?? "" }; }
         }
 
         // ============================================================ 状态（全部带 Alliance 前缀）
@@ -144,6 +153,61 @@ namespace CardPresentation
         public static Func<string, string, bool> AllianceAddFriendHandler;
         /// <summary>离线仓库是否已从盘/种子载入过（自检读口）。</summary>
         public static bool AllianceLoaded { get { return _allianceLoaded; } }
+
+        // ============================================================ 🔶 会话453：自有云联盟桥叠加态（只读投影；⛔ 不写 _ours_AllianceState）
+        // 自有云在线（SocialCloudRuntime.Status.IsCloudOnline）时由 SocialCloudAllianceBridge 通过下面三个 internal 钩子维护一份**内存里的**
+        // AllianceStateDto（由服务器 alliance.state / alliance.list 映射而来）。只读投影改读叠加态；本地离线存档 `_allianceStateDto`
+        // 原样保留、绝不被云数据覆盖，也绝不把本地演示种子当云数据上传。云离线/降级/登出/换号 ⇒ 钩子清叠加态并重新投影离线存档。
+        static AllianceStateDto _allianceCloudOverlay;
+        static bool _allianceCloudOverlayActive;
+
+        /// <summary>当前是否正在用自有云叠加态投影（false ⇒ 一切读路径逐字沿用离线 `_allianceStateDto`，默认态）。</summary>
+        public static bool AllianceCloudOverlayActive { get { return _allianceCloudOverlayActive && _allianceCloudOverlay != null; } }
+
+        /// <summary>只读投影的源：云叠加生效 ⇒ 叠加态；否则 ⇒ 离线权威态。</summary>
+        static AllianceStateDto AllianceViewState { get { return AllianceCloudOverlayActive ? _allianceCloudOverlay : _allianceStateDto; } }
+
+        /// <summary>🔶 会话453：用云叠加态投影到既有静态表（`AllianceName / Members / Invitations / OpenAlliances / MyRoleId…`）并广播。
+        /// ⛔ 不写盘、不动 `_allianceStateDto`。由 <see cref="SocialCloudAllianceBridge"/> 调用。</summary>
+        internal static void AllianceCloudApplyOverlay(AllianceStateDto overlay)
+        {
+            if (overlay == null) return;
+            if (!_allianceLoaded) EnsureAllianceLoaded();      // 保证离线基线已载入（登出/降级可原样恢复）；不播种额外内容
+            _allianceCloudOverlay = NormalizeAllianceState(overlay);
+            _allianceCloudOverlayActive = true;
+            ProjectAllianceStateToSocialData();
+            RaiseAllianceChanged();
+        }
+
+        /// <summary>🔶 会话453：撤掉云叠加，按本地离线存档重新投影（不读盘、不写盘；离线存档在云会话期间从未被改动）。
+        /// `forceRaise` = 即使此前没有叠加态也广播一次（用于清掉『等待确认』按钮禁用态）。</summary>
+        internal static void AllianceCloudClearOverlay(bool forceRaise = false)
+        {
+            bool wasActive = _allianceCloudOverlayActive || _allianceCloudOverlay != null;
+            _allianceCloudOverlay = null;
+            _allianceCloudOverlayActive = false;
+            if (!wasActive)
+            {
+                if (forceRaise) RaiseAllianceChanged();
+                return;
+            }
+            if (_allianceLoaded)
+            {
+                ProjectAllianceStateToSocialData();
+                if (_allianceStateDto != null && _allianceStateDto.Current != null) EnsureAllianceTrophyDefaults();
+            }
+            RaiseAllianceChanged();
+        }
+
+        /// <summary>🔶 会话453：只广播（在途写命令开始/失败结束时让既有 UI 重画禁用/恢复态；不改数据）。</summary>
+        internal static void AllianceCloudNotifyUi() { RaiseAllianceChanged(); }
+
+        /// <summary>🔶 会话453：给桥用的当前云叠加快照（深拷贝 + 归一化）；叠加未生效 ⇒ null。</summary>
+        internal static AllianceStateDto AllianceCloudOverlaySnapshot()
+        {
+            if (!AllianceCloudOverlayActive) return null;
+            return NormalizeAllianceState(AllianceCloneState(_allianceCloudOverlay));
+        }
 
         static bool AllianceDiskUsable
         {
@@ -566,7 +630,7 @@ namespace CardPresentation
         // ============================================================ 投影（DTO → 既有静态表：UI 直接读它们）
         static void ProjectAllianceStateToSocialData()
         {
-            var st = _allianceStateDto;
+            var st = AllianceViewState;      // 🔶 会话453：云叠加生效 ⇒ 投影服务器快照；否则 = 离线 `_allianceStateDto`（逐字不变）
             var cur = st != null ? st.Current : null;
             AllianceName = cur != null ? cur.Name : null;
             MyRoleId = 0;
@@ -626,7 +690,8 @@ namespace CardPresentation
 
         static void RefreshAllianceTrophyCount()
         {
-            var cur = _allianceStateDto != null ? _allianceStateDto.Current : null;
+            var vs = AllianceViewState;
+            var cur = vs != null ? vs.Current : null;
             if (cur == null) { AllianceTrophies = 0; return; }
             if (!AllianceTrophyModel.HasDefs) { AllianceTrophies = 0; return; }
             int n = 0;
@@ -739,7 +804,8 @@ namespace CardPresentation
             get
             {
                 if (!_allianceLoaded) EnsureAllianceLoaded();
-                return (_allianceStateDto != null && _allianceStateDto.Current != null) || !string.IsNullOrEmpty(AllianceName);
+                var vs = AllianceViewState;      // 🔶 会话453：云在线时看服务器叠加态的当前联盟
+                return (vs != null && vs.Current != null) || !string.IsNullOrEmpty(AllianceName);
             }
         }
 
@@ -748,8 +814,9 @@ namespace CardPresentation
         public static AllianceGroupDto AllianceCurrentGroupSnapshot()
         {
             if (!_allianceLoaded) EnsureAllianceLoaded();
-            if (_allianceStateDto != null && _allianceStateDto.Current != null)
-                return NormalizeAllianceGroup(AllianceCloneGroupRaw(_allianceStateDto.Current));
+            var vs = AllianceViewState;      // 🔶 会话453：云叠加生效读服务器快照；离线时即 `_allianceStateDto`
+            if (vs != null && vs.Current != null)
+                return NormalizeAllianceGroup(AllianceCloneGroupRaw(vs.Current));
             if (string.IsNullOrEmpty(AllianceName)) return null;
             var st = new AllianceStateDto();
             AdoptAllianceLegacyStatics(st);
@@ -764,7 +831,7 @@ namespace CardPresentation
             EnsureAllianceLoaded();
             var result = new List<AllianceGroupDto>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var st = _allianceStateDto;
+            var st = AllianceViewState;      // 🔶 会话453：云叠加生效时只用服务器快照（不混入离线种子）
             if (st != null)
             {
                 AddAllianceSnapshotOne(result, seen, st.Current);
@@ -789,10 +856,12 @@ namespace CardPresentation
         {
             if (string.IsNullOrEmpty(key)) return null;
             EnsureAllianceLoaded();
-            var cur = _allianceStateDto != null ? _allianceStateDto.Current : null;
-            var g = FindAllianceInGroupOrList(cur, key) ?? FindAllianceInList(_allianceStateDto != null ? _allianceStateDto.Catalog : null, key)
-                    ?? FindAllianceInList(_allianceStateDto != null ? _allianceStateDto.Invited : null, key);
+            var vs = AllianceViewState;      // 🔶 会话453：云叠加生效时查服务器快照
+            var cur = vs != null ? vs.Current : null;
+            var g = FindAllianceInGroupOrList(cur, key) ?? FindAllianceInList(vs != null ? vs.Catalog : null, key)
+                    ?? FindAllianceInList(vs != null ? vs.Invited : null, key);
             if (g != null) return NormalizeAllianceGroup(AllianceCloneGroupRaw(g));
+            if (AllianceCloudOverlayActive) return null;      // 🔶 会话453：云模式不从投影列表反造合成成员（离线支逐字不变）
             // 旧夹具（直接塞进 SocialData.OpenAlliances / Invitations，尚未进 canonical）
             for (int i = 0; i < _openAlliances.Count; i++)
             {
@@ -927,6 +996,7 @@ namespace CardPresentation
         /// 🔶 本地：移出邀请 → 目标存在且未满 → 成为当前联盟（自己角色 = Member(0)）→ 落盘 → 联盟频道 Join 事件。</summary>
         public static AllianceOpResult AllianceAcceptInvitation(string nameOrId)
         {
+            if (SocialCloudAllianceBridge.CloudOnlineNow) return SocialCloudAllianceBridge.CloudAcceptInvitation(nameOrId);   // 🔶 会话453：自有云在线 ⇒ 只走服务器（⛔ 不先造本地成功）
             EnsureAllianceLoaded();
             var st = AllianceCloneState(_allianceStateDto);
             if (st.Current != null) return AllianceOpResult.Fail("你已在一个联盟中。");
@@ -959,6 +1029,7 @@ namespace CardPresentation
         /// <summary>= 原版 `AllianceInvitationEntry.HandleDismiss → RejectInvitation`（1077）：只移出该邀请，不动当前联盟。</summary>
         public static AllianceOpResult AllianceRejectInvitation(string nameOrId)
         {
+            if (SocialCloudAllianceBridge.CloudOnlineNow) return SocialCloudAllianceBridge.CloudRejectInvitation(nameOrId);   // 🔶 会话453：自有云在线 ⇒ alliance.rejectInvite
             EnsureAllianceLoaded();
             var st = AllianceCloneState(_allianceStateDto);
             var inv = FindAllianceInList(st.Invited, nameOrId);
@@ -985,6 +1056,7 @@ namespace CardPresentation
         /// 🔶 本地：成功后成为当前联盟，自己角色 = Member(0)，联盟频道 Join 事件；任何校验失败都不做部分修改。</summary>
         public static AllianceOpResult AllianceJoinOpen(string nameOrId)
         {
+            if (SocialCloudAllianceBridge.CloudOnlineNow) return SocialCloudAllianceBridge.CloudJoinOpen(nameOrId);   // 🔶 会话453：自有云在线 ⇒ alliance.join
             EnsureAllianceLoaded();
             var st = AllianceCloneState(_allianceStateDto);
             if (st.Current != null) return AllianceOpResult.Fail("你已在一个联盟中。");
@@ -1025,6 +1097,7 @@ namespace CardPresentation
         /// 本地提交前按同一价格复核余额并在成功后落账（非零测试价时真扣 `Wallet`；不足 ⇒ 失败且**不改任何状态**）。</para></summary>
         public static AllianceOpResult AllianceCreateGroup(string name, string desc, string language, int privacy)
         {
+            if (SocialCloudAllianceBridge.CloudOnlineNow) return SocialCloudAllianceBridge.CloudCreateGroup(name, desc, language, privacy);   // 🔶 会话453：自有云在线 ⇒ alliance.create
             EnsureAllianceLoaded();
             string nm = (name ?? "").Trim();
             string ds = (desc ?? "").Trim();
@@ -1066,6 +1139,7 @@ namespace CardPresentation
         /// 联盟频道追加 Leave 事件（{playerName} = 退出者）。</summary>
         public static AllianceOpResult AllianceLeave()
         {
+            if (SocialCloudAllianceBridge.CloudOnlineNow) return SocialCloudAllianceBridge.CloudLeave();   // 🔶 会话453：自有云在线 ⇒ alliance.leave
             EnsureAllianceLoaded();
             var st = AllianceCloneState(_allianceStateDto);
             if (st.Current == null)
@@ -1154,7 +1228,7 @@ namespace CardPresentation
         public static bool AllianceHasInvitedPlayer(string targetId, string targetName)
         {
             EnsureAllianceLoaded();
-            var st = _allianceStateDto;
+            var st = AllianceViewState;      // 🔶 会话453：云叠加生效时读服务器侧已发出邀请的本地跟踪表（仅本会话）
             if (st == null || st.Current == null) return false;
             return FindAllianceSentInvite(st, targetId, targetName) != null;
         }
@@ -1165,7 +1239,7 @@ namespace CardPresentation
             get
             {
                 EnsureAllianceLoaded();
-                var st = _allianceStateDto;
+                var st = AllianceViewState;      // 🔶 会话453：同上
                 return st != null && st.Current != null && st.SentInvites != null ? st.SentInvites.Count : 0;
             }
         }
@@ -1175,7 +1249,7 @@ namespace CardPresentation
         public static string AllianceInviteEligibility(string targetId, string targetName)
         {
             EnsureAllianceLoaded();
-            var st = _allianceStateDto;
+            var st = AllianceViewState;      // 🔶 会话453：云叠加生效时按服务器成员/角色/自有 pid 判定
             var g = st != null ? st.Current : null;
             if (g == null) return "viewer_not_in_alliance";
             var self = FindAllianceSelf(g);
@@ -1183,6 +1257,8 @@ namespace CardPresentation
             if (self.RoleId < 1) return "viewer_role_below_moderator";
             if (AllianceTargetIsSelf(self, targetId, targetName)) return "target_is_self";
             if (string.IsNullOrEmpty(targetId) && string.IsNullOrEmpty((targetName ?? "").Trim())) return "target_unknown";
+            // 🔶 会话453（云模式专有）：自有云邀请必须带真实目标 pid；离线样例子玩家/无 id 的进入者不能当云目标（⛔ 不按名字猜 pid）。
+            if (AllianceCloudOverlayActive && !SocialCloudAllianceBridge.IsCloudPlayerPid(targetId)) return "target_not_cloud_pid";
             int max = g.MemberMax > 0 ? g.MemberMax : (MemberCap > 0 ? MemberCap : 20);
             if (g.Members.Count >= max) return "alliance_full";
             if (FindAllianceMemberByTarget(g, targetId, targetName) != null) return "target_is_member";
@@ -1199,6 +1275,7 @@ namespace CardPresentation
         /// 🔶 本地权威替身：把目标记进 `AllianceState.SentInvites` → 落盘 → 回读 → 广播（按钮重画为 CancelInvitation）。</summary>
         public static AllianceOpResult AllianceInvitePlayer(string targetId, string targetName)
         {
+            if (SocialCloudAllianceBridge.CloudOnlineNow) return SocialCloudAllianceBridge.CloudInvitePlayer(targetId, targetName);   // 🔶 会话453：自有云在线 ⇒ alliance.invite（⛔ 不写本地 SentInvites）
             string why = AllianceInviteEligibility(targetId, targetName);
             if (!string.IsNullOrEmpty(why))
             {
@@ -1211,6 +1288,7 @@ namespace CardPresentation
                     case "target_is_member": msg = "该玩家已经在本联盟中。"; break;
                     case "alliance_full": msg = "联盟已满员，无法继续邀请。"; break;
                     case "target_unknown": msg = "找不到要邀请的玩家。"; break;
+                    case "target_not_cloud_pid": msg = "该玩家没有自有云账号标识（离线模拟玩家），无法通过自有云发送邀请。"; break;   // 🔶 会话453：仅云叠加时由资格判定给出
                     default: msg = "暂时无法邀请该玩家。"; break;
                 }
                 return AllianceOpResult.Fail(msg);
@@ -1227,6 +1305,7 @@ namespace CardPresentation
         /// 🔶 本地权威替身：撤掉 `SentInvites` 里的那一条 → 落盘 → 广播（按钮重画为 InvitePlayer）。</summary>
         public static AllianceOpResult AllianceCancelInvitation(string targetId, string targetName)
         {
+            if (SocialCloudAllianceBridge.CloudOnlineNow) return SocialCloudAllianceBridge.CloudCancelInvitation(targetId, targetName);   // 🔶 会话453：自有云在线 ⇒ alliance.cancelInvite（按服务器邀请 id）
             EnsureAllianceLoaded();
             var st = AllianceCloneState(_allianceStateDto);
             var g = st != null ? st.Current : null;
@@ -1245,6 +1324,7 @@ namespace CardPresentation
         // ============================================================ 写命令：角色 / 踢出 / 转交 / 改盟
         static AllianceOpResult AllianceChangeRoleCore(bool promote, string targetKey)
         {
+            if (SocialCloudAllianceBridge.CloudOnlineNow) return promote ? SocialCloudAllianceBridge.CloudPromote(targetKey) : SocialCloudAllianceBridge.CloudDemote(targetKey);   // 🔶 会话453：自有云在线 ⇒ alliance.op promote/demote(→transfer)
             EnsureAllianceLoaded();
             var st = AllianceCloneState(_allianceStateDto);
             var g = st.Current;
@@ -1296,6 +1376,7 @@ namespace CardPresentation
         /// 只允许当前 Leader 对非自己成员调用；🔶 自己降为 Admin(2)。</summary>
         public static AllianceOpResult AllianceTransferLeadership(string targetKey)
         {
+            if (SocialCloudAllianceBridge.CloudOnlineNow) return SocialCloudAllianceBridge.CloudTransferLeadership(targetKey);   // 🔶 会话453：自有云在线 ⇒ alliance.op transfer
             EnsureAllianceLoaded();
             var st = AllianceCloneState(_allianceStateDto);
             var g = st.Current;
@@ -1320,6 +1401,7 @@ namespace CardPresentation
         /// 🔶 联盟频道 KickPlayer 事件：{playerName} = 操作者，{targetPlayer} = 被踢者。</summary>
         public static AllianceOpResult AllianceKick(string targetKey)
         {
+            if (SocialCloudAllianceBridge.CloudOnlineNow) return SocialCloudAllianceBridge.CloudKick(targetKey);   // 🔶 会话453：自有云在线 ⇒ alliance.op kick
             EnsureAllianceLoaded();
             var st = AllianceCloneState(_allianceStateDto);
             var g = st.Current;
@@ -1342,6 +1424,7 @@ namespace CardPresentation
         /// 只有 Admin(2)/Leader(3) 可改；描述先 Trim；写 desc / privacy / region 三格 → 落盘 → 刷新摘要。</summary>
         public static AllianceOpResult AllianceUpdateCurrentGroup(string description, int privacy, string language)
         {
+            if (SocialCloudAllianceBridge.CloudOnlineNow) return SocialCloudAllianceBridge.CloudUpdateCurrentGroup(description, privacy, language);   // 🔶 会话453：自有云在线 ⇒ alliance.op updateInfo
             EnsureAllianceLoaded();
             if (privacy != 0 && privacy != 1) return AllianceOpResult.Fail("请选择隐私设置。");
             string ds = (description ?? "").Trim();
@@ -1365,6 +1448,7 @@ namespace CardPresentation
         /// <summary>= 原版 `SetCurrentGroupBadge`（1081）的本地等价（🔶）：Admin/Leader 可改当前徽章 id 与档位（1..4）。</summary>
         public static AllianceOpResult AllianceUpdateCurrentBadge(string badgeId, int tier)
         {
+            if (SocialCloudAllianceBridge.CloudOnlineNow) return SocialCloudAllianceBridge.CloudUpdateCurrentBadge(badgeId, tier);   // 🔶 会话453：自有云在线 ⇒ alliance.op setBadge
             EnsureAllianceLoaded();
             var st = AllianceCloneState(_allianceStateDto);
             var g = st.Current;
