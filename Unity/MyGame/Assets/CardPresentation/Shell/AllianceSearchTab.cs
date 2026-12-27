@@ -83,7 +83,45 @@ namespace CardPresentation
         /// ⚠️ 同仓既有结论一致：`资料/普查产出_0923/A3_Cards页.md:78`「行距 = `_spacingY + _cellHeight`」。</para></summary>
         const float OpenRowGap = 5f;
 
+        // ---------------------------------------------------------- 🆕 会话454：加入页纵向排版（邀请区显示时把公开区整体下移）
+        // 原版 prefab 真值（`Social Submenu Variant.prefab` 的 `List Area` 子树）：
+        //   · `List Area` = VerticalLayoutGroup：spacing **25** · padding 0 · childAlignment UpperCenter · controlChildHeight=1；
+        //   · `Invitations` = VerticalLayoutGroup：spacing **15** · controlChildHeight=1；`Title` 的 LayoutElement min/preferredHeight=**45**；
+        //   · `Invitations/List` = VerticalLayoutGroup：spacing **10** · controlChildHeight=0（行高 110 由行自己的 sizeDelta 给）；
+        //   · `Open Alliances` = RecyclableScrollRect + LayoutElement.preferredHeight=**2000**；其 `Viewport` 纵向 stretch、
+        //     顶边距根顶 **60**（= 基线 `OpenViewportR.y1 − OpenTitleR.y1`）、底边贴根底。
+        // 原版只做 `invitationList.SetActive(count != 0)`，随后由 uGUI VLG 自动重排：邀请区按
+        // `45 + 15 + (N×110 + (N−1)×10)` 定高，公开区 = 邀请区底 + 25 起排、被父级高度压缩到底边 1079.77。
+        // 我们这套没有 uGUI 运行时 ⇒ 由下面 `ApplyJoinLayout` 按同一套规则同步摆节点（数值是推导，不是运行期采样）。
+        /// <summary>`List Area` 的 VLG spacing（原版 prefab 实读 = 25）。邀请区与公开区之间的唯一间距。</summary>
+        const float ListAreaGap = 25f;
+        /// <summary>无邀请时的原版矩形（= 现行 0 邀请界面；无邀请必须逐值回到这里，⛔ 不回退）。</summary>
+        static readonly PxRect OpenNodeBaseR = new PxRect(OpenViewportR.x1, OpenTitleR.y1, OpenViewportR.x2, OpenViewportR.y2);
+        /// <summary>`Open Alliances>Viewport` 顶边相对该节点顶边的偏移（原版实读 337.29 − 277.29 = 60）。</summary>
+        static readonly float OpenVpTopInNode = OpenViewportR.y1 - OpenTitleR.y1;
+        /// <summary>🔶 自己设计（非原版）：溢出兜底给公开区保留的最小可用高度（= 它的固有上部 60 + 一整行 110）。
+        /// 自然排法（原版 VLG 推导）留不出这么多时启用滚动邀请列，见 <see cref="ApplyJoinLayout"/>。</summary>
+        static readonly float OpenMinUsableH = (OpenViewportR.y1 - OpenTitleR.y1) + RowH;
+
         Transform _listView, _createView, _invList, _openList;
+        // 🆕 会话454：加入页动态排版句柄（`_listArea` → `_openNode`(Title 子件) → `_openVpNode` → `_openList`）
+        Transform _listArea, _openNode, _openVpNode;
+        // 🆕 会话454 第二轮（真机：Title 仍压在邀请行上）：`Title` 是 `Label`（居中枢轴的普通子节点），
+        //   它**不是**锚在根顶的 uGUI 子件 —— 父根底边固定在 1079.77，根顶下移 d ⇒ 根中心只下移 **d/2**，
+        //   子件刚性跟随也只走 d/2（实测 d=170 只走了 85）。所以必须单独把 Title 的 local y 再下调 d/2，
+        //   它才等价于原版「锚在根顶」的 Title。基准 local y 在建完 `Text(open,…)` 当拍记下（之后只改 y，⛔ 不动 AlignLeft 的 x）。
+        Transform _openTitleNode;
+        float _openTitleBaseLocalY;
+        /// <summary>当前公开区顶边（设计 px）。无邀请 = <see cref="OpenTitleR"/>.y1（277.29）；有邀请 = 邀请列表底 + 25。</summary>
+        float _openTop = OpenTitleR.y1;
+        /// <summary>当前可见的邀请行数（`FillInvitations` 过滤后的 n；0 = 邀请区隐藏）。</summary>
+        int _invShown;
+        /// <summary>🔶 溢出兜底是否生效（仅在自然排法给公开区留不出 <see cref="OpenMinUsableH"/> 时、即 n ≥ 5；
+        /// false 时邀请列完全走原版非滚动路径）。</summary>
+        bool _invOverflow;
+        /// <summary>🔶 自己设计（非原版）：邀请行多到原版非滚动列表放不下时的溢出滚动件（只在溢出时创建并挂裁切）。</summary>
+        ViewportClip _invClip;
+        MenuScroll _invScroll;
         /// <summary>两颗页签的**节点**（九宫格底图挂在它下面、名字仍叫 `Image`）。
         /// 🔴 **2026-10-18（P1 §八 #3）**：类型从 `ImageQuad` 改成 `Transform` —— 换图要重建九宫格
         /// （见 `AllianceTabBg` 的类 doc）。</summary>
@@ -121,6 +159,13 @@ namespace CardPresentation
 
         /// <summary>自检用：`Open Alliances` 那一格的滚动区（原版 = `RecyclableScrollRect`）。</summary>
         public MenuScroll OpenListScroll { get { return _openScroll; } }
+        /// <summary>🆕 会话454 自检用：🔶 溢出兜底时邀请列的滚动件（`null` = 从未溢出过；非 null 且 `Enabled=false` = 溢出已解除）。
+        /// 原版 `Invitations>List` 不是滚动区，这一件只在 n ≥ 5 的溢出路径上创建。</summary>
+        public MenuScroll InvitationListScroll { get { return _invScroll; } }
+        /// <summary>🆕 会话454 自检用：当前公开区根顶（设计 px；无邀请 = 277.29）。</summary>
+        public float OpenTopForTest { get { return _openTop; } }
+        /// <summary>🆕 会话454 自检用：当前可见邀请行数（过滤 `Members > 0` 之后）。</summary>
+        public int VisibleInvitationCountForTest { get { return _invShown; } }
 
         // ---------------------------------------------------------- 🆕 2026-10-27（E9 批 · 账 68/70/410）
 
@@ -546,6 +591,7 @@ namespace CardPresentation
 
             // `List Area`（VLG spacing 25）→ `Invitations` / `Open Alliances`
             var area = Node(_listView, "List Area", new PxRect(361.00f, 252.29f, 1874.90f, 1079.77f));
+            _listArea = area;      // 🆕 会话454：动态排版给子节点重算 localPosition 时要用它（父节点自己不动）
 
             var inv = Node(area, "Invitations", new PxRect(360.99f, 252.29f, 1874.90f, 252.29f));
             // 🔴 **2026-10-18（N56）**：原来这里**硬编码英文** `"Alliances invitations:"`，而下面
@@ -567,18 +613,23 @@ namespace CardPresentation
             //   （重入守卫 `if (loading) return` · 空表把**整颗 `Invitations` 关掉** · `MemberCount > 0` 过滤）。
             FillInvitations();
 
-            var open = Node(area, "Open Alliances", new PxRect(360.99f, 277.29f, 1874.90f, 1079.77f));
+            var open = Node(area, "Open Alliances", OpenNodeBaseR);
+            _openNode = open;      // 🆕 会话454：公开区根（标题由 ApplyJoinLayout 单独按原版「贴根顶」补偿）
             // 🔴 **2026-10-18（第六轮）：字走 `Loc.T`** —— 键 = 原版那颗 `Title` 的 `Localize.mTerm` 原文
             //   `SocialMenu/Alliances/OpenAlliances`（1 颗；父链 = `Title < Open Alliances < List Area <
             //   List View < AllianceNotMemberVariant < Alliances Tab` ⇒ **与我们这颗同一条**）。
             //   英文列 = TMP 原文 `Open alliances:`（**带冒号**，照抄）；中文列「开放联盟：」**是我们自拟的**（CSV 无此英文串）。
             //   ⛔ 节点名 `"Title"` 与后面那串 wrap/alignLeft/auto* 实参**一个字没动**。
-            Text(open, OpenTitleR, Loc.T("SocialMenu/Alliances/OpenAlliances"), Color.white, "Title", 47.5f, L_Text, 18f,
+            var openTitle = Text(open, OpenTitleR, Loc.T("SocialMenu/Alliances/OpenAlliances"), Color.white, "Title", 47.5f, L_Text, 18f,
                  wrap: true, alignLeft: true, autoMaxPx: 72f, autoBasePx: 36f);   // A323：原版 `Left/Middle`；A414（表 #4）`auto[18~72] 基准=36.0`
+            // 🆕 会话454 第二轮：记下 Title 的基准 local y（建在根中心 678.53 上；AlignLeft 只改 x，⛔ 不要在这里改 y 的语义）。
+            _openTitleNode = openTitle != null ? openTitle.transform : null;
+            _openTitleBaseLocalY = _openTitleNode != null ? _openTitleNode.localPosition.y : 0f;
             // 🔴 **2026-10-13（A435 阶段 2 · 丙）**：这颗 `Viewport` 是**裁切状态的载体**
             //    （原版这上面是 `Image + RectMask2D`）—— 参数取原版实读的全 0
             //    ⇒ 与迁移前的 `SetClip(sc.Viewport)`（同一个 `OpenViewportR`）逐位同值。
             var vp = ViewportClip.Hang(open, "Viewport", OpenViewportR, Vector4.zero, Vector2Int.zero).transform;
+            _openVpNode = vp;      // 🆕 会话454：有邀请时顶边跟着 `_openNode` 下移、底边仍贴 1079.77（高度被压缩）
             // 🆕 2026-10-03（A25④）：**照原版把滚动区补上**（此前这一格一处滚动都没有 —— 见 `_openScroll` 注释）。
             //   ⚠️ 顺序要紧：**先有滚动区、再谈裁切** —— 只补裁切会把后面的行**藏掉**而不是可滚。
             //   ⚠️ `Owner` 取 `List View`（不是整页）：点 `Create` 键切到建盟表时 `List View` 会被
@@ -589,6 +640,9 @@ namespace CardPresentation
             _openScroll.OnChanged = RebuildOpenAlliances;             // 滚轮只改 `Offset`、**画是调用方的事**
             SocialPage.RegisterScroll(_openScroll);                    // 指针层要认识它，滚轮才落得到这一格上
             _openList = Node(vp, "List", OpenListR);
+            // 🆕 会话454：`FillInvitations()` 在上面建 `Invitations` 时已经数过 `_invShown`（那时公开区节点还没建）；
+            //   这里公开区建好 ⇒ 先按同一份 n 把节点摆到原版 VLG 的位置（有邀请就下移），再建行。
+            ApplyJoinLayout(_invShown, false);
             // 🆕 2026-10-27（E9 · 账 408）：改走 `RebuildOpenAlliances()` —— 过滤（`MemberCount > 0`）与
             //   截断（`Take(200)`）都在它里面（与「清空重填」同一条路，⛔ 别在这里另写一遍条数）。
             RebuildOpenAlliances();
@@ -610,30 +664,221 @@ namespace CardPresentation
             try
             {
                 if (_invNode != null) _invNode.gameObject.SetActive(false);      // ②
-                if (_invList != null)
-                    for (int i = _invList.childCount - 1; i >= 0; i--)
-                        SocialWindow.DestroySafe(_invList.GetChild(i).gameObject);
+                ClearInvitationRows();
 
-                // ③+④ 过滤（原版 `_003CFillGroupInvitations_003Eb__22_1`）
+                // ③+④ 过滤（原版 `_003FillGroupInvitations_003Eb__22_1`）
                 var src = SocialData.Invitations;
                 int n = 0;
                 for (int i = 0; i < src.Count; i++)
                     if (src[i] != null && src[i].Members > 0) n++;     // `group != null && MemberCount > 0`
                 if (_invNode != null) _invNode.gameObject.SetActive(n != 0);
 
-                // 行按 `InvRowGap`（= 10）从 `InvListR` 顶边往下排 —— 与 `BuildRows` 同一套算式
-                // （这一列**不是**滚动区 ⇒ 不偏移、不裁，`sc` 那一支整段不适用）。
-                int k = 0;
-                for (int i = 0; i < src.Count; i++)
-                {
-                    var m = src[i];
-                    if (m == null || m.Members <= 0) continue;
-                    float y = InvListR.y1 + k * (RowH + InvRowGap);
-                    BuildInvitationRow(_invList, new PxRect(InvListR.x1, y, InvListR.x2, y + RowH), m);
-                    k++;
-                }
+                // 🆕 会话454：先按 n 摆两区（原版由 List Area 的 VLG 自动做的同一件事），再建邀请行。
+                ApplyJoinLayout(n, true);
+                if (n > 0) BuildInvitationRows();
             }
             finally { _loading = false; }    // 原版：回调首句 `loading = false`（这里同步 ⇒ finally）
+        }
+
+        void ClearInvitationRows()
+        {
+            if (_invList == null) return;
+            for (int i = _invList.childCount - 1; i >= 0; i--)
+                SocialWindow.DestroySafe(_invList.GetChild(i).gameObject);
+        }
+
+        /// <summary>邀请行（行高 110 · 行距 10 · 从 `InvListR.y1` 向下排）。通常没有滚动偏移（原版 `Invitations/List` 是普通 VLG）；
+        /// 只有 🔶 溢出兜底启用时才走 `_invScroll.Shift` + 视口求交（与 <see cref="BuildRows"/> 同一套算式）。</summary>
+        void BuildInvitationRows()
+        {
+            bool shifted = _invOverflow && _invScroll != null;
+            var src = SocialData.Invitations;
+            int k = 0;
+            for (int i = 0; i < src.Count; i++)
+            {
+                var m = src[i];
+                if (m == null || m.Members <= 0) continue;
+                float y = InvListR.y1 + k * (RowH + InvRowGap);
+                var r = new PxRect(InvListR.x1, y, InvListR.x2, y + RowH);
+                if (shifted)
+                {
+                    r = _invScroll.Shift(r);
+                    if (!MenuDraw.VisibleAbove(_invList, r, null)) { k++; continue; }
+                }
+                BuildInvitationRow(_invList, r, m);
+                k++;
+            }
+        }
+
+        // ---------------------------------------------------------- 🆕 会话454：加入页纵向排版（原版 VLG 语义的同步实现）
+
+        /// <summary>公开区内容坐标的「一行高」列表框（顶边 = 当前公开区根顶 + 60）。真正建行由 <see cref="BuildRows"/> 用它。</summary>
+        PxRect OpenListRectNow()
+        {
+            if (_invShown <= 0) return OpenListR;       // 0 邀请：逐位返回原版常量（不经过 +60 的浮点往返）
+            float top = _openTop + OpenVpTopInNode;
+            return new PxRect(OpenListR.x1, top, OpenListR.x2, top + RowH);
+        }
+
+        /// <summary>🔶 自己设计（非原版）：邀请多到原版 VLG 放不下时，滚动件在 `_invList` 上现挂的裁切。
+        /// 未溢出时不挂、不登记 ⇒ 普通 0–5 条邀请走的是原版「Invitations/List 不是滚动区」那条路。</summary>
+        void EnsureInvScroll()
+        {
+            if (_invList == null) return;
+            if (_invClip == null)
+            {
+                _invClip = _invList.gameObject.AddComponent<ViewportClip>();
+                _invClip.padding = Vector4.zero;
+                _invClip.softness = Vector2Int.zero;
+            }
+            if (_invScroll == null)
+            {
+                _invScroll = MenuScroll.TopAligned(InvListR, 0f, 1f);
+                _invScroll.Owner = _listView != null ? _listView.gameObject : null;
+                _invScroll.Elastic = true;
+                _invScroll.ClipNode = _invClip;
+                _invScroll.OnChanged = RedrawInvitations;
+                SocialPage.RegisterScroll(_invScroll);
+            }
+        }
+
+        /// <summary>🔶 溢出时滚轮改了邀请列偏移 ⇒ 只重画邀请行（与公开列 `RebuildOpenAlliances` 同一条「调用方重画」口径）。</summary>
+        void RedrawInvitations()
+        {
+            if (_invList == null || !_invOverflow || _loading) return;
+            ClearInvitationRows();
+            BuildInvitationRows();
+        }
+
+        /// <summary>🆕 会话454：按可见邀请数 <paramref name="shown"/> 摆「邀请区 / 公开区」的节点几何。
+        /// <para>**原版 prefab 真值**（`Social Submenu Variant.prefab`）：`List Area` VLG spacing 25 · `Invitations` VLG spacing 15 ·
+        /// `Invitations>Title` min/prefHeight 45 · `Invitations>List` VLG spacing 10（行高 110、`controlChildHeight=0`）·
+        /// `Open Alliances` LayoutElement prefHeight 2000 · 其 `Viewport` 顶边距根顶 60、底边 stretch 到根底。
+        /// 原版 `FillGroupInvitations` 回调只 `SetActive(n != 0)`，随即由 uGUI 重排。**下面的 y 是按这套规则推导出来的**
+        /// （我们无 uGUI 运行时，无法在本机采到原版运行期 rect）：</para>
+        /// <list type="bullet">
+        /// <item>n = 0：`Invitations` 关；公开区 = 现行矩形（Title 顶 277.29 · Viewport 337.29→1079.77）—— **逐值不变**。</item>
+        /// <item>n ≥ 1：邀请列表高 = `n×110 + (n−1)×10`，底 = `312.29 + 该高`；公开区根顶 = **邀请列表底 + 25**（VLG spacing）；
+        ///       公开区被父级压到底边 1079.77：Title 跟着根下移，Viewport 顶 = 根顶 + 60、底仍 1079.77。
+        ///       例：n=1 列表底 422.29 → 公开区顶 447.29、Viewport 447.29+60=507.29→1079.77；n=2 列表底 542.29 → 公开区顶 567.29。</item>
+        /// <item>🔶 溢出兜底（非原版，只在自然排法给公开区留不出最小可用高 `OpenMinUsableH`=170 时启用，即 n ≥ 5）：
+        ///       原版非滚动的邀请列会把公开区压到不足一行甚至推出屏外。本实现把邀请列封顶为**正好 4 行** 470 高
+        ///       （= `4×110 + 3×10`；可容纳上限 572.48 内放得下的最大整行数）并挂滚动视口，超出的邀请行滚轮可达；
+        ///       公开区固定在其下：顶 807.29（= 782.29 + 25，恰好等于 n=4 时的自然位置，边界连续）· 高 272.48 ·
+        ///       Viewport 867.29→1079.77（212.48，仍可完整显示公开目录第一行）。n ≤ 4 不进入这一支、逐值按原版 VLG。</item>
+        /// </list>
+        /// <para>`reflowOpen=true` 且公开区顶边真的变了 ⇒ 先重建公开列（并夹回旧滚动偏移），供 `FillInvitations` 这条同步路直接调用。</para></summary>
+        void ApplyJoinLayout(int shown, bool reflowOpen)
+        {
+            if (shown < 0) shown = 0;
+            float prevOpenTop = _openTop;
+            _invShown = shown;
+
+            float bottom = OpenNodeBaseR.y2;                                   // 1079.77（List Area 底）
+            float listContentH = shown > 0 ? shown * RowH + (shown - 1) * InvRowGap : 0f;
+            float naturalListBottom = InvListR.y1 + listContentH;
+            float naturalOpenTop = shown > 0 ? naturalListBottom + ListAreaGap : OpenTitleR.y1;
+            // 原版 VLG：公开区是 OA 的 LayoutElement.preferredHeight=2000 被父级高度 Lerp 压缩。原版对 n≤4 的结果
+            // （Title 完整、Viewport 高度足够显示整行）逐值采用；n≥5 时它只剩 92.48px 视口 / 甚至把 Title 推出屏底
+            // ⇒ 才落到 🔶 溢出兜底。
+            bool overflow = shown > 0 && naturalOpenTop + OpenMinUsableH > bottom + 0.001f;
+            _invOverflow = overflow;
+
+            float invListBottom;
+            float openTop;
+            if (overflow)
+            {
+                float maxViewportH = bottom - InvListR.y1 - ListAreaGap - OpenMinUsableH;   // 572.48
+                int fitRows = Mathf.Max(1, Mathf.FloorToInt((maxViewportH + InvRowGap) / (RowH + InvRowGap)));   // 4
+                float viewportH = fitRows * RowH + (fitRows - 1) * InvRowGap;               // 470
+                invListBottom = InvListR.y1 + viewportH;                                    // 782.29
+                openTop = invListBottom + ListAreaGap;                                      // 807.29（= n=4 的自然位置）
+            }
+            else
+            {
+                invListBottom = InvListR.y1 + listContentH;
+                openTop = naturalOpenTop;
+            }
+            _openTop = openTop;
+
+            // ---- 邀请列（`Invitations` 容器本身留在原位 252.29；它的 `List` 子节点按原版 VLG 得到真实高度 / 溢出视口高）
+            if (_invList != null)
+            {
+                if (shown > 0)
+                {
+                    if (overflow) EnsureInvScroll();
+                    if (_invScroll != null)
+                    {
+                        var cb = _invScroll.OnChanged;
+                        _invScroll.OnChanged = null;           // 这里只改视口/夹偏移；行由调用方（FillInvitations / RedrawInvitations）重建
+                        try
+                        {
+                            _invScroll.Viewport = new PxRect(InvListR.x1, InvListR.y1, InvListR.x2, invListBottom);
+                            _invScroll.ContentX1 = InvListR.y1;
+                            _invScroll.ContentX2 = InvListR.y1 + listContentH;
+                            _invScroll.Enabled = overflow;
+                            _invScroll.SetOffset(overflow ? _invScroll.Offset : 0f);
+                        }
+                        finally { _invScroll.OnChanged = cb; }
+                    }
+                    // ApplyPxRect 同时把新矩形记到 `_invList` 的 ViewportClip（仅溢出兜底时存在）⇒ 裁切框=当前视口。
+                    MenuDraw.ApplyPxRect(_invList, _invNode, new PxRect(InvListR.x1, InvListR.y1, InvListR.x2, invListBottom));
+                }
+                else
+                {
+                    if (_invScroll != null)
+                    {
+                        var cb = _invScroll.OnChanged; _invScroll.OnChanged = null;
+                        try { _invScroll.Enabled = false; _invScroll.ContentX2 = _invScroll.ContentX1; _invScroll.SetOffset(0f); }
+                        finally { _invScroll.OnChanged = cb; }
+                    }
+                    MenuDraw.ApplyPxRect(_invList, _invNode, InvListR);   // 无邀请：恢复原来的退化矩形（不可见、无行）
+                }
+            }
+
+            // ---- 公开区（`Open Alliances` 根 + Title 子件随父走 + Viewport 顶边跟随、底边贴 1079.77 + List 跟着 Viewport）
+            if (_openNode != null && _listArea != null)
+            {
+                MenuDraw.ApplyPxRect(_openNode, _listArea, new PxRect(OpenNodeBaseR.x1, openTop, OpenNodeBaseR.x2, bottom));
+                float d = openTop - OpenTitleR.y1;          // 根顶下移量（底固定 ⇒ 根中心只下移 d/2）
+                // 🆕 会话454 第二轮（真机 Title 只下移了一半的根因修复）：原版 Title 锚在根顶 ⇒ 它要下移 **整个 d**。
+                //   我们 `Label` 是普通子节点：父根中心只走 d/2，刚性跟随只到「旧位 + d/2」；这里把 local y 再减 d/2 ⇒ 合计 d。
+                //   只写 y，保留 AlignLeft 写进 localPosition.x 的左对齐；用记下的基准值绝对重算（多次调用不累积）。
+                if (_openTitleNode != null)
+                {
+                    var lp = _openTitleNode.localPosition;
+                    _openTitleNode.localPosition = new Vector3(lp.x, _openTitleBaseLocalY - LayoutSpace.Px(d * 0.5f), lp.z);
+                }
+                if (_openVpNode != null)
+                {
+                    var vpRect = new PxRect(OpenViewportR.x1, OpenViewportR.y1 + d, OpenViewportR.x2, OpenViewportR.y2);
+                    MenuDraw.ApplyPxRect(_openVpNode, _openNode, vpRect);          // 同步刷新它身上 ViewportClip 的基准矩形
+                    if (_openList != null) MenuDraw.ApplyPxRect(_openList, _openVpNode, OpenListRectNow());
+                    if (_openScroll != null)
+                    {
+                        _openScroll.Viewport = vpRect;
+                        _openScroll.ContentX1 = vpRect.y1;                         // 内容坐标顶 = 视口顶 ⇒ Offset=0 时首行贴新视口顶
+                    }
+                }
+            }
+
+            bool moved = Mathf.Abs(prevOpenTop - _openTop) > 0.001f;
+            if (reflowOpen && moved && _openList != null && _openScroll != null) ReflowOpenListAfterLayout();
+        }
+
+        /// <summary>🆕 会话454：公开区被整体挪动/视口变矮 ⇒ 用新几何重建公开列，并把旧滚动偏移夹回新的可滚范围。</summary>
+        void ReflowOpenListAfterLayout()
+        {
+            var cb = _openScroll.OnChanged;
+            _openScroll.OnChanged = null;                // 本方法自己收口（避免 SetOffset → OnChanged → Rebuild 的重入双跑）
+            try
+            {
+                RebuildOpenAlliances();                  // 写新视口下的 ContentX2 + 按新顶边/当前偏移建行
+                float before = _openScroll.Offset;
+                _openScroll.SetOffset(before);           // 夹到 [0, MaxOffset]（视口变矮后旧偏移可能越界）
+                if (Mathf.Abs(_openScroll.Offset - before) > 0.001f) RebuildOpenAlliances();   // 偏移被夹过 ⇒ 按夹后的偏移重画
+            }
+            finally { _openScroll.OnChanged = cb; }
         }
 
         /// <summary>滚轮改了偏移 ⇒ 重画公开联盟那一列（**先清再建**，回调会重入 —— 同 `ForgeTab.BuildRewardCells` 那条）。
@@ -647,8 +892,10 @@ namespace CardPresentation
         /// ⚠️ 本行原写「本地没有输入系统 ⇒ 搜索串恒空（诚实记着）」—— **已过期**，就地订正（铁律 5）。</para></summary>
         void RebuildOpenAlliances()
         {
+            if (_openList == null) return;
             var rows = OpenAllianceRows();
-            BuildRows(_openList, OpenListR, rows.Count,
+            // 🆕 会话454：行从**当前**公开区视口顶（`_openTop + 60`）起排 —— 无邀请时它就是原版 `OpenListR`（337.29）。
+            BuildRows(_openList, OpenListRectNow(), rows.Count,
                       (l, r, i) => BuildAllianceListRow(l, r, rows[i]), _openScroll, OpenRowGap);
         }
 
@@ -784,6 +1031,12 @@ namespace CardPresentation
         {
             var row = Node(list, "Invitation List Entry", r);
             RowBase(row, r, "background");
+            // 🆕 会话454（真机 P0：点行尾 `加入`/`解散` 只进详情）：**整行 `InfoHit` 必须先建**，让尾部两颗按钮的 `Hit` 成为后兄弟。
+            //   `PointerLayer.HitButton` 同渲染队列（都是 `L_Hit`）同 z 时按层级序取赢家、**后兄弟在上**（= 原版 uGUI 深度序）。
+            //   原来 InfoHit 最后建 ⇒ 它盖住 Join/Reject，真实点击全被抢去打开详情。原版 prefab 里整行射线件 `raycastTarget`
+            //   也排在 `Join`/`Reject` 之前（`Invitation List Entry` 子序：… Ranking Score → raycastTarget → Join → Reject）。
+            //   ⛔ 别把这一句挪回函数末尾；坐标没动，改的是层级（谁在上）。
+            Hit(row, "InfoHit", r, L_Hit, () => HandleDisplayAlliance(m.Name));
             var bdr = new PxRect(r.x1 + 18.80f, r.y1 + 10.00f, r.x1 + 108.80f, r.y1 + 100.00f);
             var bd = Node(row, "BadgeDrawer", bdr);
             // 🔴 **2026-10-28（B88-B7 · 账 14①）**：`Frame` / `Badge` 两层**画出来了**（此前是两个空节点）。
@@ -806,8 +1059,11 @@ namespace CardPresentation
             //    `lVar5` = `ConfigManager.GetConfig<AlliancesConfig>()`、`+0x10` 就是 `maxMemberCount`）。
             //    ⚠️ 行上的 `MemberMax` 印的就是那个 `maxMemberCount`（`memberCountText = "{MemberCount}/{max}"`）
             //    ⇒ 用行上的两份数据比即可，⛔ 不另引一份配置。
-            RowButton(row, r, 1046.30f, 24.46f, "Join", Loc.T("SocialMenu/Alliances/Join"),
-                () =>
+            // 🆕 会话454 第二轮：坐标改传原版 `RectTransform` 真值（锚中支点 + uGUI y 向上）：
+            //   `Join`：anchor(0.5,0.5) · anchoredPosition **(393.8, 2.0380583)** · sizeDelta **(200, 57)** · TMP 36.65 auto[12~44] base12。
+            //   ⛔ 旧实参 1046.30/24.46 是「相对行左」的错位值：`RowButton` 当时把它当绝对 x、y 又加 r.y1 ⇒ 钮画到行中间压住表头。
+            RowButton(row, r, anchorDx: 393.8f, anchorDyUp: 2.0380583f, w: 200f, h: 57f, fontPx: 36.65f, sliced: true,
+                name: "Join", text: Loc.T("SocialMenu/Alliances/Join"), onClick: () =>
                 {
                     var res = SocialData.AllianceAcceptInvitation(m.Name);   // 🆕 会话446（S2.2）：本地权威接受邀请 → 加入当前联盟并发事件/切换视图；🔶 会话453：自有云在线时转 alliance.acceptInvite（Pending，等回包）
                     if (res.Pending) { Debug.Log("[Alliance] 接受邀请已发给自有云，等待确认（opId=" + res.OpId + "）"); return; }   // ⛔ 不当作成功、不报错；回包经 AllianceChanged 刷新
@@ -820,15 +1076,19 @@ namespace CardPresentation
             //   < List View < AllianceNotMemberVariant < Alliances Tab` ⇒ **节点名 `Reject` 与我们逐字相同**、
             //   连它「节点名 `Reject` / 文案 `Dismiss`」这个错位都对得上）。
             //   英文列 = TMP 原文 `Dismiss`；中文列「拒绝」**我们自拟**（`zh_CN.csv` 没有 `Dismiss`）。
-            //   ⛔ 节点名 `"Reject"` 与 x/y 那两个实参没动。⚠️ 建行时求值。
-            RowButton(row, r, 1256.30f, 23.70f, "Reject", Loc.T("SocialMenu/Alliances/Dismiss"), () =>
+            //   ⛔ 节点名 `"Reject"` 不动。⚠️ 建行时求值。
+            // 🆕 会话454 第二轮：原版 `Reject` RectTransform = anchor(0.5,0.5) · anchoredPosition **(603.8, 2.8)** · sizeDelta **(200,57)**；
+            //   Image.m_Color = **(1, 0.18341334, 0.09803921, 1)**（偏红；旧代码漏传 tint ⇒ 落成未染色的灰钮）；
+            //   Button Text：`Dismiss` · m_fontSize 36.65 · auto[12~44] · base 12 · Center/Midline · 不折行。
+            RowButton(row, r, anchorDx: 603.8f, anchorDyUp: 2.8f, w: 200f, h: 57f, fontPx: 36.65f, sliced: true,
+                name: "Reject", text: Loc.T("SocialMenu/Alliances/Dismiss"), onClick: () =>
             {
                 // 🆕 会话446（S2.2 / 审计 A07）：Dismiss = RejectInvitation —— 只移出这一条邀请并落盘/刷新徽章，不动当前联盟。
                 // 🔶 会话453：自有云在线 ⇒ alliance.rejectInvite（Pending 等回包）。
                 var res = SocialData.AllianceRejectInvitation(m.Name);
                 if (res.Pending) { Debug.Log("[Alliance] 拒绝邀请已发给自有云，等待确认（opId=" + res.OpId + "）"); return; }
                 if (!res.Ok) ShowAllianceError(res.Error);
-            }, interactable: !SocialCloudAllianceBridge.HasPendingOp);
+            }, interactable: !SocialCloudAllianceBridge.HasPendingOp, tint: new Color(1f, 0.18341334f, 0.09803921f, 1f));
             // 🆕 2026-10-04（A55②）：**这一条真的通到「看详情」那一态了**（不再只出声）。
             // 判据链：`AllianceInvitationEntry.HandleInfo` 发 `OnInfoClick`（反编译
             // `AllianceInvitationEntry__HandleInfo.c`）→ `JoinAllianceMenu.OnDisplayAlliance` →
@@ -837,7 +1097,7 @@ namespace CardPresentation
             // 事件、而它给两款行共用同一条 `SetCell`（那个 `RecyclableScrollRect` 的接口），
             // 两条 `HandleInfo` 又各发同一个 `OnInfoClick` ⇒ 两支都该通到这一态。
             // （反编译里 `OnDisplayAlliance` 的**调用点**没解出来 —— 那两个闭包方法体是空的，见报告。）
-            Hit(row, "InfoHit", r, L_Hit, () => HandleDisplayAlliance(m.Name));
+            // 🆕 会话454：`InfoHit` 已提到行首（见 `BuildInvitationRow` 里同一句的说明）—— 点非按钮区域仍由它打开详情。
         }
 
         // ---------------------------------------------------------- 行模板二：`AllianceListEntry`
@@ -848,6 +1108,9 @@ namespace CardPresentation
         {
             var row = Node(list, "Entry", r);
             RowBase(row, r, "background");
+            // 🆕 会话454：整行 `InfoHit` 先建、行尾 `Generic UI Button/Hit` 后建 ⇒ 同队列同 z 时按钮赢（原版子序 … raycastTarget → Generic UI Button）。
+            //   原来 InfoHit 最后建，连同一行里公开目录的「加入」也被自己的整行命中区抢走（真机点 1073,322 只进详情）。
+            Hit(row, "InfoHit", r, L_Hit, () => HandleDisplayAlliance(m.Name));
             var bdr = new PxRect(r.x1 + 18.80f, r.y1 + 10.00f, r.x1 + 108.80f, r.y1 + 100.00f);
             var bd = Node(row, "BadgeDrawer", bdr);
             // 🔴 **2026-10-28（B88-B7 · 账 21①）**：同邀请行 —— 两层画出来。判据 =
@@ -869,8 +1132,11 @@ namespace CardPresentation
             bool openForJoin = m.Privacy == 0 && m.Members < m.MemberMax;
             string joinText = m.Privacy == 1 ? Loc.T("SocialMenu/Alliances/Privacy/Private")
                                              : Loc.T("SocialMenu/Alliances/Join");
-            RowButton(row, r, 1188.00f, 21.18f, "Generic UI Button", joinText,
-                () =>
+            // 🆕 会话454 第二轮：原版 `Generic UI Button` RectTransform = anchor(0.5,0.5) · anchoredPosition **(558, 0)** · sizeDelta **(245, 67.6421)**；
+            //   Image：同 `40K_button` 贴图 · m_Color **(1, 0.4739555, 0.0990566, 1)** · **m_Type=Simple + preserveAspect**（不是九宫格！旧代码画成 200×57 九宫且位置错到 1188）；
+            //   Button Text：`Join` · m_fontSize **44** · auto[12~44] · base 12 · Center/Midline · 不折行 · 左右各缩 13（width −26）。
+            RowButton(row, r, anchorDx: 558f, anchorDyUp: 0f, w: 245f, h: 67.6421f, fontPx: 44f, sliced: false,
+                name: "Generic UI Button", text: joinText, onClick: () =>
                 {
                     var res = SocialData.AllianceJoinOpen(m.Name);   // 🆕 会话446（S2.2）：本地权威加入（再验 Open/未满/非当前公会）；🔶 会话453：自有云在线时转 alliance.join（Pending）
                     if (res.Pending) { Debug.Log("[Alliance] 加入联盟已发给自有云，等待确认（opId=" + res.OpId + "）"); return; }
@@ -880,7 +1146,7 @@ namespace CardPresentation
             // 🆕 2026-10-04（A55②）：**点公开列表里的某个盟 → 看它的详情**那一态（原版
             // `AllianceListEntry.HandleInfo` → `OnInfoClick` → `JoinAllianceMenu.OnDisplayAlliance`
             // → `AllianceSearchTab.HandleDisplayAlliance`）。
-            Hit(row, "InfoHit", r, L_Hit, () => HandleDisplayAlliance(m.Name));
+            // 🆕 会话454：`InfoHit` 已提到行首 —— 点行内非按钮区域仍由它打开详情，按钮区域归 `Generic UI Button/Hit`。
         }
 
         // ---------------------------------------------------------- 两款行族共用的零件
@@ -961,37 +1227,55 @@ namespace CardPresentation
             MenuDraw.SetVAlign(lbRating, Label.VAlign.Midline, ratingR);   // A712 阶段 2：原版 `Left/Midline` 的纵向那一半
         }
 
-        /// <summary>行尾那颗钮（`40K_button` 489×107 · 九宫 (234,46,234,46) · preserveAspect）。
-        /// <paramref name="interactable"/> = 原版 `Selectable.interactable`（两款行族各自的判据见两个调用点）。
-        /// 🔴 **必须排在 `BindNine` 之后**（`WindowButton.Interactable` 的 doc：`Bind` 之前调会缓存一个空表 ⇒
-        /// 这颗钮以后永远不变色，静默）。<para>`tint` = 原版那颗 `Image.m_Color`（行尾钮 = `(1, 0.4739555, 0.0990566, 1)`；显式传；缺省 `null` = 旧行为 ⇒ 不染色 = 白 —— ⛔ 别把缺省改成白以外的值，那是「未核就染色」）。</para></summary>
-        void RowButton(Transform row, PxRect r, float x1, float y1, string name, string text, System.Action onClick,
+        /// <summary>行尾那颗钮 —— **按原版 prefab 的 `RectTransform` / `Image` / `Button Text` 真值摆**（会话454 第二轮）。
+        /// <para>几何：原版三颗都是父行（1505×110）中心处的 `anchor (0.5,0.5) · pivot (0.5,0.5)`，`localScale 1`：
+        /// <paramref name="anchorDx"/> / <paramref name="anchorDyUp"/> = 原版 `m_AnchoredPosition (x, y)`（uGUI y 向上 ⇒ 设计 y = 行心 − y）；
+        /// <paramref name="w"/> / <paramref name="h"/> = 原版 `m_SizeDelta`。
+        /// ⛔ 旧实现把「相对行左」的数当绝对 x、y 又加 r.y1 ⇒ 钮整体压到 Members/Ranking 上。</para>
+        /// <para>外观：<paramref name="sliced"/>=true ⇒ `40K_button` 489×107 九宫 (234,46,234,46)（邀请 Join/Reject，原版 `m_Type=1 Sliced`）；
+        /// false ⇒ `40K_button` 整图 **Simple + preserveAspect** 内接于布局框（公开目录 Generic UI Button，原版 `m_Type=0`，没有九宫）。
+        /// `tint` = 原版 `Image.m_Color`：邀请 Join / 公开 Generic `(1, .4739555, .0990566, 1)`；邀请 Reject `(1, .18341334, .09803921, 1)`。</para>
+        /// <para>文案：三颗原版 `Button Text` 都是 anchor stretch (0..1)、`sizeDelta.x = −26`（左右各缩 13）、`m_VerticalAlignment=Midline`、
+        /// `m_TextWrappingMode=0`、`m_fontSizeMax=44 · m_fontSizeMin=12 · m_fontSizeBase=12`；<paramref name="fontPx"/> = 原版 `m_fontSize`
+        /// （邀请行 36.65 / 公开行 44）。<paramref name="interactable"/> = 原版 `Selectable.interactable`（两款行族各自的判据见调用点），
+        /// 必须在 `Bind/BindNine` **之后**写（`WindowButton.Interactable` 的 doc）。</para></summary>
+        void RowButton(Transform row, PxRect r, float anchorDx, float anchorDyUp, float w, float h, float fontPx, bool sliced,
+                       string name, string text, System.Action onClick,
                        bool interactable = true, Color? tint = null)
         {
-            var br = new PxRect(x1, r.y1 + y1, x1 + 200f, r.y1 + y1 + 57f);
+            // 原版锚点 / 枢轴都在行中心：中心 = 行心 + (anchoredPosition.x, −anchoredPosition.y)。
+            float cx = r.CX + anchorDx;
+            float cy = r.CY - anchorDyUp;
+            var br = new PxRect(cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f);
             var n = Node(row, name, br);
-            var bgNine = Nine(n, "40K_button", br, new Vector4(234f, 46f, 234f, 46f), "Bg", L_Btn, tint);
+            GameObject bgNine = null; ImageQuad bgQuad = null;
+            if (sliced)
+                bgNine = Nine(n, "40K_button", br, new Vector4(234f, 46f, 234f, 46f), "Bg", L_Btn, tint);
+            else
+                bgQuad = Rect(n, "40K_button", br, "Bg", L_Btn, tint, true);   // Simple + preserveAspect：整图等比内接，不九宫
             // 🔴 **2026-10-08（A213）`wrap: false`**：原版行尾那颗 `Join` / `Reject` 的
             //    `Invitation List Entry … Button Text` 实读 **`折行=0`**（`字号=36.65 / 44 auto[12~44]`，
             //    同一条 dump；公开联盟行那颗是 44）—— 走 `SocialWindow.Text` 会**默认折行**。
+            // 原版 Button Text 横向 stretch、sizeDelta.x = −26 ⇒ 左右各内缩 13；纵向同样撑满按钮框、Midline。
             var btnR = new PxRect(br.x1 + 13f, br.y1, br.x2 - 13f, br.y2);
             var lbRowBtn = Text(n, btnR, text, Color.white, "Button Text",
-                 36.65f, L_Text, 12f, alignLeft: false, wrap: false,
+                 fontPx, L_Text, 12f, alignLeft: false, wrap: false,
                  autoMaxPx: 44f, autoBasePx: 12f);
             // 🆕 **2026-10-16（A712 阶段 2）**：纵向档 = 原版 `m_VerticalAlignment = 4096 (Midline)`。
             MenuDraw.SetVAlign(lbRowBtn, Label.VAlign.Midline, btnR);
             // ☝ A414（表 #11）：原版 `…/{Invitation List Entry/Join,Reject,Entry/Generic UI Button}/Button Text`
             //   = `auto[12.0~44.0] 基准=12.0`（`字号` 邀请行 36.65 / 公开行 44）
-            //   —— ⚠️ 上限 **44 ≠ 36.65** 正是这一批要治的「短文案永远画小一档」
             // 🆕 A255：原版 `Center/Midline`
-            // 🆕 A17：`Invitation List Entry>Invitations>List>…>Join/Reject` 是 SpriteSwap（普查 §块 5 第 13 行）
-            // —— 底图是**九宫格** ⇒ 九张一起换
-            var h = Hit(n, "Hit", br, L_Hit, onClick);
-            var wb = h != null ? h.GetComponent<WindowButton>() : null;
+            // 命中区 = 原版 `RectTransform` 的整块 `br`（Graphic.Raycast 用 rectTransform，不是 Simple 保比例后画出来的那块画面）：
+            //   邀请 Join (1407.29..1607.29)×(行心−30.538..行心+26.462)；Reject (1617.29..1817.29)×(行心−31.3..行心+25.7)；
+            //   公开 Generic (1548.99..1793.99)×(行心∓33.82105)。
+            var hNode = Hit(n, "Hit", br, L_Hit, onClick);
+            var wb = hNode != null ? hNode.GetComponent<WindowButton>() : null;
             if (wb != null)
             {
-                wb.BindNine(bgNine, "40K_button");
-                if (!interactable) wb.Interactable = false;   // ⛔ 必须在 BindNine 之后（见 doc）
+                if (sliced) wb.BindNine(bgNine, "40K_button");
+                else wb.Bind(bgQuad, "40K_button");
+                if (!interactable) wb.Interactable = false;   // ⛔ 必须在 Bind/BindNine 之后（见 doc）
             }
         }
 

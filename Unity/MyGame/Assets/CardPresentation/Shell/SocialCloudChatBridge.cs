@@ -1,24 +1,32 @@
-// SocialCloudChatBridge.cs — 会话453 · 自建云社交增强 · 聊天功能桥（Global 发送 / 历史轮询 / 翻译 / 举报；离线自动回退）
+// SocialCloudChatBridge.cs — 会话453 · 自建云社交增强 · 聊天功能桥（Global / Alliance 发送 / 历史轮询 / 翻译 / 举报；离线自动回退）
+// 🆕 会话454：Alliance 频道接入自有云（云在线 ∧ 云联盟叠加态有效且当前在盟）；云接管频道只画云来源行，离线样例不再与云端消息混排。
 //
 // 🔶 自己设计（非原版 · 服务器相关）：原版 Warpforge 的聊天 / 翻译 / 举报走官方 PlayFab / Photon（已关服）。
 //    本文件把**既有的**聊天窗（ChatPanel / ChatSend / ChatMessageRow / SocialOfflineStore）接到我们自己的 `/__social`：
-//      · Global 发送  `chat.send {opId,channel,text}`（opId 幂等键；异步受理，成功才入本地表；失败回退既有本地 TryPost 回显）
-//      · Global 历史  `chat.history {channel,after,limit}`（主线程周期轮询；按 ServerId / opId / 己方回声对账去重后并入本地表）
-//      · 翻译        `chat.translate {messageId?,text?,targetLang}`（服务端当前恒回 HTTP 200 ok:false unavailable；失败回 Normal + 既有离线提示）
-//      · 举报        `moderation.report {messageId,reason}`（本地消息有 PlayerId 时退 `{reportedPid,reason}`；成功只记日志、失败沿用 OfflineReportNotice）
+//      · 发送  `chat.send {opId,channel,text}`（channel ∈ Global / Alliance；opId 幂等键；异步受理，成功才入本地表；失败回退既有本地 TryPost 回显）
+//      · 历史  `chat.history {channel,after,limit}`（主线程周期轮询**当前页那一个云接管频道**；独立游标、独立 group；按 ServerId / opId / 己方回声对账去重后并入本地表）
+//      · 翻译  `chat.translate {messageId?,text?,targetLang}`（服务端当前恒回 HTTP 200 ok:false unavailable；失败回 Normal + 既有离线提示）
+//      · 举报  `moderation.report {messageId,reason}`（本地消息有 PlayerId 时退 `{reportedPid,reason}`；成功只记日志、失败沿用 OfflineReportNotice）
 //    不是官方协议、不是官方行为；服务端实况以 `E:/warpforge/05_工具/server/social_v2.py` 与 `SOCIAL_V2_API.md` §7 为准。
 //
 // 口径：
 //   · **云未启用 / 离线 / 降级**：`IsCloudOnline == false`。发送 / 翻译 / 举报三个入口都返回 false（调用方走逐字不变的旧本地路径）；
 //     `Tick` 只做状态清理（无请求、无线程、无 UI、不碰 PlayerPrefs）。不登录、不自动重连、不改 SocialCloudRuntime 核心。
 //   · **云在线（OnlineRegistered / OnlineCloudGuest）**：
-//       - 只有 **Global** 频道走云；**Alliance 频道仍走既有本地离线写口**（联盟云频道留待后续联盟切片；本文件不订阅/不轮询 Alliance）。
+//       - **Global** 恒归云；**Alliance** 仅当「云在线 ∧ `SocialData.AllianceCloudOverlayActive` ∧ `SocialCloudAllianceBridge.CurrentGroupId` 非空 ∧ 会话 pid 对得上」
+//         （= 玩家在当前联盟，服务器联盟快照有效）才归云。其余情况（未入盟 / 无联盟 / 联盟态未到 / 退盟 / 换号间隙）Alliance **仍走既有本地离线写口**（逐字旧行为）。
 //       - 发送被受理（返回 true）只表示「已异步派发」，**不立即** TryPost 假装已发出；收到服务端回执 `message.id` 才作为服务端消息并入本地表。
-//         语义失败 / 超时 / 网络 / 401 / 畸形回包 / 看门狗超时 ⇒ 回退既有 `SocialOfflineStore.TryPost` 本机回显 + 离线风格提示（🔶 自拟文案，不声称送达）。
+//         语义失败 / 超时 / 网络 / 401 / 畸形回包 / 看门狗超时 ⇒ 回退既有 `SocialOfflineStore.TryPost` 本机回显 + 离线风格提示（🔶 自拟文案，不声称送达）；
+//         回退行标 `Source=SourceCloudFallback`（是本机行，不是服务端消息），云在线期间照常显示在接管频道里。
 //       - 轮询只在聊天窗 Open 且云在线时进行（`Tick` 由 ChatPanel.Update 主线程每帧调用；间隔 2.5 s，首轮/追页立即）。
-//         关窗（OnDisable → OnPanelClosed）/ 离线 / 降级即停；在途回包按世代号作废。**不新建 GameObject / 不新建线程**。
-//       - 历史游标从本地 Global 消息里已有的最大 `ServerId` 起步（新档 = 0，向最新翻页追平，每页 100 条 = 服务端上限）；
-//         已落盘的服务端消息重开不重复拉取/不重复追加。收到新消息按 `id` 升序追加（本地离线消息保持原位置）。
+//         **同一时刻只轮询当前页的那一个频道**：切页（OnTabChange → OnChannelChanged）/ 关窗（OnDisable → OnPanelClosed）/ 离线 / 降级 / 退盟 / 换盟即停旧频道轮询并清游标；
+//         在途回包按世代号作废。下一拍按新频道自己的游标重新起算。**不新建 GameObject / 不新建线程**。
+//       - 历史游标从本地**该频道（Alliance 还要同 allianceId）**消息里已有的最大 `ServerId` 起步（新档 = 0，向最新翻页追平，每页 100 条 = 服务端上限）；
+//         Global 与 Alliance 的游标互不共用（服务端消息 id 是全局递增的，拿 Global 游标去问 Alliance 会漏消息）。已落盘的服务端消息重开不重复拉取/不重复追加。
+//         收到新消息按 `id` 升序追加（本地离线消息保持原位置）。服务端消息按 `channel`（+ Alliance 的 `allianceId`）严格校验，不符的条目不并。
+//       - **显示来源过滤**（`VisibleMessagesForChannel`）：某频道由云接管时，界面（ChatTab 行 / 主菜单 Global 预览 / 联盟页 Alliance 预览）只画
+//         `Source=Cloud | SourceCloudFallback`（及旧档 ServerId>0 的云行；Alliance 还要 `AllianceId == 当前云盟`）；本地离线样例 / 离线模拟发送只是**不画**，
+//         存档 `_ours_SocialChat.json` 原样保留、不上传。离线 / 降级 / 登出 / 退盟（该频道不再接管）⇒ 返回原表本身，旧行为零变化。
 //       - 翻译的云端在途条目在 `ChatMessageRow.PendingTranslation` 里标 `Cloud=true`：本地 450 ms 计时器**跳过**它们，
 //         由本桥的回包 / 看门狗 / 离线收口；只有服务端明确回 `translatedText` 才进 `Translated`，否则一律回 `Normal` + 既有 OfflineTranslateNotice。
 //       - 举报不再「仅离线提示」：云在线时真实发 `moderation.report`；`ok:true` 只记日志（同原版无可见状态变化），失败才用既有 OfflineReportNotice。
@@ -97,6 +105,7 @@ namespace CardPresentation
             public string code;
             public string error;
             public string channel;
+            public string allianceId;   // 仅 Alliance：服务端回显本次查询所属盟（social_v2.py `_chat_history_locked` out["allianceId"]=gid）
             public ChatWireMessage[] messages;
             public long nextCursor;
             public long cursor;        // 别名容忍：实际 social_v2.py 回 nextCursor；若回包只给 cursor 也认（两者都没有时仍由本页真实消息 id 推游标）
@@ -144,6 +153,7 @@ namespace CardPresentation
             public string OpId;
             public string OwnerPid;                        // 发送时的云端账号 pid（切号后旧记录不参与新账号的己方回声对账）
             public string Channel;
+            public string AllianceId;                      // 仅 Alliance：发送时云盟 overlay 的当前 group id（回执缺 allianceId 时回落；不参与跨盟对账）
             public string RawText;
             public string NormText;
             public long CreatedAtMs;
@@ -178,6 +188,10 @@ namespace CardPresentation
         static readonly List<PendingReport> _reports = new List<PendingReport>();
 
         static string _sessionPid;
+        // 🔶 会话454：单活动频道轮询态。`_activeChannel` = 当前轮询的频道（"" = 未轮询）；`_cursor` / `_latestKnownId` / `_pollFailures` 只属于它。
+        //   换页/离线/退盟/换盟/关窗 ⇒ StopPolling 清空（_cursor 归零），下次进入某频道由 MaxLocalServerId(该频道, 该盟) 重新起算 ⇒ Global / Alliance 游标互不污染。
+        static string _activeChannel = "";
+        static string _activeGroupId = "";       // 仅 Alliance：本轮轮询绑定的云盟 id（与 overlay CurrentGroupId 不一致 ⇒ 重启轮询）
         static long _cursor;
         static long _nextPollAtMs;
         static bool _pollingActive;
@@ -185,6 +199,7 @@ namespace CardPresentation
         static int _pollGeneration;
         static int _pollFailures;
         static long _latestKnownId;
+        static string _viewKey;                  // 视图接管态签名（见 RefreshTakeoverView）
         static long _cloudTransSeq;
         static long _reportSeq;
 
@@ -206,6 +221,10 @@ namespace CardPresentation
         public static bool PollingActive { get { return _pollingActive; } }
         public static bool HistoryInFlight { get { return _historyInFlight; } }
         public static long HistoryCursor { get { return _cursor; } }
+        /// <summary>🔶 会话454：当前轮询绑定的频道（"Global" / "Alliance"；"" = 没有在轮询）。诊断/自检读口。</summary>
+        public static string ActiveChannel { get { return _activeChannel ?? ""; } }
+        /// <summary>🔶 会话454：当前 Alliance 轮询绑定的云盟 id（Global / 未轮询时 ""）。诊断/自检读口。</summary>
+        public static string ActiveAllianceId { get { return _activeGroupId ?? ""; } }
         public static int PendingSendCount { get { int n = 0; for (int i = 0; i < _outbox.Count; i++) if (_outbox[i] != null && !_outbox[i].Acked && !_outbox[i].FallbackDone) n++; return n; } }
         public static int PendingCloudTranslationCount { get { int n = 0; for (int i = 0; i < _cloudTrans.Count; i++) if (_cloudTrans[i] != null && !_cloudTrans[i].Done) n++; return n; } }
         public static int PendingReportCount { get { int n = 0; for (int i = 0; i < _reports.Count; i++) if (_reports[i] != null && !_reports[i].Done) n++; return n; } }
@@ -241,6 +260,94 @@ namespace CardPresentation
                 return st != null && st.IsCloudOnline ? (st.Pid ?? "") : "";
             }
             catch (Exception) { return ""; }
+        }
+
+        // ============================================================ 🔶 会话454：频道归属 / 云联盟 overlay 判据 / 显示来源过滤
+
+        /// <summary>规范频道名（= 服务端 wire 名，大小写敏感）："Global" / "Alliance"；其余 ⇒ null。</summary>
+        public static string CanonicalChannel(string channel)
+        {
+            if (string.Equals(channel, SocialCloudChannels.Global, StringComparison.Ordinal)) return SocialCloudChannels.Global;
+            if (string.Equals(channel, SocialCloudChannels.Alliance, StringComparison.Ordinal)) return SocialCloudChannels.Alliance;
+            return null;
+        }
+
+        /// <summary>🔶 当前云联盟 id：仅当自有云在线 ∧ 联盟云叠加态生效 ∧ `SocialCloudAllianceBridge.CurrentGroupId` 非空 ∧ 会话 pid 对得上时非空；否则 ""。</summary>
+        public static string CloudAllianceGroupId()
+        {
+            try
+            {
+                if (!IsCloudOnline) return "";
+                if (!SocialData.AllianceCloudOverlayActive) return "";
+                if (!SocialCloudAllianceBridge.CloudOnlineNow) return "";
+                string gid = SocialCloudAllianceBridge.CurrentGroupId ?? "";
+                if (gid.Length == 0) return "";
+                string own = OwnPid();
+                string sp = SocialCloudAllianceBridge.SessionPid ?? "";
+                if (own.Length > 0 && sp.Length > 0 && !string.Equals(own, sp, StringComparison.Ordinal)) return "";
+                return gid;
+            }
+            catch (Exception) { return ""; }
+        }
+
+        /// <summary>此刻该频道是否由自有云在线接管。Global = 云在线；Alliance = 云在线 ∧ 玩家在当前云联盟（overlay 有效）。其余/未知 ⇒ false（走本地旧路径）。</summary>
+        public static bool IsChannelCloudActive(string channel)
+        {
+            bool online;
+            try { online = IsCloudOnline; } catch (Exception) { online = false; }
+            if (!online) return false;
+            if (string.Equals(channel, SocialCloudChannels.Global, StringComparison.Ordinal)) return true;
+            if (string.Equals(channel, SocialCloudChannels.Alliance, StringComparison.Ordinal)) return CloudAllianceGroupId().Length > 0;
+            return false;
+        }
+
+        /// <summary>🔶 消息来源分类：是否「云来源」（自有云回执/历史，或云发送失败时桥落的本机回退回显）。
+        /// 旧档没有 Source 字段 ⇒ 云桥落盘过的行（ServerId&gt;0 或带 ClientOpId 的回退行）一律认回云来源；其余为本地来源（离线样例 / 离线模拟发送 / 本地系统事件）。</summary>
+        public static bool IsCloudSourcedMessage(SocialData.ChatMessage m)
+        {
+            if (m == null) return false;
+            if (m.Source == SocialData.ChatMessage.SourceCloud || m.Source == SocialData.ChatMessage.SourceCloudFallback) return true;
+            if (m.Source != SocialData.ChatMessage.SourceLocal) return false;
+            return m.ServerId > 0 || !string.IsNullOrEmpty(m.ClientOpId);
+        }
+
+        /// <summary>某条消息在「该频道此刻的视图」里是否可见：不属于该频道 ⇒ false；频道不归云 ⇒ 本频道消息全部照旧可见；
+        /// 归云 ⇒ 只留本频道云来源行（Alliance 还要 AllianceId == 当前云盟）。⛔ 只判显示，不删/不改底表。</summary>
+        public static bool IsMessageVisible(string channel, SocialData.ChatMessage m)
+        {
+            if (m == null) return false;
+            string ch = CanonicalChannel(channel);
+            if (ch == null || !string.Equals(m.Channel, ch, StringComparison.Ordinal)) return false;
+            if (!IsChannelCloudActive(ch)) return true;
+            if (!IsCloudSourcedMessage(m)) return false;
+            if (ch == SocialCloudChannels.Alliance)
+            {
+                string gid = CloudAllianceGroupId();
+                if (gid.Length == 0 || !string.Equals(m.AllianceId ?? "", gid, StringComparison.Ordinal)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>🔶 会话454 · 聊天行/预览的**唯一取数口**：返回该频道当前应显示的列表。
+        /// 频道不归云（离线 / 降级 / 登出 / 云未启用 / Alliance 且无当前云盟）⇒ **原样返回 `SocialData.ChatMessages` 本体**（旧行为零变化）；
+        /// 归云 ⇒ 新的过滤快照（只含该频道云来源行；本地离线样例 / 离线模拟发送仍留在底表与存档里，只是不画）。</summary>
+        public static List<SocialData.ChatMessage> VisibleMessagesForChannel(string channel)
+        {
+            var all = SocialData.ChatMessages;
+            string ch = CanonicalChannel(channel);
+            if (ch == null || !IsChannelCloudActive(ch)) return all;
+            string gid = ch == SocialCloudChannels.Alliance ? CloudAllianceGroupId() : "";
+            var vis = new List<SocialData.ChatMessage>(all.Count);
+            for (int i = 0; i < all.Count; i++)
+            {
+                var m = all[i];
+                if (m == null) continue;
+                if (!string.Equals(m.Channel, ch, StringComparison.Ordinal)) continue;
+                if (!IsCloudSourcedMessage(m)) continue;
+                if (ch == SocialCloudChannels.Alliance && !string.Equals(m.AllianceId ?? "", gid, StringComparison.Ordinal)) continue;
+                vis.Add(m);
+            }
+            return vis;
         }
 
         static string NormText(string s)
@@ -299,11 +406,31 @@ namespace CardPresentation
         /// <summary>聊天窗开车时每帧调用（主线程）。云不在线 / 窗未开：只做状态清理与看门狗，不发任何请求。</summary>
         public static void Tick(ChatPanel win)
         {
+            bool open = false;
+            string channel = "";
+            try
+            {
+                open = win != null && win.CurrentState == WindowState.Open;
+                if (open) channel = win.CurrentChannelName ?? "";
+            }
+            catch (Exception) { open = false; channel = ""; }
+            TickCore(open, channel);
+        }
+
+        /// <summary>🔶 会话454 · 自检/诊断入口：不依赖 ChatPanel 实例，按「窗是否打开 + 当前页频道」驱动与 <see cref="Tick"/> 完全同一段主线程泵。生产不调。</summary>
+        public static void TickForTest(bool panelOpen, string currentChannel)
+        {
+            TickCore(panelOpen, currentChannel ?? "");
+        }
+
+        static void TickCore(bool open, string currentChannel)
+        {
             long now = WallMs();
             bool online = IsCloudOnline;
+            RefreshTakeoverView();                 // 在线/降级/登出/入盟/退盟/换盟改变了「哪些频道归云画」⇒ 让已开聊天窗与预览重画
             if (!online)
             {
-                if (_pollingActive || _historyInFlight) StopPolling(now, "cloud_not_online");
+                if (_pollingActive || _historyInFlight || _activeChannel.Length > 0) StopPolling(now, "cloud_not_online");
                 FailCloudTranslations("cloud_not_online");
                 TickWatchdogs(now);
                 return;
@@ -312,26 +439,29 @@ namespace CardPresentation
             TickWatchdogs(now);
 
             string pid = OwnPid();
-            if (!string.Equals(_sessionPid, pid, StringComparison.Ordinal) || _sessionPid == null)
+            if (_sessionPid == null || !string.Equals(_sessionPid, pid, StringComparison.Ordinal))
             {
                 StartSession(pid, now);
             }
 
-            bool open = false;
-            try { open = win != null && win.CurrentState == WindowState.Open; } catch (Exception) { open = false; }
             if (!open)
             {
-                if (_pollingActive || _historyInFlight) StopPolling(now, "panel_not_open");
+                if (_pollingActive || _historyInFlight || _activeChannel.Length > 0) StopPolling(now, "panel_not_open");
                 return;
             }
 
-            if (!_pollingActive)
+            // 只有「归云」的当前页才轮询：Global 恒归云；Alliance 须云在线 ∧ 当前云盟 overlay 有效。否则停轮询、清游标，界面按旧本地视图。
+            string want = IsChannelCloudActive(currentChannel) ? currentChannel : "";
+            if (want.Length == 0)
             {
-                _pollingActive = true;
-                _pollGeneration++;
-                _nextPollAtMs = now;
-                _pollFailures = 0;
-                Debug.Log(LogPrefix + "chat.history 轮询开始（Global，每 " + PollIntervalMs + "ms，cursor=" + _cursor + "）");
+                if (_pollingActive || _historyInFlight || _activeChannel.Length > 0) StopPolling(now, "channel_not_cloud:" + currentChannel);
+                return;
+            }
+            string wantGroup = want == SocialCloudChannels.Alliance ? CloudAllianceGroupId() : "";
+            // 未轮询 / 换了频道 / Alliance 换了盟 ⇒ 重绑：作废在途回包、按新频道自己的本地最大 ServerId 重算游标。
+            if (!_pollingActive || !string.Equals(_activeChannel, want, StringComparison.Ordinal) || !string.Equals(_activeGroupId ?? "", wantGroup, StringComparison.Ordinal))
+            {
+                SwitchChannel(want, wantGroup, now);
             }
             if (_historyInFlight) return;
             if (now < _nextPollAtMs) return;
@@ -345,32 +475,79 @@ namespace CardPresentation
             _historyInFlight = false;
             _pollFailures = 0;
             _sessionPid = pid ?? "";
-            _cursor = MaxLocalGlobalServerId();
+            _activeChannel = "";
+            _activeGroupId = "";
+            _cursor = 0;
+            _latestKnownId = 0;
+            _nextPollAtMs = now;
+        }
+
+        /// <summary>切到某频道的轮询（已在轮询别的频道 ⇒ 先记停止并作废其在途回包）。游标从本地该频道（Alliance 还要同盟）最大 ServerId 重新起算。</summary>
+        static void SwitchChannel(string channel, string groupId, long now)
+        {
+            if (_pollingActive || _historyInFlight)
+                Debug.Log(LogPrefix + "chat.history 轮询停止（channel_or_session_switched，channel=" + (_activeChannel.Length > 0 ? _activeChannel : SocialCloudChannels.Global) + "，cursor=" + _cursor + "）⇒ 游标清零");
+            _pollGeneration++;
+            _historyInFlight = false;
+            _pollFailures = 0;
+            _activeChannel = channel;
+            _activeGroupId = groupId ?? "";
+            _pollingActive = true;
+            _cursor = MaxLocalServerId(channel, _activeGroupId);
             _latestKnownId = _cursor;
             _nextPollAtMs = now;
+            Debug.Log(LogPrefix + "chat.history 轮询开始（" + channel + "，每 " + PollIntervalMs + "ms，cursor=" + _cursor
+                      + (channel == SocialCloudChannels.Alliance ? "，allianceId=" + _activeGroupId : "") + "）");
         }
 
         static void StopPolling(long now, string reason)
         {
-            if (_pollingActive || _historyInFlight)
-                Debug.Log(LogPrefix + "chat.history 轮询停止（" + reason + "，cursor=" + _cursor + "）");
+            string oldCh = _activeChannel.Length > 0 ? _activeChannel : SocialCloudChannels.Global;
+            if (_pollingActive || _historyInFlight || _activeChannel.Length > 0)
+                Debug.Log(LogPrefix + "chat.history 轮询停止（" + reason + "，channel=" + oldCh + "，cursor=" + _cursor + "）⇒ 游标清零");
             _pollingActive = false;
             _historyInFlight = false;
             _pollGeneration++;
             _nextPollAtMs = now;
+            _activeChannel = "";
+            _activeGroupId = "";
+            _cursor = 0;                 // 🔶 会话454：停轮询即清游标（下次进入按该频道本地最大 ServerId 重新起算，避免旧频道游标漏到新频道）
+            _latestKnownId = 0;
+            _pollFailures = 0;
         }
 
-        /// <summary>聊天窗关闭/销毁（ChatPanel.OnDisable）：停轮询、丢弃在途历史回包（按世代号）、忘掉已由 RecoverPendingTranslations 复原的翻译请求。发送在途回执仍会被处理（并入本地表不依赖窗口存活）。</summary>
+        /// <summary>聊天窗关闭/销毁（ChatPanel.OnDisable）：停轮询、清当前频道游标、丢弃在途历史回包（按世代号）、忘掉已由 RecoverPendingTranslations 复原的翻译请求。发送在途回执仍会被处理（并入本地表不依赖窗口存活）；重开窗口时 Tick 会从本地已落盘的云消息重新起算游标并拉回历史。</summary>
         public static void OnPanelClosed(ChatPanel win)
         {
             try
             {
                 if (win != null && !ReferenceEquals(win, ChatPanel.LastOpened)) return;   // 旧实例的 OnDisable 不影响当前窗
                 long now = WallMs();
-                if (_pollingActive || _historyInFlight) StopPolling(now, "panel_closed");
+                if (_pollingActive || _historyInFlight || _activeChannel.Length > 0) StopPolling(now, "panel_closed");
                 ForgetPendingTranslations();
+                // 🔶 会话454补（真机 P0 · 入口不能读一次就永久消失）：点击 ChatPreview 时按原版「读了就收」会 SetChatPreviewVisible(false)；
+                //   在线关窗后在这里让主菜单预览按当前云状态重新 Show（云消息 0 条 ⇒ 空态仅露圆图标；有消息 ⇒ 最近两条）。
+                //   ⛔ 只在云在线接管 Global 时做；离线/降级/未启用不触发 ⇒ 旧「读完收起、有新消息才再亮」的行为逐字不变。
+                if (IsCloudOnline && IsChannelCloudActive(SocialCloudChannels.Global))
+                    SocialOfflineStore.RefreshChatPreviewViews();
             }
             catch (Exception e) { Debug.LogWarning(LogPrefix + "OnPanelClosed 异常：" + e.GetType().Name); }
+        }
+
+        /// <summary>🔶 会话454 · 切页（ChatPanel.OnTabChange 调用）：当前页换到另一个频道时**立刻**停旧频道轮询并清游标；下一帧 Tick 按新页重新起算（新页不归云 ⇒ 不轮询，走本地旧路径）。</summary>
+        public static void OnChannelChanged(ChatPanel win)
+        {
+            try
+            {
+                if (win == null || !ReferenceEquals(win, ChatPanel.LastOpened)) return;
+                if (!IsCloudOnline) return;
+                string cur = "";
+                try { cur = win.CurrentChannelName ?? ""; } catch (Exception) { cur = ""; }
+                string want = IsChannelCloudActive(cur) ? cur : "";
+                if ((_pollingActive || _historyInFlight || _activeChannel.Length > 0) && !string.Equals(want, _activeChannel, StringComparison.Ordinal))
+                    StopPolling(WallMs(), "channel_switched:" + (_activeChannel.Length > 0 ? _activeChannel : "none") + "->" + (want.Length > 0 ? want : "local"));
+            }
+            catch (Exception e) { Debug.LogWarning(LogPrefix + "OnChannelChanged 异常：" + e.GetType().Name); }
         }
 
         /// <summary>与 ChatMessageRow.RecoverPendingTranslations / ResetTranslationStateForTest 同步：忘掉云端在途翻译记录（迟到回调因找不到在途条目而静默忽略，不改消息、不弹提示）。</summary>
@@ -380,20 +557,65 @@ namespace CardPresentation
             _cloudTrans.Clear();
         }
 
-        static long MaxLocalGlobalServerId()
+        // ---- 🔶 会话454：频道接管态 → 视图重画（只重画，不碰存档）----
+
+        static string ComputeViewKey()
+        {
+            // 先读免分配的 Mode（离线时本函数每帧零分配）；在线才进一步看云盟 overlay。
+            SocialCloudMode mode;
+            try { mode = SocialCloudRuntime.Mode; } catch (Exception) { mode = SocialCloudMode.OfflineGuest; }
+            bool online = mode == SocialCloudMode.OnlineRegistered || mode == SocialCloudMode.OnlineCloudGuest;
+            if (!online) return "G:local|A:local";
+            string gid = CloudAllianceGroupId();
+            return "G:cloud|" + (gid.Length > 0 ? "A:cloud:" + gid : "A:local");
+        }
+
+        /// <summary>接管态（云在线？当前云盟？）变了就广播一次视图刷新：聊天窗按 VisibleMessagesForChannel 重画、两处预览重算。
+        /// 首次：若已是云在线 ⇒ 也重画一次（把打开前按离线画的预览/行对齐到云接管）；若本来就是离线 ⇒ 旧路径画的就是本地原样，只记基线不重画。</summary>
+        static void RefreshTakeoverView()
+        {
+            string key = ComputeViewKey();
+            if (string.Equals(_viewKey, key, StringComparison.Ordinal)) return;
+            string old = _viewKey ?? "(init)";
+            bool first = _viewKey == null;
+            _viewKey = key;
+            if (first && key.StartsWith("G:local", StringComparison.Ordinal)) return;   // 初始即离线：零重画（旧行为零变化）
+            Debug.Log(LogPrefix + "聊天视图接管态 " + old + " → " + key + "（重画聊天行/预览；本地离线存档与离线样例原样保留、不上传）");
+            try { SocialOfflineStore.RefreshChatViews(); }
+            catch (Exception e) { Debug.LogWarning(LogPrefix + "接管态重画异常：" + e.GetType().Name); }
+        }
+
+        /// <summary>🔶 会话454 · 主菜单每帧轻量探针（仅云启用时调用；主菜单没开聊天窗时也能在登录/登出/入退盟后重画预览）。
+        /// 接管态没变 ⇒ 一次字符串比较就返回；变了才广播视图重画。</summary>
+        public static void RefreshViewIfChanged()
+        {
+            try
+            {
+                if (!SocialCloudRuntime.Enabled) return;
+                RefreshTakeoverView();
+            }
+            catch (Exception e) { Debug.LogWarning(LogPrefix + "RefreshViewIfChanged 异常：" + e.GetType().Name); }
+        }
+
+        /// <summary>某频道本地已落盘云消息的最大 ServerId（游标）。Alliance 只算当前云盟的行（服务器按 allianceId 分桶）；本地消息（ServerId=0）不计。</summary>
+        static long MaxLocalServerId(string channel, string groupId)
         {
             long max = 0;
             try
             {
                 SocialOfflineStore.EnsureLoaded();
+                bool alliance = string.Equals(channel, SocialCloudChannels.Alliance, StringComparison.Ordinal);
                 var all = SocialData.ChatMessages;
                 for (int i = 0; i < all.Count; i++)
                 {
                     var m = all[i];
-                    if (m != null && m.Channel == SocialCloudChannels.Global && m.ServerId > max) max = m.ServerId;
+                    if (m == null || m.ServerId <= max) continue;
+                    if (!string.Equals(m.Channel, channel, StringComparison.Ordinal)) continue;
+                    if (alliance && !string.Equals(m.AllianceId ?? "", groupId ?? "", StringComparison.Ordinal)) continue;
+                    max = m.ServerId;
                 }
             }
-            catch (Exception e) { Debug.LogWarning(LogPrefix + "读取本地 Global 游标失败：" + e.GetType().Name); }
+            catch (Exception e) { Debug.LogWarning(LogPrefix + "读取本地 " + channel + " 游标失败：" + e.GetType().Name); }
             return max;
         }
 
@@ -402,10 +624,13 @@ namespace CardPresentation
         static void SendHistoryPage(long now)
         {
             int gen = _pollGeneration;
+            string channel = _activeChannel;
+            if (channel.Length == 0) return;
+            string groupId = channel == SocialCloudChannels.Alliance ? (_activeGroupId ?? "") : "";
             long after = _cursor;
             var req = new ChatHistoryRequest
             {
-                channel = SocialCloudChannels.Global,
+                channel = channel,     // 🔶 会话454：问的是当前页那一个云接管频道（Global / Alliance），不再写死 Global
                 after = after,
                 limit = HistoryPageLimit,
             };
@@ -417,7 +642,7 @@ namespace CardPresentation
             HistoryRequestCount++;
             try
             {
-                SocialCloudRuntime.Post(SocialCloudOps.ChatHistory, json, delegate(SocialCloudResult r) { HandleHistoryResult(gen, after, r); });
+                SocialCloudRuntime.Post(SocialCloudOps.ChatHistory, json, delegate(SocialCloudResult r) { HandleHistoryResult(gen, channel, groupId, after, r); });
             }
             catch (Exception e)
             {
@@ -437,20 +662,23 @@ namespace CardPresentation
             for (int i = 1; i < _pollFailures && delay < MaxPollBackoffMs; i++) delay *= 2;
             if (delay > MaxPollBackoffMs) delay = MaxPollBackoffMs;
             _nextPollAtMs = now + delay;
-            Debug.LogWarning(LogPrefix + "chat.history 未成功（" + why + "）⇒ 会话仍在线则 " + delay + "ms 后重试；本地聊天表保持不动");
+            Debug.LogWarning(LogPrefix + "chat.history 未成功（channel=" + _activeChannel + "，" + why + "）⇒ 会话仍在线则 " + delay + "ms 后重试；本地聊天表保持不动");
         }
 
-        static void HandleHistoryResult(int gen, long after, SocialCloudResult r)
+        static void HandleHistoryResult(int gen, string channel, string groupId, long after, SocialCloudResult r)
         {
-            if (gen != _pollGeneration) return;          // 已关窗/停轮询/换账号：在途回包作废
+            if (gen != _pollGeneration) return;          // 已关窗/停轮询/切频道/换盟/换账号：在途回包作废
+            if (!string.Equals(channel, _activeChannel, StringComparison.Ordinal)) return;
             _historyInFlight = false;
             long now = WallMs();
+            bool alliance = string.Equals(channel, SocialCloudChannels.Alliance, StringComparison.Ordinal);
 
             if (r == null || !r.Success)
             {
                 string code = r != null ? (r.Code ?? "") : "null";
                 int http = r != null ? r.HttpStatus : 0;
                 if (r == null || !IsCloudOnline) { StopPolling(now, "history_failed:" + code + " http=" + http); return; }
+                if (code == "not_in_alliance" || http == 403) Debug.LogWarning(LogPrefix + "chat.history 被拒（channel=" + channel + " code=" + code + " http=" + http + "）⇒ 会话仍在线则退避重试；若联盟态已变下一拍会改走本地/停轮询");
                 ScheduleHistoryRetry(now, "code=" + code + " http=" + http);
                 return;
             }
@@ -462,6 +690,19 @@ namespace CardPresentation
             {
                 if (IsCloudOnline) ScheduleHistoryRetry(now, "malformed response（缺 ok/messages）");
                 else StopPolling(now, "history_malformed_offline");
+                return;
+            }
+            // 回包顶层频道/盟必须属于本次请求（防错包/串页把别的频道画进来）⇒ 不符按畸形回包退避，不并任何一条
+            if (!string.IsNullOrEmpty(resp.channel) && !string.Equals(resp.channel, channel, StringComparison.Ordinal))
+            {
+                if (IsCloudOnline) ScheduleHistoryRetry(now, "response channel mismatch（asked=" + channel + " got=" + resp.channel + "）");
+                else StopPolling(now, "history_channel_mismatch_offline");
+                return;
+            }
+            if (alliance && !string.IsNullOrEmpty(resp.allianceId) && !string.Equals(resp.allianceId, groupId, StringComparison.Ordinal))
+            {
+                if (IsCloudOnline) ScheduleHistoryRetry(now, "response allianceId mismatch（asked=" + groupId + " got=" + resp.allianceId + "）");
+                else StopPolling(now, "history_alliance_mismatch_offline");
                 return;
             }
 
@@ -477,12 +718,13 @@ namespace CardPresentation
             {
                 var wire = resp.messages[i];
                 if (wire == null || wire.id <= 0) { invalid++; continue; }
-                string ch = string.IsNullOrEmpty(wire.channel) ? SocialCloudChannels.Global : wire.channel;
-                if (!string.Equals(ch, SocialCloudChannels.Global, StringComparison.Ordinal)) { invalid++; continue; }
+                string ch = string.IsNullOrEmpty(wire.channel) ? channel : wire.channel;
+                if (!string.Equals(ch, channel, StringComparison.Ordinal)) { invalid++; continue; }            // 别的频道（如 Alliance 页里的 Global 消息）一律不并
+                if (alliance && !string.Equals(wire.allianceId ?? "", groupId, StringComparison.Ordinal)) { invalid++; continue; }   // 别的盟的消息一律不并
                 if (wire.id > pageMax) pageMax = wire.id;
 
-                // ① 主键去重：服务端 id 已在本地表（落盘保留 / 上一页 / 回执已到）⇒ 跳过
-                if (FindLocalByServerId(wire.id) != null) { skippedExisting++; continue; }
+                // ① 主键去重：服务端 id 已在本地表的本频道行（落盘保留 / 上一页 / 回执已到）⇒ 跳过
+                if (FindLocalByServerId(wire.id, channel) != null) { skippedExisting++; continue; }
 
                 long ts = WireTimestamp(wire, now);
                 string wireText = wire.text ?? "";
@@ -491,15 +733,15 @@ namespace CardPresentation
                 if (mine)
                 {
                     // ② 己方回声：先尝试与本地回退回显 / 在途发送对账（就地升级，不重复追加）
-                    if (TryReconcileOwnEcho(wire, wireText, ts, ownPid))
+                    if (TryReconcileOwnEcho(wire, wireText, ts, ownPid, channel, groupId))
                     {
                         reconciled = true;
                         matchedOwn++;
                         continue;
                     }
                     // ③ 没有本地待对账行：若是本会话在途/已回退但本地未能回显的发送，认领回执并计数；否则是别的设备/上次会话的己方消息
-                    var rec = FindOutboxForOwnEcho(wireText, ts, ownPid);
-                    var ownMsg = BuildFromWire(wire, true, rec != null ? rec.OpId : null, ts, rec);
+                    var rec = FindOutboxForOwnEcho(wireText, ts, ownPid, channel, groupId);
+                    var ownMsg = BuildFromWire(wire, channel, groupId, true, rec != null ? rec.OpId : null, ts, rec);
                     fresh.Add(ownMsg);
                     if (rec != null)
                     {
@@ -511,10 +753,11 @@ namespace CardPresentation
                     continue;
                 }
 
-                fresh.Add(BuildFromWire(wire, false, null, ts, null));
+                fresh.Add(BuildFromWire(wire, channel, groupId, false, null, ts, null));
             }
 
             // 游标：只用本页真实 id / nextCursor（latestId 是「全频道当前最大」——hasMore 时用它会把中间页跳掉，⛔ 不用作 after）
+            // 🔶 会话454：_cursor 只属于当前 `_activeChannel`（+ Alliance 的 `groupId`），本回调已由 gen 校验是在途那一轮。
             long next = _cursor;
             long respCursor = resp.nextCursor > 0 ? resp.nextCursor : resp.cursor;
             if (respCursor > next) next = respCursor;
@@ -524,7 +767,7 @@ namespace CardPresentation
             _cursor = next;
 
             int added = 0;
-            try { added = SocialOfflineStore.ImportCloudChat(SocialCloudChannels.Global, fresh, reconciled); }
+            try { added = SocialOfflineStore.ImportCloudChat(channel, fresh, reconciled); }
             catch (Exception e) { Debug.LogWarning(LogPrefix + "并入本地聊天表异常：" + e.GetType().Name); }
             HistoryPageCount++;
             HistoryImportedCount += added;
@@ -535,7 +778,7 @@ namespace CardPresentation
             _nextPollAtMs = more ? now : now + PollIntervalMs;
 
             if (fresh.Count > 0 || skippedExisting > 0 || reconciled)
-                Debug.Log(LogPrefix + "chat.history after=" + after + " got=" + resp.messages.Length + " added=" + added + " reconciled=" + (reconciled ? 1 : 0)
+                Debug.Log(LogPrefix + "chat.history channel=" + channel + (alliance ? " allianceId=" + groupId : "") + " after=" + after + " got=" + resp.messages.Length + " added=" + added + " reconciled=" + (reconciled ? 1 : 0)
                           + " existing=" + skippedExisting + " own=" + matchedOwn + " invalid=" + invalid + " cursor=" + _cursor + " hasMore=" + (resp.hasMore ? "1" : "0") + (more ? "（继续追页）" : ""));
 
             if (resp.hasMore && !more && IsCloudOnline)
@@ -551,14 +794,15 @@ namespace CardPresentation
             return SocialData.ChatMessages.Contains(msg);
         }
 
-        static SocialData.ChatMessage FindLocalByServerId(long serverId)
+        /// <summary>按服务端消息 id 在本地表里找**本频道**的那一行（🔶 会话454：加频道条件，防别的频道同 id 造成误跳过/串频道升级）。</summary>
+        static SocialData.ChatMessage FindLocalByServerId(long serverId, string channel)
         {
             if (serverId <= 0) return null;
             var all = SocialData.ChatMessages;
             for (int i = 0; i < all.Count; i++)
             {
                 var m = all[i];
-                if (m != null && m.ServerId == serverId) return m;
+                if (m != null && m.ServerId == serverId && string.Equals(m.Channel, channel, StringComparison.Ordinal)) return m;
             }
             return null;
         }
@@ -586,16 +830,18 @@ namespace CardPresentation
             return null;
         }
 
-        /// <summary>找一条「本地回退回显 / 回执尚未认领」的己方发送记录（用于历史回声先于回执到达时认领）。</summary>
-        static OutgoingSend FindOutboxForOwnEcho(string wireText, long serverTs, string ownPid)
+        /// <summary>找一条「本地回退回显 / 回执尚未认领」的己方发送记录（用于历史回声先于回执到达时认领）。🔶 会话454：按频道（Alliance 还要同云盟）对账。</summary>
+        static OutgoingSend FindOutboxForOwnEcho(string wireText, long serverTs, string ownPid, string channel, string groupId)
         {
             string norm = NormText(wireText);
+            bool alliance = string.Equals(channel, SocialCloudChannels.Alliance, StringComparison.Ordinal);
             for (int i = 0; i < _outbox.Count; i++)
             {
                 var rec = _outbox[i];
                 if (rec == null || rec.Acked) continue;
                 if (!string.Equals(rec.OwnerPid, ownPid, StringComparison.Ordinal)) continue;   // 只认当前账号自己的发送记录
-                if (!string.Equals(rec.Channel, SocialCloudChannels.Global, StringComparison.Ordinal)) continue;
+                if (!string.Equals(rec.Channel, channel, StringComparison.Ordinal)) continue;   // 只认同频道（Global 的回执不认领 Alliance 的回声，反之亦然）
+                if (alliance && !string.Equals(rec.AllianceId ?? "", groupId ?? "", StringComparison.Ordinal)) continue;   // 不跨盟认领
                 if (!string.Equals(rec.NormText, norm, StringComparison.Ordinal)) continue;
                 if (rec.LocalMessage != null) continue;            // 有本地回显行的走 TryReconcileOwnEcho（就地升级）
                 if (Math.Abs(rec.CreatedAtMs - serverTs) > ReconcileWindowMs) continue;
@@ -604,10 +850,11 @@ namespace CardPresentation
             return null;
         }
 
-        /// <summary>己方历史回声与本地回退回显对账：命中则把该本地行就地升级成服务端消息（补 ServerId/senderPid/senderName/服务端文本与时间），返回 true；不追加新行。</summary>
-        static bool TryReconcileOwnEcho(ChatWireMessage wire, string wireText, long serverTs, string ownPid)
+        /// <summary>己方历史回声与本地回退回显对账：命中则把该本地行就地升级成服务端消息（补 ServerId/senderPid/senderName/服务端文本与时间 + 来源=云），返回 true；不追加新行。</summary>
+        static bool TryReconcileOwnEcho(ChatWireMessage wire, string wireText, long serverTs, string ownPid, string channel, string groupId)
         {
             string norm = NormText(wireText);
+            bool alliance = string.Equals(channel, SocialCloudChannels.Alliance, StringComparison.Ordinal);
 
             // (a) 本进程里的发送记录：回退回显行仍 ServerId=0 且在表里
             OutgoingSend hit = null;
@@ -616,10 +863,12 @@ namespace CardPresentation
                 var rec = _outbox[i];
                 if (rec == null || rec.Acked) continue;
                 if (!string.Equals(rec.OwnerPid, ownPid, StringComparison.Ordinal)) continue;   // 只认当前账号自己的发送记录
-                if (!string.Equals(rec.Channel, SocialCloudChannels.Global, StringComparison.Ordinal)) continue;
+                if (!string.Equals(rec.Channel, channel, StringComparison.Ordinal)) continue;
+                if (alliance && !string.Equals(rec.AllianceId ?? "", groupId ?? "", StringComparison.Ordinal)) continue;
                 if (!string.Equals(rec.NormText, norm, StringComparison.Ordinal)) continue;
                 var loc = rec.LocalMessage;
                 if (loc == null || loc.ServerId != 0 || !loc.Mine) continue;
+                if (!string.Equals(loc.Channel, channel, StringComparison.Ordinal)) continue;
                 if (Math.Abs(loc.TimestampMs - serverTs) > ReconcileWindowMs) continue;
                 if (!IsInLocalTable(loc)) continue;
                 hit = rec;
@@ -628,27 +877,28 @@ namespace CardPresentation
             if (hit != null)
             {
                 var loc = hit.LocalMessage;
-                ApplyServerFields(loc, wire, serverTs, hit.OpId);
+                ApplyServerFields(loc, wire, serverTs, hit.OpId, channel, groupId);
                 hit.Acked = true;
                 hit.LocalMessage = loc;
                 if (!hit.Counted) { hit.Counted = true; ChatSend.NoteCloudSendLanded(hit.RawText); }
-                Debug.Log(LogPrefix + "己方历史回声对账：本地回退回显升级为服务端消息 id=" + wire.id + " opId=" + hit.OpId + "（不追加新行）");
+                Debug.Log(LogPrefix + "己方历史回声对账：本地回退回显升级为服务端消息 channel=" + channel + " id=" + wire.id + " opId=" + hit.OpId + "（不追加新行）");
                 return true;
             }
 
-            // (b) 已落盘的回退行（上次进程的不确定失败；ClientOpId 非空、ServerId=0、在时间窗内且文本一致）
+            // (b) 已落盘的回退行（上次进程的不确定失败；ClientOpId 非空、ServerId=0、同频道、在时间窗内且文本一致）
             var all = SocialData.ChatMessages;
             for (int i = 0; i < all.Count; i++)
             {
                 var m = all[i];
                 if (m == null || !m.Mine || m.ServerId != 0) continue;
-                if (!string.Equals(m.Channel, SocialCloudChannels.Global, StringComparison.Ordinal)) continue;
+                if (!string.Equals(m.Channel, channel, StringComparison.Ordinal)) continue;
+                if (alliance && !string.IsNullOrEmpty(m.AllianceId) && !string.Equals(m.AllianceId, groupId, StringComparison.Ordinal)) continue;
                 if (string.IsNullOrEmpty(m.ClientOpId)) continue;
                 if (!string.Equals(NormText(m.Text), norm, StringComparison.Ordinal)) continue;
                 if (Math.Abs(m.TimestampMs - serverTs) > ReconcileWindowMs) continue;
 
                 string opId = m.ClientOpId;
-                ApplyServerFields(m, wire, serverTs, opId);
+                ApplyServerFields(m, wire, serverTs, opId, channel, groupId);
                 var rec = FindOutboxByOpId(opId);
                 if (rec != null)
                 {
@@ -656,13 +906,13 @@ namespace CardPresentation
                     rec.LocalMessage = m;
                     if (!rec.Counted) { rec.Counted = true; ChatSend.NoteCloudSendLanded(rec.RawText); }
                 }
-                Debug.Log(LogPrefix + "己方历史回声对账：已落盘的回退回显升级为服务端消息 id=" + wire.id + " opId=" + opId + "（不追加新行）");
+                Debug.Log(LogPrefix + "己方历史回声对账：已落盘的回退回显升级为服务端消息 channel=" + channel + " id=" + wire.id + " opId=" + opId + "（不追加新行）");
                 return true;
             }
             return false;
         }
 
-        static SocialData.ChatMessage BuildFromWire(ChatWireMessage wire, bool mine, string opId, long serverTs, OutgoingSend rec)
+        static SocialData.ChatMessage BuildFromWire(ChatWireMessage wire, string channel, string groupId, bool mine, string opId, long serverTs, OutgoingSend rec)
         {
             string text = wire != null ? (wire.text ?? "") : "";
             string sender = wire != null ? (wire.senderName ?? "") : "";
@@ -673,10 +923,13 @@ namespace CardPresentation
                 if (string.IsNullOrEmpty(sender)) sender = rec != null && rec.EchoTemplate != null ? (rec.EchoTemplate.Sender ?? "") : (ProfileData.PlayerName ?? "");
                 if (string.IsNullOrEmpty(pid)) pid = OwnPid();
             }
+            bool alliance = string.Equals(channel, SocialCloudChannels.Alliance, StringComparison.Ordinal);
+            string aid = "";
+            if (alliance) aid = wire != null && !string.IsNullOrEmpty(wire.allianceId) ? wire.allianceId : (rec != null && !string.IsNullOrEmpty(rec.AllianceId) ? rec.AllianceId : (groupId ?? ""));
             return new SocialData.ChatMessage
             {
                 Type = SocialData.ChatMessage.TypeMessage,
-                Channel = SocialCloudChannels.Global,
+                Channel = channel,
                 Sender = sender,
                 PlayerId = pid,
                 Text = text,
@@ -691,14 +944,17 @@ namespace CardPresentation
                 TranslatedText = null,
                 ServerId = wire != null ? wire.id : 0,
                 ClientOpId = opId,
+                Source = SocialData.ChatMessage.SourceCloud,      // 🔶 会话454：服务端回执/历史来源（云在线接管时可见）
+                AllianceId = alliance ? aid : null,
             };
         }
 
-        static void ApplyServerFields(SocialData.ChatMessage local, ChatWireMessage wire, long serverTs, string opId)
+        static void ApplyServerFields(SocialData.ChatMessage local, ChatWireMessage wire, long serverTs, string opId, string channel, string groupId)
         {
             if (local == null || wire == null) return;
+            bool alliance = string.Equals(channel, SocialCloudChannels.Alliance, StringComparison.Ordinal);
             local.Type = SocialData.ChatMessage.TypeMessage;
-            local.Channel = SocialCloudChannels.Global;
+            local.Channel = channel;
             local.Sender = string.IsNullOrEmpty(wire.senderName) ? (local.Sender ?? "") : wire.senderName;
             local.PlayerId = string.IsNullOrEmpty(wire.senderPid) ? (string.IsNullOrEmpty(local.PlayerId) ? OwnPid() : local.PlayerId) : wire.senderPid;
             local.Text = wire.text ?? local.Text ?? "";
@@ -706,31 +962,46 @@ namespace CardPresentation
             local.Time = "";
             local.Mine = true;
             local.ServerId = wire.id;
+            local.Source = SocialData.ChatMessage.SourceCloud;    // 🔶 会话454：回退回显行就地升级为服务端消息（云来源）
+            if (alliance) local.AllianceId = !string.IsNullOrEmpty(wire.allianceId) ? wire.allianceId : (string.IsNullOrEmpty(groupId) ? local.AllianceId : groupId);
+            else local.AllianceId = null;
             if (!string.IsNullOrEmpty(opId)) local.ClientOpId = opId;
             if (string.IsNullOrEmpty(local.AvatarArt)) local.AvatarArt = ProfileData.AvatarArt;
         }
 
-        // ============================================================ Global 发送 chat.send
+        // ============================================================ 发送 chat.send（Global / Alliance）
 
-        /// <summary>ChatSend.Send 的云端分叉：仅云在线 + Global + 非空模板时受理（异步）。返回 true = 已交给本桥（回执/失败回退由本桥收口）；
-        /// false = 不归云端（离线/降级/未启用 / Alliance / 参数不全）⇒ 调用方继续既有本地 TryPost 路径，逐字不变。</summary>
+        /// <summary>ChatSend.Send 的云端分叉：仅云在线 + 该频道此刻归云接管 + 非空模板时受理（异步）。返回 true = 已交给本桥（回执/失败回退由本桥收口）；
+        /// false = 不归云端（离线/降级/未启用 / Alliance 但不在当前云联盟 overlay / 参数不全 / 超长）⇒ 调用方继续既有本地 TryPost 路径，逐字不变。</summary>
         public static bool TryBeginSend(ChatPanel win, string channel, string text, SocialData.ChatMessage localTemplate)
         {
-            if (win == null || localTemplate == null) return false;
-            if (!string.Equals(channel, SocialCloudChannels.Global, StringComparison.Ordinal)) return false;   // 🔶 Alliance 仍本地
+            if (win == null) return false;
+            return TryBeginSendOnChannel(channel, text, localTemplate);
+        }
+
+        /// <summary>🔶 会话454 · 发送派发的核心（同一份逻辑；不依赖窗口实例，自检/诊断可直接调）。</summary>
+        public static bool TryBeginSendOnChannel(string channel, string text, SocialData.ChatMessage localTemplate)
+        {
+            if (localTemplate == null) return false;
+            string ch = CanonicalChannel(channel);
+            if (ch == null) return false;                                     // 未知频道 ⇒ 不归云
             // 与既有本地写口同一道长度闸（ChatSend.CharLimit = 200）：超长由 ChatSend 原路径 TryPost 拒收 too_long、返回 false、保留输入，
             // 不在云端「先受理再被服务端 400」⇒ 云在线时超长发送的同步语义与离线一致。
             if (!string.IsNullOrEmpty(text) && text.Length > ChatSend.CharLimit) return false;
             bool online;
             try { online = IsCloudOnline; } catch (Exception) { online = false; }
             if (!online) return false;
+            if (!IsChannelCloudActive(ch)) return false;                       // Alliance：无当前云盟 / overlay 无效 ⇒ 走本地旧路径；Global 在线即归云
+            string allyGid = ch == SocialCloudChannels.Alliance ? CloudAllianceGroupId() : "";
+            if (ch == SocialCloudChannels.Alliance && allyGid.Length == 0) return false;
 
             long now = WallMs();
             var rec = new OutgoingSend
             {
                 OpId = "wfchat-" + Guid.NewGuid().ToString("N"),   // 1..80 可打印字符；每条消息唯一
                 OwnerPid = OwnPid(),
-                Channel = SocialCloudChannels.Global,
+                Channel = ch,                                      // 🔶 会话454：按实际频道发（Alliance ⇒ 服务端按发送者当前所在盟入桶）
+                AllianceId = allyGid,
                 RawText = text ?? "",
                 NormText = NormText(text),
                 CreatedAtMs = now,
@@ -753,7 +1024,7 @@ namespace CardPresentation
                 return true;
             }
 
-            Debug.Log(LogPrefix + "chat.send → opId=" + rec.OpId + " channel=Global len=" + rec.RawText.Length + "（异步受理；回执前不写本地表）");
+            Debug.Log(LogPrefix + "chat.send → opId=" + rec.OpId + " channel=" + rec.Channel + " len=" + rec.RawText.Length + "（异步受理；回执前不写本地表）");
             try
             {
                 SocialCloudRuntime.Post(SocialCloudOps.ChatSend, json, delegate(SocialCloudResult r) { HandleSendResult(rec, r); });
@@ -829,73 +1100,80 @@ namespace CardPresentation
                 return;
             }
 
+            string channel = rec.Channel ?? SocialCloudChannels.Global;
+            bool alliance = string.Equals(channel, SocialCloudChannels.Alliance, StringComparison.Ordinal);
+            // 🔶 会话454：Alliance 回执的 allianceId 以服务端为准（缺省回落发送时 overlay 的盟）；Global 恒空。
+            string groupId = alliance ? (!string.IsNullOrEmpty(wire.allianceId) ? wire.allianceId : (rec.AllianceId ?? "")) : "";
             long ts = WireTimestamp(wire, now);
-            if (wire.channel != null && wire.channel.Length > 0 && !string.Equals(wire.channel, SocialCloudChannels.Global, StringComparison.Ordinal))
+            if (wire.channel != null && wire.channel.Length > 0 && !string.Equals(wire.channel, channel, StringComparison.Ordinal))
             {
-                // 请求的是 Global，服务端却回别的频道：不认（按不确定失败回退；历史只并 Global）
+                // 请求的是 channel，服务端却回别的频道：不认（按不确定失败回退；历史只并本频道）
                 FallbackSend(rec, "ack_channel_mismatch:" + wire.channel, 0, true);
                 return;
             }
 
-            var existing = FindLocalByServerId(wire.id);
+            var existing = FindLocalByServerId(wire.id, channel);
             if (existing == null) existing = FindLocalByOpId(rec.OpId);
             if (existing != null)
             {
                 // 已被历史回声先行并入 / 之前对账过：只补字段，不追加
-                ApplyServerFields(existing, wire, ts, rec.OpId);
+                ApplyServerFields(existing, wire, ts, rec.OpId, channel, groupId);
                 rec.Acked = true;
                 rec.LocalMessage = existing;
                 if (!rec.Counted) { rec.Counted = true; ChatSend.NoteCloudSendLanded(rec.RawText); }
                 SendAckCount++;
-                try { SocialOfflineStore.ImportCloudChat(SocialCloudChannels.Global, null, true); } catch (Exception e) { Debug.LogWarning(LogPrefix + "回执更新落盘异常：" + e.GetType().Name); }
-                Debug.Log(LogPrefix + "chat.send 回执命中已有行（不重复追加）opId=" + rec.OpId + " id=" + wire.id + " replay=" + (idempotentReplay ? "1" : "0"));
+                try { SocialOfflineStore.ImportCloudChat(channel, null, true); } catch (Exception e) { Debug.LogWarning(LogPrefix + "回执更新落盘异常：" + e.GetType().Name); }
+                Debug.Log(LogPrefix + "chat.send 回执命中已有行（不重复追加）opId=" + rec.OpId + " channel=" + channel + " id=" + wire.id + " replay=" + (idempotentReplay ? "1" : "0"));
                 return;
             }
 
             var loc = rec.LocalMessage;
-            if (loc != null && IsLocalOwnEchoCandidate(loc, wire, ts))
+            if (loc != null && IsLocalOwnEchoCandidate(loc, wire, ts, channel))
             {
                 // 看门狗先回退、回执迟到（或失败回退后重试成功）：把本机回显就地升级为服务端消息
-                ApplyServerFields(loc, wire, ts, rec.OpId);
+                ApplyServerFields(loc, wire, ts, rec.OpId, channel, groupId);
                 rec.Acked = true;
                 if (!rec.Counted) { rec.Counted = true; ChatSend.NoteCloudSendLanded(rec.RawText); }
                 SendAckCount++;
-                try { SocialOfflineStore.ImportCloudChat(SocialCloudChannels.Global, null, true); } catch (Exception e) { Debug.LogWarning(LogPrefix + "回执升级落盘异常：" + e.GetType().Name); }
-                Debug.Log(LogPrefix + "chat.send 迟到/重试回执：本机回显升级为服务端消息 opId=" + rec.OpId + " id=" + wire.id + " replay=" + (idempotentReplay ? "1" : "0"));
+                try { SocialOfflineStore.ImportCloudChat(channel, null, true); } catch (Exception e) { Debug.LogWarning(LogPrefix + "回执升级落盘异常：" + e.GetType().Name); }
+                Debug.Log(LogPrefix + "chat.send 迟到/重试回执：本机回显升级为服务端消息 opId=" + rec.OpId + " channel=" + channel + " id=" + wire.id + " replay=" + (idempotentReplay ? "1" : "0"));
                 return;
             }
 
-            var msg = BuildFromWire(wire, true, rec.OpId, ts, rec);
+            var msg = BuildFromWire(wire, channel, groupId, true, rec.OpId, ts, rec);
             var fresh = new List<SocialData.ChatMessage>(1) { msg };
             rec.Acked = true;
             rec.LocalMessage = msg;
             int added = 0;
             if (!rec.Counted) { rec.Counted = true; ChatSend.NoteCloudSendLanded(rec.RawText); }
             SendAckCount++;
-            try { added = SocialOfflineStore.ImportCloudChat(SocialCloudChannels.Global, fresh, false); }
+            try { added = SocialOfflineStore.ImportCloudChat(channel, fresh, false); }
             catch (Exception e) { Debug.LogWarning(LogPrefix + "回执并入本地表异常：" + e.GetType().Name); }
             if (added > 0) HistoryImportedCount += added;
-            Debug.Log(LogPrefix + "chat.send 回执成功 opId=" + rec.OpId + " id=" + wire.id + " added=" + added + " replay=" + (idempotentReplay ? "1" : "0")
+            Debug.Log(LogPrefix + "chat.send 回执成功 opId=" + rec.OpId + " channel=" + channel + " id=" + wire.id + " added=" + added + " replay=" + (idempotentReplay ? "1" : "0")
                       + "（按服务端 senderName/senderPid/ts 并入本地表）");
         }
 
-        static bool IsLocalOwnEchoCandidate(SocialData.ChatMessage loc, ChatWireMessage wire, long serverTs)
+        static bool IsLocalOwnEchoCandidate(SocialData.ChatMessage loc, ChatWireMessage wire, long serverTs, string channel)
         {
             if (loc == null || wire == null) return false;
             if (loc.ServerId != 0 || !loc.Mine) return false;
-            if (!string.Equals(loc.Channel, SocialCloudChannels.Global, StringComparison.Ordinal)) return false;
+            if (!string.Equals(loc.Channel, channel, StringComparison.Ordinal)) return false;
             if (!string.Equals(NormText(loc.Text), NormText(wire.text), StringComparison.Ordinal)) return false;
             if (Math.Abs(loc.TimestampMs - serverTs) > ReconcileWindowMs) return false;
             return IsInLocalTable(loc);
         }
 
-        /// <summary>云端发送失败/未确认的统一收口：不声称成功，回退既有本地 TryPost 回显 + 离线风格提示。幂等（同记录只回退一次）。</summary>
+        /// <summary>云端发送失败/未确认的统一收口：不声称成功，回退既有本地 TryPost 回显 + 离线风格提示。幂等（同记录只回退一次）。
+        /// 🔶 会话454：回退落在 `rec.Channel`（Global / Alliance），标 `Source=SourceCloudFallback`（云在线接管期间仍画出来，是本机回显不是服务端消息）。</summary>
         static void FallbackSend(OutgoingSend rec, string why, int http, bool ambiguous)
         {
             if (rec == null || rec.FallbackDone) return;
             rec.FallbackDone = true;
             rec.FallbacksSeen++;
             long now = WallMs();
+            string channel = rec.Channel ?? SocialCloudChannels.Global;
+            bool alliance = string.Equals(channel, SocialCloudChannels.Alliance, StringComparison.Ordinal);
 
             var msg = rec.EchoTemplate;
             if (msg == null)
@@ -903,7 +1181,7 @@ namespace CardPresentation
                 msg = new SocialData.ChatMessage
                 {
                     Type = SocialData.ChatMessage.TypeMessage,
-                    Channel = SocialCloudChannels.Global,
+                    Channel = channel,
                     Sender = ProfileData.PlayerName,
                     Mine = true,
                     AvatarArt = ProfileData.AvatarArt,
@@ -911,7 +1189,10 @@ namespace CardPresentation
                     TimestampMs = now,
                 };
             }
+            msg.Channel = channel;
             msg.ServerId = 0;
+            msg.Source = SocialData.ChatMessage.SourceCloudFallback;      // 🔶 会话454：云发送失败的本机回退回显（不是服务端消息；离线后照旧算本地历史）
+            msg.AllianceId = alliance ? (rec.AllianceId ?? "") : null;
             // 🔶 只有「不确定是否已入库」的回退才保留 opId：历史轮询里同文本的己方回声据此就地升级；确定失败（4xx/429/未认证）不参与对账。
             msg.ClientOpId = ambiguous ? rec.OpId : null;
             if (msg.TimestampMs <= 0) msg.TimestampMs = now;
@@ -920,7 +1201,7 @@ namespace CardPresentation
             string reject = "";
             try
             {
-                var res = SocialOfflineStore.TryPost(SocialCloudChannels.Global, msg);
+                var res = SocialOfflineStore.TryPost(channel, msg);
                 posted = res != null && res.Posted;
                 if (res != null && !res.Posted) reject = res.Reason ?? "rejected";
             }
@@ -939,7 +1220,7 @@ namespace CardPresentation
             string notice = OfflineSendFallbackNotice;
             ChatPanel.LastOfflineNotice = notice;
             try { MessageToast.Show(notice, false); } catch (Exception) { }
-            Debug.LogWarning(LogPrefix + "chat.send 未获云端确认（" + why + " http=" + http + "）⇒ 回退既有本地 TryPost 回显 posted=" + (posted ? "1" : "0")
+            Debug.LogWarning(LogPrefix + "chat.send 未获云端确认（channel=" + channel + "，" + why + " http=" + http + "）⇒ 回退既有本地 TryPost 回显 posted=" + (posted ? "1" : "0")
                       + (posted ? "" : " reason=" + reject) + " opId=" + rec.OpId + " ambiguous=" + (ambiguous ? "1" : "0") + "；⛔ 未声称已送达云端，已提示：" + notice);
         }
 
@@ -1198,6 +1479,9 @@ namespace CardPresentation
             _cloudTrans.Clear();
             _reports.Clear();
             _sessionPid = null;
+            _activeChannel = "";
+            _activeGroupId = "";
+            _viewKey = null;
             _cursor = 0;
             _nextPollAtMs = 0;
             _pollingActive = false;

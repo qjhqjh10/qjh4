@@ -18593,6 +18593,9 @@ public static class MainMenuScene
         B106_W8_Assert.Run(); _sink.Pass += B106_W8_Assert.Pass; _sink.Fail += B106_W8_Assert.Fail;
         CheckB106W29(menu);
         B103F4_Assert.RunAllianceJoin(); _sink.Pass += B103F4_Assert.AllyPass; _sink.Fail += B103F4_Assert.AllyFail;
+        // 🆕 会话454：联盟「加入」页——有待处理邀请时公开区整体排在邀请列表下方（原版 VLG spacing 25）+ 行尾按钮 Hit 压过 InfoHit。
+        //   自建/自拆一扇 SocialWindow、写盘只落临时 OverrideRoot、收尾还原联盟内存态（同 B103F4 的夹具口径）。
+        Alliance454Layout_Assert.Run(); _sink.Pass += Alliance454Layout_Assert.Pass; _sink.Fail += Alliance454Layout_Assert.Fail;
         B108A10_Assert.RunModeViewport(); _sink.Pass += B108A10_Assert.Pass; _sink.Fail += B108A10_Assert.Fail;
         B109_E16_AspectClamp_Assert.Run(); _sink.Pass += B109_E16_AspectClamp_Assert.Pass; _sink.Fail += B109_E16_AspectClamp_Assert.Fail;
         B110_S1_Assert.Run(); _sink.Pass += B110_S1_Assert.Pass; _sink.Fail += B110_S1_Assert.Fail; B114_W5_Assert.Run(); _sink.Pass += B114_W5_Assert.Pass; _sink.Fail += B114_W5_Assert.Fail;

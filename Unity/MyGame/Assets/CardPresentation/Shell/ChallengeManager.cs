@@ -498,6 +498,18 @@ namespace CardPresentation
 
         // ============================================================ ⑨ 挑战钮（原版 `ChallengeButton.OnButtonClick`，110 行）
 
+        /// <summary>挂起项的模式键 → 供 `Loc.T` 查的**官方词条键**（会话454）：
+        /// 离线/P2P 本地挂起项存的本来就是词条键（如 `MainMenu/GameMode/Skirmish`，见既有自检夹具）⇒ 原样返回，行为逐字不变；
+        /// 自有云 `duel.inbox` 入队的项把线上枚举 `Skirmish`/`Classic` 原样存在 `PracticeChallenge.ModeKey`（其它消费者如 `TryChallengeMatchStart` 仍要它原样）
+        /// ⇒ 只在显示这一处折成官方词条键。判据 = 原版 `ChallengeButton.OnButtonClick`：`isClassic ? "MainMenu/GameMode/Classic" : "MainMenu/GameMode/Skirmish"` 再 `GetTermTranslation`（`d:/2/tools/cpp2il/out_cpp2il_dev_ilspy/ChallengeButton.cs`）。</summary>
+        static string PendingModeTerm(string modeKey)
+        {
+            if (string.Equals(modeKey, SocialCloudDuelModes.Skirmish, StringComparison.Ordinal)
+                || string.Equals(modeKey, SocialCloudDuelModes.Classic, StringComparison.Ordinal))
+                return SocialCloudDuelBridge.ModeLocKey(modeKey);
+            return modeKey;
+        }
+
         /// <summary>≡ 原版 `ChallengeButton.OnButtonClick()`（110 行）的**本地那一半**：
         /// ① `challenges.Count > 0` ⇒ 用 `Demo/FriendsMenu/ReceiveChallenge` 格式化一句
         ///   （`{0}` = 对方名、`{1}` = 模式词条），弹**两颗钮**的确认框（OK = 接受 / Cancel = 撤回）；
@@ -512,7 +524,9 @@ namespace CardPresentation
             if (pending.Count > 0)
             {
                 var c = pending[0];
-                string modeText = string.IsNullOrEmpty(c.ModeKey) ? null : Loc.T(c.ModeKey);
+                // 🔴 会话454：原先直接 `Loc.T(c.ModeKey)` —— 自有云挂起项的 ModeKey 是线上枚举 "Skirmish"/"Classic" ⇒ 缺词条、确认框印英文原名。
+                //   现在只在显示口经 `PendingModeTerm` 换成官方词条键（中文档 → 小冲突 / 经典；英文档 → Skirmish / Classic）。
+                string modeText = string.IsNullOrEmpty(c.ModeKey) ? null : Loc.T(PendingModeTerm(c.ModeKey));
                 string msg = string.Format(Loc.T("Demo/FriendsMenu/ReceiveChallenge"),
                                            c.PlayerName ?? string.Empty, modeText ?? string.Empty);
                 var wm = WindowsManager.Get();

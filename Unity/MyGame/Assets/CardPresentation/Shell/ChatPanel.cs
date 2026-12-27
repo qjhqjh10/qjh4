@@ -819,6 +819,8 @@ namespace CardPresentation
             }
             OptionsFor = null;
             CheckChatBan();
+            // 🔶 会话454（自建云聊天桥）：切页后立刻停旧频道轮询并清游标；下一拍 Tick 按新页重新起算（Alliance 仅云在线∧当前云盟 overlay 有效时才归云，否则走旧本地视图/本地发送）。
+            if (SocialCloudRuntime.Enabled) SocialCloudChatBridge.OnChannelChanged(this);
         }
 
         /// <summary>🔶 自己设计（非原版文案）：离线无法上报时的明确边界提示（`Report message` 确认之后弹；⛔ 不写「举报已提交」）。</summary>
@@ -1229,8 +1231,19 @@ namespace CardPresentation
                 return;
             }
             input.BeginEdit();
-            Debug.Log("[Chat] 输入框进入编辑 —— ⚠️ **离线**：打进去的字按发送键只会在**本机**回显一行、对端收不到"
-                    + "（原版这一路走 Photon Chat，已关服；用户 2026-09-26 口径「网络聊天暂不做，界面照建」）。");
+            // 🔶 会话454：日志按「当前频道此刻是否由自有云接管」如实输出（只改措辞，不改行为）；未接管/离线时保留原离线文案逐字不变。
+            string channel = win != null ? win.CurrentChannelName : "Global";
+            bool cloudTakeover = SocialCloudChatBridge.IsChannelCloudActive(channel);
+            if (cloudTakeover)
+            {
+                Debug.Log("[Chat] 输入框进入编辑 —— 当前频道「" + channel + "」由自有云在线接管：按发送键将走自有云 chat.send（channel=" + channel
+                        + "，异步受理；回执成功才作为服务端消息并入，失败则本机回显并提示未送达云端）。");
+            }
+            else
+            {
+                Debug.Log("[Chat] 输入框进入编辑 —— ⚠️ **离线**：打进去的字按发送键只会在**本机**回显一行、对端收不到"
+                        + "（原版这一路走 Photon Chat，已关服；用户 2026-09-26 口径「网络聊天暂不做，界面照建」）。");
+            }
         }
 
         /// <summary>= 原版 `ChatPanel.Update()` 里那条「**回车发送**」（判据 `decomp_full/ChatPanel__Update.c:7-16`）：
@@ -1295,10 +1308,11 @@ namespace CardPresentation
                 // 原版 `ChatMessageData.timestamp` 是**服务器**毫秒；本地没有服务器时钟 ⇒ 取本机 UTC（`TimeText` 会算成「几秒前」）
                 TimestampMs = (long)(System.DateTime.UtcNow - new System.DateTime(1970, 1, 1, 0, 0, 0, System.DateTimeKind.Utc)).TotalMilliseconds,
             };
-            // 🔶 自己设计（非原版 · 服务器相关 / 会话453 自建云聊天桥）：云在线且当前是 Global ⇒ 走自建云 `chat.send`（异步受理）。
+            // 🔶 自己设计（非原版 · 服务器相关 / 会话453 自建云聊天桥；会话454 扩到 Alliance）：云在线且该频道此刻归云接管 ⇒ 走自建云 `chat.send`（异步受理）。
+            //   · Global：云在线即归云；Alliance：云在线 ∧ 当前云盟 overlay 有效（SocialCloudChatBridge.IsChannelCloudActive）。
             //   · 不立即 TryPost 假装已发出：回执成功才由桥按服务端 message.id/senderPid/文本并入本地表；
             //   · 失败/超时/401/畸形回包由桥回退到本方法原来那条 `SocialOfflineStore.TryPost` 本机回显 + 离线风格提示；
-            //   · 只有 Global 走云（Alliance 仍本地）；离线/降级/未启用时 TryBeginSend 直接返回 false ⇒ 下面逐字不变。
+            //   · 离线/降级/未启用 / Alliance 但不在云联盟 overlay ⇒ TryBeginSend 返回 false ⇒ 下面本地模拟路径逐字不变。
             if (SocialCloudChatBridge.TryBeginSend(win, channel, text, msg))
             {
                 input.EndEdit(true);      // 已异步受理：与原版发完清输入框一致（回执前不写本地表；失败回退由桥本机回显）
@@ -1435,8 +1449,8 @@ namespace CardPresentation
         void Update()
         {
             ChatMessageRow.TickTranslations();   // 会话447：到期的离线翻译请求按 onError 收口（无请求时是一次空表早退）
-            // 🔶 自己设计（非原版 · 服务器相关 / 会话453 自建云聊天桥）：只有自建云开关打开时才驱动桥的主线程 Tick
-            //（Global 历史轮询 / 云端在途翻译·发送·举报看门狗）；默认关闭 ⇒ 这一行不进，旧离线路径零新增工作、零线程/网络/UI。
+            // 🔶 自己设计（非原版 · 服务器相关 / 会话453 自建云聊天桥；会话454 扩到 Alliance + 接管态重画）：只有自建云开关打开时才驱动桥的主线程 Tick
+            //（当前云接管频道的历史轮询 / 登录·降级·入退盟时重画视图 / 云端在途翻译·发送·举报看门狗）；默认关闭 ⇒ 这一行不进，旧离线路径零新增工作、零线程/网络/UI。
             if (SocialCloudRuntime.Enabled) SocialCloudChatBridge.Tick(this);
             var input = ChatSend.InputOf(this);
             if (input == null || !input.Editing) return;

@@ -562,7 +562,8 @@ namespace CardPresentation
             if (_chatPreview == null) return;
             bool inAlliance = SocialData.AllianceIsMember;
             if (!inAlliance) { AllianceChannelPreviewCount = 0; SetChatPreviewVisible(false); return; }
-            var all = SocialData.ChatMessages;
+            // 🔶 会话454：与聊天窗同一取数口 —— 只有自有云在线∧当前云盟 overlay 有效时才只取 Alliance 云来源行；否则原表本体（旧行为零变化）。
+            var all = SocialCloudChatBridge.VisibleMessagesForChannel(SocialData.AllianceChatChannel);
             var picked = new System.Collections.Generic.List<SocialData.ChatMessage>();
             for (int i = all.Count - 1; i >= 0 && picked.Count < 2; i--)
                 if (all[i] != null && all[i].Channel == SocialData.AllianceChatChannel) picked.Insert(0, all[i]);
@@ -2094,8 +2095,11 @@ namespace CardPresentation
         ///    我们的窗只有 `RootRect(anchor)` 那条算式、**没有「已建好后按锚点重排」的口**
         ///    （那口在 `AllianceMemberOptionsPopup.cs` / `WindowsManager.cs`，**不在本批白名单内**）⇒ 仍居中。~~
         ///    🔴 **2026-10-28（B89-E22 · 账 30③）已补**：`AllianceMemberOptionsPopup.SetAnchor(Vector2?)`
-        ///    就是那个「已建好后按锚点重排」的口（内部复用同一份 `RootRect(anchor)` 重建，⛔ 不是另一套平移算式），
-        ///    本方法把**成员行矩形 `rowRow` 的中心**当锚点传给它 ⇒ 窗贴到被点的那一行上（原版 `SetPosition` 的等价物）。</para>
+        ///    就是那个「已建好后按锚点重排」的口（内部复用同一份 `RootRect(anchor)` 重建，⛔ 不是另一套平移算式）。
+        ///    🆕 **2026-12-27（会话454）订正**：原版落点**不是行中心** —— 反汇编 `AllianceView.OnMemberClicked`（RVA 0x7AFD20）：
+        ///    `transform.position = memberTransform.position` 之后把 `anchoredPosition.y` 再减 `memberRect.height × 0.5`；
+        ///    本窗 pivot=(0.5,0) ⇒ **整窗底边中点落在被点成员行的底边中点**（行内 x 取行中心）。
+        ///    现在传 `AnchorForRow(rowRow)`；旧代码传行中心、而 `RootRect` 又把窗绕锚点竖直居中 ⇒ 落点偏低半行。</para>
         /// <para>⇒ 因此 `Promote / Demote / Kick` 三颗（要 `outrank = SameGroup &amp;&amp; Role &lt; MyRole`）
         /// 只在**真有 role 数据**时才出现；`Quit` 只在「点的是自己」时出。这是「只知道这些」时的诚实子集。</para></summary>
         static void OpenMemberOptions(SocialData.Member m, PxRect rowRow)
@@ -2122,9 +2126,9 @@ namespace CardPresentation
             };
             var win = WindowsManager.OpenAllianceMemberOptions(mv);
             // 🆕 2026-10-28（B89-E22 · 账 30③）：把窗摆到**被点的那一行**上
-            //   （原版 `OnMemberClicked` 里 `WindowsManager.OpenWindow(...)` 之后那次 `SetPosition`）。
-            //   锚点取行矩形中心 —— 与 `RootRect(anchor)` 那条既有算式同一份口径（⛔ 不在这里另算一遍）。
-            if (win != null) win.SetAnchor(new Vector2((rowRow.x1 + rowRow.x2) * 0.5f, (rowRow.y1 + rowRow.y2) * 0.5f));
+            //   （原版 `OnMemberClicked`：先 `position = 行位置`，再把 `anchoredPosition.y` 减行高一半）。
+            //   🆕 会话454：落点 = 行底边中点（原版 pivot(0.5,0) 的窗底边贴住行底边）—— 算式只在 `AnchorForRow` 一处。
+            if (win != null) win.SetAnchor(AllianceMemberOptionsPopup.AnchorForRow(rowRow));
             Debug.Log("[Alliance] 点成员行 ⇒ 开 `AllianceMemberOptionsPopup`（原版 `AllianceView.OnMemberClicked`），"
                     + "并把窗摆到那一行（`SetAnchor`）。`Role`/`IsFriend` 本地无数据 ⇒ "
                     + "权限那三颗（Promote/Demote/Kick）不会出现。"

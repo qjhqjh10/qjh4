@@ -180,11 +180,18 @@ namespace CardPresentation
             public string AvatarArt;
             /// <summary>行高。&lt;= 0 就用原版 `_DefaultItemSize` = 60。</summary>
             public float Height; public string TranslatedText;   // TranslatedText = 原版 `ChatMessageData.translatedMessage`（译好的正文；**非空** ⇒ `GetMessage()` 用它，见 `Text()`）。写方 = 远端 `TranslationService` 成功回调（P3/关服）⇒ 本地恒 null。🆕 2026-10-31 `B109_E21`（追加在同物理行 ⇒ 本文件零行号漂移）
-            // 🔶 自己设计（非原版 · 服务器相关 · 会话453 自建云聊天桥，SocialCloudChatBridge）：下面两格只服务自建云 Global 频道，离线本地消息默认 0 / null（旧行为不变）。
+            // 🔶 自己设计（非原版 · 服务器相关 · 会话453 自建云聊天桥，SocialCloudChatBridge）：下面两格只服务自建云频道（Global / Alliance），离线本地消息默认 0 / null（旧行为不变）。
             /// <summary>🔶 服务端消息 id（`chat.send.message.id` / `chat.history.messages[].id`）；0 = 纯本地消息（无服务端身份，不参与云端举报/历史去重）。</summary>
             public long ServerId;
             /// <summary>🔶 云端发送的客户端幂等键 `opId`（`chat.send.opId`）；不确定失败后的本地回退行也保留它，供历史轮询把己方回声就地升级（见 SocialCloudChatBridge）；null/"" = 非云端发送。</summary>
             public string ClientOpId;
+            // 🔶 自己设计（非原版 · 服务器相关 · 会话454）：来源 + 联盟云消息所属盟。只用于「自有云在线接管某频道时只画云来源行」的显示过滤；
+            //   离线/降级/登出根本不读这两格（原表照画，旧行为零变化）。旧档缺这两格 ⇒ Source=0 / AllianceId=null（本地来源）。
+            /// <summary>🔶 0 = 本地离线/合成样例或离线模拟发送 · 1 = 自有云回执/历史 · 2 = 自有云发送未获确认时的本机回退回显（仍是本机行，不是服务端消息）。</summary>
+            public int Source;
+            /// <summary>🔶 仅 Channel=Alliance 且来自自有云时非空：服务端 `allianceId`（服务器按盟分桶；换盟后旧盟消息不混进新盟频道）。</summary>
+            public string AllianceId;
+            public const int SourceLocal = 0, SourceCloud = 1, SourceCloudFallback = 2;
         }
 
         static readonly List<ChatMessage> _chat = new List<ChatMessage>();

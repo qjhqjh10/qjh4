@@ -8,6 +8,9 @@
 //      · 应答：收到方按 OK → `duel.respond {id,accept:true}`；取消/拒绝 → `duel.respond {id,accept:false}`；
 //        发出方撤回 → `duel.cancel {id}`（在本地 `Reset` 清字段之前先捕获邀请 id）；
 //      · **只做信令**：任何 accepted 都不会调用 `ChallengeManager.TryChallengeMatchStart` / 开任何对局；只给如实提示「联机对局开局暂缓」。
+//      · 等待态（会话454，照原版 `StartChallengeWithUser`）：`duel.send` ack pending 后在既有 `WindowsManager` 弹原版那扇单钮模态窗
+//        `Demo/FriendsMenu/WaitingOpponent`（「等待对手...」/「取消」）压住决斗弹窗（原版 `ShowPopUp(…, "Demo/MainMenu/CancelButton", () => CancelDueling(fromClick:true))`）；
+//        邀请终态 / 本地撤回 / 掉线时收起，底下决斗弹窗回前台（= 原版 `CancelDueling(fromClick:false) → HidePopUp → ShowPreviousWindow`），⛔ 仍不自动开局。
 //
 // 口径（与 SocialCloudRuntime / SocialCloudConfig / SettingsWindow.SocialCloud 头注释一致）：
 //   · **默认关闭**：`SocialCloudRuntime.Enabled == false` ⇒ `Tick` 立刻返回（零网络/零对象）；`TryHandleDuelModePressed` 返回 false ⇒
@@ -35,8 +38,13 @@ namespace CardPresentation
         public const string LogPrefix = "[CloudDuel] ";
         /// <summary>收件箱轮询间隔（秒；主线程 unscaled 累计）。</summary>
         public const float PollIntervalSeconds = 2f;
-        /// <summary>收到方接受成功后如实弹出的提示（🔶 自拟文案）：只表示云端信令回执，不表示已开局。</summary>
-        public const string AcceptedInfoNotice = "邀请已接受（🔶 自有云信令；联机对局开局暂缓）";
+        /// <summary>收到方接受成功后如实弹出的提示（🔶 自拟文案）：只表示云端信令回执，不表示已开局。
+        /// 🔴 会话454：玩家可见文案 ⛔ 不带 `🔶`（U+1F536）—— 游戏内 NotoSerifCJK SDF 没有这个字形，会显示成豆腐块 □ 并刷 TMP 缺字告警；
+        /// 「自有云信令」几个字保留自设计语义。`🔶` 只留在日志 / 注释里。</summary>
+        public const string AcceptedInfoNotice = "邀请已接受（自有云信令；联机对局开局暂缓）";
+        /// <summary>原版 `ChallengeManager.StartChallengeWithUser` 等待对手时弹出的单钮模态窗（`WindowsManager__ShowPopUp` 实参键）：正文 / 取消钮。</summary>
+        public const string WaitingOpponentMessageKey = "Demo/FriendsMenu/WaitingOpponent";
+        public const string WaitingOpponentCancelKey = "Demo/MainMenu/CancelButton";
         /// <summary>`duel.send` 的 playFirst：原版弹窗路径不带先手选择 ⇒ 省略由服务端缺省 true；本桥显式发 true（与 DTO 默认一致）。</summary>
         public const bool DefaultPlayFirst = true;
 
@@ -181,6 +189,10 @@ namespace CardPresentation
         static string _sessionPid;
         static int _lastBeatCount;       // 观察到的运行时心跳计数（同一进程内只增；回退/重登后变小 ⇒ 新会话）
 
+        // 会话454：发出去且已 ack pending 时，照原版 `StartChallengeWithUser` 弹出的「等待对手...」模态窗（本桥建的那一扇；只读诊断用）。
+        static PopUpGameWindow _waitingPopup;
+        static string _waitingPopupInvitationId;
+
         static readonly Dictionary<string, string> _friendsByName = new Dictionary<string, string>(StringComparer.Ordinal);
         static readonly Dictionary<string, string> _directoryByName = new Dictionary<string, string>(StringComparer.Ordinal);
         static float _friendsCacheAt = -1f, _directoryCacheAt = -1f;
@@ -227,6 +239,10 @@ namespace CardPresentation
         public static int KnownInvitationCount { get { return _known.Count; } }
         public static int FriendCacheCount { get { return _friendsByName.Count; } }
         public static int DirectoryCacheCount { get { return _directoryByName.Count; } }
+        /// <summary>会话454（只读诊断）：本桥弹出的原版「等待对手...」模态窗是否还开着（没弹 / 已收起 = false）。</summary>
+        public static bool WaitingOpponentShown { get { return _waitingPopup != null && _waitingPopup.CurrentState != WindowState.Closed; } }
+        /// <summary>会话454（只读诊断）：等待窗对应的邀请 id（没弹 = null/空）。</summary>
+        public static string WaitingOpponentInvitationId { get { return _waitingPopupInvitationId ?? ""; } }
 
         // ============================================================ Unity 启动（默认关 ⇒ 不建对象；只在 Enabled 时挂隐藏泵）
 
@@ -323,6 +339,7 @@ namespace CardPresentation
         /// <summary>自检/换局用：清空本桥全部静态态（⛔ 不清运行时；不碰 PlayerPrefs）。</summary>
         public static void ResetForTest()
         {
+            HideWaitingOpponent("reset_for_test");
             _known.Clear();
             _pendingById.Clear();
             _respondInFlight.Clear();
@@ -428,7 +445,7 @@ namespace CardPresentation
 
             if (_inFlightSend != null || !string.IsNullOrEmpty(_activeOutInvitationId))
             {
-                string busyNotice = "已有一条等待回应的挑战邀请（🔶 自有云信令），请先等待回应或撤回。";
+                string busyNotice = "已有一条等待回应的挑战邀请（自有云信令），请先等待回应或撤回。";
                 try { MessageToast.Show(busyNotice, false); } catch (Exception) { }
                 Debug.LogWarning(LogPrefix + "duel.send ignored：已有在途请求或待回应邀请（inflight=" + (_inFlightSend != null) + " active=" + (_activeOutInvitationId ?? "<无>") + "）");
                 return true;   // 云已接管：不回退离线边界提示
@@ -700,6 +717,7 @@ namespace CardPresentation
             Debug.Log(LogPrefix + "duel.send 已确认（opId=" + req.OpId + "）：邀请 id=" + view.Id + " to=" + _activeOutTargetName + "(" + _activeOutTargetPid + ") mode=" + _activeOutMode
                       + " playFirst=" + view.PlayFirst + " expiresAt=" + view.ExpiresAt + " ⇒ State=InviteSent（🔶 自有云信令；开局暂缓）");
             ChallengeManager.CloudEnterInviteSent(view.Id, _activeOutTargetName, _activeOutMode, _activeOutPlayFirst);
+            ShowWaitingOpponent(view.Id);   // 会话454 · 照原版 StartChallengeWithUser：发出后立即弹单钮「等待对手...」模态窗压住决斗弹窗（⛔ 不开局、不调 TryChallengeMatchStart）
         }
 
         // ============================================================ 收件箱：duel.inbox 轮询
@@ -835,7 +853,7 @@ namespace CardPresentation
             _incomingAdded++;
             ChallengeData.AddPending(c);
             try { ChallengeEngine.Initialize(); } catch (Exception) { }
-            string notice = "收到挑战邀请：" + name + " · " + ModeDisplay(view.Mode) + "（🔶 自有云信令）";
+            string notice = "收到挑战邀请：" + name + " · " + ModeDisplay(view.Mode) + "（自有云信令）";
             Toast(notice);
             Debug.Log(LogPrefix + "duel.inbox 新邀请 id=" + view.Id + " from=" + name + "(" + view.FromPid + ") mode=" + view.Mode + " playFirst=" + view.PlayFirst
                       + " expiresAt=" + view.ExpiresAt + " ⇒ ChallengeData.AddPending（pending=" + ChallengeData.PendingCount + "；State 保持 " + ChallengeManager.State + "）");
@@ -861,16 +879,16 @@ namespace CardPresentation
                     ChallengeManager.CloudNoteIncomingAccepted(c);
                     break;
                 case "declined":
-                    notice = "已拒绝「" + name + "」的挑战邀请（🔶 自有云信令）";
+                    notice = "已拒绝「" + name + "」的挑战邀请（自有云信令）";
                     break;
                 case "cancelled":
-                    notice = "「" + name + "」撤回了" + modeName + "挑战邀请（🔶 自有云信令）";
+                    notice = "「" + name + "」撤回了" + modeName + "挑战邀请（自有云信令）";
                     break;
                 case "expired":
-                    notice = "「" + name + "」的" + modeName + "挑战邀请已过期（🔶 自有云信令）";
+                    notice = "「" + name + "」的" + modeName + "挑战邀请已过期（自有云信令）";
                     break;
                 default:
-                    notice = "「" + name + "」的挑战邀请状态更新：" + view.State + "（🔶 自有云信令）";
+                    notice = "「" + name + "」的挑战邀请状态更新：" + view.State + "（自有云信令）";
                     break;
             }
             Toast(notice);
@@ -894,6 +912,7 @@ namespace CardPresentation
             string who = _activeOutTargetName;
             if (string.IsNullOrEmpty(who)) who = !string.IsNullOrEmpty(view.ToName) ? view.ToName : view.ToPid;
             string mode = string.IsNullOrEmpty(_activeOutMode) ? view.Mode : _activeOutMode;
+            HideWaitingOpponent("邀请终态 " + view.State);   // 会话454 · = 原版 CancelDueling(fromClick:false) → HidePopUp()：先收起等待窗，底下决斗弹窗回前台
             _activeOutInvitationId = null;
             ClearActiveOutMeta();
             bool wasActive = ChallengeManager.CloudSettleOutgoing(view.Id, view.State);
@@ -904,11 +923,11 @@ namespace CardPresentation
             string notice;
             switch (view.State)
             {
-                case "accepted": notice = "「" + who + "」已接受你的" + modeName + "挑战（🔶 自有云信令；联机对局开局暂缓）"; break;
-                case "declined": notice = "「" + who + "」拒绝了你的" + modeName + "挑战（🔶 自有云信令）"; break;
-                case "cancelled": notice = "给「" + who + "」的" + modeName + "挑战邀请已撤销（🔶 自有云信令）"; break;
-                case "expired": notice = "给「" + who + "」的" + modeName + "挑战邀请已过期（🔶 自有云信令）"; break;
-                default: notice = "给「" + who + "」的" + modeName + "挑战邀请状态更新：" + view.State + "（🔶 自有云信令）"; break;
+                case "accepted": notice = "「" + who + "」已接受你的" + modeName + "挑战（自有云信令；联机对局开局暂缓）"; break;
+                case "declined": notice = "「" + who + "」拒绝了你的" + modeName + "挑战（自有云信令）"; break;
+                case "cancelled": notice = "给「" + who + "」的" + modeName + "挑战邀请已撤销（自有云信令）"; break;
+                case "expired": notice = "给「" + who + "」的" + modeName + "挑战邀请已过期（自有云信令）"; break;
+                default: notice = "给「" + who + "」的" + modeName + "挑战邀请状态更新：" + view.State + "（自有云信令）"; break;
             }
             Toast(notice);
             Debug.Log(LogPrefix + "自有云邀请 " + view.Id + "（对手 " + who + " · " + mode + "）→ " + view.State + "：State 回 Idle（wasActive=" + wasActive
@@ -923,6 +942,8 @@ namespace CardPresentation
         /// <summary>`ChallengeManager.Reset()` 调：丢弃本地云端活动邀请跟踪（不自动发 duel.cancel；⛔ 不发网络）。</summary>
         public static void NotifyChallengeManagerReset()
         {
+            // 会话454：Reset 意味着本地决斗态整体作废 ⇒ 还在场的「等待对手...」窗一并收起（未点取消按钮的 Reset 支；正常终态/撤回已在各自入口先收）
+            HideWaitingOpponent("ChallengeManager.Reset");
             if (!string.IsNullOrEmpty(_activeOutInvitationId))
             {
                 Debug.Log(LogPrefix + "ChallengeManager.Reset：丢弃本地云端邀约跟踪 id=" + _activeOutInvitationId + "（不自动发 duel.cancel）");
@@ -942,6 +963,7 @@ namespace CardPresentation
             {
                 _activeOutInvitationId = null;
                 ClearActiveOutMeta();
+                HideWaitingOpponent("本地撤回邀约 " + id);   // 会话454：撤回即收起等待窗（点窗上「取消」时 wrapper 已先关过 ⇒ 这里只清引用）
             }
             if (_cancelSentIds.Contains(id))
             {
@@ -986,7 +1008,7 @@ namespace CardPresentation
             string code = r != null ? (string.IsNullOrEmpty(r.Code) ? "error" : r.Code) : "exception";
             _lastError = "cancel:" + code;
             Debug.LogWarning(LogPrefix + "duel.cancel 未确认：id=" + id + " code=" + code + "（本地状态已复位；服务端邀请将按 TTL 过期）");
-            ToastError("撤回邀请未送达服务器（" + code + "）；本地已复位（🔶 自有云信令）");
+            ToastError("撤回邀请未送达服务器（" + code + "）；本地已复位（自有云信令）");
         }
 
         // ============================================================ 收到方：接受 / 拒绝（只回执，⛔ 不调用 TryChallengeMatchStart）
@@ -1010,7 +1032,7 @@ namespace CardPresentation
                 if (known.State != "accepted")
                 {
                     RemoveLocalPending(id);
-                    ToastError("接受邀请失败：邀请已" + known.State + "（🔶 自有云信令）");
+                    ToastError("接受邀请失败：邀请已" + known.State + "（自有云信令）");
                     return false;
                 }
                 return false;
@@ -1062,7 +1084,7 @@ namespace CardPresentation
                     else if (view.State != "pending")
                     {
                         _lastError = "respond:" + view.State;
-                        ToastError("接受邀请未成功：当前状态 " + view.State + "（🔶 自有云信令）");
+                        ToastError("接受邀请未成功：当前状态 " + view.State + "（自有云信令）");
                     }
                     return;
                 }
@@ -1120,8 +1142,8 @@ namespace CardPresentation
                     var view = InvitationView.From(resp.invitation);
                     Debug.Log(LogPrefix + "duel.respond accept=false 已确认：id=" + id + " state=" + view.State + " already=" + resp.already + "（🔶 自有云信令）");
                     ApplyInvitation(view, "respond");
-                    if (view.State == "declined") Toast("已拒绝「" + name + "」的挑战邀请（🔶 自有云信令）");
-                    else Toast("拒绝邀请已送达，当前状态 " + view.State + "（🔶 自有云信令）");
+                    if (view.State == "declined") Toast("已拒绝「" + name + "」的挑战邀请（自有云信令）");
+                    else Toast("拒绝邀请已送达，当前状态 " + view.State + "（自有云信令）");
                     return;
                 }
                 FailRespond(id, false, c, "malformed_response");
@@ -1148,12 +1170,12 @@ namespace CardPresentation
                 if (accept)
                 {
                     Debug.LogWarning(LogPrefix + "duel.respond accept=true 失败：id=" + id + " code=" + code + "（邀请已不可应答）⇒ 移除本地挂起项 removed=" + removed + "；未开局");
-                    ToastError("接受邀请失败：邀请已失效（" + code + "）（🔶 自有云信令）");
+                    ToastError("接受邀请失败：邀请已失效（" + code + "）（自有云信令）");
                 }
                 else
                 {
                     Debug.LogWarning(LogPrefix + "duel.respond accept=false 失败：id=" + id + " code=" + code + "（邀请已不可应答；本地挂起项此前已移除 removed=" + removed + "）");
-                    ToastError("拒绝未送达：邀请已失效（" + code + "）（🔶 自有云信令）");
+                    ToastError("拒绝未送达：邀请已失效（" + code + "）（自有云信令）");
                 }
                 return;
             }
@@ -1161,13 +1183,13 @@ namespace CardPresentation
             {
                 // 传输/401/5xx：保留本地挂起项，用户可在恢复后重试；⛔ 不先移除、不假装成功、不开局
                 Debug.LogWarning(LogPrefix + "duel.respond accept=true 失败：id=" + id + "（来自 " + name + "）code=" + code + " ⇒ 保持本地挂起项与 State=" + ChallengeManager.State + "，未开局");
-                ToastError("接受邀请失败：" + code + "（🔶 自有云信令）");
+                ToastError("接受邀请失败：" + code + "（自有云信令）");
             }
             else
             {
                 // 本地挂起项已按离线回退立即移除；如实告知对方可能仍看到 pending 直到 TTL 过期
                 Debug.LogWarning(LogPrefix + "duel.respond accept=false 失败：id=" + id + " code=" + code + "（本地挂起项已移除；对方侧受邀记录可能保持 pending 直到过期）");
-                ToastError("拒绝邀请未能送达服务器：" + code + "（🔶 自有云信令；本地已移除）");
+                ToastError("拒绝邀请未能送达服务器：" + code + "（自有云信令；本地已移除）");
             }
         }
 
@@ -1201,6 +1223,7 @@ namespace CardPresentation
 
         static void ClearCloudOwnedLocalState(string reason)
         {
+            HideWaitingOpponent("会话离线/换号（" + reason + "）");   // 会话454：掉线/换号 ⇒ 本地不再跟踪这条邀约，等待窗一并收起（不留悬空模态窗）
             // 1) 收到方：清掉全部云端来源的挂起邀请（按 id 精准移除；不动本地非云挂起项）
             var ids = new List<string>();
             foreach (var kv in _pendingById) if (!string.IsNullOrEmpty(kv.Key) && !ids.Contains(kv.Key)) ids.Add(kv.Key);
@@ -1265,10 +1288,86 @@ namespace CardPresentation
             catch (Exception) { return ""; }
         }
 
+        /// <summary>线上 mode 枚举（"Skirmish"/"Classic"）→ 官方模式词条键（`MainMenu/GameMode/Skirmish`→小冲突 · `MainMenu/GameMode/Classic`→经典；其它一律当 Skirmish，同原桥口径）。
+        /// 会话454：收到挑战确认框（ChallengeManager.OnChallengeButtonClick）与桥内 <see cref="ModeDisplay"/> 共用这一份映射
+        /// —— 判据 = 原版 `ChallengeButton.OnButtonClick` 对 `PracticeMatchPending.isClassic` 取的就是这两条词条键再 `GetTermTranslation`（`cpp2il/out_cpp2il_dev_ilspy/ChallengeButton.cs`）。</summary>
+        public static string ModeLocKey(string mode)
+        {
+            return string.Equals(mode, SocialCloudDuelModes.Classic, StringComparison.Ordinal) ? "MainMenu/GameMode/Classic" : "MainMenu/GameMode/Skirmish";
+        }
+
         static string ModeDisplay(string mode)
         {
-            string key = string.Equals(mode, SocialCloudDuelModes.Classic, StringComparison.Ordinal) ? "MainMenu/GameMode/Classic" : "MainMenu/GameMode/Skirmish";
+            string key = ModeLocKey(mode);
             try { return Loc.T(key); } catch (Exception) { return mode ?? ""; }
+        }
+
+        // ============================================================ 等待对手窗（会话454 · 原版 `ChallengeManager.StartChallengeWithUser` 的 UI 行为）
+
+        /// <summary>照原版 `StartChallengeWithUser`：`duel.send` ack pending 后在既有 `WindowsManager` 弹单钮模态窗
+        /// `Demo/FriendsMenu/WaitingOpponent`（= 原版 `WindowsManager__ShowPopUp(instance, "Demo/FriendsMenu/WaitingOpponent", localize:1, closeOnEsc:0, "Demo/MainMenu/CancelButton", () =&gt; CancelDueling(fromClick:true))`）。
+        /// 它作为 Popup 叠在 `DuelPopupWindow` 上（后者被 `ToBackground()`、被压暗层吃射线挡住）⇒ 等待回应期间不能再点模式钮；⛔ 不调 TryChallengeMatchStart、不开局。</summary>
+        static void ShowWaitingOpponent(string invitationId)
+        {
+            try
+            {
+                HideWaitingOpponent("重新弹出前收旧窗");
+                var wm = WindowsManager.Get();
+                if (wm == null)
+                {
+                    Debug.LogWarning(LogPrefix + "等待对手窗未弹出：取不到 WindowsManager（原版 StartChallengeWithUser 这一跳会 NRE）⇒ 决斗弹窗保持原样（可点）");
+                    return;
+                }
+                // 走既有单钮弹窗通道（PopUpGameWindow.Term → Loc.T：键在官方 13 语表里，中/英等各取译文）；
+                // 包装会先关窗再回调 ⇒ 点「取消」= 原版 CancelDueling(fromClick:true) → CancelPracticeInvitation → 云路径 duel.cancel。
+                wm.ShowPopUp(WaitingOpponentMessageKey, WaitingOpponentCancelKey, OnWaitingOpponentCancelled);
+                _waitingPopup = wm.popUpWindow as PopUpGameWindow;
+                _waitingPopupInvitationId = invitationId;
+                if (_waitingPopup == null)
+                {
+                    Debug.LogWarning(LogPrefix + "等待对手窗 ShowPopUp 之后 popUpWindow 不是 PopUpGameWindow ⇒ 终态无法自动收起（如实出声）");
+                    return;
+                }
+                Debug.Log(LogPrefix + "等待对手窗已弹出（原版 StartChallengeWithUser 的 `" + WaitingOpponentMessageKey + "`）：\"" + (_waitingPopup.MessageShown ?? "")
+                          + "\" · 按钮「" + (_waitingPopup.PrimaryShown ?? "") + "」· 邀请 " + invitationId
+                          + "（模态压住决斗弹窗；⛔ 未调 TryChallengeMatchStart、未开局。点取消 = CancelDueling(fromClick:true) → duel.cancel）");
+            }
+            catch (Exception e)
+            {
+                _waitingPopup = null;
+                _waitingPopupInvitationId = null;
+                Debug.LogWarning(LogPrefix + "等待对手窗弹出异常：" + e.GetType().Name + "（决斗弹窗保持原样）");
+            }
+        }
+
+        /// <summary>收起本桥建的那扇「等待对手...」窗（只在还开着时 Close ⇒ WindowsManager 把底下的 DuelPopupWindow 从 Background 带回 Open，= 原版 `CancelDueling(fromClick:false) → HidePopUp() → ShowPreviousWindow`）。
+        /// 幂等；窗体已被别处销毁 / 已被 ShowPopUp 包装关掉 ⇒ 只清引用，不碰别人的弹窗。</summary>
+        static void HideWaitingOpponent(string why)
+        {
+            var p = _waitingPopup;
+            _waitingPopup = null;
+            _waitingPopupInvitationId = null;
+            if (p == null) return;                      // Unity 假 null：已销毁 / 从未弹出
+            try
+            {
+                if (p.CurrentState != WindowState.Closed)
+                {
+                    p.Close();
+                    Debug.Log(LogPrefix + "等待对手窗已收起（" + why + "）⇒ 底下决斗弹窗回前台（原版 CancelDueling(fromClick:false) → HidePopUp）");
+                }
+            }
+            catch (Exception e) { Debug.LogWarning(LogPrefix + "等待对手窗收起异常：" + e.GetType().Name); }
+        }
+
+        /// <summary>等待窗唯一那颗钮（`Demo/MainMenu/CancelButton`）的回调 = 原版 `StartChallengeWithUser` 的 `onSubmit`：`CancelDueling(fromClick:true)`。
+        /// 本仓 `WindowsManager.ShowPopUp` 包装已先关窗再回调 ⇒ 这里只撤回：云端邀约走 `CancelPracticeInvitation` → `duel.cancel` + 状态回 Idle；⛔ 不开局。</summary>
+        static void OnWaitingOpponentCancelled()
+        {
+            _waitingPopup = null;
+            _waitingPopupInvitationId = null;
+            Debug.Log(LogPrefix + "等待对手窗点了「" + WaitingOpponentCancelKey + "」⇒ 原版 CancelDueling(fromClick:true)：撤回当前邀约（云端邀请 → duel.cancel）");
+            try { ChallengeManager.CancelDueling(true); }
+            catch (Exception e) { Debug.LogWarning(LogPrefix + "等待对手窗取消失败：" + e.GetType().Name); }
         }
 
         static void Toast(string text)

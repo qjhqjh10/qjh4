@@ -406,6 +406,7 @@ namespace CardPresentation
             }
             _expanded = true;
             RefreshToggleText(owned, true);   // 先把最新 种类/总数 写进 _shownKinds/_shownTotal 与折叠条提示，面板标题摘要才用同一份读数
+            Debug.Log("[Shop][LegacyInventory] 🔶 折叠条 ⇒ 展开面板（" + owned.Count + " 种 / 共 " + _shownTotal + " 包）");   // 真机取证：真鼠标命中 ToggleExpanded 时落一行（每次切换一行，不刷屏）
             try { BuildOverlay(owned); }
             catch (Exception ex)
             {
@@ -421,6 +422,7 @@ namespace CardPresentation
             _expanded = false;
             ClearOverlay();
             RefreshToggleText(null, false);
+            Debug.Log("[Shop][LegacyInventory] 🔶 折叠条/面板外 ⇒ 收起面板（旧库存原样保留）");   // 真机取证：收起路径同样落一行
         }
 
         /// <summary>自检/诊断辅助：直接展开（已展开则不动）。</summary>

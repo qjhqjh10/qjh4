@@ -306,6 +306,17 @@ public static class SocialAlliance_Assert
                 Tr(pop != null && pop.HasData, "D2 选项面板在、且带数据（HasData）");
                 if (pop != null)
                 {
+                    // 🆕 会话454：实路（点成员行 → `OpenMemberOptions` → `SetAnchor(AnchorForRow(row))`）落点 = 被点行**底边中点**。
+                    //   原版 `AllianceView.OnMemberClicked`：position=行中心 → anchoredPosition.y −= 行高×0.5；本窗 pivot=(0.5,0)。
+                    var selfRt = selfRow != null ? selfRow.GetComponent<RectTransform>() : null;
+                    Vector2 selfCenterPx = selfRow != null ? LayoutSpace.ToDesignPixel(selfRow.position) : Vector2.zero;
+                    float wantAx = selfCenterPx.x;
+                    float wantAy = selfCenterPx.y + (selfRt != null ? selfRt.rect.height * 108f * 0.5f : 0f);
+                    bool anchorOk = pop.Anchor.HasValue && selfRt != null
+                                 && Mathf.Abs(pop.Anchor.Value.x - wantAx) <= 0.05f
+                                 && Mathf.Abs(pop.Anchor.Value.y - wantAy) <= 0.05f;
+                    Tr(anchorOk, "D2a ★ 会话454：`Anchor` = 被点行底边中点（x=" + wantAx.ToString("F2") + " · y=" + wantAy.ToString("F2")
+                                 + " 设计px；实得 " + (pop.Anchor.HasValue ? pop.Anchor.Value.x.ToString("F2") + "," + pop.Anchor.Value.y.ToString("F2") : "null") + "）");
                     Tr(!pop.BtnNode(AllianceMemberOptionsPopup.IChallenge).gameObject.activeSelf, "D3 自己那行：Challenge 隐藏（!isSelf）");
                     Tr(!pop.BtnNode(AllianceMemberOptionsPopup.IAddFriend).gameObject.activeSelf, "D4 自己那行：Add as a friend 隐藏");
                     Tr(!pop.BtnNode(AllianceMemberOptionsPopup.IProfile).gameObject.activeSelf, "D5 自己那行：Profile 隐藏");
@@ -656,6 +667,10 @@ public static class SocialAlliance_Assert
                     Tr(pop.BtnNode(AllianceMemberOptionsPopup.IChallenge).gameObject.activeSelf, "I3 他人：Challenge 可见");
                     Tr(pop.BtnNode(AllianceMemberOptionsPopup.IAddFriend).gameObject.activeSelf, "I4 非好友他人：Add as a friend 可见");
                     Tr(pop.BtnNode(AllianceMemberOptionsPopup.IProfile).gameObject.activeSelf, "I5 他人：Profile 可见");
+                    // 🆕 会话454：三颗旧显示 prefab 西语占位串（Retar / Añadir como amigo / Perfil）的钮改走官方词条。
+                    C(pop.BtnText(AllianceMemberOptionsPopup.IChallenge) != null ? pop.BtnText(AllianceMemberOptionsPopup.IChallenge).Text : null, Loc.T("MainMenu/Chat/Challenge"), "I5a ★ Challenge 文案 = 官方 `MainMenu/Chat/Challenge`（中文：挑战；不再显示 Retar）");
+                    C(pop.BtnText(AllianceMemberOptionsPopup.IAddFriend) != null ? pop.BtnText(AllianceMemberOptionsPopup.IAddFriend).Text : null, Loc.T("MainMenu/Chat/Add"), "I5b ★ Add as a friend 文案 = 官方 `MainMenu/Chat/Add`（中文：添加为朋友；不再显示 Añadir como amigo）");
+                    C(pop.BtnText(AllianceMemberOptionsPopup.IProfile) != null ? pop.BtnText(AllianceMemberOptionsPopup.IProfile).Text : null, Loc.T("PlayerProfile/Profile"), "I5c ★ Profile 文案 = 官方 `PlayerProfile/Profile`（中文：个人资料；不再显示 Perfil）");
                     Tr(pop.BtnNode(AllianceMemberOptionsPopup.IPromote).gameObject.activeSelf, "I6 我是 Leader(3) > Dan(0)：Promote 可见");
                     C(pop.BtnText(AllianceMemberOptionsPopup.IPromote) != null ? pop.BtnText(AllianceMemberOptionsPopup.IPromote).Text : null, Loc.T("SocialMenu/Alliances/Promote"), "I7 目标非 Admin ⇒ Promote 文案 = 官方 Promote");
                     Tr(!pop.BtnNode(AllianceMemberOptionsPopup.IDemote).gameObject.activeSelf, "I8 Dan 是 Member(0) ⇒ Demote 隐藏（role>Member 不成立）");
@@ -684,6 +699,7 @@ public static class SocialAlliance_Assert
                     if (pop != null)
                     {
                         C(pop.BtnText(AllianceMemberOptionsPopup.IPromote) != null ? pop.BtnText(AllianceMemberOptionsPopup.IPromote).Text : null, Loc.T("SocialMenu/Alliances/Promote"), "I21 目标 Moderator ⇒ Promote 文案仍是 Promote");
+                        C(pop.BtnText(AllianceMemberOptionsPopup.IDemote) != null ? pop.BtnText(AllianceMemberOptionsPopup.IDemote).Text : null, Loc.T("SocialMenu/Alliances/Demote"), "I21a ★ Demote 文案 = 官方 `SocialMenu/Alliances/Demote`（中文：降级）");
                         Click(Child(pop.BtnNode(AllianceMemberOptionsPopup.IDemote), "Hit"));
                         Tr(PopUp(wm) == null, "I22 ★ Demote 不弹确认（旧的自造确认已删）");
                         var dan2 = FindMember("m-dan");
@@ -715,6 +731,7 @@ public static class SocialAlliance_Assert
                     Tr(pop != null && pop.BtnNode(AllianceMemberOptionsPopup.IKick).gameObject.activeSelf, "I34 Eve(Member)：Kick 可见");
                     if (pop != null)
                     {
+                        C(pop.BtnText(AllianceMemberOptionsPopup.IKick) != null ? pop.BtnText(AllianceMemberOptionsPopup.IKick).Text : null, Loc.T("SocialMenu/Alliances/KickPlayer"), "I34a ★ Kick 文案 = 官方 `SocialMenu/Alliances/KickPlayer`（中文：赶走玩家）");
                         Click(Child(pop.BtnNode(AllianceMemberOptionsPopup.IKick), "Hit"));
                         Tr(PopUp(wm) == null, "I35 ★ Kick 不弹确认（旧的自造确认已删）");
                         Tr(FindMember("m-eve") == null, "I36 ★ Kick ⇒ Eve 从成员表移除");

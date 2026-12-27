@@ -5724,27 +5724,31 @@ public static class ShopScene
                   "★ `Debug Add Skulls` **关着**（判据 = `Awake()` 第一句无条件 `SetActive(false)`）");
             CheckTrue(amop.BtnNode(0) != null && amop.BtnNode(0).gameObject.activeSelf,
                       "★（反例）`Challenge` **开着** ⇒ 「有一颗关着」不是「八颗都没建」蒙出来的");
-            // 🔴 **2026-10-18（第十一轮）改「随语档」+ 同批补另外三颗**：这四颗的文案从本轮起走词条
-            //   （`Shell/AllianceMemberOptionsPopup.cs` 的 `BtnLabel(bt)`；表里那一列仍留 prefab 出厂原文）。
+            // 🔴 **2026-12-27（会话454）**：七颗可见钮的文案**全部**走官方词条（`Shell/AllianceMemberOptionsPopup.cs` 的
+            //   `BtnLabel(bt)` → `Loc.T(官方键)`）；`Buttons[].Label` 的 prefab 出厂原文（西语 `Retar`/`Perfil`/
+            //   `Añadir como amigo` …）只留档、⛔ 不上屏。旧注释「另四颗原版没有词条」是误判（只按 `SocialMenu/Alliances/*`
+            //   前缀找）—— 逐颗读 prefab 的 `Localize.mTerm`：Challenge=`MainMenu/Chat/Challenge`(MB_3763904238397984536) ·
+            //   Add as a friend=`MainMenu/Chat/Add`(MB_6817989097162706712) · Profile=`PlayerProfile/Profile`(MB_-7637143939535761640)。
             //   键逐颗写死在这里（⛔ 不读 `AllianceMemberOptionsPopup.BtnTerm` —— 那是实现里的口 = 自证）。
-            //   ⚠️ **另四颗**（`Challenge`/`Add as a friend`/`Profile`/`Debug Add Skulls`）**原版没有词条**
-            //   （把 `bundle_menus_assets_all` 里 `SocialMenu/Alliances/*` 的 `mTerm` 全表列过、共 21 条，没有它们；
-            //    出厂字面文案是西语占位串）⇒ 保持原样、⛔ 别编。
             {
-                var moTerms = new[] { "SocialMenu/Alliances/Promote", "SocialMenu/Alliances/Demote",
+                var moTerms = new[] { "MainMenu/Chat/Challenge", "MainMenu/Chat/Add", "PlayerProfile/Profile",
+                                      "SocialMenu/Alliances/Promote", "SocialMenu/Alliances/Demote",
                                       "SocialMenu/Alliances/KickPlayer", "SocialMenu/Alliances/Quit" };
+                // 官方 13 语表 `zh` 列原文（独立于实现里的 `Loc.T` 取回值 —— 防「实现把键当译文也一起绿」）。
+                var moZh = new[] { "挑战", "添加为朋友", "个人资料", "提升", "降级", "赶走玩家", "退出联盟" };
                 for (int mi = 0; mi < moTerms.Length; mi++)
                 {
-                    var bt2 = amop.BtnText(3 + mi);          // 下标 3..6 = Promote / Demote / Kick / Quit
+                    var bt2 = amop.BtnText(mi);              // 下标 0..6 = Challenge / Add as a friend / Profile / Promote / Demote / Kick / Quit
                     CheckTrue(Loc.HasAnyTerm(moTerms[mi]),
                               $"（前提）词条 `{moTerms[mi]}` 在表里（⛔ 不在 ⇒ 下一条两边一起退化成键名 = 假绿）");
+                    Check(Loc.Lang13Of(moTerms[mi], "zh"), moZh[mi],
+                          $"★ `{moTerms[mi]}` 的官方中文译文 = {moZh[mi]}（`Resources/official_loc_13lang.json` zh 列）");
                     Check(bt2 != null ? bt2.Text : "-", Loc.T(moTerms[mi]),
-                          $"★ `{amop.ButtonNames()[3 + mi]}` 那颗的字 = `Loc.T(\"{moTerms[mi]}\")`（随语档；"
-                        + "原版那颗 `Button Text` 挂着 `Localize`）");
+                          $"★ `{amop.ButtonNames()[mi]}` 那颗的字 = `Loc.T(\"{moTerms[mi]}\")`（随语档；"
+                        + "原版那颗 `Button Text` 挂着 `Localize`）—— ⛔ 不再是 prefab 出厂西语占位串");
                 }
-                // ⚠️ **`Promote` 那颗的运行期换字（`role == Admin ⇒ TransferLeadership`）本批没接** ——
-                //   那个键的同族 `Localize` 在 menus 包里**没有**（键名只在二进制字面量里，见 `TermTransferLeadership`）
-                //   ⇒ 如实记：这颗的运行期换字仍是「只出声、不换字」。
+                // `Promote` 的运行期换字（`role == Admin ⇒ SocialMenu/Alliances/TransferLeadership`）在 `Apply()`，
+                // 实路断言 → `Editor/SocialAlliance_Assert.cs` I56/I60；这里是无数据出厂态，显示官方 `Promote`。
             }
             Check(amop.BtnText(7) != null ? amop.BtnText(7).Text : "-", "ADD SKULLS TO CURRENT EVENT",
                   "★ `Debug Add Skulls` 的字（**唯一一颗带全大写长文案的**）");
@@ -5918,6 +5922,186 @@ public static class ShopScene
             //   `[MemberOptions] 开了 'Member Options Panel'` 在、而 **`[MemberOptions] 图取不到` 零命中**
             //   ⇒ 当时就是 0。⚠️ 不是「没跑到」的平凡 0：本窗在上面已经建过、喂过两态数据（`SetMember`）。
             CheckNoMissingArt(amop.MissingArt, "★ 成员选项面板");
+
+            // ============================================================ 🆕 会话454：锚点整窗几何（底图/阴影/标题/按钮列同一坐标）
+            //   判据 = 原版 `AllianceView.OnMemberClicked`（decomp_full + GameAssembly.dll RVA 0x7AFD20 反汇编）：
+            //     transform.position = 被点成员行中心；anchoredPosition = (ap.x, ap.y − 成员行 rect.height × 0.5f)
+            //   本窗 pivot=(0.5,0) ⇒ **整窗底边中点 = 被点行底边中点**。行 rect = 原版 `GridLayoutGroup` cell 750×100：
+            //   第一排 y 502.63..602.63；列1 x 369.67..1119.67（中心 744.67）· 列2 x 1129.67..1879.67（中心 1504.67）。
+            //   🔴 旧缺陷：`NameRect/ButtonsRect/BtnRect` 写死 960 ⇒ 锚点下只有 bg/bg shadow 动，标题与按钮列留在画布中间。
+            Section("★ 会话454：成员选项面板 SetAnchor ⇒ 底图/阴影/标题/按钮/命中区整窗跟随被点行（并落在面板内）");
+            {
+                // ---- 列 2 第一排（截图里 A 点成员 B / B 点自己那行）
+                var rowCol2 = new PxRect(1129.67f, 502.63f, 1879.67f, 602.63f);
+                var a2 = AllianceMemberOptionsPopup.AnchorForRow(rowCol2);
+                CheckNear(a2.x, 1504.67f, 0.01f, "★ `AnchorForRow` x = 被点行水平中心（原版 x 不动）");
+                CheckNear(a2.y, 602.63f, 0.01f, "★ `AnchorForRow` y = 被点行**底边**（原版 anchoredPosition.y −= rect.height×0.5）");
+                var mvA2 = new AllianceMemberOptionsPopup.MemberView
+                { Name = "s454xbab0d9", Role = 1, IsSelf = false, IsFriend = false, SameGroup = true, MyRole = 3 };
+                amop.SetMember(mvA2);
+                amop.SetAnchor(a2);
+                CheckTrue(amop.Anchor.HasValue && Mathf.Abs(amop.Anchor.Value.x - a2.x) < 1e-4f && Mathf.Abs(amop.Anchor.Value.y - a2.y) < 1e-4f,
+                          "（前提）`SetAnchor` 生效、`Anchor` 读回 = 行底边中点");
+                // 期望根矩形：x 1504.67 ± 193.65 = 1311.02..1698.32；y 602.63 − 576.60 = 26.03..602.63
+                const float ax1 = 1311.02f, ax2 = 1698.32f, ay1 = 26.03f, ay2 = 602.63f;
+                CheckAt(FindChild(amop.transform, "bg"), ax1, ax2, ay1, ay2,
+                        "★ 列2：`bg` 面板底整块贴到行底（根矩形 1311.02,26.03→1698.32,602.63）");
+                CheckAt(FindChild(amop.transform, "bg shadow"), 1278.57f, 1729.04f, -13.46f, 642.12f,
+                        "★ 列2：`bg shadow` 跟随同一根矩形（外扩 31.586/39.492 再平移 ShadowDx −0.867）");
+                CheckAt(FindChild(amop.transform, "Name"), 1327.17f, 1682.17f, 36.03f, 72.63f,
+                        "★ 列2：`Name` 标题在**面板内**顶部居中（旧缺陷：停在 782.50..1137.50 画布中央）");
+                CheckAt(FindChild(amop.transform, "Buttons"), 1504.67f, 1504.67f, 77.63f, 592.63f,
+                        "★ 列2：`Buttons` 零宽容器贴到根的水平中线（旧缺陷：x=960）");
+                Check(KidNames(amop.transform), "Menu Dark Background|BackgroundHit|bg shadow|bg|Name|Buttons",
+                      "★ 锚点重建后根的直接子件仍只有那 6 颗（旧树清掉、无残留/重复）");
+                int anchoredHitCount = 0;
+                for (int ai = 0; ai < 8; ai++)
+                {
+                    float bx1 = 1326.02f, bx2 = 1683.32f, by1 = 77.63f + 65f * ai, by2 = by1 + 60f;
+                    var abn = amop.BtnNode(ai);
+                    string anm = ai < amop.ButtonNames().Count ? amop.ButtonNames()[ai] : ("#" + ai);
+                    CheckAt(abn, bx1, bx2, by1, by2, $"★ 列2：第 {ai + 1} 颗 `{anm}` 在面板内（{bx1:F2},{by1:F2}→{bx2:F2},{by2:F2}）");
+                    // 夹具体：Leader 看 Moderator 非好友 ⇒ Challenge/Add/Profile/Promote/Demote/Kick 亮；Quit/Debug 关。
+                    bool wantOn = ai <= 5;
+                    CheckTrue(abn != null && abn.gameObject.activeSelf == wantOn,
+                              $"（前提）列2 夹具：`{anm}` 应 {(wantOn ? "可见" : "隐藏")}");
+                    if (!wantOn || abn == null) continue;
+                    // 命中区 = 按钮底(357.30×60) ∪ Button Text(330.77×86.17 竖直居中) ⇒ x 同钮、y 上下各凸 13.14/13.02。
+                    var ah = FindChild(abn, "Hit");
+                    float hx1 = 0f, hy1 = 0f, hx2 = 0f, hy2 = 0f;
+                    bool gotHit = ah != null && ah.gameObject.activeInHierarchy && RectOf(ah, out hx1, out hy1, out hx2, out hy2);
+                    CheckTrue(gotHit, $"★ 列2：`{anm}/Hit` 渲染矩形量得到（命中区随整窗移动）");
+                    if (!gotHit) continue;
+                    anchoredHitCount++;
+                    CheckNear(hx1, bx1, 0.6f, $"列2 `{anm}/Hit` 左沿 = 钮左沿（面板内）");
+                    CheckNear(hx2, bx2, 0.6f, $"列2 `{anm}/Hit` 右沿 = 钮右沿（面板内）");
+                    CheckNear(hy1, by1 - 13.14f, 0.6f, $"★ 列2 `{anm}/Hit` 上沿 = 钮顶 − 13.14（文字块上凸，旧位置必红）");
+                    CheckNear(hy2, by2 + 13.02f, 0.6f, $"★ 列2 `{anm}/Hit` 下沿 = 钮底 + 13.02（文字块下凸）");
+                    CheckTrue(hx1 >= ax1 - 0.05f && hx2 <= ax2 + 0.05f && hy1 >= ay1 - 0.05f && hy2 <= ay2 + 0.05f,
+                              $"★ 列2 `{anm}`：按钮（含扩张命中区）整块落在面板矩形内 —— 实得 x {hx1:F2}..{hx2:F2} · y {hy1:F2}..{hy2:F2}");
+                    // 真正画出来的九宫格底（并集）= 按钮 357.30×60，且不越出面板。
+                    float ix1 = 0f, iy1 = 0f, ix2 = 0f, iy2 = 0f;
+                    var aimg = FindChild(abn, "Image");
+                    bool gotImg = aimg != null && RectOfUnion(aimg, out ix1, out iy1, out ix2, out iy2);
+                    CheckTrue(gotImg, $"列2 `{anm}/Image` 九宫格并集量得到");
+                    if (gotImg)
+                    {
+                        CheckNear(ix1, bx1, 0.8f, $"列2 `{anm}` 实绘底左沿 = 面板内 {bx1:F2}");
+                        CheckNear(ix2, bx2, 0.8f, $"列2 `{anm}` 实绘底右沿 = 面板内 {bx2:F2}");
+                        CheckNear(iy1, by1, 0.8f, $"列2 `{anm}` 实绘底上沿 = 面板内 {by1:F2}");
+                        CheckNear(iy2, by2, 0.8f, $"列2 `{anm}` 实绘底下沿 = 面板内 {by2:F2}");
+                        CheckTrue(ix1 >= ax1 - 0.05f && ix2 <= ax2 + 0.05f && iy1 >= ay1 - 0.05f && iy2 <= ay2 + 0.05f,
+                                  $"★ 列2 `{anm}`：实绘按钮底整块在深色面板之内（不压在面板外的成员行文字上）");
+                    }
+                }
+                Check(anchoredHitCount, 6, "★ 列2 夹具：Challenge/Add/Profile/Promote/Demote/Kick 共 6 颗命中区逐颗量到并落在面板内");
+                // 按钮文字也随按钮走：抽查第 1 颗（`挑战`）与换字前第 4 颗（`提升`）的 Button Text 节点矩形中心。
+                // `Button Text` 框 = `BtnTextRect`：x = 钮左 + 12.6881、宽 330.77；y = 钮竖向中心 ± 43.085（高 86.17）。
+                CheckAt(FindChild(amop.BtnNode(0), "Button Text"), 1338.71f, 1669.48f, 64.55f, 150.71f,
+                        "★ 列2：`Challenge/Button Text` 在钮上（330.77×86.17 竖直居中），与 `bg`/`Name` 同一坐标系");
+                CheckAt(FindChild(amop.BtnNode(3), "Button Text"), 1338.71f, 1669.48f, 259.55f, 345.71f,
+                        "★ 列2：`Promote/Button Text` 在钮上（旧实现停在画布中线 794.04..1124.81）");
+
+                // ---- 列 1 第一排（自己的行若在第一列）：同一整窗换锚点 ⇒ 整扇跟着搬到另一列
+                var rowCol1 = new PxRect(369.67f, 502.63f, 1119.67f, 602.63f);
+                var a1 = AllianceMemberOptionsPopup.AnchorForRow(rowCol1);
+                CheckNear(a1.x, 744.67f, 0.01f, "列1 `AnchorForRow` x = 744.67");
+                CheckNear(a1.y, 602.63f, 0.01f, "列1 `AnchorForRow` y = 602.63（同为行底边）");
+                amop.SetAnchor(a1);
+                Check(KidNames(amop.transform), "Menu Dark Background|BackgroundHit|bg shadow|bg|Name|Buttons",
+                      "★ 二次 `SetAnchor` 重建后直接子件仍 6 颗（整屏底出栈/入栈成对，无重复节点）");
+                CheckAt(FindChild(amop.transform, "bg"), 551.02f, 938.32f, 26.03f, 602.63f,
+                        "★ 列1：`bg` 整块跟到列1 行底（551.02,26.03→938.32,602.63）");
+                CheckAt(FindChild(amop.transform, "Name"), 567.17f, 922.17f, 36.03f, 72.63f,
+                        "★ 列1：`Name` 居中于列1 面板内（不再是画布中线 782.50..1137.50）");
+                CheckAt(FindChild(amop.transform, "Buttons"), 744.67f, 744.67f, 77.63f, 592.63f,
+                        "★ 列1：`Buttons` 容器 x=744.67");
+                CheckAt(amop.BtnNode(0), 566.02f, 923.32f, 77.63f, 137.63f,
+                        "★ 列1：第 1 颗 `Challenge` 在列1 面板内（566.02..923.32）");
+                CheckAt(amop.BtnNode(5), 566.02f, 923.32f, 402.63f, 462.63f,
+                        "★ 列1：第 6 颗 `Kick` 在列1 面板内（同一条算式平移过来）");
+                var ah1 = FindChild(amop.BtnNode(0), "Hit");
+                float kx1 = 0f, ky1 = 0f, kx2 = 0f, ky2 = 0f;
+                bool gotHit1 = ah1 != null && ah1.gameObject.activeInHierarchy && RectOf(ah1, out kx1, out ky1, out kx2, out ky2);
+                CheckTrue(gotHit1, "★ 列1：`Challenge/Hit` 渲染矩形量得到");
+                if (gotHit1)
+                {
+                    CheckNear(kx1, 566.02f, 0.6f, "列1 `Challenge/Hit` 左沿 = 按钮左沿（整窗平移 −530.00）");
+                    CheckNear(kx2, 923.32f, 0.6f, "列1 `Challenge/Hit` 右沿 = 按钮右沿");
+                    CheckNear(ky1, 64.49f, 0.6f, "列1 `Challenge/Hit` 上沿 = 钮顶 − 13.14");
+                    CheckNear(ky2, 150.65f, 0.6f, "列1 `Challenge/Hit` 下沿 = 钮底 + 13.02");
+                }
+                // 文案随角色：该夹具 role==1 ⇒ Promote 仍是官方「提升」；转 Admin 后才是「转移领导权」（实路 → SocialAlliance_Assert I56）。
+                Check(amop.BtnText(3) != null ? amop.BtnText(3).Text : "-", Loc.T("SocialMenu/Alliances/Promote"),
+                      "列1 锚点重建后（role=Moderator）`Promote` 文案仍 = 官方 Promote（重建不丢 Apply）");
+                // ---- 🆕 会话454：原版 `Buttons` 的 `VerticalLayoutGroup` 只排 active 子件（隐藏项不占位）。
+                //   `Apply()` 每次铺数据后按「可见槽位 0..k」连续排：下面两个稀疏可见集各验一次（尺寸/命中区随父节点走）。
+                {
+                    // ① B 看自己（截图 `r2_B2_23_self_options.png`）：只有 Quit 可见 ⇒ 排到 slot 0（不是出厂下标 6 的 y 467.63..527.63）。
+                    var mvSelf = new AllianceMemberOptionsPopup.MemberView
+                    { Name = "s454xabab0d9", Role = 0, IsSelf = true, IsFriend = false, SameGroup = true, MyRole = 0 };
+                    amop.SetMember(mvSelf);
+                    CheckTrue(amop.BtnNode(AllianceMemberOptionsPopup.IQuit).gameObject.activeSelf
+                              && !amop.BtnNode(AllianceMemberOptionsPopup.IChallenge).gameObject.activeSelf
+                              && !amop.BtnNode(AllianceMemberOptionsPopup.IProfile).gameObject.activeSelf,
+                              "（前提）自己那行夹具：仅 `Quit` 可见");
+                    CheckAt(amop.BtnNode(AllianceMemberOptionsPopup.IQuit), 566.02f, 923.32f, 77.63f, 137.63f,
+                            "★ 自己那行只剩 `Quit` ⇒ 原版 VLG 它排到 slot 0（面板内标题正下方 77.63..137.63；旧的固定下标 6 会悬在 467.63 留 6 个空槽）");
+                    var qh = FindChild(amop.BtnNode(AllianceMemberOptionsPopup.IQuit), "Hit");
+                    float qx1 = 0f, qy1 = 0f, qx2 = 0f, qy2 = 0f;
+                    bool gotQ = qh != null && qh.gameObject.activeInHierarchy && RectOf(qh, out qx1, out qy1, out qx2, out qy2);
+                    CheckTrue(gotQ, "★ 自己那行：`Quit/Hit` 渲染矩形量得到");
+                    if (gotQ)
+                    {
+                        CheckNear(qx1, 566.02f, 0.6f, "★ `Quit` 重排后命中区左沿 = 新槽左边 566.02（命中区跟着按钮走）");
+                        CheckNear(qx2, 923.32f, 0.6f, "★ `Quit` 重排后命中区右沿 = 新槽右边 923.32");
+                        CheckNear(qy1, 64.49f, 0.6f, "★ `Quit` 重排后命中区上沿 = 新槽顶 − 13.14（不是旧槽 y 454+）");
+                        CheckNear(qy2, 150.65f, 0.6f, "★ `Quit` 重排后命中区下沿 = 新槽底 + 13.02");
+                    }
+                    var qt = amop.BtnText(AllianceMemberOptionsPopup.IQuit);
+                    Check(qt != null ? qt.Text : "-", Loc.T("SocialMenu/Alliances/Quit"), "★ 自己那行：重排后 `Quit` 仍显示官方词条（退出联盟）");
+
+                    // ② A 看成员 B（role0、已是好友 —— 截图 `r2_A2_23_member_options_b.png` 无 Add as a friend）：
+                    //   可见集 {Challenge, Profile, Promote, Kick}（下标 0,2,3,5）⇒ 连续占 slot 0..3，隐藏的 Add/Demote 不留空槽。
+                    var mvPeer = new AllianceMemberOptionsPopup.MemberView
+                    { Name = "s454xbab0d9", Role = 0, IsSelf = false, IsFriend = true, SameGroup = true, MyRole = 3 };
+                    amop.SetMember(mvPeer);
+                    CheckTrue(amop.BtnNode(AllianceMemberOptionsPopup.IChallenge).gameObject.activeSelf
+                              && !amop.BtnNode(AllianceMemberOptionsPopup.IAddFriend).gameObject.activeSelf
+                              && amop.BtnNode(AllianceMemberOptionsPopup.IProfile).gameObject.activeSelf
+                              && amop.BtnNode(AllianceMemberOptionsPopup.IPromote).gameObject.activeSelf
+                              && !amop.BtnNode(AllianceMemberOptionsPopup.IDemote).gameObject.activeSelf
+                              && amop.BtnNode(AllianceMemberOptionsPopup.IKick).gameObject.activeSelf
+                              && !amop.BtnNode(AllianceMemberOptionsPopup.IQuit).gameObject.activeSelf,
+                              "（前提）A 看 role0 好友夹具：可见 = Challenge/Profile/Promote/Kick");
+                    CheckAt(amop.BtnNode(AllianceMemberOptionsPopup.IChallenge), 566.02f, 923.32f, 77.63f, 137.63f, "★ A 看 B(role0)：`Challenge`（挑战）排 slot 0");
+                    CheckAt(amop.BtnNode(AllianceMemberOptionsPopup.IProfile), 566.02f, 923.32f, 142.63f, 202.63f, "★ A 看 B(role0)：`Profile`（个人资料）排 slot 1 —— 顶替隐藏的 Add as a friend，不留空槽");
+                    CheckAt(amop.BtnNode(AllianceMemberOptionsPopup.IPromote), 566.02f, 923.32f, 207.63f, 267.63f, "★ A 看 B(role0)：`Promote`（提升）排 slot 2");
+                    CheckAt(amop.BtnNode(AllianceMemberOptionsPopup.IKick), 566.02f, 923.32f, 272.63f, 332.63f, "★ A 看 B(role0)：`Kick`（赶走玩家）排 slot 3 —— 不是出厂下标 5 的 402.63..462.63");
+                    var kh = FindChild(amop.BtnNode(AllianceMemberOptionsPopup.IKick), "Hit");
+                    float k2x1 = 0f, k2y1 = 0f, k2x2 = 0f, k2y2 = 0f;
+                    bool gotK2 = kh != null && kh.gameObject.activeInHierarchy && RectOf(kh, out k2x1, out k2y1, out k2x2, out k2y2);
+                    CheckTrue(gotK2, "A 看 B(role0)：重排后的 `Kick/Hit` 渲染矩形量得到");
+                    if (gotK2)
+                    {
+                        CheckNear(k2y1, 259.49f, 0.6f, "★ `Kick` 排到 slot 3 后命中区上沿 = 259.49（跟着按钮一起上移 130）");
+                        CheckNear(k2y2, 345.65f, 0.6f, "★ `Kick` 排到 slot 3 后命中区下沿 = 345.65");
+                    }
+                    Check(amop.BtnText(AllianceMemberOptionsPopup.IKick) != null ? amop.BtnText(AllianceMemberOptionsPopup.IKick).Text : "-", Loc.T("SocialMenu/Alliances/KickPlayer"),
+                          "A 看 B(role0)：重排后 `Kick` 仍显示官方词条（赶走玩家）");
+                    CheckAt(FindChild(amop.BtnNode(AllianceMemberOptionsPopup.IKick), "Button Text"), 578.71f, 909.48f, 259.55f, 345.71f,
+                            "★ `Kick/Button Text` 跟着父按钮到 slot 3（居中对齐新按钮，不留在旧槽）");
+                }
+
+                // `null` ⇒ 回 prefab 出厂位（回归旧几何，确认锚点不改出厂算式）。
+                amop.SetAnchor(null);
+                CheckTrue(!amop.Anchor.HasValue, "`SetAnchor(null)` ⇒ 锚点清空");
+                CheckAt(FindChild(amop.transform, "Name"), 782.50f, 1137.50f, 196.70f, 233.30f,
+                        "★ 回出厂位：`Name` 回到 782.50..1137.50 / 196.70..233.30（出厂几何零变化）");
+                CheckAt(amop.BtnNode(0), 781.35f, 1138.65f, 238.30f, 298.30f,
+                        "★ 回出厂位：`Challenge` 回到 781.35..1138.65 / 238.30..298.30");
+            }
+
             amop.Close();
 
             // ---------------- L2-③ `PurchasePremiumWindow`（34 节点） ----------------

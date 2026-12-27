@@ -137,8 +137,16 @@ namespace CardPresentation
             }
         }
 
+        /// <summary>🔶 自己设计（非原版 · 服务器相关 · 会话454）：账号页原版预建的 `Logout Button` 是否点亮 = 自有云已启用且当前云在线。
+        /// 原版 prefab 里它出厂恒关、`Refresh` 不碰；只在自有云在线（注册账号 / 云游客）时复用这颗原版钮（原版词条/几何）作出入口。
+        /// 默认关 / 离线 / 仅本地 `SignIn` 自检注入（`Registered` 但非云在线）⇒ false，维持原版隐藏。</summary>
+        public bool AccountCloudLogoutVisible
+        {
+            get { return AccountState.IsCloudOnline && SocialCloudRuntime.Enabled; }
+        }
+
         /// <summary>🔶 自己设计（非原版 · 服务器相关）：登出。尽力通知 `presence.offline`（不等待/不重试）并清云会话；
-        /// 再清账号页内存云在线态并刷新回未登录版式。原版隐藏的 Logout 钮是否显示不归本方法管。</summary>
+        /// 再清账号页内存云在线态并刷新回未登录版式（`RefreshAccount` 同时把 `Logout Button` 关回隐藏、恢复注册钮与可编辑输入框）。</summary>
         void CloudAccountLogout()
         {
             string before = "";
@@ -160,8 +168,8 @@ namespace CardPresentation
             AccountState.SignOut();
             _cloudLoginSubmittedName = "";
             _cloudRegisterSubmittedName = "";
-            RefreshAccount();
-            Debug.Log("[Settings][SocialCloud] 🔶 账号页 Logout：自有云登出（before=" + before + " -> offline_guest）；已回退离线游客 / 本地离线模拟照常；原版隐藏 Logout 钮未改");
+            RefreshAccount();   // Registered 已回 false：RefreshAccount 隐藏 Logout、恢复 Register 钮与可编辑空输入框；on=false ⇒ 不会弹订阅窗
+            Debug.Log("[Settings][SocialCloud] 🔶 账号页 Logout：自有云登出（before=" + before + " -> offline_guest）；已回退离线游客 / 本地离线模拟照常；Logout 钮已随 RefreshAccount 关回隐藏");
         }
 
         // ============================================================ 可选：云游客入口（留给后续 UI / 自检；⛔ 不挂到任何原版隐藏钮上）
@@ -390,6 +398,21 @@ namespace CardPresentation
             if (r.HttpStatus == 429) return "请求过于频繁，请稍后再试";
             if (lc.Length == 0 || lc.StartsWith("http_", StringComparison.Ordinal)) return "自有云返回了意外响应，请稍后再试";
             return "自有云账号操作失败（错误码：" + code + "）";
+        }
+
+        // ============================================================ 自检夹具（Editor 断言用）
+
+        /// <summary>Editor 断言夹具（会话454 · 🔶 仅自检）：只建 `Account Tab` 那一棵（含原版预建的 `Logout Button`）。
+        /// 与 <see cref="BuildCogFixtureForTest"/> 同形：⛔ 不调 `Create`/`Open`（不写静态 `Instance`、不碰玩家档）。跑完由调用方销毁。</summary>
+        public static SettingsWindow BuildAccountCloudFixtureForTest(Transform parent)
+        {
+            var go = new GameObject("SettingsWindow_AccountCloud_Fixture");
+            if (parent != null) go.transform.SetParent(parent, false);
+            var w = go.AddComponent<SettingsWindow>();
+            w.type = WindowType.Popup;
+            var page = Node(w.transform, "AccountCloud Fixture Page", 0f, 0f, 1920f, 1080f);
+            w.BuildAccountPage(page);
+            return w;
         }
     }
 }

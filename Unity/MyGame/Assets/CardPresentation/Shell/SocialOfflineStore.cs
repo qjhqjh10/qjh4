@@ -105,6 +105,9 @@ namespace CardPresentation
             // 🔶 自己设计（非原版 · 服务器相关 · 会话453 自建云聊天桥）：追加在末尾、旧档缺省 0 / null（JsonUtility 缺字段留默认）⇒ 旧聊天档照读、本地消息照写为 0 / ""。
             public long serverId;
             public string clientOpId;
+            // 🔶 会话454：来源（0 本地 / 1 云回执或历史 / 2 云发送失败的本机回退回显）与联盟云消息的 allianceId；只供显示过滤，旧档缺省 0 / null。
+            public int source;
+            public string allianceId;
         }
 
         [Serializable]
@@ -561,12 +564,15 @@ namespace CardPresentation
                     // 会话447：翻译请求是内存态（原版 `TranslationService.Translate` 的回调只改内存字段）；若上次退出/阻断时
                     // 恰好停在 `Translating(1)`，重启后不能永远挂着「正在转换」⇒ 载入时归回 Normal(0)。离线也绝不会有 Translated 存档。
                     int trans = r.translationStatus == 1 ? 0 : r.translationStatus;
+                    // 🔶 会话454：旧档（会话453 落盘的云消息没有 source 字段）按 ServerId>0 / 带 opId 的回退行认回「云来源」；其余保持本地来源 0。
+                    int source = r.source;
+                    if (source == SocialData.ChatMessage.SourceLocal && (r.serverId > 0 || !string.IsNullOrEmpty(r.clientOpId))) source = SocialData.ChatMessage.SourceCloud;
                     SocialData.ChatMessages.Add(new SocialData.ChatMessage
                     {
                         Type = r.type, Channel = r.channel, Sender = r.sender ?? "", Time = r.time ?? "", TimestampMs = r.timestampMs,
                         LocData = r.locData, TargetPlayer = r.targetPlayer, TranslationStatus = trans, Text = r.text ?? "",
                         Mine = r.mine, PlayerId = r.playerId, AvatarArt = r.avatarArt, Height = r.height, TranslatedText = r.translatedText,
-                        ServerId = r.serverId, ClientOpId = r.clientOpId,
+                        ServerId = r.serverId, ClientOpId = r.clientOpId, Source = source, AllianceId = r.allianceId,
                     });
                 }
                 return;
@@ -608,7 +614,7 @@ namespace CardPresentation
                     // 会话447：瞬态 `Translating(1)` 不写进档（请求随进程/界面消失，原版只在内存里翻三态）
                     translationStatus = m.TranslationStatus == 1 ? 0 : m.TranslationStatus, text = m.Text ?? "",
                     mine = m.Mine, playerId = m.PlayerId, avatarArt = m.AvatarArt, height = m.Height, translatedText = m.TranslatedText,
-                    serverId = m.ServerId, clientOpId = m.ClientOpId,
+                    serverId = m.ServerId, clientOpId = m.ClientOpId, source = m.Source, allianceId = m.AllianceId ?? "",
                 });
             }
             bool ok = SaveCenter.Set(ChatHistoryKey, dto);
@@ -749,6 +755,23 @@ namespace CardPresentation
             return true;
         }
 
+        /// <summary>🔶 会话454：云的「频道接管态」变化（登录/登出/降级/入盟/退盟/换盟）后让聊天窗与两处预览按当前过滤重画。
+        /// 只重画视图，不删/不改本地聊天存档（离线样例原样留在 `_ours_SocialChat.json` 里）。</summary>
+        internal static void RefreshChatViews() { RefreshAfterChatChange(null); }
+
+        /// <summary>🔶 会话454补：只刷新两处预览（`ChatUpdated(null)` → 联盟页预览；主菜单 Global 预览），不碰聊天窗行/存档。
+        /// 用在「在线点过 ChatPreview（已收起）→ 关闭 ChatPanel」之后把入口重新 Show 出来；离线不调用（保持原「读了就收」）。</summary>
+        internal static void RefreshChatPreviewViews()
+        {
+            try { var h = ChatUpdated; if (h != null) h(null); } catch (Exception e) { UnityEngine.Debug.LogWarning("[SocialStore] ChatUpdated 订阅者抛异常：" + e.Message); }
+            try
+            {
+                var menu = MainMenuRuntime.InstanceOrFind();
+                if (menu != null) menu.UpdateChatPreviews();
+            }
+            catch (Exception e) { UnityEngine.Debug.LogWarning("[SocialStore] 刷新主菜单预览失败：" + e.Message); }
+        }
+
         static void RefreshAfterChatChange(string channel)
         {
             try { var h = ChatUpdated; if (h != null) h(channel); } catch (Exception e) { UnityEngine.Debug.LogWarning("[SocialStore] ChatUpdated 订阅者抛异常：" + e.Message); }
@@ -771,7 +794,7 @@ namespace CardPresentation
         }
 
         // ============================================================ 🆕 会话453 · 自建云聊天桥的本地落库口（🔶 自己设计 · 服务器相关）
-        /// <summary>🔶 自己设计（非原版 · 服务器相关）：把**已由 `SocialCloudChatBridge` 判过 ServerId/opId 去重与己方回声对账**的云端 Global 消息并入本机聊天表。
+        /// <summary>🔶 自己设计（非原版 · 服务器相关）：把**已由 `SocialCloudChatBridge` 判过 ServerId/opId 去重与己方回声对账**的云端消息并入本机聊天表（会话454：channel 可为 Global 或 Alliance；行上的 Source/AllianceId 由桥填好，本方法照存照落盘）。
         /// 唯一调用方 = 桥（回执 / 历史页 / 回退行就地升级后的提交）。与 <see cref="TryPost"/> 的差别：
         ///   · 不套 `ChatCache.IsMessageRepeated`（那只比频道末条五格，挡不住「同 id 再次到达」；云端去重由桥按 ServerId/opId 做完）；
         ///   · 仍逐条走 `ChatCache.TryCacheMessage` ⇒ 屏蔽名单（`CheckBlockedList(PlayerId)`）与 100 条/频道裁旧照旧生效；

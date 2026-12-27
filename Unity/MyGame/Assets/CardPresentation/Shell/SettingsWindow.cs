@@ -2605,7 +2605,7 @@ namespace CardPresentation
                 _acLogoutBtn = AccountBigButton(regd, "Logout Button", AcLogoutL, AcRegdT, AcLogoutR, AcRegdB,
                                                 BtnGreen, lkAcLogout, "Logout", AcBtnText[5], AccountLogout, null,
                                                 40f);
-                _acLogoutBtn.gameObject.SetActive(false);    // 出厂 `m_IsActive=0`（`Refresh` 不碰 ⇒ 原版恒关）
+                _acLogoutBtn.gameObject.SetActive(false);    // 出厂 `m_IsActive=0`（原版 `Refresh` 不碰 ⇒ 原版恒关）；🔶 会话454：仅自有云在线时由 `RefreshAccount` 点亮，默认关/离线仍恒关（见 `AccountCloudLogoutVisible`）
             }
 
             // ⑦ 登录弹窗（`Account Tab > Login Window` —— **一棵子树**，见 `Lw*` 常量那一段）
@@ -2905,9 +2905,11 @@ namespace CardPresentation
         public Transform LoginLoadingForTest { get { return _lwLoading; } }
 
         /// <summary>把「层 × 出现条件」那六条开关照原版 `AccountTab__Refresh.c` 摆一遍。
-        /// 🔴 **开关只碰那 6 颗**（另有**两颗输入框**的文本与 `interactable` —— 那正是原版 `Refresh` 登录态那一支做的）：`Logout` / `Delete` / `Twitch` / `Login Window` / `Player Id` 原版**一个字都不碰**
-        /// ⇒ 停在 prefab 值（前两者 `m_IsActive=0`、`Delete` 是 1、`Player Id` 是 0）。⛔ 别「顺手」把它们也按登录态开关
-        /// —— 那会与「原版等于没有这条行为」冲突（铁律 10 第 2 条：判据是那张表，不是我们的直觉）。</summary>
+        /// 🔴 **原版那 6 颗开关**（另有**两颗输入框**的文本与 `interactable` —— 那正是原版 `Refresh` 登录态那一支做的）：`Delete` / `Twitch` / `Login Window` / `Player Id` 原版**一个字都不碰**
+        /// ⇒ 停在 prefab 值（`Delete` 是 1 且再按平台档、`Player Id` 是 0）。⛔ 别「顺手」把它们也按登录态开关
+        /// —— 那会与「原版等于没有这条行为」冲突（铁律 10 第 2 条：判据是那张表，不是我们的直觉）。
+        /// 🔶 自己设计（非原版 · 服务器相关 · 会话454）：原版 `Logout` 也恒关（`Refresh` 不碰）；这里**只**在自有云已启用且云在线时点亮它，
+        /// 作为退出自有云会话的可见入口（原版已建钮、原版词条/几何原样）。默认关 / 离线 / 仅本地 `SignIn` 自检注入 ⇒ 该条件恒 false，仍照原版隐藏。</summary>
         public void RefreshAccount()
         {
             bool on = AccountState.Registered;
@@ -2917,6 +2919,8 @@ namespace CardPresentation
             SetAct(_acResetBtn, on);          // `:38`（`+0x50`）
             SetAct(_acForgotBtn, false);      // `:43`（`+0x58`）—— 恒关
             SetAct(_acNewsBtn, on);           // `:48`（`+0x88`）
+            // 🔶 自己设计（非原版 · 服务器相关 · 会话454）：仅自有云在线时点亮原版预建的 `Logout Button`；云登出后 `IsCloudOnline=false` ⇒ 本条把它关回。
+            SetAct(_acLogoutBtn, AccountCloudLogoutVisible);
             // 🔴 B106_W15（2026-10-31）· 判据 = `AccountTab__Refresh.c` 登录态那一支（逐句实读）：
             //   密码框 `set_text("**********")`（固定 10 颗星，值出自 `all_strings.txt:10466`）· 邮箱框回填 ·
             //   **两颗都 `set_interactable(false)`**（`+0x70` email / `+0x78` password）⇒ 登录后不可编辑。
@@ -2927,7 +2931,7 @@ namespace CardPresentation
             ShowAccountErrorText("");
             if (_acPid != null) _acPid.SetText(AcPidPrefix + AccountState.PlayerId);
             // 🔶 自己设计（非原版 · 服务器相关 · 会话453）：云在线时记一条明确日志（只含服务端名/pid，不含密码/令牌）；默认关 ⇒ 旧日志逐字不变。
-            if (AccountState.IsCloudOnline) Debug.Log($"[Settings][SocialCloud] 🔶 账号页刷新：自有云在线 name={AccountState.Email} pid={AccountState.PlayerId}（登录版式复用原版已登录那一支）");
+            if (AccountState.IsCloudOnline) Debug.Log($"[Settings][SocialCloud] 🔶 账号页刷新：自有云在线 name={AccountState.Email} pid={AccountState.PlayerId}（登录版式复用原版已登录那一支；Logout 钮={(_acLogoutBtn != null && _acLogoutBtn.gameObject.activeSelf ? "显示" : "隐藏")}）");
             else Debug.Log($"[Settings] 账号页刷新：登录态 = {on}（仅自检注入态；生产路径恒未登录）"); MaybeShowNewsletterPopup(on);
         }
 

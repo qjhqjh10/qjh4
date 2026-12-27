@@ -139,7 +139,8 @@ namespace CardPresentation
             if (_content == null) return;
             for (int i = _content.childCount - 1; i >= 0; i--) SocialWindow.DestroySafe(_content.GetChild(i).gameObject);
             BuiltRows = 0;
-            var all = SocialData.ChatMessages;
+            // 🔶 会话454（自建云聊天桥）：本频道由自有云在线接管时只画云来源行（离线样例/本地模拟不混显，底表与存档不动）；未接管/离线/降级 ⇒ 原样返回 SocialData.ChatMessages 本体，旧行为零变化。
+            var all = SocialCloudChatBridge.VisibleMessagesForChannel(_channel);
 
             // 🔴 **内容高 = 原版 OSA 的算法**：`padTop + Σ(itemSize) + spacing×(n−1) + padBottom`
             //   （`_ContentPadding = (25,25,5,5)` · `_ContentSpacing = 10` · 行高给了就用行高、

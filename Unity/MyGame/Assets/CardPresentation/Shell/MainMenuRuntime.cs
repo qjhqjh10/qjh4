@@ -2308,6 +2308,8 @@ namespace CardPresentation
             TopBar.StepCounters(_topBar, Time.deltaTime);
             TickNavPanelTween(); TickNavHighlightTween();
             RefreshDraftModeCard(); TickChatPreviewTween(); StepEventNavTimers(); StepOfferRings(Time.deltaTime);   // ✅ 已复刻（2026-11-04 · B141 · 账 TOOL-03）：原版 `UI_InfiniteScroll.Update()` 每帧推进 `AutoScrollSpeed` ⇒ 生产侧必须泵 `MainMenuCarouselDrawer.Tick`（原来 0 调用）、并同泵 `RankedArmyBonusCard.Tick`
+            // 🔶 会话454：自有云登录/登出/入退盟会改变「哪些频道归云画」⇒ 没开聊天窗时也让 Global 预览按 VisibleMessagesForChannel 重算（未启用/没变化时一次比较即返回）。
+            if (SocialCloudRuntime.Enabled) SocialCloudChatBridge.RefreshViewIfChanged();
         }
 
         /// <summary>自检用：顶栏那块立绘（**一张头像图都加载不到时会是 null** —— 那种情况按出厂态处理：只剩盾）。</summary>
@@ -3840,7 +3842,9 @@ namespace CardPresentation
         /// ⇒ 我们的等价时机 = **每次打开主菜单建完预览之后一次**（`BuildChatPreview` 末尾那句）。</para></summary>
         public void UpdateChatPreviews()
         {
-            var all = SocialData.ChatMessages;
+            // 🔶 会话454：与聊天窗同一取数口 —— 自有云在线接管 Global 时不把本地离线样例混进预览；离线/降级/未启用返回原表本体（旧行为零变化）。
+            var all = SocialCloudChatBridge.VisibleMessagesForChannel("Global");
+            bool cloudEntry = SocialCloudChatBridge.IsChannelCloudActive("Global");
             var picked = new List<SocialData.ChatMessage>();
             for (int i = all.Count - 1; i >= 0 && picked.Count < 2; i--)
                 if (all[i] != null && all[i].Channel == "Global") picked.Insert(0, all[i]);
@@ -3850,6 +3854,18 @@ namespace CardPresentation
             {
                 if (_chatPreviewRow1 != null) SetPreviewRow(_chatPreviewRow1, null, null);
                 if (_chatPreviewRow2 != null) SetPreviewRow(_chatPreviewRow2, null, null);
+                if (cloudEntry)
+                {
+                    // 🔶 会话454补（真机 P0 · 自有云「自然空态」）：云在线接管 Global 而云历史尚为 0 条时，本地样例只是不画，
+                    //   并不代表没有聊天入口。此时只露出右上圆图标（两行正文保持隐藏、底板不填充/不淡入），且仍只经既有显隐口 SetChatPreviewVisible；
+                    //   ⛔ 若这里跟着走离线「0 条 ⇒ 隐藏」，新账号会看不见入口 → ChatPanel 打不开 → chat.history 永远不启动（死锁）。
+                    //   离线/降级/未启用 ⇒ cloudEntry=false ⇒ 下面原分支逐字不变（有样例才 Show、清空则隐藏）。
+                    _cpTween = false;      // 不跑出现动画：图标直接到位，空底板保持 α0 / fill0，不出现一条空红条
+                    if (_chatPreviewIcon != null) _chatPreviewIcon.localScale = Vector3.one;
+                    if (_chatPreviewContainer != null) { SetQuadTint(_chatPreviewContainer, 0f); _chatPreviewContainer.SetFillAmount(0f); }
+                    SetChatPreviewVisible(true);
+                    return;
+                }
                 _cpTween = false;
                 SetChatPreviewVisible(false);
                 return;

@@ -38,8 +38,9 @@
 // 另外 `Open()` 还会把 `Promote` 那颗的**文字**按 role 换掉：
 //   `role == 2 (Admin)` ⇒ I2 词条 **`SocialMenu/Alliances/TransferLeadership`** · 否则 ⇒ **`SocialMenu/Alliances/Promote`**
 //   （两个 term key 从二进制字面量表实读：`stringliteral.json` 的 `0x184253cb0` / `0x184253ab0`）。
-//   🔴 **词条表在远端 CCD、本地一个 value 都没有** ⇒ 我们用 **prefab 出厂原文 `Promote`**
-//   （同一颗的 `Localize` 组件在 prefab 里就是**禁用**的 —— dump 的 `⛔MULTI-COMP(5组件·1禁用)` 那条）。
+//   🆕 **2026-12-27（会话454）订正**：官方词条表早已在本地 `Resources/official_loc_13lang.json`（10,862 键 × 13 语）。
+//   运行期全部七颗可见钮都走 `Loc.T(官方键)`（`BtnTerm` / `BtnLabel` / `Apply`）；prefab 出厂 TMP 原文
+//   （`Retar` / `Perfil` / `Añadir como amigo` … 西语占位串）只在 `Buttons[].Label` 留档，⛔ 不再上屏。
 //
 // ============================ 🔴 三处「照原版自己的分支」 ============================
 // ① **`Debug Add Skulls` 运行期恒关**（`Awake()`）—— prefab 出厂 `act = T`、字段 `m_Enabled = 1`，
@@ -127,30 +128,32 @@ namespace CardPresentation
 
         // ============================================================ 八颗按钮的冻结点表
         /// <summary>一颗按钮的**静态事实**（名字 / 标签 / tint / 字号 / 指向哪个 `[SerializeField]` 字段）。
-        /// ⚠️ 标签是 **prefab 出厂原文**（西班牙语那份 —— 原版靠 `Localize` 在运行期换掉，
-        /// 我们**没有词条表**，同 `TrophyInfoPopup.FeatureLabel` 的口径）。
+        /// ⚠️ `Label` 是 **prefab 出厂 TMP 原文**（西语占位串 / 英文混合），**只留档**；原版靠 `Localize` 在运行期换掉，
+        /// 会话454 起我们走 `BtnLabel` → `Loc.T(官方键)`，`En` = 官方英文列（缺键时的英文兜底，⛔ 不回退西语占位串）。
         /// ⚠️ `Tint` 是那颗 `Image.m_Color` 的**序列化值**（逐颗实读）—— `Promote` 绿 / `Demote`·`Kick`·`Quit` 红 /
         /// `Debug` 品红，是**原版设计者按语义打的色**（`EverguildButtonMaterialModifier` 是 `IMaterialModifier`、
         /// **不写 `graphic.color`** ⇒ 这些 tint 真的会画出来）。⛔ 别「统一成白的」。</summary>
         public struct Btn
         {
             public string Node, Label, Field;
+            /// <summary>会话454：缺官方词条时的**英文兜底**（= 官方 `en` 列；`Label` 是 prefab 出厂原文，可能为西语）。</summary>
+            public string En;
             public Color Tint;
             public float Font;
         }
 
         /// <summary>**兄弟序**逐字照 `m_Children`（`Challenge` 第一 —— 它的字段偏移 `+0xA8` 是最后第二个，
-        /// 两件事不是一回事）。</summary>
+        /// 两件事不是一回事）。`Label` = prefab 出厂 TMP 原文（只留档）；`En` = 官方英文列兜底。</summary>
         public static readonly Btn[] Buttons =
         {
-            new Btn { Node = "Challenge",         Label = "Retar",                        Field = "challengeButton",    Tint = new Color(1f, 1f, 1f, 1f),                                    Font = BtnTextFont },
-            new Btn { Node = "Add as a friend",   Label = "Añadir como amigo",            Field = "addAsFriendButton",  Tint = new Color(1f, 1f, 1f, 1f),                                    Font = BtnTextFont },
-            new Btn { Node = "Profile",           Label = "Perfil",                       Field = "viewProfileButton",  Tint = new Color(1f, 1f, 1f, 1f),                                    Font = BtnTextFont },
-            new Btn { Node = "Promote",           Label = "Promote",                      Field = "promoteButton",      Tint = new Color(0.007393122f, 1f, 0f, 1f),                          Font = BtnTextFont },
-            new Btn { Node = "Demote",            Label = "Degradar",                     Field = "demoteButton",       Tint = new Color(0.8018868f, 0.02647741f, 0.02647741f, 1f),          Font = BtnTextFont },
-            new Btn { Node = "Kick",              Label = "Expulsar Jugador",             Field = "kickPlayerButton",   Tint = new Color(0.8f, 0.02745098f, 0.02745098f, 1f),                Font = BtnTextFont },
-            new Btn { Node = "Quit",              Label = "Abandonar Alianza",            Field = "quitButton",         Tint = new Color(0.8f, 0.02745098f, 0.02745098f, 1f),                Font = BtnTextFont },
-            new Btn { Node = "Debug Add Skulls",  Label = "ADD SKULLS TO CURRENT EVENT",  Field = "DEBUG_ADDSKULLS",    Tint = new Color(0.9234619f, 0f, 1f, 1f),                            Font = DebugTextFont },
+            new Btn { Node = "Challenge",         Label = "Retar",                        En = "Challenge",                    Field = "challengeButton",    Tint = new Color(1f, 1f, 1f, 1f),                                    Font = BtnTextFont },
+            new Btn { Node = "Add as a friend",   Label = "Añadir como amigo",            En = "Add as a friend",              Field = "addAsFriendButton",  Tint = new Color(1f, 1f, 1f, 1f),                                    Font = BtnTextFont },
+            new Btn { Node = "Profile",           Label = "Perfil",                       En = "Profile",                      Field = "viewProfileButton",  Tint = new Color(1f, 1f, 1f, 1f),                                    Font = BtnTextFont },
+            new Btn { Node = "Promote",           Label = "Promote",                      En = "Promote",                      Field = "promoteButton",      Tint = new Color(0.007393122f, 1f, 0f, 1f),                          Font = BtnTextFont },
+            new Btn { Node = "Demote",            Label = "Degradar",                     En = "Demote",                       Field = "demoteButton",       Tint = new Color(0.8018868f, 0.02647741f, 0.02647741f, 1f),          Font = BtnTextFont },
+            new Btn { Node = "Kick",              Label = "Expulsar Jugador",             En = "Kick Player",                  Field = "kickPlayerButton",   Tint = new Color(0.8f, 0.02745098f, 0.02745098f, 1f),                Font = BtnTextFont },
+            new Btn { Node = "Quit",              Label = "Abandonar Alianza",            En = "Quit Alliance",                Field = "quitButton",         Tint = new Color(0.8f, 0.02745098f, 0.02745098f, 1f),                Font = BtnTextFont },
+            new Btn { Node = "Debug Add Skulls",  Label = "ADD SKULLS TO CURRENT EVENT",  En = "ADD SKULLS TO CURRENT EVENT",  Field = "DEBUG_ADDSKULLS",    Tint = new Color(0.9234619f, 0f, 1f, 1f),                            Font = DebugTextFont },
         };
 
         /// <summary>节点表里的下标（**自检与 `Apply` 共用这一份，⛔ 别在别处再写一遍名字**）。</summary>
@@ -162,36 +165,51 @@ namespace CardPresentation
         public const string TermPromote = "SocialMenu/Alliances/Promote";
         public const string TermTransferLeadership = "SocialMenu/Alliances/TransferLeadership";
 
-        // ============================================================ 🔴 **2026-10-18（第十一轮）：四颗钮的文案走词条**
+        // ============================================================ 七颗可见钮的文案走官方词条（会话454 订正）
 
-        /// <summary>一颗钮的节点名 → 它在 `Loc` 表里的**键**（= 原版那颗 `Button Text` 的 `Localize.mTerm` 原文；
-        /// 本批按 pid 亲读，父链 = `Button Text &lt; {Promote,Demote,Kick,Quit} &lt; Buttons &lt; Member Options Panel`
-        /// ⇒ **节点名与我们 `Buttons[i].Node` 逐字相同**）。**`null` = 这个名字没有词条**。</summary>
-        /// <para>🔴 **其余四颗（`Challenge` / `Add as a friend` / `Profile` / `Debug Add Skulls`）返回 `null`，这是对的**：
-        /// 本批把 `bundle_menus_assets_all` 里 `SocialMenu/Alliances/*` 的 `mTerm` **全表列了一遍（共 21 条）**，
-        /// **没有** `Challenge` / `AddAsFriend` / `Profile` / `Debug*` 这几条 —— 而那四颗的出厂字面文案是
-        /// **西语占位串**（`Retar` / `Añadir como amigo` / `Perfil` / `ADD SKULLS TO CURRENT EVENT`）
-        /// ⇒ 原版**没给它们词条**（铁律 11 例外①）⇒ ⛔ **别硬编**（保持 prefab 出厂原文）。</para>
+        /// <summary>一颗钮的节点名 → 它在 `Loc` 表里的**键**（= 原版那颗 `Button Text` 的 `Localize.mTerm` 原文）。
+        /// 🔴 **2026-12-27（会话454）订正**：旧注释说「其余四颗没有词条」是**只按 `SocialMenu/Alliances/*` 前缀找**得出的误判。
+        /// 逐颗读 `bundle_menus_assets_all/MonoBehaviour` 的 `Localize.mTerm` 原文（按 `m_GameObject` 认人）：
+        ///   · `Challenge`（TMP `Retar`）→ **`MainMenu/Chat/Challenge`**（`MonoBehaviour_3763904238397984536`，Localize enabled=1）
+        ///   · `Add as a friend`（`Añadir como amigo`）→ **`MainMenu/Chat/Add`**（`MonoBehaviour_6817989097162706712`）
+        ///   · `Profile`（`Perfil`）→ **`PlayerProfile/Profile`**（`MonoBehaviour_-7637143939535761640`）
+        ///   · `Promote` → `SocialMenu/Alliances/Promote`（`MonoBehaviour_8837514596079341336`，prefab 里 enabled=0；`Open()` 运行期强制换字）
+        ///   · `Demote` → `SocialMenu/Alliances/Demote` · `Kick` → `…/KickPlayer` · `Quit` → `…/Quit`（三颗 Localize enabled=1）
+        /// 值都在 `Resources/official_loc_13lang.json`：`zh` 列 = 挑战 / 添加为朋友 / 个人资料 / 提升 / 降级 / 赶走玩家 / 退出联盟
+        /// （`en` = Challenge / Add as a friend / Profile / Promote / Demote / Kick Player / Quit Alliance）。
+        /// **`null` = 原版这颗没有 `Localize`**：只有 `Debug Add Skulls`（出厂英文、`Awake()` 恒关）。</summary>
         public static string BtnTerm(string node)
         {
             switch (node)
             {
-                case "Promote": return "SocialMenu/Alliances/Promote";
-                case "Demote":  return "SocialMenu/Alliances/Demote";
-                case "Kick":    return "SocialMenu/Alliances/KickPlayer";   // ⚠️ 节点名 `Kick` / 词条名 `KickPlayer`
-                case "Quit":    return "SocialMenu/Alliances/Quit";
-                default:        return null;
+                case "Challenge":       return "MainMenu/Chat/Challenge";
+                case "Add as a friend": return "MainMenu/Chat/Add";
+                case "Profile":         return "PlayerProfile/Profile";
+                case "Promote":         return "SocialMenu/Alliances/Promote";
+                case "Demote":          return "SocialMenu/Alliances/Demote";
+                case "Kick":            return "SocialMenu/Alliances/KickPlayer";   // ⚠️ 节点名 `Kick` / 词条名 `KickPlayer`
+                case "Quit":            return "SocialMenu/Alliances/Quit";
+                default:                return null;
             }
         }
+
+        static readonly System.Collections.Generic.HashSet<string> _warnedMissingLabel = new System.Collections.Generic.HashSet<string>();
 
         /// <summary>🔴 **为什么要在【建窗时】过一手、而不是改 `Buttons` 那张表**：`Buttons` 是
         /// **`static readonly`** ⇒ 它的初始化式里调 `Loc.T` 只在**类首次加载**时求值一次
         /// （早于任何语言设置、之后换语言也不会变）—— 同 `SocialWindow.Buttons` 那个坑。
-        /// ⇒ 表里那一列**保持 prefab 出厂原文**（同时也是留档），由本方法在**建窗那一趟**把有词条的换成词条。</summary>
+        /// ⇒ 表里那一列**保持 prefab 出厂原文**（只留档），本方法按当前语档取官方词条。
+        /// 🔶 自己设计（仅兜底）：词条缺失时 `Loc.T` 返回键名本身；这里**不回退西语占位串**，改回官方英文 `b.En` 并如实告警。</summary>
         public static string BtnLabel(Btn b)
         {
             var term = BtnTerm(b.Node);
-            return term == null ? b.Label : Loc.T(term);
+            if (string.IsNullOrEmpty(term)) return b.Label;        // `Debug Add Skulls`：原版无 Localize、出厂英文、恒隐藏
+            string v = Loc.T(term);
+            if (!string.IsNullOrEmpty(v) && v != term) return v;
+            if (_warnedMissingLabel.Add(term))
+                Debug.LogWarning("[MemberOptions] 官方词条缺失 `" + term + "`（按钮 `" + b.Node + "`）⇒ 用英文兜底「"
+                                 + b.En + "」（⛔ 不回退 prefab 出厂西语占位串）");
+            return string.IsNullOrEmpty(b.En) ? b.Label : b.En;
         }
 
         // ============================================================ 数据（= 原版从 `GroupMember` / `FriendsData` 读的那几个）
@@ -328,14 +346,21 @@ namespace CardPresentation
         /// 它根的直接子件里**没有 `Template`**，5 件全是布局件，两档同值。</summary>
         public const float RootHeight = 576.6f;      // = 10 + 36.6 + 5 + 515 + 10（写成常量，自检直接比）
 
-        /// <summary>面板矩形。`pivot = (0.5,0)`（**底**）⇒ 没给锚点时底沿固定在 763.30、高度**向上**长；
-        /// 给了锚点 ⇒ 等价于原版 `SetPosition`（**竖直居中到锚点**，两支代数上收敛到同一结果）。</summary>
+        /// <summary>根的**水平中线** —— `Name` / `Buttons` / 每颗钮都以它居中。⛔ 旧代码在这里写死 `960`（画布中心）：
+        /// 没有锚点时碰巧对；一旦给了锚点，只有 `bg`/`bg shadow` 跟着动了 ⇒ 会话454 的「底图在右、字在中间」。</summary>
+        public static float CenterX(PxRect root) { return (root.x1 + root.x2) * 0.5f; }
+
+        /// <summary>面板矩形。`pivot = (0.5,0)`（**底**）⇒ 高度恒**向上**长：
+        /// · `anchor == null`：prefab 出厂位，底沿固定在 763.30、水平居中（dump 实测 766.35,186.70→1153.65,763.30）。
+        /// · `anchor != null`：原版 `OnMemberClicked` 落点 —— 根 pivot（底边中点）**落在 anchor 上**，
+        ///   即 x ∈ [anchor.x − W/2, anchor.x + W/2]、y ∈ [anchor.y − H, anchor.y]。
+        ///   （行锚点用 <see cref="AnchorForRow"/>；旧实现把 anchor 当窗中心，竖直方向也错了一半窗高。）</summary>
         public PxRect RootRect(Vector2? anchor = null)
         {
             float h = RootHeight;
             if (anchor.HasValue)
-                return new PxRect(anchor.Value.x - W * 0.5f, anchor.Value.y - h * 0.5f,
-                                  anchor.Value.x + W * 0.5f, anchor.Value.y + h * 0.5f);
+                return new PxRect(anchor.Value.x - W * 0.5f, anchor.Value.y - h,
+                                  anchor.Value.x + W * 0.5f, anchor.Value.y);
             float y2 = DefPivotBottomY;
             return new PxRect(960f - W * 0.5f, y2 - h, 960f + W * 0.5f, y2);
         }
@@ -343,7 +368,7 @@ namespace CardPresentation
         /// <summary>整屏底：**以面板中心为中心**的 4574.60×2572.36（逐份实读；不是铺满屏那个矩形）。</summary>
         public static PxRect ShadeRect(PxRect root)
         {
-            float cx = (root.x1 + root.x2) * 0.5f, cy = (root.y1 + root.y2) * 0.5f;
+            float cx = CenterX(root), cy = (root.y1 + root.y2) * 0.5f;
             return new PxRect(cx - ShadeW * 0.5f, cy - ShadeH * 0.5f, cx + ShadeW * 0.5f, cy + ShadeH * 0.5f);
         }
 
@@ -354,25 +379,30 @@ namespace CardPresentation
                               root.x2 + ShadowHalfW + ShadowDx, root.y2 + ShadowHalfH);
         }
 
-        /// <summary>`Name`：`sizeDelta = (355, 36.6)`、顶沿 = 面板顶 + 10（dump 实测 782.50,196.70→1137.50,233.30 ✓）。</summary>
+        /// <summary>`Name`：在**根**里水平居中（`CenterX(root)`，⛔ 不是画布中心 960）、`sizeDelta = (355, 36.6)`、
+        /// 顶沿 = 面板顶 + 10（出厂位 dump 实测 782.50,196.70→1137.50,233.30 ✓）。</summary>
         public static PxRect NameRect(PxRect root)
         {
-            float y1 = root.y1 + PadTop;
-            return new PxRect(960f - NameW * 0.5f, y1, 960f + NameW * 0.5f, y1 + NameH);
+            float cx = CenterX(root), y1 = root.y1 + PadTop;
+            return new PxRect(cx - NameW * 0.5f, y1, cx + NameW * 0.5f, y1 + NameH);
         }
 
-        /// <summary>`Buttons` 容器：零宽、顶沿 = 面板顶 + 51.6、高 515（dump 实测 960.00,238.30→960.00,753.30 ✓）。</summary>
+        /// <summary>`Buttons` 容器：零宽、竖直中线 = `CenterX(root)`、顶沿 = 面板顶 + 51.6、高 515
+        /// （出厂位 dump 实测 960.00,238.30→960.00,753.30 ✓）。</summary>
         public static PxRect ButtonsRect(PxRect root)
         {
-            float top = root.y1 + PadTop + NameH + Spacing;
-            return new PxRect(960f, top, 960f, top + ButtonsH8);
+            float cx = CenterX(root), top = root.y1 + PadTop + NameH + Spacing;
+            return new PxRect(cx, top, cx, top + ButtonsH8);
         }
 
-        /// <summary>第 `i` 颗按钮（dump 实测：`Challenge` 238.30→298.30，步进 65）。</summary>
-        public static PxRect BtnRect(PxRect root, int i)
+        /// <summary>第 `slot` 个**可见槽位**的按钮：在**根**里水平居中（`CenterX(root)`）；顶沿 = 面板顶 + 51.6 + 65·slot、高 60。
+        /// 出厂八颗全开时 `slot == 兄弟下标`（dump 实测：`Challenge` 781.35,238.30→1138.65,298.30 ✓）。
+        /// ⚠️ 有数据时按原版 `Buttons` 上的 `VerticalLayoutGroup`（只排 active 子件、spacing 5、prefH 60）**只给可见的重新占槽**
+        /// ⇒ 例：自己那行只剩 `Quit` 时它排到 slot 0（紧贴标题下），⛔ 不是留在下标 6 的原位。见 `LayoutVisibleButtons`。</summary>
+        public static PxRect BtnRect(PxRect root, int slot)
         {
-            float top = root.y1 + PadTop + NameH + Spacing + BtnStep * i;
-            return new PxRect(960f - BtnW * 0.5f, top, 960f + BtnW * 0.5f, top + BtnH);
+            float cx = CenterX(root), top = root.y1 + PadTop + NameH + Spacing + BtnStep * slot;
+            return new PxRect(cx - BtnW * 0.5f, top, cx + BtnW * 0.5f, top + BtnH);
         }
 
         /// <summary>`Button Text`（`AspectRatioFitter` 跑完：330.77 × 86.17，**竖直居中**在按钮上；
@@ -454,8 +484,8 @@ namespace CardPresentation
                 //   `m_PixelsPerUnitMultiplier = 3`、`m_Color = (0.9235,0,1,1)` = 本处 `bt.Tint`；
                 //   同面板另外七颗**都不是**这份材质 ⇒ ⛔ 别整排换）。
                 if (i == IDebug) MenuFxMaterials.ApplyAll(bgo, MenuFxMaterials.Additive);
-                // 🔴 **2026-10-18（第十一轮）**：文案那一个实参从 `bt.Label`（= prefab 出厂原文，**含西语占位串**）
-                //   换成 `BtnLabel(bt)`（有词条走词条、没有就原样）—— ⛔ 节点名 `bt.Node` 与字体/色/矩形都没动。
+                // 🔴 文案从 `bt.Label`（prefab 出厂原文，含西语占位串）换成 `BtnLabel(bt)`：七颗可见钮全部走官方词条
+                //    （会话454 补齐 Challenge / Add as a friend / Profile），缺键才英文兜底并告警 —— 节点名/字体/色/矩形都没动。
                 var tx = MenuDraw.TextBox(bn, BtnTextRect(br), BtnLabel(bt), Color.white, "Button Text",
                                           bt.Font, BtnTextFontMin, QBtnText, BtnTextFontMax, BtnTextFontBase, face: TmpFont.Face.LatinCardBody);
                 // 🔴 **2026-10-18（W3）补垂直档（铁律 5）**：原版 `Button Text` 是 **`Center/Capline`**
@@ -492,6 +522,24 @@ namespace CardPresentation
             Apply(); _built = true;   // 同写一行 = 零行数变化（下面的账落点按行号钉着，⛔ 别拆成两行）
         }
 
+        /// <summary>有数据时按原版 `Buttons` 的 `VerticalLayoutGroup` 重排可见按钮：只取 active 子件、从槽 0 起每颗步进 65。
+        /// 每颗按钮的 `Button Text` / `Image` / `Hit` 都是它的子件，跟着父节点一起走（命中区不会留在旧槽）。
+        /// ⚠️ 只动 `_btnNodes[i]` 的位置（`localPosition`/尺寸）；显隐、权限、tint、字体、词条都不在这里改。
+        /// 无数据那一档（`HasData == false`，仅自检夹具）保持 prefab 出厂八槽原位，供 `Recon`/旧断言逐槽对账。</summary>
+        void LayoutVisibleButtons()
+        {
+            if (_buttons == null) return;
+            var R = RootRect(_anchor);
+            int slot = 0;
+            for (int i = 0; i < Buttons.Length; i++)
+            {
+                var n = _btnNodes[i];
+                if (n == null || !n.gameObject.activeSelf) continue;
+                MenuDraw.ApplyPxRect(n, _buttons, BtnRect(R, slot));
+                slot++;
+            }
+        }
+
         /// <summary>把 `_view` 铺上去（= 原版 `Open()` 那一大段 `SetActive` 梯子 + `playerName.SetText`）。
         /// <para>🔴 **没数据时（`HasData == false`）走的是「照 prefab 出厂态」那一支**：八颗全开
         /// （`Debug Add Skulls` 除外 —— 它由 `Awake()` 无条件关掉）。**两态都能断**（见 `Editor/ShopScene.cs`）。</para></summary>
@@ -523,6 +571,8 @@ namespace CardPresentation
                 }
                 if (_btnNodes[i] != null) _btnNodes[i].gameObject.SetActive(on);
             }
+            // 🆕 会话454：原版 `Open()` 的 `SetActive` 之后由 `Buttons` 的 VLG 自动把可见子件重新连续排布（隐藏项不占位）。
+            if (HasData) LayoutVisibleButtons();
             // `Promote` 那颗的运行期换字（原版 `AllianceMemberOptionsPopup.Open`：role == Admin(2) ⇒
             // `SocialMenu/Alliances/TransferLeadership`；其余 ⇒ `SocialMenu/Alliances/Promote`）。
             // 🆕 2026-12-26（会话446 · 审计 A18）：以前这里只打日志不改字（旧注释「本地没有词条表」已过期，官方全表在本地）。
@@ -841,14 +891,28 @@ namespace CardPresentation
             return l.ToArray();
         }
 
-        // ============================================================ 锚点（原版 `AllianceView.OnMemberClicked` 那次「摆到成员行旁边」）
-        //  判据：`out_cpp2il_dev_ilspy/AllianceView.cs:595-612` —— `WindowsManager.OpenWindow(memberOptionsPopup, member)`
-        //  之后把窗 `transform.position = memberTransform.position`、再重算一次 `anchoredPosition`。
+        // ============================================================ 锚点（原版 `AllianceView.OnMemberClicked` 那次「摆到成员行」）
+        //  判据：`decomp_full/AllianceView__OnMemberClicked.c` + 原版 `GameAssembly.dll` RVA 0x7AFD20 反汇编逐条：
+        //   ① `gameWindow = WindowsManager.OpenWindow(memberOptionsPopup, member)`
+        //   ② `popup.transform.position = memberTransform.position`   （`memberTransform` = 被点的 `AllianceMemberEntry` 根，
+        //      `AllianceMemberEntry.<Initialize>b__0` 传的是 `this.transform`；prefab 根 rect 750×100、pivot (0.5,0.5) ⇒ 位置 = 行中心）
+        //   ③ `ap = popupRect.anchoredPosition` → 读 `memberRect`（`get_rect` 返回到栈上，`[rax+0xc]` = `m_Height` = 100）
+        //      → `anchoredPosition = (ap.x, ap.y − memberRect.height × 0.5f)`（常量 .rdata 0x34B2BB4 = 0.5f）
+        //  ⇒ 本窗 pivot = (0.5,0)（底）⇒ 最终**整窗底边中点 = 被点成员行底边中点**，整窗从该点向上长、水平以行中心居中。
+        //  原版这条路径**没有任何屏幕夹取**（无 Screen.width/height、无 Clamp；只有上面一次 y 位移）。
         //  ⚠️ 我们这个口只能**在窗已建好之后**调（`Create`/`Open` 里先跑 `Build`）⇒ 直接重建一次：
         //     `Build()` 用的是同一份 `RootRect(anchor)`，⛔ 不在这里另写一套平移算式（两处写同一条规则 = 迟早不一致）。
         //     重建前先把上一颗整屏底**出栈**（`Build` 每次都会 `ClearChildren` 换新的那一颗，见 `Pop` 的注释）。
 
-        /// <summary>把窗摆到某个**画布点**（左上原点、y 向下）。`null` = 回 prefab 出厂位（底沿 763.30、水平居中）。</summary>
+        /// <summary>被点成员行 → 原版落点（窗 pivot 要落到的画布点，左上原点、y 向下）= **行底边中点**。
+        /// `row` = 该行在画布上的矩形（已含滚动偏移）。⛔ 别再传行中心（旧 `OpenMemberOptions` 传的就是中心）。</summary>
+        public static Vector2 AnchorForRow(PxRect row)
+        {
+            return new Vector2(CenterX(row), row.y2);
+        }
+
+        /// <summary>把窗的 **pivot（底边中点）** 摆到某个画布点（左上原点、y 向下）；行锚点请用 <see cref="AnchorForRow"/>。
+        /// `null` = 回 prefab 出厂位（底沿 763.30、水平居中）。</summary>
         public void SetAnchor(Vector2? anchor)
         {
             if (_anchor.Equals(anchor)) return;
