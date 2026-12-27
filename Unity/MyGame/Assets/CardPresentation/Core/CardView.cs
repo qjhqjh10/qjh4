@@ -205,11 +205,13 @@ namespace CardPresentation
     public enum CardFace
     {
         /// <summary>放大窗 / 卡池 / 收藏 / 卡组编辑 / 选牌面板……**除手牌外的一切**：
-        /// 整张卡都画（原版 `2DCard` 开着的那一套，**含阵营行**）。也是默认档。</summary>
+        /// 整张卡都画（原版 `2DCard` 开着的那一套）。也是默认档。
+        /// 🔴 会话456 · A-01：原版各态都不印阵营行（见 <see cref="FaceShowsArmy"/>），本档也只画名/正文/兵种。</summary>
         Full = 0,
         /// <summary>场上：**只有立绘 + 攻/血/甲 + 徽标**（原版把整张 `2DCard` 关掉）。</summary>
         Board = 1,
-        /// <summary>🆕 **手牌**：和 `Full` 同一套层，**只少阵营行**（用户 2026-09-22 裁定）。
+        /// <summary>🆕 **手牌**：原为「和 Full 同一套层、只少阵营行」（用户 2026-09-22 裁定）；
+        /// 会话456 · A-01 起 Full 也不印阵营行，两者层差只剩立绘族/倾摆/cost 等别处。
         /// ⚠️ 值显式写 **2**：枚举值一律显式赋值、不插队（插队会悄悄改掉既有值的含义）。</summary>
         Hand = 2,
     }
@@ -704,64 +706,44 @@ namespace CardPresentation
         /// <para>生产排版（<see cref="BuildTextLayers"/> ②）与自检断言（`CardBaseDemo.AssertFaceTextFit`）
         /// **都读这一个函数**；⛔ 别在别处再算一份（两处写同一条规则迟早不一致）。</para>
         ///
-        /// <para>**原版怎么摆（判据）**：`DescTextUnit` / `DescTextTactic` 是**固定矩形**、
-        /// `m_VerticalAlignment = 512 (Middle)` · `m_HorizontalAlignment = 2 (Center)` ⇒
+        /// <para>**原版怎么摆（判据，会话456 · A-01 按原版动态新采恢复）**：`DescTextUnit` / `DescTextTactic`
+        /// 是**固定矩形**、`m_VerticalAlignment = 512 (Middle)` · `m_HorizontalAlignment = 2 (Center)` ⇒
         /// **文字块的中心 = 矩形中心**（`UnitDescAt.y` = 0.7323 / `TacticDescAt.y` = 0.7876）；
-        /// `m_enableAutoSizing = 1` · `m_fontSizeMin/Max = 1/24` ⇒ 装不下就按**矩形**缩小。
-        /// 我们 2026-09 起改成「下沿对齐 + 可用高度」是为了避开阵营行/兵种行 —— 但那样
-        /// **短文字会被一直压到数值格上**（真机可见缺陷，E16 2026-10-24）。这里改回「中心 = 矩形中心」，
-        /// 并把它两侧的门收进一个**对称预算**里。</para>
+        /// `m_enableAutoSizing = 1` · `m_fontSizeMin/Max = 1/24`（战术 1/19）⇒ 装不下就按**矩形自己的高度**缩小。
+        /// ⇒ 本函数现在如实返回原版矩形：center = 原版矩形中心，budget01 = **整块矩形高 ÷ 卡高**
+        /// （单位 **0.7616** 卡单位 = 0.2286 y01 · 战术 **0.7898** 卡单位 = 0.2371 y01）。</para>
         ///
-        /// <para>`budget01` = 以 `center` 为中轴、两侧都装得下的最大高度（y01）：取三者的最小值 ×2 ——
-        /// ① 矩形半高（原版 autosize 的盒）；② `center` 到**阵营行墨下沿**（🔴 2026-10-29 `B99_G1`：
-        /// **只有真印那一行时才参与**）；③ `center` 到**下门**。
-        /// 下门 = 版面框底边（`UnitDescBottom01` / `TacticDescBottom01`；印兵种行时 `RaceDescBottom01`）；
-        /// **有数值格的卡**再夹到 <see cref="StatBandTop01"/> 上面 0.01。</para>
-        ///
-        /// <para>实测（单位卡 + 有兵种行）：center **0.7323**（= 原版矩形中心，Δ0）· 预算 **0.1098 y01
-        /// = 0.3658 卡单位**（binding = 数值容器那道门）。战术卡：center 0.7876 · 预算 0.1272 y01。</para></summary>
+        /// <para>📌 历史（已作废的「让位」权宜，⛔ 别再恢复）：2026-09 曾改成下沿对齐；2026-10-24 `E16` 改回中心对齐
+        /// 但加对称预算；2026-10-29 `B99_G1` 让 `showsArmy` 决定是否让出阵营行；之后单位卡仍被
+        /// 数值容器门/兵种下门夹到 **0.1098 y01 = 0.3658 卡单位**（仅原版 0.7616 的 **48%**），战术卡被阵营行门夹到
+        /// 0.1272 y01。原版 `ArmyTextUnit*` 从不激活（170 实例 0 次），数值格与兵种行原版本来就和这块固定矩形
+        /// 共存 —— 那些门是我们自己加的，正是动态张牌里正文 1.56 被一行挤完的另一半根因。
+        /// 会话456 起 `hasRace` / `showsArmy` 只保留为旧签名兼容，**不再从预算里扣任何东西**。
+        /// （`TacticWithRace` 态 4 用另一颗原版节点 `DescTacticSmall`，在 `BuildTextLayers` 里直接覆盖 descH。）</para></summary>
         public static void FaceDescBand01(bool unitCard, bool hasRace, out float center, out float budget01)
         {
-            // 老签名 = **最保守那一档**（阵营行照让）—— 全是**自检宿主**在用（`CardBaseDemo` 的三张夹具
-            //   是 `CardFace.Full`、`HandAssertE8` 挑的是**单位卡**，两处都与这一档一致）。
-            //   ⚠️ 生产**不许**走这个重载：生产必须把「这张卡现在印不印阵营行」如实传进来
-            //   （见下面那个三参重载与 `FaceShowsArmy`）。
-            FaceDescBand01(unitCard, hasRace, true, out center, out budget01);
+            // 老签名与三参重载现在同义（会话456 · A-01：都返回原版矩形）。
+            FaceDescBand01(unitCard, hasRace, false, out center, out budget01);
         }
 
-        /// <summary>同上，但把「**这张卡现在印不印阵营行**」（<see cref="FaceShowsArmy"/>）一起传进来。
-        /// <para>🔴 **2026-10-29（`B99_G1`）为什么加这一维 —— 判据是原版的矩形，不是我们的让位**：
-        /// 原版 `DescTextUnit` / `DescTextTactic` 的矩形**下沿就压在阵营行那一条上**
-        /// （单位 rect 跨 y01 [0.6180, 0.8466]、`ArmyTextUnit` 在 0.6394 附近），因为**原版从不印阵营行**
-        /// （`ArmyTextUnit` 在 170 个 `CardTextsController` 实例里被激活 **0 次**，判据见 `BuildTextLayers` ③）。
-        /// `topGuard` 是**我们**为「用户 2026-09-22 裁定要印阵营行」让出来的那一行
-        /// ⇒ **只在真的印那一行的时候才该让**。
-        /// 手牌 / 场上（`FaceShowsArmy` 为假的两档）原版本就最宽松 ⇒ 那两档必须**恢复成原版矩形**
-        /// （否则等于在两个原版最宽松的态里自己压掉一半可用高度）。</para>
-        /// <para>⚠️ **单位卡那半仍然不变**：它的 binding 是**数值容器那道门**
-        /// （`StatBandTop01 − 0.01` = 0.7872，`center` 0.7323 ⇒ 半高 0.0549 &lt; 矩形半高 0.1143
-        /// &lt; 阵营行给的 0.0624）⇒ 去掉 `topGuard` 也换不出更多高度。真正恢复原版矩形的只有
-        /// **战术/防御卡**（它们没有数值格 ⇒ 那道门不参与）。</para></summary>
+        /// <summary>同上（带旧的 `showsArmy` 形参只为签名兼容；会话456 · A-01 起两个值返回同一个原版矩形）。</summary>
         public static void FaceDescBand01(bool unitCard, bool hasRace, bool showsArmy,
                                           out float center, out float budget01)
         {
+            // 🔴 **会话456 · A-01：恢复原版固定矩形，不再让位、不再夹数值门/兵种门**。
+            //   原版 `DescTextUnit` = 152.74×76.16 px、`DescTextTactic` = 160×78.98 px（×0.01 卡单位），
+            //   `m_enableAutoSizing = 1` 的纵向判据只比这块矩形自己的高度；文字块以矩形中心（Middle）为心。
+            //   旧实现把单位卡正文预算压到 0.1098 y01（0.3658 卡单位＝原版 0.7616 的 48%，被数值容器门/兵种门
+            //   夹住），复刻动态张牌里正文 1.56 因此一行挤完；这是早期为「不压数值格」做的权宜，不是原版矩形。
+            //   `hasRace` / `showsArmy` 保留只为签名兼容（自检旧调用点）；二者都不再从预算里扣。
+            //   （`TacticWithRace` 态 4 用另一颗节点 `DescTacticSmall`，在 `BuildTextLayers` 里直接覆盖 descH。）
             center = (unitCard ? UnitDescAt : TacticDescAt).y;
-            var armyAt = unitCard ? UnitArmyAt : TacticArmyAt;
-            float topGuard = armyAt.y + ArmyEmOfCard * 0.5f + 0.008f;      // 阵营行**墨**下沿（再让 0.008）
-            float botGuard = hasRace ? RaceDescBottom01
-                                     : (unitCard ? UnitDescBottom01 : TacticDescBottom01);
-            if (unitCard) botGuard = Mathf.Min(botGuard, StatBandTop01 - 0.01f);   // 数值容器上沿
-            float boxHalf = (unitCard ? DescBoxH : TacticDescBoxH) * 0.5f / CardUnitH;  // 原版矩形半高（y01）
-            // 不印阵营行 ⇒ 那半侧**没有门**（用「无穷远」表示，别写成一个魔法数）。
-            float up = showsArmy ? (center - topGuard) : float.MaxValue;
-            budget01 = 2f * Mathf.Min(boxHalf, Mathf.Min(up, botGuard - center));
+            budget01 = (unitCard ? DescBoxH : TacticDescBoxH) / CardUnitH;
         }
 
-        /// <summary>按**卡的展示形态**算效果文字区间（生产与自检共用的那一个口）。
-        /// <para>🔶 自己设计（非原版）：把 `showsArmy` 接成 `FaceShowsArmy(f)` 这一跳本身不是原版的
-        /// 东西 —— 原版没有「阵营行」这一层可印（见三参重载的 doc）· 为什么必须自定：
-        /// 用户 2026-09-22 裁定「手牌与场上不印阵营行、其余都印」，于是「让不让」变成**按形态分档**，
-        /// 而原版矩形是**一档** · 调度台 2026-10-29 裁定照原版恢复手牌/场上的可用高度（`B99_R4a` §1·5）。</para></summary>
+        /// <summary>按卡的展示形态取效果文字区间（生产与自检共用的入口）。
+        /// 🔴 会话456 · A-01：原版各态都不印阵营行，矩形也只有一档（`DescTextUnit` / `DescTextTactic` 固定矩形），
+        /// ⇒ 不再把 `FaceShowsArmy(f)` 当预算维度（该函数现恒假）；这里直接返回原版矩形中心与整框高。</summary>
         public static void FaceDescBand01ForFace(bool unitCard, bool hasRace, CardFace f,
                                                  out float center, out float budget01)
         {
@@ -2181,9 +2163,9 @@ namespace CardPresentation
         public AutoCardRotation Tilt { get { return _tilt; } }
 
         /// <summary>造一张卡。parent 传手牌容器或战场容器。
-        /// ⚠️ **默认 `CardFace.Full`**（= 放大窗 / 卡池 / 收藏 / 卡组编辑 / 选牌那一套，**含阵营行**）。
-        /// 🆕 **手牌要显式传 `CardFace.Hand`**（同一套层、只少阵营行）—— 判据见 <see cref="CardFace"/>；
-        /// 场上要用 `CardFace.Board`。</summary>
+        /// ⚠️ **默认 `CardFace.Full`**（= 放大窗 / 卡池 / 收藏 / 卡组编辑 / 选牌那一套）。
+        /// 🆕 **手牌要显式传 `CardFace.Hand`**；场上要用 `CardFace.Board`。三档的层差见 <see cref="CardFace"/>。
+        /// （阵营行：会话456 · A-01 起 `FaceShowsArmy` 恒假，三档都不印；见该函数 doc。）</summary>
         /// <param name="clip">🆕 2026-10-08（A181）：**可选**视口裁切（画布像素 · 左上原点；`null` = 不裁 = 旧行为逐字不变）。
         /// 判据 / 边界 / 代价全在下面「视口裁切」那一大段。⚠️ 裁切要把画布矩形换算到卡的局部系 ⇒
         /// **位姿是那个换算的输入**：`Create` 时还没摆位，真正定下来的是后面的 `SetPose`
@@ -2273,24 +2255,22 @@ namespace CardPresentation
         /// 建层那处（`BuildTextLayers` ③）与开关层那处（`SetFace`）都调它。
         /// ⚠️ 两处各写一遍 = 迟早不一致（本项目的老坑），别把判据抄出去。
         ///
-        /// 🔴 **口径 = 用户 2026-09-22 裁定：「手牌 + 场上不印，其余都印」**（三档定义见 <see cref="CardFace"/>）。
-        /// 🔴 **2026-10-17 由用户亲自指认实拍复核过**（`资料/原版参照图/用户实拍_1017/`）：
-        ///    · `点击卡片查看详情的参考.png` —— **放大卡卡名（白）下面那行【橙色】的 `萨姆-罕` 就是阵营行**，
-        ///      它**印着**；后景卡池同样「白名 + 橙阵营行」。
-        ///    · `战斗截图参考.png` —— **手牌与场上都没有那一行**（场上还更简）。
-        ///    ⇒ **裁定成立，本条即它的落地。**
+        /// 🔴 **会话456 · A-01 订正：所有展示面都不印（恒 `false`）**。判据 = 原版动态新采
+        /// `_tmp_view/s455_orig/golden/11_orig_张牌.png` / `13_orig_风格.png`：收藏「张牌」「风格」每张卡只有
+        /// 橙色卡名、才能/关键词正文、底部橙色兵种行（战将/步兵…）与数值，**没有阵营行**；复刻同位置多出的
+        /// 紫色「极限战士」一行把正文挤小了。代码侧同向：原版 `CardTextsController.SetTexts / ToggleState`
+        /// 的 9 个态都不把 `ArmyTextUnit / ArmyTextTactc / Army No Desciption` 放进 `objectsToActivate`
+        /// （28 bundle · 170 实例里激活 0 次；对照 `RaceText` 153 次），也没有第二条激活路径。
+        /// ⇒ 本函数恒假；`_army` 层仍照旧建着、填好文字（自检 `ArmyText` 读得到），只是始终关着
+        /// （`ArmyShown == false`）。兵种行 `_race` **不受影响**（`Show(_race, !board)`，照印）。
         ///
-        /// ⚠️ **为什么本地 prefab 里查出来是「哪都不印」**（`CardTextsController` 全方法表无开关 ·
-        ///    170 个实例激活 **0 次**（对照 `RaceText` 153 次）· 全库 GO `m_IsActive` **153/153 全 false** ·
-        ///    无第二条引用者）—— 那说的是**我们手上这份 PC 版 bundle（2026-08）**，而**用户实拍那台客户端
-        ///    与它不是同一版**（同一张照片里「卡名/阵营行」两行颜色对调，手机色偏是全局的、不可能只翻这两行）。
-        ///    ⇒ **判据以实拍（用户那台在跑的客户端）为准**，本地 bundle 的读数不能反推「原版就是这样」（铁律 5·c）。
-        ///
-        /// 📌 **本条来回过一次，别再来回**：2026-10-17 我曾把它改成恒 `false`（误读了用户对「卡名颜色」
-        ///    的一句回答），**用户当天指认实拍后改回**。再要动它，**先去看那两张实拍**。</summary>
+        /// 历史：2026-09-22 曾按参考实拍裁定「手牌+场上不印、其余印」，2026-10-17 改回；那一版的
+        /// "橙色阵营行"实际是把兵种行误认成阵营行。会话456 按原版在跑客户端的动态新采统一关掉，
+        /// 不再按 `CardFace` 分档。⛔ 别只删 `Show` 了事：`_army` 的 `BuildTextLayers` 调用点与
+        /// `SetFace` 都走本判据。</summary>
         public static bool FaceShowsArmy(CardFace f)
         {
-            return f != CardFace.Board && f != CardFace.Hand;
+            return false;   // 会话456 · A-01：原版 170 个 CardTextsController 实例激活 ArmyText 0 次；各卡面统一不印阵营行
         }
 
         /// <summary>**该不该印阵营行**（口径；与字体资产拿不拿得到无关）—— 自检用。
@@ -5277,10 +5257,11 @@ namespace CardPresentation
         const float UnitNameBigH    = 0.5755f;                 // 57.5474 × 0.01
         const float TacticNameBigH  = 0.8000f;                 // 80 × 0.01
         const float TacticDescBigH  = 0.9929f;                 // 99.2930 × 0.01
-        const float UnitDescBigEm   = 0.26f;                 // 26 × 0.01（名义=prefab；shipped ×0.78 落在 `DescUnitBigBandMax`）
-        const float UnitNameBigEm   = 0.18f;                   // 24 × 0.01 × 0.75（同上）
-        const float TacticNameBigEm = 0.18f;                   // 24 × 0.01 × 0.75（同上）
-        const float TacticDescBigEm = 0.252f;                // 25.2 × 0.01（名义=prefab；×0.78 落在 `DescTacticBigBandMax`）
+        // 🔴 会话456 · A-01：四个 Big 名义 em 全部恢复 prefab 真值（撤 ×0.75/×0.78；上界见 `*BigBandMax`）。
+        const float UnitDescBigEm   = 0.26f;                 // 26 × 0.01
+        const float UnitNameBigEm   = 0.24f;                   // 24 × 0.01（旧 0.18 = ×0.75）
+        const float TacticNameBigEm = 0.24f;                   // 24 × 0.01（旧 0.18 = ×0.75）
+        const float TacticDescBigEm = 0.252f;                // 25.2 × 0.01（max 26）；名义即 prefab fs25.2
         const float BigLineSpacing  = 0.05f;                   // 5 × 0.01（战术 desc / 单位 desc 同值）
         const float UnitNameBigLine = -0.08f;                  // **−8** × 0.01：`NameTextUnit No Description Big` 是负行距（三行挤在一起）
         const float TacticDescBigPara = 0.08f;                 // 8 × 0.01
@@ -5570,28 +5551,31 @@ namespace CardPresentation
         //     **从 min 起、一路往上试**（不是从作者填的 `m_fontSize` 起）。落点见 `FitToBox`。
         //  ⛔ 别把这些值改回「按名义字号 ±5%」那套近似（那是 `B99_R4a` 点名的 5 条近似之一）。
 
-        /// <summary>`DescTextUnit` —— `m_fontSizeMin/Max = 1 / 24`。🔴 `B117_F14` 先按实拍 ×0.78；🔴 `B117_WCARD`（2026-11-02）按**实跑读数**再 ×0.8333（F14 幅度不对：实跑 4.94% vs 判据 4.12%）⇒ **1.560**（预计 4.11%）。</summary>
-        const float DescUnitBandMin = 0.10f, DescUnitBandMax = 1.560f;
-        /// <summary>`DescTextTactic` 与 `DescTacticSmall` —— 两件都是 `1 / 19`（🔴 `B117_WCARD`：同比例 ×0.8333 ⇒ 1.235）。</summary>
-        const float DescTacticBandMin = 0.10f, DescTacticBandMax = 1.235f;
-        /// <summary>`NameTextUnit`（含放大窗那档 fs16、含 `…No description`）—— 三件都是 `1 / 19`（🔴 `B117_F14` ×0.75；🔴 `B117_WCARD` 按实跑读数再 ×1.1193：6.13% → 目标 6.86% ⇒ **1.595**）。</summary>
-        const float NameUnitBandMin = 0.10f, NameUnitBandMax = 1.595f;
-        /// <summary>`NameTextTactic` —— `m_fontSize = 21.5` 而 **`m_fontSizeMax = 24`**（⇒ 运行时 24；🔴 `B117_WCARD`：同比例 ×1.1193 ⇒ 2.015）。</summary>
-        const float NameTacticBandMin = 0.10f, NameTacticBandMax = 2.015f;
+        /// <summary>`DescTextUnit` —— `m_fontSizeMin/Max = 1 / 24` ⇒ **0.10 / 2.40**。
+        /// 🔴 **会话456 · A-01 订正**：撤掉 `B117_F14` 的 ×0.78 与 `B117_WCARD` 的 ×0.8333 两次实拍折减
+        /// （那两轮把别的界面/别的字号的读数套到卡面，得到 1.872 → 1.560；原版动态 `11_orig_张牌` 的正文
+        /// 比复刻 1.56 明显大，且长句折两行）。恢复 prefab 真值：上界 24 pt ÷10 = **2.40**。</summary>
+        const float DescUnitBandMin = 0.10f, DescUnitBandMax = 2.40f;
+        /// <summary>`DescTextTactic` 与 `DescTacticSmall` —— 两件都是 `1 / 19` ⇒ **0.10 / 1.90**（会话456 · A-01 撤 ×0.78×0.8333 的 1.235）。</summary>
+        const float DescTacticBandMin = 0.10f, DescTacticBandMax = 1.90f;
+        /// <summary>`NameTextUnit`（含放大窗那档 fs16、含 `…No description`）—— 三件都是 `1 / 19` ⇒ **0.10 / 1.90**（会话456 · A-01 撤 ×0.75×1.1193 的 1.595）。</summary>
+        const float NameUnitBandMin = 0.10f, NameUnitBandMax = 1.90f;
+        /// <summary>`NameTextTactic` —— `m_fontSize = 21.5` 而 **`m_fontSizeMax = 24`** ⇒ 运行时上界 **2.40**（会话456 · A-01 撤 ×0.75×1.1193 的 2.015）。</summary>
+        const float NameTacticBandMin = 0.10f, NameTacticBandMax = 2.40f;
         /// <summary>`ArmyTextUnit` —— `1 / 15`。⚠️ 我们的阵营行**没有框高**（`Fill` 传 `maxHeight = 0`）
         /// ⇒ 这一档目前**不会**跑到 `FitToBox`；留着是为了「给框高那天不用再查一遍」。</summary>
         const float ArmyBandMin = 0.10f, ArmyBandMax = 1.50f;
         /// <summary>`RaceText` —— **`m_fontSizeMin = 3.0`**（全表唯一一个下界不是 1 的）· `max = 18`。
         /// ⚠️ 同 `ArmyTextUnit`：我们没给兵种行框高 ⇒ 目前不走 `FitToBox`。</summary>
         const float RaceBandMin = 0.30f, RaceBandMax = 1.80f;
-        /// <summary>`DescTextUnit Big`（手牌简化态 5）—— `1 / 26`（🔴 `B117_WCARD`：同比例 ×0.8333 ⇒ 1.690）。</summary>
-        const float DescUnitBigBandMin = 0.10f, DescUnitBigBandMax = 1.690f;
-        /// <summary>`DescTextTactic Big`（手牌简化态 8）—— fs 25.2 但 `max = 26`（🔴 `B117_WCARD`：同比例 ⇒ 1.690）。</summary>
-        const float DescTacticBigBandMin = 0.10f, DescTacticBigBandMax = 1.690f;
-        /// <summary>`NameTextUnit No Description Big`（手牌简化态 6）—— `1 / 24`（🔴 `B117_WCARD`：同比例 ×1.1193 ⇒ 2.015）。</summary>
-        const float NameUnitBigBandMin = 0.10f, NameUnitBigBandMax = 2.015f;
-        /// <summary>`NameTextTacticBig`（手牌简化态 7）—— `1 / 24`（🔴 `B117_WCARD`：同比例 ⇒ 2.015）。</summary>
-        const float NameTacticBigBandMin = 0.10f, NameTacticBigBandMax = 2.015f;
+        /// <summary>`DescTextUnit Big`（手牌简化态 5）—— `1 / 26` ⇒ **2.60**（会话456 · A-01 撤 ×0.78×0.8333 的 1.690）。</summary>
+        const float DescUnitBigBandMin = 0.10f, DescUnitBigBandMax = 2.60f;
+        /// <summary>`DescTextTactic Big`（手牌简化态 8）—— fs 25.2 但 `max = 26` ⇒ **2.60**（会话456 · A-01 同上）。</summary>
+        const float DescTacticBigBandMin = 0.10f, DescTacticBigBandMax = 2.60f;
+        /// <summary>`NameTextUnit No Description Big`（手牌简化态 6）—— `1 / 24` ⇒ **2.40**（会话456 · A-01 撤 ×0.75×1.1193 的 2.015）。</summary>
+        const float NameUnitBigBandMin = 0.10f, NameUnitBigBandMax = 2.40f;
+        /// <summary>`NameTextTacticBig`（手牌简化态 7）—— `1 / 24` ⇒ **2.40**（会话456 · A-01 同上）。</summary>
+        const float NameTacticBigBandMin = 0.10f, NameTacticBigBandMax = 2.40f;
 
         /// <summary>
         /// 建或**原地更新**一层 TMP 文字，返回它（文字为空时返回 null 并把旧的清掉）。
@@ -5643,6 +5627,7 @@ namespace CardPresentation
             t.color = (Color)baseColor * _tint;      // 高亮/置灰的状态色要跟着走，不然刷新一次就白了
             t.textWrappingMode = wrap ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
             // 行距/段距**必须在 `FitToBox` 之前设** —— 它按文本高度回缩字号，间距会改变高度
+            // （会话456 · A-01：`FitToBox` 现只判纵向行盒高，不再做横向/字墨二次回缩）
             t.lineSpacing = lineSpacing;
             t.paragraphSpacing = paragraphSpacing;
 
@@ -5662,8 +5647,11 @@ namespace CardPresentation
             //   量不出来时**不缩、不写缓存**，并记一笔待办：激活那一刻由 `OnEnable` → `RefitTextLayers`
             //   补一次完整重排（未激活父链下建卡的唯一兜底口，判据见 `Relayout` 的 doc）。
             bool fitOk;
+            // 🔴 会话456 · A-01：自设 `FitToWidth`（不折行层按宽/字墨缩字号）**下线** —— 原版 TMP autosize
+            //   只判纵向（`TextMeshPro.cs:3044`），卡名/兵种/阵营不因横向超宽整体缩号；这里只做排版。
             if (wrap) fitOk = Relayout(t, maxWidth, true);       // 就等于 `SetWrapWidth` + 一次生成
-            else fitOk = FitToWidth(t, maxWidth);
+            else fitOk = Relayout(t, maxWidth, false);           // 不折行层：只生成版面，不回缩字号
+            // 有框高的层走原版式纵向 autosize（`[bandMin, bandMax]` 括号二分，装得下就升到上界）。
             if (maxHeight > 0f) fitOk = FitToBox(t, maxWidth, maxHeight, wrap, bandMin, bandMax) && fitOk;
             if (!fitOk) _textNeedsRefit = true;
 
@@ -5696,6 +5684,8 @@ namespace CardPresentation
         ///   <item>**只判纵向溢出**（`TextMeshPro.cs:3044` 的 `if (textHeight > marginHeight + 0.0001f)`；⚠️ `B99_R4a` §1·1 第 6 条把它写在 `:3295` —— 那其实是 3D 版**缩那一支**的闸 `m_fontSize > m_fontSizeMin`，现读订正到 `:3044`）——
         ///     横向那一半见 `FitToWidth`（那是我们的，原版没有）。</item>
         /// </list>
+        /// <para>🔴 **会话456 · A-01**：`FitsBox` 现只判纵向（原版 `textHeight > marginHeight`），`ClampToInk` 已不调用；
+        /// 二分的上界 `bandMax` 恢复 prefab 的 19/24/26 pt 真值（见各 `*BandMax`）。</para>
         /// <para>⚠️ 三个常数**全部 ÷10**（原版 pt → 我们这套字号）：网格 `0.005`、最小步长 `0.005`、
         /// 收口阈值 `0.0051`。⛔ 别把原版的 `0.05` 原样写进来 —— 在我们这套单位里那是 0.5 pt，粗 10 倍。</para>
         /// <para>📌 并入的两条既有行为：① <see cref="ClampToInk"/>（按**字墨**再收，原版没有这一步 ——
@@ -5883,6 +5873,8 @@ namespace CardPresentation
         /// **不是 `m_Scale` 的事**（宽 == 前进宽）—— 横向越框归 `FitToBox` 的二分与 `FitsBox` 的量测
         /// （见 <see cref="InkBox"/> 那条订正）。</para>
         /// <para>收不下去（`InkBox` 一直报大）⇒ **出声一次**（卡名 + 两个尺寸），⛔ 不静默。</para></summary>
+        // ⛔ **会话456 · A-01：已从生产下线（`FitToBox` 不再调用）**。原版 TMP autosize 只按行盒高判、
+        //   不做「按顶点再等比缩字号」；它会把刚恢复到原版上界的正文又压小。留着只作历史诊断参考，⛔ 别接回。
         static void ClampToInk(TextMeshPro t, float maxWidth, float maxHeight, bool wrap)
         {
             const float slack = 0.998f;                      // 留一点点余量，别卡在边界上
@@ -5995,10 +5987,11 @@ namespace CardPresentation
 
             t.fontSize = cur;
             FitsBox(t, maxWidth, maxHeight, wrap, out measured);    // 把字号定下来的那次量测留下
-            ClampToInk(t, maxWidth, maxHeight, wrap);               // 🆕 X1 ②：再按字墨收一遍（只缩不放）
-            // 🔴 「结果必落网格」：`ClampToInk` 是按比例收的、不在网格上 ⇒ **向下**取回网格
-            //   （向上取会重新越框）；再夹一次档位，`ClampToInk` 不许把字号压到这一层的 min 以下。
-            t.fontSize = Mathf.Max(OnGridDown(t.fontSize), bandMin);
+            // 🔴 会话456 · A-01：自设的 `ClampToInk`（行盒收完再按**字形顶点 bbox** 宽+高各收一刀）**不再调用**。
+            //   原版 autosize 只按行盒高判、装得下就停在 max；旧代码在这里把单位正文从 2.4 再往下压，
+            //   普通卡截图里同款长句被压成一行小字。`cur` 已由原版式括号二分落在 0.005 网格内（`OnGrid`），
+            //   这里不再二次缩放，只兜底夹回档位。
+            t.fontSize = Mathf.Clamp(cur, bandMin, bandMax);
             if (measured) _fitCache[key] = t.fontSize;
             return measured;
         }
@@ -6025,7 +6018,10 @@ namespace CardPresentation
             var b = t.textBounds.size;
             const float eps = 1.002f;                               // 一点点余量，别卡在边界上来回跳
             if (!measured) return false;
-            return b.x <= maxWidth * eps && (maxHeight <= 0f || b.y <= maxHeight * eps);
+            // 🔴 会话456 · A-01：只判纵向（原版 `TextMeshPro.cs:3044`：`textHeight > marginHeight + 0.0001f`）。
+            //   旧实现还看 `b.x <= maxWidth`，那是自设横向回缩的延伸，会把折行层按宽再压小；已去掉。
+            //   横向由折行层的 `SetWrapWidth(maxWidth)` / 不折行层的原版溢出语义各自负责。
+            return maxHeight <= 0f || b.y <= maxHeight * eps;
         }
 
         // 字号（= 一个 em 有多高）对卡高的比值。**出处是原版 prefab，再按 shipped 实拍订正（铁律 4）**：
@@ -6038,7 +6034,10 @@ namespace CardPresentation
         //   🔴 **`NameUnitBandMax` 等 autosize 上界必须同比例一起缩放** —— `FitToBox` 装得下时会一路涨到那个
         //   max（`B99_G1` 复刻的原版 autosize），**只改名义字号根本不会变小**；这是**按实况复刻**（⛔ 不是自设计）。🔴 **2026-11-02（`B117_WCARD`）**：F14 的 ×0.75 **幅度不对**（实跑 6.13% vs 判据 6.86%）⇒ 有效字号（= `NameUnitBandMax`）再 ×1.1193 ⇒ **1.595**；⚠️ 本常量只是名义/兜底（四层都传了框高 ⇒ 渲染尺寸恒由 `bandMax` 定，`FitToBox` 快路 `:5949` 第一句就是 `t.fontSize = bandMax`），本次**不动它**（它还钉着 `CardFaceProbe.CheckLayers` 的 W62/T2 名义口径 14.25）。
         //   ⚠️ 这是**字号（em）**对卡高，不是文字框对卡高（框 0.2973 = 8.92%，是版面空间）；卡尺寸不动（1.634 vs 1.619）。
-        const float TitleEmOfCard = 0.04275f;
+        // 🔴 **会话456 · A-01**：恢复原版 prefab 名义 em = 19 × 0.01 ÷ 3.3313 = **0.0570**（旧 `0.04275` 是
+        //   `B117_F14` 按参考截图的 ×0.75 折减，和上界一起把卡名缩小；动态原版张牌卡名明显更大）。
+        //   实际成字大小仍由同名层的 autosize 上界管（`NameUnitBandMax 1.90` 等），这里只管名义/起始值。
+        const float TitleEmOfCard = 0.0570f;
 
         /// <summary>🔴 **放大窗那一档的卡名字号** —— 同一条换算，只是 `m_fontSize` 是 **16** 不是 19：
         /// `16 × 0.01 ÷ 3.3313 = 0.0480`（两位都取到小数点后 4 位时，`0.0480 ÷ 0.0570` **恰好** = `16 ÷ 19`）。
@@ -6047,7 +6046,8 @@ namespace CardPresentation
         /// · `enableAutoSizing=1`；扫 13 arena × 8 实例 = 104 个里 `fs=16` 恰好 65 个 = 每场那 5 张）。⚠️ 这是【战斗 arena】那一棵；菜单详情窗那一棵是 16/**16**，见 `CardUse.MenuDetail`。
         /// ⚠️ 原版这 5 张也开着 `enableAutoSizing`（`m_fontSizeMax = 19`）⇒ **16 是起始值、不是硬顶**；
         ///    我们只有 `FitToWidth` 固定回缩，同构。🔴 `B117_F14`/`UI-21`：与 `TitleEmOfCard` **同比例 ×0.75**（shipped 实拍口径）。</summary>
-        const float TitleEmOfCardZoom = 0.0360f;
+        // 🔴 **会话456 · A-01**：恢复原版 16 × 0.01 ÷ 3.3313 = **0.0480**（旧 `0.0360` = 同比例 ×0.75）。
+        const float TitleEmOfCardZoom = 0.0480f;
 
         /// <summary>卡名的字号。原版 `NameTextUnit` 的 `m_fontSize = 19`、`m_LocalScale = 0.01`
         /// ⇒ **em = 0.19 卡单位**（19 × 0.01）⇒ 喂给按面的 <see cref="TmpFont.FontSizeForEm"/>。
@@ -6261,6 +6261,8 @@ namespace CardPresentation
         /// 这与效果文字那条（`ClampToInk`）是同一条口径：**「行盒装得下」≠「看得见的字装得下」**
         /// （见 `InkBox` 的 doc）。⇒ 现在 `max(行盒宽, 字墨宽)` 一起收，最多 3 趟（只缩不放）。
         /// ⚠️ 与 `ClampToInk` 的区别：那条按宽×高两个方向收，这条**只收宽**（不折行的层高度由 `FitsBox`/`height` 管）。</para></summary>
+        // ⛔ **会话456 · A-01：已从生产下线（`Fill` 不再调用，不折行层改走 `Relayout`）**。原版 autosize 只判纵向，
+        //   卡名等不因横向超宽整体缩号；本方法与 `ClampToInk` 是早期为「字被右边框切掉」加的权宜，⛔ 别接回。
         static bool FitToWidth(TextMeshPro t, float maxWidth)
         {
             if (t == null) return false;
@@ -15589,13 +15591,17 @@ namespace CardPresentation
         //  接线（宿主侧，**不在本文件**）：`CardUse.Booster` 要由开包 / 轮抽两个宿主显式传进来，
         //     补丁与调用链自证 → `资料/完全复刻/报告/B106_W9.md` §二·3。
 
-        /// <summary>`NameTextUnit` 的 autosize 上界（原版 `m_fontSizeMax` ÷10）：标准/放大窗 1.90、开包族 2.00，
-        /// 🔴 `B117_F14` 先按 shipped 实拍 ×0.75，🔴 `B117_WCARD` 再按**实跑读数** ×1.1193（6.13% → 目标 6.86%）⇒ **1.595 / 1.679**。判据见 `<see cref="TitleEmOfCard"/>` 那一段。</summary>
-        float NameUnitBandMaxForUse { get { return _use == CardUse.Booster ? 1.679f : (_use == CardUse.MenuDetail ? NameUnitBandMax * 16f / 19f : NameUnitBandMax); } }
+        /// <summary>`NameTextUnit` 的 autosize 上界（原版 prefab `m_fontSizeMax` ÷10，逐档比例不变）：
+        /// 标准/放大窗 **1.90**（19 pt）· 开包族 **2.00**（20 pt = 1.90 × 20/19）· 菜单详情 **1.60**（16 pt = 1.90 × 16/19）。
+        /// 🔴 **会话456 · A-01 订正**：撤掉 `B117_F14` 的 ×0.75 与 `B117_WCARD` 的 ×1.1193（旧值 1.595 / 1.679 / 1.343）；
+        /// 原版在跑客户端动态张牌里单位卡名是原版级字号，不是折减后的 1.595。⚠️ 开包/详情的相对比例照原版 prefab 保留。</summary>
+        float NameUnitBandMaxForUse { get { return _use == CardUse.Booster ? NameUnitBandMax * 20f / 19f : (_use == CardUse.MenuDetail ? NameUnitBandMax * 16f / 19f : NameUnitBandMax); } }
 
-        /// <summary>`DescTextUnit` 的 autosize 上界：标准/放大窗 2.40、开包族 1.90 ⇒ 🔴 `B117_F14` ×0.78、`B117_WCARD` 再 ×0.8333（4.94% → 目标 4.12%）⇒ **1.560 / 1.235**。
-        /// ⚠️ 只作用于**单位卡**那一支；战术卡的效果文字两档都是 `DescTacticBandMax`，不走这里。</summary>
-        float DescUnitBandMaxForUse { get { return _use == CardUse.Booster ? 1.235f : (_use == CardUse.MenuDetail ? DescUnitBandMax * 16f / 24f : DescUnitBandMax); } }
+        /// <summary>`DescTextUnit` 的 autosize 上界（原版 prefab `m_fontSizeMax` ÷10，逐档比例不变）：
+        /// 标准/放大窗 **2.40**（24 pt）· 开包族 **1.90**（19 pt = 2.40 × 19/24）· 菜单详情 **1.60**（16 pt = 2.40 × 16/24）。
+        /// 🔴 **会话456 · A-01 订正**：撤掉 ×0.78×0.8333（旧值 1.560 / 1.235 / 1.040）。⚠️ 只作用于**单位卡**那一支；
+        /// 战术卡的效果文字两档都是 `DescTacticBandMax`，不走这里。</summary>
+        float DescUnitBandMaxForUse { get { return _use == CardUse.Booster ? DescUnitBandMax * 19f / 24f : (_use == CardUse.MenuDetail ? DescUnitBandMax * 16f / 24f : DescUnitBandMax); } }
 
         /// <summary>`ArmyTextUnit` 的 autosize 上界（原版 `m_fontSizeMax` ÷10）：
         /// 标准 **1.50**（15 pt）· 开包族的**单位卡** **1.70**（17 pt）。

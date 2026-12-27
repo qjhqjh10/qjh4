@@ -7,7 +7,12 @@
 //
 // 数据：`工具/gen_cardbacks.py` 从 `bundle_cosmeticsso_assets_all/MonoBehaviour/*.json`（1261 份）生成；
 //       对账实测（同一次生成）：**243 个卡背 SO → 233 个图名，0 个对不上、0 个本地图缺表项、
-//       0 个阵营查不出**（10 个 SO 与别的共用同一张图，逐对核过**阵营一致**，无信息损失）。
+//       0 个阵营查不出**（10 个 SO 与别的共用同一张图，逐对核过**阵营一致**）。
+//       🆕 2026-12-27（会话457 · A-01 美容品页）：`items` 改为 **243 条全保留**（同图 SO 各占一条）——
+//       原版 `CardbackCollectionTab.GetCollection` 是 `Where(收藏可见) → OrderBy(cardArmy)`，**不按图名去重**；
+//       原版动态首屏第 1 格/第 5 格同图 = `Cardback_All_Closed alpha` 与 `Cardback_All_Ranked` 两个 SO。
+//       `items` 的盘上顺序 = 收藏页原版序 **(armyId 升序, SO 名升序)**；`Count` 仍是**去重图名数 233**
+//       （卡组编辑窗按图名取图用），收藏页的条目数走 `CollectionCount` / `CollectionNames()` = **243**。
 //
 // ==================================================================
 //  判据（不猜）
@@ -42,6 +47,12 @@ namespace CardPresentation
             public string army;      // 枚举名（= `CardDef.Faction` 那套；`Neutral` = 不属于任何阵营）
             public int rarity;
             public string uniqueId;
+            // 🆕 会话457：原版 `CosmeticItem.showInCollectionOptions`（`d:/2/tools/il2cpp_out/dump.cs:46336-46343`）：
+            //   `Hide = 0` · `Show = 5`（不持有也列出）· `OnlyIfOwned = 10`（只在库存持有时列出）。
+            //   判据 = 原版 `CardbackCollectionTab.<>c.<GetCollection>b__3_0`：`IsHidden()` 为真 ⇒ 剔除；
+            //   否则 `Show` ⇒ 留 · `OnlyIfOwned` ⇒ `InventoryManager.HasItem` 才留 · 其余（Hide）⇒ 剔。
+            //   盘上 243 条实数：Show **40** + OnlyIfOwned **203** + Hide **0**（没有原版直标隐藏的卡背）。
+            public int show;
             // 🆕 2026-10-19（B2）：**原版那张 sprite 的 `m_Rect` 与 `padding`**（都按**贴图像素**）——
             //   卡背「两段式」画法要的就是这六个（算式/判据全文 → `Core/CardbackFace.cs`）。
             //   `m_Rect` 233/233 恒 `707×1020`（`rectW/rectH`）；`padX = m_Rect − textureRect`，**逐张不同**。
@@ -71,7 +82,11 @@ namespace CardPresentation
         static Item[] _all;
         static Dictionary<string, Item> _byName;
 
-        public static int Count { get { EnsureLoaded(); return _all != null ? _all.Length : 0; } }
+        /// <summary>**去重图名数**（本地卡背图/卡组编辑窗口径 = 233）。⚠️ 收藏页条目数是 <see cref="CollectionCount"/>（243，含同图重复 SO）。</summary>
+        public static int Count { get { EnsureLoaded(); return _byName != null ? _byName.Count : 0; } }
+
+        /// <summary>🆕 会话457：`Cardbacks.json.items` 的**条目数**（原版 243 个卡背 SO 各占一条，含同图重复）。</summary>
+        public static int EntryCount { get { EnsureLoaded(); return _all != null ? _all.Length : 0; } }
 
         static void EnsureLoaded()
         {
@@ -90,8 +105,11 @@ namespace CardPresentation
             try { f = JsonUtility.FromJson<File>(ta.text); }
             catch (Exception e) { Debug.LogError("[CardbackTable] 解析失败：" + e.Message); }
             _all = (f != null && f.items != null) ? f.items : new Item[0];
+            // 🆕 会话457：`items` 现在含 10 条同图重复 SO ⇒ 图名索引**以首条为准**（不再让末条覆盖）。
+            //   盘上序 = (armyId, so) 升序 ⇒ 首条恰是旧版去重留下的那一件（同图同阵营、同 sprite 六列）——
+            //   `Find(图名)` / `ArmyOf(图名)` / `DefaultFor` 的返回值与旧表逐名一致；`FindByUniqueId` 认全部 243 个 id。
             foreach (var it in _all)
-                if (it != null && !string.IsNullOrEmpty(it.name)) _byName[it.name] = it;
+                if (it != null && !string.IsNullOrEmpty(it.name) && !_byName.ContainsKey(it.name)) _byName[it.name] = it;
             _defaultByArmy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (f != null && f.defaults != null)
                 foreach (var d in f.defaults)
@@ -168,6 +186,69 @@ namespace CardPresentation
         }
 
         // ════════════════════════════════════════════════════════════════════════════════════
+        //  收藏页（外壳 → 收藏 → 美容品）口径 🆕 2026-12-27 会话457 · A-01
+        //
+        //  原版判据（`d:/2/tools/decomp_full/CardbackCollectionTab__GetCollection.c` +
+        //  `CardbackCollectionTab.__c___GetCollection_b__3_0.c` / `b__3_1.c`，配合 dump.cs:46336-46343）：
+        //    · `OrderBy(c => c.cardArmy)` —— lambda b__3_1 读 `*(int*)(c + 0x2c)` = `ObtainableItem.cardArmy`；
+        //      LINQ `OrderBy` **稳定** ⇒ 同阵营内保持源集合次序。本表盘上已按 (armyId, SO 名) 排好，
+        //      动态对拍：首屏前 6 格全是 Neutral(0)，第 1/5 格同图 = All_Closed alpha / All_Ranked。
+        //    · `Where`：`IsHidden()` 为真 ⇒ 剔；否则 `Show(5)` ⇒ 留；`OnlyIfOwned(10)` ⇒ 库存持有时才留；
+        //      `Hide(0)`/其它 ⇒ 剔。`IsHidden()` = `FeatureConfig.IsItemHidden`（按运行期配置的
+        //      expansionsHidden/armiesHidden 隐藏）；原版离线 titleData 的 FeatureConfig 只含 features，
+        //      没有这两张隐藏表，且 243 个卡背 SO 的 showInCollectionOptions 实读 = Show 40 + OnlyIfOwned 203 + Hide 0
+        //      ⇒ 实际隐藏 0 条。D4 没有 FeatureConfig 隐藏清单；将来若拿到清单，只在这一处加剔除。
+        //    · 原版**不按图名去重**：同图的两个 SO 是两格。D4 没有逐件库存/收藏数（`Resources/Art/cardbacks`
+        //      与卡背装备都是全解锁）⇒ `owned = true` 是全解锁口径的默认值；`owned = false` 仅给自检/将来接库存用。
+        //  ⛔ 这段只服务收藏窗美容品页；卡组编辑窗的卡背抽屉仍走 `CardArt.CosmeticNames()` + `NamesFor`（233 个图名）。
+        // ════════════════════════════════════════════════════════════════════════════════════
+
+        public const int ShowHide = 0, ShowAlways = 5, ShowOnlyIfOwned = 10;
+
+        /// <summary>原版 `Where` 的后半段（`IsHidden == false` 之后）：该 `showInCollectionOptions` 值是否列出。
+        /// `owned` = 玩家库存是否持有该卡背（D4 全解锁口径恒 true）。Hide / 未知值一律不列（原版默认分支 false）。</summary>
+        public static bool IsShownInCollection(int show, bool owned)
+        {
+            if (show == ShowAlways) return true;
+            if (show == ShowOnlyIfOwned) return owned;
+            return false;
+        }
+
+        /// <summary>整条判断（空条目/无名条目不列）。</summary>
+        public static bool IsShownInCollection(Item it, bool owned)
+        {
+            return it != null && !string.IsNullOrEmpty(it.name) && IsShownInCollection(it.show, owned);
+        }
+
+        /// <summary>🆕 会话457：**收藏 → 美容品页该铺的全部卡背名，按原版显示序**（243 条，含同图重复项）。
+        /// 顺序 = `Cardbacks.json.items` 的盘上序 (armyId 升序, SO 名升序)；重复项是**同一个名字字符串**出现多次，
+        /// 调用方按**数组下标**建格，⛔ 不要用 `HashSet`/按名去重（会把同图 SO 的格子吞掉）。
+        /// <paramref name="owned"/> 缺省 true = D4 全解锁口径（OnlyIfOwned 203 条也全部列出）。</summary>
+        public static string[] CollectionNames(bool owned = true)
+        {
+            EnsureLoaded();
+            var res = new List<string>(_all.Length);
+            for (int i = 0; i < _all.Length; i++)
+            {
+                Item it = _all[i];
+                if (IsShownInCollection(it, owned)) res.Add(it.name);
+            }
+            return res.ToArray();
+        }
+
+        /// <summary>收藏页全解锁口径下的条目总数（= `CollectionNames().Length`；现读 **243**）。</summary>
+        public static int CollectionCount
+        {
+            get
+            {
+                EnsureLoaded();
+                int n = 0;
+                for (int i = 0; i < _all.Length; i++) if (IsShownInCollection(_all[i], true)) n++;
+                return n;
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════════════════════════════
         //  uniqueId 查询口（🆕 2026-11-04 · 执行写手 `B142-E73` · 任务 `B142-CARDBACK-ID`）
         //  ✅ 已复刻（2026-11-04 · B142-E73 · 判据 = `Resources/Cardbacks.json` 每条的 `uniqueId`；断言 = `Editor/B142_E73_Assert.cs` B 组）
         //  ⚠️ 本节成员**追加在类尾**（`CLAUDE.md`：新成员别插进既有成员之间）。
@@ -176,7 +257,8 @@ namespace CardPresentation
         //  **`uniqueId`（32 位 hex）**，而 `_byName` 只按**图名**索引 ⇒ `RewardService.RewardKindOf`
         //  认不出 ⇒ 落 `rs-item:unresolved`（`报告/B142_E54.md` §6·1 那 2 条）。
         //  判据 = `Resources/Cardbacks.json` 每条的 `uniqueId`（生成器 `工具/gen_cardbacks.py` 从原版
-        //  cosmetic SO **实读**；现读 233/233 都有、0 个重复，13 条 `defaults` 的 uniqueId 全落在 items 里）。
+        //  cosmetic SO **实读**；现读 243/243 都有、0 个重复（会话457 起含 10 条同图 SO，各有各的 id），
+        //  13 条 `defaults` 的 uniqueId 全落在 items 里）。
         //  ⛔ 不按「名字像卡背」猜 —— 只认这张表里登记过的 id。
         // ════════════════════════════════════════════════════════════════════════════════════
 

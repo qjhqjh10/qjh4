@@ -21,6 +21,11 @@
 //     （`m_ScaleCurves`，t=0.217 时是 157.5815、t=0.617 收到 151）；
 //   · 它们的 **x = −730 / −360 / 0 / +360 / +730**、**y = 0**、**z = 129**（`m_FloatCurves`，t=0.617 那批单键）。
 // `Booster Window Close` 里同样 5 条 scale=151（起手就是停住的位姿）⇒ **两处互证**。
+// 🔴 **2026-12-27 会话457 就地订正**：上面那组 `m_LocalPosition` 单键（−730/−360/0/360/730, 0, 129）在 Open 与 Close 里都恒定，
+//   是**死曲线**；运行期有效的是 `m_AnchoredPosition`（Close 的**起始键** = Open 的**末帧**，逐值相同）：
+//   UI1..UI5 末帧 = (−425,210) (0,318) (425,210) (−212.5,−338) (212.5,−326)，并叠成高低错落的扇形（视觉从左到右 UI1上/UI4下/UI2上/UI5下/UI3上）。
+//   Open 曲线表与插值 → `BoosterPackAnim.WindowOpenAnchor`；`Advance` 按它写 slot.localPosition。Build 当下仍铺旧平铺位（既有 Editor 几何断言 B98A5/B98A8/ShopScene 在 Build 后立刻量），
+//   第一次 `Advance`（真实运行时首帧 Update，早于渲染）才落到原版 prefab 静止态/开播曲线。
 // 换算到画布 px：`Booster Animation Parent` 的 `m_LocalScale = **0.876259982585907**`（RT 实测）
 //   ⇒ 卡心 x = 960 + {−730,−360,0,360,730} × 0.87626 = **320.33 / 644.55 / 960.00 / 1275.45 / 1599.67**，
 //     卡心 y = **540**（`Booster Animation Parent` 矩形 910,490→1010,590 的中心）。
@@ -225,7 +230,8 @@ namespace CardPresentation
 
         public int Page { get; private set; }
         public int Index { get; private set; }
-        /// <summary>这一包装的是哪个阵营（空 = 全卡池；判据 → `ArmyOfArt`）。</summary>
+        /// <summary>这一包装的是哪个阵营（`CardDef.Faction` / `CardArmy` 枚举名 = `Resources/Cardbacks.json` 的 `defaults[].army` 键；空 = 全卡池）。
+        /// 判据 → `ArmyOfOffer`（报价自带的 `ContainerArmy` 枚举整数优先，回落主图名表 `ArmyOfArt`）。</summary>
         public string Army { get; private set; }
 
         // ============================================================ 🆕 会话445（SHELL-SHOP-003）：真实已拥有容器的严格开包
@@ -342,6 +348,8 @@ namespace CardPresentation
         readonly Vector3[] _slotBase = new Vector3[5];
         Transform _anchorNode;
         Vector3 _anchorBase;
+        /// <summary>🆕 会话457：`Booster Animation Parent/Cards` 那一层（原版 `m_IsActive` 曲线在开包前 1/60 s 把它整层关掉）。</summary>
+        Transform _cardsNode;
 
         // 稀有度相机抖（原版 `OverwriteCameraShakePreset.Play()`）—— 菜单层没有相机 ⇒ 抖**卡容器**（等价物）
         struct ShakeBurst { public float At, Amp, Decay, Z; }
@@ -504,6 +512,7 @@ namespace CardPresentation
                                           FaceNodes[i] = null; UpBadges[i] = null; NewBadges[i] = null;
                                           BanIcons[i] = null; SlotHits[i] = null; VfxAnchors[i] = null; }
             DiscoverNode = null; CloseNode = null; CloseSurfaceHit = null; BgQuad = null;
+            BackgroundNebulaActive = false;
             _closeLabel = null;                  // 🆕 A426：上一轮那颗字已经被上面清掉了 ⇒ 别留悬引用
             // 🆕 T19：动画状态机归零（重开一包 = 时钟从 0 开始）
             WindowOpenDone = false; _openRequested = false; _openFallbackLogged = false;   // 🆕 B109_E2：重开一包要**重新等** t=2.0 那一拍
@@ -513,6 +522,7 @@ namespace CardPresentation
             _fxClock = 0f;
             _bursts.Clear();
             _anchorNode = null;
+            _cardsNode = null;
             for (int i = 0; i < 5; i++)
             {
                 CardStates[i] = (int)CardState.None;
@@ -541,7 +551,7 @@ namespace CardPresentation
                 o = offers[Index];
                 openSeed = unchecked(Page * 1000 + Index);
             }
-            Army = ArmyOfArt(o.Art);
+            Army = ArmyOfOffer(o);   // 会话455：官方在售 13 件全部认得出阵营（原为 `ArmyOfArt(o.Art)` 只认 4 个主图名 ⇒ GSC 等 9 件落 null）
             if (_strictOwnedOnly)
             {
                 // 🆕 会话445（SHELL-SHOP-003）：真实已拥有容器 Open —— 只认真库存 + 原版五槽，失败不回退 RollPack。
@@ -610,6 +620,7 @@ namespace CardPresentation
             var cards = MenuDraw.Node(anchor, "Cards", AnchorR);
             _anchorNode = anchor;
             _anchorBase = anchor != null ? anchor.localPosition : Vector3.zero;
+            _cardsNode = cards;
 
             for (int i = 0; i < 5; i++) BuildSlot(cards, i); BuildVisualItemLayer(anchor, cards);   // ← 账 `锻造:23`（同一行：⛔ 不在这里加行，见报告「行号纪律」）
 
@@ -1012,21 +1023,39 @@ namespace CardPresentation
             if (dt <= 0f || Cards == null) return;
             _fxClock += dt; if (_openRequested) StepBgShake(dt);   // 🆕 B109_E2：背景 clip 也是 t=2.0 那一拍才 Play
 
-            // ---- ① 开包 clip（`Booster Window Open`，0.6167 s）：卡的缩放 157.58151 → 151 ---- 🆕 B109_E2：事件到之前整段不跑（判据见 `OpenTimelineGate`）
-            if (OpenTimelineGate())
+            // ---- ① 开包 clip（`Booster Window Open`，0.6167 s）：原版有效的 anchoredPosition 位移 + `m_IsActive` + 根缩放 157.58151 → 151 ---- 🆕 B109_E2：事件到之前整段不跑（判据见 `OpenTimelineGate`）
+            // 🆕 会话457：曲线判据 = `BoosterPackAnim.WindowOpenAnchor`（Open.anim 的 `m_AnchoredPosition` 逐键 + Close.anim 起始键互证）。
+            bool requestedBefore = _openRequested;
+            bool running = OpenTimelineGate();
+            if (!running && !requestedBefore && !WindowOpenDone)
+            {
+                // 事件（t=2.0）之前 = 原版 prefab 静止态：五卡都叠在中心 `anchoredPosition (0,0)`、根 `localScale = 1`
+                // （原版动画档是 151 ⇒ 折算到本窗「最终档 = slot.localScale 1」= Content 的 1/151，只有约 1.8×2.9 px，几乎不可见，绝不遮包）。
+                // ⚠️ slot.localScale 本身保持 1（`B109_E2` B2/B4 断的就是它）；缩小放在 Content 上，开播时由 ResetContent 归 1。
+                SeatWaitingCardsPose();
+            }
+            else if (running)
             {
                 _openT += dt;
-                float s = BoosterPackAnim.WindowOpenScale(_openT);
-                for (int i = 0; i < 5; i++) if (SlotNodes[i] != null) SlotNodes[i].localScale = Vector3.one * s;
+                ApplyWindowOpenPose(_openT);
                 if (_openT >= BoosterPackAnim.WindowOpenDuration)
                 {
+                    _openT = BoosterPackAnim.WindowOpenDuration;
                     WindowOpenDone = true;
-                    // 原版 `AnimationEndEvent`：5 张卡 `ChangeState(2)`
+                    // 原版 `AnimationEndEvent`：5 张卡 `ChangeState(2)`；位姿停在 Open.anim 末帧（= Close.anim 起始键）
                     for (int i = 0; i < 5; i++)
                     {
-                        if (SlotNodes[i] != null) SlotNodes[i].localScale = Vector3.one;
+                        if (SlotNodes[i] != null)
+                        {
+                            Vector3 rest = RestSlotLocal(i, _slotBase[i].z);
+                            _slotBase[i] = rest;
+                            SlotNodes[i].localPosition = rest;
+                            SlotNodes[i].localScale = Vector3.one;
+                        }
+                        ResetContent(i);
                         if (CardStates[i] == (int)CardState.Back) CardStates[i] = (int)CardState.Ready;
                     }
+                    if (_cardsNode != null && !_cardsNode.gameObject.activeSelf) _cardsNode.gameObject.SetActive(true);
                     Debug.Log("[BoosterPack] 开包 clip 播完（" + BoosterPackAnim.WindowOpenDuration.ToString("F3")
                               + " s）⇒ 5 张卡可点（原版 `AnimationEndEvent` 把每张 `ChangeState(2)`）");
                 }
@@ -1037,6 +1066,66 @@ namespace CardPresentation
 
             // ---- ③ 稀有度相机抖（等价物：抖卡容器）----
             StepBursts();
+        }
+
+        /// <summary>🆕 会话457：Open.anim 末帧（= 静止位）某格在本窗 `cards` 父局部坐标里的位置。
+        /// 原版 `anchoredPosition`（父局部单位）× `Booster Animation Parent.m_LocalScale`（0.87626）= 相对屏心 (960,540) 的画布 px；
+        /// 本窗 `cards` 节点与父同心、不真带缩放（0.87626 折进系数）⇒ `LayoutSpace.Px(px)` 就是它的 localPosition。</summary>
+        Vector3 RestSlotLocal(int i, float z)
+        {
+            float ax, ay;
+            BoosterPackAnim.WindowOpenRestAnchor(i, out ax, out ay);
+            return new Vector3(LayoutSpace.Px(ax * AnchorScale), LayoutSpace.Px(ay * AnchorScale), z);
+        }
+
+        /// <summary>🆕 会话457：事件前的等待段（包炸开 0–2 s）。原版 prefab 静止态：Cards 激活、五卡 anchoredPosition (0,0)、根 localScale 1。
+        /// 本窗用 `Content.localScale = 1/151` 表达「根 scale 1 相对动画末帧 151」；slot 自身 scale 保持 1（既有断言 B109_E2 B2/B4）。</summary>
+        void SeatWaitingCardsPose()
+        {
+            if (_cardsNode != null && !_cardsNode.gameObject.activeSelf) _cardsNode.gameObject.SetActive(true);
+            for (int i = 0; i < 5; i++)
+            {
+                var s = SlotNodes[i];
+                if (s == null) continue;
+                s.localPosition = new Vector3(0f, 0f, _slotBase[i].z);
+                s.localScale = Vector3.one;
+                var c = ContentNodes[i];
+                if (c != null && CardStates[i] == (int)CardState.Back)
+                {
+                    c.localPosition = Vector3.zero;
+                    c.localRotation = Quaternion.identity;
+                    c.localScale = Vector3.one * (1f / BoosterPackOpenWindow.CardScale);    // 原版静止根 scale 1 ÷ 末帧 151
+                }
+            }
+        }
+
+        /// <summary>🆕 会话457：把 `Booster Window Open` 在时刻 <paramref name="t"/> 的有效曲线写到五格：
+        /// `CardInBoosterPack UI n.anchoredPosition`（→ 本窗 slot.localPosition）+ 根 `localScale`（→ 本窗 slot.localScale 倍率，Content 归 1）
+        /// + `Cards.m_IsActive`（前 1/60 s 整层隐藏）。`t` 超过 0.6166667 时各曲线自然停在末键。</summary>
+        void ApplyWindowOpenPose(float t)
+        {
+            if (_cardsNode != null)
+            {
+                bool on = BoosterPackAnim.WindowOpenCardsActive(t);
+                if (_cardsNode.gameObject.activeSelf != on) _cardsNode.gameObject.SetActive(on);
+            }
+            float s = BoosterPackAnim.WindowOpenScale(t);
+            for (int i = 0; i < 5; i++)
+            {
+                var slot = SlotNodes[i];
+                if (slot == null) continue;
+                float ax, ay;
+                BoosterPackAnim.WindowOpenAnchor(i, t, out ax, out ay);
+                slot.localPosition = new Vector3(LayoutSpace.Px(ax * AnchorScale), LayoutSpace.Px(ay * AnchorScale), _slotBase[i].z);
+                slot.localScale = Vector3.one * s;
+                var c = ContentNodes[i];
+                if (c != null && CardStates[i] == (int)CardState.Back)
+                {
+                    c.localPosition = Vector3.zero;
+                    c.localRotation = Quaternion.identity;
+                    c.localScale = Vector3.one;
+                }
+            }
         }
 
         void StepCard(int i, float dt)
@@ -1130,9 +1219,18 @@ namespace CardPresentation
             if (!WindowOpenDone)
             {
                 WindowOpenDone = true;
+                _openRequested = true;                       // 会话457：跳过开包 clip ⇒ 不再回事件前的等待位姿
                 _openT = BoosterPackAnim.WindowOpenDuration;
+                if (_cardsNode != null && !_cardsNode.gameObject.activeSelf) _cardsNode.gameObject.SetActive(true);
                 for (int i = 0; i < 5; i++)
-                    if (SlotNodes[i] != null) { SlotNodes[i].localScale = Vector3.one; SlotNodes[i].localPosition = _slotBase[i]; }
+                    if (SlotNodes[i] != null)
+                    {
+                        // 会话457：终态 = 原版 Open.anim 末帧（anchoredPosition 静止位），不是旧的平铺位
+                        Vector3 rest = RestSlotLocal(i, _slotBase[i].z);
+                        _slotBase[i] = rest;
+                        SlotNodes[i].localScale = Vector3.one;
+                        SlotNodes[i].localPosition = rest;
+                    }
             }
             for (int i = 0; i < 5; i++)
             {
@@ -1280,27 +1378,71 @@ namespace CardPresentation
 
         // ============================================================ 数据：这一包是哪 5 张
 
-        /// <summary>商品主图 → 阵营。**判据 = 原版 SO 自己的字段**：`Booster Pack Ultramarines.json` 的
+        /// <summary>商品主图 → 阵营（`CardDef.Faction` / `CardArmy` 枚举名 = `Resources/Cardbacks.json` 的 `defaults[].army` 键）。
+        /// **判据 = 原版 SO 自己的字段**：`Booster Pack Ultramarines.json` 的
         /// `containerPreviewImage.m_SubObjectName = "40K_shop_offer_booster_UM"` ⇒ **那张图就是那个阵营的**。
-        /// ⚠️ 这份映射**是我们把两张表对起来的**（我们的商品表里没有阵营字段）——
-        ///    名字对不上时不算错、但要**出声**（`ArmyOfArt` 返回 null ⇒ 全卡池）。
+        /// 🆕 会话455（2026-12-27）：补全为**官方在售「增强包」13 件**（`ShopOfflineModShelf.Rows[]` 的 `Art` ↔ `ArmyKey`，逐件见
+        /// `Editor/ShopOfflineModStore_Assert.cs` OFFM-02/08）。原来只认 4 个主图名 ⇒ 「基因窃取者教团」等 9 件的官方主图落到 null
+        /// ⇒ `CardArt.CardBack(null)` / `CardBackSdf(null)` 返 null ⇒ 开包窗 5 格卡背/SDF 全缺（白底上只剩 toast/等级条）。
+        /// ⚠️ 名字对不上时不算错、但要**出声**（`ArmyOfArt` 返回 null ⇒ 全卡池）。
         /// </summary>
         public const string ArtUM = "40K_shop_offer_booster_UM";
         public const string ArtSautekh = "40K_shop_offer_booster_Sautekh";
         public const string ArtSpaceWolves = "40K_shop_offer_booster_Space_Wolves";
         public const string ArtLeviathan = "40K_shop_offer_booster_leviathan";
         public const string ArtGeneric = "40K_shop_offer_booster_generic";
+        // 🆕 会话455：官方在售 13 件里其余 9 件的 ForegroundImage 导入名（逐字 = `Resources/Art/boosterpack/` 的 PNG 名 = `ShopOfflineModShelf.Rows[].Art`）。
+        public const string ArtGoff = "40K_shop_offer_booster_Ork";
+        public const string ArtSaimHann = "40K_shop_offer_booster_SaimHann";
+        public const string ArtBlackLegion = "40K_shop_offer_booster_BL";
+        public const string ArtTauEmpire = "40K_shop_offer_booster_Tau";
+        public const string ArtSororitas = "40K_shop_offer_booster_Sororitas";
+        public const string ArtGenestealers = "40K_shop_offer_booster_Genestealers";
+        public const string ArtAstraMilitarum = "40K_shop_offer_booster_AM";
+        public const string ArtDarkAngels = "40K_shop_offer_booster_Dark_Angels";
+        public const string ArtEmperorsChildren = "40K_shop_offer_booster_Emperors_Children";
 
+        /// <summary>主图名 → 阵营（13 件官方在售主图全覆盖；返回值直接喂 `CardArt.CardBack(army)` / `CardBackSdf(army)` /
+        /// `BoosterPackAssets.TryGetPrefabForArmy(army)` / `BoosterTermOf(army)`）。
+        /// 值 = 各 offer 的原版 `Armies/&lt;ArmyKey&gt;` 键尾（= `ShopOfflineModShelf.Rows[i].ArmyKey` = `CardArmy` 枚举名）；
+        /// 图名带历史拼写（`Ork` / `BL` / `Tau` / `AM` / `Dark_Angels` / `Emperors_Children` / `leviathan` 小写）⇒ **逐字**匹配，不改大小写。
+        /// `_generic` = 原版「全卡池」通用图，**没有阵营** ⇒ null。</summary>
         public static string ArmyOfArt(string art)
         {
             switch (art)
             {
                 case ArtUM: return "Ultramarines";
+                case ArtGoff: return "Goff";                    // 主图是 Orks；阵营 id / 卡背 defaults 键 = Goff（CardArmy 20）
+                case ArtSaimHann: return "SaimHann";
                 case ArtSautekh: return "Sautekh";
-                case ArtSpaceWolves: return "SpaceWolves";
+                case ArtBlackLegion: return "BlackLegion";
                 case ArtLeviathan: return "Leviathan";
-                default: return null;                    // 含 `_generic`：**没有阵营** ⇒ 全卡池
+                case ArtTauEmpire: return "TauEmpire";
+                case ArtSororitas: return "Sororitas";
+                case ArtGenestealers: return "Genestealers";
+                case ArtAstraMilitarum: return "AstraMilitarum";
+                case ArtDarkAngels: return "DarkAngels";
+                case ArtEmperorsChildren: return "EmperorsChildren";
+                case ArtSpaceWolves: return "SpaceWolves";
+                default: return null;                    // 含 `_generic`：**没有阵营** ⇒ 全卡池；认不出的图名也不猜
             }
+        }
+
+        /// <summary>🆕 会话455：**报价 → 阵营**（`Build` 的唯一入口）。对**真实容器条**（`IsRealContainerOffer`：Source = 官方容器派生/离线自设店 且 ContainerId 非空）
+        /// 优先用权威字段 `ShopOffer.ContainerArmy` —— 原版 `CardArmy` 枚举整数（`ArmyIcons.Table`：10 Ultramarines … 130 SpaceWolves），
+        /// 生产 13 件来自 `ShopOfflineModShelf.Rows[].Army`（原始 `shop_offers.json` 的 army 枚举），真实容器行来自原版 SO 的 `cardArmy`。
+        /// ⚠️ 被自检夹具改写成**非真实条**（如 `B98A5_Assert` 把槽 3 临时换成 Leviathan 立绘：`ContainerId = null`、`Art = …_leviathan`，其它字段原样留着）
+        ///    时**不许**再信残留的 `ContainerArmy`，回落主图名反查 `ArmyOfArt`（那里唯一输入就是 Art）。
+        /// 0/认不出/主图不认识 ⇒ null（全卡池；调用方照旧出声）。</summary>
+        public static string ArmyOfOffer(ShopOffer o)
+        {
+            // ⚠️ `ShopOffer` 是 struct ⇒ 没有 null 档；空报价 = default（ContainerArmy=0 · Art=null）⇒ 落到 `ArmyOfArt(null)` = null。
+            if (o.IsRealContainerOffer && o.ContainerArmy > 0)
+            {
+                string fac = ArmyIcons.Faction(o.ContainerArmy);
+                if (!string.IsNullOrEmpty(fac)) return fac;
+            }
+            return ArmyOfArt(o.Art);
         }
 
         /// <summary>稀有度串 → 原版那个整数档（`contentByRarities[].rarity` / `card.rarity`）。
@@ -1431,8 +1573,8 @@ namespace CardPresentation
                       + "④ **防连开（60 s 内连开）已实现**（`BoosterPackAnim.StepProtection`）；"
                       + "⑤ **快速开包只有内部 API `QuickOpenAll()`** —— 原版 prefab 里没有这个入口；"
                       + "⑥ `OpenCardbacks` clip 不接（已查清 = `DeckGeneralInfoDemo.cardbacksAnimation`，0.25 s · Once · 消费者 `PracticeModePopup.BuildCardbacks`，与开包窗无关）；"
-                      + "⑦ 背景那条 `Booster Window - Background Shake On Open` **已接**（`_Distort_Scale` / `_Distort_Strength`；"
-                      + "`Shader Graphs/Nebula` 已解出，但我们的图仍用 `Sprites/Default` ⇒ 今天无观感，两属性静默 no-op）。"
+                      + "⑦ 背景那条 `Booster Window - Background Shake On Open` **已接**（`_Distort_Scale` / `_Distort_Strength`）；"
+                      + "底幕 shader 实测 = `" + BackgroundShaderName + "`（会话457：取到原版 `wf_menus_extra.bundle` 的 Nebula 材质 ⇒ `_Distort_*` 生效；取不到/不支持则保留白底、两属性 no-op）。"
                       + "✅ 音效已接（2026-10-17 `W_G`；cue 本地都有）。详见 `Shell/BoosterPackOpenWindow.cs` 文件头"
                       + " 与 `Shell/BoosterPackAnim.cs` 文件头");
         }
@@ -1464,11 +1606,83 @@ namespace CardPresentation
         WarpforgeVFX.AnimateUIMaterialProperty _bgAnim;
         float _bgShakeT;
         static AnimationCurve _bgC1, _bgC2;
+        static bool _nebulaWarned;
+
+        /// <summary>🆕 会话457：底幕是否已换成原版 Nebula 材质（自检/诊断读口；false = 保留原白底 quad）。</summary>
+        public bool BackgroundNebulaActive { get; private set; }
+        /// <summary>🆕 会话457：当前底幕材质 shader 名（诊断读口；白底时是 `Sprites/Default`）。</summary>
+        public string BackgroundShaderName
+        {
+            get
+            {
+                var mr = BgQuad != null ? BgQuad.GetComponent<MeshRenderer>() : null;
+                var m = mr != null ? mr.sharedMaterial : null;
+                return m != null && m.shader != null ? m.shader.name : "<none>";
+            }
+        }
+
+        /// <summary>🆕 会话457：把底幕 quad 的材质换成**原版** `Booster Pack Open Menu Background`（`Shader Graphs/Nebula`）
+        /// 的运行期克隆（来自 `wf_menus_extra.bundle`，`BoosterPackAssets.TryCloneBoosterBackgroundMaterial`）。
+        /// · 贴图：原件 `_MainTex`/`_DistortTex` 的外部 CAB 不在重打包里 ⇒ 用 `Resources/BoosterBg/` 的原版 PNG 副本补
+        ///   （`Nebula Content → _MainTex` · `Nebula Shape → _DistortTex`；两者与 assetripper 导出逐像素对拍一致）。
+        /// · 染色：Nebula 没有 `_Color` ⇒ 切到 ImageQuad 顶点色通道（`SetVertexTintChannel(true)`），`TintOf` 读回仍是该色；
+        ///   常态白不改变，传奇橙由顶点色乘进原版 shader（原版就是 Image.color → 顶点色）。
+        /// · 任何一步取不到 / shader 不支持 ⇒ **保留原白底**并出声一次（⛔ 不崩溃、不出粉红屏）。
+        /// · 后续 `AnimateUIMaterialProperty.Attach` 克隆的就是这份 Nebula 材质 ⇒ `_Distort_Scale/_Distort_Strength` 由 no-op 变生效。</summary>
+        void TryUseOriginalNebula()
+        {
+            BackgroundNebulaActive = false;
+            if (BgQuad == null) return;
+            Material mat;
+            if (!BoosterPackAssets.TryCloneBoosterBackgroundMaterial(out mat) || mat == null) return;
+            var sh = mat.shader;
+            if (sh == null || !sh.isSupported)
+            {
+                if (!_nebulaWarned)
+                {
+                    _nebulaWarned = true;
+                    Debug.LogWarning("[BoosterPack] 原版 Nebula shader 在本平台不可用（"
+                                     + (sh != null ? sh.name : "<null>") + "）⇒ 底幕保留白底。");
+                }
+                return;
+            }
+            var content = Resources.Load<Texture2D>("BoosterBg/Nebula Content");
+            var shape = Resources.Load<Texture2D>("BoosterBg/Nebula Shape");
+            if (content != null) mat.SetTexture("_MainTex", content);
+            if (shape != null) mat.SetTexture("_DistortTex", shape);
+            if (content == null || shape == null)
+            {
+                if (!_nebulaWarned)
+                {
+                    _nebulaWarned = true;
+                    Debug.LogWarning("[BoosterPack] Nebula 贴图副本缺件：_MainTex=" + (content != null)
+                                     + " `_DistortTex`=" + (shape != null) + "（`Resources/BoosterBg/`）⇒ 仍挂原版材质，缺的那张按原材质默认。");
+                }
+            }
+            var mr = BgQuad.GetComponent<MeshRenderer>();
+            if (mr == null)
+            {
+                Debug.LogWarning("[BoosterPack] 背景 quad 上没有 `MeshRenderer` ⇒ 原版 Nebula 材质挂不上（保留白底）。");
+                return;
+            }
+            Color tint = BgQuad.Tint;                       // 先读旧材质上的色（白 / 传奇橙）
+            int q = BgQuad.RenderQueue;
+            if (q < 0) q = QShade;
+            BgQuad.SetVertexTintChannel(true);              // 原版 shader 没有 `_Color` ⇒ 染色走顶点色
+            BgQuad.SetTint(tint);
+            mat.renderQueue = q;
+            mr.sharedMaterial = mat;                        // 不走 ImageQuad.SetMaterial（那会把 _MainTex 覆成白图）
+            BackgroundNebulaActive = true;
+            Debug.Log("[BoosterPack] 底幕已换原版 Nebula 材质（shader=" + sh.name + " · queue=" + q
+                      + " · _MainTex=" + (content != null ? content.name : "<null>")
+                      + " · _DistortTex=" + (shape != null ? shape.name : "<null>") + " · tint=" + tint + "）");
+        }
 
         /// <summary>把背景那张图挂上 `AnimateUIMaterialProperty`（两槽 = 原版那两个属性）。</summary>
         void AttachBgDistort()
         {
             if (BgQuad == null) return;
+            TryUseOriginalNebula();                          // 会话457：先换原版底幕，再挂扭曲曲线（克隆源 = Nebula）
             var mr = BgQuad.GetComponent<MeshRenderer>();
             if (mr == null)
             {
@@ -1736,17 +1950,32 @@ namespace CardPresentation
         }
 
         /// <summary>本窗的 `Army` → 原版 prefab 上那个 `boosterName` I2 词条键。
-        /// **对照不是挑的**：17 份 MB 的 `boosterName` 逐条实读 = `Armies/<阵营>_short`
-        /// （只有 `Armies/Sautekh_short` 带 `_short`）+ `MenuShop/Alpha/AllArmies`；而本窗只可能给出 4 个阵营或 null
-        /// （`ArmyOfArt`）。5 个键在 `Resources/official_loc_13lang.json` 里**逐条命中**（2026-10-29 现核）。</summary>
+        /// **对照不是挑的**：17 份 MB（`d:/2/新解包资源/assets_full/bundle_boosterpacks_assets_all/MonoBehaviour`，
+        /// 导出副本 `Unity/素材/Warpforge原版/游戏数据/卡包/`）的 `boosterName` 逐条实读，并按每棵 prefab 根 `m_Component`
+        /// 找到它自己那份 MB（`BoosterPackAssets.TryGetPrefabForArmy` 把 `Army` 分到哪棵，就取那棵的值）。13 个阵营全有值；
+        /// 其中只有 `Goff` / `Sautekh` 两棵的 prefab 用 `_short` 键；其余是全名；全卡池（null）→ `MenuShop/Alpha/AllArmies`。
+        /// 14 个键在 `Resources/official_loc_13lang.json` 里**逐条命中**（2026-12-27 现核；zh 例：欧克蛮人 / 索泰克 / 萨姆-罕 …）。
+        /// 🆕 会话455：从 4 个阵营补齐到 13 个 —— 原来 Goff/黑军团/修女会… 落到 default ⇒ 卡包实物显示「所有军队」。</summary>
         public static string BoosterTermOf(string army)
         {
             switch (army)
             {
                 case "Ultramarines": return "Armies/Ultramarines";
+                case "Goff": return "Armies/Goff_short";                 // prefab `Booster Pack Standard Orks Goff` MB -4399432470332505228 实读
+                case "SaimHann": return "Armies/SaimHann";               // `…Aeldari SaimHann` MB 2838348833812501641
                 case "Sautekh": return "Armies/Sautekh_short";
-                case "SpaceWolves": return "Armies/SpaceWolves";
+                case "BlackLegion": return "Armies/BlackLegion";         // `…Chaos SM Black Legion` MB -8708045609642406981
                 case "Leviathan": return "Armies/Leviathan";
+                case "TauEmpire": return "Armies/TauEmpire";             // `…TauEmpire` MB 5327108168978282914
+                case "Sororitas": return "Armies/Sororitas";             // `…Sororitas` MB -199845338154595060
+                case "Genestealers": return "Armies/Genestealers";       // `…Genestealers` MB 3280911166905193645
+                case "AstraMilitarum": return "Armies/AstraMilitarum";   // `…Astra Militarum` MB 8730811079386332749
+                case "DarkAngels": return "Armies/DarkAngels";           // `…Space Marines Dark Angels` MB 3147064826037851809
+                // ⚠️ 原版数据如此（照原版，不擅改）：`Booster Pack Standard Emperors Children` 的 MB 7447211790840611573
+                //    `boosterName` 实读 = `Armies/Ultramarines`（它的 openBoosterPack 却指向 `Booster Open Emperors Children`）。
+                //    原版 `BoosterPackOpenWindow.Initialize` 调 `BoosterPackVisualItem.Initialize(null, this)` ⇒ 字取 prefab 上这个键。
+                case "EmperorsChildren": return "Armies/Ultramarines";
+                case "SpaceWolves": return "Armies/SpaceWolves";
                 default: return "MenuShop/Alpha/AllArmies";      // 全卡池（`Booster Pack All Armies Variant`）
             }
         }
@@ -1817,6 +2046,8 @@ namespace CardPresentation
             _openRequested = true; _openT = 0f;
             _bgShakeT = 0f;
             OpenAnimStarts++;
+            // 🆕 会话457：`windowAnimation.Play()` 第 0 帧就按曲线落位 —— t=0 时 `Cards.m_IsActive = 0`（整层先关，1/60 s 后才亮）。
+            ApplyWindowOpenPose(0f);
         }
 
         // ═══════════════════════════════════════════════════════════════════════════════════════

@@ -768,10 +768,16 @@ namespace CardPresentation
         ///   读服务端下发的两张隐藏表 `+0x20` / `+0x28`）。**这份配置本地没有** ⇒ 这一条**不做**
         ///   （铁律 11 例外①：判据本身取不到；⛔ 别静默当成 `false`，也别按卡名猜一个隐藏集）。</item>
         /// </list>
-        /// ⚠️ 真值缺失（`-1`）**不隐藏** —— 不猜（与 `DeckRules.CannotAddToDeck` 对 `-1` 的口径一致）。</summary>
+        /// ⚠️ 真值缺失（`-1`）**不隐藏** —— 不猜（与 `DeckRules.CannotAddToDeck` 对 `-1` 的口径一致）。
+        /// <para>🔶 **2026-12-27（会话457）自己设计（非原版）的一条**：`c.SelfDesigned`（生成器 `selfDesigned=1`，只 13 张 `TRANSFORM_*`）
+        /// **不入官方卡池**。原版没有这些卡 ⇒ 它们本来就不在原版 `CardCollectionTab.GetCollection` / `DeckEditingWindow.GetCardCollection`
+        /// 的结果里；我们是把它们保留在 `Pool`（引擎/数据库）里供自设玩法使用，所以在这一道共用显示闸上补回原版的纯净面。
+        /// `Pool` 本体不删卡（`ShowInCollectionOnly` / `WarlordGatedPool` 没开的纯逻辑夹具照旧命中全池）。</para></summary>
         static bool PassesShowInCollection(CardDef c)
         {
-            return c != null && c.ShowInCollectionOptions != 0;       // `Hide(0)`
+            // 🔶 自己设计（非原版）：`c.SelfDesigned` = 引擎/数据库里保留的自设扩展（13 张 `TRANSFORM_*` 变身战术卡）。
+            //   原版卡表没有它们 ⇒ 官方收藏「张牌」与卡组编辑卡池一律不显示；数据行不删（引擎仍可自设玩法用）。
+            return c != null && c.ShowInCollectionOptions != 0 && !c.SelfDesigned;       // `Hide(0)` ∧ 非自设扩展
         }
 
         /// <summary>🆕 **2026-10-23（`W64·B-12`）**：原版分支③的那一跳 —— **卡组编辑卡池列不列

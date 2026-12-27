@@ -111,12 +111,13 @@ public static class B99G1_Assert
            $"A1 ★ 战术卡**不印阵营行**（手牌/场上）⇒ 可用高 {bNoArmy:F4} = 原版矩形高 {tacticRectY01:F4}"
          + $"（差 {Mathf.Abs(bNoArmy - tacticRectY01):F4}，容差 0.002）"
          + "｜🧨 `FaceDescBand01` 里 `up = showsArmy ? … : float.MaxValue` 改回恒让位 ⇒ 落在 0.1272 ⇒ 红");
-        Tr(bNoArmy > bArmy * 1.5f,
-           $"A1b ★ 不印阵营行那档 {bNoArmy:F4} 明显大于印阵营行那档 {bArmy:F4}（> ×1.5）"
-         + "｜🧨 两档相同 ⇒ `showsArmy` 这一维没接上 ⇒ 红");
-        Tr(bArmy > 0.10f && bArmy < 0.15f,
-           $"A1c 印阵营行那档 {bArmy:F4} ≈ 0.1272（`B99_R4a` §1·5 的实测值；区间 0.10–0.15 兜住四舍五入）"
-         + "｜🧨 把一个绝对值写死在这一档上也能红 —— 它钉的是「Full 面那一档没被顺手改」");
+        // 🔴 会话456 · A-01：原版从不印阵营行 ⇒ `showsArmy` 不再扣预算，两档都必须是原版整框（战术 0.2371）。
+        Tr(Mathf.Abs(bArmy - bNoArmy) < 1e-6f && Mathf.Abs(bArmy - tacticRectY01) < 2e-3f,
+           $"A1b ★ 会话456 · A-01：战术卡 `showsArmy` 两档都 = 原版整框 {tacticRectY01:F4}（实得 {bArmy:F4} / {bNoArmy:F4}）"
+         + "｜🧨 恢复旧 `topGuard`/下门夹逼 ⇒ 印阵营行那档落回 0.1272 ⇒ 红");
+        Tr(bArmy > 0.20f,
+           $"A1c 印阵营行形参那档 {bArmy:F4} > 0.20（不再被旧阵营行门压到 0.1272）"
+         + "｜🧨 把旧 `center - topGuard` 预算写回来 ⇒ 红");
 
         // ---- 单位卡（有数值格）：数值容器那道门 binding ⇒ **两档相同**，且**没有**涨到原版矩形 ----
         CardView.FaceDescBand01(true, true, true, out c, out bArmy);
@@ -126,12 +127,14 @@ public static class B99G1_Assert
            $"A2 ★ 单位卡两档相同（{bArmy:F4} / {bNoArmy:F4}）—— 它的 binding 是**数值容器门**，与阵营行无关"
          + "｜🧨 `if (unitCard) botGuard = Mathf.Min(botGuard, StatBandTop01 - 0.01f);` 被删 ⇒ 不印阵营行那档涨到 "
          + $"{unitRectY01:F4} ⇒ 红");
-        Tr(bNoArmy < unitRectY01 - 0.01f,
-           $"A2b 单位卡不印阵营行那档 {bNoArmy:F4} 仍**明显小于**原版矩形高 {unitRectY01:F4}（数值门在起作用）"
-         + "｜🧨 同 A2 —— 去掉数值门 ⇒ 两者相等 ⇒ 红");
-        Tr(Mathf.Abs(bArmy - 0.1098f) < 1e-3f,
-           $"A2c 单位卡（有兵种行）那档 = {bArmy:F4} ≈ 0.1098（`FaceDescBand01` 的 doc 实测值 / `B99_R4a` §1·5）"
-         + "｜🧨 数值门被放松 ⇒ 变大 ⇒ 红");
+        // 🔴 会话456 · A-01：旧实现把单位卡正文夹到数值容器门（0.1098 y01 = 0.3658 卡单位，仅原版 0.7616 的 48%）。
+        //   原版 autosize 只看 `DescTextUnit` 固定矩形自己的高度 ⇒ 单位卡也恢复整框 0.2286 y01。
+        Tr(Mathf.Abs(bNoArmy - unitRectY01) < 2e-3f,
+           $"A2b ★ 会话456 · A-01：单位卡两档都恢复原版整框 {unitRectY01:F4}（实得 {bNoArmy:F4}；卡单位 {bNoArmy * CardView.CardUnitH:F4} = 原版 0.7616）"
+         + "｜🧨 把 `StatBandTop01 - 0.01` 那道数值门加回来 ⇒ 落回 0.1098 ⇒ 红");
+        Tr(Mathf.Abs(bArmy - unitRectY01) < 2e-3f,
+           $"A2c 单位卡（有兵种行）那档 = {bArmy:F4} ≈ 原版矩形高 {unitRectY01:F4}（旧折减 0.1098 已作废）"
+         + "｜🧨 数值门被恢复 ⇒ 变小 ⇒ 红");
 
         // ---- 两个重载 / `ForFace` 那一跳 ----
         float c1, b1, c2, b2;
@@ -147,9 +150,9 @@ public static class B99G1_Assert
            $"A4 `FaceDescBand01ForFace(…, CardFace.Hand, …)` = {b3:F6} 与「显式传 `FaceShowsArmy(Hand)`」逐位相同"
          + "｜🧨 那个便利口把形态判反（例如恒 `true`）⇒ 手牌回到 0.1272 ⇒ 红");
         Tr(CardView.FaceShowsArmy(CardFace.Hand) == false && CardView.FaceShowsArmy(CardFace.Board) == false
-           && CardView.FaceShowsArmy(CardFace.Full) == true,
-           "A5 **前提断言**：阵营行只在 `Full` 面印（手牌/场上不印）—— 用户 2026-09-22 裁定，"
-         + "`FaceShowsArmy` 的 doc 有实拍判据｜🧨 这一档被改 ⇒ A1/A4 量的是另一个态");
+           && CardView.FaceShowsArmy(CardFace.Full) == false,
+           "A5 **会话456 · A-01 口径**：原版 `CardTextsController` 170 实例激活 `ArmyText*` 0 次 ⇒ Hand/Board/Full 都不印阵营行"
+         + "（动态原版张牌/风格截图无阵列行；兵种行照印）｜🧨 把 `Full` 改回 true ⇒ 收藏卡又多出紫色阵营行 ⇒ 红");
     }
 
     // ============================================================ F `FitToBox` 的机械性质
@@ -329,8 +332,8 @@ public static class B99G1_Assert
                      + $"（夹具 = 卡名最短的 `{tacticDef.Name}`；原版 `NameTextTactic` 的 `m_fontSizeMax` = **24** ×0.75 "
                      + "⇒ 运行时 = **1.80**）"
                      + "｜🧨 卡名那支把 `NameUnitBand*`（1.425）传进去 ⇒ 停在 1.425 ⇒ 红（= 改前那 21% 的差）");
-                    Tr(nt.fontSize <= 2.015f + 1e-3f,
-                       $"G2c 战术卡卡名 fs {nt.fontSize:F4} ≤ 2.0150（`NameTextTactic m_fontSizeMax` 24 ÷10 × 0.75（`B117_F14`）× 1.1193（`B117_WCARD`）= **2.015**；判据 = `CardView.cs:5577` 的 `NameTacticBandMax`，⛔ 不是单位卡那档 `NameBandMaxForTest` 的 1.595/1.679）"
+                    Tr(nt.fontSize <= 2.40f + 1e-3f,
+                       $"G2c 战术卡卡名 fs {nt.fontSize:F4} ≤ 2.4000（`NameTextTactic m_fontSizeMax` 24 ÷10 = **2.40**，会话456 · A-01 恢复原版；旧折减 2.015 作废）"
                      + "｜🧨 上界写大 ⇒ 越界 ⇒ 红");
                     Tr(OnGrid(nt.fontSize),
                        $"G2d 战术卡卡名 fs {nt.fontSize:F4} 落 0.005 网格｜🧨 去掉量化 ⇒ 红");

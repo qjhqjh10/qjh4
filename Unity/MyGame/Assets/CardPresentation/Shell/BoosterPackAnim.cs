@@ -92,6 +92,94 @@ namespace CardPresentation
             return Mathf.Lerp(CardScalePeak / CardScaleRest, 1f, u);
         }
 
+        // ---- 会话457（2026-12-27）：`Booster Window Open.anim` 的**位移 / 激活**曲线（此前 D4 只搬了缩放）----
+        // 判据 = 原版 `Assets/WarpforgeVFX/Animations/Booster Window Open.anim`（= assetripper `AnimationClip/Booster Window Open.anim`，
+        //   `m_Legacy: 1` · `m_SampleRate: 60` · `m_StopTime: 1` · `m_Events = [{0.6166667, AnimationEndEvent}]`）逐键实读：
+        //   · `m_FloatCurves` path=`Booster Animation Parent/Cards/CardInBoosterPack UI 1..5`，classID 224 (RectTransform)：
+        //       - `m_AnchoredPosition.x/.y`（3 键为主，UI3.x 2 键）：父 = `Cards`（100×100 居中），五卡锚点/轴心都是 (0.5,0.5)，
+        //         prefab 静止 `m_AnchoredPosition=(0,0)`、`m_LocalScale=1` ⇒ anchoredPosition 就是相对中心的父局部单位（× 父级 0.87626 = 画布 px）。
+        //       - UI1..UI5（按原版节点名，**不是从左到右的视觉序**）末帧 anchoredPosition：
+        //         UI1 (−425, 210) · UI2 (0, 318) · UI3 (425, 210) · UI4 (−212.5, −338) · UI5 (212.5, −326)。
+        //         视觉上从左到右 = UI1(上) → UI4(下) → UI2(上) → UI5(下) → UI3(上)：五卡高低交错的扇形。
+        //         独立互证 = `Booster Window Close.anim` 的 anchoredPosition **起始键**逐值相同（即 Open 的末帧就是静止位）。
+        //   · `m_IsActive` path=`Booster Animation Parent/Cards`：t=0 → 0，t=0.0166667 → 1（前 1/60 s 整层隐藏）。
+        //   · 同时存在的 `m_LocalPosition` 单键（−730/−360/0/360/730, 0, 129）在 Open/Close 两条 clip 里都恒定；
+        //     Close 的 anchored 起始值 = Open 的 anchored 末值 ⇒ 运行期有效位姿是 **anchoredPosition 曲线**（localPosition 那组是死曲线）。
+        //     D4 旧实现只读了那组单键（把 −730… 当末位），所以五卡从 Build 起就平铺在最终位 —— 本次按有效的 anchored 曲线还原。
+        //   · 插值 = Unity AnimationCurve 的非加权三次 Hermite（`inWeight/outWeight = 0.33333334`，`tangentMode 0` 的手填斜率）；
+        //     全零斜率段退化成 smoothstep。唯一非零斜率：UI2 的 y 中键 in/out 都是 413.33344。
+        /// <summary>原版 `Cards` 对象激活曲线的第一帧时刻（`m_IsActive`: 0@0 → 1@0.0166667）。</summary>
+        public const float WindowOpenFirstFrameT = 0.0166667f;
+        /// <summary>五卡齐升到中线的时刻（第二条关键帧）。</summary>
+        public const float WindowOpenRiseKeyT = 0.2166667f;
+        /// <summary>`m_AnchoredPosition.x/.y` 的 3 键时刻（UI3.x 只有首末两键）。</summary>
+        static readonly float[] OpenT3 = { 0.0166667f, 0.2166667f, 0.6166667f };
+        static readonly float[] OpenT2 = { 0.0166667f, 0.6166667f };
+        // 各键值（顺序 = 原版节点 `CardInBoosterPack UI 1..5`）。x 曲线全部斜率为 0。
+        static readonly float[][] OpenKeyX =
+        {
+            new[] { 0f, 0f, -425f },        // UI1
+            new[] { 0f, 0f, 0f },           // UI2
+            new[] { 0f, 425f },             // UI3（2 键）
+            new[] { 0f, 0f, -212.5f },      // UI4
+            new[] { 0f, 0f, 212.5f },       // UI5
+        };
+        static readonly float[][] OpenKeyY =
+        {
+            new[] { 0f, 255.99998f, 210f },     // UI1
+            new[] { 0f, 255.99998f, 318f },     // UI2（中键斜率 413.33344）
+            new[] { 0f, 255.99998f, 210f },     // UI3
+            new[] { 0f, 255.99998f, -338f },    // UI4
+            new[] { 0f, 255.99998f, -326f },    // UI5
+        };
+        static readonly float[] OpenSlopeZero = { 0f, 0f, 0f };
+        static readonly float[] OpenSlopeCenterUp = { 0f, 413.33344f, 0f };   // 仅 UI2.y
+
+        /// <summary>Unity 非加权 Hermite：段 [i,i+1] 上
+        /// `h00·v0 + h10·dt·m0 + h01·v1 + h11·dt·m1`（m0 = 左键 outSlope，m1 = 右键 inSlope）。越界取端值（legacy clip 采样窗内）。</summary>
+        static float Hermite(float t, float[] ts, float[] vs, float[] ins, float[] outs)
+        {
+            int n = ts.Length;
+            if (t <= ts[0]) return vs[0];
+            if (t >= ts[n - 1]) return vs[n - 1];
+            for (int i = 0; i < n - 1; i++)
+            {
+                if (t < ts[i] || t > ts[i + 1]) continue;
+                float dt = ts[i + 1] - ts[i];
+                float s = (t - ts[i]) / dt;
+                float m0 = outs != null ? outs[i] : 0f;
+                float m1 = ins != null ? ins[i + 1] : 0f;
+                float s2 = s * s, s3 = s2 * s;
+                float h00 = 2f * s3 - 3f * s2 + 1f;
+                float h10 = s3 - 2f * s2 + s;
+                float h01 = -2f * s3 + 3f * s2;
+                float h11 = s3 - s2;
+                return h00 * vs[i] + h10 * dt * m0 + h01 * vs[i + 1] + h11 * dt * m1;
+            }
+            return vs[n - 1];
+        }
+
+        /// <summary>开包 clip 某一时刻、某张卡的**原版有效位姿** `m_AnchoredPosition`（`Cards` 父局部单位；× `Booster Animation Parent.m_LocalScale` = 画布 px）。
+        /// <paramref name="slot"/> = 0..4 ↔ 原版节点 `CardInBoosterPack UI 1..5`。`t` 先夹到 [0, WindowOpenDuration]。</summary>
+        public static void WindowOpenAnchor(int slot, float t, out float x, out float y)
+        {
+            if (slot < 0) slot = 0; else if (slot > 4) slot = 4;
+            if (t < 0f) t = 0f; else if (t > WindowOpenDuration) t = WindowOpenDuration;
+            var kx = OpenKeyX[slot];
+            x = Hermite(t, kx.Length == 2 ? OpenT2 : OpenT3, kx, null, null);
+            bool center = slot == 1;
+            y = Hermite(t, OpenT3, OpenKeyY[slot], center ? OpenSlopeCenterUp : null, center ? OpenSlopeCenterUp : null);
+        }
+
+        /// <summary>Open clip 末帧（= 静止位）的 anchoredPosition（父局部单位），逐卡实读值。</summary>
+        public static void WindowOpenRestAnchor(int slot, out float x, out float y)
+        {
+            WindowOpenAnchor(slot, WindowOpenDuration, out x, out y);
+        }
+
+        /// <summary>`Cards` 这一层在 clip 时刻 `t` 是否激活（`m_IsActive` 曲线：t &lt; 1/60 s 关，之后开）。</summary>
+        public static bool WindowOpenCardsActive(float t) { return t >= WindowOpenFirstFrameT; }
+
         // ============================================================ ② 翻牌（`Booster Opening - Card Open *`）
 
         /// 🔶 自己设计（非原版）：翻牌动画采样步长 `FlipSampleStep = 1/30` · 原 clip 是 60 Hz 关键帧，我们按代码补间（原版判据拿不到） · TODO(谁定的)｜原注：<summary>采样步长（**我们的**采样，不是原版 —— 原 clip 是 60 Hz 关键帧；见文件头「等价物」）。</summary>

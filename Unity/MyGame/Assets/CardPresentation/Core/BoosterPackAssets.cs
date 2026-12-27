@@ -402,5 +402,102 @@ namespace CardPresentation
             }
             return true;
         }
+
+        // ---------------------------------------------------------------- 🆕 会话457：开包底幕原版 `Shader Graphs/Nebula` 材质（wf_menus_extra.bundle）
+        // 判据：`wf_menus_extra.bundle`（`extract_missing_shaders.py --prefabs` 产物）里带原始 `Booster Pack Open Window`
+        //   prefab 及其依赖 —— UnityPy 实读：`Material { name: "Booster Pack Open Menu Background" }` 的 `m_Shader`
+        //   指向**包内** `Shader Graphs/Nebula`（pid -5564698372089388815）；`Flare 6 Additive`/`Flare 6` 也在同一包。
+        //   `Assets/WarpforgeVFX/Materials/Booster Pack Open Menu Background.mat` 是导出期退化的近似材质（URP/Unlit
+        //   + Noise Combined），**不是**原版，⛔ 不要拿它当底幕。这里只在运行时从 bundle 取原件并 `new Material(原件)` 克隆。
+        //   ⚠️ 材质里 `_MainTex`/`_DistortTex` 的 PPtr 指向原始外部 CAB（cab-6e07… / cab-68cc…），D4 的重打包里没有那两只
+        //   ⇒ 由调用方用 `Resources/BoosterBg/`（原版 `Nebula Content` / `Nebula Shape` PNG 的副本，像素已对拍）补上。
+        public const string MenusBundleRelPath = "WarpforgeVFX/wf_menus_extra.bundle";
+        public const string BackgroundMaterialName = "Booster Pack Open Menu Background";
+        static AssetBundle _menusBundle;
+        static bool _menusTried;
+
+        static bool TryEnsureMenusBundle(out AssetBundle bundle)
+        {
+            bundle = null;
+            if (_menusBundle != null) { bundle = _menusBundle; return true; }
+            if (!TryEnsureLoaded()) return false;               // 先把 6 只依赖包（fxshaders / mats* / fxbuiltin）加载好并持有
+            if (!_menusTried)
+            {
+                _menusTried = true;
+                var path = Path.Combine(Application.streamingAssetsPath, MenusBundleRelPath);
+                if (!File.Exists(path))
+                {
+                    Debug.LogWarning("[BoosterPack] 找不到 `" + path + "` ⇒ 底幕取不到原版 Nebula 材质（保留白底）。");
+                    return false;
+                }
+                try { _menusBundle = AssetBundle.LoadFromFile(path); }
+                catch (Exception e) { Debug.LogWarning("[BoosterPack] `wf_menus_extra.bundle` 加载异常：" + e.Message); }
+            }
+            if (_menusBundle == null)
+            {
+                // 同内容已被别的系统加载过：从已加载包里认领（判据 = 容器键 `Booster Pack Open Window`）
+                foreach (var b in AssetBundle.GetAllLoadedAssetBundles())
+                {
+                    if (b == null) continue;
+                    GameObject probe = null;
+                    try { probe = b.LoadAsset<GameObject>("Booster Pack Open Window"); } catch { }
+                    if (probe != null)
+                    {
+                        _menusBundle = b;
+                        _menusTried = true;
+                        break;
+                    }
+                }
+            }
+            bundle = _menusBundle;
+            return bundle != null;
+        }
+
+        /// <summary>🆕 会话457：取原版 `Booster Pack Open Menu Background` 材质（**克隆**，随便改；取不到返回 false，调用方保留白底）。
+        /// 取法 = `LoadAllAssets&lt;Material&gt;()` 按名找 → 不行再从原版窗口 prefab 的 `Image` 上取（两层都出声）。</summary>
+        public static bool TryCloneBoosterBackgroundMaterial(out Material material)
+        {
+            material = null;
+            AssetBundle b;
+            if (!TryEnsureMenusBundle(out b) || b == null) return false;
+            Material orig = null;
+            try
+            {
+                var mats = b.LoadAllAssets<Material>();
+                if (mats != null)
+                    for (int i = 0; i < mats.Length; i++)
+                        if (mats[i] != null && mats[i].name == BackgroundMaterialName) { orig = mats[i]; break; }
+            }
+            catch (Exception e) { Debug.LogWarning("[BoosterPack] 取 `" + BackgroundMaterialName + "` 异常：" + e.Message); }
+            if (orig == null)
+            {
+                try
+                {
+                    var prefab = b.LoadAsset<GameObject>("Booster Pack Open Window");
+                    if (prefab != null)
+                    {
+                        var imgs = prefab.GetComponentsInChildren<UnityEngine.UI.Image>(true);
+                        for (int i = 0; i < imgs.Length; i++)
+                        {
+                            if (imgs[i] == null || imgs[i].gameObject.name != "Booster pack Background") continue;
+                            var m = imgs[i].material;                 // Graphic.material 返回所挂材质本体（不克隆）
+                            if (m != null && m.shader != null && m.shader.name == "Shader Graphs/Nebula") { orig = m; break; }
+                        }
+                    }
+                }
+                catch (Exception e) { Debug.LogWarning("[BoosterPack] 从原版窗口 prefab 取底幕材质异常：" + e.Message); }
+            }
+            if (orig == null || orig.shader == null)
+            {
+                Debug.LogWarning("[BoosterPack] `wf_menus_extra.bundle` 里取不到原版 `" + BackgroundMaterialName + "`（或它 shader 为空）⇒ 底幕保留白底。");
+                return false;
+            }
+            material = new Material(orig);
+            material.name = BackgroundMaterialName + " (RuntimeClone)";
+            return true;
+        }
+
+        /// <summary>自检/诊断用：把菜单包缓存清掉（同 `Reset`）。</summary>
+        public static void ResetMenusCacheForTest() { _menusBundle = null; _menusTried = false; }
     }
 }

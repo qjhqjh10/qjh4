@@ -17,6 +17,13 @@
     SO `Cardback_ASH_Warp Spiders` ↔ 图 `Cardback_ASH_Warp Spider`）。
    对得上的是 **`imageReference.m_SubObjectName` 去掉结尾 `_Main`**——
    实测 **243/243 全部命中**我们那 233 张图（有 10 个 SO 共用同一张图）。
+   🆕 2026-12-27（会话457 · A-01 美容品页）：**这 10 个同图 SO 是原版收藏页的独立条目**
+   （原版 `CardbackCollectionTab.GetCollection` = 源集合 `Where(IsHidden==false && Show/Owned)`
+   → 稳定 `OrderBy(c => c.cardArmy)`，**不按图名去重**；原版动态首屏第 1/5 格同为
+   `Cardback_All_Closed alpha` 的图 = `All_Closed alpha` 与 `All_Ranked` 两件）。
+   ⇒ `items` 现在是 **243 条**（含 10 条同图重复），顺序 = 收藏页原版序：
+   **(cardArmy 枚举数值升序, SO 名升序)**；`show` = 原版 `CosmeticItem.showInCollectionOptions`
+   （Hide=0 · Show=5 · OnlyIfOwned=10）。去重图名仍只用于对账/默认值（233 个）。
    出处：SO 里 `imageReference.m_SubObjectName` = 图集里那张 sprite 的名字，
    而我们的 PNG 就是按 sprite 名导出的（`工具/import_*.py` 那一族）。
 
@@ -146,22 +153,37 @@ def main():
             "army": ARMY.get(army_id, ""),             # 查不到 ⇒ 空串（生成时下面会报出来）
             "rarity": d.get("cardRarity", 0),
             "uniqueId": d.get("uniqueId") or "",
+            # 🆕 会话457：原版 `CosmeticItem.showInCollectionOptions`（Hide=0 · Show=5 · OnlyIfOwned=10）。
+            #   原版 `CardbackCollectionTab.GetCollection` 的 Where 就按它 + IsHidden 筛（不按图名去重）。
+            "show": d.get("showInCollectionOptions", 0),
         })
         if met is not None:
             rows[-1].update(metrics_row(met))
 
-    # 同一张图被多个 SO 引用时**留 army 最小的那个**（保守：Neutral 优先），并报出来
+    # 🆕 会话457（A-01 美容品页）：**不再按图名去重** —— `items` = 原版 243 个卡背 SO 的收藏页序。
+    #   原版 `CardbackCollectionTab.GetCollection`：`Where(未隐藏 && Show|OnlyIfOwned已拥有)` →
+    #   **稳定** `OrderBy(c => c.cardArmy)`（lambda b__3_1 读 `ObtainableItem.cardArmy` @+0x2C）。
+    #   静态真值：原版动态首屏 `_tmp_view/s455_orig/golden/12_orig_美容品.png` 前 6 格 = Neutral 的
+    #   All_Closed alpha / All_Early backer / All_Premium2 / All_Premium4 / All_Ranked(同图) / All_Starter，
+    #   第 2 排 = Ranked_Generic_Tier1..3 → Ranked_Skirmish_Tier1..3（同阵营内 SO 名字典序）。
+    #   `by_name` 仍建（**保留每组同图 SO 里 (armyId, so) 最小的那个**，= 旧表 kept 的同一件）只供对账/计数；
+    #   运行时 `CardbackTable` 的 `_byName` 也按「首条为准」建，二者逐名同值。
     by_name = {}
     dup = []
-    for r in sorted(rows, key=lambda r: (r["armyId"], r["so"])):
+    dup_army_mismatch = []
+    rows.sort(key=lambda r: (r["armyId"], r["so"]))
+    for r in rows:
         if r["name"] in by_name:
             dup.append((r["name"], by_name[r["name"]]["so"], r["so"]))
+            if by_name[r["name"]]["army"] != r["army"]:
+                dup_army_mismatch.append((r["name"], by_name[r["name"]]["army"], r["army"]))
             continue
         by_name[r["name"]] = r
-    items = [by_name[n] for n in sorted(by_name)]
+    items = rows                                   # 243 条全保留（含 10 条同图重复 SO），按收藏页原版序
 
     missing = sorted(local_set - set(by_name))
-    unknown_army = sorted(r["name"] for r in items if not r["army"])
+    unknown_army = sorted(r["name"] for r in rows if not r["army"])
+    bad_show = sorted((r["so"], r["show"]) for r in rows if r["show"] not in (5, 10))
 
     # ---- 🆕 2026-10-03（A20）：**每阵营的默认卡背** —— 原版那 SO 里那份表 ----
     #   判据与读法 → `工具/read_default_cardbacks.py`（从 `sharedassets0.assets` 的原始字节读，
@@ -193,7 +215,15 @@ def main():
                 "（读 `bundle_cosmeticscardbacksimages_assets_all/Sprite/<名>_Main.json`；"
                 "`m_Rect` 233/233 恒 707×1020、padding 逐张不同）—— 卡背「两段式」画法要用，"
                 "算式与判据全文 → `Core/CardbackFace.cs`。⚠️ `_SDF` 那张**不**进表（它的 padding 恒 0、"
-                "两边差 <0.4%，见 `CardbackFace` 文件头）。",
+                "两边差 <0.4%，见 `CardbackFace` 文件头）。"
+                "🆕 会话457（A-01 美容品页）：`items` = **原版 243 个卡背 SO 的收藏页条目**（不再按图名去重；"
+                "10 组同图 SO 各占一条：All_Ranked 同 All_Closed alpha、ASH_Warlord_Anvirr/Eliac、"
+                "BL_Warlord_Abaddon/Haarken、GOF_Warlord_Ghazghkull/Zagstruk、SAU_Warlord_Imotekh/Zahndrekh、"
+                "UM_Warlord_Calgar 等同各自 Campaign/Presale 图）；"
+                "顺序 = 原版 `CardbackCollectionTab.GetCollection` 的稳定 `OrderBy(c => c.cardArmy)` 后的序："
+                "**(armyId 升序, SO 名升序)**，Neutral(0) 在最前。`show` = 原版 `showInCollectionOptions`"
+                "（Hide=0 / Show=5 / OnlyIfOwned=10；本次 243 条 = Show 40 + OnlyIfOwned 203 + Hide 0）。"
+                "`rectW..padT` 六列是每条约 SO 自己 `_Main` 的 `m_Rect`/`textureRect`（同图条目同值）。",
         "items": items,
         "defaults": defaults,
     }
@@ -202,14 +232,19 @@ def main():
 
     print("SO 卡背（m_Name 以 Cardback 开头）:", len(rows) + len(unmatched_so))
     print("  对不上本地图的 SO:", len(unmatched_so), unmatched_so[:5])
-    print("本地 PNG:", len(local), "· 表里:", len(items), "· 本地缺表项:", len(missing), missing[:5])
-    print("共用同一张图的 SO:", len(dup), dup[:5])
+    print("本地 PNG:", len(local), "· 表里条目:", len(items), "（去重图名", len(by_name), "）· 本地缺表项:", len(missing), missing[:5])
+    print("共用同一张图的 SO（收藏页各占一格）:", len(dup), dup[:12])
+    print("  同图但阵营不一致（应 0）:", len(dup_army_mismatch), dup_army_mismatch[:5])
     print("army 查不出的:", len(unknown_army), unknown_army[:5])
+    print("show 非 Show(5)/OnlyIfOwned(10) 的条目（应 0）:", len(bad_show), bad_show[:5])
     print("[B2] 读不到原版 sprite `m_Rect`/`textureRect` 的:", len(no_metrics), no_metrics[:5])
     import collections
+    print("show 分布:", dict(collections.Counter(r["show"] for r in items)))
     print("阵营分布:", dict(collections.Counter(r["army"] or "(空)" for r in items)))
+    print("收藏页前 10 条:", [r["so"] for r in items[:10]])
     # 一个判据只写一处：写盘前的「有对不上的」与 `--check` 的 FAIL 共用它
     problems = bool(missing or unmatched_so or unknown_army or bad_default or no_metrics
+                    or dup_army_mismatch or bad_show or len(items) != len(rows)
                     or len(defaults) != 13)
     if CHECK:
         # 🆕 2026-10-30（B99_A5）：只对账、不写盘。缺文件 / 内容不同 / 输入对不上都算 FAIL（rc 1）。

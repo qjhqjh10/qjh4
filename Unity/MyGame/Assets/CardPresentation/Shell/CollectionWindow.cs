@@ -1881,8 +1881,11 @@ namespace CardPresentation
         /// <summary>卡背那一页的滚动区 / 画出来的格（自检用）。</summary>
         public MenuScroll CosmoScroll;
         public readonly List<Transform> CosmoCells = new List<Transform>();
-        /// <summary>卡背总张数（自检用；应是 **233**）。</summary>
-        public static int CosmoTotal { get { return CardArt.CosmeticNames().Length; } }
+        /// <summary>卡背总格数（自检用；🆕 会话457 起应是 **243** = 原版 243 个卡背 SO，含 10 条同图重复项）。
+        /// 判据 = `CardbackTable.CollectionNames()`（原版 `CardbackCollectionTab.GetCollection` 口径：
+        /// `Where(Show/OnlyIfOwned已拥有 且非隐藏)` → 稳定 `OrderBy(cardArmy)`，**不按图名去重**）。
+        /// ⛔ 不是 `CardArt.CosmeticNames().Length`（那是去重图名 233，只够卡组编辑窗的抽屉用）。</summary>
+        public static int CosmoTotal { get { return CardbackTable.CollectionCount; } }
 
         public void BuildCosmeticsPage(Transform page)
         {
@@ -1929,7 +1932,7 @@ namespace CardPresentation
             //    **466 张 Texture2D · `m_CompleteImageSize` 合计 610.1 MB · `m_TextureFormat = 4`(RGBA32 未压缩)**
             //    ⇒ 它同时是「50 秒」与「工作集 +0.9 GB」两条现象的头号嫌疑 ⇒ **必须先量它**。
             int n = CosmoTotal;
-            BuildWatch.Mark("①b2a `CosmoTotal` = `CardArt.CosmeticNames()`（`Resources.LoadAll` 466 张 / 610 MB）");
+            BuildWatch.Mark("①b2a `CosmoTotal` = `CardbackTable.CollectionCount`（原版收藏页口径 243 条；不再走 466 张 LoadAll）");
             int rows = Mathf.Max(1, Mathf.CeilToInt(n / (float)CosmoCols));
             CosmoScroll = MenuScroll.TopAligned(CosmoView, rows * CosmoCellH, 100f);   // 原版 `Cardback Display/Scroll View` = 100（D_N29）
             CosmoScroll.Elastic = true;                 // 原版 `m_MovementType = 1`（同上一条，同窗五处同值）
@@ -2154,25 +2157,33 @@ namespace CardPresentation
             Debug.Log("[Collection] 卡背页：已清空筛选");
         }
 
-        /// <summary>卡背页当前该铺哪几张 —— **判据只有一份**：`CardbackTable.NamesFor`
-        /// （与卡组编辑那扇窗走同一个函数；阵营来自 SO 的 `cardArmy`）。</summary>
+        /// <summary>卡背页当前该铺哪些格 —— **判据只有一份**：`CardbackTable.CollectionNames()`（收藏页原版序）
+        /// ＋ `CardbackTable.NamesFor`（阵营来自 SO 的 `cardArmy`）。
+        /// 🆕 2026-12-27 会话457 · A-01：源集合从「按资源名 Ordinal 的 233 个去重图名」换成
+        /// **原版口径的 243 条**（先 `Show/OnlyIfOwned已拥有` + 非隐藏，再稳定按 `cardArmy` 升序；
+        /// 同阵营内 SO 名序，同图重复 SO 各占一格、**不按名去重**）。D4 是全解锁口径 ⇒ `owned = true`。
+        /// ⚠️ 同图重复项是**同一个名字字符串出现多次** ⇒ 这里全程用 `List` 保序保重，⛔ 不能像旧版那样
+        /// 用 `HashSet&lt;string&gt;` 合并（会把 All_Ranked 等 10 格吞掉）。</summary>
         public static string[] FilteredCosmoNames()
         {
             var f = CosmoState.Filter;
+            string[] all = CardbackTable.CollectionNames(true);      // 原版收藏页序（243，含同图重复）
             // 🔴 **2026-10-25（多选筛选）**：阵营**集合非空 ⇒ 并集**（原来只读单值 `Faction`，
             //   多选接上之后单值字段是空的 ⇒ 这里不跟着改就会「点了筛不动」）。
-            //   顺序仍按 `CardArt.CosmeticNames()` 的原始序（与 `NamesFor` 一致）。
+            //   顺序仍按源集合的原始序（= 原版收藏页序；同一阵营的重复项原样保留）。
             if (f.Factions != null && f.Factions.Count > 0)
             {
-                var all = CardArt.CosmeticNames();
-                var keep = new HashSet<string>();
-                foreach (var fac in f.Factions)
-                    foreach (var n in CardbackTable.NamesFor(fac, all)) keep.Add(n);
+                var want = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+                foreach (var fac in f.Factions) if (!string.IsNullOrEmpty(fac)) want.Add(fac);
                 var outp = new List<string>();
-                foreach (var n in all) if (keep.Contains(n)) outp.Add(n);
+                for (int i = 0; i < all.Length; i++)
+                {
+                    var a = CardbackTable.ArmyOf(all[i]);          // 同图重复 SO 逐对核过阵营一致
+                    if (a != null && want.Contains(a)) outp.Add(all[i]);
+                }
                 return outp.ToArray();
             }
-            return CardbackTable.NamesFor(f.Faction, CardArt.CosmeticNames());
+            return CardbackTable.NamesFor(f.Faction, all);
         }
 
         /// <summary>🆕 A11：卡背页改完筛选 ⇒ 回到顶部 + 重设滚动区高 + 重画卡背格 + 重算空态。
@@ -2197,7 +2208,7 @@ namespace CardPresentation
             }
             Debug.Log("[Collection] 卡背页筛选：阵营 = "
                       + (string.IsNullOrEmpty(CosmoState.Filter.Faction) ? "全部" : CosmoState.Filter.Faction)
-                      + " ⇒ 铺出 " + FilteredCosmoNames().Length + " / " + CardArt.CosmeticNames().Length + " 张卡背");
+                      + " ⇒ 铺出 " + FilteredCosmoNames().Length + " / " + CosmoTotal + " 张卡背");
         }
 
         // ============================================================ Styles 页（异画；A4 §三）
@@ -2290,15 +2301,21 @@ namespace CardPresentation
         /// `AlternateArtPanel.SetStyle(style, image)` 取图时它是一档（见 `StyleLogoName`）。</summary>
         public const string StyleDefault = "Default";
 
+        // 🔴 **会话456 · A-01**：顺序按原版 `AlternateArtCardCollectionTab.GetCollection:226-364` —— 最终按
+        //   `cardArmy` 升序（不是旧表按导入/文件名排的 AM2,BL34,SAU35,GOF28,SW1,UM76,DA1）。
+        //   原版动态 `_tmp_view/s455_orig/golden/13_orig_风格.png` 从左到右逐格 = 本表顺序：
+        //   副官提图斯(UM76) · 碎骨者·斯拉卡(GOF28) · 风暴领主伊摩特克(SAU35) · 掠夺者阿巴顿(BL34) ·
+        //   乌尔苏拉·克里德(AM2) · 阿兹瑞尔(DA1) · 洛根·格里姆纳尔(SW1)。
+        //   框仍是各阵营同款 Art 框（`artOverride` 只换立绘），原版没有 CEL 专属框 —— 勿另造。
         public static readonly AltArtCard[] AltArtCards =
         {
-            new AltArtCard("AM2",                 StyleHammerAndBolter),
-            new AltArtCard("BL34",                 StyleHammerAndBolter),
-            new AltArtCard("SAU35",                StyleHammerAndBolter),
-            new AltArtCard("GOF28",                StyleHammerAndBolter),
-            new AltArtCard("SW1",                 StyleHammerAndBolter),
-            new AltArtCard("UM76", StyleHammerAndBolter),
-            new AltArtCard("DA1",                 StyleHammerAndBolter),
+            new AltArtCard("UM76",                StyleHammerAndBolter),   // 副官提图斯
+            new AltArtCard("GOF28",               StyleHammerAndBolter),   // 碎骨者·斯拉卡
+            new AltArtCard("SAU35",               StyleHammerAndBolter),   // 风暴领主伊摩特克
+            new AltArtCard("BL34",                StyleHammerAndBolter),   // 掠夺者阿巴顿
+            new AltArtCard("AM2",                 StyleHammerAndBolter),   // 乌尔苏拉·克里德
+            new AltArtCard("DA1",                 StyleHammerAndBolter),   // 阿兹瑞尔
+            new AltArtCard("SW1",                 StyleHammerAndBolter),   // 洛根·格里姆纳尔
         };
 
         /// <summary>风格顺序（**表里第一次出现的次序**，稳定）。</summary>

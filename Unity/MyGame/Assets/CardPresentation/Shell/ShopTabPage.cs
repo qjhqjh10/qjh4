@@ -327,10 +327,10 @@ namespace CardPresentation
             ew.gameObject.SetActive(false);
 
             if (NoArtOffers.Count > 0) WarnNoArt(); if (_page == CratesPage && _win != null && _win.CurrentTab == WindowTabType.ShopCrates) TryOpenContainerArmy();   // 🆕 2026-10-28（B91_W5）crates 支 —— 判据/时机/为什么带 `CurrentTab` 闸，见 `TryOpenContainerArmy` 的 doc（⛔ 别把这两句拆成两行：本文件多处账按 `文件:行号` 钉着）
-            // 🆕 会话453（N-05 · 🔶 自己设计，非原版）：旧版已购卡包入口。只在生产增强包页挂；旧 7 变体库存全为 0 ⇒ Attach 直接返回 null、一个节点都不建（既有版面/断言逐位不变）。
-            //   放在 BuildGrid 之后：ShopData.RealPacks() 已先跑过既有 4 条迁移，这里读到的旧库存就是迁移后仍未映射的 7 个变体。
-            if (_page == ShopData.RealPacksPage && IsRealOfferPage && ShopStorefrontManifest.ProductionPacksActive)
-                ShopLegacyInventoryEntry.Attach(_win, _root, id => { OpenLegacyOwnedContainer(id); });
+            // 🔴 2026-12-27 用户裁定（最高优先 · 撤除会话453 在此挂的 🔶 自设计旧版已购卡包入口）：原版商店没有「旧版已购卡包」区块 ⇒ 生产 Setup 不再调用 `ShopLegacyInventoryEntry.Attach`。
+            //   旧 7 变体库存无论多少，都不创建/显示任何折叠条、面板、文本、红点或命中区（旧库存原样留在存档：不删/不清零/不改写/不迁移、不扣钱）；正常商店只保留原版 13 件货架 0 价开包。
+            //   `Shell/ShopLegacyInventoryEntry.cs` 只作不挂载的存档兼容代码保留（`ProductionMountEnabled=false` ⇒ Attach 恒 null）；开包链/数据层（`BoosterOpenLedger` 等）不动。
+            //   （沿用原 4 行占位：本文件多处账按 `文件:行号` 钉着，撤除调用但行数不变。）
         }
 
         /// <summary>`TimeCounter`（`HorizontalLayoutGroup`：spacing 5 · `ChildControlW/H=1` ·
@@ -2437,13 +2437,13 @@ namespace CardPresentation
         }
 
         // ============================================================ 🆕 会话453（N-05 · 🔶 自己设计，非原版）：旧版已购卡包入口（ShopLegacyInventoryEntry）的页面接线 + 只读诊断口
-        //  追加在类尾（不改既有成员行号）。UI/数据/几何在 `Shell/ShopLegacyInventoryEntry.cs`；这里只提供：
-        //   · 页面回调 `OpenLegacyOwnedContainer`：严格真实已拥有容器链（只走 BoosterOpenLedger，不碰钱包/报价/在售货架）；
+        //  🔴 2026-12-27 用户裁定：可见自设计入口已从生产撤除 —— `Setup()` 不再调用 `Attach`（生产恒不挂载）；以下只保留存档兼容数据路径与只读诊断口（读口在撤除后恒为「无入口」）。
+        //   · 页面回调 `OpenLegacyOwnedContainer`：严格真实已拥有容器链（只走 BoosterOpenLedger，不碰钱包/报价/在售货架）—— 保留不动，但生产 UI 已无任何入口会调到它；
         //   · 自检/诊断读口（入口可见性、种类/总数、折叠条 WindowButton、各行 Open WindowButton、展开状态、打开/拒绝计数）。
 
-        /// <summary>只读：本生产 Packs 页上的旧版已购卡包入口组件（零旧库存/非生产页 ⇒ null）。</summary>
+        /// <summary>只读：本生产 Packs 页上的旧版已购卡包入口组件（2026-12-27 撤除后生产恒 null；旧口径零旧库存/非生产页也 null）。</summary>
         public ShopLegacyInventoryEntry LegacyInventoryEntryForTest { get { return ShopLegacyInventoryEntry.Find(_root); } }
-        /// <summary>只读：旧版已购卡包入口此刻是否显示在屏上（有库存且节点 activeInHierarchy）。</summary>
+        /// <summary>只读：旧版已购卡包入口此刻是否显示在屏上（2026-12-27 撤除后恒 false）。</summary>
         public bool LegacyInventoryEntryVisible { get { var e = LegacyInventoryEntryForTest; return e != null && e.gameObject.activeInHierarchy; } }
         /// <summary>只读：入口面板当前是否展开。</summary>
         public bool LegacyInventoryExpanded { get { var e = LegacyInventoryEntryForTest; return e != null && e.Expanded; } }
@@ -2463,10 +2463,10 @@ namespace CardPresentation
         /// <summary>只读：最近一次成功经本入口开出的旧官方容器 id。</summary>
         public static string LastLegacyOpenedId { get; private set; }
 
-        /// <summary>🆕 会话453（N-05 · 🔶 自己设计，非原版）：旧版已购容器（旧 7 变体之一）的「打开」入口。
+        /// <summary>🆕 会话453（N-05 · 🔶 自己设计，非原版）：旧版已购容器（旧 7 变体之一）的「打开」入口。⛔ 2026-12-27 起可见入口已撤除、生产无调用方：只作存档兼容数据路径保留（旧库存不删/不清零/不改写/不迁移）。
         /// <para>与官方已拥有 `OpenRealOwnedContainer` 同一条严格链：`BoosterPackOpenWindow.ShowOwnedLegacyContainer(offer, seed)` →
         /// `BoosterOpenOwned.TryTakeOwnedCards` → `BoosterOpenLedger.TryOpenRealContainer`（扣旧 id 库存 1 并落盘回读 → 官方 `booster_tables.json` 原容器五槽摇卡 → 发卡入库 → 保底计数）。</para>
-        /// <para>⛔ 不扣金币/不碰钱包/不走 OfflineShopLedger/不生成新可售条目；失败 ⇒ 关窗、不谎报、旧库存不扣或已回滚；成功 ⇒ `Setup()` 按最新数量重画入口。</para></summary>
+        /// <para>⛔ 不扣金币/不碰钱包/不走 OfflineShopLedger/不生成新可售条目；失败 ⇒ 关窗、不谎报、旧库存不扣或已回滚；成功 ⇒ `Setup()` 重画商店（撤除后不再有可见入口）。</para></summary>
         public bool OpenLegacyOwnedContainer(string containerId)
         {
             int ordinal = ShopLegacyInventoryEntry.OrdinalOf(containerId);

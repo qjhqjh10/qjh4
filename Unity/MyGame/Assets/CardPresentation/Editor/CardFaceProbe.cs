@@ -872,9 +872,9 @@ public static class CardFaceProbe
                 float kUi = 0.1f * faUi.faceInfo.scale;
                 float kBody = 0.1f * faBody.faceInfo.scale;
                 float cardH = CardView.Height;                  // 3.3313 = 原版 `2DCard.m_SizeDelta.y`
-                CheckFaceSize("卡名", "NameTextUnit", 14.25f, kUi, CardView.TitleFontSize, cardH,   // 🔴 `B117_F14`/`UI-21`（铁律 4）：19 → 14.25（×0.75，shipped 实拍；prefab 与逐像素一致但比实拍大 24%）
+                CheckFaceSize("卡名", "NameTextUnit", 19f, kUi, CardView.TitleFontSize, cardH,   // 🔴 会话456 · A-01：恢复 prefab 真值 19（撤 B117_F14 的 ×0.75 ⇒ 14.25）；`TitleEmOfCard` 回到 0.0570
                               TmpFont.Face.LatinUi);
-                CheckFaceSize("效果文字", "DescTextUnit", 23.55f, kBody, CardView.KeywordFontSize, cardH,   // 名义仍是 prefab 的 23.55；shipped 实拍 ×0.78、`B117_WCARD` 再按实跑校正 ×0.8333 ⇒ autosize 上界 `DescUnitBandMax` = **1.560**（2.40 × 0.78 × 0.8333），判据 → `CardView.DescUnitBandMax`
+                CheckFaceSize("效果文字", "DescTextUnit", 23.55f, kBody, CardView.KeywordFontSize, cardH,   // 名义始终是 prefab 的 23.55；会话456 · A-01 恢复 autosize 上界 `DescUnitBandMax` = **2.40**（撤 ×0.78×0.8333）
                               TmpFont.Face.LatinCardBody);
                 CheckFaceSize("阵营行", "ArmyTextUnit", 15f, kBody, CardView.ArmyFontSize, cardH,
                               TmpFont.Face.LatinCardBody);
@@ -1584,9 +1584,10 @@ public static class CardFaceProbe
                 + "；🧨 把 option 0 也映射进 5–8 ⇒ 红");
             Check(hv.TitleText.gameObject.activeSelf && hv.KeywordsText.gameObject.activeSelf,
                   "CF-6 option 0 ⇒ 卡名 + 效果文字**都在**（初始态 1 的名单）");
-            Check(Mathf.Abs(emU - 0.1595f) < 0.004f && Mathf.Abs(emD - 0.1560f) < 0.005f,
-                  $"CF-6 option 0 的字号 = **shipped 上界**那两档（**短文本、不触发回缩**：卡名 em {emU:F4} ≈ 0.1595 · "
-                + $"效果 em {emD:F4} ≈ 0.1560）｜判据 = `CardView.cs:5575` `NameUnitBandMax 1.595` / `:5571` `DescUnitBandMax 1.560`（`B117_F14` ×0.75 + `B117_WCARD` ×1.1193/×0.8333 两刀后）｜🧨 名义字号接错档 ⇒ 红（量的是 `fontSize`，与字形墨高无关）");
+            // 🔴 会话456 · A-01：恢复 prefab 上界 19/24 pt ⇒ 短文本短卡字号 em 0.19 / 0.24（旧折减 0.1595 / 0.1560 作废）。
+            Check(Mathf.Abs(emU - 0.1900f) < 0.004f && Mathf.Abs(emD - 0.2400f) < 0.005f,
+                  $"CF-6 option 0 的字号 = **原版上界**那两档（短文本顶到 max：卡名 em {emU:F4} ≈ 0.190 · "
+                + $"效果 em {emD:F4} ≈ 0.240）｜判据 = `NameUnitBandMax 1.90` / `DescUnitBandMax 2.40`（会话456 · A-01 恢复 prefab `m_fontSizeMax` 19/24）｜🧨 名义字号接错档或退回旧折减 1.595/1.560 ⇒ 红");
             // ①·b **宽松的墨高兜底**（±10%）：`fontSize → 屏幕上的字多大` 这一段只由字体资产决定 ⇒
             //   `墨高 ÷ fontSize` 应当 = `CapPerFontSize(拉丁面)`（按面实测的常量）。它防的是
             //   「`fontSize` 对了但被别的缩放假象盖住」——⛔ 别把容差收紧到 1%（字形面换了会红）。
@@ -1611,9 +1612,9 @@ public static class CardFaceProbe
             Check(!hv.TitleText.gameObject.activeSelf && hv.KeywordsText.gameObject.activeSelf,
                   "CF-6 态 5 ⇒ **只有效果文字**（卡名那件关着；原版 `DescTextUnit Big` 一个）");
             float em5 = TmpFont.EmPerFontSize(TmpFont.Face.LatinCardBody) * su.KeywordsText.fontSize;
-            Check(Mathf.Abs(em5 - 0.1690f) < 0.004f,
-                  $"CF-6 态 5 的字号 = `DescTextUnit Big` 的 **shipped 上界 em 0.1690**（prefab 名义 fs26 ⇒ em 0.26；`DescUnitBigBandMax = 1.690` · `CardView.cs:5585`）（实测 {em5:F4}）"
-                + "｜🧨 沿用初始态那档 0.1560 ⇒ 红");
+            Check(Mathf.Abs(em5 - 0.2600f) < 0.004f,
+                  $"CF-6 态 5 的字号 = `DescTextUnit Big` 的 **原版上界 em 0.2600**（prefab fs26 ⇒ em 0.26；`DescUnitBigBandMax = 2.60` · 会话456 · A-01 恢复）（实测 {em5:F4}）"
+                + "｜🧨 沿用旧折减上界 0.1690 ⇒ 红");
             Check(hv.TextBgVisible && hv.TextBgMeshName == "TextBgQuad_textBg",
                   $"CF-6 态 5 的暗底 = **Big**（`TextBackground Big UI`；实测 {hv.TextBgMeshName}）");
 
@@ -1624,9 +1625,9 @@ public static class CardFaceProbe
             Check(hv.TitleText.gameObject.activeSelf && !hv.KeywordsText.gameObject.activeSelf,
                   "CF-6 态 6 ⇒ **只有卡名**（效果文字关着；原版 `NameTextUnit No Description Big`）");
             float em6 = TmpFont.EmPerFontSize(TmpFont.Face.LatinUi) * su.TitleText.fontSize;
-            Check(Mathf.Abs(em6 - 0.2015f) < 0.004f && Mathf.Abs(su.TitleText.lineSpacing - (-0.08f)) < 0.005f,
-                  $"CF-6 态 6 的字号/行距 = `NameTextUnit No Description Big` 的 **shipped 上界 em 0.2015**"
-                + $"（prefab 名义 fs24 ⇒ em 0.24；`NameUnitBigBandMax = 2.015` · `CardView.cs:5589`；`m_lineSpacing −8 ⇒ −0.08`；实测 em {em6:F4} / 行距 {su.TitleText.lineSpacing:F3}）");
+            Check(Mathf.Abs(em6 - 0.2400f) < 0.004f && Mathf.Abs(su.TitleText.lineSpacing - (-0.08f)) < 0.005f,
+                  $"CF-6 态 6 的字号/行距 = `NameTextUnit No Description Big` 的 **原版上界 em 0.2400**"
+                + $"（prefab fs24 ⇒ em 0.24；`NameUnitBigBandMax = 2.40` · 会话456 · A-01 恢复；`m_lineSpacing −8 ⇒ −0.08`；实测 em {em6:F4} / 行距 {su.TitleText.lineSpacing:F3}）");
             Check(hv.TextBgVisible && hv.TextBgMeshName == "TextBgQuad_textBgSmall",
                   $"CF-6 态 6 的暗底 = **Small**（`TextBackground Small UI`；实测 {hv.TextBgMeshName}）"
                 + "｜🧨 继续用 Big 那张 ⇒ 红");
@@ -1641,8 +1642,8 @@ public static class CardFaceProbe
             bool tacticOk8 = ht.TextState == CardTextState.TacticOnlyDescription
                           && ht.KeywordsText.gameObject.activeSelf && !ht.TitleText.gameObject.activeSelf;
             float em8 = TmpFont.EmPerFontSize(TmpFont.Face.LatinCardBody) * st.KeywordsText.fontSize;
-            Check(tacticOk8 && Mathf.Abs(em8 - 0.1690f) < 0.004f,   // 🔴 2026-11-03（B124-W7 · α）：期望改 **shipped 上界** —— prefab 名义 fs26，`DescTacticBigBandMax` 现读 = **1.690**（`CardView.cs:5587`）；旧注释里的 2.60 / em 0.26 是两刀之前的旧口径
-                  $"CF-6 战术 + option 1 ⇒ **态 8**（只有 Big 战术效果文字，`DescTextTactic Big` 装得下 ⇒ autosize 顶到 shipped 上界 `DescTacticBigBandMax = 1.690` ⇒ em 0.1690；"
+            Check(tacticOk8 && Mathf.Abs(em8 - 0.2600f) < 0.004f,   // 🔴 会话456 · A-01：恢复 prefab 上界 —— `DescTextTactic Big` max 26 ⇒ `DescTacticBigBandMax = 2.60` ⇒ em 0.26（撤旧折减 1.690）
+                  $"CF-6 战术 + option 1 ⇒ **态 8**（只有 Big 战术效果文字，`DescTextTactic Big` 装得下 ⇒ autosize 顶到原版上界 `DescTacticBigBandMax = 2.60` ⇒ em 0.260；"
                 + $"实测态 {ht.TextState} · em {em8:F4}）");
             Check(!ht.TextBgVisible, "CF-6 态 8 ⇒ **不画文字底板**（原版 7/8 的 activate 名单里没有 `Textbackgrounds`）");
             CardView.SetHandTextFormat(2);
@@ -1650,7 +1651,7 @@ public static class CardFaceProbe
                   && ht.TitleText.gameObject.activeSelf && !ht.KeywordsText.gameObject.activeSelf,
                   $"CF-6 战术 + option 2 ⇒ **态 7**（只有 Big 战术卡名，`NameTextTacticBig`；实测态 {ht.TextState}）");
             float em7 = TmpFont.EmPerFontSize(TmpFont.Face.LatinUi) * st.TitleText.fontSize;
-            Check(Mathf.Abs(em7 - 0.2015f) < 0.004f, $"CF-6 态 7 的字号 = `NameTextTacticBig` 的 **shipped 上界 em 0.2015**（prefab 名义 fs24 ⇒ em 0.24；`NameTacticBigBandMax = 2.015` · `CardView.cs:5591`）（实测 {em7:F4}）");
+            Check(Mathf.Abs(em7 - 0.2400f) < 0.004f, $"CF-6 态 7 的字号 = `NameTextTacticBig` 的 **原版上界 em 0.2400**（prefab fs24 ⇒ em 0.24；`NameTacticBigBandMax = 2.40` · 会话456 · A-01 恢复）（实测 {em7:F4}）");
             Check(!ht.TextBgVisible, "CF-6 态 7 ⇒ 同样**不画底板**");
             }
 
@@ -1753,10 +1754,11 @@ public static class CardFaceProbe
             Check(m4 && Mathf.Abs(c4 - 0.7595f) < 0.02f,
                   $"CF-8 态 4（战术·有 race）效果文字中心 = 原版 `DescTacticSmall` **0.7595**（实测 "
                 + $"{(m4 ? c4.ToString("F4") : "量不到")}）｜🧨 继续用 `DescTextTactic`（0.7876）⇒ 红");
-            Check(Mathf.Abs(em3 - 0.1235f) < 0.005f && Mathf.Abs(em4 - 0.1235f) < 0.005f,
-                  "CF-8 战术卡两档效果文字 em = **shipped 上界 0.1235**（`DescTextTactic` / `DescTacticSmall` prefab 名义都是 fs19 ⇒ em 0.19，`DescTacticBandMax = 1.235` · `CardView.cs:5573`；"
-                + $"**短文本、不触发回缩** ⇒ 实测 态3 {em3:F4} / 态4 {em4:F4}）"
-                + "｜🧨 沿用单位卡那档 0.1560 ⇒ 红");
+            // 🔴 会话456 · A-01：恢复 prefab 上界 —— 两件都是 fs19 / max19 ⇒ `DescTacticBandMax = 1.90` ⇒ em 0.19（旧折减 0.1235 作废）。
+            Check(Mathf.Abs(em3 - 0.1900f) < 0.005f && Mathf.Abs(em4 - 0.1900f) < 0.005f,
+                  "CF-8 战术卡两档效果文字 em = **原版上界 0.190**（`DescTextTactic` / `DescTacticSmall` prefab 都是 fs19 / max19 ⇒ em 0.19，`DescTacticBandMax = 1.90` · 会话456 · A-01 恢复；"
+                + $"短文本顶到 max ⇒ 实测 态3 {em3:F4} / 态4 {em4:F4}）"
+                + "｜🧨 沿用旧折减上界 0.1235 ⇒ 红");
 
             // ---- ④ 文字底板：战术两态**不画**、单位两态照画（不是一刀切）-----------------------
             bool bgArt = v1.TextBgMeshName != null;      // 前提：底板图取得到（取不到 ⇒ 这一档没验到）

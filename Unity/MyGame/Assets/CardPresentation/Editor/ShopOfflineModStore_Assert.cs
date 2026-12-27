@@ -26,12 +26,15 @@
 //  · 免费买包却扣了金币/不入真实库存/不落盘/重载丢/不能连续重复开/开出的5张不是overlay真表/买后不自动开/手动打开(n)坏 ⇒ OFFM-04 红；注入正价不能真扣/不足仍买得成 ⇒ OFFM-05 红。
 //  · 改内嵌配置注入正价不生效/不扣款、负价/缺行/非金币配置没变 `--` 硬禁、把显式0误判无价 ⇒ OFFM-05 红。
 //  · 旧官方正常容器库存不迁移/重复迁移重复入/未映射旧传奇扩展包被删 ⇒ OFFM-06 红。
+//  · 🆕 2026-12-27 用户中途裁定（最高优先 · 覆盖会话454 N-05 的可见入口口径）：原版商店没有「旧版已购卡包」区块 ⇒ 会话453 的 🔶 自设计折叠条/面板已从生产撤除。
+//    OFFM-07 新口径：`ProductionMountEnabled=false`（Attach 恒 null）+ `ShopTabPage.cs` 活代码无 Attach 调用；旧库存 >0 时生产 Setup 后整扇商店树无 `Legacy Booster*` 节点/自设计文案/旧命中件；
+//    旧库存数据原样保留（内存与重载均仍 ×1×1：不删/不清零/不改写/不迁移、不扣钱）；正常商店仍只原版 13 件货架 0 价开包。开包链/数据层（BoosterOpenLedger 等）未改。
 using System;
 using System.IO;
 using CardPresentation;
 using UnityEngine;
 
-/// <summary>会话451/451续 · 新口径生产商店 + 内嵌本地离线经济断言（OFFM-00..06）。</summary>
+/// <summary>会话451/451续 · 新口径生产商店 + 内嵌本地离线经济断言（OFFM-00..08；OFFM-07 自 2026-12-27 起 = 旧版已购卡包自设计可见入口已撤除 / 旧库存原样保留；🆕 会话455 OFFM-08 = 官方在售 13 件 0 价包开窗阵营/卡背/卡包实物映射）。</summary>
 public static class ShopOfflineModStore_Assert
 {
     static readonly CheckSink _sink = new CheckSink("[OFFM] ") { Near = MenuNearStyle.Compact2 };
@@ -632,13 +635,34 @@ public static class ShopOfflineModStore_Assert
             C(persistOk, 1, "OFFM-06 ★ 重载后 overlay 库存 UM2/Goff2/EC1/SW3 仍在（迁移已落盘）");
             C(BoosterOpenOwned.OwnedCount("Booster Pack Legendary Ultramarines") + BoosterOpenOwned.OwnedCount("Booster Pack Ultramarines Expansion"), 3, "OFFM-06 重载后未映射旧容器仍保留合计3（1+2）");
 
-            // ======================================================== 七、旧版已购卡包入口（会话454 · N-05）：真指针命中 + 开包整链回归
-            //   🔶 自己设计（非原版）入口走 PointerLayer 的同一张 WindowButton 表：ButtonAt 必须命中折叠条/行内「打开」/Backdrop（不被官方货架、压暗层或别的窗盖住），
-            //   ClickAt 与真鼠标同一条派发路（WindowButton.Click → onClick）。零旧库存零节点；两次打开扣真实旧容器库存、发 5 张、不扣金币、归零后入口消失。
-            S("OFFM-07 旧版已购卡包入口（N-05 · 🔶 自设计）：零旧库存零节点；折叠条内多点 ButtonAt 命中折叠条且不越界 → ClickAt 展开/收起；点 Backdrop 收起；点行内金色「打开」→ 真容器开包（库存 1→0 落盘、5 张按官方槽、钱包不变）；两包开完入口消失、官方 13 件不受影响");
+            // ======================================================== 七、旧版已购卡包自设计入口已从生产撤除（🆕 2026-12-27 用户中途裁定，最高优先 · 覆盖会话454 N-05 的可见入口口径）
+            //   用户指出「原版没有这个东西」（原版客户端实拍确认原版商店没有该区块）⇒ 会话453 加的 🔶 自设计折叠条/面板必须从正常可见 UI 整个撤掉。
+            //   新口径：旧 7 变体库存 >0 时生产 Setup 也一个入口节点/命中区/文本/红点都不建；旧库存原样留在存档（不删/不清零/不改写/不迁移），不扣钱；
+            //   正常商店只保留原版 13 件货架 0 价开包。`ShopLegacyInventoryEntry` 只作不挂载的存档兼容代码保留（`ProductionMountEnabled=false` ⇒ Attach 恒 null）。
+            S("OFFM-07 旧版已购卡包自设计入口已从生产撤除（2026-12-27 用户裁定）：生产门控恒关 + ShopTabPage 无活的 Attach 调用；旧库存 >0 时生产 Setup 后整扇商店树也找不到 `" + ShopLegacyInventoryEntry.RootName + "` 前缀节点/折叠条/面板/命中件/自设计文案；旧库存内存与重载仍原样保留（×1×1 · 不删/不清零/不改写/不迁移）；官方 13 件货架照常");
             {
                 const string legacyExpId = "Booster Pack Ultramarines Expansion", legacyLegId = "Booster Pack Legendary Ultramarines";
                 string goldKeyL = ShopPriceRules.WalletKeyOf(GameCurrency.gold);
+                // ---- ① 静态结构：编译常量门恒关 + ShopTabPage 活代码里已无 Attach 调用（只有注释提到撤除记录不算）
+                C(ShopLegacyInventoryEntry.ProductionMountEnabled, false, "OFFM-07 ★ 生产门控 `ShopLegacyInventoryEntry.ProductionMountEnabled` 恒 false ⇒ Attach 恒 null、恒不挂载");
+                string srcPath = Path.Combine(Application.dataPath, "CardPresentation/Shell/ShopTabPage.cs");
+                string srcText = File.Exists(srcPath) ? File.ReadAllText(srcPath) : null;
+                Tr(srcText != null, "OFFM-07 前提：读得到生产页源码 ShopTabPage.cs（" + srcPath + "）");
+                int liveAttachCalls = 0;
+                if (srcText != null)
+                {
+                    string[] srcLines = srcText.Split('\n');
+                    for (int si = 0; si < srcLines.Length; si++)
+                    {
+                        string code = srcLines[si] ?? "";
+                        int ci = code.IndexOf("//", StringComparison.Ordinal);
+                        if (ci >= 0) code = code.Substring(0, ci);
+                        if (code.Contains("ShopLegacyInventoryEntry.Attach(")) liveAttachCalls++;
+                    }
+                }
+                C(liveAttachCalls, 0, "OFFM-07 ★ 源码结构：ShopTabPage.cs 活代码里 `ShopLegacyInventoryEntry.Attach(` 出现 0 次（生产 Setup 不再挂载自设计旧版已购卡包入口）");
+
+                // ---- ② 隔离档：种入两行未映射旧官方容器（同真机 N-05 档）：Expansion×1 + Legendary UM×1 ⇒ 旧库存 >0
                 try { if (host != null) { host.Close(); UnityEngine.Object.DestroyImmediate(host.gameObject); } } catch (Exception) { }
                 host = null;
                 try { if (Directory.Exists(TestDirLegacy)) Directory.Delete(TestDirLegacy, true); } catch (Exception) { }
@@ -649,25 +673,6 @@ public static class ShopOfflineModStore_Assert
                 BoosterInventoryStore.ResetForTest(); BoosterOpenLedger.ResetForTest(); OfflineShopLedger.ResetCountersForTest();
                 ShopTabPage.ResetTradeStateForTest(); ShopTabPage.ResetOfferCountersForTest(); ShopTabPage.ResetGoldCountersForTest();
                 ShopData.ResetRealShelfCacheForTest(); ShopData.ResetForTest();
-                // ---- ① 零旧库存：入口组件与节点一个都不建（官方生产页照建 13 件）
-                if (mgr != null)
-                {
-                    host = ShopWindow.Create(mgr);
-                    mgr.OpenWindow(host);
-                    var pageL = host.PageOf(0);
-                    Tr(pageL != null && pageL.IsRealOfferPage, "OFFM-07 前提：隔离新档（零旧库存）生产增强包页打开");
-                    if (pageL != null)
-                    {
-                        C(ShopLegacyInventoryEntry.OwnedLegacyKindCount(), 0, "OFFM-07 零旧库存：有库存旧变体种类 = 0");
-                        Tr(pageL.LegacyInventoryEntryForTest == null && !pageL.LegacyInventoryEntryVisible, "OFFM-07 ★ 零旧库存：入口组件不建（Find = null · Visible=false）");
-                        Tr(pageL.transform.Find(ShopLegacyInventoryEntry.RootName) == null, "OFFM-07 ★ 零旧库存：页根下没有 `" + ShopLegacyInventoryEntry.RootName + "` 节点（零节点）");
-                        C(ShopData.Offers(0).Length, 13, "OFFM-07 零旧库存：官方在售仍是 13 件");
-                        C(pageL.OfferCells, 8, "OFFM-07 零旧库存：官方首屏仍建 8 格（版面不受入口影响）");
-                    }
-                }
-                // ---- ② 种入两行未映射旧官方容器（同真机 N-05 档）：Expansion×1 + Legendary UM×1
-                try { if (host != null) { host.Close(); UnityEngine.Object.DestroyImmediate(host.gameObject); } } catch (Exception) { }
-                host = null;
                 BoosterInventoryStore.EnsureLoaded();
                 Inventories.Containers.Add(new ContainerItem(legacyExpId, legacyExpId), 1);
                 Inventories.Containers.Add(new ContainerItem(legacyLegId, legacyLegId), 1);
@@ -676,193 +681,175 @@ public static class ShopOfflineModStore_Assert
                 ShopData.ResetRealShelfCacheForTest(); ShopData.ResetForTest();
                 Wallet.ResetForTest(); OfflineShopLedger.ResetCountersForTest(); ShopTabPage.ResetTradeStateForTest();
                 BoosterOpenLedger.ResetForTest();
-                WindowsManager mgrL = mgr;
-                if (mgrL != null)
+
+                if (mgr != null)
                 {
-                    host = ShopWindow.Create(mgrL);
-                    mgrL.OpenWindow(host);
+                    host = ShopWindow.Create(mgr);
+                    mgr.OpenWindow(host);
                     var pageL = host.PageOf(0);
-                    var pl = PointerLayer.Instance;
-                    var entry = pageL != null ? pageL.LegacyInventoryEntryForTest : null;
-                    var toggle = pageL != null ? pageL.LegacyInventoryToggleButtonForTest : null;
-                    Tr(pageL != null && entry != null && pageL.LegacyInventoryEntryVisible, "OFFM-07 有旧库存：入口挂在生产 Packs 页根并可见");
-                    Tr(entry != null && !entry.Expanded && entry.OverlayRootForTest == null && entry.OpenButtonsForTest == 0, "OFFM-07 入口初始折叠（无 overlay / 无行按钮）");
-                    Tr(entry != null && entry.ShownKinds == 2 && entry.ShownTotal == 2 && entry.HintShown == ShopLegacyInventoryEntry.ToggleHintText(2, 2, false), "OFFM-07 初始摘要：2 种 / 共 2 包 + `" + ShopLegacyInventoryEntry.ActionText(false) + "`");
-                    Tr(ShopLegacyInventoryEntry.Find(pageL != null ? pageL.transform : null) == entry, "OFFM-07 入口节点确实是页根直接子件 `" + ShopLegacyInventoryEntry.RootName + "`");
-                    Tr(toggle != null && toggle.Interactable && toggle.gameObject.activeInHierarchy && pl != null, "OFFM-07 前提：折叠条 WindowButton 存在、激活、Interactable，PointerLayer.Instance 取得到");
-                    if (entry != null && toggle != null && pl != null)
+                    Tr(pageL != null && pageL.IsRealOfferPage, "OFFM-07 前提：隔离档（旧库存 >0）生产增强包页打开");
+                    C(ShopLegacyInventoryEntry.OwnedLegacyKindCount(), 2, "OFFM-07 前提：旧变体有库存种类 = 2（Expansion×1 · Legendary UM×1，旧库存确实 >0）");
+                    C(ShopLegacyInventoryEntry.TotalLegacyOwned(), 2, "OFFM-07 前提：旧变体库存总包数 = 2");
+                    if (pageL != null)
                     {
-                        var tr = ShopLegacyInventoryEntry.ToggleRectNow();
-                        float tcx = (tr.x1 + tr.x2) * 0.5f, tcy = (tr.y1 + tr.y2) * 0.5f;
-                        // 折叠条有效区域内多点（中心 / 四角内缩 / 右侧「查看」文字区）都必须命中同一颗折叠条按钮；往下出界即不再命中它。
-                        Vector2[] probeDesign = new Vector2[]
+                        // ---- ③ 有旧库存也不挂载：组件/节点/文本/命中区全 0
+                        Tr(pageL.LegacyInventoryEntryForTest == null && !pageL.LegacyInventoryEntryVisible && !pageL.LegacyInventoryExpanded, "OFFM-07 ★ 有旧库存也不挂载：入口组件 Find=null · Visible=false · Expanded=false");
+                        Tr(ShopLegacyInventoryEntry.Find(pageL.transform) == null, "OFFM-07 ★ `ShopLegacyInventoryEntry.Find(pageRoot)` == null（页根没有入口组件）");
+                        Tr(pageL.transform.Find(ShopLegacyInventoryEntry.RootName) == null, "OFFM-07 ★ 页根下没有 `" + ShopLegacyInventoryEntry.RootName + "` 节点");
+                        string firstNode = null, firstText = null;
+                        int legacyNodes = CountLegacyEntryNodes(host.transform, out firstNode);
+                        C(legacyNodes, 0, "OFFM-07 ★★ 旧库存 >0 生产 Setup 后：整扇商店窗树里找不到 `Legacy Booster Inventory` / `Legacy Booster Offer` 前缀节点（折叠条/面板/行/命中件/红点 0 个；含 inactive；首命中=" + (firstNode ?? "<无>") + "）");
+                        int legacyTexts = CountLegacyEntryTexts(host.transform, out firstText);
+                        C(legacyTexts, 0, "OFFM-07 ★★ 旧库存 >0 生产 Setup 后：整扇商店窗里没有任何自设计入口文案（`" + ShopLegacyInventoryEntry.TitleZh + "` / `" + ShopLegacyInventoryEntry.TitleEn + "` / 副标题 / 旧存档说明 0 条；含 inactive；首命中=" + (firstText ?? "<无>") + "）");
+                        Tr(pageL.LegacyInventoryToggleButtonForTest == null && pageL.LegacyInventoryOpenButtonForTest(legacyExpId) == null && pageL.LegacyInventoryOpenButtonForTest(legacyLegId) == null,
+                           "OFFM-07 ★ 折叠条/各行「打开」命中件读口全 null（没有可被 PointerLayer.ButtonAt 命中的旧入口 WindowButton）");
+                        var pl = PointerLayer.Instance;
+                        Tr(pl != null && pageL.transform.childCount > 0, "OFFM-07 前提：PointerLayer.Instance 与页根子件在（用于旧位置命中区探针）");
+                        if (pl != null && pageL.transform.childCount > 0)
                         {
-                            new Vector2(tcx, tcy), new Vector2(tr.x1 + 4f, tcy), new Vector2(tr.x2 - 4f, tcy),
-                            new Vector2(tcx, tr.y1 + 4f), new Vector2(tcx, tr.y2 - 4f), new Vector2(tr.x2 - 58f, tcy)
-                        };
-                        int hitOk = 0;
-                        for (int pi = 0; pi < probeDesign.Length; pi++)
-                        {
-                            Vector2 ptr = MenuCheck.PointerFramePxFromDesign(probeDesign[pi], toggle.transform);
-                            var got = pl.ButtonAt(ptr.x, ptr.y);
-                            if (got == toggle) hitOk++;
-                            else Debug.LogWarning("[OFFM] OFFM-07 折叠条探测点 #" + pi + " 设计(" + probeDesign[pi].x.ToString("F1") + "," + probeDesign[pi].y.ToString("F1") + ") 命中 " + (got != null ? got.name : "<null>") + " 而不是折叠条");
-                        }
-                        C(hitOk, probeDesign.Length, "OFFM-07 ★ 折叠条有效区 6 个设计点逐个 PointerLayer.ButtonAt == 折叠条 WindowButton（含中心/四边内缩/右侧「查看」区；不被官方货架或别层盖住）");
-                        Vector2 ptrOut = MenuCheck.PointerFramePxFromDesign(new Vector2(tcx, tr.y2 + 4f), toggle.transform);
-                        Tr(pl.ButtonAt(ptrOut.x, ptrOut.y) != toggle, "OFFM-07 折叠条下沿外 4px 不再命中折叠条（命中区没有异常外扩）");
-                        Vector2 ptrC = MenuCheck.PointerFramePxFromDesign(new Vector2(tcx, tcy), toggle.transform);
-                        // ---- ③ 真派发：展开 → 文案/行内容齐 → 再点折叠条收起 → 再展开 → 点 Backdrop 收起
-                        bool clicked = pl.ClickAt(ptrC.x, ptrC.y);
-                        Tr(clicked, "OFFM-07 ★ ClickAt(折叠条中心) 命中并派发");
-                        Tr(entry.Expanded && entry.OverlayRootForTest != null && entry.OpenButtonsForTest == 2, "OFFM-07 ★ 单击折叠条 ⇒ ToggleExpanded：Expanded=true · overlay 非空 · 2 颗行打开钮");
-                        C(entry.HintShown, ShopLegacyInventoryEntry.ToggleHintText(2, 2, true), "OFFM-07 展开后折叠条文字：「2 种 · 共 2 包  收起」（" + ShopLegacyInventoryEntry.ActionText(true) + "）");
-                        string[] ids = entry.ShownContainerIdsForTest;
-                        Tr(ids != null && ids.Length == 2 && ids[0] == legacyExpId && ids[1] == legacyLegId, "OFFM-07 展开行 = 有库存的旧变体，按旧清单序：Expansion → Legendary UM（" + (ids != null ? string.Join(" | ", ids) : "<null>") + "）");
-                        Transform ov = entry.OverlayRootForTest;
-                        Tr(ov != null && TextOf(ov.Find(ShopLegacyInventoryEntry.PanelTitleNodeName)) == ShopLegacyInventoryEntry.TitleText, "OFFM-07 面板标题 = `" + ShopLegacyInventoryEntry.TitleText + "`");
-                        Tr(ov != null && !string.IsNullOrEmpty(TextOf(ov.Find(ShopLegacyInventoryEntry.PanelSubtitleNodeName))), "OFFM-07 面板副标题（旧存档已购 · 非在售声明）可见");
-                        Tr(ov != null && TextOf(ov.Find(ShopLegacyInventoryEntry.PanelSummaryNodeName)) == ShopLegacyInventoryEntry.SummaryText(2, 2), "OFFM-07 面板摘要 = `" + ShopLegacyInventoryEntry.SummaryText(2, 2) + "`");
-                        Transform row0 = entry.RowNodeForTest(legacyExpId), row1 = entry.RowNodeForTest(legacyLegId);
-                        Tr(row0 != null && row1 != null, "OFFM-07 两行节点（" + ShopLegacyInventoryEntry.RowNodePrefix + "0/1）都建出");
-                        if (row0 != null && row1 != null)
-                        {
-                            string n0 = TextOf(row0.Find(ShopLegacyInventoryEntry.RowNameNodeName)), n1 = TextOf(row1.Find(ShopLegacyInventoryEntry.RowNameNodeName));
-                            Tr(!string.IsNullOrEmpty(n0) && !string.IsNullOrEmpty(n1) && n0 != n1 && n0 != legacyExpId && n1 != legacyLegId, "OFFM-07 行名由官方词条派生且两行不同（`" + n0 + "` / `" + n1 + "`）");
-                            C(TextOf(row0.Find(ShopLegacyInventoryEntry.RowCountNodeName)), "x1", "OFFM-07 第 1 行数量文案 = x1");
-                            C(TextOf(row1.Find(ShopLegacyInventoryEntry.RowCountNodeName)), "x1", "OFFM-07 第 2 行数量文案 = x1");
-                            C(TextOf(row0.Find(ShopLegacyInventoryEntry.RowOpenLabelNodeName)), ShopLegacyInventoryEntry.OpenLabelText, "OFFM-07 第 1 行「打开」文案 = `" + ShopLegacyInventoryEntry.OpenLabelText + "`");
-                            C(TextOf(row1.Find(ShopLegacyInventoryEntry.RowOpenLabelNodeName)), ShopLegacyInventoryEntry.OpenLabelText, "OFFM-07 第 2 行「打开」文案 = `" + ShopLegacyInventoryEntry.OpenLabelText + "`");
-                        }
-                        bool c2 = pl.ClickAt(ptrC.x, ptrC.y);
-                        Tr(c2 && !entry.Expanded && entry.OverlayRootForTest == null && entry.OpenButtonsForTest == 0, "OFFM-07 ★ 展开后再点折叠条 ⇒ 收起（overlay 节点销毁 · 行按钮清零）");
-                        C(entry.HintShown, ShopLegacyInventoryEntry.ToggleHintText(2, 2, false), "OFFM-07 收起后折叠条文字回「查看」（" + ShopLegacyInventoryEntry.ActionText(false) + "）");
-                        Vector2 ptrRight = MenuCheck.PointerFramePxFromDesign(new Vector2(tr.x2 - 50f, tcy), toggle.transform);
-                        Tr(pl.ButtonAt(ptrRight.x, ptrRight.y) == toggle && pl.ClickAt(ptrRight.x, ptrRight.y), "OFFM-07 ★ 再点折叠条右侧（原「查看」文字区）⇒ 再次命中并派发");
-                        Tr(entry.Expanded && entry.OpenButtonsForTest == 2, "OFFM-07 第二次展开成功（2 行）");
-                        Transform ov2 = entry.OverlayRootForTest;
-                        Transform bdHit = ov2 != null ? ov2.Find(ShopLegacyInventoryEntry.BackdropHitNodeName) : null;
-                        var bdBtn = bdHit != null ? bdHit.GetComponent<WindowButton>() : null;
-                        Tr(bdBtn != null && bdBtn.Interactable, "OFFM-07 展开时 Backdrop 命中件存在且可交互");
-                        Vector2 ptrBd = MenuCheck.PointerFramePxFromDesign(new Vector2(1600f, 300f), bdHit);
-                        var gotBd = pl.ButtonAt(ptrBd.x, ptrBd.y);
-                        Tr(gotBd != null && gotBd == bdBtn, "OFFM-07 ★ 面板外一点（设计 1600,300 · 视口内）ButtonAt == Backdrop Hit（盖住背后官方货架；实得 " + (gotBd != null ? gotBd.name : "<null>") + "）");
-                        bool cBd = gotBd == bdBtn && pl.ClickAt(ptrBd.x, ptrBd.y);
-                        Tr(cBd && !entry.Expanded && entry.OverlayRootForTest == null && entry.OpenButtonsForTest == 0, "OFFM-07 ★ 点面板外 Backdrop ⇒ 收起面板");
-                        C(entry.HintShown, ShopLegacyInventoryEntry.ToggleHintText(2, 2, false), "OFFM-07 Backdrop 收起后折叠条文字回「查看」");
-                        // ---- ④ 展开 → 点第 1 行金色「打开」（命中整行 hit；不在 official 价钮/Backdrop 上）→ 严格真容器开包
-                        Tr(pl.ClickAt(ptrC.x, ptrC.y) && entry.Expanded, "OFFM-07 为开包再展开折叠条");
-                        Transform rowA = entry.RowNodeForTest(legacyExpId);
-                        var openBtn0 = entry.OpenButtonForTest(legacyExpId);
-                        Transform visA = rowA != null ? rowA.Find(ShopLegacyInventoryEntry.RowOpenVisualNodeName) : null;
-                        var visQuadA = visA != null ? visA.GetComponent<ImageQuad>() : null;
-                        float ax1 = 0f, ay1 = 0f, ax2 = 0f, ay2 = 0f;
-                        bool visMeasured = visQuadA != null && MenuDraw.QuadRectPx(visQuadA, out ax1, out ay1, out ax2, out ay2);
-                        Tr(openBtn0 != null && visMeasured && ax2 > ax1 + 1f && ay2 > ay1 + 1f, "OFFM-07 第 1 行有「打开」命中件，金色按钮视觉矩形量得到（actual 金色底 ≠ 仅文字）");
-                        if (openBtn0 != null && visMeasured)
-                        {
-                            Vector2 openDesign = new Vector2((ax1 + ax2) * 0.5f, (ay1 + ay2) * 0.5f);
-                            Vector2 openPtr = MenuCheck.PointerFramePxFromDesign(openDesign, openBtn0.transform);
-                            var gotOpen0 = pl.ButtonAt(openPtr.x, openPtr.y);
-                            Tr(gotOpen0 == openBtn0, "OFFM-07 ★ 金色「打开」按钮中心 ButtonAt == 该行 WindowButton（实得 " + (gotOpen0 != null ? gotOpen0.name : "<null>") + "；不是 Backdrop/官方价钮）");
-                            int legacyOpensPre = ShopTabPage.LegacyContainerOpens, ledgerOkPre = OfflineShopLedger.SuccessCount, walletPre = Wallet.Of(goldKeyL), realOpensPre = ShopTabPage.RealContainerOpens;
-                            int seed0 = ShopLegacyInventoryEntry.SeedForOrdinal(0);
-                            string[] want0 = BoosterTables.RollPackIds(legacyExpId, 0, seed0);
-                            bool clickedOpen0 = gotOpen0 == openBtn0 && pl.ClickAt(openPtr.x, openPtr.y);
-                            Tr(clickedOpen0, "OFFM-07 ★ ClickAt(第 1 行「打开」) 命中并派发 ⇒ RequestOpen → OpenLegacyOwnedContainer");
-                            var pack0 = pageL.LastBoosterPack;
-                            Tr(pack0 != null && pack0.OpenedFromRealContainer && pack0.OpenedContainerId == legacyExpId && pack0.OpenedSeed == seed0,
-                               "OFFM-07 ★ 第 1 包经严格真实容器链：OpenedFromRealContainer=true · id=" + legacyExpId + " · seed=" + seed0);
-                            if (pack0 != null)
+                            var tr = ShopLegacyInventoryEntry.ToggleRectNow();
+                            float tcx = (tr.x1 + tr.x2) * 0.5f, tcy = (tr.y1 + tr.y2) * 0.5f;
+                            Vector2[] oldToggleDesign = new Vector2[]
                             {
-                                bool cardsOk0 = pack0.Cards != null && pack0.Cards.Length == 5 && want0 != null && want0.Length == 5;
-                                if (cardsOk0) for (int k = 0; k < 5; k++) if (pack0.Cards[k] == null || pack0.Cards[k].Id != want0[k]) cardsOk0 = false;
-                                Tr(cardsOk0, "OFFM-07 ★ 第 1 包开出 5 张逐位 == 官方 booster_tables.RollPackIds(Expansion,0," + seed0 + ")（不是自拟 RollPack）");
-                            }
-                            var oc0 = BoosterOpenLedger.LastOutcome;
-                            Tr(oc0.Success && oc0.Persisted && oc0.Failure == BoosterOpenFailure.None && oc0.ContainerId == legacyExpId && oc0.CardIds != null && oc0.CardIds.Length == 5,
-                               "OFFM-07 ★ 开包账本事务成功并落盘回读（Success · Persisted · 5 张已发卡入库）");
-                            C(BoosterOpenOwned.OwnedCount(legacyExpId), 0, "OFFM-07 ★ 第 1 行旧容器库存 1 → 0（内存）");
-                            C(BoosterOpenOwned.OwnedCount(legacyLegId), 1, "OFFM-07 对照：第 2 行旧容器库存仍 = 1（未误扣）");
-                            C(ShopTabPage.LegacyContainerOpens, legacyOpensPre + 1, "OFFM-07 LegacyContainerOpens +1");
-                            C(ShopTabPage.LastLegacyOpenedId, legacyExpId, "OFFM-07 LastLegacyOpenedId = 被开的旧容器");
-                            C(ShopTabPage.RealContainerOpens, realOpensPre, "OFFM-07 旧版入口不冒充官方在售真实容器：RealContainerOpens 不变");
-                            C(OfflineShopLedger.SuccessCount, ledgerOkPre, "OFFM-07 开旧包不进在售购买账本：OfflineShopLedger.SuccessCount 不变");
-                            C(Wallet.Of(goldKeyL), walletPre, "OFFM-07 ★ 开旧包不扣金币：钱包 " + walletPre + " 不变");
-                            // 落盘真值：清内存后从隔离目录重载
-                            BoosterInventoryStore.ResetForTest();
-                            C(BoosterOpenOwned.OwnedCount(legacyExpId), 0, "OFFM-07 ★ 重载后盘上 Expansion 仍 = 0（库存扣减已落盘）");
-                            C(BoosterOpenOwned.OwnedCount(legacyLegId), 1, "OFFM-07 重载后盘上 Legendary UM 仍 = 1");
-                            // 开完一包 ⇒ Setup 整页重画：入口改成只剩 1 行；官方货架仍在
-                            var entry2 = pageL.LegacyInventoryEntryForTest;
-                            Tr(entry2 != null && entry2 != entry && pageL.LegacyInventoryEntryVisible, "OFFM-07 ★ 开完第 1 包后入口按最新库存重画（新组件实例 · 仍可见）");
-                            Tr(entry2 != null && !entry2.Expanded && entry2.OpenButtonsForTest == 0 && entry2.ShownKinds == 1 && entry2.ShownTotal == 1, "OFFM-07 重画后的入口收起 · 读数 = 1 种 / 共 1 包");
-                            Tr(entry2 != null && entry2.HintShown == ShopLegacyInventoryEntry.ToggleHintText(1, 1, false), "OFFM-07 重画后的摘要 = `" + ShopLegacyInventoryEntry.ToggleHintText(1, 1, false) + "`");
-                            var remain = ShopLegacyInventoryEntry.ReadOwnedPacks();
-                            Tr(remain.Count == 1 && remain[0].ContainerId == legacyLegId && remain[0].Owned == 1, "OFFM-07 重读旧库存：只剩 Legendary UM ×1");
-                            try { pack0.Close(); } catch (Exception) { }
-                            // ---- ⑤ 第二包：再展开 → 点唯一一行「打开」→ 库存归零 → 入口节点全消失
-                            if (entry2 != null)
+                                new Vector2(tcx, tcy), new Vector2(tr.x1 + 4f, tcy), new Vector2(tr.x2 - 4f, tcy),
+                                new Vector2(tcx, tr.y1 + 4f), new Vector2(tcx, tr.y2 - 4f), new Vector2(tr.x2 - 58f, tcy)
+                            };
+                            Transform refT = pageL.transform.GetChild(0);   // 与旧折叠条同一父级（页根）⇒ 设计 px 换算逐位同口径
+                            int probed = 0, legacyHits = 0; string firstHitName = null;
+                            for (int pi = 0; pi < oldToggleDesign.Length; pi++)
                             {
-                                var toggle2 = entry2.ToggleButtonForTest;
-                                Vector2 ptrT2 = MenuCheck.PointerFramePxFromDesign(new Vector2(tcx, tcy), toggle2.transform);
-                                Tr(pl.ButtonAt(ptrT2.x, ptrT2.y) == toggle2 && pl.ClickAt(ptrT2.x, ptrT2.y) && entry2.Expanded && entry2.OpenButtonsForTest == 1,
-                                   "OFFM-07 ★ 重画后的新折叠条同样被 ButtonAt 命中并 ClickAt 展开（只剩 1 行）");
-                                string[] ids2 = entry2.ShownContainerIdsForTest;
-                                Tr(ids2 != null && ids2.Length == 1 && ids2[0] == legacyLegId, "OFFM-07 重画后的唯一行 = Legendary UM");
-                                Transform rowB = entry2.RowNodeForTest(legacyLegId);
-                                var openBtn1 = entry2.OpenButtonForTest(legacyLegId);
-                                Transform visB = rowB != null ? rowB.Find(ShopLegacyInventoryEntry.RowOpenVisualNodeName) : null;
-                                var visQuadB = visB != null ? visB.GetComponent<ImageQuad>() : null;
-                                float bx1 = 0f, by1 = 0f, bx2 = 0f, by2 = 0f;
-                                bool visBMeasured = visQuadB != null && MenuDraw.QuadRectPx(visQuadB, out bx1, out by1, out bx2, out by2);
-                                Tr(openBtn1 != null && visBMeasured, "OFFM-07 重画后第 2 行「打开」命中件与视觉矩形在");
-                                if (openBtn1 != null && visBMeasured)
-                                {
-                                    Vector2 ptrOpen1 = MenuCheck.PointerFramePxFromDesign(new Vector2((bx1 + bx2) * 0.5f, (by1 + by2) * 0.5f), openBtn1.transform);
-                                    var gotOpen1 = pl.ButtonAt(ptrOpen1.x, ptrOpen1.y);
-                                    Tr(gotOpen1 == openBtn1, "OFFM-07 ★ 第 2 行金色「打开」ButtonAt == 该行 WindowButton");
-                                    int legacyOpensPre2 = ShopTabPage.LegacyContainerOpens, ledgerOkPre2 = OfflineShopLedger.SuccessCount, walletPre2 = Wallet.Of(goldKeyL), realOpensPre2 = ShopTabPage.RealContainerOpens;
-                                    int seed1 = ShopLegacyInventoryEntry.SeedForOrdinal(1);
-                                    string[] want1 = BoosterTables.RollPackIds(legacyLegId, 0, seed1);
-                                    bool clickedOpen1 = gotOpen1 == openBtn1 && pl.ClickAt(ptrOpen1.x, ptrOpen1.y);
-                                    Tr(clickedOpen1, "OFFM-07 ★ ClickAt(第 2 行「打开」) 命中并派发");
-                                    var pack1 = pageL.LastBoosterPack;
-                                    Tr(pack1 != null && pack1 != pack0 && pack1.OpenedFromRealContainer && pack1.OpenedContainerId == legacyLegId && pack1.OpenedSeed == seed1,
-                                       "OFFM-07 ★ 第 2 包经严格真实容器链：" + legacyLegId + " · seed=" + seed1);
-                                    if (pack1 != null)
-                                    {
-                                        bool cardsOk1 = pack1.Cards != null && pack1.Cards.Length == 5 && want1 != null && want1.Length == 5;
-                                        if (cardsOk1) for (int k = 0; k < 5; k++) if (pack1.Cards[k] == null || pack1.Cards[k].Id != want1[k]) cardsOk1 = false;
-                                        Tr(cardsOk1, "OFFM-07 ★ 第 2 包开出 5 张逐位 == 官方 RollPackIds(Legendary UM,0," + seed1 + ")");
-                                    }
-                                    Tr(BoosterOpenLedger.LastOutcome.Success && BoosterOpenLedger.LastOutcome.Persisted && BoosterOpenLedger.LastOutcome.ContainerId == legacyLegId, "OFFM-07 ★ 第 2 包账本事务成功并落盘");
-                                    C(ShopLegacyInventoryEntry.OwnedLegacyKindCount(), 0, "OFFM-07 ★ 两包开完：有库存旧变体种类 = 0");
-                                    C(ShopLegacyInventoryEntry.TotalLegacyOwned(), 0, "OFFM-07 ★ 两包开完：旧变体总库存 = 0");
-                                    C(ShopTabPage.LegacyContainerOpens, legacyOpensPre2 + 1, "OFFM-07 LegacyContainerOpens 再 +1（累计 2）");
-                                    C(ShopTabPage.LastLegacyOpenedId, legacyLegId, "OFFM-07 LastLegacyOpenedId = Legendary UM");
-                                    C(ShopTabPage.RealContainerOpens, realOpensPre2, "OFFM-07 RealContainerOpens 仍不变");
-                                    C(OfflineShopLedger.SuccessCount, ledgerOkPre2, "OFFM-07 OfflineShopLedger.SuccessCount 仍不变（全程 0 次在售购买）");
-                                    C(Wallet.Of(goldKeyL), walletPre2, "OFFM-07 ★ 两次开旧包后金币仍 " + walletPre2 + "（不扣金币）");
-                                    BoosterInventoryStore.ResetForTest();
-                                    C(BoosterOpenOwned.OwnedCount(legacyExpId), 0, "OFFM-07 重载后盘上 Expansion 仍 0");
-                                    C(BoosterOpenOwned.OwnedCount(legacyLegId), 0, "OFFM-07 ★ 重载后盘上 Legendary UM = 0（第 2 包扣减已落盘）");
-                                    Tr(pageL.LegacyInventoryEntryForTest == null && !pageL.LegacyInventoryEntryVisible, "OFFM-07 ★ 库存归零后入口组件不再建（Find=null · Visible=false）");
-                                    Tr(pageL.transform.Find(ShopLegacyInventoryEntry.RootName) == null && MenuCheck.FindChild(host.transform, ShopLegacyInventoryEntry.RootName) == null,
-                                       "OFFM-07 ★ 归零隐藏：整扇商店窗里已无 `" + ShopLegacyInventoryEntry.RootName + "` 节点（折叠条/面板/命中件全拆）");
-                                    Tr(ShopLegacyInventoryEntry.ReadOwnedPacks().Count == 0, "OFFM-07 ReadOwnedPacks 空（无行可画）");
-                                    var offersAfter = ShopData.Offers(0);
-                                    Tr(offersAfter != null && offersAfter.Length == 13 && pageL.IsRealOfferPage && pageL.OfferCells > 0 && pageL.transform.Find("Packs Scroll View/Viewport/Content") != null,
-                                       "OFFM-07 ★ 官方在售货架不受影响：仍 13 件、真实 Packs 页、格子照建（OfferCells=" + pageL.OfferCells + "）");
-                                    if (pack1 != null) { try { pack1.Close(); } catch (Exception) { } }
-                                }
+                                Vector2 ptr = MenuCheck.PointerFramePxFromDesign(oldToggleDesign[pi], refT);
+                                var got = pl.ButtonAt(ptr.x, ptr.y);
+                                probed++;
+                                if (got != null && IsLegacyEntryNamed(got.transform)) { legacyHits++; if (firstHitName == null) firstHitName = got.name; }
                             }
+                            C(probed, oldToggleDesign.Length, "OFFM-07 旧折叠条原位置（中心/四边内缩/原右侧文字区）探测点全部经 PointerLayer.ButtonAt 查过");
+                            C(legacyHits, 0, "OFFM-07 ★ 旧折叠条原位置 ButtonAt 命中旧入口命中件 = 0（没有隐藏命中区/红点/吃点击层残留；首命中=" + (firstHitName ?? "<无>") + "）");
                         }
+                        // ---- ④ 即使别处误调 Attach：生产门控直接返回 null、零新增节点/零日志/零库存改动
+                        int nodesBefore = host.GetComponentsInChildren<Transform>(true).Length;
+                        var direct = ShopLegacyInventoryEntry.Attach(host, pageL.transform, id => { });
+                        Tr(direct == null, "OFFM-07 ★ 旧库存 >0 时直接调 `ShopLegacyInventoryEntry.Attach(...)` 也被生产门控拒绝：返回 null");
+                        C(host.GetComponentsInChildren<Transform>(true).Length, nodesBefore, "OFFM-07 ★ 直接调 Attach 前后商店窗节点总数逐位不变（零新增节点）");
+                        C(CountLegacyEntryNodes(host.transform, out firstNode), 0, "OFFM-07 ★ 直接调 Attach 后仍零 `Legacy Booster*` 节点（首命中=" + (firstNode ?? "<无>") + "）");
+                        C(CountLegacyEntryTexts(host.transform, out firstText), 0, "OFFM-07 ★ 直接调 Attach 后仍零自设计入口文案（首命中=" + (firstText ?? "<无>") + "）");
+                        Tr(ShopLegacyInventoryEntry.Find(pageL.transform) == null && pageL.LegacyInventoryEntryForTest == null && !pageL.LegacyInventoryEntryVisible, "OFFM-07 直接调 Attach 后页根仍无入口组件（Find=null · Visible=false）");
+
+                        // ---- ⑤ 正常商店只剩原版 13 件货架：官方在售条目/格子照建，未自动开任何包
+                        var offersAfter = ShopData.Offers(0);
+                        Tr(offersAfter != null && offersAfter.Length == 13, "OFFM-07 ★ 正常商店货架仍为原版 13 件（旧库存不是在售货架条目、不混入货架）");
+                        Tr(pageL.IsRealOfferPage && pageL.OfferCells > 0 && pageL.transform.Find("Packs Scroll View/Viewport/Content") != null,
+                           "OFFM-07 ★ 官方增强包页照常：真实 Packs 页 · `Packs Scroll View/Viewport/Content` 在 · 格子照建（OfferCells=" + pageL.OfferCells + "）");
+                        Tr(pageL.LastBoosterPack == null, "OFFM-07 ★ 打开生产商店没有自动开任何包（LastBoosterPack=null）");
+
+                        // ---- ⑥ 旧库存数据原样保留：不删/不清零/不改写/不迁移、不扣钱
+                        C(BoosterOpenOwned.OwnedCount(legacyExpId), 1, "OFFM-07 ★ 生产 Setup 后旧库存 Expansion 仍 = 1（内存原样保留，不删不清零）");
+                        C(BoosterOpenOwned.OwnedCount(legacyLegId), 1, "OFFM-07 ★ 生产 Setup 后旧库存 Legendary UM 仍 = 1（内存原样保留，不删不清零）");
+                        C(ShopTabPage.LegacyContainerOpens, 0, "OFFM-07 旧版入口开包计数 LegacyContainerOpens 仍 0（没有任何可见/隐藏入口触发开包）");
+                        C(ShopTabPage.LegacyOpenRefusals, 0, "OFFM-07 旧版入口拒绝计数 LegacyOpenRefusals 仍 0");
+                        Tr(ShopTabPage.LastLegacyOpenedId == null, "OFFM-07 LastLegacyOpenedId 仍 null（未开旧容器）");
+                        C(ShopTabPage.RealContainerOpens, 0, "OFFM-07 打开商店页本身不冒充官方真实容器开包：RealContainerOpens 仍 0");
+                        C(OfflineShopLedger.SuccessCount, 0, "OFFM-07 未发生在售购买：OfflineShopLedger.SuccessCount 仍 0");
+                        C(Wallet.Of(goldKeyL), StartGold, "OFFM-07 ★ 旧库存保留不是扣款：钱包 gold 仍 " + StartGold + "（不扣钱）");
+                        BoosterInventoryStore.ResetForTest();   // 清内存后从隔离档重载（真值以盘为准）
+                        C(BoosterOpenOwned.OwnedCount(legacyExpId), 1, "OFFM-07 ★★ 重载盘后 Expansion 旧库存仍 = 1（未被改写/清零/迁移）");
+                        C(BoosterOpenOwned.OwnedCount(legacyLegId), 1, "OFFM-07 ★★ 重载盘后 Legendary UM 旧库存仍 = 1（未被改写/清零/迁移）");
+                        C(ShopLegacyInventoryEntry.OwnedLegacyKindCount(), 2, "OFFM-07 重载后旧变体有库存种类仍 = 2");
+                        C(ShopLegacyInventoryEntry.TotalLegacyOwned(), 2, "OFFM-07 重载后旧变体库存总包数仍 = 2");
                     }
                 }
             }
 
-            S("小结：✓ " + _sink.Pass + " · ✗ " + _sink.Fail + "（OFFM：生产只1页签增强包 · 13件原版离线自设店外观 · 内嵌 shop_economy.json 开包模拟器价 " + ExpectedPrice + "/包=免费体验[🔶非官方/非经济] · 本地离线模拟不联网 不扣钱包/入库/买即开真五槽可无限重复/手动Open(n)/重载 · 可改配置注入正价与失效安全 · 旧购库存迁移 · N-05 旧版已购卡包入口 PointerLayer 命中/展开收起/严格开包归零）");
+            // ======================================================== 八、🆕 会话455（2026-12-27）：官方在售 13 件 0 价包开窗 —— 阵营识别 / 卡背 / 卡包实物
+            //   真机缺陷（Player DLL 59b98d55… · `_tmp_view/s455_run/SHOPCHK.log`）：官方货架点「基因窃取者教团」0 价 → 开包窗整屏白底只剩 toast/等级条；
+            //   日志 `CardArt.CardBack(null)` / `CardArt.CardBackSdf(null)` 5 格全缺、卡包实物退回 `Booster Pack Standard`（armyText=所有军队）。
+            //   根因 = `BoosterPackOpenWindow.ArmyOfArt` 只认 4 个主图名；修复后 OFFM-08 对官方 13 件逐件断：offer/主图 → 阵营 → 默认卡背键/实体图/SDF/原版 prefab/armyText 词条。
+            S("OFFM-08 官方在售 13 件卡包 → 开包窗阵营/卡背（会话455：原 ArmyOfArt 只认 4 主图 ⇒ 基因窃取者教团等 9 件落 null ⇒ CardBack(null)/白底无卡背）");
+            {
+                var shelf8 = ShopOfflineModShelf.Build();
+                C(shelf8.Length, 13, "OFFM-08 前提：ShopOfflineModShelf.Build() 仍 13 件");
+                // 独立字面量（⛔ 不从被测实现回读）：原版每阵营那棵 prefab 名（`BoosterPackAssets.PrefabNames` 实读）
+                // + 该 prefab 根 MB 的 `boosterName`（`d:/2/新解包资源/assets_full/bundle_boosterpacks_assets_all` 逐份实读）。
+                string[] wantPrefab8 =
+                {
+                    "Booster Pack Standard Space Marines Ultramarines", "Booster Pack Standard Orks Goff", "Booster Pack Standard Aeldari SaimHann",
+                    "Booster Pack Standard Necrons Sautekh", "Booster Pack Standard Chaos SM Black Legion", "Booster Pack Standard Tyranids Leviathan",
+                    "Booster Pack Standard TauEmpire", "Booster Pack Standard Sororitas", "Booster Pack Standard Genestealers",
+                    "Booster Pack Standard Astra Militarum", "Booster Pack Standard Space Marines Dark Angels", "Booster Pack Standard Emperors Children",
+                    "Booster Pack Standard Space Marines Space Wolves"
+                };
+                string[] wantTerm8 =
+                {
+                    "Armies/Ultramarines", "Armies/Goff_short", "Armies/SaimHann", "Armies/Sautekh_short", "Armies/BlackLegion", "Armies/Leviathan",
+                    "Armies/TauEmpire", "Armies/Sororitas", "Armies/Genestealers", "Armies/AstraMilitarum", "Armies/DarkAngels",
+                    "Armies/Ultramarines",   // ⚠️ 原版数据如此：`Booster Pack Standard Emperors Children` 的 MB 7447211790840611573 boosterName=Armies/Ultramarines（照原版）
+                    "Armies/SpaceWolves"
+                };
+                // 独立字面量（⛔ 不从被测实现回读）：原版 13 棵在售 prefab 的 `openBoosterPack` → cue 名（assetripper guid 解析实读，会话457）。
+                string[] wantCue8 =
+                {
+                    "Booster Open Ultramarines", "Booster Open Orks", "Booster Open SaimHann", "Booster Open Sautekh",
+                    "Booster Open BlackLegion", "Booster Open Tyranid", "Booster Open Tau", "Booster Open Sororitas",
+                    "Booster Open Tyranid", "Booster Open AstraMilitarum", "Booster Open Ultramarines",
+                    "Booster Open Emperors Children", "Booster Open Space Wolves"
+                };
+                int artArmy8 = 0, offerArmy8 = 0, cbKey8 = 0, cbTex8 = 0, cbSdf8 = 0, prefab8 = 0, term8 = 0, termLoc8 = 0, cue8 = 0;
+                for (int i = 0; i < shelf8.Length && i < ArmyKeys.Length; i++)
+                {
+                    var o = shelf8[i];
+                    string tag = "OFFM-08 [" + i + " " + ArmyKeys[i] + "] ";
+                    string byArt = BoosterPackOpenWindow.ArmyOfArt(o.Art);
+                    string byOffer = BoosterPackOpenWindow.ArmyOfOffer(o);
+                    if (byArt == ArmyKeys[i]) artArmy8++;
+                    if (byOffer == ArmyKeys[i]) offerArmy8++;
+                    C(byArt, ArmyKeys[i], tag + "ArmyOfArt(`" + o.Art + "`) = 官方该件阵营");
+                    C(byOffer, ArmyKeys[i], tag + "ArmyOfOffer(offer) = ContainerArmy(CardArmy " + o.ContainerArmy + ") 权威枚举名");
+                    string cbKey = CardbackTable.DefaultFor(ArmyKeys[i]);
+                    bool cbKeyOk = !string.IsNullOrEmpty(cbKey) && CardbackTable.Find(cbKey) != null;
+                    if (cbKeyOk) cbKey8++;
+                    Tr(cbKeyOk, tag + "CardbackTable.DefaultFor = `" + (cbKey ?? "<null>") + "`（Cardbacks.json defaults 命中）");
+                    var cbTex = CardArt.CardBack(ArmyKeys[i]);       // 正式查图口；原 bug 走的是 CardBack(null) ⇒ null
+                    var cbSdf = CardArt.CardBackSdf(ArmyKeys[i]);    // 原 bug 走的是 CardBackSdf(null) ⇒ null
+                    if (cbTex != null) cbTex8++;
+                    if (cbSdf != null) cbSdf8++;
+                    Tr(cbTex != null, tag + "CardArt.CardBack(\"" + ArmyKeys[i] + "\") 非空（实得 " + (cbTex != null ? cbTex.name : "<null>") + "）");
+                    Tr(cbSdf != null, tag + "CardArt.CardBackSdf(\"" + ArmyKeys[i] + "\") 非空（实得 " + (cbSdf != null ? cbSdf.name : "<null>") + "）");
+                    string pf; bool hasPf = BoosterPackAssets.TryGetPrefabForArmy(byOffer, out pf) && pf == wantPrefab8[i];
+                    if (hasPf) prefab8++;
+                    Tr(hasPf, tag + "卡包实物 prefab = `" + wantPrefab8[i] + "`（实得 `" + (pf ?? "<null>") + "`）");
+                    string term = BoosterPackOpenWindow.BoosterTermOf(byOffer);
+                    if (term == wantTerm8[i]) term8++;
+                    C(term, wantTerm8[i], tag + "armyText 词条键 = 该原版 prefab MB 的 boosterName");
+                    bool locOk = Loc.HasAnyTerm(term) && !string.IsNullOrEmpty(Loc.T(term));
+                    if (locOk) termLoc8++;
+                    Tr(locOk, tag + "armyText 词条在官方表命中且非空：`" + term + "` → `" + Loc.T(term) + "`");
+                    // 拆包 cue（会话457 补齐）：独立字面量 = 原版各 prefab `openBoosterPack` 实读的 cue 名（逐条见 WindowSounds.BoosterOpenCue 注释）；
+                    // Genestealers 与 Leviathan 共用 `Booster Open Tyranid`；DarkAngels 共用 `Booster Open Ultramarines`；TauEmpire 走 `Booster Open Tau`（不是通用档 Standard）。
+                    string cue = WindowSounds.BoosterOpenCue(byOffer);
+                    if (cue == wantCue8[i]) cue8++;
+                    Tr(cue == wantCue8[i], tag + "拆包 cue = `" + wantCue8[i] + "`（实得 `" + (cue ?? "<null>") + "`）");
+                }
+                C(artArmy8, 13, "OFFM-08 ★ 13/13 官方在售主图 → ArmyOfArt 非空且 = 该件原版 Armies/<Army> 键尾");
+                C(offerArmy8, 13, "OFFM-08 ★ 13/13 offer → ArmyOfOffer = 原版 CardArmy 枚举名（ContainerArmy 10..130）");
+                C(cbKey8, 13, "OFFM-08 ★ 13/13 Cardbacks.json defaults 有该阵营默认卡背键");
+                C(cbTex8, 13, "OFFM-08 ★ 13/13 CardArt.CardBack(army) 取到实体图（不再出现 CardBack(null)）");
+                C(cbSdf8, 13, "OFFM-08 ★ 13/13 CardArt.CardBackSdf(army) 取到掩码图（不再出现 CardBackSdf(null)）");
+                C(prefab8, 13, "OFFM-08 ★ 13/13 卡包实物落到该阵营原版 prefab");
+                C(term8, 13, "OFFM-08 ★ 13/13 armyText 词条键 = 该 prefab MB 的 boosterName（Goff/Sautekh 用 _short；EmperorsChildren 原版 prefab 实读 Armies/Ultramarines）");
+                C(termLoc8, 13, "OFFM-08 ★ 13/13 armyText 词条在官方 13 语表命中且非空（不再回落「所有军队」）");
+                C(cue8, 13, "OFFM-08 ★ 13/13 拆包 cue = 原版各 prefab `openBoosterPack` 实读名（会话457 补齐；Goff→Orks · Genestealers→Tyranid · DarkAngels→Ultramarines · TauEmpire→Tau · EmperorsChildren→自己）");
+                C(WindowSounds.BoosterOpenCue(null), "Booster Open Standard", "OFFM-08 反向：阵营 null（全卡池）⇒ 拆包 cue 仍回落 Booster Open Standard");
+                C(WindowSounds.BoosterOpenCue(""), "Booster Open Standard", "OFFM-08 反向：阵营空串 ⇒ Booster Open Standard");
+                C(WindowSounds.BoosterOpenCue("UnknownArmy"), "Booster Open Standard", "OFFM-08 反向：未知阵营 ⇒ Booster Open Standard");
+                C(BoosterPackOpenWindow.ArmyOfArt("40K_shop_offer_booster_generic"), null, "OFFM-08 反向：`_generic` 主图仍无阵营（null ⇒ 全卡池，不硬塞某个阵营）");
+                C(BoosterPackOpenWindow.ArmyOfOffer(default(ShopOffer)), null, "OFFM-08 反向：default(ShopOffer)（ContainerArmy=0 · Art=null）⇒ Army=null（不抛、不硬塞阵营）");
+                // 兼容 B98A5 的「槽 3 临时换 Leviathan 立绘 + ContainerId=null」非真实夹具：残留的 ContainerArmy 不得压过主图名。
+                var fx8 = shelf8.Length > 3 ? shelf8[3] : default(ShopOffer);
+                fx8.Art = "40K_shop_offer_booster_leviathan"; fx8.ContainerId = null;
+                C(BoosterPackOpenWindow.ArmyOfOffer(fx8), "Leviathan", "OFFM-08 夹具兼容：ContainerId=null（非真实条）+ 残留 ContainerArmy=" + fx8.ContainerArmy + " + Art=_leviathan ⇒ 回落主图名 = Leviathan（B98A5 不被改红）");
+            }
+
+            S("小结：✓ " + _sink.Pass + " · ✗ " + _sink.Fail + "（OFFM：生产只1页签增强包 · 13件原版离线自设店外观 · 内嵌 shop_economy.json 开包模拟器价 " + ExpectedPrice + "/包=免费体验[🔶非官方/非经济] · 本地离线模拟不联网 不扣钱包/入库/买即开真五槽可无限重复/手动Open(n)/重载 · 可改配置注入正价与失效安全 · 旧购库存迁移 · 旧版已购卡包自设计可见入口已撤除[旧库存>0 亦零节点/零文案/零命中区 · 旧库存原样保留 · 生产门控恒关/无 Attach 调用]）");
         }
         finally
         {
@@ -896,5 +883,56 @@ public static class ShopOfflineModStore_Assert
             }
             catch (Exception) { }
         }
+    }
+
+    // ============================================================ 🆕 2026-12-27 OFFM-07（用户裁定：旧版已购卡包自设计可见入口已从生产撤除）的只读树扫描
+    //   判据只看「节点名 / Label 文本」，不改任何对象；含 inactive（折叠条/面板哪怕只是隐藏着也算残留）。
+    //   节点名前缀：RootName `Legacy Booster Inventory` / Toggle / Overlay / RowNodePrefix `Legacy Booster Offer ` ⇒ 统一以 `Legacy Booster` 打头。
+    static bool IsLegacyEntryNamed(Transform t)
+    {
+        for (Transform p = t; p != null; p = p.parent)
+        {
+            string nm = p.name ?? "";
+            if (nm.StartsWith("Legacy Booster", StringComparison.Ordinal)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>整棵子树里名字带 `Legacy Booster` 前缀的节点数（含 inactive）；`firstHit` = 首个命中节点名。</summary>
+    static int CountLegacyEntryNodes(Transform root, out string firstHit)
+    {
+        firstHit = null;
+        if (root == null) return 0;
+        int n = 0;
+        var all = root.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < all.Length; i++)
+        {
+            var t = all[i];
+            if (t == null) continue;
+            if (IsLegacyEntryNamed(t)) { if (n == 0) firstHit = t.name; n++; }
+        }
+        return n;
+    }
+
+    /// <summary>整棵子树里文本命中自设计入口文案（折叠条标题 / 面板标题 / 副标题 / 「旧存档中的已购物品」说明）的 Label 数（含 inactive）。</summary>
+    static int CountLegacyEntryTexts(Transform root, out string firstHit)
+    {
+        firstHit = null;
+        if (root == null) return 0;
+        int n = 0;
+        var labels = root.GetComponentsInChildren<Label>(true);
+        for (int i = 0; i < labels.Length; i++)
+        {
+            string s = labels[i] != null ? labels[i].Text : null;
+            if (string.IsNullOrEmpty(s)) continue;
+            bool hit = s.IndexOf(ShopLegacyInventoryEntry.TitleZh, StringComparison.Ordinal) >= 0
+                    || s.IndexOf(ShopLegacyInventoryEntry.TitleEn, StringComparison.OrdinalIgnoreCase) >= 0
+                    || s.IndexOf("旧存档中的已购物品", StringComparison.Ordinal) >= 0
+                    || s.IndexOf("Owned in an older save", StringComparison.OrdinalIgnoreCase) >= 0
+                    || s.IndexOf("点击条目逐包打开", StringComparison.Ordinal) >= 0
+                    || s.IndexOf("select a pack to open it", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (hit) { if (n == 0) firstHit = s; n++; }
+        }
+        return n;
     }
 }

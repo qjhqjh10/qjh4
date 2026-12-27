@@ -862,9 +862,19 @@ namespace CardPresentation
         //   ⇒ 恢复原版五颗：Home(玩) / Collection(收藏) / Shop(商店) / Rewards(奖励) / Social(社交)，全部显示 + 可点。
         //   ⇒ 第六颗 `Event` 是本仓 🔶 自建设计、原版导航栏没有永久第六颗 ⇒ 即使恢复五颗也**不显示**（NavItemShown(5)=false）。
         //   ⇒ 开关保留原名只为不动既有引用；值改 false = 恢复五颗。`OnlyPlayAndCollection=true` 是 2026-10-24 的旧口径存档支。
+        // 🔴 **2026-12-27（会话455 · 用户新口径，只改奖励一颗）**：用户原话「奖励这里的界面可以隐藏，这个不做了」（战斗域暂缓）。
+        //   ⇒ 只把左竖第 4 颗 `REWARDS`（`RewardsNavIndex = 3`）隐藏（`RewardsHidden = true`）；其余照 2026-12-26 口径：
+        //     Home(0) / Collection(1) / Shop(2) / Social(4，受 Alliances 门控) 照常显示可点；Event(5) 仍恒隐。
+        //   ⇒ 复用既有的「隐藏」机制（见下面 `NavItemShown` 与 `NavButton`）：节点照建但 `SetActive(false)`（不渲染 ⇒ 红点画不出来），
+        //     命中区 `Hit` 整段不建（没有 `WindowButton` ⇒ 真鼠标/键盘都到不了）；`SelectNav` 按 `NavItemShown` 早退。
+        //   ⇒ `OpenRewards()` / `RewardsWindow` / ForgeTab / CampaignTab / MissionsTab / DailyStreakTab **一个字不删**，自检仍可直接调 `OpenRewards()`。
+        //   ⇒ 🔴 **恢复奖励钮 = 只把下面的 `RewardsHidden` 改回 `false`**（`OnlyPlayAndCollection` 保持 `false` 不动）。
+        public const bool RewardsHidden = true;
+
         public const bool OnlyPlayAndCollection = false;
 
-        /// <summary>第 <paramref name="idx"/> 颗导航钮**这一版显示吗**（2026-12-26 起：原版五颗 0..4 显示，5=Event 自建入口恒隐；旧两颗口径存档在 OnlyPlayAndCollection=true 支）。
+        /// <summary>第 <paramref name="idx"/> 颗导航钮**这一版显示吗**（2026-12-26 起原版五颗 0..4 显示、5=Event 自建入口恒隐；
+        /// 🆕 2026-12-27 起 `RewardsNavIndex`(3) 受 <see cref="RewardsHidden"/> 控 ⇒ 当前隐藏，只剩 0/1/2/4 显示；旧两颗口径存档在 OnlyPlayAndCollection=true 支）。
         /// <para>🔴 **生产（`NavButton` / `SelectNav`）与自检共用这一处** —— ⛔ 别在自检里再写一份 `idx &lt; 2`
         /// （两份迟早不一致；恢复开关一翻，两边一起跟着变才对）。</para>
         /// <para>⚠️ 越界（`idx &lt; 0` 或 `&gt;= 6`）返回 `false`：那是**调用点写错**，由
@@ -872,9 +882,10 @@ namespace CardPresentation
         public static bool NavItemShown(int idx)
         {
             if (idx < 0 || idx >= 6) return false;
-            if (OnlyPlayAndCollection) return idx < 2;                     // 2026-10-24 旧口径（仅两颗）存档支；2026-12-26 起生产走下面五颗
+            if (OnlyPlayAndCollection) return idx < 2;                     // 2026-10-24 旧口径（仅两颗）存档支；2026-12-26 起生产走下面几颗
             if (idx == 5) return false;                                    // 🔶 第六颗 Event 自建入口：不属于原版五颗导航，恢复五颗时仍隐藏
-            if (idx == 4) return FeatureChecker.IsEnabled(FeatureChecker.Alliances);   // 原版 Social 受 Alliances 控；本地未登记 ⇒ 默认 true ⇒ 五颗全显示
+            if (idx == RewardsNavIndex) return !RewardsHidden;             // 🆕 2026-12-27 用户口径：奖励（Rewards）界面隐藏、区块不做（恢复 = RewardsHidden 改回 false）
+            if (idx == 4) return FeatureChecker.IsEnabled(FeatureChecker.Alliances);   // 原版 Social 受 Alliances 控；本地未登记 ⇒ 默认 true ⇒ 显示（当前四颗：0/1/2/4）
             return true;
         }
 
@@ -1370,9 +1381,15 @@ namespace CardPresentation
             if (!NavItemShown(idx))
             {
                 b.gameObject.SetActive(false);
-                Debug.Log("[Menu] 左竖导航第 " + (idx + 1) + " 颗（" + name + "）按 2026-10-24 用户口径**隐藏**："
+                string hideWhy;
+                if (idx == RewardsNavIndex && RewardsHidden)
+                    hideWhy = "2026-12-27 用户口径：奖励（Rewards）界面隐藏；恢复 = 把 `MainMenuRuntime.RewardsHidden` 改成 `false`"
+                            + (OnlyPlayAndCollection ? "（旧两颗口径存档支 `OnlyPlayAndCollection` 也要改回 `false`）" : "");
+                else
+                    hideWhy = "2026-10-24 旧两颗口径存档支（`OnlyPlayAndCollection = true`）；恢复 = 把 `MainMenuRuntime.OnlyPlayAndCollection` 改成 `false`";
+                Debug.Log("[Menu] 左竖导航第 " + (idx + 1) + " 颗（" + name + "）按当前用户口径**隐藏**："
                         + "节点照建（`SetActive(false)`，几何/文案/图标都在）、**命中区不建**（真鼠标点不到）"
-                        + " —— 恢复 = 把 `MainMenuRuntime.OnlyPlayAndCollection` 改成 `false`");
+                        + " —— " + hideWhy);
                 return;
             }
 
@@ -2474,8 +2491,8 @@ namespace CardPresentation
         //   全部停在原点、拿绝对 px 当 localPosition）⇒ 裁切**按 `MenuDraw` 的显式 `clip` 形参**传
         //   （`Nine` / `ClipText` 都吃），卡图则用 **UV 窗收缩**（与它现有的「UV 裁到卡面」同一套算法）。
         static PxRect ModeViewport { get { float vw = LayoutSpace.VisibleWidth * (LayoutSpace.DesignPxH / LayoutSpace.DesignHeight); return new PxRect(0.087f * vw, 71.33f, vw, 1080f); } }   // 原版 `GameModes/Viewport` 左缘 = **0.087 × 画布宽**、右缘 = **画布右缘**（AUD05 主菜单 §4·4④：16:9 ⇒ 167.04/1920 · 21:9 ⇒ 219.24/2520）；⚠️ y=71.33 / 高 1080 **留 16:9 档** —— 非 16:9 的纵向锚点**没有判据**（J5），⛔ 别按比例推
-        /// <summary>内容右端（= 第 4 列右缘 `205 + 3×555 + 535`）。</summary>
-        static float ModeContentX2 { get { return GoldenContentRight; } }   // 🆕 会话452 golden 7 卡：最右列右缘 1878.4（≤视口右缘，无需横滚）   // 内容右端（= 第 4 列右缘；16:9 ⇒ 2405）。⚠️ `CardCol0` 自 AUD05 S3 起是随可见宽现算的 ⇒ 这里不能再是 `const`
+        /// <summary>内容右端 = 实际最右使用列右缘（`CardCol0 + maxCol×CardColStep + CardW`；金卡 rows=2 first-fit 共 5 列 maxCol=4 ⇒ 16:9 = `205 + 4×555 + 535` = **2960**）。🆕 会话456：恢复原版 535×414.4 / 535×848.8 混合尺寸后内容宽 2755px > 视口宽 1752.96 ⇒ `MenuScroll` 的 MaxOffset = 2960 − 1920 = **1040**（滚到底最右列右缘正好贴视口右缘；会话452 曾钉死 mod 适配的 1878.4 全同屏不滚 —— 已撤）。</summary>
+        static float ModeContentX2 { get { return GoldenContentRight; } }   // ⚠️ `CardCol0` 自 AUD05 S3 起是随可见宽现算的 ⇒ 这里不能再是 `const`
 
         Transform _modeContent;
         MenuScroll _modeScroll;
@@ -2624,11 +2641,11 @@ namespace CardPresentation
                     Put(evCards[i].NodeName, evCards[i].Art, evCards[i].Title, evCards[i].H, evCards[i].Kind);
                 return;                       // 有事件数据 ⇒ ⛔ 不再建下面那 5 张手挑卡
             }
-            // 🆕 会话452（动态 golden 验收打回）：evCards==null ⇒ **原版动态 7 卡**（列主序 小冲突/经典/2v2/选秀/在线对战/练习/播放教程，
-            //   412×319 · spacing14 · 底部「结束于：」行）。旧手挑 5+1 代码保留在下方但不再执行（仅作历史/事件驱动卡参照）。
+            // 🆕 会话452：evCards==null ⇒ golden 7 卡（内容：列主序 小冲突/经典/2v2/选秀/在线对战/练习/播放教程 + 底部「结束于：」行）。
+            // 🆕 会话456：几何回原版 —— 535×414.4 / 535×848.8 混合档 · rows=2 first-fit 5 列 · 内容右缘 2960 ⇒ 横向可滚（不再用 mod 适配的 412×319）。
             PlaceGoldenModeCards(content);
             return;
-            // ───────── 以下为旧手挑 5+1（已被 golden 7 卡取代，⛔ 不执行）─────────
+            // ───────── 以下为旧手挑 5+1（已被 golden 7 卡取代，⛔ 不执行；其 first-fit / BuildModeCard 版式已并入 golden 实现）─────────
             Put("Base Game Mode Container 1x2 - Skirmish", "40k_main_GameMode_Skirmish",
                 Loc.T("MainMenu/GameModes/Skirmish"), CardHTall, "skirmish");                   // col0（1×2 · 独占整列）
             Put("Base Game Mode Container 1x2 - Ranked", "Container_Image_Ranked",
@@ -3847,7 +3864,7 @@ namespace CardPresentation
             bool cloudEntry = SocialCloudChatBridge.IsChannelCloudActive("Global");
             var picked = new List<SocialData.ChatMessage>();
             for (int i = all.Count - 1; i >= 0 && picked.Count < 2; i--)
-                if (all[i] != null && all[i].Channel == "Global") picked.Insert(0, all[i]);
+                if (all[i] != null && all[i].Channel == "Global" && !SocialOfflineStore.IsSampleMessage(all[i])) picked.Insert(0, all[i]);   // 会话456 · A-01：🔶离线合成样例不是真消息，不得点亮原版 ChatPreview；原版只有收到≥1条真实消息才 Show（离线新档保持无气泡；云在线空态入口仍走 cloudEntry 分支）
             // 会话446（S0.5/C02）：原版「没有消息 ⇒ 不 Show」；离线在**已有预览**时若消息被清空（例如把最后一位发言者屏蔽后
             // 本地历史立即清除，🔶 离线口径），要同步收起预览并隐藏两行，不能把旧名字留在屏幕上。
             if (picked.Count == 0)
@@ -4614,13 +4631,16 @@ namespace CardPresentation
         /// 聚合（判据 = `UiBadgeNotificationManager.GetCount`）：红点计数 = 对 `defs` **逐条求和**。REWARDS 原有的 `RewardsBadge`（useFilter `parentId=""`）
         /// 继续数 Missions/Campaign/Forge；`LocalEventRewardBadge` 是独立类型（`: BadgeNotification`，不是 `RewardsBadge` 派生）⇒ 只在 REWARDS 这颗上
         /// 与原有计数**相加**，互不顶替；本地可领 0 档 ⇒ 贡献 0，既有红点计数/显隐逐值不变。复用本钮原版就有的 `Badge Highlight` + `UiBadgeNotification`
-        /// （不新增美术/节点、不改 `EventNavBadge` 的口径）。</para></summary>
+        /// （不新增美术/节点、不改 `EventNavBadge` 的口径）。
+        /// 🆕 2026-12-27（会话455 · 用户口径）：奖励界面隐藏（`RewardsHidden = true`）⇒ REWARDS 钮整颗 `SetActive(false)`、不建 `Hit`，
+        /// 挂它上面的回落角标**不显示、也点不到**（本方法照旧给 idx 3 配定义并登记 provider：隐藏节点照建并走同一条 `BadgeWiring.Attach`，
+        /// 建完后 `SetActive(false)` 触发组件 `OnDisable` 自动退订、`Update` 不再跑；`LocalEventRewardBadge` 是独立类型，不被其它钮的定义计数 ⇒ 不串亮其它钮。恢复 = `RewardsHidden` 改回 `false`）。</para></summary>
         static List<BadgeNotificationDefinition> NavBadgeDefs(int idx)
         {
             var defs = BadgeWiring.DefinitionsFor(NavBadgeKey(idx));
             if (idx == RewardsNavIndex)
             {
-                // 🔶 自己设计（非原版）· 会话453 N-07d：本地活动奖励回落挂**可见的** REWARDS 钮（idx=3）。
+                // 🔶 自己设计（非原版）· 会话453 N-07d：本地活动奖励回落挂 REWARDS 钮（idx=3；2026-12-27 起该钮按 RewardsHidden 隐藏 ⇒ 定义保留、角标不显示）。
                 //   只在本机有可领未领档时计数 > 0；默认新档/已领完 ⇒ 0 ⇒ 外观不变。provider 登记与其它 Rewards provider 同一条 Attach 路径（幂等）。
                 EnsureLocalEventRewardBadgeProvider();
                 defs.Add(new BadgeNotificationDefinition(typeof(LocalEventRewardBadge)));
@@ -4634,8 +4654,9 @@ namespace CardPresentation
             return defs;
         }
 
-        /// <summary>可见的 REWARDS 导航钮下标（0-based；= `NavButton(holder, 3, "Rewards", …)` / 探针 `badges.instances[].key == "nav.rewards"`）。
-        /// 🆕 会话453 · N-07d：本地可领活动奖励回落角标（`LocalEventRewardBadge`）的宿主。</summary>
+        /// <summary>REWARDS 导航钮下标（0-based；= `NavButton(holder, 3, "Rewards", …)` / 探针 `badges.instances[].key == "nav.rewards"`）。
+        /// ⚠️ 2026-12-27（会话455）起该钮按 <see cref="RewardsHidden"/> **隐藏**（节点照建、`SetActive(false)`、不建命中区）；常量值不变。
+        /// 🆕 会话453 · N-07d：本地可领活动奖励回落角标（`LocalEventRewardBadge`）的设计宿主（隐藏期间定义保留、角标不显示）。</summary>
         public const int RewardsNavIndex = 3;
 
         static EventNavBadgeProvider _eventNavBadgeProvider;
@@ -4651,7 +4672,8 @@ namespace CardPresentation
         }
 
         /// <summary>登记 🆕 N-07d 本地回落 provider（幂等）：`LocalEventRewardBadgeProvider`（🔶 自己设计（非原版）：本地可领未领活动奖励档；只读）。
-        /// 接线点 = 可见的 REWARDS 导航钮（`NavBadgeDefs(RewardsNavIndex)` → `BadgeWiring.Attach` 的 Recount），⛔ 不依赖隐藏的 EVENT 钮。</summary>
+        /// 接线点 = REWARDS 导航钮（`NavBadgeDefs(RewardsNavIndex)` → `BadgeWiring.Attach` 的 Recount），⛔ 不依赖隐藏的 EVENT 钮。
+        /// ⚠️ 2026-12-27 起 REWARDS 钮本身也隐藏（`RewardsHidden`）⇒ provider 照登记（只读、无害），但它只供隐藏的那颗角标，不影响其它钮。</summary>
         static void EnsureLocalEventRewardBadgeProvider()
         {
             if (_localEventRewardBadgeProvider != null) return;
@@ -4686,8 +4708,9 @@ namespace CardPresentation
             return false;
         }
 
-        /// <summary>自检读口（🆕 N-07d · 推荐名）：**可见的 REWARDS 导航钮**（左竖第 4 颗，idx=3）的红点定义里有没有 `LocalEventRewardBadge`。
-        /// 等价于 `NavBadgeHasLocalEventRewardForTest(RewardsNavIndex)`；旧名 `NavBadgeHasLocalEventRewardForTest` 保留作兼容别名。</summary>
+        /// <summary>自检读口（🆕 N-07d · 推荐名）：REWARDS 导航钮（左竖第 4 颗，idx=3）的红点定义里有没有 `LocalEventRewardBadge`。
+        /// 等价于 `NavBadgeHasLocalEventRewardForTest(RewardsNavIndex)`；旧名 `NavBadgeHasLocalEventRewardForTest` 保留作兼容别名。
+        /// ⚠️ 2026-12-27（会话455）起该钮隐藏（`RewardsHidden = true`）：定义查询仍返回 true（恢复后角标即回来），但隐藏期间角标不显示。</summary>
         public static bool RewardsNavHasLocalEventRewardForTest() { return NavBadgeHasLocalEventRewardForTest(RewardsNavIndex); }
 
         /// <summary>自检读口（🆕 N-07d）：第 idx 颗导航钮的红点定义表（与生产 `NavButton` → `BadgeWiring.Attach` 同一份 `NavBadgeDefs(idx)`；provider 登记幂等）。</summary>

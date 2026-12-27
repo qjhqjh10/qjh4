@@ -101,9 +101,13 @@ RARITIES = ("common", "rare", "epic", "legendary", "special")
 #     `uniqueId` join（1009 张）做混淆矩阵，**每个稀有度只对应一个取值、0 例外**
 #     （`common=1 · rare=2 · epic=3 · legendary=4 · special=5`；判据与矩阵 →
 #      `资料/普查产出_第三十二会话/G3_rarity层与守卫.md` §二）。
-#   · `0` / 缺字段 = **「无值」哨兵**，**不是** `common` —— ⛔ **不拿 0 顶**
-#     （快照里 4 张 GSC「破坏卡」就是 `0`：`Improvised Barricade` / `Poisoned Supplies` /
-#      `Jammed Communications` / `Cult Propaganda`；它们的稀有度**只有卡面宝石一条判据**）。
+#   · 缺字段 = **「无值」哨兵**，**不是** `common` —— ⛔ **不拿 0 顶**。
+#   · 🔴 2026-12-27（会话457 订正）：`0` **不是**「无值」哨兵，它是原版 `CardRarity.None = 0` 的**合法枚举成员**
+#     （`cards_raw.json` 里那 4 张 GSC 隐藏破坏卡：`Improvised Barricade` / `Poisoned Supplies` /
+#      `Jammed Communications` / `Cult Propaganda`，均 `showInCollectionOptions=0` 隐藏）。
+#     旧注把 `0` 当无值跳过 ⇒ 这 4 张被宝石表/OCR 兜底成 `common`；现由第 1 层直落 `"None"`（引擎 rarity 保真）。
+#     `1..5` 映射不变（其余 1125 张逐值不动）。`TRUTH_RARITY` 仍只管 1..5（附魔模板那条路照旧），
+#     主循环 / 守卫改用 `TRUTH_RARITY_WITH_NONE`。
 #
 # **为什么把它当第 1 层**（`A2062` 的判据）：
 #   ① 它是**游戏自己的枚举**，比宝石表（**人眼看印刷品记下来的色名**）高一级
@@ -115,6 +119,9 @@ RARITIES = ("common", "rare", "epic", "legendary", "special")
 #   ⚠️ **快照比现池旧**（2025-07-30；SW 68 / 新 UM 38 / 新 DA 12 根本不在里面）⇒
 #      真值够不到的那 **122 张照旧走** ②宝石表 → ③`RARITY_BY_FACTION` → ④`RARITY_UNLISTED`。
 TRUTH_RARITY = {1: "common", 2: "rare", 3: "epic", 4: "legendary", 5: "special"}
+#: 🆕 2026-12-27（会话457）：第 1 层的**完整**枚举 → 引擎写法（多 `0: "None"`）。
+#: `None` 是**明确原版稀有度**（不是未知、不是 common）：只给主循环 rarity 与 `rarity_guard` 用。
+TRUTH_RARITY_WITH_NONE = {0: "None", 1: "common", 2: "rare", 3: "epic", 4: "legendary", 5: "special"}
 
 # 🔴 **2026-10-18（`K06`）换快照后核过的 1 条真值差异** —— 不是把守卫拔掉，是**显式放行已核过的**：
 #   · `e59ac9e46f4ea804784e954c3b820e77` / `Skyborne Deployment`（`m_Name` = `Z-NC SaimHann-Skyborne Deployment`）
@@ -124,6 +131,12 @@ TRUTH_RARITY = {1: "common", 2: "rare", 3: "epic", 4: "legendary", 5: "special"}
 #   ⚠️ 键 = `(uniqueId, cardName)`，值 = `(旧值, 新值)`；**值也要对上**才放行（防止它再变一次还静默放行）。
 RARITY_TRUTH_ACCEPTED = {
     ("e59ac9e46f4ea804784e954c3b820e77", "Skyborne Deployment"): ("rare", "common"),
+    # 🔴 2026-12-27（会话457）：这 4 条**不是**快照更迭 —— 是真值 `cardRarity = 0`（`CardRarity.None`）此前被当
+    #   「无值」跳过 ⇒ 旧值吃了宝石表/OCR 兜底的 `common`。现在第 1 层直落 `None`（旧值 → 新值，只放行这 4 张）。
+    ("334a32d196d46ed4387bf3740cce069b", "Improvised Barricade"): ("common", "None"),
+    ("a7bb23355a30d344e9d2decf976d91e1", "Poisoned Supplies"): ("common", "None"),
+    ("68909cf02f472734ea391665e0d28e15", "Jammed Communications"): ("common", "None"),
+    ("7c666a04c1b9e8b4e9a96247e9fe115a", "Cult Propaganda"): ("common", "None"),
 }
 
 
@@ -6098,6 +6111,10 @@ def transform_card_entry(faction):
         # 🔴 可进卡组 / 卡池可见（本卡与「隐藏附魔模板」正好相反 —— 见上面那一段）。
         "inventoryOptions": 0,              # CardInventoryOptions.InInventory
         "showInCollectionOptions": 5,       # ShowInCollectionOptions.Show
+        # 🔶 2026-12-27（会话457）：自己设计（非原版）扩展标记 —— 1 = 只在引擎/数据库里供养自设玩法，
+        #   **不是官方卡表成员**。原版 1,129 张**不带这个键**（缺键 = 0 = 官方）；`CardDef.SelfDesigned`
+        #   由 `DeckEditorState.PassesShowInCollection` 读 ⇒ 官方收藏「张牌」/ 卡组编辑卡池都不显示它们。
+        "selfDesigned": 1,
         # 同一张表里其余 446 张 tactic 的这三个标量都是同一档（现读：`initiative` 20 446/446 ·
         # `attackDamageType` 4 446/446）；`cardShortId` 是**死列**（`CardDto` 上已标 Obsolete）。
         "initiative": 20,
@@ -6134,7 +6151,8 @@ def build_transform_cards(cards):
     （所有「真值派生列」的 helper 拿它当「真值里没这张卡」⇒ 会落 `None`/不落列）。
     本函数因此**逐列显式写死**（见 `transform_card_entry`），并保证：
       ① 既有 1,129 张的每一列**一个字节都不动**（本函数只 append）；
-      ② 新卡的列**集合**是那 1,129 张的并集的子集（`_dto_column_gate` 因此照过）。
+      ② 新卡只多一列 `selfDesigned = 1`（🔶 非官方扩展标记；原版 1,129 张无此键）——
+         `CardDto.selfDesigned` 已同步，`_dto_column_gate` 照过（不再是「列集合的子集」，是有意的标注例外）。
     """
     have = {c.get("id") for c in cards}
     add = 0
@@ -6486,7 +6504,7 @@ def build():
         # ⚠️ **真值够不到的那 122 张**（快照 2025-07-30 之后新增：SW 68 / UM 38 / DA 12 等）
         #    **照旧走 ②③④** —— 它们的值**一个字都不动**（`rarity_src_table` 就是那批的读数）。
         _rtv = trow.get("cardRarity") if trow is not None else None
-        _rtru = TRUTH_RARITY.get(_rtv) if isinstance(_rtv, int) and not isinstance(_rtv, bool) else None
+        _rtru = TRUTH_RARITY_WITH_NONE.get(_rtv) if isinstance(_rtv, int) and not isinstance(_rtv, bool) else None
         if _rtru is not None:
             if _rtru != rarity:
                 rarity_truth_filled.append((cid, name, rarity, _rtru))
@@ -7328,7 +7346,7 @@ def build():
         if _rtr is None:
             continue
         _rtv = _rtr.get("cardRarity")
-        _rex = TRUTH_RARITY.get(_rtv) if isinstance(_rtv, int) and not isinstance(_rtv, bool) else None
+        _rex = TRUTH_RARITY_WITH_NONE.get(_rtv) if isinstance(_rtv, int) and not isinstance(_rtv, bool) else None
         if _rex is None:
             _rarity_truth_skip_n += 1
             continue
@@ -8767,8 +8785,8 @@ def main():
               "⚠️ **`A2062` 起第 1 层就是真值** ⇒ ② 报红只可能是「层序被动了」（见 `build()` 那段）。")
     else:
         print(f"\n稀有度这一层：①别名漏 **0** 张 ✅ · ②与游戏侧真值一致 ✅"
-              f"（比过 {_rarity_truth_n} 张；另有 {_rarity_truth_skip_n} 张快照 `cardRarity` 是 `0`/缺字段，"
-              "按「无值」跳过 —— 见 `build()` 里那段）")
+              f"（比过 {_rarity_truth_n} 张；另有 {_rarity_truth_skip_n} 张快照缺 `cardRarity` ⇒ 按「无值」跳过 —— "
+              "`0` = `None` 已计入比过；见 `build()` 里那段）")
     # 🔴 **`A2064` ② 的孤立键守卫**（只出声、不进 `_bad`，口径同 `orphan_face_fix` / `orphan_stat_fix`）
     if orphan_rarity_key:
         print(f"\n🔴 稀有度的两张补表里有 {len(orphan_rarity_key)} 个键**没匹配到任何卡**：")

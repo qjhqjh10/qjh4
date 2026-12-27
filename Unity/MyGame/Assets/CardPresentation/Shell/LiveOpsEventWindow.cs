@@ -1461,6 +1461,14 @@ namespace CardPresentation
             if (_btBg != null) _btBg.SetTint(shield ? ShieldedColor : trophy ? BoostedColor : Color.white);
         }
 
+        /// <summary>🔴 **会话456 · A-01**：本窗是否建 `Help Button` / `HelpHit`。
+        /// 原版 `RankedEventWindowV2.Open` 只在 `HasComponent(event, HelpPopup)`（组件枚举 30）时点亮它；
+        /// 原版动态经典窗截图没有书本图标，小冲突窗有。⇒ 经典（`DeckGameMode == Classic`，本类缺省即经典、
+        /// `RankedEventWindow` 不覆写）**不建**：图与命中区都不建 ⇒ 看不见也点不到、没有残留 `HelpHit`；
+        /// `SkirmishEventWindow` 覆写 `DeckGameMode = Skirmish` ⇒ 保持原样。`OpenHelp()` / `HelpButtonClick()`
+        /// 这两个程序口不动（自检直接调它们验官方帮助词条，与图标显隐无关）。</summary>
+        protected virtual bool ShowsHelpButton { get { return DeckGameMode != (int)RuleEngine.GameMode.Classic; } }
+
         /// <summary>`Help Button`（原版 `40K_generic_bt_info`，`m_LocalScale 0.7357` ⇒ 真渲出来 65.13²）。
         ///
         /// <para>🔴 **2026-10-17（本笔）接线** —— 原文是 `NotBuilt("…本地没有那份文案")`，**那条理由已过期**。
@@ -1481,6 +1489,8 @@ namespace CardPresentation
         /// ⛔ 别为了「别空着」拿 `Event_Description/Event/EventModeDesc` 之类的键顶进来（那会静默画错文案）。</para></summary>
         void BuildHelp(Transform root)
         {
+            // 会话456 · A-01：经典窗原版不亮这颗（无 HelpPopup 组件）⇒ 整段跳过：Help Button 与 HelpHit 均不建。
+            if (!ShowsHelpButton) return;
             float cx = (HelpL + HelpR) * 0.5f, cy = (HelpT + HelpB) * 0.5f;
             float half = (HelpR - HelpL) * HelpScale * 0.5f;
             var r = new PxRect(cx - half, cy - half, cx + half, cy + half);

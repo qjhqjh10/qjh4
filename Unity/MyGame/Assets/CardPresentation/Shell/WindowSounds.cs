@@ -141,7 +141,17 @@ namespace CardPresentation
         /// `Armies/Sautekh_short → Booster Open Sautekh` · `Armies/SpaceWolves → Booster Open Space Wolves` ·
         /// **`Armies/Genestealers` 与 `Armies/Leviathan` 共用 `Booster Open Tyranid`** ·
         /// `MenuShop/Alpha/AllArmies → Booster Open Standard`。
-        /// ⇒ 我们这扇窗的 `Army`（`Ultramarines/Sautekh/SpaceWolves/Leviathan`，空 = 全卡池）按这张表落。</summary>
+        /// ⇒ 我们这扇窗的 `Army`（空 = 全卡池）按这张表落。
+        /// <para>🆕 会话457（2026-12-27）：补齐官方在售 13 件（原先只认 4 个旧阵营，其余 9 件落 Standard）。
+        /// 判据 = `d:/2/tools/assetripper_out/ExportedProject/Assets/Booster Pack Standard*.prefab` 逐棵读
+        /// `openBoosterPack` 的 PPtr guid → 对应 `Booster Open *.asset`（17 棵逐棵解析，下表逐条命中）：
+        /// `Orks Goff → Orks` · `Aeldari SaimHann → SaimHann` · `Chaos SM Black Legion → BlackLegion` ·
+        /// `TauEmpire → Tau`（⚠️ 通用档 `Booster Pack Standard.prefab` 的 boosterName 也写 TauEmpire，但 cue 是 Standard ——
+        /// 官方在售那件走 `Booster Pack Standard TauEmpire.prefab` ⇒ Tau）· `Sororitas → Sororitas` ·
+        /// `Genestealers → Tyranid`（与 Leviathan 共用）· `Astra Militarum → AstraMilitarum` ·
+        /// `Space Marines Dark Angels → Ultramarines`（原版共用）· `Emperors Children → Emperors Children`
+        /// （它的 boosterName 写 Armies/Ultramarines，cue 却是自己的）。原 4 条（Ultramarines/Sautekh/SpaceWolves/Leviathan）不变。
+        /// 未知 / 空 → `Booster Open Standard`（全卡池通用档）。</para></summary>
         public static string BoosterOpenCue(string army)
         {
             switch (army)
@@ -150,6 +160,15 @@ namespace CardPresentation
                 case "Sautekh": return "Booster Open Sautekh";
                 case "SpaceWolves": return "Booster Open Space Wolves";
                 case "Leviathan": return "Booster Open Tyranid";
+                case "Goff": return BoosterOpenOrksCue;                              // Booster Pack Standard Orks Goff(+Expansion) 实读
+                case "SaimHann": return BoosterOpenSaimHannCue;                      // Booster Pack Standard Aeldari SaimHann
+                case "BlackLegion": return BoosterOpenBlackLegionCue;                // Booster Pack Standard Chaos SM Black Legion
+                case "TauEmpire": return BoosterOpenTauCue;                          // Booster Pack Standard TauEmpire（不是通用档 Standard）
+                case "Sororitas": return BoosterOpenSororitasCue;                    // Booster Pack Standard Sororitas
+                case "Genestealers": return "Booster Open Tyranid";                  // Booster Pack Standard Genestealers（与 Leviathan 共用）
+                case "AstraMilitarum": return BoosterOpenAstraMilitarumCue;          // Booster Pack Standard Astra Militarum
+                case "DarkAngels": return "Booster Open Ultramarines";               // Booster Pack Standard Space Marines Dark Angels（原版共用）
+                case "EmperorsChildren": return BoosterOpenEmperorsChildrenCue;      // Booster Pack Standard Emperors Children
                 default: return "Booster Open Standard";
             }
         }

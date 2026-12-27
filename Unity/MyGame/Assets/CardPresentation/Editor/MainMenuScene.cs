@@ -861,25 +861,25 @@ public static class MainMenuScene
         //      （`WindowButton` 只由 `MenuDraw.Hit` 建 ⇒ 数量就是「有几颗能点」）；
         //   ④ 指针实测：`Shop` 图标中心 / 事件钮图标中心 ⇒ `ButtonAt` 谁都取不到（**另配一颗正对照**：
         //      `Collection` 图标中心**必须**取得到它自己 —— 否则「取到 null」也可能是指针这条路本身坏了）。
-        Section("★ 2026-12-26 用户新口径：恢复原版五颗导航（玩/收藏/商店/奖励/社交）；自建第 6 颗 Event 仍隐藏");
+        Section("★ 2026-12-27 用户新口径：奖励（REWARDS）导航钮隐藏（Rewards 区块不做）；余下 玩/收藏/商店/社交 四颗照常显示，自建第 6 颗 Event 仍隐藏");
         {
             var navBar = FindChild(nav, "Buttons Container");
             CheckTrue(navBar != null, "（前提）`Buttons Container` 在场");
             var shownNav = new[] { "Main Menu Navigation Button - Home", "Main Menu Navigation Button - Collection",
-                                   "Main Menu Navigation Button - Shop", "Main Menu Navigation Button - Rewards",
+                                   "Main Menu Navigation Button - Shop",
                                    "Main Menu Navigation Button - Social" };
-            var hiddenNav = new[] { "Event Navigation Button" };
+            var hiddenNav = new[] { "Main Menu Navigation Button - Rewards", "Event Navigation Button" };
             for (int i = 0; i < shownNav.Length; i++)
             {
                 var nS = menu.Find(shownNav[i]);
                 CheckTrue(nS != null && nS.gameObject.activeSelf,
-                          $"★ 恢复显示的导航钮 `{shownNav[i]}` **`activeSelf` = true**（原版五颗之一）");
+                          $"★ 显示着的导航钮 `{shownNav[i]}` **`activeSelf` = true**（2026-12-27 口径：玩/收藏/商店/社交 四颗照常）");
             }
             for (int i = 0; i < hiddenNav.Length; i++)
             {
                 var nH = menu.Find(hiddenNav[i]);
                 CheckTrue(nH != null,
-                          $"★ 隐藏的导航钮 `{hiddenNav[i]}` **节点照建着**（⛔ 隐藏不是删除：几何 / 文案 / 图标都在，"
+                          $"★ 隐藏的导航钮 `{hiddenNav[i]}` **节点照建着**（⛔ 隐藏不是删除：几何 / 文案 / 图标 / 红点都在，"
                         + "恢复开关一翻就回来；把 `NavButton` 改成「干脆不建节点」⇒ 本条红）");
                 if (nH == null) continue;
                 CheckTrue(!nH.gameObject.activeSelf,
@@ -887,13 +887,13 @@ public static class MainMenuScene
                 CheckTrue(FindChild(nH, "Hit") == null,
                           $"★ …`{hiddenNav[i]}` **没有命中区 `Hit`**（⛔ 只 `SetActive(false)` 不够："
                         + "历史坑「藏起来了却点得到」；本仓的命中靠另建的 `MenuDraw.Hit` + `WindowButton` ⇒ **不建 = 点不到**）");
-                CheckTrue(FindChild(nH, "Image") != null && FindChild(nH, "Text Background") != null,
-                          $"★ …`{hiddenNav[i]}` 的**子件都还在**（图标 + 文案条）—— 隐藏不许顺手砍树");
+                CheckTrue(FindChild(nH, "Image") != null && FindChild(nH, "Text Background") != null && FindChild(nH, "Badge Highlight") != null,
+                          $"★ …`{hiddenNav[i]}` 的**子件都还在**（图标 + 文案条 + 红点节点）—— 隐藏不许顺手砍树；整颗 inactive ⇒ 红点也不渲染");
             }
 
             var navWbs = navBar != null ? navBar.GetComponentsInChildren<WindowButton>(true) : new WindowButton[0];
-            Check(navWbs.Length, 5,
-                  "★ `Buttons Container` 子树里**恰好 5 颗 `WindowButton`**（= 恢复后的原版五颗导航钮；自建 Event 那颗隐藏不建命中）"
+            Check(navWbs.Length, 4,
+                  "★ `Buttons Container` 子树里**恰好 4 颗 `WindowButton`**（= 当前显示的 玩/收藏/商店/社交；隐藏的 Rewards 与自建 Event 都不建命中）"
                 + " —— `WindowButton` 只由 `MenuDraw.Hit` 建 ⇒ 这个数就是「有几颗能点」");
 
             // ④ 指针实测（正对照 + 两个反例，三条一起看才有鉴别力）
@@ -920,9 +920,10 @@ public static class MainMenuScene
                 var cRewards = MenuCheck.PointerFramePxFromDesign(new Vector2(82.8f, 675.1f), frame);    // Rewards 图标中心
                 var wbRewards = NavHitButton(menu, "Rewards");
                 var gotRewards = navPl.ButtonAt(cRewards.x, cRewards.y);
-                CheckTrue(wbRewards != null && gotRewards == wbRewards,
-                          "★ 指针落在 **`Rewards` 图标中心**（设计 82.8, 675.1）⇒ 命中恢复后的 Rewards 自己那颗 `WindowButton`"
-                        + $"（实得 `{(gotRewards != null ? gotRewards.name : "<null>")}`）");
+                CheckTrue(wbRewards == null && gotRewards == null,
+                          "★ 指针落在 **`Rewards` 图标中心**（设计 82.8, 675.1）⇒ **谁都点不到**（2026-12-27 用户口径：奖励界面隐藏 ⇒ Rewards 节点 inactive + 不建命中区 ⇒ 没有 `WindowButton`；"
+                        + "实得 `" + (gotRewards != null ? gotRewards.name : "<null>") + "`，`NavHitButton(Rewards)` = " + (wbRewards != null ? "非 null" : "null") + "）"
+                        + " —— 🧨 若 Rewards 又变成可见/可命中（隐藏失效）⇒ 本条红");
                 var cSocial = MenuCheck.PointerFramePxFromDesign(new Vector2(82.8f, 828.4f), frame);     // Social 图标中心
                 var wbSocial = NavHitButton(menu, "Social");
                 var gotSocial = navPl.ButtonAt(cSocial.x, cSocial.y);
@@ -936,13 +937,22 @@ public static class MainMenuScene
                         + $"（实得 `{(gotEvent != null ? gotEvent.name : "<null>")}`）");
             }
 
-            // 开关与判据口本身也钉一下（2026-12-26 新口径：恢复原版五颗；自建 Event 第6颗隐藏）
+            // 开关与判据口本身也钉一下（2026-12-27 新口径：只隐奖励一颗；旧两颗口径存档支 OnlyPlayAndCollection 保持 false）
             CheckTrue(!MainMenuRuntime.OnlyPlayAndCollection,
-                      "★ 开关 `MainMenuRuntime.OnlyPlayAndCollection` = **false**（2026-12-26 用户恢复五颗）");
+                      "★ 开关 `MainMenuRuntime.OnlyPlayAndCollection` = **false**（2026-10-24 旧两颗口径存档支保持关闭；不许把其它颗一起隐藏）");
+            CheckTrue(MainMenuRuntime.RewardsHidden,
+                      "★ 开关 `MainMenuRuntime.RewardsHidden` = **true**（2026-12-27 用户口径：奖励界面隐藏、Rewards 区块不做；恢复 = 改回 false）");
             CheckTrue(MainMenuRuntime.NavItemShown(0) && MainMenuRuntime.NavItemShown(1)
-                   && MainMenuRuntime.NavItemShown(2) && MainMenuRuntime.NavItemShown(3)
+                   && MainMenuRuntime.NavItemShown(2) && !MainMenuRuntime.NavItemShown(3)
                    && MainMenuRuntime.NavItemShown(4) && !MainMenuRuntime.NavItemShown(5),
-                      "★ `NavItemShown` 逐颗 = **显示·显示·显示·显示·显示·隐藏** —— 原版五颗 + 自建 Event 隐藏");
+                      "★ `NavItemShown` 逐颗 = **显示·显示·显示·隐藏·显示·隐藏** —— 玩/收藏/商店/社交 四颗照常；仅奖励（2026-12-27）与自建 Event 隐藏");
+            {
+                // 逐颗独立断（期望值写死字面量，⛔ 不读实现）：只有 idx 3 因奖励隐藏而变，其余颗语义不变。
+                var wantNavShown = new[] { true, true, true, false, true, false };
+                for (int wi = 0; wi < wantNavShown.Length; wi++)
+                    Check(MainMenuRuntime.NavItemShown(wi), wantNavShown[wi],
+                          $"★ `NavItemShown({wi})` = **{wantNavShown[wi]}**（2026-12-27 口径逐颗：0玩/1收藏/2商店/4社交 显示；3奖励隐藏；5自建 Event 隐藏）");
+            }
         }
 
         // ============================================================ 🆕 **2026-10-23（活动线 `L01`/`L03` 收尾）：
@@ -1340,14 +1350,14 @@ public static class MainMenuScene
                 }
                 else
                 {
-                    // 🔴 **2026-10-24（用户口径 · 就地改写期望值）**：第 3~6 颗**已隐藏**（判据 →
-                    //   `MainMenuRuntime.OnlyPlayAndCollection`）⇒ `SetNavToggle` 对它们是**有意不动灯**。
+                    // 🔴 **就地改写期望值**：这一版 `NavItemShown(i)==false` 的颗（2026-12-27 起 = 奖励 idx3 按 `RewardsHidden`
+                    //   ＋ 自建 Event idx5；旧两颗口径存档支见 `OnlyPlayAndCollection`）⇒ `SetNavToggle` 对它们是**有意不动灯**。
                     //   这不是「弱化断言」，是**换了一个期望值**：
                     //   灯必须**原地不动**，且六颗里仍然**恰好一颗**亮（⛔ 不许把灯挪到一棵 `SetActive(false)`
-                    //   的子树里 —— 那样可见那两颗的高亮会被撤掉、左栏变成一颗都不亮）。
+                    //   的子树里 —— 那样可见那颗的高亮会被撤掉、左栏变成一颗都不亮）。
                     Check(menu.SelectedNav, navBeforeI,
                           $"★ `SetNavToggle({(MainMenuRuntime.NavigationPanelToggleType)i})`"
-                        + $"（= `{navOrder2[i]}`，**已按 2026-10-24 口径隐藏**）⇒ **灯原地不动**"
+                        + $"（= `{navOrder2[i]}`，**当前口径隐藏** `NavItemShown=false`：奖励按 2026-12-27 `RewardsHidden`、Event 自建恒隐）⇒ **灯原地不动**"
                         + "（🧨 把 `SelectNav` 里那条 `NavItemShown` 早退删掉 ⇒ 本条红）");
                     Check(litI, 1,
                           $"…六颗里仍然**恰好一颗**亮着（实测 {litI} 颗）—— 隐藏那颗不许把灯带走");
@@ -2339,10 +2349,10 @@ public static class MainMenuScene
         //   ⇒ `Tutorial` = **col3 / row1**（x = `205 + 3×555` = **1870**），行顶 = `182.8 + 414.4 + 20` = **617.2**。
         //   ⚠️ 本条与下面 §「战斗入口」那几条 `CheckCard` 是**一对**：改一条必须改另一条
         //   （上一轮 `1x1 → 1x2` 改名只改一半、第一趟 7 条假红，就是这一族）。
-        // 🆕 会话452 golden 7 卡（412×319，列步426，行步333，原点188.4/280.8）：Tutorial=col3/row0；Draft=col1/row1。
-        CheckCard(menu, "Base Game Mode Container 1x1 - Tutorial", 1466.4f, 412f, 319f,
-                  "播放教程（golden col3/row0 —— 旧1x2大卡已废）", 280.8f);
-        CheckCard(menu, "Draft Game Mode Container 1x2", 614.4f, 412f, 319f, "Draft（golden col1/row1）", 613.8f);
+        // 🆕 会话456 原版尺寸/形状：Tutorial=col4/row1（1×1 · 535×414.4，顶 617.2）；Draft=col3 tall（1×2 · 535×848.8，顶 182.8）。
+        CheckCard(menu, "Base Game Mode Container 1x1 - Tutorial", 2425f, 535f, 414.4f,
+                  "播放教程（原版 1×1 · col4/row1）", 617.2f);
+        CheckCard(menu, "Draft Game Mode Container 1x2", 1870f, 535f, 848.8f, "选秀（原版 1×2 · col3 tall）", 182.8f);
 
         // ============================================================ 🆕 2026-10-17（A789 收口 · 用户拍板「按建议执行」）
         // 模式卡的**命中区** —— 「卡建出来了」≠「点得动」。
@@ -2436,9 +2446,9 @@ public static class MainMenuScene
                 //   ⇒ Home：x 4.6..160.9 / y 顶+3.0..顶+157.7 = **156.3 × 154.7**；
                 //     其余四颗：x 9.3..156.2 / y 顶+1.7..顶+157.7 = **146.9 × 156.0**。
                 //   判据（逐字段实读 + 为什么必须改）→ `资料/普查产出_1022/W62_缺陷诊断.md` §D2。
-                // 🔴 **2026-10-24（用户口径）**：`Shop` / `Rewards` / `Social` 三颗**已隐藏**（不显示、命中区不建）
-                //   ⇒ 它们的 `Hit` 这一条**必须改成反向断言**（「没有命中区」= 点不到），⛔ 不是删掉。
-                //   显示着的那两颗仍然按原版可射线件的并集量。
+                // 🔴 **2026-12-27（用户口径）**：`Rewards`（idx 3）**隐藏**（`RewardsHidden`；节点照建、`SetActive(false)`、命中区不建）；
+                //   其余显示着的四颗（Home/Collection/Shop/Social）仍按原版可射线件的并集量 `Hit`。
+                //   ⚠️ 隐藏的颗走 else 分支：`Hit` 这一条**必须改成反向断言**（「没有命中区」= 点不到），⛔ 不是删掉。
                 if (MainMenuRuntime.NavItemShown(i))
                 {
                     mbox(FindChild(nb, "Hit"), $"导航钮 `{navNames[i]}` 的命中区 `Hit`",
@@ -2451,8 +2461,8 @@ public static class MainMenuScene
                 else
                 {
                     CheckTrue(FindChild(nb, "Hit") == null,
-                              $"★ 导航钮 `{navNames[i]}` **已按 2026-10-24 用户口径隐藏 ⇒ 没有命中区**"
-                            + "（节点照建、`SetActive(false)`；命中区不建 ⇒ 真鼠标点不到）"
+                              $"★ 导航钮 `{navNames[i]}` **已按当前用户口径隐藏 ⇒ 没有命中区**"
+                            + "（2026-12-27 起 Rewards 因 `RewardsHidden` 隐藏；节点照建、`SetActive(false)`；命中区不建 ⇒ 真鼠标点不到）"
                             + " —— 🧨 改回「建完命中区再 SetActive(false)」⇒ 本条红（那就是「看不见却点得到」）");
                 }
             }
@@ -2485,13 +2495,13 @@ public static class MainMenuScene
                  + "高 945.5651 就是本文件 `CardRow0Top` 那条注释里的「内容高 945.6」");
             {
                 var tut = menu.Find("Base Game Mode Container 1x1 - Tutorial");
-                // 🆕 会话452 golden 7 卡（mod 适配 FlexibleGridLayout ItemSize=412×319）
-                mbox(tut, "模式卡 `Tutorial`", 412f, 319f,
-                     "golden 实测/Team2v2Probe.AdaptMainMenu：7卡时 ItemSize=412×319（旧手挑535×414.4作废）");
+                // 🆕 会话456：恢复原版 `Base Game Mode Container 1x1` 的原始尺寸 535×414.4（会话452 的 mod 适配 ItemSize 412×319 已撤）。
+                mbox(tut, "模式卡 `Tutorial`", 535f, 414.4f,
+                     "原版 `Base Game Mode Container 1x1`：m_SizeDelta 535×414.4 = FlexibleGridLayout itemSize（设计档原值，⛔ 不再缩成 412×319）");
                 var prac = menu.Find("Base Game Mode Container 1x1 - Practice");
-                mbox(prac, "模式卡 `Practice`", 412f, 319f, "同上（golden 412 × 319）");
-                mbox(FindChild(prac, "Hit"), "模式卡 `Practice` 的命中区 `Hit`", 412f, 319f,
-                     "命中区=整张 golden 卡 412×319（原版卡自己挂 EverguildButton、没有 Hit 子件）");
+                mbox(prac, "模式卡 `Practice`", 535f, 414.4f, "同上（原版 1×1 · 535×414.4）");
+                mbox(FindChild(prac, "Hit"), "模式卡 `Practice` 的命中区 `Hit`", 535f, 414.4f,
+                     "命中区=整张原版 1×1 卡 535×414.4（原版卡自己挂 EverguildButton、没有 Hit 子件）");
             }
         }
 
@@ -2568,18 +2578,19 @@ public static class MainMenuScene
                             + "改回「先收集者赢」⇒ 这一点会落到前兄弟 `Home`");
                 }
                 // ---- ③ 真机那一击的原点（2026-10-22 W62-D2 的现场）----
-                // 🆕 2026-12-26（会话440 宿主实跑改期望）：会话438 恢复原版五颗左导航（玩/收藏/商店/奖励/社交）⇒
-                //   Shop/Rewards 重新可见可点，这一击不再「谁也点不到」。改为正向断言：画布 (73.5,615) 落在**奖励**图标区
-                //   ⇒ 必须命中 `Rewards` 那一颗（不是整钮高度导致的 `Shop`，也不是 null）。旧反向断言（2026-10-24 隐藏口径）过期。
+                // 🔴 2026-12-27（会话455 · 用户口径）：奖励（REWARDS）界面隐藏（`RewardsHidden = true`）⇒ Rewards 钮节点照建但无命中区。
+                //   画布 (73.5, 615.0) 落在**奖励图标区**；它同时也在 Shop 命中区下沿（设计 607.8）之下 ⇒ 反例成立：**谁也点不到**。
+                //   （2026-12-26 会话440 曾按「恢复五颗」把它改成期望命中 Rewards；本轮新口径覆盖，改回反向断言。）
+                //   🧨 若 Rewards 仍建命中区/仍有 WindowButton（隐藏失效）⇒ gotReal 非 null ⇒ 本条红。
                 {
                     var pReal = MenuCheck.PointerFramePxFromDesign(new Vector2(73.5f, 615f), d2Btn[1].transform);
                     var gotReal = PointerLayer.Instance.ButtonAt(pReal.x, pReal.y);
                     var wantRewards = NavHitButton(menu, "Rewards");
-                    CheckTrue(wantRewards != null && gotReal == wantRewards,
-                              "★ ③ 真机那一击的画布点（**73.5, 615.0** —— 落在奖励图标区）⇒ 命中 **`Rewards`**（五颗导航已恢复）"
-                            + $"（实得 `{(gotReal != null ? gotReal.name : "<null>")}`"
-                            + (gotReal != null && gotReal.transform.parent != null ? " @ " + gotReal.transform.parent.name : "") + "）"
-                            + " —— 旧「命中区 = 整钮高」的缺陷下这一点会错落到 `Shop`；隐藏口径已作废");
+                    CheckTrue(wantRewards == null && gotReal == null,
+                              "★ ③ 真机那一击的画布点（**73.5, 615.0** —— 落在奖励图标区）⇒ **谁都点不到**（2026-12-27 用户口径：奖励界面隐藏 ⇒ Rewards 钮无命中区、无 `WindowButton`）"
+                            + $"（`ButtonAt` 实得 `{(gotReal != null ? gotReal.name : "<null>")}`"
+                            + (gotReal != null && gotReal.transform.parent != null ? " @ " + gotReal.transform.parent.name : "") + "`；`NavHitButton(Rewards)` = " + (wantRewards != null ? "非 null" : "null") + "）"
+                            + " —— 旧「命中区 = 整钮高」的缺陷下这一点会错落到 `Shop`；2026-12-26 的正向期望已按 2026-12-27 新口径翻转");
                 }
             }
         }
@@ -2599,11 +2610,12 @@ public static class MainMenuScene
         //   **first-fit 不留洞**；Skirmish / Ranked / Draft 的尺寸档按原版 prefab 名改成 **1×2**。
         //   🔴 **2026-10-11（`A1522⑤`）那一版只把 `Practice`/`Tutorial` 的上下换了**，三张 `1×2` 的列位
         //   仍与实拍不符 ⇒ **2026-10-13 整列重排**（上面那一段）；`Practice`/`Tutorial` 的**上下未变**。
-        // 🆕 会话452 golden 7 卡：Skirmish=col0/row0；Ranked节点(标题经典)=col0/row1；Practice=col2/row1。
-        CheckCard(menu, "Base Game Mode Container 1x2 - Skirmish", 188.4f, 412f, 319f, "Skirmish（golden col0/row0）", 280.8f);
-        CheckCard(menu, "Base Game Mode Container 1x2 - Ranked", 188.4f, 412f, 319f, "经典（golden col0/row1 · 节点名沿用-Ranked）", 613.8f); B99E7_Assert.Run(_sink); B102RAID_Assert.Run(_sink);
-        CheckCard(menu, "Base Game Mode Container 1x1 - Practice", 1040.4f, 412f, 319f,
-                  "Practice（golden col2/row1）", 613.8f);
+        // 🆕 会话456（用户口径：模式卡恢复原版尺寸/混合形状/可横滚）：原版 rows=2 first-fit 5 列 ——
+        //   Skirmish 1×2=col0 tall · Ranked节点(标题经典) 1×2=col1 tall · 2v2/在线=col2 上/下 · Draft 1×2=col3 tall · Practice/Tutorial=col4 上/下。
+        CheckCard(menu, "Base Game Mode Container 1x2 - Skirmish", 205f, 535f, 848.8f, "Skirmish（原版 1×2 · col0 tall）", 182.8f);
+        CheckCard(menu, "Base Game Mode Container 1x2 - Ranked", 760f, 535f, 848.8f, "经典（原版 1×2 · col1 tall · 节点名沿用-Ranked）", 182.8f); B99E7_Assert.Run(_sink); B102RAID_Assert.Run(_sink);
+        CheckCard(menu, "Base Game Mode Container 1x1 - Practice", 2425f, 535f, 414.4f,
+                  "Practice（原版 1×1 · col4 row0）", 182.8f);
 
         // ============================================================ 🔴 **2026-10-11（A1521⑦）· 正反成对**
         // **① 「零洞」**（结构）：按 `(col,row)` 扫一遍 —— **不许有「上半格有卡、下半格空着」的列**（反过来也不许）。
@@ -2622,9 +2634,13 @@ public static class MainMenuScene
         //   `Base Game Mode Container 1x1` 那一族取的**（原版由 liveop 服务端数据决定、本地查不到）
         //   —— 见 `Shell/MainMenuRuntime.cs` 的 `BuildGameModes` 那段。
         {
-            // 🆕 会话452 golden 7 卡：两行四列小卡（412×319 · spacing14 · col188.4+426c · row280.8+333r）。取代旧手挑5+1零洞断言。
+            // 🆕 会话456：撤掉会话452 的 mod 适配档（412×319 · spacing14 · 全同屏），恢复原版 prefab 原始尺寸 + rows=2 first-fit + 超视口可横滚。
+            //   期望 = 原版字面量：x = 205 + 555c · y = 182.8 + 434.4r · w535 · h 848.8(tall)/414.4(1×1)。逐卡槽位 = 小冲突 col0tall · 经典 col1tall · 2v2 col2r0 · 选秀 col3tall · 在线 col2r1 · 练习 col4r0 · 播放教程 col4r1。
             var gmRoot = menu.Find("GameModes");
             CheckTrue(gmRoot != null, "（前提）`GameModes` 子树在");
+            float[] gmx = { 205f, 760f, 1315f, 1870f, 1315f, 2425f, 2425f };
+            float[] gmy = { 182.8f, 182.8f, 182.8f, 182.8f, 617.2f, 182.8f, 182.8f };
+            float[] gmh = { 848.8f, 848.8f, 414.4f, 848.8f, 414.4f, 414.4f, 414.4f };
             int gmCount = 0; bool gmGoldenOk = true;
             for (int gi = 0; gi < MainMenuRuntime.GoldenCardCountForTest; gi++)
             {
@@ -2636,18 +2652,27 @@ public static class MainMenuScene
                 float ax1, ay1, ax2, ay2;
                 if (gq1 != null && QuadPxRect(gq1, out ax1, out ay1, out ax2, out ay2))
                 {
-                    var er = MainMenuRuntime.GoldenCardRect(gi);
-                    if (Mathf.Abs(ax1 - er.x1) > 0.6f || Mathf.Abs(ay1 - er.y1) > 0.6f || Mathf.Abs((ax2 - ax1) - 412f) > 0.6f || Mathf.Abs((ay2 - ay1) - 319f) > 0.6f) gmGoldenOk = false;
-                    CheckNear(ax1, er.x1, 0.6f, $"golden 卡[{gi}] 渲染左沿 = {er.x1}px（列步426）");
-                    CheckNear(ay1, er.y1, 0.6f, $"golden 卡[{gi}] 渲染顶 = {er.y1}px（行步333）");
-                    CheckNear(ax2 - ax1, 412f, 0.6f, $"golden 卡[{gi}] 宽 = 412px");
-                    CheckNear(ay2 - ay1, 319f, 0.6f, $"golden 卡[{gi}] 高 = 319px（7卡 mod 适配尺寸）");
+                    // 卡图节点自带整卡矩形（取景/视差只动 UV，不改 quad 尺寸；offset=0 时即使整卡在画布右侧外也照建，仅屏幕自然截断）。
+                    if (Mathf.Abs(ax1 - gmx[gi]) > 0.6f || Mathf.Abs(ay1 - gmy[gi]) > 0.6f || Mathf.Abs((ax2 - ax1) - 535f) > 0.6f || Mathf.Abs((ay2 - ay1) - gmh[gi]) > 0.6f) gmGoldenOk = false;
+                    CheckNear(ax1, gmx[gi], 0.6f, $"golden 卡[{gi}] 渲染左沿 = {gmx[gi]}px（原版列步 555）");
+                    CheckNear(ay1, gmy[gi], 0.6f, $"golden 卡[{gi}] 渲染顶 = {gmy[gi]}px（原版行步 434.4）");
+                    CheckNear(ax2 - ax1, 535f, 0.6f, $"golden 卡[{gi}] 宽 = 535px（原版 itemSize.x）");
+                    CheckNear(ay2 - ay1, gmh[gi], 0.6f, $"golden 卡[{gi}] 高 = {gmh[gi]}px（原版 1×2 tall / 1×1 小卡）");
                 }
                 else { CheckTrue(false, $"golden 卡[{gi}] 量不到渲染矩形（Background Image 无 ImageQuad）"); gmGoldenOk = false; }
             }
             Check(gmCount, 7, "★ 主菜单模式卡 = golden 7 张（含 2v2、在线对战；旧手挑5+1已废）");
-            CheckTrue(gmGoldenOk, "★ golden 7 卡逐卡矩形 = 两行四列 412×319 全部对齐（小冲突/经典/2v2/选秀/在线对战/练习/播放教程）");
-            CheckTrue(MainMenuRuntime.GoldenCardRect(6).x2 <= 1920f, "★ 7 卡全部同屏（最右卡右缘 1878.4 ≤ 1920，无横滚）");
+            CheckTrue(gmGoldenOk, "★ golden 7 卡逐卡渲染矩形 = 原版混合尺寸 535×(848.8|414.4) · rows=2 first-fit 五列全部对齐（小冲突/经典/2v2/选秀/在线对战/练习/播放教程）");
+            {
+                // 滚动口径（静态）：内容右缘 2960 > 视口右缘 1920；max offset 1040 时最右列（col4 练习/播放教程 2425..2960）整张进入视口。
+                var vpR = MainMenuRuntime.ModeViewportForTest;
+                var rr6 = MainMenuRuntime.GoldenCardRect(6);
+                float maxOff = Mathf.Max(0f, MainMenuRuntime.ModeContentX2ForTest - vpR.x2);
+                CheckNear(MainMenuRuntime.ModeContentX2ForTest, 2960f, 0.1f, "★ `ModeContentX2` = 实际最右列右缘 2960（CardCol0 205 + 4×555 + 535）");
+                CheckNear(maxOff, 1040f, 0.1f, "★ 横向滚动最大偏移 MaxOffset = 2960 − 1920 = 1040px");
+                CheckTrue(rr6.x2 > 1920f && Mathf.Abs((rr6.x2 - maxOff) - vpR.x2) <= 0.1f && (rr6.x1 - maxOff) >= vpR.x1 - 0.01f,
+                           "★ 7 卡不再全部同屏：初始视口只见 col0..col2（+col3 左缘片）；滚到 max offset 后最右 Tutorial 整张可见（1385..1920 ⊆ 167.04..1920）");
+            }
         }
         // ============================================================ 排位卡的「段位印玺」行（`A1521⑧`）
         // 判据 = `资料/普查产出_第十七会话/S_排位卡印玺条.md`
@@ -16062,8 +16087,8 @@ public static class MainMenuScene
         CheckFits(FindChild(menu.Find("Main Menu Navigation Button - Home"), "Text"), 146.92f, "`PLAY` 放得进 146.9px 的条");
         CheckFits(FindChild(menu.Find("Main Menu Navigation Button - Collection"), "Text"), 146.92f,
                   "`COLLECTION` 放得进 146.9px 的条（**这条就是 autosize 的判据**）");
-        CheckFits(FindChild(menu.Find("Base Game Mode Container 1x1 - Tutorial"), "Event Title"), 380f,
-                  "golden 播放教程卡标题放得进 380px 的框（412 宽卡内缩 18/14，44px 字）");
+        CheckFits(FindChild(menu.Find("Base Game Mode Container 1x1 - Tutorial"), "Event Title"), 513.6959f,
+                  "★ 播放教程卡标题（原版 Event Title：fs58.8 auto[18~72] · 原版框 513.6959×55.708，左缩 13）放得进 513.6959px 的框（会话456 恢复原版档；旧 golden 380px/44px 已撤）");
 
         // 🆕 2026-09-25：标题的**竖直位置**（`项目任务.md` §三 第 15 条 第 63 行）——
         // 原来只断**宽度**，位置错了也照绿。
@@ -16090,7 +16115,11 @@ public static class MainMenuScene
         //   暗带顶 **1396.00** · `Event Title` 顶 **1421.08** ⇒ **25.08**（= (105.866 − 55.708)/2）。
         //   ⚠️ 旧期望 `3.41 / 59.12` 是「暗带里有两个孩子」那一档（`Base 1x1` + 两个倒计时变体）—— **已过期**。
         {
-            // 🆕 会话452 golden：模式卡底部重新有「结束于：」行（日期来自 liveop endDate）—— 旧「X4 无倒计时」口径作废。
+            // 🆕 会话456：标题/结束行按各自卡高**贴底**排（不再钉在 319 高小卡的固定 y）。播放教程 = 原版 1×1 · col4 row1（x2425..2960 · y617.2..1031.6）。
+            //   底部压暗带/标题/日期全部采用原版 prefab 实读值（Base Game Mode Container 1x1 / Ranked·Skirmish 1x2 同值）：
+            //     暗带 = 贴底高 105.8657（底缩 2.6）⇒ 卡底 1031.6 → 暗带底 1029.0 · 暗带顶 923.1343；
+            //     Event Title 顶 = 暗带顶 + 3.41（fs58.8 auto[18~72] base36 · 框 513.6959×55.708）；倒计时行顶 = 暗带顶 + 61.73（fs42.95 / 40.7607 / fs40）。
+            //   ⇒ 长卡多出的高度全部留给顶部美术（竖长 1×2 卡顶部美术占比更高），标题仍靠下、日期在卡底。
             var mcard = menu.Find("Base Game Mode Container 1x1 - Tutorial");
             float bx1 = 0f, by1 = 0f, bx2 = 0f, by2 = 0f, tx1 = 0f, ty1 = 0f, tx2 = 0f, ty2 = 0f;
             bool okBand = RenderedRect(FindChild(mcard, "TextDarkening"), out bx1, out by1, out bx2, out by2)
@@ -16098,19 +16127,31 @@ public static class MainMenuScene
             CheckTrue(okBand, "前提：播放教程卡的 `TextDarkening` 与 `Event Title` 都量得到渲染矩形");
             if (okBand)
             {
+                CheckNear(by1, 923.13f, 0.6f, "★ 原版暗带：1×1 row1 卡底 1031.6 − 2.6 − 105.8657 ⇒ 暗带顶 = 923.13（随卡底贴底，不是旧 golden 的固定 y）");
+                CheckNear(by2, 1029.0f, 0.6f, "★ 原版暗带底 = 卡底 1031.6 − 2.6 = 1029.0");
                 CheckTrue(tx1 >= bx1 - 0.5f && tx2 <= bx2 + 0.5f && ty1 > by1 && ty2 < by2,
-                          "★ golden：标题整块落在底部压暗带内（左对齐、不越界）");
-                CheckTrue((ty1 - by1) > 4f && (by2 - ty2) > 40f, "★ golden：标题靠暗带上部，下方留出「结束于：」行空间");
+                          "★ 标题整块落在底部压暗带内（左对齐、不越界）");
+                // 文字布局框：标题顶 = 暗带顶 + 3.41（原版 VLG 实读）；RenderedRect 量的是 TMP 实际字形盒（比布局框再内缩数 px）⇒ 只钉「落在暗带上部」的区间。
+                CheckTrue((ty1 - by1) >= 1.0f && (ty1 - by1) <= 14f,
+                          $"★ 标题贴底排：渲染顶距原版暗带顶 = {ty1 - by1:F2}px（布局框顶 = 暗带顶 + 3.41，fs58.8 auto[18~72]；实际字形盒再内缩数 px）");
+                CheckTrue((by2 - ty2) > 40f, "★ 标题底距暗带底 > 40px（留给「结束于：」行：行顶 = 暗带顶 + 61.73）");
             }
             CheckTrue(FindChild(mcard, "Timer Prefix") != null && FindChild(mcard, "Timer Icon") != null && FindChild(mcard, "Timer Text") != null,
-                      "★ golden：播放教程卡底部有 `结束于：` 前缀 / 时钟图标 / 日期文本");
+                      "★ 播放教程卡底部有 `结束于：` 前缀 / 时钟图标 / 日期文本");
+            {
+                float sx1 = 0f, sy1 = 0f, sx2 = 0f, sy2 = 0f, dx1 = 0f, dy1 = 0f, dx2 = 0f, dy2 = 0f;
+                bool okSub = okBand && RenderedRect(FindChild(mcard, "Timer Prefix"), out sx1, out sy1, out sx2, out sy2)
+                            && RenderedRect(FindChild(mcard, "Timer Text"), out dx1, out dy1, out dx2, out dy2);
+                CheckTrue(okSub && sy1 > ty2 - 0.5f && sy1 > by1 + 52f && dy2 <= by2 + 1.5f && dx2 <= bx2 + 0.5f,
+                          "★ 「结束于：」前缀与日期整行落在标题下方、仍在暗带内（行顶 ≈ 暗带顶 + 61.73，中文/英文均不溢出卡底右缘）");
+            }
             CheckTrue(FindChild(mcard, "Timer Text") != null && TextOf(FindChild(mcard, "Timer Text")) == MainMenuRuntime.GoldenDateText(MainMenuRuntime.GoldenEnd2099Ms),
-                      "★ golden：日期 = 2099年12月31日（Tutorial endDate 4102444800000 的显示日）");
+                      "★ 日期 = 2099年12月31日（Tutorial endDate 4102444800000 的显示日；写进 Timer Text 的静态日期，⛔ 不挂相对倒计时组件）");
         }
         MeasureText(FindChild(prof, "Player Name"), "Player Name", 32f);
         MeasureText(FindChild(chat, "Message Preview"), "Player Name: Message", 18f);
         MeasureText(FindChild(menu.Find("Base Game Mode Container 1x1 - Tutorial"), "Event Title"),
-                    "播放教程", 44f);   // 🆕 会话452 golden：标题=官方 MainMenu/Tutorial/PlayTutorial「播放教程」，44px（旧「教学」58.8 作废）
+                    "播放教程", 58.8f);   // 🆕 会话456：标题词条=官方 MainMenu/Tutorial/PlayTutorial「播放教程」；字号回原版 prefab Event Title fs58.8 auto[18~72]（旧 golden 44px 已撤）
         // 🔴 **2026-10-11（界面复刻 · A1493②）**：这两条的**标注串改了** —— 导航文案不再写死英文，
         //   改走 `Loc.T`（键名与中文出处 = `Core/Loc.cs` 的 E1 那一节）⇒ 屏上是 **游戏 / 收藏**（2026-10-14 官方 zh-CN 表 `MainMenu/NavigationPanel/HomeButton` 原「游玩」→「玩」；**2026-11-03 用户裁定再改成「游戏」**，🔶 明确偏离原版 —— 断言见本文件 `CheckB106W29` 末尾的 `B117_F10` 那一节）。
         //   ⚠️ `MeasureText` **只打日志、不断言**（见它的实现），所以这里改的只是「量的是谁」。
@@ -20456,7 +20497,7 @@ public static class MainMenuScene
             // 🆕 会话452 golden：卡根现在居中摆在自己矩形上 ⇒ 改量**世界设计矩形顶缘**（不再是旧 localPosition 公式）。
             var qcY = LayoutSpace.ToDesignPixel(q.transform.position);
             float renderTopPx = qcY.y - q.WorldH * 0.5f * LayoutSpace.PxPerWorldX;
-            CheckNear(renderTopPx, rowTop, 0.05f, $"{what} 的行顶 = {rowTop}px（golden 两行：row0=280.8 · row1=613.8）");
+            CheckNear(renderTopPx, rowTop, 0.05f, $"{what} 的行顶 = {rowTop}px（原版两行：row0=182.8 · row1=617.2）");
         }
 
         // 🔴 2026-09-24 探针：模式卡的卡图**实拍看着小于卡面**（§三 第 15 条 第 45 行）。

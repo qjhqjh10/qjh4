@@ -6,7 +6,8 @@
 //   （否则无法测试）。卡与效果**全部是 🔶 自己设计（非原版）**（原版没有这张卡，见
 //   `RuleEngine/Core/RuleCorePartial_B96CB.cs` 文件末「变身战术卡」那一大段）。
 //
-//   本件钉七件事：① 13 张都在池、**可进卡组**、卡池可见、四围与费用符合规格
+//   本件钉七件事：① 13 张都在池、**可进卡组**（原始规则列未动）、标 🔶 `SelfDesigned` 非官方扩展
+//                （→ 官方收藏「张牌」/ 卡组编辑卡池不显示，见 `CollectionScene`/`DeckScene` 的 1005/0 断言）、四围与费用符合规格
 //                ② 效果**换到同阵营、非当前**的那一位
 //                ③ 随机**可复现**（同一个 seed ⇒ 同一个结果；且证明它真的走 `ctx.Rng`）
 //                ④ **无候选 ⇒ 空放 + 出声 + 不崩**（不许静默、也不许抛）
@@ -102,11 +103,11 @@ public static class B121_E03F_DATA_Assert
     }
 
     // ==================================================================
-    //  A · 13 张卡在池、可进卡组、卡池可见
+    //  A · 13 张卡在池、可进卡组、标 SelfDesigned（引擎/数据库保留 · 官方收藏/编辑卡池不显示）
     // ==================================================================
     static void GroupA_CardData()
     {
-        Debug.Log(P + "--- A · 13 张变身战术卡（数据 / 可进卡组 / 卡池可见）---");
+        Debug.Log(P + "--- A · 13 张变身战术卡（数据 / 可进卡组 / SelfDesigned 非官方扩展不入官方卡池）---");
         var pool = CardDatabase.Load();
         Check(pool != null && pool.Count > 0, "[A0 前提] 卡池装得起来");
         if (pool == null) return;
@@ -129,9 +130,12 @@ public static class B121_E03F_DATA_Assert
 
             // ---- 可进卡组：三格一起断（缺一格就会「看得见但加不进」或「方向反了」）----
             Eq(c.InventoryOptions, 0, $"★ A3 「{id}」`inventoryOptions` = 0 InInventory（⛔ 不是 5 CantAddToDeck —— 那是方向反了的那一档）");
-            Eq(c.ShowInCollectionOptions, 5, $"★ A3b 「{id}」`showInCollectionOptions` = 5 Show（卡池可见）");
+            Eq(c.ShowInCollectionOptions, 5, $"★ A3b 「{id}」`showInCollectionOptions` = 5 Show（原版列原样保留、不改数据；🔶 官方收藏/编辑卡池由 `SelfDesigned` 挡在 `PassesShowInCollection` —— 见 CollectionScene「自设扩展=0 张 · 官方可见 1005」）");
             Check(!c.NotDeckable, $"★ A3c 「{id}」`NotDeckable` **不置位**（用户 2026-11-03 改口：允许加入卡组）");
-            Check(!DeckRules.CannotAddToDeck(c), $"★ A3d 「{id}」`DeckRules.CannotAddToDeck` = false（卡组编辑器真的能加）");
+            Check(!DeckRules.CannotAddToDeck(c), $"★ A3d 「{id}」`DeckRules.CannotAddToDeck` = false（规则层仍允许进卡组/既有用例与自设玩法不受影响；官方编辑卡池显示由 `SelfDesigned` 排除）");
+            // 🔶 2026-12-27（会话457）：保留在 engine/数据库 ≠ 当官方卡展示。13 张一律带非官方扩展标记；
+            //   官方收藏「张牌」与卡组编辑卡池的显示闸（`DeckEditorState.PassesShowInCollection`）读它把它们排除。
+            Check(c.SelfDesigned, $"★ A3f 「{id}」`SelfDesigned` = true（🔶 自设扩展：引擎/数据库保留，⛔ 不入官方收藏 / 编辑卡池）");
             Check(!c.IsEnchantment && !c.IsUnit, $"A3e 「{id}」不是附魔模板、不是单位（`CanPlayTactic` 那条路才认）");
 
             // ---- 效果码载体 ----
@@ -154,6 +158,21 @@ public static class B121_E03F_DATA_Assert
         for (int i = 0; i < pool.Count; i++)
             if (pool[i] != null && RuleCore.HasWarlordTransformAbility(pool[i])) marked++;
         Eq(marked, Factions.Length, "★ A7 全池带变身效果码的卡 **恰好 13 张**｜🧨 别的卡被误标 ⇒ 本行红（会凭空多出「打出就变身」）");
+
+        // 🔶 2026-12-27（会话457）：`SelfDesigned` 标记面不宽不窄 —— 恰好这 13 张；官方 1,129 张一张都不带。
+        int sdN = 0, sdOfficial = 0, sdNoAbility = 0;
+        for (int i = 0; i < pool.Count; i++)
+        {
+            var pc = pool[i];
+            if (pc == null || !pc.SelfDesigned) continue;
+            sdN++;
+            if (!RuleCore.HasWarlordTransformAbility(pc)) sdNoAbility++;
+            if (pc.Id == null || !pc.Id.StartsWith("TRANSFORM_")) sdOfficial++;
+        }
+        Eq(sdN, Factions.Length, "★ A8 全池 `SelfDesigned` = true 的卡 **恰好 13 张**（🔶 非官方扩展标记不宽不窄）");
+        Eq(sdOfficial, 0, "★ A8b ……而且全是 `TRANSFORM_*`（没有一张官方 id 被误标成自设）");
+        Eq(sdNoAbility, 0, "★ A8c ……且 13 张都带变身效果码（`SelfDesigned` 与 `HasWarlordTransformAbility` 同一批）");
+        Eq(pool.Count - sdN, 1129, "★ A8d 官方原版卡 = 全池 1142 − 自设 13 = **1129** 张（`SelfDesigned` 全为 false）");
     }
 
     // ==================================================================

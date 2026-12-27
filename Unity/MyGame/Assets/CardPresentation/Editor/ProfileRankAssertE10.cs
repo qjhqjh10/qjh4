@@ -196,12 +196,14 @@ public static class ProfileRankAssertE10
         Ok(artQ != null && artQ.Texture != null && artQ.Texture.name == "Container_Image_Draft",
            "(B) 选秀卡图 = `Container_Image_Draft`（实得「" + (artQ != null && artQ.Texture != null ? artQ.Texture.name : "<null>") + "」）");
         var rt = card as RectTransform;
-        Ok(rt != null && Mathf.Abs(rt.rect.width - LayoutSpace.Px(412f)) < 0.01f && Mathf.Abs(rt.rect.height - LayoutSpace.Px(319f)) < 0.01f,
-           "(B) golden 选秀卡尺寸 = 412×319（7 卡 mod 适配 ItemSize）");
+        Ok(rt != null && Mathf.Abs(rt.rect.width - LayoutSpace.Px(535f)) < 0.01f && Mathf.Abs(rt.rect.height - LayoutSpace.Px(848.8f)) < 0.01f,
+           "(B) 选秀卡尺寸 = 535×848.8（会话456 恢复原版 `Draft Game Mode Container 1x2` 1×2 档；旧 golden 412×319 为 mod 适配已撤）");
         var r3 = MainMenuRuntime.GoldenCardRect(3);
         var pos = LayoutSpace.ToDesignPixel(card.position);
         Ok(Mathf.Abs(pos.x - r3.CX) < 0.1f && Mathf.Abs(pos.y - r3.CY) < 0.1f,
-           "(B) golden 选秀卡中心 = (614.4..1026.4, 613.8..932.8) 中心（实得 " + pos.x.ToString("F1") + "," + pos.y.ToString("F1") + "）");
+           "(B) 选秀卡中心 = 原版 first-fit col3 tall (1870..2405, 182.8..1031.6) 中心 (2137.5,607.2)（实得 " + pos.x.ToString("F1") + "," + pos.y.ToString("F1") + "）");
+        Ok(Mathf.Abs(r3.x1 - 1870f) < 0.05f && Mathf.Abs(r3.y1 - 182.8f) < 0.05f && Mathf.Abs(r3.x2 - 2405f) < 0.05f && Mathf.Abs(r3.y2 - 1031.6f) < 0.05f,
+           "(B) 选秀卡版式矩形 = (1870,182.8)→(2405,1031.6)（原版 rows=2 first-fit：col0 小冲突 tall · col1 经典 tall · col2 2v2/在线 · col3 选秀 tall）");
 
         Ok(artQ != null && artQ.RenderQueue > 2910, "(B) 选秀卡图渲染队列(" + (artQ != null ? artQ.RenderQueue : -1) + ") 高于左导航投影原版档 QPanel=2910");
         var titleN = FindChild(card, "Event Title");
@@ -221,8 +223,8 @@ public static class ProfileRankAssertE10
         var wb = hitN != null ? hitN.GetComponent<WindowButton>() : null;
         Ok(wb != null && wb.onClick != null, "(B) 选秀卡整卡命中区 + onClick 已接（点它开 DraftModeWindow）");
         var hrt = hitN as RectTransform;
-        Ok(hrt != null && Mathf.Abs(hrt.rect.width - LayoutSpace.Px(412f)) < 0.01f && Mathf.Abs(hrt.rect.height - LayoutSpace.Px(319f)) < 0.01f,
-           "(B) 命中区 = 整张 412×319 golden 卡");
+        Ok(hrt != null && Mathf.Abs(hrt.rect.width - LayoutSpace.Px(535f)) < 0.01f && Mathf.Abs(hrt.rect.height - LayoutSpace.Px(848.8f)) < 0.01f,
+           "(B) 命中区 = 整张原版 1×2 选秀卡 535×848.8（会话456；旧 golden 412×319 已撤）");
 
         // ---- 轮抽进行中/无局：golden 卡面不挂旧 State 条（Refresh 无节点可显示，不应抛）----
         var backup = DraftModeWindow.RunForTest;

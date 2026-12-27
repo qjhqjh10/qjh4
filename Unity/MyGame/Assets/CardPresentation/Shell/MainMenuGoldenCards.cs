@@ -1,18 +1,52 @@
-// MainMenuGoldenCards.cs — 会话452 验收打回：主菜单「玩」页模式卡按原版动态 golden（1600×900 假服务器驱动原版）重做
+// MainMenuGoldenCards.cs — 会话456：主菜单「玩」页模式卡恢复**原版容器原始尺寸 / 混合形状 / 原版 rows=2 first-fit 网格 / 可横向滚动**
 //
-// 证据（d:/4/_tmp_view/s452_accept/orig/00_mainmenu.png · 主对话 2026-12-27 新采）：
-//   两行 7 张横向宽卡全部同屏，列主序（原版 FlexibleGridLayout rows=2）：
-//     col0 row0 小冲突 · col0 row1 经典 · col1 row0 2v2 · col1 row1 选秀 · col2 row0 在线对战 · col2 row1 练习 · col3 row0 播放教程
-//   卡片屏上矩形（1600×900，设计=屏/0.833333）：x=188.4+426c · y=280.8+333r · 412×319 · 间距14。
-//   🔶 来源区分：小冲突/经典/选秀/练习/播放教程 = vanilla 5 卡；2v2 与 在线对战 是离线原版 mod 注入的主菜单卡
-//   （E:/warpforge/05_工具/mod/WfOfflineProbe/Probes/OnlineGameProbe.cs / Team2v2Probe.cs），用户 2026-12-27 明确要求
-//   主界面按 golden 7 卡照做。412×319 / spacing14 来自 Team2v2Probe.AdaptMainMenu（7 卡时改 FlexibleGridLayout 的 ItemSize/Spacing）。
+// ============================ 口径（2026-12-27 用户 + 原版 prefab 实读） ============================
+//   · 原版 `Base Game Mode Container 1x1` = 535×414.4 · `… 1x2` = 535×848.8（d:/2/tools/assetripper_out/ExportedProject/Assets/
+//     Base Game Mode Container 1x1.prefab:220 / …1x2.prefab:220：m_SizeDelta (535,414) / (535,848.8)）。
+//   · 原版 `GameModes/Content` 的 `FlexibleGridLayout`：rows=2 · columns=20 · itemSize 535×414.4 · spacing (20,20)
+//     ⇒ 列步 555 · 行步 434.4 · row0 顶 182.8（本类 `CardColStep/CardW/CardH/CardHTall/CardRow0Top`，AUD05/§二·4 已核）。
+//   · 会话452 曾按「离线原版 mod 在 1600×900 下把 7 卡统一压成 412×319、spacing14、全部同屏」写死 golden 几何 ——
+//     🔴 那是 mod 的临时适配、不是原版。现全部撤掉：七张卡仍沿用 golden 的**内容**（节点名/标题/日期/边界提示/整卡命中/色偏），
+//     但尺寸、形状、排布、裁切、滚动一律回原版 prefab 档。
+//
+// 七张卡（数组顺序 = 优先级降序 = first-fit 的填入顺序；列主序 rows=2：1×2 独占整列，1×1 同列先上后下、当前列满了才开新列）：
+//   idx 0 Skirmish  小冲突   1×2 tall  prio50  → col0 rows0-1
+//   idx 1 Ranked=经典        1×2 tall  prio40  → col1 rows0-1
+//   idx 2 Team2v2   2v2      1×1       prio39  → col2 row0（col0/col1 已被两张 tall 占满 ⇒ 第一个可用格 = col2 row0）
+//   idx 3 Draft     选秀     1×2 tall  prio30  → col3 rows0-1（col2 row0 已占 ⇒ 整列空的第一列 = col3）
+//   idx 4 Online    在线对战 1×1       「克隆 Tutorial、插在 Draft 后 Practice 前」→ first-fit 回到 col2 row1（补满 col2）
+//   idx 5 Practice  练习     1×1       prio20  → col4 row0（col0..col3 全满 ⇒ 新列 col4 上半格）
+//   idx 6 Tutorial  播放教程 1×1       prio10  → col4 row1（同列下半格）
+//   ⇒ 5 列：col0 tall · col1 tall · col2 上 2v2/下 在线对战 · col3 tall · col4 上 练习/下 播放教程。
+//   ⇒ 内容右缘（16:9）= CardCol0 205 + 4×555 + 535 = **2960** > 视口右缘 1920 ⇒ 可横滚，MaxOffset = 2960−1920 = **1040**。
+//
+// 内容来源（golden 既有，保留不动）：
 //   标题/日期来自假服务器 `responses/ExecuteCloudScript.InitializeLiveOps.json` GameModes.RawEvents：
 //     Skirmish50 endDate1803859200000 → 显示 2027年2月28日；Classic40 同；Offline2v2 39 同（drawData 复用经典 prefab/图/endDate）；
 //     在线对战 = OnlineGameProbe 克隆 Tutorial 卡并改标题（继承 Tutorial endDate4102444800000 → 2099年12月31日）；
 //     Draft30/Practice20/Tutorial10 endDate4102444800000 → 2099年12月31日。
-//   显示日期 = 原版 TimerDisplay 在「endDate恰为 UTC 零点」时截断得到的**前一天**（golden 实拍 2027-02-28 / 2099-12-31）。
+//   显示日期 = 原版 TimerDisplay 在「endDate恰为 UTC 零点」时截断得到的**前一天**（实拍 2027-02-28 / 2099-12-31）。
 //   2v2/在线对战入口：本复刻没有四人 2v2 本地引擎与联机大厅 ⇒ 接本地边界提示（不装死卡；2v2 明示使用经典模式卡组）。
+//
+// 版式（原版 prefab 实读值，见 MainMenuRuntime.BuildModeCard 的 ①–⑥ 判据；本文件只取「静态 golden 七卡」所需的子集）：
+//   · 卡图 `Background Image`：满卡 + 按原版 AspectRatioFitter 档取景（虚拟正方形边长 = h + 334.3256，方形贴图居中取窗不拉伸；
+//     非方形贴图按同一虚拟宽度保持自身比例，避免 golden 在线对战卡 1024×792 插图变形）+ 原版常驻视差 `_Parallax.x 0.2`。
+//   · `TextDarkening`：贴底纯黑带高 105.8657 · 底缩 2.6 · 左右缩 2.0 · alpha 0.6117647（队列 QContent 2920）。
+//   · `Event Title`：TMP 58.8 · auto[18~72] · base36 · 框 513.6959×55.708 · 左对齐 · 顶 = 暗带顶 + 3.41（原版 VLG + childForceExpand）。
+//   · 倒计时行：行顶 = 暗带顶 + 61.73 · 前缀 fs42.95 auto[18~44] base45 白 · 时钟 40.7607² · 日期 `Timer Text` fs40 auto[10~40] base30 灰0.737
+//     （三段首尾相接；位置/字号全部来自 `Base Game Mode Container 1x1` / `Ranked/Skirmish 1x2` prefab 实读）。
+//     ⚠️ 本机没有 liveop 到期时刻数据源，golden 的日期是演示数据（2027/2099 两组，见上）⇒ 这里直接把 `GoldenDateText` 写进
+//     `Timer Text`（**不挂** `TimerDisplay` 相对倒计时组件：那会把日期改写成「x天x小时」，golden 口径要求日期原样显示）。
+//   · `Border`：`40k_square_border` 九宫（13px 边框 ÷ ppuMul 5 = 2.6px · 灰 0.33962 · UI Additive · fillCenter=false · QOverlay 2930）。
+//   · `Hit`：整卡透明命中区 + WindowButton（色偏 TintOn 卡图）；节点名保持 `Base Game Mode Container …` / `Draft Game Mode Container 1x2` /
+//     `OnlineGameCard` 不变（教程流/既有断言按名字找）。
+//
+// 滚动/裁切（MenuScroll 本身已完整支持横向滚轮+拖动+Clamp，不改它）：
+//   · `_placeAllCards` 每次按 `_modeOffsetPx` 重新摆七卡；`GoldenCardRect(i)` 恒返回**未滚动（offset=0）的版式矩形**。
+//   · 视口 `ModeViewport` x1=0.087×画布宽（16:9 ⇒ 167.04）→ 右缘画布右缘（1920）。右侧超出画布的部分由屏幕自然裁掉；
+//     当一张卡向左滑到 `r.x1 < ModeViewport.x1`（压到左竖导航）时，才把整张卡的子件交给 `MenuDraw` 的 `clip=ModeViewport`
+//     （等价原版 Viewport 上 RectMask2D：整块在框外 ⇒ 不建/不画/不命中，部分越界 ⇒ 截矩形 + 截 UV，文字逐字裁）。
+//     ⇒ offset=0 时七卡子件全部在位（初始七卡仍可从树里读到），只有滚动后压到导航的列才被裁/剔除。
 using System;
 using System.Globalization;
 using UnityEngine;
@@ -21,32 +55,39 @@ namespace CardPresentation
 {
     public partial class MainMenuRuntime
     {
-        // 原版 7 卡 golden（mod 适配后的 FlexibleGridLayout 几何；设计 px，1600×900→设计 1920×1080 比例5/6）
-        public const float GoldenCardW = 412f, GoldenCardH = 319f, GoldenColStep = 426f, GoldenRowStep = 333f;
-        public const float GoldenCol0 = 188.4f, GoldenRow0 = 280.8f;
+        // 原版容器原始尺寸（设计 px；设计 1920×1080）。⛔ 不再是 mod 适配的 412×319。
+        public const float GoldenCardW = 535f;            // itemSize.x（1×1 / 1×2 同宽）
+        public const float GoldenCardH = 414.4f;          // itemSize.y（1×1 = Base Game Mode Container 1x1）
+        public const float GoldenCardHTall = 848.8f;      // 1×2 = 2×414.4 + 20（Base Game Mode Container 1x2 / Draft 1x2）
+        public const float GoldenColStep = 555f;          // 535 + spacing.x 20
+        public const float GoldenRowStep = 434.4f;        // 414.4 + spacing.y 20
+        public const float GoldenRow0 = 182.8f;           // = CardRow0Top（原版 Content 垂直居中 MiddleLeft 推出）
+        /// <summary>第 0 列左沿 = `CardCol0`（16:9 ⇒ 205 = 视口左缘 167.04 + 左内缩 37.96；随可见宽按 LayoutSpace.Scale 缩）。</summary>
+        public static float GoldenCol0 { get { return CardCol0; } }
         public const long GoldenEnd2027Ms = 1803859200000L;   // 2027-03-01T00:00:00Z → 显示 2027年2月28日
         public const long GoldenEnd2099Ms = 4102444800000L;   // 2100-01-01T00:00:00Z → 显示 2099年12月31日
         public const int GoldenCardCount = 7;
-        public static float GoldenContentRight { get { return GoldenCol0 + 3 * GoldenColStep + GoldenCardW; } }   // 1878.4
 
         struct GoldenCardSpec
         {
             public string Name, Kind, Art, FixedTitle;
             public long EndUtcMs;
-            public GoldenCardSpec(string name, string kind, string art, string fixedTitle, long endUtcMs)
-            { Name = name; Kind = kind; Art = art; FixedTitle = fixedTitle; EndUtcMs = endUtcMs; }
+            public bool Tall;          // true = 1×2（535×848.8，独占整列）· false = 1×1（535×414.4，同列可上下叠两张）
+            public GoldenCardSpec(string name, string kind, string art, string fixedTitle, long endUtcMs, bool tall)
+            { Name = name; Kind = kind; Art = art; FixedTitle = fixedTitle; EndUtcMs = endUtcMs; Tall = tall; }
         }
 
-        // 顺序 = 原版 priorities 降序（列主序填入 rows=2）：Skirmish50, Classic40, 2v2(39), Draft30, 在线对战(克隆 Tutorial, 插在 Draft 后 Practice 前), Practice20, Tutorial10。
+        // 顺序 = 原版 priorities 降序（列主序填入 rows=2）：Skirmish50(tall), Classic40(tall), 2v2(39,1×1), Draft30(tall),
+        // 在线对战(克隆 Tutorial,1×1, 插在 Draft 后 Practice 前), Practice20(1×1), Tutorial10(1×1)。
         static readonly GoldenCardSpec[] GoldenCards =
         {
-            new GoldenCardSpec("Base Game Mode Container 1x2 - Skirmish", "skirmish", "40k_main_GameMode_Skirmish", null, GoldenEnd2027Ms),
-            new GoldenCardSpec("Base Game Mode Container 1x2 - Ranked",   "ranked",   "Container_Image_Ranked",      null, GoldenEnd2027Ms),
-            new GoldenCardSpec("Base Game Mode Container 1x1 - Team2v2",  "2v2",      "Container_Image_Ranked",      "2v2", GoldenEnd2027Ms),
-            new GoldenCardSpec("Draft Game Mode Container 1x2",           "draft",    "Container_Image_Draft",       null, GoldenEnd2099Ms),
-            new GoldenCardSpec("OnlineGameCard",                          "online",   "card_um_guilliman",           "在线对战", GoldenEnd2099Ms),
-            new GoldenCardSpec("Base Game Mode Container 1x1 - Practice", "practice", "Container_Image_Practice_1x1", null, GoldenEnd2099Ms),
-            new GoldenCardSpec("Base Game Mode Container 1x1 - Tutorial", "tutorial", "Container_Image_Tutorial",    null, GoldenEnd2099Ms),
+            new GoldenCardSpec("Base Game Mode Container 1x2 - Skirmish", "skirmish", "40k_main_GameMode_Skirmish",  null,          GoldenEnd2027Ms, true),
+            new GoldenCardSpec("Base Game Mode Container 1x2 - Ranked",   "ranked",   "Container_Image_Ranked",        null,          GoldenEnd2027Ms, true),
+            new GoldenCardSpec("Base Game Mode Container 1x1 - Team2v2",  "2v2",      "Container_Image_Ranked",        "2v2",         GoldenEnd2027Ms, false),
+            new GoldenCardSpec("Draft Game Mode Container 1x2",           "draft",    "Container_Image_Draft",         null,          GoldenEnd2099Ms, true),
+            new GoldenCardSpec("OnlineGameCard",                          "online",   "card_um_guilliman",             "在线对战",    GoldenEnd2099Ms, false),
+            new GoldenCardSpec("Base Game Mode Container 1x1 - Practice", "practice", "Container_Image_Practice_1x1",  null,          GoldenEnd2099Ms, false),
+            new GoldenCardSpec("Base Game Mode Container 1x1 - Tutorial", "tutorial", "Container_Image_Tutorial",      null,          GoldenEnd2099Ms, false),
         };
 
         /// <summary>golden 标题：现有官方词条（Skirmish/Classic/Practice/PlayTutorial 官方中英；Draft 沿用现有表；2v2/在线对战为 mod 固定字）。</summary>
@@ -85,12 +126,61 @@ namespace CardPresentation
             return Loc.T("Event_Description/General/EndsIn") + " " + GoldenDateText(GoldenCards[i].EndUtcMs);
         }
 
-        /// <summary>golden 7 卡矩形（输入卡序号，返回设计 px 左上原点矩形）。</summary>
+        /// <summary>原版 `FlexibleGridLayout`（rows=2 · columns=20）first-fit：按 GoldenCards 顺序逐张填格。
+        /// 1×2 找**整列上下都空**的第一列（占满两格并吃掉该列）；1×1 找**第一个还有空格**的列（同列先 row0 后 row1）。
+        /// 已有列全满才开新列（不留洞）。返回 false = 20 列都排不下（出声，不静默）。</summary>
+        static bool GoldenSlotOf(int index, out int col, out int row, out bool tall)
+        {
+            var used = new bool[ModeGridMaxCols, 2];   // [列, 行]
+            col = 0; row = 0; tall = false;
+            if (index < 0 || index >= GoldenCards.Length) return false;
+            for (int i = 0; i <= index; i++)
+            {
+                bool t = GoldenCards[i].Tall;
+                int c = -1, r = 0;
+                for (int k = 0; k < ModeGridMaxCols && c < 0; k++)
+                {
+                    if (t) { if (!used[k, 0] && !used[k, 1]) { c = k; r = 0; } }
+                    else if (!used[k, 0]) { c = k; r = 0; }
+                    else if (!used[k, 1]) { c = k; r = 1; }
+                }
+                if (c < 0)
+                {
+                    Debug.LogWarning("[Menu] golden 模式卡 `" + GoldenCards[i].Name + "` 在这张网格里排不下（最多 " + ModeGridMaxCols + " 列）");
+                    return false;
+                }
+                used[c, r] = true;
+                if (t) used[c, 1] = true;      // 1×2 吃掉整列
+                if (i == index) { col = c; row = r; tall = t; }
+            }
+            return true;
+        }
+
+        /// <summary>内容右缘 = 最右使用列右沿 = `CardCol0 + maxCol×555 + 535`（16:9 七卡 maxCol=4 ⇒ **2960**）。
+        /// `ModeScroll.ContentX2` 取它 ⇒ MaxOffset = 2960 − 1920 = 1040，可滚到底看到最右列。</summary>
+        public static float GoldenContentRight
+        {
+            get
+            {
+                int maxCol = 0;
+                for (int i = 0; i < GoldenCards.Length; i++)
+                {
+                    int c, r; bool t;
+                    if (GoldenSlotOf(i, out c, out r, out t) && c > maxCol) maxCol = c;
+                }
+                return CardCol0 + maxCol * GoldenColStep + GoldenCardW;
+            }
+        }
+
+        /// <summary>golden 7 卡**版式矩形**（输入卡序号，返回设计 px 左上原点矩形，**offset=0 未滚动**时屏上位置）。</summary>
         public static PxRect GoldenCardRect(int i)
         {
-            int col = i / 2, row = i % 2;
-            float x = GoldenCol0 + col * GoldenColStep, y = GoldenRow0 + row * GoldenRowStep;
-            return new PxRect(x, y, x + GoldenCardW, y + GoldenCardH);
+            int col, row; bool tall;
+            if (!GoldenSlotOf(i, out col, out row, out tall)) return new PxRect(0f, 0f, 0f, 0f);
+            float h = tall ? GoldenCardHTall : GoldenCardH;
+            float x = CardCol0 + col * GoldenColStep;
+            float y = GoldenRow0 + row * GoldenRowStep;
+            return new PxRect(x, y, x + GoldenCardW, y + h);
         }
 
         // 供自检/其它部分读取
@@ -99,8 +189,11 @@ namespace CardPresentation
         public static string GoldenCardKindForTest(int i) { return i >= 0 && i < GoldenCards.Length ? GoldenCards[i].Kind : null; }
         public static string GoldenCardArtForTest(int i) { return i >= 0 && i < GoldenCards.Length ? GoldenCards[i].Art : null; }
         public static long GoldenCardEndMsForTest(int i) { return i >= 0 && i < GoldenCards.Length ? GoldenCards[i].EndUtcMs : 0L; }
+        public static bool GoldenCardTallForTest(int i) { int c, r; bool t; GoldenSlotOf(i, out c, out r, out t); return t; }
+        public static int GoldenCardColForTest(int i) { int c, r; bool t; GoldenSlotOf(i, out c, out r, out t); return c; }
+        public static int GoldenCardRowForTest(int i) { int c, r; bool t; GoldenSlotOf(i, out c, out r, out t); return r; }
 
-        /// <summary>在 `_placeAllCards` 的 evCards==null 兜底里一次性建 7 张 golden 卡（替代旧手挑5+1）。</summary>
+        /// <summary>在 `_placeAllCards` 里一次性建 7 张 golden 卡（每次按当前 `_modeOffsetPx` 摆；offset=0 ⇒ 版式原位）。</summary>
         void PlaceGoldenModeCards(Transform content)
         {
             if (content == null) return;
@@ -111,47 +204,113 @@ namespace CardPresentation
         {
             var spec = GoldenCards[index];
             var r = GoldenCardRect(index);
-            var root = MenuDraw.Node(content, spec.Name, r);
+            if (!Mathf.Approximately(_modeOffsetPx, 0f)) r = new PxRect(r.x1 - _modeOffsetPx, r.y1, r.x2 - _modeOffsetPx, r.y2);
+            float w = r.W, h = r.H;
+
+            // 裁切：只有向左滑到视口左缘（左竖导航）之下的卡才启用视口裁切；右侧超出画布由屏幕自然截断。
+            float cx1 = r.x1, cx2 = r.x2;
+            bool clipped = r.x1 < ModeViewport.x1;
+            PxRect? clip = null;
+            if (clipped)
+            {
+                cx1 = Mathf.Max(cx1, ModeViewport.x1);
+                cx2 = Mathf.Min(cx2, ModeViewport.x2);
+                if (cx2 - cx1 <= 0.01f) return;            // 整张卡已在视口左侧之外 ⇒ 同 MenuDraw 四条：连节点都不建
+                clip = ModeViewport;
+            }
+
+            var root = MenuDraw.Node(content, spec.Name, r);   // 根 = 整卡矩形（居中摆放；未裁时与版式矩形逐位相同）
             if (root == null) return;
+
+            // ---- ① Background Image：原版取景档（虚拟正方形 side = h + 334.3256；方形图居中取窗不拉伸）+ 常驻视差 ----
             Texture2D art = CardArt.MenuUi(spec.Art);
-            int q = QPanel + 1;   // 卡图必须高于左竖导航投影 QPanel(2910)（旧 CheckCard 判据）
-            ImageQuad artQ;
+            int q = QCardArtAboveNav;   // 2912：高于左竖导航投影 QPanel(2910)（旧 CheckCard 判据）
+            ImageQuad artQ = null;
             if (art != null)
-                artQ = MenuDraw.Rect(root, art, r, "Background Image", q, null, false);
+            {
+                artQ = MenuDraw.Rect(root, art, r, "Background Image", q, null, false, clip);
+                if (artQ != null)
+                {
+                    // 方形贴图（本组 6 张 1024²）⇒ sideW=sideH=side，与原版 1×1/1×2 prefab 的取景逐值一致。
+                    // 非方形（在线对战 mod 图 1024×792）⇒ 虚拟宽仍 = side，高按贴图自身比例走，采样窗保持贴图纵横比不变形。
+                    float sideW = h + 334.3256f, sideH = sideW;
+                    if (art.width > 0 && art.height > 0)
+                    {
+                        sideH = sideW * art.height / (float)art.width;
+                        if (sideH < h) { float k = h / sideH; sideW *= k; sideH *= k; }   // 极宽图兜底：至少盖满卡高
+                    }
+                    float u0 = (sideW - w) * 0.5f / sideW, v0 = (sideH - h) * 0.5f / sideH;
+                    float uvW = 1f - 2f * u0, uvH = 1f - 2f * v0;
+                    float fL = (cx1 - r.x1) / w, fR = (r.x2 - cx2) / w;
+                    // 原版 `UIParallaxImage`：uv' = uv + _Parallax.x(0.2) × (_ScreenPosition.x − 0.5)。只挪采样窗、不改窗宽。
+                    float du = ModeCardParallaxDu(r.x1 + w * 0.5f);
+                    // 整卡在画布右外侧时 _ScreenPosition.x > 1，视差会外推出贴图；夹到基础窗可移动范围 [−u0, +u0]（可见区内永不触发）。
+                    du = Mathf.Clamp(du, -u0, u0);
+                    artQ.SetUvRect(new Rect(u0 + du + fL * uvW, v0, uvW * (1f - fL - fR), uvH));
+                    artQ.SetRenderQueue(q);
+                }
+            }
             else
             {
-                artQ = MenuDraw.Rect(root, CardArt.Solid(), r, "Background Image", q, new Color(0.12f, 0.05f, 0.07f, 1f), false);
                 Debug.LogWarning("[Menu] golden 模式卡 `" + spec.Name + "` 的卡图 `" + spec.Art + "` 取不到（缺图，出声）");
+                artQ = MenuDraw.Rect(root, CardArt.Solid(), r, "Background Image", q, new Color(0.12f, 0.05f, 0.07f, 1f), false, clip);
             }
-            // 底部压暗带 + 标题/日期（按 golden 屏上位置换算设计 px：卡内左侧 18，标题顶 220，底行顶 283）
-            float bx1 = r.x1 + 0.1f, by1 = r.y1 + 212f, bx2 = r.x2 - 0.1f, by2 = r.y2 - 0.1f;
-            MenuDraw.Rect(root, CardArt.Solid(), new PxRect(bx1, by1, bx2, by2), "TextDarkening", q + 1, new Color(0f, 0f, 0f, 0.62f), false);
-            // 金色/白色细边框（golden 每卡外沿 1-2px 亮线）
-            var bc = new Color(0.86f, 0.84f, 0.8f, 0.9f);
-            MenuDraw.Rect(root, CardArt.Solid(), new PxRect(r.x1, r.y1, r.x2, r.y1 + 1.6f), "Border Top", q + 3, bc, false);
-            MenuDraw.Rect(root, CardArt.Solid(), new PxRect(r.x1, r.y2 - 1.6f, r.x2, r.y2), "Border Bottom", q + 3, bc, false);
-            MenuDraw.Rect(root, CardArt.Solid(), new PxRect(r.x1, r.y1, r.x1 + 1.6f, r.y2), "Border Left", q + 3, bc, false);
-            MenuDraw.Rect(root, CardArt.Solid(), new PxRect(r.x2 - 1.6f, r.y1, r.x2, r.y2), "Border Right", q + 3, bc, false);
 
+            // ---- ② TextDarkening：贴底纯黑带（原版 m_Color a=0.6117647 · 高 105.8657 · 底缩 2.6 · 左右缩 2.0）----
+            const float bandH = 105.8657f, bandBottom = 2.6f;
+            float by2 = r.y2 - bandBottom, by1 = by2 - bandH;
+            float bx1 = Mathf.Max(r.x1 + 2.0f, cx1), bx2 = Mathf.Min(r.x2 - 2.0f, cx2);
+            if (bx2 - bx1 > 0.01f)
+                MenuDraw.Rect(root, CardArt.Solid(), new PxRect(bx1, by1, bx2, by2), "TextDarkening", QContent, new Color(0f, 0f, 0f, 0.6117647f), false);
+
+            // ---- ③ Event Title：原版 prefab TMP 58.8 · auto[18~72] · base36 · 框 513.6959×55.708 · 左对齐 · 顶 = 暗带顶 + 3.41 ----
             string title = GoldenCardTitle(index);
-            var titleR = new PxRect(r.x1 + 18f, r.y1 + 218f, r.x2 - 14f, r.y1 + 264f);
-            var titleLb = MenuDraw.Text(root, titleR, title, Color.white, "Event Title", 44f, QText, titleR.W, 20f, 46f, 36f, face: TmpFont.Face.LatinUi);
+            float titleTop = by1 + 3.41f;
+            var titleR = new PxRect(r.x1 + 13f, titleTop, r.x1 + 13f + 513.6959f, titleTop + 55.708f);
+            var titleLb = MenuDraw.Text(root, titleR, title, Color.white, "Event Title", 58.8f, QText, 513.6959f, 18f, 72f, 36f,
+                                        clip: clip, face: TmpFont.Face.LatinCardBody);
             if (titleLb != null) MenuDraw.AlignLeft(titleLb, titleR);
 
-            var endsR = new PxRect(r.x1 + 18f, r.y1 + 278f, r.x1 + 186f, r.y1 + 310f);
-            var subInk = new Color(0.83f, 0.83f, 0.83f, 1f);
-            var endsLb = MenuDraw.Text(root, endsR, Loc.T("Event_Description/General/EndsIn"), subInk, "Timer Prefix", 30f, QText, 0f, 14f, 30f, 24f, face: TmpFont.Face.LatinCardBody);
-            if (endsLb != null) { endsLb.SetWrapping(false); MenuDraw.AlignLeft(endsLb, endsR); }
-            var clockR = new PxRect(r.x1 + 192f, r.y1 + 280f, r.x1 + 220f, r.y1 + 308f);
-            var clockTex = CardArt.MenuUi("WF_icon_clock");
-            if (clockTex != null) MenuDraw.Rect(root, clockTex, clockR, "Timer Icon", q + 2, null, true);
-            var dateR = new PxRect(r.x1 + 226f, r.y1 + 278f, r.x2 - 8f, r.y1 + 310f);
-            var dateLb = MenuDraw.Text(root, dateR, GoldenDateText(spec.EndUtcMs), subInk, "Timer Text", 30f, QText, 0f, 14f, 30f, 24f, face: TmpFont.Face.LatinCardBody);
+            // ---- ④ 底部「结束于：🕐 日期」行（原版 Timer With Time Description 几何：行顶 = 暗带顶 + 61.73）----
+            float rowTop = by1 + 61.73f;
+            const float timerRowH = 40.729f, descWMax = 184.9563f, clockW = 40.7607f, timerW = 198.9886f;
+            float tx0 = r.x1 + 13f;
+            var subInk = new Color(0.737f, 0.737f, 0.737f, 1f);
+            var descR = new PxRect(tx0, rowTop, tx0 + descWMax, rowTop + timerRowH);
+            var endsLb = MenuDraw.Text(root, descR, Loc.T("Event_Description/General/EndsIn"), Color.white, "Timer Prefix", 42.95f, QText,
+                                      0f, 18f, 44f, 45f, clip: clip, face: TmpFont.Face.LatinCardBody);
+            float descW = descWMax;
+            if (endsLb != null)
+            {
+                endsLb.SetWrapping(false);
+                endsLb.ForceRelayout();
+                float natW = endsLb.WorldW * 108f;              // 原版 ContentSizeFitter(PreferredSize) 现量（与 BuildModeCard 同一条路）
+                if (natW > 1f) descW = Mathf.Clamp(natW, 0f, descWMax);
+                MenuDraw.AlignLeft(endsLb, new PxRect(tx0, rowTop, tx0 + descW, rowTop + timerRowH));
+            }
+            float clockX1 = tx0 + descW;
+            var clockR = new PxRect(clockX1, rowTop - 0.02f, clockX1 + clockW, rowTop + 40.7404f);
+            Texture2D clockTex = CardArt.MenuUi("WF_icon_clock");
+            if (clockTex != null) MenuDraw.Rect(root, clockTex, clockR, "Timer Icon", QText, new Color(0.7372f, 0.7372f, 0.7372f, 1f), false, clip);
+            float timerX1 = clockX1 + clockW;
+            var dateR = new PxRect(timerX1, rowTop - 2.40f, timerX1 + timerW, rowTop + 45.5207f);
+            var dateLb = MenuDraw.Text(root, dateR, GoldenDateText(spec.EndUtcMs), subInk, "Timer Text", 40f, QText,
+                                       0f, 10f, 40f, 30f, clip: clip, face: TmpFont.Face.LatinCardBody);
             if (dateLb != null) { dateLb.SetWrapping(false); MenuDraw.AlignLeft(dateLb, dateR); }
 
-            // 整卡命中区（透明 quad + WindowButton）；关闭其余再打开由 WindowsManager.OpenByRef 复用。
+            // ---- ⑤ Border：原版 40k_square_border 九宫（13px ÷ ppuMul5 = 2.6px · 灰 0.33962 · UI Additive · 不填心）----
+            var borderTex = CardArt.MenuUi("40k_square_border");
+            if (borderTex != null)
+            {
+                var borderNine = MenuDraw.Nine(root, borderTex, r, new Vector4(13, 13, 13, 13), 64f, 64f, QOverlay,
+                                               new Color(0.33962f, 0.33962f, 0.33962f, 1f), false, "Border",
+                                               new Vector4(13f / 5f, 13f / 5f, 13f / 5f, 13f / 5f), clip);
+                MenuFxMaterials.ApplyAll(borderNine, "Art/vfx/WFUI_Additive");
+            }
+
+            // ---- ⑥ 整卡命中区（透明 quad + WindowButton；色偏 TintOn 打在卡图 Background Image 上）----
             string kind = spec.Kind;
-            var hit = MenuDraw.Hit(root, "Hit", r, QOverlay, () => OpenMode(kind), clickCue: WindowSounds.PositiveCue);
+            var hit = MenuDraw.Hit(root, "Hit", r, QOverlay, () => OpenMode(kind), clickCue: WindowSounds.PositiveCue, clip: clip);
             if (hit != null && artQ != null) { var wb = hit.GetComponent<WindowButton>(); if (wb != null) wb.TintOn(artQ); }   // 原版模式卡 = ColorTint 色偏打在卡图 Background Image（非换图）；⛔ 不用 Bind（那会去找 *_hover 换图）
             if (hit == null) Debug.LogWarning("[Menu] golden 模式卡 `" + spec.Name + "` 的命中区没建出来（出声）");
             if (spec.Name == "Base Game Mode Container 1x2 - Ranked") MenuTutorialFlow.RegisterUnique("RankedModeMenuButton", root);

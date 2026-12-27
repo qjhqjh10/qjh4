@@ -3677,20 +3677,37 @@ public static partial class RuleEngineTest
         }
 
         // ⑦ 三份 0824 卡表**没收录**的那 9 张（DA 6秘密 / GSC 6破坏卡，手机翻拍没进 OCR 流水线）
-        //    —— 稀有度只能对着卡面宝石定：秘密卡橙红=special、破坏卡浅蓝=common。
+        //    · 5 张秘密卡：稀有度只能对着卡面宝石定 → 橙红 = special。
+        //    · 🔴 2026-12-27（会话457 订正）4 张 GSC 隐藏破坏卡：**原版 `RawCardScript.cardRarity = 0 = CardRarity.None`**
+        //      （`cards_truth.json`/`cards_raw.json` 同一真值，`showInCollectionOptions=0` 隐藏）——引擎 rarity 保留原版 `None`。
+        //      旧断言写 `common` 是照宝石表/OCR 兜底值（生成器把 0 当「无值」跳过）⇒ 已按原版真值改正，⛔ 不再回退 common。
         foreach (var (name, want) in new[]
                  {
                      ("Convoke the Circle", "special"), ("None Must Know", "special"),
                      ("Obscure Ritual", "special"), ("Rites of Penance", "special"),
                      ("Smothering Decree", "special"),
-                     ("Jammed Communications", "common"), ("Poisoned Supplies", "common"),
-                     ("Improvised Barricade", "common"), ("Cult Propaganda", "common"),
+                     ("Jammed Communications", "None"), ("Poisoned Supplies", "None"),
+                     ("Improvised Barricade", "None"), ("Cult Propaganda", "None"),
                  })
         {
             var uc = CardDatabase.Find(pool, name);
             CheckTrue(uc != null, $"找得到 {name}（表外卡）");
-            if (uc != null) Check(uc.Rarity, want, $"{name} 稀有度 = {want}（卡面宝石实测）");
+            if (uc != null) Check(uc.Rarity, want, $"{name} 稀有度 = {want}"
+                + (want == "None" ? "（原版 `cardRarity=0` None · 隐藏破坏卡）" : "（卡面宝石实测）"));
         }
+        // ⑦b 稀有度 `None` 全池恰好那 4 张 GSC 隐藏卡（多一张 = 别的卡被误降档；少一张 = 又回退成 common 了）
+        int noneN = 0, noneBad = 0;
+        string firstNoneBad = null;
+        var noneWant = new HashSet<string> { "Jammed Communications", "Poisoned Supplies", "Improvised Barricade", "Cult Propaganda" };
+        foreach (var c in pool)
+        {
+            if (c == null || c.Rarity != "None") continue;
+            noneN++;
+            if (!noneWant.Contains(c.Name) && firstNoneBad == null) firstNoneBad = c.Name + "/" + c.Id;
+        }
+        noneBad = firstNoneBad == null ? 0 : 1;
+        Check(noneN, 4, "★ 稀有度 = `None` 的卡全池恰好 **4 张**（= 原版 `cardRarity=0` 的那 4 张 GSC 隐藏破坏卡）");
+        CheckTrue(noneBad == 0, "★ ……而且这 4 张之外没有别的卡落成 `None`" + (firstNoneBad == null ? "" : "（反例 `" + firstNoneBad + "`）"));
     }
 
     /// <summary>

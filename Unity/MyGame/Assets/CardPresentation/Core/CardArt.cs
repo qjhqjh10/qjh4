@@ -1003,7 +1003,10 @@ namespace CardPresentation
         /// <summary>卡背 SDF 那层用的噪声（原版材质 `Card Backs SDF` 的 `_Noise` → 贴图 `Noise Combined`）。</summary>
         public static Texture2D CardbackSdfNoise() { return Get(Root + "card_sdf/cardback_noise"); }
 
-        /// <summary>全部卡背的**名字**（字典序，顺序稳定）—— Cosmetics 页铺格用。
+        /// <summary>全部卡背的**去重图名**（字典序，顺序稳定，233 个）—— 卡组编辑窗卡背抽屉 / 按图取图的口径。
+        /// 🆕 会话457（A-01 美容品页）：**收藏窗美容品页不再用它铺格** —— 原版那里按 `CardArmy` 枚举升序
+        /// 稳定排、且保留同图重复 SO，共 **243 格** ⇒ 收藏窗改走 `CardbackTable.CollectionNames()`。
+        /// 本方法保持 233 个去重名（`CardbackTable.Count == 233`、`DeckScene` 的卡背抽屉断言照旧）。
         /// 第一次调会 `Resources.LoadAll` 一次，之后走缓存。
         /// 🔴 **必须滤掉 `&lt;名>_sdf`** —— 那些是**同一张卡背的 SDF 掩码**（2026-09-26 起放进同一个目录），
         ///    不滤的话卡背格会**从 233 变成 466**（而且多出来的每一格都画成一张灰掩码）。

@@ -291,11 +291,12 @@ public static class B108A10_Assert
             Near(v.y1, 71.33f, 0.001f, "21:9 ⇒ y1 **不变**（J5：没有纵向判据）");
             Near(MainMenuRuntime.ModeCardCol0ForTest, 219.24f + 37.96f, 0.1f,
                  "21:9 ⇒ 第 0 列左沿 = 新视口左缘 + 左内缩（`Scale` = 1 ⇒ 不缩）= **257.20**");
-            // 🆕 会话452 golden 7 卡：内容右端 = 固定 golden 栅格最右列右缘 188.4+3×426+412 = **1878.4**（绝对设计 px，不随宽高比移位）。
-            Near(MainMenuRuntime.ModeContentX2ForTest, 1878.4f, 0.2f,
-                 "21:9 ⇒ golden 7 卡内容右端仍 = **1878.4**（golden 绝对栅格；旧手挑205+3×555+535随视口起点已废）");
-            Near(MainMenuRuntime.ModeContentX2ForTest, 1878.4f, 0.05f,
-                 "（对照）`ModeContentX2` 与宽高比无关");
+            // 🆕 会话456：内容右端 = 实际最右使用列右缘（原版 rows=2 first-fit 5 列 maxCol=4）= `CardCol0 + 4×555 + 535`，随 CardCol0 走。
+            //   21:9 ⇒ CardCol0 = 257.20 ⇒ 257.20 + 2220 + 535 = **3012.20**（会话452 钉死的固定 1878.4 全同屏 golden 栅格已撤）。
+            Near(MainMenuRuntime.ModeContentX2ForTest, 3012.2f, 0.2f,
+                 "21:9 ⇒ 原版 5 列内容右端 = CardCol0 257.20 + 4×555 + 535 = **3012.2**（= ModeCardCol0 + 4×ColStep + CardW）");
+            Near(MainMenuRuntime.ModeContentX2ForTest, 3012.2f, 0.05f,
+                 "（对照）`ModeContentX2` = CardCol0 + 2220 + 535：21:9 下 CardCol0 移到 257.20 ⇒ 内容右端 3012.2（16:9 档为 2960）");
 
             cam.aspect = 4f / 3f;
             v = MainMenuRuntime.ModeViewportForTest;

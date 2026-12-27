@@ -1,5 +1,12 @@
 // ShopLegacyInventoryEntry.cs — 会话453（N-05 · 🔶 自己设计，非原版）：**旧版已购卡包（旧官方 ShopContainer 库存）在新生产商店里的本地只读入口**。
 //
+// ============================ 🔴 2026-12-27 用户裁定：可见入口已从生产撤除（最高优先 · 覆盖下面会话453 的旧口径）============================
+//  · 用户指出「原版没有这个东西」（主对话原版客户端实拍确认原版商店没有该区块）⇒ 「旧版已购卡包」折叠条/展开面板本身就是 🔶 自设计的可见 UI，必须撤掉。
+//  · 现状：生产 `ShopTabPage.Setup()` **已不再调用** `Attach`；`Attach` 自身也由编译常量 `ProductionMountEnabled = false` 硬门 ⇒ **恒返回 null、一个节点/命中区/文本/红点都不建**（即使旧 7 变体库存 >0）。
+//  · 旧库存**原样保留**在存档 `Inventories.Containers` 的旧 id 下 —— 不删、不清零、不改写、不迁移、不扣钱；正常商店只保留原版 13 件货架 0 价开包。
+//  · 本文件只作**不挂载的存档兼容代码 / 历史参考**保留；开包链与数据层（`BoosterOpenLedger.TryOpenRealContainer`、`BoosterOpenOwned` 等）不动。
+//  · 下面从「为什么要有它 / 它是什么 / 点打开 → …」起全部是**撤除前的实现记录**，不是现役生产行为；该入口旧库存开包的白屏观感 bug 也因此不可达、不再修。
+//
 // ============================ 为什么要有它 ============================
 //  · 会话451 起生产的「增强包」页只挂 `ShopOfflineModShelf` 13 件（容器 id 带 `offline_mod::` 前缀）。
 //  · `ShopLegacyBoosterMigration` 只把 4 个**同卡包等价**的普通旧容器迁到 overlay（UM / EC / SW / Goff Expansion）；
@@ -36,9 +43,16 @@ using UnityEngine;
 
 namespace CardPresentation
 {
-    /// <summary>🔶 自己设计（非原版）：旧版已购卡包入口（仅在旧 7 变体有库存时出现的折叠条 + 自设计列表面板）。判据/取舍见文件头。</summary>
+    /// <summary>🔶 自己设计（非原版）· ⛔ 已从生产撤除（2026-12-27 用户裁定：原版没有该区块）：旧版已购卡包入口只作不挂载的存档兼容代码保留。
+    /// 生产门控 = <see cref="ProductionMountEnabled"/> 恒 false ⇒ <see cref="Attach"/> 恒 null、零节点；旧库存原样留在存档。判据/历史见文件头。</summary>
     public sealed class ShopLegacyInventoryEntry : MonoBehaviour
     {
+        // ============================================================ 🔴 生产门控（2026-12-27 用户裁定）
+        /// <summary>🔴 **恒 false（编译常量）**：原版商店没有「旧版已购卡包」区块 ⇒ 自设计可见入口不得出现在生产 UI。
+        /// `Attach` 第一句就是它 ⇒ 恒返回 null、不建任何节点/命中区/文本；`ShopTabPage.Setup()` 也已撤除调用点。
+        /// ⛔ 不要为任何「想看折叠条」的目的把它改回 true —— 用户明确否定该可见自设计入口。旧库存数据不受影响（不删/不清零/不改写/不迁移）。</summary>
+        public const bool ProductionMountEnabled = false;
+
         // ============================================================ 旧变体清单（逐字来自 Assets/RuleEngine/Resources/booster_tables.json 的 official containers）
         //   11 个官方容器去掉 `ShopLegacyBoosterMigration.Mappings` 已迁走的 4 个，余下正好这 7 个（顺序 = 旧货架 家族→普通先于传奇→基础先于扩展）。
         public const int ExpectedLegacyVariants = 7;
@@ -284,9 +298,11 @@ namespace CardPresentation
             return t != null ? t.GetComponent<ShopLegacyInventoryEntry>() : null;
         }
 
-        /// <summary>🔶 自设计：在 Packs 页根挂入口。**零旧库存 ⇒ 什么都不建并返回 null**。只应由生产 Packs 页在每次 Setup 末尾调用。</summary>
+        /// <summary>🔶 自设计（⛔ 2026-12-27 起已从生产撤除）：原本在 Packs 页根挂入口。**现在生产门控恒关 ⇒ 无论旧库存多少都直接返回 null、零节点、零日志**。
+        /// 保留方法体只作存档兼容代码/历史参考；⛔ 生产路径（`ShopTabPage.Setup`）已无调用点。</summary>
         public static ShopLegacyInventoryEntry Attach(MainMenuSubmenuWindow win, Transform pageRoot, Action<string> onOpen)
         {
+            if (!ProductionMountEnabled) return null;   // 🔴 2026-12-27 用户裁定：自设计可见入口已撤除 ⇒ 生产恒不挂载（一个节点都不建；旧库存原样保留）
             if (win == null || pageRoot == null) return null;
             var old = pageRoot.Find(RootName);
             if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);   // 同一次 Setup 的重入保护（正常 Setup 已先清空子件）

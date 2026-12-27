@@ -2277,29 +2277,15 @@ public static class CardBaseDemo
         Object.DestroyImmediate(root);
     }
 
-    /// <summary>
-    /// **阵营行按展示场景分档** —— 判据 = **用户 2026-09-22 的裁定**：
-    /// 🔴 **口径 = 用户 2026-09-22 裁定「手牌 + 场上不印，其余都印」**，**2026-10-17 由用户指认实拍复核过**
-    /// （`点击卡片查看详情的参考.png`：卡名（白）下面那行**橙色** `萨姆-罕` **就是阵营行、印着**；
-    /// `战斗截图参考.png`：手牌与场上**都没有**那一行）。完整判据 → `CardView.FaceShowsArmy` 的注释。
-    /// 📌 **它来回过一次**（10-17 我误改成「哪都不印」、当天改回）—— **再要动，先去看那两张实拍**。
-    ///
-    /// 分两层断，**别把两层混成一条**：
-    ///   ① **口径**（`CardView.FaceShowsArmy`，纯函数）—— 三档各断一次，不建卡、不依赖任何资源；
-    ///   ② **实况**（`CardView.ArmyShown`）—— **同一份 `CardData`** 建三张卡：`Full` **真印出来了**、
-    ///      `Hand` / `Board` **没印**。② 才是能分辨两档的那一条。
-    ///
-    /// 🧨 **改坏法**：
-    ///   · `FaceShowsArmy` 改成恒 `false`（或把 `Hand` 也算进去）⇒ 下面 **`Full` 那三条红**；
-    ///   · 把 `BuildTextLayers` ③ 里的 `_army = Fill(...)` 注释掉 ⇒ **实况那条也红**（两处都要对）；
-    ///   · `SetFace` 里那句 `Show(_army, FaceShowsArmy(f))` 换回 `Show(_army, !board)`
-    ///     ⇒ **换档那两条红**（`Hand` 那次对不上）。
-    /// </summary>
+    /// <summary>🔴 **会话456 · A-01 订正：三档都不印阵营行**（原版动态新采张牌/风格无阵列行；
+    /// `CardTextsController` 170 实例激活 `ArmyText*` 0 次）。本组原口径「Full 印、Hand/Board 不印」作废。
+    /// 现断：口径三档恒假；实况三档 `ArmyShown == false`；但 `_army` 层仍照建照填（`ArmyText` 非空）——
+    /// 只是始终关着；`SetFace` 任何换档之后也不亮。兵种行 `RaceShown` 不受影响（Full/Hand 照印）。</summary>
     static void AssertArmyLine()
     {
-        // ---- ① 口径（纯函数）：`Full` 印，`Hand` / `Board` 不印 ----
-        Check(CardView.FaceShowsArmy(CardFace.Full),
-              "口径：`CardFace.Full`（放大窗 / 卡池 / 收藏 / 卡组编辑 / 选牌）**印**阵营行");
+        // ---- ① 口径（纯函数）：三档都不印 ----
+        Check(!CardView.FaceShowsArmy(CardFace.Full),
+              "口径：会话456 · A-01 `CardFace.Full`（放大窗 / 卡池 / 收藏 / 卡组编辑 / 选牌）**不印**阵营行");
         Check(!CardView.FaceShowsArmy(CardFace.Hand), "口径：`CardFace.Hand`（手牌）**不印**");
         Check(!CardView.FaceShowsArmy(CardFace.Board), "口径：`CardFace.Board`（场上）**不印**");
 
@@ -2310,26 +2296,26 @@ public static class CardBaseDemo
         var vHand = CardView.Create(root.transform, d, "army_hand", CardFace.Hand);
         var vBoard = CardView.Create(root.transform, d, "army_board", CardFace.Board);
 
-        // ★ 前提先断：字体资产取不到时 TMP 那些层**根本不会挂** ⇒ 下面「没印」的三条会**恒真**
+        // ★ 前提先断：字体资产取不到时 TMP 那些层**根本不会挂** ⇒ 下面「没印」的几条会**恒真**
         //   —— 那就成了假绿（「没验到」伪装成「验过了」）。
         Check(TmpFont.Available, "★ 前提：字体资产取得到（`TmpFont.Available`）—— 取不到的话下面几条全在假绿");
         Check(!string.IsNullOrEmpty(d.faction), "★ 前提：探针卡的 `faction` 非空（阵营行有字可印）");
         if (TmpFont.Available && !string.IsNullOrEmpty(d.faction))
         {
-            Check(vFull.ArmyShown,  "`Full` 档（放大窗 / 卡池那一路）：阵营行**真印出来了**（层在、且开着）");
+            Check(!vFull.ArmyShown && vFull.ArmyText != null && vFull.ArmyText.Length > 0,
+                  "`Full` 档：阵营行**没印**（层仍建着、填着字，但关着 —— 动态原版无阵列行）");
             Check(!vHand.ArmyShown,  "`Hand` 档（手牌那一路）：**没印**（层建着、关着）");
             Check(!vBoard.ArmyShown, "`Board` 档（场上）：**没印**");
-            // 灭自证：两档吃的是**同一份 `CardData`** ⇒「两边一起改回同一个值」满足不了这一条。
-            Check(vFull.ArmyShown != vHand.ArmyShown,
-                  "……而且两档**确实是两种状态**（数据完全相同 ⇒ 只能由档位决定）");
+            Check(vFull.RaceShown,   "`Full` 档：底部橙色**兵种行照印**（`RaceShown`，会话456 · A-01 明确保留）");
 
             // ---- ③ 换档（`SetFace` 是唯一的换场景入口：出牌 / 回手都走它。铁律 10 第 5 条）----
             vHand.SetFace(CardFace.Full);
-            Check(vHand.ArmyShown, "`SetFace(Hand → Full)` 之后**印出来了** —— 手牌档那一层是建着的、不是空档");
+            Check(!vHand.ArmyShown, "`SetFace(Hand → Full)` 之后阵营行**仍不印**（不走旧 Full 印的分支）");
+            Check(vHand.RaceShown,   "`SetFace(Hand → Full)` 之后兵种行照常显示");
             vHand.SetFace(CardFace.Hand);
-            Check(!vHand.ArmyShown, "……再 `SetFace(Full → Hand)` 又**收起来了**");
+            Check(!vHand.ArmyShown, "……再 `SetFace(Full → Hand)` 仍不印");
             vFull.SetFace(CardFace.Board);
-            Check(!vFull.ArmyShown, "`SetFace(Full → Board)`（出牌那一步）之后**也收起来了**");
+            Check(!vFull.ArmyShown, "`SetFace(Full → Board)`（出牌那一步）之后**也不印**");
         }
 
         Object.DestroyImmediate(root);

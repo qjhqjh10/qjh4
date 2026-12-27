@@ -38,7 +38,7 @@ public static class CollectionScene
         // 🆕 **2026-10-17（界面线 T18/T25）**：自检**独立读数据**用的两份 DTO ——
         // 期望值从 `Resources/Cardbacks.json` / `Resources/official_names.json` **原样**算，
         // ⛔ 不经过 `CardbackTable` / `ItemDisplayWindow` 的取数口（那会变成自证）。
-        [System.Serializable] sealed class CbRawItem { public string name, so, army, uniqueId; }
+        [System.Serializable] sealed class CbRawItem { public string name, so, army, uniqueId; public int armyId, show; }
         [System.Serializable] sealed class CbRawFile { public CbRawItem[] items; }
         [System.Serializable] sealed class OfficialRow { public string k, en, zh; }
         [System.Serializable] sealed class OfficialFile { public OfficialRow[] entries; }
@@ -5457,10 +5457,19 @@ public static class CollectionScene
             //   ⇒ 改成**两列现算**：期望值 = `Pool` 里 `showInCollectionOptions != 0` 的张数
             //   （收藏卡牌页的显示判据，判据 = `CardCollectionTab.__c___GetCollection_b__8_0.c:19-30`；
             //    与 `CollectionWindow.CardsState.ShowInCollectionOnly` 是同一条链）。⛔ 别再写成硬数字。
-            int wantCardsShown = 0;
-            foreach (var pc in CollectionWindow.CardsState.Pool) if (pc.ShowInCollectionOptions != 0) wantCardsShown++;
+            //   🔴 2026-12-27（会话457）：再加一条「非自设扩展」——官方卡表没有 `TRANSFORM_*`（`SelfDesigned`）⇒
+            //     官方可见 = `Pool` 里 `show != 0` ∧ `!SelfDesigned`（实得 1005；改前 1018 多算了 13 张自设）。
+            int wantCardsShown = 0, selfExtInPool = 0;
+            foreach (var pc in CollectionWindow.CardsState.Pool)
+            {
+                if (pc.SelfDesigned) { selfExtInPool++; continue; }
+                if (pc.ShowInCollectionOptions != 0) wantCardsShown++;
+            }
             Check(win.CardsVisibleCount, wantCardsShown,
-                  $"卡池读到 {win.CardsVisibleCount} 张 = **两列现算**（`Pool` 里 `showInCollectionOptions != 0` 共 {wantCardsShown} 张）");
+                  $"卡池读到 {win.CardsVisibleCount} 张 = **两列现算**（`Pool` 里 `showInCollectionOptions != 0` 且非自设扩展 共 {wantCardsShown} 张）");
+            Check(wantCardsShown, 1005, "★ 官方收藏「张牌」可见数 = **1005**（原版 `show != 0` 的官方卡；1018 − 13 自设 `TRANSFORM_*`）"
+                                      + "｜🧨 自设扩展漏回官方池 ⇒ 变 1018 红");
+            Check(selfExtInPool, 13, "★ `Pool` 里仍保留 13 张自设扩展（`SelfDesigned`）供引擎/自设玩法用，⛔ 不是删数据行");
             CheckTrue(win.CardsCells.Count > 0, $"画出了 {win.CardsCells.Count} 格（会话439：首次打开按原版对象池闭式建整行；桌面 n≥24 ⇒ 24 格=可见18+屏下缓冲6）");
             if (win.CardsCells.Count > 0)
             {
@@ -5518,9 +5527,21 @@ public static class CollectionScene
                               + $"（92 张天赋卡 + 30 张 `Z-NC` 效果卡共 122 张都不该出现"
                               + (firstShow0 == null ? "" : $"；反例 `{firstShow0}`") + "）");
                 int wantShown = 0;
-                foreach (var c in cs.Pool) if (c.ShowInCollectionOptions != 0) wantShown++;
-                Check(vis.Count, wantShown, $"★ ① 卡数 = 两列现算（`show != 0` 共 {wantShown} 张）"
+                foreach (var c in cs.Pool) if (!c.SelfDesigned && c.ShowInCollectionOptions != 0) wantShown++;
+                Check(vis.Count, wantShown, $"★ ① 卡数 = 两列现算（`show != 0` 且非自设扩展 共 {wantShown} 张）"
                                           + "｜🧨 把 `ShowInCollectionOnly` 关掉 ⇒ 回到全池张数、本条红");
+                // 🔴 2026-12-27（会话457）：官方收藏「张牌」绝不显示自设扩展（13 张 `TRANSFORM_*` Warlord Ascension / 战将升格）
+                int selfShown = 0; string firstSelfShown = null;
+                foreach (var c in vis)
+                    if (c.SelfDesigned || (c.Id != null && c.Id.StartsWith("TRANSFORM_", System.StringComparison.Ordinal)))
+                    { selfShown++; if (firstSelfShown == null) firstSelfShown = c.Id; }
+                Check(selfShown, 0, "★ ① 官方收藏卡牌页里**自设扩展 = 0 张**（`SelfDesigned` / `TRANSFORM_*` 一张都不显示）"
+                                  + (firstSelfShown == null ? "" : "；反例 `" + firstSelfShown + "`"));
+                Check(vis.Count, 1005, "★ ① 官方可见卡数 = **1005**（= 原版 `showInCollectionOptions != 0` 的官方 1005 张）");
+                int selfRawShow = 0;
+                foreach (var c in cs.Pool) if (c.SelfDesigned && c.ShowInCollectionOptions != 0) selfRawShow++;
+                Check(selfRawShow, 13, "★ ①（前提）13 张自设扩展的原始 `show` 列仍为 `5 Show`（原版列不改）⇒ 挡住它们的是 `SelfDesigned`，"
+                                     + "🧨 删掉过滤 ⇒ 上一条变 1018 红");
 
                 // ② 天赋卡数 = 0（真值 = `talent_cards.json` 的全部 `talents` id —— 96 宿主 / 92 张去重；
                 //    它们 `show=0`，所以 ① 过了 ② 必然过，但 ② 是**按真值表逐 id 查**的独立读数）
@@ -7263,12 +7284,76 @@ public static class CollectionScene
             Shoot("01_收藏_Decks.png");
 
             // ---------------- Cosmetics 页：233 张卡背（正本 §五；A4 §二 + §2·1）----------------
-            Section("Cosmetics 页：卡背网格（列数**算出来的** · 250×405 · 233 张）");
+            Section("Cosmetics 页：卡背网格（列数**算出来的** · 250×405 · 243 条 = 原版 SO 收藏口径）");
             win.tabButtons.Click(2);
             Check(win.CurrentTab, WindowTabType.CollectionCosmetics, "点第 3 键 ⇒ 切到 **Cosmetics** 页");
             CheckTrue(win.PageRoot(2) != null, "页节点 `Cardback Tab` 在（**卡面文案是 `COSMETICS`**）");
-            Check(CollectionWindow.CosmoTotal, 233,
-                  "卡背读数 = **233**（`Resources/Art/cardbacks/`；全在**工程外**导进来的，见正本 §七 ③）");
+            Check(CollectionWindow.CosmoTotal, 243,
+                  "卡背读数 = **243**（🆕 会话457：原版 `CardbackCollectionTab.GetCollection` 口径 —— 243 个卡背 SO 各占一格，含 10 条同图重复项；不是去重图名 233）");
+            // ---- 🆕 2026-12-27 会话457 · A-01 美容品页：顺序 / 过滤 / 同图重复项 的判别式（原版动态 12_orig_美容品.png 对拍）----
+            // 判据（静态分反编译 + 动态首屏）：
+            //   · CardbackCollectionTab__GetCollection.c：源集合 → Where(b__3_0) → OrderBy(b__3_1 = *(int*)(c+0x2c) = cardArmy)；
+            //   · b__3_0：IsHidden 为真 ⇒ 剔；否则 showInCollectionOptions == Show(5) ⇒ 留；== OnlyIfOwned(10) ⇒ HasItem 才留；Hide(0)/其它 ⇒ 剔；
+            //   · 动态原版截图首屏第 1/5 格同为 All_Closed alpha 的图（= All_Closed alpha 与 All_Ranked 两个 SO）⇒ 不去重、Neutral 最前。
+            {
+                Check(CardbackTable.EntryCount, 243, "Cardbacks.json 条目 = **243**（原版 243 个卡背 SO 一条不少）");
+                Check(CardbackTable.Count, 233, "去重图名仍 = **233**（`CardArt.CosmeticNames()` 的卡组编辑抽屉口径不变）");
+                Check(CardbackTable.CollectionCount, 243, "收藏页可见条目（全解锁 owned=true）= **243**");
+                var colN = CardbackTable.CollectionNames(true);
+                Check(colN.Length, 243, "`CollectionNames(true)` 返回 243 格（含同图重复，⛔ 没有 HashSet 去重）");
+                Check(colN.Length > 0 ? colN[0] : null, "Cardback_All_Closed alpha",
+                      "★ 首格 = Neutral 的 `All_Closed alpha` 图（原版 12_orig_美容品.png 左上第 1 格；旧版是 AM_Cold Blood）");
+                Check(colN.Length > 0 ? CardbackTable.ArmyOf(colN[0]) : null, "Neutral", "★ 首格阵营 = **Neutral**（cardArmy 枚举 0，最前）");
+                Check(colN.Length > 4 ? colN[4] : null, "Cardback_All_Closed alpha",
+                      "★ 第 5 格 = `All_Ranked` SO（show=OnlyIfOwned）—— 与首格**同图**，原版首屏第 1/5 格双见 ⇒ 同图 SO 必须独立成格");
+                string[] wantHead = {
+                    "Cardback_All_Closed alpha", "Cardback_All_Early Backer", "Cardback_All_Premium2",
+                    "Cardback_All_Premium4", "Cardback_All_Closed alpha", "Cardback_All_Starter",
+                    "Cardback_Ranked_Generic_Tier1", "Cardback_Ranked_Generic_Tier2", "Cardback_Ranked_Generic_Tier3",
+                    "Cardback_Ranked_Skirmish_Tier1",
+                };
+                int headBad = -1;
+                for (int i = 0; i < wantHead.Length; i++)
+                    if (i >= colN.Length || colN[i] != wantHead[i]) { headBad = i; break; }
+                Check(headBad, -1, "★ 前 10 格与原版动态首屏逐格一致：Closed alpha → Early Backer → Premium2 → Premium4 →(同图 All_Ranked)→ All_Starter → Ranked_Generic 1/2/3 → Ranked_Skirmish_Tier1"
+                      + (headBad >= 0 && headBad < colN.Length ? $"（首个不符 idx={headBad}: {colN[headBad]}）" : ""));
+                // 全 243 条：cardArmy 数值非降（稳定按 cardArmy 升序）；同一阵营内 SO 名 Ordinal 升序（盘上序，生成器保证）
+                int ordBad = -1, prevArmy = int.MinValue;
+                for (int i = 0; i < colN.Length; i++)
+                {
+                    var it = CardbackTable.Find(colN[i]);
+                    if (it == null || it.armyId < prevArmy) { ordBad = i; break; }
+                    prevArmy = it.armyId;
+                }
+                Check(ordBad, -1, "★ 243 格按 `cardArmy` 枚举数值升序（稳定；Neutral 72 格在最前，其后 Ultramarines 21 …）");
+                var cbTa = Resources.Load<TextAsset>(CardbackTable.ResourcePath);
+                var cbRaw = cbTa != null ? JsonUtility.FromJson<CbRawFile>(cbTa.text) : null;
+                int rawN = cbRaw != null && cbRaw.items != null ? cbRaw.items.Length : 0;
+                int rawOrdBad = -1, nShow = 0, nOwned = 0, nHide = 0;
+                if (cbRaw != null && cbRaw.items != null)
+                    for (int i = 0; i < rawN; i++)
+                    {
+                        var cur = cbRaw.items[i];
+                        if (i > 0)
+                        {
+                            var prev = cbRaw.items[i - 1];
+                            if (prev.armyId > cur.armyId || (prev.armyId == cur.armyId && string.CompareOrdinal(prev.so, cur.so) > 0)) rawOrdBad = i;
+                        }
+                        if (cur.show == 5) nShow++; else if (cur.show == 10) nOwned++; else nHide++;
+                    }
+                Check(rawN, 243, "`Resources/Cardbacks.json` 盘上 243 条");
+                Check(rawOrdBad, -1, "★ 盘上序 = **(cardArmy 数值升序, SO 名 Ordinal 升序)**（同阵营稳定；生成器 gen_cardbacks.py 排序键）");
+                Check(nShow, 40, "show 标志（原版 SO showInCollectionOptions）：Show=5 ⇒ **40** 条（不持有也列出）");
+                Check(nOwned, 203, "show=OnlyIfOwned=10 ⇒ **203** 条（全解锁口径持有 ⇒ 列出）");
+                Check(nHide, 0, "原版 SO 直标 Hide=0 的卡背 **0** 条（同图项全为 Show/OnlyIfOwned，不隐藏）");
+                // 过滤语义（纯函数，不改全局状态）：Hide/未知值恒不列；Show 恒列；OnlyIfOwned 只在 owned 时列
+                Check(CardbackTable.IsShownInCollection(0, true), false, "★ 过滤鉴别：Hide(0) 即使已拥有也**不列**（原版默认分支 false）");
+                Check(CardbackTable.IsShownInCollection(1, true), false, "★ 过滤鉴别：未知 show 值不列");
+                Check(CardbackTable.IsShownInCollection(5, false), true, "★ 过滤鉴别：Show(5) 未拥有也列");
+                Check(CardbackTable.IsShownInCollection(10, false), false, "★ 过滤鉴别：OnlyIfOwned(10) 未拥有 ⇒ 不列（原版 InventoryManager.HasItem 判据）");
+                Check(CardbackTable.IsShownInCollection(10, true), true, "★ 过滤鉴别：OnlyIfOwned(10) 已拥有 ⇒ 列");
+                Check(CardbackTable.CollectionNames(false).Length, 40, "★ 未拥有口径只列 Show 的 40 条；D4 全解锁默认口径 243 条（Show 40 + OnlyIfOwned 203）");
+            }
             // 🔴 列数是**算出来的**：A4 §2·1 原来写「`_segments=5` 是定值」⇒ **已就地更正**
             //    （`_controlSegmentSize=1` ⇒ `ConfigureColumnNumber` 按宽度覆盖 `_segments`，证据同 A3 §3·5）
             // 🔴 **2026-09-24 整套订正**：本页原来那组坐标（`168.27,85→1920,1080`、7 列）是
@@ -8292,10 +8377,11 @@ public static class CollectionScene
                 int allN = CollectionWindow.CosmoTotal;
                 if (cf.Count > 0)
                 {
-                    int wantFac = CardbackTable.NamesFor(cf[0], CardArt.CosmeticNames()).Length;
+                    // 🆕 会话457：期望值走**收藏页原版序全集**（243 条含同图重复），⛔ 不再是去重图名 233 的那份
+                    int wantFac = CardbackTable.NamesFor(cf[0], CardbackTable.CollectionNames(true)).Length;
                     clickCell("$fac:" + cf[0]);
                     Check(CollectionWindow.FilteredCosmoNames().Length, wantFac,
-                          $"点「{cf[0]}」⇒ 筛出 **{wantFac}** 张（判据 = `CardbackTable.NamesFor` 那一份）");
+                          $"点「{cf[0]}」⇒ 筛出 **{wantFac}** 格（判据 = `CardbackTable.NamesFor(cf[0], CollectionNames(true))`，含该阵营的同图重复 SO）");
                     CheckTrue(wantFac > 0 && wantFac < allN,
                               $"…比全部 {allN} 张少 ⇒ **这是真筛**（不是摆设；`Army` 那半本来一直是空的）");
                     // 卡背格也跟着重画了（格数只能是**变少**）
@@ -8309,17 +8395,22 @@ public static class CollectionScene
                 //   🧨 改坏法：把 `FilterPanelModel.Click` 的阵营支改回「单击覆盖」⇒ 集合只剩 1 ⇒ 第一条红。
                 if (cf.Count >= 2)
                 {
-                    var wantSet = new HashSet<string>();
-                    foreach (var nm in CardbackTable.NamesFor(cf[0], CardArt.CosmeticNames())) wantSet.Add(nm);
-                    foreach (var nm in CardbackTable.NamesFor(cf[1], CardArt.CosmeticNames())) wantSet.Add(nm);
+                    // 🆕 会话457：并集也按**条目**数（同图重复各占一格；⛔ 旧版 HashSet 会把重复项合并掉）
+                    int wantBoth = 0;
+                    foreach (var nm in CardbackTable.CollectionNames(true))
+                    {
+                        var na = CardbackTable.ArmyOf(nm);
+                        if (na != null && (string.Equals(na, cf[0], System.StringComparison.OrdinalIgnoreCase)
+                                        || string.Equals(na, cf[1], System.StringComparison.OrdinalIgnoreCase))) wantBoth++;
+                    }
                     clickCell("$fac:" + cf[0]);
                     clickCell("$fac:" + cf[1]);
                     Check(CollectionWindow.CosmoState.Filter.Factions != null
                               ? CollectionWindow.CosmoState.Filter.Factions.Count : -1, 2,
                           "★ 连点两个阵营 ⇒ **集合里两个都在**（同类多选）");
-                    Check(CollectionWindow.FilteredCosmoNames().Length, wantSet.Count,
-                          $"★ 多选的结果 = **并集**（{cf[0]} ∪ {cf[1]} = {wantSet.Count} 张）");
-                    CheckTrue(wantSet.Count > CardbackTable.NamesFor(cf[0], CardArt.CosmeticNames()).Length,
+                    Check(CollectionWindow.FilteredCosmoNames().Length, wantBoth,
+                          $"★ 多选的结果 = **并集**（{cf[0]} ∪ {cf[1]} = {wantBoth} 格，按条目计含同图重复）");
+                    CheckTrue(wantBoth > wantFac,
                               "…而且比只选第一个**多**（挡「并集写成了交集/只剩后一个」）");
                     clickCell("$fac:" + cf[0]);
                     clickCell("$fac:" + cf[1]);       // 各自再点一次 ⇒ 集合清空
@@ -8339,7 +8430,7 @@ public static class CollectionScene
                 // `Clear filters`：回到全部
                 if (cf.Count > 0) clickCell("$fac:" + cf[0]);
                 win.ClearCosmoFilters();
-                Check(CollectionWindow.FilteredCosmoNames().Length, allN, "`Clear filters` ⇒ 回到全部 233 张");
+                Check(CollectionWindow.FilteredCosmoNames().Length, allN, "`Clear filters` ⇒ 回到全部 243 格");
                 CheckTrue(CollectionWindow.CosmoState.Filter.Faction == null
                           || CollectionWindow.CosmoState.Filter.Faction.Length == 0, "…阵营条件真的清掉了");
 
@@ -8435,8 +8526,8 @@ public static class CollectionScene
                 {
                     CheckAt(ew, 170.44f, 1970.00f, 70.94f, 1080f, "Cosmetics 页 `Empty Collection Warning` 的位置");
                     CheckTrue(!ew.gameObject.activeSelf,
-                              $"233 张卡背 ⇒ 不显示（🆕 2026-10-03：抽屉两行齐了 ⇒ 这条判据**真能触发**；"
-                              + "13 个阵营各 9~20 张 ⇒ 正常筛不空）");
+                              $"243 条卡背（原版 243 SO 口径）⇒ 不显示（🆕 2026-10-03：抽屉两行齐了 ⇒ 这条判据**真能触发**；"
+                              + "13 个阵营各 9~21 格 ⇒ 正常筛不空）");
                 }
             }
 

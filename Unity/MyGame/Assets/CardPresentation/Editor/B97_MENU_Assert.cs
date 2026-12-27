@@ -203,17 +203,58 @@ public static class B97_MENU_Assert
           "MC-1 无在期活动 ⇒ 容器表为空（手挑那 5 张**不进容器表**：原版主菜单根本没有静态卡）");
 
         float off0 = menu.ModeScroll.Offset;
-        // 🆕 会话452 golden 7 卡（412×319 spacing14，mod 适配后全部同屏 ≤1920）⇒ 横向滚动行程为 0：ScrollBy 被夹在起点（不再硬造滚动）。
+        float maxOff = menu.ModeScroll.MaxOffset;
+        // 🆕 会话456（撤会话452 的「全同屏行程0」）：恢复原版 535×(414.4|848.8) 混合尺寸 → rows=2 first-fit 5 列（maxCol=4）
+        //   内容右缘 = CardCol0 205 + 4×555 + 535 = 2960；视口右缘 1920 ⇒ MaxOffset = 2960 − 1920 = **1040px**（MenuScroll 原本就支持横向 Wheel/Drag/Clamp。
+        //   注：MenuScroll.Wheel(dy<0) 向右看；拖动把指针往左拉看右边。本方法只走 SetOffset/ScrollBy/OnChanged 生产回调）。
+        T(menu.ModeScroll.Enabled && !menu.ModeScroll.Vertical, "MC-1b 前提：模式卡滚动区 `Enabled=true`（默认开）且为横向（Vertical=false）");
+        T(Mathf.Abs(off0) < 0.01f && Mathf.Abs(maxOff - 1040f) <= 0.1f,
+          "MC-1c ★ 原版尺寸 7 卡可横滚：初始偏移 0 · MaxOffset = 2960 − 1920 = 1040px（≠ 0；旧 mod 适配 412×319 全同屏行程已废）");
         menu.ModeScroll.ScrollBy(120f);
-        T(Mathf.Abs(off0) < 0.01f && Mathf.Abs(menu.ModeScroll.Offset) < 0.01f,
-          "MC-2 ★ golden 7 卡全同屏：`ScrollBy(120)` 被夹在起点 0（横向无需滚动；旧手挑大卡可滚行程已废）");
+        T(Mathf.Abs(menu.ModeScroll.Offset - 120f) <= 0.01f,
+          "MC-2 ★ 横向滚动真的生效：`ScrollBy(120)` ⇒ Offset = 120px（未被夹在起点；同时触发 OnChanged→RebuildModeCards 按新偏移重摆）");
+        C(menu.ModeScroll.Offset, 120f, "MC-2a 偏移读数 120");
         // 增量刷新仍要真跑一趟：显式触发 MenuScroll.OnChanged（= ScrollRect 偏移变化那条生产回调）⇒ RebuildModeCards(false)。
         T(menu.ModeScroll.OnChanged != null, "MC-2b 前提：滚动回调 `OnChanged` 已接（BuildGameModes 设）");
         if (menu.ModeScroll.OnChanged != null) menu.ModeScroll.OnChanged();
         C(menu.LiveOpContainerCountForTest, 0, "MC-3 增量刷新一趟之后容器表仍为空（没把非容器卡误登记进去）");
 
-        menu.ModeScroll.ScrollBy(-120f);                      // 仍被夹在 0（不给后面的断言留状态）
-        C(menu.LiveOpContainerCountForTest, 0, "MC-4 再滚回来仍为空");
+        // ---- 滚到最右（max offset）：最右列 col4（练习 row0 / 播放教程 row1）整张进入视口；最左 tall col0 整张滑出并剔除 ----
+        menu.ModeScroll.SetOffset(maxOff);
+        T(Mathf.Abs(menu.ModeScroll.Offset - maxOff) <= 0.05f && Mathf.Abs(menu.ModeScroll.Offset - 1040f) <= 0.1f,
+          "MC-3a ★ `SetOffset(max)` 真能滚到底：Offset = 1040px（Elastic 外越界不算——此处恰为夹取上界）");
+        var tutCard = menu.Find("Base Game Mode Container 1x1 - Tutorial");
+        T(tutCard != null, "MC-3b ★ max offset 重建后最右列 `Tutorial`（col4 row1）节点在（整卡已进视口）");
+        if (tutCard != null)
+        {
+            var tArt = tutCard.Find("Background Image");
+            var tq = tArt != null ? tArt.GetComponent<ImageQuad>() : null;
+            T(tq != null, "MC-3c 前提：滚到最右后 Tutorial 的 `Background Image` 是有图 ImageQuad");
+            if (tq != null)
+            {
+                var tc = LayoutSpace.ToDesignPixel(tq.transform.position);
+                float tLeft = tc.x - tq.WorldW * 0.5f * LayoutSpace.PxPerWorldX;
+                float tRight = tLeft + tq.WorldW * LayoutSpace.PxPerWorldX;
+                // 期望（独立算）：col4 左 = 205 + 4×555 = 2425 → 偏移 1040 后屏上 1385；右 = 2425 + 535 − 1040 = 1920 = 视口右缘。
+                T(Mathf.Abs(tLeft - 1385f) <= 0.6f && Mathf.Abs(tRight - 1920f) <= 0.6f,
+                  "MC-3d ★ 滚到最右后最右卡（播放教程）整张落进视口：屏上 x = " + tLeft.ToString("F1") + ".." + tRight.ToString("F1")
+                  + "（期望 1385..1920 = 视口 167.04..1920 之内、右缘恰贴视口右缘；宽 " + (tRight - tLeft).ToString("F1") + " ≈ 原版 535）");
+            }
+            var tHit = tutCard.Find("Hit");
+            var tBtn = tHit != null ? tHit.GetComponent<WindowButton>() : null;
+            T(tBtn != null && tBtn.onClick != null, "MC-3e ★ 滚动重建后最右卡整卡命中区 `Hit`/WindowButton 仍接了 onClick（滚过去点得到）");
+        }
+        T(menu.Find("Base Game Mode Container 1x1 - Practice") != null,
+          "MC-3f 最右列上半格 `Practice` 同列也在（col4 row0）");
+        T(menu.Find("Base Game Mode Container 1x2 - Skirmish") == null,
+          "MC-3g ★ 滚到最右时最左 tall `Skirmish`（col0：205−1040 = −835..−300）整张在视口左侧之外 ⇒ 节点被视口裁掉/剔除（不会压在左竖导航上吃点击）");
+
+        menu.ModeScroll.SetOffset(0f);                        // 还原到起点（不给后面的断言留状态）——OnChanged 会重摆回七卡全在位
+        T(Mathf.Abs(menu.ModeScroll.Offset) < 0.01f
+          && menu.Find("Base Game Mode Container 1x2 - Skirmish") != null
+          && menu.Find("Base Game Mode Container 1x1 - Tutorial") != null,
+          "MC-4 偏移还原 0 ⇒ 整片重摆：最左小冲突与最右播放教程节点都回来");
+        C(menu.LiveOpContainerCountForTest, 0, "MC-4b 再滚回来容器表仍为空（非容器 golden 卡不进 LiveOp 容器表）");
         C(menu.LiveOpContainerNameForTest(0), (string)null, "MC-5 空表时 `NameForTest(0)` = null（读口本身不抛）");
     }
 

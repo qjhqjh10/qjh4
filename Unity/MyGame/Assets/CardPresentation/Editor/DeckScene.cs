@@ -1669,7 +1669,7 @@ public static class DeckScene
             var s = new DeckEditorState(CardDatabase.Load());
             s.WarlordGatedPool = true;
 
-            int facN = 0, badFirst = 0, badCostPost = 0, heroAfter = 0, badShow = 0;
+            int facN = 0, badFirst = 0, badCostPost = 0, heroAfter = 0, badShow = 0, badSelf = 0;
             string firstBadFirst = null, firstBadCost = null;
             var defShown = new System.Collections.Generic.HashSet<string>();
             foreach (var fac in DeckEditorState.ArmyOrder)
@@ -1712,6 +1712,8 @@ public static class DeckScene
 
                 // ③ 卡池里 `show == 0` 的卡数 = 0（原版 `…b__32_2.c:8`）
                 foreach (var c in vis) if (c.ShowInCollectionOptions == 0) badShow++;
+                // 🔶 2026-12-27（会话457）：自设扩展（13 张 `TRANSFORM_*`）不进官方卡组编辑卡池（数据仍在 Pool）。
+                foreach (var c in vis) if (c.SelfDesigned) badSelf++;
 
                 // 期望张数 = 从卡表两列**现算**（原版卡池链：`show != 0`；卡组编辑再加
                 //   `inv != CantAddToDeck(5)`；`inv == 5` 的**防御卡**由 `assignDefensiveCardsInEditMode` 决定
@@ -1720,9 +1722,10 @@ public static class DeckScene
                 int want = 0;
                 foreach (var c in s.Pool)
                     if (DeckRules.SameFaction(c.Faction, fac)
+                        && !c.SelfDesigned   // 🔶 2026-12-27（会话457）：官方卡池排除自设扩展（`TRANSFORM_*` 13 张）
                         && c.ShowInCollectionOptions != 0
                         && (c.Type == "defence" || c.InventoryOptions != DeckRules.OptionCantAddToDeck)) want++;
-                Check(vis.Count, want, $"★ {fac}：卡池张数 = 两列现算（该阵营 `show != 0` 共 {want} 张）");
+                Check(vis.Count, want, $"★ {fac}：卡池张数 = 两列现算（该阵营 `show != 0` 且非自设扩展 共 {want} 张）");
             }
             Check(facN, 13, $"★ 逐阵营过了一遍（{facN}/13 —— 少一个阵营这一节就漏一块）");
             Check(badFirst, 0, "★ ① 每个阵营卡池的**第一张都是战将**（原版 `cardType != Hero` 排序键）"
@@ -1732,6 +1735,8 @@ public static class DeckScene
                             + (firstBadCost == null ? "" : $"｜第一个反例：{firstBadCost}"));
             Check(badShow, 0, "★ ③ 卡组编辑卡池里 `showInCollectionOptions == 0` 的卡数 = **0**"
                             + "（原版 `DeckEditingWindow.__c___GetCardCollection_b__32_2.c:8`）");
+            Check(badSelf, 0, "★ ③ 卡组编辑卡池里**自设扩展（`SelfDesigned` / `TRANSFORM_*` Warlord Ascension）= 0 张**"
+                            + "（🔶 原版没有这些卡；引擎/数据库保留，官方卡池不显示）");
 
             // ④ 防御卡仍在（用户 2026-09-27 口径：经典模式编辑卡池要列防御卡）
             int defTotal = 0;
@@ -1764,12 +1769,14 @@ public static class DeckScene
             var cs = new DeckEditorState(CardDatabase.Load());
             cs.ShowInCollectionOnly = true;
             var csList = cs.VisibleCards();
-            int csShow0 = 0;
-            foreach (var c in csList) if (c.ShowInCollectionOptions == 0) csShow0++;
+            int csShow0 = 0, csSelf = 0;
+            foreach (var c in csList) { if (c.ShowInCollectionOptions == 0) csShow0++; if (c.SelfDesigned) csSelf++; }
             int csWant = 0;
-            foreach (var c in cs.Pool) if (c.ShowInCollectionOptions != 0) csWant++;
-            Check(csList.Count, csWant, $"★ ③b 收藏卡牌页 = `show != 0` 的那批（{csWant} 张，从两列现算）");
+            foreach (var c in cs.Pool) if (!c.SelfDesigned && c.ShowInCollectionOptions != 0) csWant++;
+            Check(csList.Count, csWant, $"★ ③b 收藏卡牌页 = `show != 0` 且非自设扩展 的那批（{csWant} 张，从两列现算）");
             Check(csShow0, 0, "★ ③b 收藏卡牌页 `show == 0` 的卡数 = **0**（92 天赋 + 30 `Z-NC` 全被剔掉）");
+            Check(csSelf, 0, "★ ③b 收藏卡牌页**自设扩展 = 0 张**（13 张 `TRANSFORM_*` 不入官方收藏）");
+            Check(csList.Count, 1005, "★ ③b 官方收藏可见卡数 = **1005**（= 原版可见 1005；1018 − 13 自设）");
 
             // ---- ⑤ 收藏卡牌页的排序：阵营 → 战将 → `inventoryOptions` → 费用 → 名 ----
             var cs2 = new DeckEditorState(CardDatabase.Load());

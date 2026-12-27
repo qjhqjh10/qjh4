@@ -128,23 +128,25 @@ public static class B117_WCARD_Assert
                 + $"（实测墨迹高 {dInk:F4} · 卡高 {CardView.Height:F4} · {dN} 个汉字）｜判据 = 原版实拍 4.12%"
                 + "｜🧨 `DescUnitBandMax` 改回 1.872 ⇒ ≈4.94% ⇒ 红");
 
-            // ---- 灭自证：渲染字号**就是**新的 band（只改名义 em ⇒ 这里纹丝不动 ⇒ 红）----
-            Check(Mathf.Abs(title.fontSize - 1.595f) <= 0.006f,
-                  $"① ★ 卡名渲染字号 {title.fontSize:F4} = `NameUnitBandMax` 1.595（±0.005 网格）"
-                + "｜🧨 只改 `TitleEmOfCard` 而不改 band ⇒ 字号停在旧上界 1.425 ⇒ 红（这就是 F14 当初踩的坑）");
-            Check(Mathf.Abs(desc.fontSize - 1.560f) <= 0.006f,
-                  $"① ★ 效果文字渲染字号 {desc.fontSize:F4} = `DescUnitBandMax` 1.560"
-                + "｜🧨 只改 `DescEmOfCard` 而不改 band ⇒ 字号停在旧上界 1.872 ⇒ 红");
+            // ---- 灭自证：渲染字号**就是**原版 autosize 上界（只改名义 em ⇒ 这里纹丝不动 ⇒ 红）----
+            // 🔴 会话456 · A-01：上界恢复 prefab 真值 19/24 pt ÷10（旧折减 1.595 / 1.560 作废）。
+            Check(Mathf.Abs(title.fontSize - 1.90f) <= 0.006f,
+                  $"① ★ 卡名渲染字号 {title.fontSize:F4} = `NameUnitBandMax` 1.90（±0.005 网格；会话456 · A-01 恢复原版）"
+                + "｜🧨 只改名义 em 而不改 band ⇒ 字号停在旧折减上界 ⇒ 红");
+            Check(Mathf.Abs(desc.fontSize - 2.40f) <= 0.006f,
+                  $"① ★ 效果文字渲染字号 {desc.fontSize:F4} = `DescUnitBandMax` 2.40（会话456 · A-01 恢复原版）"
+                + "｜🧨 只改名义 em 而不改 band ⇒ 字号停在旧折减上界 ⇒ 红");
 
-            // ---- 三档 × 两类 = autosize 上界（数值 = 报告 §1·2 那张推算表；⛔ 别从实现读回去）----
-            Band("NameUnit", 1.595f);
-            Band("NameTactic", 2.015f);
-            Band("NameUnitBig", 2.015f);
-            Band("NameTacticBig", 2.015f);
-            Band("DescUnit", 1.560f);
-            Band("DescTactic", 1.235f);
-            Band("DescUnitBig", 1.690f);
-            Band("DescTacticBig", 1.690f);
+            // ---- 三档 × 两类 = autosize 上界（原版 prefab `m_fontSizeMax` ÷10；⛔ 别从实现读回去）----
+            // 🔴 会话456 · A-01：全部恢复 prefab 真值（旧值 1.595/2.015/2.015/2.015/1.560/1.235/1.690/1.690 作废）。
+            Band("NameUnit", 1.90f);
+            Band("NameTactic", 2.40f);
+            Band("NameUnitBig", 2.40f);
+            Band("NameTacticBig", 2.40f);
+            Band("DescUnit", 2.40f);
+            Band("DescTactic", 1.90f);
+            Band("DescUnitBig", 2.60f);
+            Band("DescTacticBig", 2.60f);
 
             // ---- 开包族那一档（实例口 `NameBandMaxForTest` / `DescBandMaxForTest`）----
             var boosterRoot = new GameObject("Booster Animation Parent");   // `IsBoosterCardView` 按父链名认这一族
@@ -154,10 +156,10 @@ public static class B117_WCARD_Assert
                 Check(bv != null, "① 前提：开包族探针卡建出来了");
                 if (bv != null)
                 {
-                    Check(Mathf.Abs(bv.NameBandMaxForTest - 1.679f) < 1e-3f,
-                          $"① 开包族卡名上界 = 1.679（1.595 × 20/19；实得 {bv.NameBandMaxForTest:F4}）");
-                    Check(Mathf.Abs(bv.DescBandMaxForTest - 1.235f) < 1e-3f,
-                          $"① 开包族效果文字上界 = 1.235（1.560 × 19/24；实得 {bv.DescBandMaxForTest:F4}）");
+                    Check(Mathf.Abs(bv.NameBandMaxForTest - 2.00f) < 1e-3f,
+                          $"① 开包族卡名上界 = 2.00（1.90 × 20/19；实得 {bv.NameBandMaxForTest:F4}）");
+                    Check(Mathf.Abs(bv.DescBandMaxForTest - 1.90f) < 1e-3f,
+                          $"① 开包族效果文字上界 = 1.90（2.40 × 19/24；实得 {bv.DescBandMaxForTest:F4}）");
                 }
             }
             finally { Object.DestroyImmediate(boosterRoot); }

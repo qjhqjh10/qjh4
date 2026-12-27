@@ -732,20 +732,44 @@ public static class ModeCards_Assert
             C(MainMenuRuntime.GoldenCardArtForTest(2), "Container_Image_Ranked", "I9 2v2 卡图复用经典 `Container_Image_Ranked`（drawData 复用经典）");
             C(MainMenuRuntime.GoldenCardArtForTest(4), "card_um_guilliman", "I10 在线对战卡图 = mod `card_um_guilliman`");
 
-            // 几何（设计 px；1600×900 屏 = 设计×5/6）：col0=188.4 col step426 row0=280.8 row step333 w412 h319
-            float[] ex = { 188.4f, 188.4f, 614.4f, 614.4f, 1040.4f, 1040.4f, 1466.4f };
-            float[] ey = { 280.8f, 613.8f, 280.8f, 613.8f, 280.8f, 613.8f, 280.8f };
-            bool rectOk = true;
+            // 几何（会话456 恢复原版 prefab 档；设计 px 1920×1080）。rows=2 first-fit（原版 FlexibleGridLayout itemSize 535×414.4 · spacing 20×20）：
+            //   0 小冲突 1×2 tall → col0 rows0-1      1 经典 1×2 tall → col1 rows0-1
+            //   2 2v2    1×1      → col2 row0          3 选秀 1×2 tall → col3 rows0-1
+            //   4 在线   1×1      → col2 row1（补满）   5 练习 1×1 → col4 row0      6 播放教程 1×1 → col4 row1
+            // 期望值全部写死原版字面量（⛔ 不从实现常量反推）：x = 205 + 555c（205/760/1315/1870/2425）；y = 182.8 + 434.4r（182.8/617.2）；w=535；h=848.8 / 414.4。
+            int[] exCol = { 0, 1, 2, 3, 2, 4, 4 };
+            int[] exRow = { 0, 0, 0, 0, 1, 0, 1 };
+            bool[] exTall = { true, true, false, true, false, false, false };
+            float[] exX = { 205f, 760f, 1315f, 1870f, 1315f, 2425f, 2425f };
+            float[] exY = { 182.8f, 182.8f, 182.8f, 182.8f, 617.2f, 182.8f, 182.8f };
+            float[] exH = { 848.8f, 848.8f, 414.4f, 848.8f, 414.4f, 414.4f, 414.4f };
+            bool rectOk = true, slotOk = true, oldSizeGone = true;
             for (int i = 0; i < 7; i++)
             {
                 var r = MainMenuRuntime.GoldenCardRect(i);
-                if (Mathf.Abs(r.x1 - ex[i]) > 0.01f || Mathf.Abs(r.y1 - ey[i]) > 0.01f || Mathf.Abs(r.W - 412f) > 0.01f || Mathf.Abs(r.H - 319f) > 0.01f) rectOk = false;
+                if (Mathf.Abs(r.x1 - exX[i]) > 0.05f || Mathf.Abs(r.y1 - exY[i]) > 0.05f || Mathf.Abs(r.W - 535f) > 0.01f || Mathf.Abs(r.H - exH[i]) > 0.01f) rectOk = false;
+                if (Mathf.Abs(r.x2 - (exX[i] + 535f)) > 0.05f || Mathf.Abs(r.y2 - (exY[i] + exH[i])) > 0.05f) rectOk = false;
+                if (MainMenuRuntime.GoldenCardColForTest(i) != exCol[i] || MainMenuRuntime.GoldenCardRowForTest(i) != exRow[i] || MainMenuRuntime.GoldenCardTallForTest(i) != exTall[i]) slotOk = false;
+                if (Mathf.Abs(r.W - 412f) < 0.01f && Mathf.Abs(r.H - 319f) < 0.01f) oldSizeGone = false;
             }
-            Tr(rectOk, "I11 ★ 7 卡矩形 = golden 实测：四列 (188.4/614.4/1040.4/1466.4) × 两行 (280.8/613.8) · 412×319");
-            var r6 = MainMenuRuntime.GoldenCardRect(6);
-            Tr(r6.x2 <= 1920f && r6.x2 <= MainMenuRuntime.GoldenContentRight + 0.01f, "I12 最右卡右缘 1878.4 ⊆ 1920 画布（7 卡全部同屏、无需横向滚动）");
-            C(MainMenuRuntime.GoldenCardRect(6).y2, 599.8f, "I13 卡6 行0 底缘 599.8；行1 底缘 932.8");
-            Tr(Mathf.Abs(MainMenuRuntime.GoldenContentRight - 1878.4f) < 0.01f, "I14 `GoldenContentRight`=1878.4（`ModeContentX2` 同源）");
+            Tr(rectOk, "I11 ★ 7 卡版式矩形 = 原版尺寸 rows=2 first-fit：5 列 (205/760/1315/1870/2425) · 两行 (182.8/617.2) · 宽 535 · 高 848.8(tall)/414.4(1×1)");
+            Tr(slotOk, "I11b ★ 逐卡档位/槽位：小冲突 tall col0 · 经典 tall col1 · 2v2 1×1 col2r0 · 选秀 tall col3 · 在线 1×1 col2r1 · 练习 1×1 col4r0 · 播放教程 1×1 col4r1");
+            Tr(oldSizeGone && MainMenuRuntime.GoldenCardW == 535f && MainMenuRuntime.GoldenCardH == 414.4f && MainMenuRuntime.GoldenCardHTall == 848.8f
+               && MainMenuRuntime.GoldenColStep == 555f && MainMenuRuntime.GoldenRowStep == 434.4f && MainMenuRuntime.GoldenRow0 == 182.8f,
+               "I11c ★ 旧 mod 适配 412×319 / spacing14 不再作为生产尺寸；生产常量 = 535×(414.4|848.8) · 列步555 · 行步434.4 · 行0顶182.8");
+            var r0 = MainMenuRuntime.GoldenCardRect(0); var r2 = MainMenuRuntime.GoldenCardRect(2); var r6 = MainMenuRuntime.GoldenCardRect(6);
+            Tr(Mathf.Abs(r6.x2 - 2960f) <= 0.05f && r6.x2 > MainMenuRuntime.ModeViewportForTest.x2 && r6.x2 <= MainMenuRuntime.GoldenContentRight + 0.01f,
+               "I12 ★ 最右卡（播放教程 col4）右缘 = 2960 > 视口右缘 1920（内容超出视口 ⇒ 必须横向滚动才能看全）；且 = GoldenContentRight");
+            Tr(Mathf.Abs(r0.y2 - 1031.6f) <= 0.05f && Mathf.Abs(r2.y2 - 597.2f) <= 0.05f && Mathf.Abs(r6.y2 - 1031.6f) <= 0.05f && r0.y1 >= MainMenuRuntime.ModeViewportForTest.y1,
+               "I13 ★ 竖向全部在视口内：tall 底 1031.6；1×1 行0 底 597.2 / 行1 顶 617.2 底 1031.6（顶 182.8 ≥ 视口顶 71.33）");
+            Tr(Mathf.Abs(MainMenuRuntime.GoldenContentRight - 2960f) <= 0.05f && Mathf.Abs(MainMenuRuntime.ModeContentX2ForTest - MainMenuRuntime.GoldenContentRight) <= 0.01f,
+               "I14 ★ `GoldenContentRight` = 2960（205 + 4×555 + 535）；`ModeContentX2` 同源 = 2960");
+            var vpI = MainMenuRuntime.ModeViewportForTest;
+            float maxOffI = Mathf.Max(0f, MainMenuRuntime.ModeContentX2ForTest - vpI.x2);
+            Tr(Mathf.Abs(vpI.x2 - 1920f) <= 0.1f && Mathf.Abs(maxOffI - 1040f) <= 0.1f,
+               "I14b ★ 横向滚动行程 = 内容右缘 2960 − 视口右缘 1920 = 最大偏移 1040px（> 0，MenuScroll 真能滚）");
+            Tr(Mathf.Abs((r6.x2 - maxOffI) - vpI.x2) <= 0.1f && (r6.x1 - maxOffI) >= vpI.x1 - 0.01f && (r0.x1 - maxOffI) < vpI.x1,
+               "I14c ★ 滚到 max offset 1040 后：最右卡（col4 练习/播放教程）整张落进视口（1385..1920 ⊆ 167.04..1920）；最左 col0 已滑出视口左侧");
 
             // 名称/日期（中文 golden 实拍）
             Loc.RestoreForTest(AvailableLanguages.Chinese);
