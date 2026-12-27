@@ -1750,9 +1750,15 @@ namespace CardPresentation
         /// （`CardFace.Board`）—— 场上每张卡由 `BoardLayout.QueueOf` 给了一段**独立队列**，
         /// 卡与卡之间仍由队列段隔离，不会互相穿插；手牌/收藏/大图档一个字节不动。</para>
         /// <para>⛔ **别改 `BoardLayout` 那套队列号**（那是一张卡一段的唯一实现）。</para></summary>
+        // 🆕 会话461（D4 原生探针）：开包窗的卡面是 Full 形态，但它在 Idle/翻牌里整体绕 Y 旋转；同队列透明层
+        //   若都靠距离排序，旋转时前后会来回翻（实测 信息圈/数值文字/绿盾 周期性被底板盖掉 = 用户报的「数值和图标一直闪现」）。
+        //   复用场上那套逐层 sortingOrder（只加开关，不改 Board 的口径）；由开包窗建好卡面后显式打开。
+        bool _layerSortingOrdersForced;
+        public void EnableLayerSortingOrders() { _layerSortingOrdersForced = true; ApplyBoardSortingOrders(); }
+
         void ApplyBoardSortingOrders()
         {
-            if (_faceMode != CardFace.Board) return;
+            if (_faceMode != CardFace.Board && !_layerSortingOrdersForced) return;
             // ⚠️ **按 FaceRoot 的【每个直接子件】分别定序** —— 整棵树按 FaceRoot 的名字取号
             //    会把所有层都设成同一个号（2026-10-21 实现时踩过，当场改）。
             // 🔴 **2026-10-25（`M2`）**：卡面各层现在在 `2DCard/Front` 那一级下面（见 `FrontAposY`）
@@ -1796,6 +1802,17 @@ namespace CardPresentation
             if (n == "info") return 32;
             if (n == "gem") return 33;
             if (n == "ephemeral") return 34;
+            // 🆕 会话461：开包窗 Full 形态的原始复刻层名（原版按兄弟序；这里给确定层号，越后越上）
+            if (n == "title") return 35;
+            if (n == "keywords") return 36;
+            if (n == "army") return 37;
+            if (n == "race") return 38;
+            if (n == "rim") return 39;
+            if (n == "Melee Attack Container") return 60;
+            if (n == "Range Attack Container") return 61;
+            if (n == "Armour Container") return 50;
+            if (n == "Health Container") return 62;
+            if (n == "Cost Container") return 63;
             if (n.StartsWith("badgePlate")) return 40;
             if (n.StartsWith("badgeIcon")) return 41;
             if (n.StartsWith("badgeCounter")) return 42;

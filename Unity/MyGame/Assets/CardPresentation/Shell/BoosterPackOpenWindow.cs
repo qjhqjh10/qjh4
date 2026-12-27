@@ -784,6 +784,7 @@ namespace CardPresentation
                     // 🔴 队列要**覆盖 CardView 内部那些写死的 3000**（它照原版材质来的）
                     //    —— 收口到 `CardFan.SetCardQueue`（和卡片详情窗同一份，别各写一遍）。
                     CardFan.SetCardQueue(v, q0 + 2);
+                    v.EnableLayerSortingOrders();   // 🆕 会话461：旋转中卡面各层不再靠距离抢序（修数值/图标闪现）
                     // ✅ 已复刻（2026-11-04 · B141-W34 · 5-18）：原版 `CardInBoosterPack.Initialize` 在**翻牌之前**
                     //   就把这张卡的 `Card Highlight And Shadow` 的 `_Outline` 染成稀有度色
                     //   （判据链见 `BoosterRarityColors` 那段头注）⇒ 翻开后那张卡自带一圈稀有度色的软光/影。
@@ -1457,7 +1458,7 @@ namespace CardPresentation
 
         /// <summary>三条时钟各走各的（⛔ 别合并）：`AddTime` = `timeToShowHelpText` 的累加器、
         /// `Tick` = `Tap to close` 的闪烁、`Advance` = 开包/翻牌/抖动。</summary>
-        void Update() { AddTime(Time.deltaTime); Tick(Time.deltaTime); Advance(Time.deltaTime); }
+        void Update() { if (_nebulaRtCam != null && _nebulaRT != null) { try { _nebulaRtCam.Render(); } catch { } } AddTime(Time.deltaTime); Tick(Time.deltaTime); Advance(Time.deltaTime); }
 
         // ============================================================ 数据：这一包是哪 5 张
 
@@ -1756,11 +1757,26 @@ namespace CardPresentation
             int q = BgQuad.RenderQueue;
             if (q < 0) q = QShade;
             BgQuad.SetVertexTintChannel(true);              // 原版 shader 没有 `_Color` ⇒ 染色走顶点色
-            BgQuad.SetTint(tint);
+            // 🔴 会话461 订正会话460：原版 `Image.color=白`、CanvasRenderer.GetColor()=白**不等于顶点色是白**。
+            //   原版探针新增 `CanvasRenderer.GetMesh().colors` 实读：Nebula 底幕 uGUI 网格 7 顶点，6 颗 RGB=0.1569(40/255)、
+            //   1 颗=0.7647(195/255)，均值 0.2437、α全1 —— 这是 `UnityEngine.UI.Extensions.Gradient2` 烘进顶点的灰度乘色。
+            //   会话460 的 D4 世界 quad 顶点一直是白 ⇒ 同样的材质/参数被放大成约 2–3.6× 亮（MeshRenderer 渲染路径差异之外的真因）。
+            //   D4 ImageQuad 只有 4 顶点且没有 Gradient2 的 7 顶点拓扑；用**等效灰度** 0.30 乘进现有顶点色（白→0.30）：
+            //   live 实测同区均值 (44.0,5.3,58.1) vs 原版静置 (45.5,5.3,55.2)。传奇橙 tint 同样乘这个灰度（原版 Image.color×顶点色）。
+            const float NebulaVertexGray = 0.30f;
+            Color nebTint = new Color(tint.r * NebulaVertexGray, tint.g * NebulaVertexGray, tint.b * NebulaVertexGray, tint.a);
+            BgQuad.SetTint(nebTint);
             mat.renderQueue = q;
             // 🔶 会话460 诊断旋钮（默认不改=原版值5）：D4 的 MeshRenderer/URP-HDR 路径比原版 uGUI Canvas 叠加更亮，先做强度标定实验。
             try { string ev = System.Environment.GetEnvironmentVariable("WF_NEBULA_INTENSITY"); float evf; if (!string.IsNullOrEmpty(ev) && float.TryParse(ev, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out evf)) mat.SetFloat("_Intensity_Multiplier", evf); } catch { }
             mr.sharedMaterial = mat;                        // 不走 ImageQuad.SetMaterial（那会把 _MainTex 覆成白图）
+            // 🆕 会话461（D4 原生探针 + 同条件实拍）：原版底幕是 uGUI Image/CanvasRenderer 画 `Shader Graphs/Nebula`；
+            //   D4 过去挂世界空间 MeshRenderer quad，材质数值逐项相同、相机 allowHDR/MSAA=false、Gamma 也相同，但同区均值
+            //   红蓝仍约 2–3.6× 过亮。Player 里改用与原版同一条渲染路径：独立 ScreenSpaceCamera Canvas + Image(material)。
+            //   旧 BgQuad 仍保留材质/节点给自检读（BackgroundShaderName 等），只把它的 MeshRenderer.enabled=false，避免双画。
+            //   Canvas 在相机前 planeDistance=19（世界 z=-1，位于卡包 z=-.25 / 卡 z=-.5 之后）；失败则保留旧 MeshRenderer。
+            // ⚠️ 会话461：离屏 uGUI RT 试验默认关闭（实测 RT 内容几乎透明/黑，需继续查 URP 相机/Canvas 输出），仅用 WF_NEBULA_UI_RT=1 复现实验；默认保留 MeshRenderer。
+            if (Application.isPlaying && System.Environment.GetEnvironmentVariable("WF_NEBULA_UI_RT") == "1") AttachNebulaOverlayCanvas(mat, tint, mr);
             BackgroundNebulaActive = true;
             try
             {
@@ -1777,6 +1793,60 @@ namespace CardPresentation
                       + " · _MainTex=" + (mainTex != null ? mainTex.name + " " + mainTex.width + "x" + mainTex.height + " " + mainTex.format : "<null>")
                       + " · _DistortTex=" + (distortTex != null ? distortTex.name + " " + distortTex.width + "x" + distortTex.height + " " + distortTex.format : "<null>") + " · tint=" + tint + "）");
         }
+
+        /// <summary>🆕 会话461：底幕的原版 uGUI 路径（ScreenSpaceCamera Canvas + Image + 原版 Nebula 材质，CanvasRenderer 绘制）。
+        /// ⛔ 不是另一种 shader/调参：材质就是上面那份 RuntimeClone；只是把绘制后端从 MeshRenderer 换回原版的 CanvasRenderer。
+        /// 失败（异常/相机空）⇒ 不关旧 MeshRenderer，原路保留并出 warning。</summary>
+        UnityEngine.GameObject _nebulaOverlay;
+        RenderTexture _nebulaRT;
+        Camera _nebulaRtCam;
+        void AttachNebulaOverlayCanvas(Material mat, Color tint, MeshRenderer legacyMr)
+        {
+            // 第一次尝试（会话461 · 直接挂主相机 ScreenSpaceCamera Canvas）被商店/卡包盖住或透出底层 ⇒ 改为「离屏 uGUI」：
+            //   独立正交相机只拍 layer31 的原版 ScreenSpaceCamera Canvas+Image(原版 Nebula 材质) → RenderTexture；
+            //   再把 RT 贴回本窗原有的世界空间 BgQuad（Sprites/Default）。色彩/合成由原版 uGUI CanvasRenderer 路径完成，
+            //   世界空间只负责显示一张已经算好的图，层序仍是 D4 原来的 QShade(3122) 在包/卡之后。
+            try
+            {
+                int w = Mathf.Max(16, Screen.width), h = Mathf.Max(16, Screen.height);
+                var rt = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32);
+                rt.name = "WfNebulaUI_RT"; rt.filterMode = FilterMode.Bilinear; rt.wrapMode = TextureWrapMode.Clamp; rt.Create();
+                var rig = new GameObject("WfNebulaUIRig(layer31)"); rig.layer = 31; rig.transform.SetParent(transform, false);
+                var camGo = new GameObject("WfNebulaUICamera"); camGo.layer = 31; camGo.transform.SetParent(rig.transform, false);
+                var cam = camGo.AddComponent<Camera>();
+                cam.orthographic = true; cam.orthographicSize = 5f; cam.transform.position = new Vector3(0f, 0f, -10f); cam.transform.rotation = Quaternion.identity;
+                cam.nearClipPlane = 0.05f; cam.farClipPlane = 100f; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0f, 0f, 0f, 1f);
+                cam.cullingMask = 1 << 31; cam.depth = -50f; cam.allowHDR = false; cam.allowMSAA = false; cam.targetTexture = rt; cam.enabled = true;
+                var canGo = new GameObject("WfNebulaCanvasRenderer"); canGo.layer = 31; canGo.transform.SetParent(rig.transform, false);
+                var canvas = canGo.AddComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = cam; canvas.planeDistance = 5f; canvas.sortingOrder = 0; canvas.pixelPerfect = false;
+                var img = canGo.AddComponent<UnityEngine.UI.Image>(); img.sprite = null; img.raycastTarget = false; img.color = tint; img.material = mat;
+                var crt = (RectTransform)canGo.transform; crt.anchorMin = Vector2.zero; crt.anchorMax = Vector2.one; crt.offsetMin = Vector2.zero; crt.offsetMax = Vector2.zero;
+                _nebulaOverlay = rig; _nebulaRT = rt; _nebulaRtCam = cam;
+                if (legacyMr != null)
+                {
+                    var disp = new Material(Shader.Find("Sprites/Default"));
+                    disp.name = "WfNebulaUI_RT_Display"; disp.mainTexture = rt; disp.color = Color.white; disp.renderQueue = mat.renderQueue;
+                    legacyMr.sharedMaterial = disp; legacyMr.enabled = true;
+                }
+                cam.Render();
+                Debug.Log("[BoosterPack][NEB-UI] 底幕离屏 uGUI→RT→BgQuad：rt=" + w + "x" + h + " fmt=" + rt.format + " camLayer=" + cam.cullingMask + " canvas=" + canvas.renderMode + " imageMaterial=" + (img.material != null ? img.material.name : "<null>") + " display=" + (legacyMr != null ? legacyMr.sharedMaterial.name : "<null>") + " q=" + (legacyMr != null ? legacyMr.sharedMaterial.renderQueue : -1));
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("[BoosterPack][NEB-UI] 建离屏 uGUI 底幕失败：" + e.GetType().Name + " " + e.Message + " ⇒ 保留旧 MeshRenderer");
+                CleanupNebulaRig(); if (legacyMr != null) legacyMr.enabled = true;
+            }
+        }
+
+        void CleanupNebulaRig()
+        {
+            try { if (_nebulaOverlay != null) Destroy(_nebulaOverlay); } catch { }
+            try { if (_nebulaRtCam != null) { _nebulaRtCam.targetTexture = null; Destroy(_nebulaRtCam); } } catch { }
+            try { if (_nebulaRT != null) { _nebulaRT.Release(); Destroy(_nebulaRT); } } catch { }
+            _nebulaOverlay = null; _nebulaRtCam = null; _nebulaRT = null;
+        }
+
+        void OnDestroy() { CleanupNebulaRig(); }
 
         /// <summary>把背景那张图挂上 `AnimateUIMaterialProperty`（两槽 = 原版那两个属性）。</summary>
         void AttachBgDistort()
@@ -1988,11 +2058,23 @@ namespace CardPresentation
             GameObject prefab;
             if (!BoosterPackAssets.TryGetPrefab(prefabName, out prefab) || prefab == null) return;   // 同上
 
-            var go = Instantiate(prefab, anchor);      // = 原版 `Object.Instantiate(prefab, boosterPackAnchor)`
+            // 🆕 会话461（D4 原生探针实测根因）：原版 `Booster Open *` 这条 legacy clip 直接往 prefab 根写**画布单位量纲**的
+            //   localScale（0.1 → … → 159.4）。D4 没有原版的 CanvasScaler，过去把 prefab 根直接挂在世界坐标 anchor 下，
+            //   Animation 一开播就把 1.389 覆盖成 raw 159.4 ⇒ 包 mesh 世界包围盒实测涨到 700×711×518 世界单位（几十个屏幕大），
+            //   巨型三角被近裁面切开 = 用户看到的白/黑/粉对角大三角+整屏过曝。修法：加一层单位换算 rig（localScale=1/108，
+            //   与 `LayoutSpace` 1 世界单位=108 设计px 同源），让 raw clip 的 150→159.4 落成世界 1.389→1.4759；子节点留在 rig 原点、
+            //   用 raw 画布坐标 (7.547,8.989, −27) ⇒ anchor 局部世界位姿与旧值 (offset/108, VisualItemZ) 完全一致。
+            //   ⛔ 不改原 clip / 原 prefab 资产；只改我们实例化时挂在哪一层。
+            var packRigGo = new GameObject("BoosterPackScaleRig");
+            packRigGo.transform.SetParent(anchor, false);
+            packRigGo.transform.localPosition = Vector3.zero;
+            packRigGo.transform.localRotation = Quaternion.identity;
+            packRigGo.transform.localScale = Vector3.one / 108f;
+            var go = Instantiate(prefab, packRigGo.transform);      // 原版 prefab 原样实例化，外面套量纲换算 rig
             go.name = "BoosterPackVisualItem";
-            go.transform.localPosition = new Vector3(VisualItemOffsetPx.x / 108f, VisualItemOffsetPx.y / 108f, VisualItemZ);
+            go.transform.localPosition = new Vector3(VisualItemOffsetPx.x, VisualItemOffsetPx.y, VisualItemZ * 108f);
             go.transform.localRotation = Quaternion.identity;
-            go.transform.localScale = Vector3.one * VisualItemScale;
+            go.transform.localScale = Vector3.one * 150f;           // = prefab 根序列化初值（画布单位；随后由原版 clip 驱动）
 
             var item = go.GetComponent<BoosterPackVisualItem>();
             if (item == null) item = go.AddComponent<BoosterPackVisualItem>();
