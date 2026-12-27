@@ -36,7 +36,10 @@ using UnityEngine;
 namespace CardPresentation
 {
     /// <summary>成就**跨档**时弹一条 Toast（原版 `Achievement.OnReachMilestone`）。
-    /// 触发点 = <see cref="ProfileData.AddAchievementValue"/>（本仓成就进度**唯一的累加写口**）。</summary>
+    /// 触发点 = 全部会把进度**真实抬高**的写口（会话450 起收口）：
+    /// <see cref="ProfileData.AddAchievementValue"/>（累加）、<see cref="ProfileData.SetAchievementValueAtLeast"/>（抬到至少）、
+    /// <see cref="ProfileData.SetAchievementValue"/>（直接设值、只在上调时）。三处都只在写口调本类一次（`RaiseAchievementHighest` 不弹 ⇒ 不重复）；
+    /// 启动/全解锁播种 `ProfileData.RecordCardPoolCollectedOnce` 走静默口不调本类（不误弹）。</summary>
     public static class AchievementMilestoneToast
     {
         // ---- 官方词条（原版 `Localize.mTerm` 原文；`official_loc_13lang.json` 逐条命中）----
@@ -113,7 +116,16 @@ namespace CardPresentation
             // 🔴 **原来这里走 `MessageToast` = `UIMessageController`（屏幕上方那条错误/分享横幅）—— 走错通道**：
             //   原版是两个独立系统，成就归 `Toast Notification Controller`（`ToastNotificationType.Achievement = 0` → `Toast` 模板，
             //   带 `Icon` 图位）。判据 → `Shell/ToastNotifications.cs` 文件头 ①②。
-            if (!ToastNotifications.Schedule(ToastNotifications.ToastNotificationType.Achievement, text, icon))
+            // 🆕 会话450：写口（AtLeast / Set）现在也走这里 —— 某些无壳宿主（纯引擎自检 `RuleEngineTest`、启动早期）
+            //   可能在 `ToastNotifications.Instance == null` 时进来，`Schedule` 会尝试 `Ensure/Build` 一颗控制器。
+            //   飘窗只是表现层：**排期失败绝不能让成就进度写入/落盘抛出去**（catch 后照常返回，下面出声）。
+            bool queued = false;
+            try { queued = ToastNotifications.Schedule(ToastNotifications.ToastNotificationType.Achievement, text, icon); }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("[Achievement] 跨档提示排期异常（成就是否写入不受影响）：" + ex.GetType().Name + " " + ex.Message);
+            }
+            if (!queued)
                 Debug.LogWarning("[Achievement] 跨档提示没排上（壳里没有 `ToastNotificationController`）：\"" + text + "\"");
             // ⑦ Steam `SetAchievement` / `StoreStats` = P3（原版客户端 SDK）⇒ 不做。
             Debug.Log("[Achievement] 跨档：`" + achievementId + "` 到第 " + tier + " 档 —— " + text);

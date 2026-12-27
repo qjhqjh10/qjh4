@@ -1661,7 +1661,7 @@ namespace CardPresentation
             //   它们的 `Template` / `Dropdown List` / `Blocker` 都是**这一棵树里的**件。
             _dds.Clear(); _ddBlocker = null; _ddBlockerHit = null;
             _ddQuality = null; _ddWindowMode = null; _ddTextInHand = null;
-            _winCap = null; _tihCap = null;
+            _winCap = null; _tihCap = null; _winModeUiIndex = -1; _winModePendingGetter = null;   // 会话450 BUG-4：新树重新跟实时窗口模式
             // 🆕 **2026-10-19（A1175）账号页 / 登录弹窗那一族也要清**：它们全是**这一棵树里的**件
             //   （弹窗子树、四颗输入框、两颗错误行 `Label`）⇒ 与 `_langList` 同一条理由
             //   （不清 = 指着上一棵树里已销毁的件 ⇒ 假 null，守卫挡住不炸但那一格**永远不再更新**）。
@@ -4036,6 +4036,45 @@ namespace CardPresentation
         }
         static int WindowModeOptionIndex() { return IsFullScreen() ? 0 : 1; }
 
+        // ---- 🆕 会话450（BUG-4）：窗口模式下拉 caption / 选中项的界面下标 ----
+        //   实机 st017：`Screen.SetResolution(…, true)` 返回那一刻 `Screen.fullScreen` 还是旧值（窗口消息泵还没翻），
+        //   选完立刻按 `WindowModeOptionIndex()` 重印 caption 会印回「窗口化」；3.2 s 后 OS 状态已经是全屏，却没人再刷。
+        //   ⇒ 玩家刚选的下标记在 `_winModeUiIndex`，界面先跟它走；实时值追平后自动清回 -1（之后仍完全跟实时状态）。
+        int WindowModeOptionIndexForUi()
+        {
+            if (_winModeUiIndex >= 0)
+            {
+                // 读数委托被换掉（自检改注入 / 收尾清 null）= 外部状态已由别人接管 ⇒ 缓存作废，不再盖实时值。
+                if (!ReferenceEquals(FullScreenGetter, _winModePendingGetter))
+                {
+                    _winModeUiIndex = -1; _winModePendingGetter = null;
+                }
+                else
+                {
+                    int liveNow = WindowModeOptionIndex();
+                    if (liveNow == _winModeUiIndex) { _winModeUiIndex = -1; _winModePendingGetter = null; }   // OS 追平 ⇒ 之后纯跟实时
+                    else return _winModeUiIndex;
+                }
+            }
+            return WindowModeOptionIndex();
+        }
+
+        PxRect WinCapRect()
+        {
+            return new PxRect(WinL + GenCapInset, WinT + DdCapTop, WinBoxR - GenCapInset, WinB - DdCapBottom);
+        }
+
+        /// <summary>按界面当前下标重印窗口模式 caption，并重新左对齐（Label.SetText 会以旧锚点居中）。</summary>
+        void RefreshWindowModeCaption()
+        {
+            if (_winCap == null) return;
+            _winCap.SetText(WindowModeOptionLabels()[Mathf.Clamp(WindowModeOptionIndexForUi(), 0, 1)]);
+            AlignLeft(_winCap, WinCapRect());
+        }
+
+        /// <summary>自检用：丢掉「刚选过」的界面缓存，回到只读实时窗口模式。</summary>
+        public void ResetWindowModeUiCacheForTest() { _winModeUiIndex = -1; _winModePendingGetter = null; RefreshWindowModeCaption(); }
+
         /// <summary>窗口模式选中 = 原版 `MediaTab__OnWindowModeChanged` → `ResolutionManager.SetFullScreen(v == 0)`。
         /// 我们的等价物 = `UnityEngine.Screen.fullScreen`；两个注入点给自检（真改窗口模式不该由自检干）。</summary>
         public static Func<bool> FullScreenGetter;
@@ -4060,7 +4099,11 @@ namespace CardPresentation
         void ChooseWindowModeOption(int i)
         {
             bool wantFull = i == 0;
-            if (wantFull == IsFullScreen()) { Debug.Log("[Settings] 窗口模式没变 —— 不变"); return; }
+            // 🆕 会话450（BUG-4）：先记「界面已选哪一档」——随后 SetFullScreen 的真实切换是异步生效的
+            //   （`Screen.fullScreen` 这一拍可能仍是旧值），caption / 下拉勾不能拿旧值回印。
+            _winModeUiIndex = wantFull ? 0 : 1;
+            _winModePendingGetter = FullScreenGetter;   // 记下「当时是谁报的实时值」——委托换了即视为外部接管
+            if (wantFull == IsFullScreen()) { Debug.Log("[Settings] 窗口模式没变 —— 不变"); RefreshWindowModeCaption(); return; }
             SetFullScreen(wantFull);
             // 🆕 2026-12-26（会话447）：原版 `GameStaticData.noFullScreen`（= `LocalPlayerData.noFfullScreen`）跨会话保留。
             //   旧码只调了 `SetFullScreen` ⇒ 进程重开后回到启动参数那一档（「窗口化」选完就丢）。这里落 `PlayerPrefs`
@@ -4073,7 +4116,7 @@ namespace CardPresentation
                 Debug.Log("[Settings] 窗口模式已落盘：" + WindowModePrefKey + " = " + (wantFull ? 0 : 1)
                         + "（0 = 全屏 · 1 = 窗口化；对应原版 `noFfullScreen`）");
             }
-            if (_winCap != null) _winCap.SetText(WindowModeOptionLabels()[WindowModeOptionIndex()]);
+            RefreshWindowModeCaption();   // 会话450 BUG-4：caption 跟「刚选的那一档」，不等滞后的 Screen.fullScreen
         }
 
         /// <summary>手牌文本选项 —— 原版 `CardTextsInHandOptions`（`d:/2/Warpforge_code/.../CardTextsInHandOptions.cs`：
@@ -4101,7 +4144,8 @@ namespace CardPresentation
                     + "（原版 `GraphicsTab__CardsTextInHandDropdownChange.c` 只写 +0x140/+0x144 并 LogWarning，"
                     + "消费者 = 每次进手牌时 `BasicCardUI.SetCardTextInHand` 读那一格。"
                     + "我们的等价物 = `CardView.HandTextFormat` ⇒ 本格**已经生效**（在场手牌卡立即重刷）。"
-                    + "⚠️ `cardsTextInHandFormatChosenManually`(+0x144) 我们**没有**这一位（如实标注，不影响行为）。）");
+                    + "`cardsTextInHandFormatChosenManually`(+0x144) = " + TextInHand.ChosenManually
+                    + "（会话450 起与值一起写、一起落总档；重启只有它为真才用手选档。））");
         }
 
         /// <summary>手牌文本的持久值（原版 = 玩家存档里的 `cardsTextInHandFormat`）。🔴 **接线（2026-10-28 `B89-E12b`）**：读档与写入
@@ -4113,6 +4157,12 @@ namespace CardPresentation
             public static bool PersistOverride;
             static bool _loaded;
             static int _value;
+            // 🆕 会话450（BUG-3）：原版 `GameStaticData.cardsTextInHandFormatChosenManually`（+0x144）的等价物。
+            //   `GraphicsTab__CardsTextInHandDropdownChange.c:38-39`：下拉一改就同时写 +0x140(值) 与 +0x144(手动=1)；
+            //   `PlayerDataManager__LoadPlayerData.c:208-221`：只有 +0x144 为真才用存档里的 +0x140，否则 `DefaultCardTextsInHandOptions`。
+            //   旧码：Value setter 只写值/镜像（注释还说「我们没有这一位」），LocalPlayerData.Collect 又把它恒写成 false
+            //   ⇒ 落盘 format=2 但 chosen=false，重启 Apply 的手动闸不过、Resync 再读回 0 → 回「全文」。
+            static bool _chosenManually;
             static void Load()
             {
                 if (_loaded) return;
@@ -4120,7 +4170,10 @@ namespace CardPresentation
                 // 🆕 2026-12-26（会话447）：原版 `BasicCardUI.SetCardTextInHand` 读的是 `GameStaticData.cardsTextInHandFormat`。
                 //   本仓真源 = `_value`（PlayerPrefs `CardsTextInHand`），`CardView.HandTextFormat` 是真消费者；
                 //   `GameStaticData.cardsTextInHandFormat` 是同名活镜像（旧码从不写它 ⇒ 探针读到出厂 Default）。
+                // 🆕 会话450：PlayerPrefs 里**有这个键** = 玩家选过（原版 +0x144 的持久投影；未选过 ⇒ 出厂 0 = 全文）。
+                bool hasKey = PlayerPrefs.HasKey(PrefKey);
                 _value = Mathf.Clamp(PlayerPrefs.GetInt(PrefKey, 0), 0, 2);
+                _chosenManually = hasKey;
                 GameStaticData.cardsTextInHandFormat = (GameStaticData.CardTextsInHandOptions)_value;
                 CardView.SetHandTextFormat(_value);
             }
@@ -4131,19 +4184,47 @@ namespace CardPresentation
                 {
                     Load();
                     _value = Mathf.Clamp(value, 0, 2);
+                    _chosenManually = true;                  // = 原版 `CardsTextInHandDropdownChange` 的 `+0x144 = 1`
                     if (!PersistOverride) { PlayerPrefs.SetInt(PrefKey, _value); PlayerPrefs.Save(); }
                     GameStaticData.cardsTextInHandFormat = (GameStaticData.CardTextsInHandOptions)_value;
                     CardView.SetHandTextFormat(_value);      // 改设置即改卡面（见类注释）
                 }
             }
+            /// <summary>= 原版 `GameStaticData.cardsTextInHandFormatChosenManually`（+0x144）：玩家手动选过没有。
+            /// 首装未选过 = false（读档走原版默认支 = 全文）。</summary>
+            public static bool ChosenManually { get { Load(); return _chosenManually; } }
+
+            /// <summary>🆕 会话450（BUG-3）：从总档 `LocalPlayerData.cardsTextInHandFormat` 还原（原版 `LoadPlayerData` 的手动支）：
+            /// 真源 `_value` / `_chosenManually` / `CardView.HandTextFormat` / `GameStaticData` 镜像**一次写齐**，并同步回 PlayerPrefs
+            /// （`PersistOverride` 时只改内存）。调用点 = `LocalPlayerDataStore.Apply`（仅当存档 `cardsTextInHandFormatChosenManually=true`）。</summary>
+            public static void RestoreFromSaved(int value)
+            {
+                _loaded = true;
+                _value = Mathf.Clamp(value, 0, 2);
+                _chosenManually = true;
+                GameStaticData.cardsTextInHandFormat = (GameStaticData.CardTextsInHandOptions)_value;
+                CardView.SetHandTextFormat(_value);
+                if (PersistOverride) return;
+                PlayerPrefs.SetInt(PrefKey, _value);
+                PlayerPrefs.Save();
+            }
+
             public static void ResetForTest()
             {
-                _loaded = true; _value = 0;
+                _loaded = true; _value = 0; _chosenManually = false;
                 GameStaticData.cardsTextInHandFormat = GameStaticData.CardTextsInHandOptions.Default;
+                CardView.SetHandTextFormat(_value);
             }
+            /// <summary>自检用：只把值放回内存（不改「手动选过」标记；要连标记一起放回用两参重载）。⛔ 不动 PlayerPrefs。</summary>
             public static void RestoreForTest(int v)
             {
                 _loaded = true; _value = Mathf.Clamp(v, 0, 2);
+                GameStaticData.cardsTextInHandFormat = (GameStaticData.CardTextsInHandOptions)_value;
+            }
+            /// <summary>自检用：值 + `ChosenManually` 一起按原值放回（收尾还原用）。⛔ 不动 PlayerPrefs。</summary>
+            public static void RestoreForTest(int v, bool chosenManually)
+            {
+                _loaded = true; _value = Mathf.Clamp(v, 0, 2); _chosenManually = chosenManually;
                 GameStaticData.cardsTextInHandFormat = (GameStaticData.CardTextsInHandOptions)_value;
             }
             /// <summary>🆕 会话447：幂等加载 + 应用到 `CardView`（启动还原钩子用；已载过 ⇒ 直接返回，不重复刷）。</summary>
@@ -4151,6 +4232,14 @@ namespace CardPresentation
         }
 
         Label _winCap, _tihCap;
+        /// <summary>🆕 会话450（BUG-4）：窗口模式下拉**界面已选下标**（0 全屏 / 1 窗口化；-1 = 还没选过，跟实时 `Screen.fullScreen`）。
+        /// <para>真 Player 里 `Screen.SetResolution(..., true)` 之后 `Screen.fullScreen` 要等窗口消息泵那一拍才翻成 true
+        /// （st017 实机：选择函数返回时它还是 false，3.2 s 后 state 才变 true）⇒ 选完那一刻按实时值重算 caption 会得到旧档
+        /// 「窗口化」，之后再没人重刷它。这里记住玩家刚选的那一档，让 caption / 下拉勾先跟选择走；实时值与选择一致后自动清 -1。</para></summary>
+        int _winModeUiIndex = -1;
+        /// <summary>选那一档时用的窗口模式读数委托（真 Play = null）。委托被换掉（注入点换档 / 自检收尾）= 外部世界已变，
+        /// 缓存立刻作废、改跟实时值 —— 不然会把旧的一次选择一直盖在新状态上。</summary>
+        Func<bool> _winModePendingGetter;
         /// <summary>三颗通用下拉（画质 / 窗口模式 / 手牌文本）—— `Build()` 每次重建。</summary>
         DropdownBox _ddQuality, _ddWindowMode, _ddTextInHand;
 
@@ -5096,7 +5185,9 @@ namespace CardPresentation
         /// 这正是它从 `A990②` 潜伏到 `A1092` 的原因。两态断言 → `Editor/SettingsScene.cs` 的「`A1092` 站点②」那节。</para></summary>
         void UpdateFpsDrag()
         {
-            if (_fpsSliderRoot == null || !_fpsSliderRoot.gameObject.activeInHierarchy)
+            // 🆕 会话450（BUG-1）：与音频滑条同一道闸 —— 非当前页（`_fpsSliderRoot` 在图形页，父链未激活）或
+            //   下拉/语言列表/登录弹窗盖在上面时，这根轮询滑块不接收指针。
+            if (_fpsSliderRoot == null || !_fpsSliderRoot.gameObject.activeInHierarchy || RawSliderPointerBlocked())
             { _fpsDragging = false; return; }
             // ✅ 已复刻（2026-11-05 · B144-A · 迁旧 Input Manager）：指针位置 + 左键两态（按下沿/按着）→ 旧输入同名量，1:1
             if (!Input.mousePresent) { _fpsDragging = false; return; }
@@ -5165,7 +5256,9 @@ namespace CardPresentation
             PxRect track, handle;
             FpsHitRectsCanvasPx(_fpsIndex, out track, out handle);
             // 原版 `RectMask2D` 连射线一起裁 ⇒ 滚出视口那一截不算悬停（同 `FpsPressAtCanvas`）。
-            _fpsHover = WfSlider.InUnion(track, handle, px, py)
+            // 🆕 会话450（BUG-1）：非图形页 / 被浮层盖住 ⇒ 不算悬停（与 `FpsPressAtCanvas` 同一道闸）。
+            _fpsHover = _fpsSliderRoot.gameObject.activeInHierarchy && Current == SettingsTab.Graphics && !RawSliderPointerBlocked()
+                     && WfSlider.InUnion(track, handle, px, py)
                      && MenuDraw.VisibleAbove(_fpsSliderRoot,
                             new PxRect(px - 0.5f, py - 0.5f, px + 0.5f, py + 0.5f), null);
             _fpsFbTarget = _fpsDragging ? new Color(WindowButton.PressedK, WindowButton.PressedK, WindowButton.PressedK, 1f)
@@ -5204,7 +5297,7 @@ namespace CardPresentation
         /// `SetFpsFromCanvasX` 那条（`Editor/SettingsScene.cs` A202① 那节就是拿探针点打进来的）。</para></summary>
         public bool FpsPressAtCanvas(float px, float py)
         {
-            if (_fpsSliderRoot == null || !_fpsSliderRoot.gameObject.activeInHierarchy)
+            if (_fpsSliderRoot == null || !_fpsSliderRoot.gameObject.activeInHierarchy || Current != SettingsTab.Graphics || RawSliderPointerBlocked())
             { _fpsDragging = false; return false; }
             // 🔴 **必须同时卡 x 和 y**：只卡 x 的话，点画质那一行（x 与轨道重叠）也会改帧率。
             PxRect track, handle;
@@ -5523,13 +5616,14 @@ namespace CardPresentation
                 // caption = 原版 `Dropdown > Label`（fs 18 · base 14 · auto 18~40 · 折行 0）。
                 // 🔴 这一颗是**白**的（逐字段实读 `(1,1,1,1)`）；画质 / 手牌那两颗是灰 `(0.67)`
                 //   —— 三颗各照各的原版件，⛔ 别归一。
-                _winCap = Text(winFld, "Label", WindowModeOptionLabels()[WindowModeOptionIndex()],
+                _winCap = Text(winFld, "Label", WindowModeOptionLabels()[WindowModeOptionIndexForUi()],
                                WinL + GenCapInset, WinBoxR - GenCapInset, WinT + DdCapTop, WinB - DdCapBottom,
                                GenCapFontPx, Color.white, QText, null, 0f, 18f, 40f, 14f, 45f, 10f);   // B106_W15：小屏档 45/10（§3·11）
                 if (_winCap != null)
-                    AlignLeft(_winCap, new PxRect(WinL + GenCapInset, WinT + DdCapTop,
-                                                  WinBoxR - GenCapInset, WinB - DdCapBottom));
-                OnLangText(_winCap, () => WindowModeOptionLabels()[WindowModeOptionIndex()]);
+                    AlignLeft(_winCap, WinCapRect());
+                // 🆕 会话450（BUG-4）：caption 每次换语言/重刷都走同一处（按「界面已选下标」取词 + 重新左对齐）——
+                //   原来只 `SetText` ⇒ ① 选完那一刻按滞后的 Screen.fullScreen 取回旧档；② SetText 后 Label 以旧锚点居中，长译文会偏。
+                _onLabels.Add(RefreshWindowModeCaption);
                 // 箭头：20×20 · 右沿 = 框右 − 5 · 顶 = 行顶 + 19.69（与画质那颗逐值相同）
                 Rect(winFld, "Arrow", WinBoxR - DdArrowRightInset - DdArrowW, WinT + DdArrowTop,
                      WinBoxR - DdArrowRightInset, WinT + DdArrowTop + DdArrowW,
@@ -5543,7 +5637,7 @@ namespace CardPresentation
                 if (winLb != null) AlignLeft(winLb, new PxRect(WinTextL, WinT, WinR, WinB));
                 OnLangText(winLb, winText);
                 _ddWindowMode = BuildDropdown(winFld, WinL, WinT, WinBoxR, WinB,
-                                              WindowModeOptionLabels, WindowModeOptionIndex, ChooseWindowModeOption,
+                                              WindowModeOptionLabels, () => WindowModeOptionIndexForUi(), ChooseWindowModeOption,
                                               "Media > WindowMode Selector");
                 Hit(winRow, "Hit", WinL, WinT, WinBoxR, WinB, QOverlay, () => ToggleDropdown(_ddWindowMode),
                     winBg, ArtLangField, selectedArt: ArtLangFieldSel);
@@ -5636,10 +5730,22 @@ namespace CardPresentation
         /// <summary>指针是不是落在第 i 根滑块上（= 原版 `Background ∪ Handle` 的可射线范围）。
         /// 🔴 几何判据转发 `WfSlider.Contains`（**唯一一份**：轨道 pad 0 + 手柄 pad −25 的真并集）；
         /// 再套一次视口可见性（原版 `RectMask2D` 连射线一起裁）。</summary>
+        /// <summary>🆕 会话450（BUG-1）：模态浮层（任意通用下拉 / 语言列表 / 登录弹窗）开着时，原版有全屏 `Blocker` / 独立弹窗
+        /// 盖在内容上，底下的滑条收不到指针。本窗这两根滑块走 `Input` 轮询（不经过 `PointerLayer` 的命中排序），
+        /// 必须自己认这道闸，否则点下拉选项/挡板会同时改到选项下面的音量或帧率。</summary>
+        bool RawSliderPointerBlocked()
+        {
+            return AnyDropdownOpen || LangListOpen || LoginWindowOpen;
+        }
+
         bool AudioSliderHoverAt(int i, Vector3 world)
         {
             var s = _audioSliders != null && i >= 0 && i < _audioSliders.Length ? _audioSliders[i] : null;
-            if (s == null || !s.Visible) return false;
+            // 🆕 会话450（BUG-1 · 根因）：`WfSlider.Visible` 只读 `_root.activeSelf` —— 媒体页整页被 `SetActive(false)`
+            //   之后滑条根自己的 activeSelf 仍是 true ⇒ 旧判断放行；而 `VisibleAbove` 只算视口裁切、不看激活链。
+            //   这里补上真正的可见性（整条父链激活）＋「当前就是媒体页」。非当前页控件一律不收指针。
+            if (s == null || !s.Visible || s.Node == null || !s.Node.gameObject.activeInHierarchy) return false;
+            if (Current != SettingsTab.Audio || RawSliderPointerBlocked()) return false;
             if (!s.Contains(world)) return false;
             var px = MenuDraw.PixelOfDesign(world);           // 画布 px —— 与 `Screen()` 同一帧
             return MenuDraw.VisibleAbove(s.Node, new PxRect(px.x - 0.5f, px.y - 0.5f, px.x + 0.5f, px.y + 0.5f), null);
@@ -5667,13 +5773,28 @@ namespace CardPresentation
         public int AudioSliderPointerAt(Vector3 world, bool pressedThisFrame, bool held)
         {
             if (_audioSliders == null) return -1;
+            // 🆕 会话450（BUG-1）：这一口 = `UpdateAudioSliders` 每帧喂的真实指针路径。不在媒体页 / 被浮层盖住 ⇒
+            //   这一拍指针跟滑条无关：悬停/按下全收、拖动态立刻断（切页后绝不能在看不见的地方继续改音量）。
+            if (Current != SettingsTab.Audio || RawSliderPointerBlocked())
+            {
+                _auDragIdx = -1;
+                for (int i = 0; i < _audioSliders.Length; i++)
+                {
+                    var s0 = _audioSliders[i];
+                    if (s0 == null) continue;
+                    s0.SetHover(false); s0.SetPressed(false); s0.TickFeedback();
+                }
+                UpdateAudioSliderHits();
+                return -1;
+            }
             int over = -1;
             for (int i = 0; i < _audioSliders.Length; i++)
                 if (AudioSliderHoverAt(i, world)) over = i;
 
             if (pressedThisFrame) _auDragIdx = over;          // -1 = 点在空白 ⇒ 不开始拖
             // 拖到一半页面被藏起来 / 节点没了 ⇒ 立刻收手（⛔ 别在看不见的地方继续改音量）
-            if (_auDragIdx >= 0 && (_audioSliders[_auDragIdx] == null || !_audioSliders[_auDragIdx].Visible))
+            if (_auDragIdx >= 0 && (_audioSliders[_auDragIdx] == null || !_audioSliders[_auDragIdx].Visible
+                                    || _audioSliders[_auDragIdx].Node == null || !_audioSliders[_auDragIdx].Node.gameObject.activeInHierarchy))
                 _auDragIdx = -1;
             else if (_auDragIdx >= 0 && !held && !pressedThisFrame)
                 _auDragIdx = -1;                              // 松手
@@ -5698,7 +5819,12 @@ namespace CardPresentation
         {
             if (_audioSliders == null || !gameObject.activeInHierarchy) return;
             // ✅ 已复刻（2026-11-05 · B144-A · 迁旧 Input Manager）：指针位置 + 左键两态 → 旧输入同名量，1:1
-            if (!Input.mousePresent) return;
+            if (!Input.mousePresent)
+            {
+                // 🆕 会话450（BUG-1）：松手/鼠标暂不可见时也要把拖动态收掉（否则切页回来还挂着上一根的按下态）。
+                if (_auDragIdx >= 0) AudioSliderPointerAt(Vector3.zero, false, false);
+                return;
+            }
             AudioSliderPointerAt(LayoutSpace.ScreenToWorld(Input.mousePosition, LayoutSpace.Cam),
                                  Input.GetMouseButtonDown(0), Input.GetMouseButton(0));
         }
@@ -6113,12 +6239,18 @@ namespace CardPresentation
         public static bool PersistOverride;
 
         static bool _enabled, _loaded, _dirty;
+        // 🆕 会话450（BUG-2）：原版 `LoadPlayerData` 里超采样与画质档同受 `graphicsQualityChosenManually` 闸管：
+        //   手动选过图形档（本仓 = PlayerPrefs 有过 `GraphicsQuality` 或 `SuperSampling` 键 / 本次会话点过这颗开关）
+        //   ⇒ 用存档里的 `useSuperSampling`；从未动过 ⇒ 走默认支（本仓出厂 false）。旧码没有这一位、
+        //   `LocalPlayerData.Collect` 又只看 Prefs 有无 `GraphicsQuality` ⇒ 只点超采样时手动证据丢失。
+        static bool _chosenManually;
 
         static void Load()
         {
             if (_loaded) return;
             _loaded = true;
             _enabled = PlayerPrefs.GetInt(PrefKey, 0) != 0;   // 没设过 ⇒ 0 = 原版 cctor 的出厂值
+            _chosenManually = PlayerPrefs.HasKey(PrefKey);     // Prefs 里有这个键 = 玩家手动动过（原版 +0x12c 的投影）
             GameStaticData.useSuperSampling = _enabled;        // 🆕 会话447：原版 +0x124 的活镜像（见 `Set`）
         }
 
@@ -6148,6 +6280,9 @@ namespace CardPresentation
         /// <summary>= 原版 `GameStaticData.superSampling`(+0x124)。</summary>
         public static bool Enabled { get { Load(); return _enabled; } }
 
+        /// <summary>玩家手动动过图形设置没有（原版 `graphicsQualityChosenManually` 闸在本仓的超采样侧投影；见 `_chosenManually`）。</summary>
+        public static bool ChosenManually { get { Load(); return _chosenManually; } }
+
         /// <summary>= 原版那个存盘脏位（`+0xc0`）：点击置 1、应用之后清 0（`SettingsMenu__Close.c:22`）。
         /// ⚠️ 原版**换画质档**也置同一个位（`GraphicsQualityDropdownChange.c:45`）。</summary>
         public static bool Dirty { get { return _dirty; } }
@@ -6158,6 +6293,7 @@ namespace CardPresentation
         {
             Load();
             _enabled = on;
+            _chosenManually = true;              // 会话450 BUG-2：点过这颗开关即「手动选过图形档」⇒ 落总档 graphicsQualityChosenManually=true
             GameStaticData.useSuperSampling = on;   // 镜像：原版 `SuperSamplingToggleClick` 写的就是 `GameStaticData` +0x124
             _dirty = true;                       // = 原版 +0xc0 = 1（真正应用要等 `ApplyIfDirty`）
             if (PersistOverride) return;
@@ -6256,14 +6392,43 @@ namespace CardPresentation
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void ApplyAtStartup() { Apply(); }
 
-        /// <summary>自检用：把内存态放回**出厂值**（`Enabled=false`、脏位清 0）。
+        /// <summary>🆕 会话450（BUG-2）：从总档 `LocalPlayerData.useSuperSampling` 还原真源（= 原版 `LoadPlayerData` 读 `+0x78 → GameStaticData +0x124`）。
+        /// <para>旧码：`LocalPlayerDataStore.Apply` 只灌了 `GameStaticData.useSuperSampling` 镜像，真源 `_enabled` 仍只认
+        /// `PlayerPrefs["SuperSampling"]` / 出厂 0 ⇒ 新进程（隔离档 / Prefs 丢失）里 `ResyncAfterDefaults`、`ApplySavedSettingsAtStartup`
+        /// 读回 false，复选框空、URP `renderScale` 回 1；连 `Apply` 末句那次「补 deviceId」重写都会把落盘的 true 冲成 false。
+        /// 这里把 `_loaded/_enabled/GameStaticData` 一次写齐、清掉启动时的脏位（磁盘已是真值），并同步 Pref 让运行期单源一致。
+        /// ⛔ 不是新持久语义：字段 = 原版 `LocalPlayerData.useSuperSampling`；`PersistOverride` 时只改内存不写 Prefs。</para></summary>
+        public static void RestoreFromSaved(bool on)
+        {
+            _loaded = true;
+            _enabled = on;
+            _chosenManually = true;
+            _dirty = false;
+            GameStaticData.useSuperSampling = on;
+            if (PersistOverride) return;
+            PlayerPrefs.SetInt(PrefKey, on ? 1 : 0);
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>自检用：把内存态放回**出厂值**（`Enabled=false`、脏位清 0、未被手动改过）。
         /// ⛔ **不动 `PlayerPrefs`**（自检跑完玩家真设置照旧）—— 同 `AutoZoom.ResetForTest`。</summary>
         public static void ResetForTest()
         {
             _loaded = true;
             _enabled = false;
+            _chosenManually = false;
             _dirty = false;
             GameStaticData.useSuperSampling = false;
+        }
+
+        /// <summary>自检用：按给定值放回内存态（值 + 脏位 + 手动标记；⛔ 不动 `PlayerPrefs`），供断言收尾还原。</summary>
+        public static void RestoreForTest(bool enabled, bool dirty, bool chosenManually)
+        {
+            _loaded = true;
+            _enabled = enabled;
+            _chosenManually = chosenManually;
+            _dirty = dirty;
+            GameStaticData.useSuperSampling = enabled;
         }
     }
 
@@ -6305,6 +6470,12 @@ namespace CardPresentation
         Label _value, _placeholderLb;
         string _placeholder;
         bool _mine;
+        // 🆕 会话450（BUG-5）：`Text Area` 的矩形（画布 px；左右各内缩 `AcAreaInset`）与当前横向滚动量（世界单位，>0 = 文字整体左移露出尾部）。
+        //   旧码只在 Create 里 `AlignLeft` 一次（那一刻文本是空串 ⇒ 只记下待办）；之后每次 `SetText` 都会让 `Label.RefreshBounds`
+        //   按**上一次的宽度**把整块重新居中到旧锚点 ⇒ 每多打一个字就多向左溢出一半，左半被 RectMask2D 裁掉，只剩尾部（st019/20/21）。
+        PxRect _area;
+        float _scrollWorld;
+        const float ValuePadX = 0f;   // 预留：原版 `Text Area` 自身无额外左右 margin（内缩已在 `_area` 里）
         /// <summary>🆕 **B106_W15（2026-10-31）**：= 原版 `TMP_InputField`（`Selectable`）的 `interactable`。
         /// 判据 = `AccountTab__Refresh.c` 登录态那一支：`set_interactable(emailInput, 0)` /
         /// `set_interactable(passwordInput, 0)`（`+0x70` / `+0x78` 两颗）。
@@ -6350,6 +6521,7 @@ namespace CardPresentation
             float cy = (s.y1 + s.y2) * 0.5f;
             var area = new PxRect(s.x1 + inset, cy - SettingsWindow.AcAreaH * 0.5f * SettingsWindow.RootScale,
                                   s.x2 - inset, cy + SettingsWindow.AcAreaH * 0.5f * SettingsWindow.RootScale);
+            f._area = area;   // 🆕 会话450（BUG-5）：每次 Refresh 按这块矩形重新左对齐 / 溢出时左滚
             // ✅ 已复刻（2026-11-04 · B141_W68 · 判据 `判据/B141_W129_对账_UI动画.md` W11/4-23 ＋ `GenericPromptWindow.prefab:1337`）：
             //   原版这颗 `Text Area` 上挂 `RectMask2D`（`m_Padding = (−8,−5,−8,−5)` 负=外扩 · `m_Softness = (0,0)`）。
             //   改前它只是 `MenuDraw.Node`（裸节点，两颗字各自吃 `clip: area` = **没按 pad 外扩** ⇒ 比原版内缩 8/5 px）。
@@ -6383,9 +6555,56 @@ namespace CardPresentation
             {
                 _value.SetText(Focused ? (Text + "_") : Text);
                 _value.SetColor(empty ? new Color(1f, 1f, 1f, 0.45f) : Color.white);
+                LayoutValue();   // 🆕 会话450（BUG-5）：每次改字后重新定位（左起可见；聚焦且超框宽才左滚露出光标所在尾部）
             }
             if (OnChanged != null) OnChanged();   // B106_W15：= 原版 `onValueChanged`（长度闸用它）
         }
+
+        /// <summary>🆕 会话450（BUG-5）：把 `Text` 那颗 TMP 重新贴到 `Text Area` 左沿；只有**聚焦中**且实宽超过文本区宽时
+        /// 才把整块左移 `(实宽 − 区宽)`，让右端（含光标 `_`）停在区右沿 —— 等价 TMP_InputField 的「caret 入视口」横向滚动。
+        /// 未聚焦时一律从首字符起显示（溢出的尾部被 `Text Area` 的 `RectMask2D` 等效件裁掉）。
+        /// ⚠️ 不能只在 Create 调一次 `AlignLeft`：`Label.SetText → RefreshBounds` 以节点旧锚点居中，字一变宽就会左右各溢出一半。</summary>
+        void LayoutValue()
+        {
+            if (_value == null) return;
+            string shown = Focused ? (Text + "_") : Text;
+            if (string.IsNullOrEmpty(shown)) { _scrollWorld = 0f; return; }   // 空串量不出宽：保持原位，占位由 Placeholder 画
+            float w = _value.WorldW;
+            if (float.IsNaN(w) || float.IsInfinity(w) || w <= 0f || w > 100f) { _scrollWorld = 0f; return; }
+            float visibleW = Mathf.Max(0f, (_area.W - 2f * ValuePadX) / LayoutSpace.PxPerWorldX);   // 与 WorldW 同域（世界单位；16:9 下 = px/108）
+            float over = w - visibleW;
+            _scrollWorld = (Focused && over > 0f) ? over : 0f;
+            float leftWorld = LayoutSpace.FromPixel(_area.x1 + ValuePadX, 0f).x - _scrollWorld;
+            _value.AlignLeftOn(leftWorld);
+        }
+
+        /// <summary>自检读口（会话450 · BUG-5）：文本框 `Text` 的墨迹左沿（画布 px，设计帧）。
+        /// 由 `Label` 的实测宽 `WorldW` 与节点世界位置独立换算 —— 断言拿它比 `Text AreaLeftPx` 判「首字符可见」。</summary>
+        public float ValueInkLeftPx
+        {
+            get
+            {
+                if (_value == null) return float.NaN;
+                float cx = MenuDraw.PixelOfDesign(MenuDraw.PosInDesignSpace(_value.transform)).x;
+                return cx - _value.WorldW * LayoutSpace.PxPerWorldX * 0.5f;
+            }
+        }
+        /// <summary>自检读口：文本框 `Text` 的墨迹右沿（画布 px）。</summary>
+        public float ValueInkRightPx
+        {
+            get
+            {
+                if (_value == null) return float.NaN;
+                float cx = MenuDraw.PixelOfDesign(MenuDraw.PosInDesignSpace(_value.transform)).x;
+                return cx + _value.WorldW * LayoutSpace.PxPerWorldX * 0.5f;
+            }
+        }
+        /// <summary>自检读口：`Text Area` 左 / 右沿（画布 px）与宽。</summary>
+        public float TextAreaLeftPx { get { return _area.x1; } }
+        public float TextAreaRightPx { get { return _area.x2; } }
+        public float TextAreaWidthPx { get { return _area.W - 2f * ValuePadX; } }
+        /// <summary>自检读口：当前横向滚动量（画布 px，0 = 从首字符起；>0 = 已左滚这么多以露出尾部光标）。</summary>
+        public float ScrollOffsetPx { get { return _scrollWorld * LayoutSpace.PxPerWorldX; } }
 
         /// <summary>点上去开始编辑（走本工程唯一的那个入口 `PointerLayer.BeginText`）。
         /// <para>🆕 B106_W15：`interactable == false` ⇒ **点不进去**（= 原版 `Selectable.OnPointerClick`
@@ -6441,6 +6660,8 @@ namespace CardPresentation
         Transform _root;
         ImageQuad _bg;
         bool _mine;
+        PxRect _area;          // 🆕 会话450（BUG-5）：文字区（画布 px）—— 动态改字后重新左对齐 / 溢出左滚
+        float _scrollWorld;
 
         /// <summary>建一个输入框。🔴 **`r` 是「原版/设计 px」**（= 本窗其余件的口径：`Node` / `Rect` / `Text` /
         /// `Hit` 收的都是这个坐标系的值）—— 那层 `RootScale`（0.9）由**本类自己**烘进矩形，
@@ -6478,9 +6699,11 @@ namespace CardPresentation
                 Debug.LogWarning("[Settings] 输入框底板图 `" + art + "` 取不到 ⇒ 只有文字与命中区、没有底板（不静默）");
             else
                 f._bg = NineQuad(f._root, tex, r, q);
-            f._label = MenuDraw.Text(f._root, new PxRect(r.x1 + pad, r.y1, r.x2 - pad, r.y2),
+            f._area = new PxRect(r.x1 + pad, r.y1, r.x2 - pad, r.y2);   // 🆕 会话450（BUG-5）
+            f._label = MenuDraw.Text(f._root, f._area,
                                      f.Show(), Color.white, "Text", InputFontPx, qText, face: TmpFont.Face.LatinCardBody);   // 🔴 A171：本类不走漏斗 ⇒ 字号已过 RootScale（见常量）
-            MenuDraw.AlignLeft(f._label, new PxRect(r.x1 + pad, r.y1, r.x2 - pad, r.y2));
+            MenuDraw.AlignLeft(f._label, f._area);
+            f.LayoutLabel();
             MenuDraw.Hit(f._root, "Hit", r, q + 2, () => f.Focus());
             return f;
         }
@@ -6504,6 +6727,21 @@ namespace CardPresentation
             if (_label == null) return;
             _label.SetText(Focused ? (Text + "_") : Show());
             _label.SetColor(string.IsNullOrEmpty(Text) ? new Color(1f, 1f, 1f, 0.45f) : Color.white);
+            LayoutLabel();   // 🆕 会话450（BUG-5）：同 `AcInput.LayoutValue` —— SetText 后重贴左沿，聚焦溢出才左滚
+        }
+
+        /// <summary>🆕 会话450（BUG-5）：重贴左沿；聚焦中且实宽超过文字区宽时左移溢出量露出尾部光标。</summary>
+        void LayoutLabel()
+        {
+            if (_label == null) return;
+            string shown = Focused ? (Text + "_") : Show();
+            if (string.IsNullOrEmpty(shown)) { _scrollWorld = 0f; return; }
+            float w = _label.WorldW;
+            if (float.IsNaN(w) || float.IsInfinity(w) || w <= 0f || w > 100f) { _scrollWorld = 0f; return; }
+            float visibleW = Mathf.Max(0f, _area.W / LayoutSpace.PxPerWorldX);   // 同 `AcInput.LayoutValue`：世界单位
+            float over = w - visibleW;
+            _scrollWorld = (Focused && over > 0f) ? over : 0f;
+            _label.AlignLeftOn(LayoutSpace.FromPixel(_area.x1, 0f).x - _scrollWorld);
         }
 
         public void Focus()

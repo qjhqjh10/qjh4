@@ -111,7 +111,10 @@ namespace CardPresentation
         /// `LeaderboardManager.GetCachedLeaderboard(…)` 拿到的项 `+0x20` 里的 divisionNumber
         /// → `RankingDisplay.Initialize(…, divisionNumber, …)`），本地一条都没有。
         /// 取 **7（Legend）** 的唯一理由：与用户参考图 `C:/Users/qjh36/Desktop/warpforge参考图/经典模式参考图.png`
-        /// 那一块**同款**（S4 逐像素认定 = `07-Legend`）。⚠️ 真数据到了只改这一个数。</summary>
+        /// 那一块**同款**（S4 逐像素认定 = `07-Legend`）。
+        /// 🔴 **2026-12-27（会话450 · 用户拍板）**：排位显示暂时都定为传奇（7）——现在它是**生产口径默认**而不是「演示占位」：
+        /// 唯一显示来源 = `PlayerRankDisplay.Current`（默认恒 7，可注入/接真实；见 `Shell/PlayerRankDisplay.cs`）。
+        /// 本常量保留作兼容别名（与 `PlayerRankDisplay.DefaultDivisionNumber` 同值），UI ⛔ 不再直接读它。</summary>
         public const int DemoDivisionNumber = 7;
 
         /// <summary>段位号 → 图名。⚠️ **2026-11-01（B-239）就地订正（铁律 5）**：原写「越界 / 表里没有 ⇒ null，调用方出声、不画」—— **与原版不符**：原版 `GetDivisionData(n)` = `Math.Max(n,1)` + `FirstOrDefault` + **查不到退回 `Last()`**（`RankedDivisions__GetDivisionData.c:26-33`）⇒ 越界号**永远有图**（&lt;1 夹到 1、&gt;7 落最后一条）；现按原版夹取（错因 = 当年只照「表长 7」推了边界，没读那两句 `Math.Max` / `Last`）。</summary>
@@ -192,16 +195,13 @@ namespace CardPresentation
             //    🔴 **2026-10-24（E19）**：改前**恒留空**；现在按**演示段位号**取官方词条
             //    （`Ranked/Division/<号>`，zh `传奇`）—— 号本身是**我们挑的演示值**（见 `DemoDivisionNumber`），
             //    真值在服务器。词条取不到时 `DivisionName` 出声并返回空串（⛔ 不编名字）。
-            // 🔴 **2026-10-25（代理 G 执行）**：段位号不再直接取演示值，改走 **`RankedData.DisplayDivisionNumber`**
-            //   （有阈值表 ⇒ `DivisionOf(Points)`；没有 ⇒ 退回 `DemoDivisionNumber`，理由在同名 doc）。
-            int divNo = RankedData.DisplayDivisionNumber;
-            var divState = RankedData.CurrentDivision;
-            if (divState.Known)
-                Debug.Log("[RankedDivisionInfo] 段位来自 `RankedData.DivisionOf`：" + divState
-                          + "（阈值表已注入；表本身是 TitleData 远程配置，见 `RankedData.WhyNoRankTable`）");
-            else
-                Debug.Log("[RankedDivisionInfo] 段位号用**演示值** " + divNo
-                          + " —— 阈值表 `GameModesConfig.rankedRanks` 本地不可得（`RankedData.WhyNoRankTable`）");
+            // 🔴 **2026-12-27（会话450 · 用户拍板）**：段位号统一走 **`PlayerRankDisplay.Current`**
+            //   （唯一显示来源：生产默认恒传奇 7；以后接真实只换 `PlayerRankDisplay.Provider` —— 例如
+            //   `UseRankedData()` ⇒ `RankedData.DisplayDivisionNumber`。⛔ 这里不再自己读 `RankedData` 现算，
+            //   否则同一账号在资料页/排名页/事件窗会出现两套段位）。
+            int divNo = PlayerRankDisplay.Current;
+            Debug.Log("[RankedDivisionInfo] 段位号 " + divNo + " ← `PlayerRankDisplay.Current`（来源："
+                      + PlayerRankDisplay.SourceLabel + "；段位名/大图与该号同源）");
             var dtLbl = MenuDraw.Text(content, DivisionTextR, DivisionName(divNo), DivisionInk,
                                       "DivisionText", 42f, qInk,
                                       DivisionTextR.W, 10f,
@@ -314,7 +314,7 @@ namespace CardPresentation
             Debug.Log("[RankedDivisionInfo] 段位块 `Content` 建完 —— 两个评分 / 里程碑进度 / 名次图"
                       + "**留空**（都是服务器数据，用户 2026-09-26 口径：不编数字）；"
                       + "段位名与段位大图**按段位号 " + divNo + " 画**"
-                      + "（号 = `RankedData.DisplayDivisionNumber`：有阈值表算、没有则演示值；"
+                      + "（号 = `PlayerRankDisplay.Current`：唯一显示来源，默认暂定传奇 7、可注入真实来源；"
                       + "号→图是 `DivisionArt` 的实测表）。"
                       + "`Timer` 由宿主的 `BuildRankTimer` 另建；`counter` 出厂 inactive 不建；"
                       + "`Fill` 与两个 `Main Icon` 不画。");

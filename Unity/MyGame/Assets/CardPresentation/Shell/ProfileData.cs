@@ -755,15 +755,28 @@ namespace CardPresentation
         /// <summary>🆕 **2026-10-25（`X2`）**：把进度**抬到至少** `value`（原版 `AchievementPersistence.highestValue`
         /// 的语义 —— **进度只涨不落**）。
         /// <para>用途 = `ConstantChallenge` 那两条（`Ach_17` 累计登录 / `Ach_18` 连登）：它们记的是
-        /// **当前状态**（连登断了会归 1），而原版存档带 `highestValue` ⇒ **连登断签不该让成就进度倒退**。</para></summary>
+        /// **当前状态**（连登断了会归 1），而原版存档带 `highestValue` ⇒ **连登断签不该让成就进度倒退**。</para>
+        /// <para>🆕 会话450（账号域收口）：这是**真实进度上报直写口**，与累加口 <see cref="AddAchievementValue"/>
+        /// 一致 —— 进度从 before **真实抬到** after 时调 <see cref="AchievementMilestoneToast.OnValueChanged"/>（每跨一档弹一条）。
+        /// `value &lt;= cur` 不写、不落盘、不弹；下调从不弹；id 无对应成就 / 无阈值表时 Toast 自带守卫（不抛）。
+        /// ⛔ 启动播种/全解锁补记（<see cref="RecordCardPoolCollectedOnce"/>）走静默核心口 `notify=false`，不误弹。</para></summary>
         public static void SetAchievementValueAtLeast(string id, int value)
+        {
+            SetAchievementValueAtLeastCore(id, value, true);
+        }
+
+        /// <summary>`SetAchievementValueAtLeast` 的实现。<paramref name="notify"/>=false 仅供「状态播种」（卡池全解锁补记）：
+        /// 只把值写进去、不弹跨档 Toast（原版启动不因补记弹成就；真实进度上报才弹）。</summary>
+        static void SetAchievementValueAtLeastCore(string id, int value, bool notify)
         {
             if (string.IsNullOrEmpty(id)) return;
             EnsureSave();
             int cur;
             if (!_achProgress.TryGetValue(id, out cur)) cur = 0;
-            if (value <= cur) return;
+            if (value <= cur) return;                                  // 同值 / 更小（只涨不落）⇒ 不写不弹
+            int before = Mathf.Max(0, cur), after = Mathf.Max(0, value);
             _achProgress[id] = value; RaiseAchievementHighest(id, value);
+            if (notify && after > before) AchievementMilestoneToast.OnValueChanged(id, before, after);   // 与累加口同口径：每跨一档一条；只在写口弹一次（Raise 不弹）
             SaveIfAuto();
         }
 
@@ -801,7 +814,9 @@ namespace CardPresentation
             if (!_achProgress.TryGetValue(IdAchCardPool, out cur)) cur = 0;
             if (cur >= n) return 0;
             // 走 `SetAchievementValueAtLeast` 的同一条语义（只涨不落）—— ⛔ 别在这里再写一份「取 max」。
-            SetAchievementValueAtLeast(IdAchCardPool, n);
+            // 🆕 会话450：本处是**启动/首次加载的全解锁播种**（`EnsureSave` 装载期调；卡池张数一步跨满 5 档）——
+            //   不是玩家真实进度上报 ⇒ 走静默核心口 `notify=false`：值照写、⛔ 不弹跨档 Toast（否则新档一启动就误弹 5 条）。
+            SetAchievementValueAtLeastCore(IdAchCardPool, n, false);
             return n - cur;
         }
 
@@ -1372,12 +1387,19 @@ namespace CardPresentation
             return !string.IsNullOrEmpty(id) && _achProgress.TryGetValue(id, out v) ? v : 0;
         }
 
-        /// <summary>写一条成就的进度值（负数按 0 收）。原版这条走 `AchievementsManager` + 批量上传。</summary>
+        /// <summary>写一条成就的进度值（负数按 0 收）。原版这条走 `AchievementsManager` + 批量上传。
+        /// <para>🆕 会话450：本口也能把 current 从 before 抬到 after（直接设值）。与累加口/AtLeast 口一致：
+        /// **真实增长**（after &gt; before）时调 <see cref="AchievementMilestoneToast.OnValueChanged"/>（每跨一档一条，只弹这一次）；
+        /// 同值 / 下调（before → 更小）不弹；highest 仍只涨不落（下调只改 current，不回退 highest）。</para></summary>
         public static void SetAchievementValue(string id, int value)
         {
             if (string.IsNullOrEmpty(id)) return;
             EnsureSave();
-            _achProgress[id] = Mathf.Max(0, value); RaiseAchievementHighest(id, _achProgress[id]);
+            int cur;
+            if (!_achProgress.TryGetValue(id, out cur)) cur = 0;
+            int before = Mathf.Max(0, cur), after = Mathf.Max(0, value);
+            _achProgress[id] = after; RaiseAchievementHighest(id, after);
+            if (after > before) AchievementMilestoneToast.OnValueChanged(id, before, after);   // 只在真实增长时弹；每跨一档一条；Raise 不弹
             SaveIfAuto();
         }
 

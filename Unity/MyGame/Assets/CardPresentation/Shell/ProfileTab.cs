@@ -475,12 +475,24 @@ namespace CardPresentation
         public string DivisionArtUsed { get; private set; }
         /// <summary>本拍画成功的段位大图张数（两卡各一次 ⇒ 正常 = 2；E10 读口）。</summary>
         public int DivisionArtDrawn { get; private set; }
-        /// <summary>本拍 BuildRanking 实际采用的段位号（生产 = `DemoDivisionNumber`；自检可临时覆盖）。</summary>
+        /// <summary>本拍 BuildRanking 实际采用的段位号（= 读 `PlayerRankDisplay.Current`；生产默认 7 传奇；自检经同一 hook 注入）。</summary>
         public int RankDivisionUsed { get; private set; }
 
-        /// <summary>🔶 仅 Editor 自检用：把「演示段位号」临时换成别的号以真实重建**非传奇支**的节点（生产恒 null ⇒ 用
-        /// `RankedDivisionInfo.DemoDivisionNumber`=7=传奇）。测试在 `finally` 里还原并重 `Setup()`；⛔ 产品路径不读它。</summary>
-        public static int? RankDivisionOverrideForTest;
+        static int? _rankDivisionOverrideForTest;
+        /// <summary>🔶 仅 Editor 自检兼容门面：把测试段位号装进统一来源 hook <see cref="PlayerRankDisplay.Provider"/>，
+        /// 从而把同一套节点真实重建成非传奇支（例：4 ⇒ 04-Admiral）。生产默认 `null` ⇒ 不安装覆盖、走内置来源恒 7 传奇。
+        /// <para>⚠️ 产品路径（<see cref="BuildRanking"/>）只读 `PlayerRankDisplay.Current`，⛔ 不读本字段；
+        /// 赋 `null` 会调 `PlayerRankDisplay.UseDefault()` 还原默认 7。测试须在 `finally` 里还原并重 `Setup()`。</para></summary>
+        public static int? RankDivisionOverrideForTest
+        {
+            get { return _rankDivisionOverrideForTest; }
+            set
+            {
+                _rankDivisionOverrideForTest = value;
+                if (value.HasValue) { int v = value.Value; PlayerRankDisplay.Provider = () => v; }
+                else PlayerRankDisplay.UseDefault();
+            }
+        }
 
         /// <summary>改名窗开着没有（自检用）。</summary>
         public bool NameWindowOpen { get { return _nameWin != null && _nameWin.gameObject.activeSelf; } }
@@ -753,8 +765,10 @@ namespace CardPresentation
             var rk = Node("Ranking", new PxRect(RkL, RkT, RkR, RkB));
 
             // 会话445 · SHELL-D4-011：两张排名卡改按原版**运行期 VerticalLayoutGroup** 落节点（公式/输入表见 `Shell/ProfileRankLayout.cs`）。
-            // 演示段位号仍是复刻挑的（真值在服务器）；`RankDivisionOverrideForTest` 只让 Editor 自检把同一套节点真实重建成非传奇支。
-            int divNo = RankDivisionOverrideForTest ?? RankedDivisionInfo.DemoDivisionNumber;
+            // 🔴 会话450 · 用户拍板：段位号只读唯一显示来源 `PlayerRankDisplay.Current`（生产默认恒传奇 7；Current/Highest
+            //   两卡共用这一个号；以后接真实只换 `PlayerRankDisplay.Provider`）。⛔ 这里不再直接读演示常量或测试字段；
+            //   自检的非传奇支也经同一 hook（`RankDivisionOverrideForTest` 只是把测试值装进 hook 的兼容门面）。
+            int divNo = PlayerRankDisplay.Current;
             RankDivisionUsed = divNo;
             _rankDivisionName = RankedDivisionInfo.DivisionName(divNo);
             string artName = RankedDivisionInfo.DivisionArtName(divNo);
@@ -775,7 +789,8 @@ namespace CardPresentation
             // 独立的奖杯卡 `Legendary Display Profile`：只由 `ProfileRankingSection.Initialize` 的 SeasonPositions 分支决定，本地无数据 ⇒ 保持关。
             BuildLegendaryCard(rk);
 
-            Debug.Log("[Profile] `Ranking`：演示段位号 " + divNo + "（" + (_rankDivisionName ?? "") + " · " + (artName ?? "<无图>")
+            Debug.Log("[Profile] `Ranking`：段位号 " + divNo + " ← `PlayerRankDisplay.Current`（来源："
+                    + PlayerRankDisplay.SourceLabel + "；" + (_rankDivisionName ?? "") + " · " + (artName ?? "<无图>")
                     + "）⇒ 原版 " + (legendary ? "**传奇支**（两卡 MainRating/Global Rating ON、封印 OFF）" : "**非传奇支**（Current 封印 ON/Global OFF；Highest MainRating OFF）")
                     + "；徽章/文字/footer 全按 Content 的 VLG 运行值落位（非作者态）；评分与传奇点数值仍无服务器数据。");
         }

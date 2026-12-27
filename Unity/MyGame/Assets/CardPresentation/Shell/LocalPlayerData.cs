@@ -199,13 +199,17 @@ namespace CardPresentation
             // ---- `*ChosenManually` 五个：本仓的等价物 = 「`PlayerPrefs` 里有没有那个键」
             //      （原注释已定：`Shell/SettingsWindow.cs` 的 `GraphicQuality` 类注释 —— 原版这一位唯一的消费者
             //        就是 `LoadPlayerData`，我们这一层就是它的等价物）。
-            d.graphicsQualityChosenManually = PlayerPrefs.HasKey(GraphicQuality.PrefKey);
+            // 🆕 会话450（BUG-2）：原版 `LoadPlayerData` 里超采样与画质档共用一个手动闸（+0x12c）；只点「超采样」不改画质下拉
+            //   时旧码这里只看 `GraphicsQuality` 键 ⇒ 闸恒 false、重启不读档里的 useSuperSampling。补上超采样的手动证据。
+            d.graphicsQualityChosenManually = PlayerPrefs.HasKey(GraphicQuality.PrefKey) || CardPresentation.SuperSampling.ChosenManually;
             d.touchInputChosenManually = PlayerPrefs.HasKey(SettingsWindow.GeneralFlags.TouchPrefKey);
             d.smallUIChosenManually = PlayerPrefs.HasKey(SmallScreenUI.PrefKey);
             d.autoCombatChosenManually = PlayerPrefs.HasKey(CardPresentation.AutoZoom.PrefKey);
-            // ⚠️ 手牌文字那一格**本仓没有持久键**（`CardView.SetHandTextFormat` 只改内存；
-            //    `GameStaticData` 文件头已记「那两半今天还没接上」）⇒ 没有「手动选过」的证据 ⇒ 恒 false（不编）。
-            d.cardsTextInHandFormatChosenManually = _last != null && _last.cardsTextInHandFormatChosenManually;
+            // 🆕 会话450（BUG-3）：原版 `SavePlayerData` 把 `GameStaticData.cardsTextInHandFormatChosenManually`（+0x144）原样落盘；
+            //   本仓真源 = `SettingsWindow.TextInHand.ChosenManually`（下拉/`Value` setter 与 `RestoreFromSaved` 时置真）。
+            //   旧码写成 `_last != null && _last.cardsTextInHandFormatChosenManually`（首轮恒 false）⇒ 选了「仅名称」也永远存成
+            //   chosen=false，重启 `Apply` 的手动闸不过、回「全文」。
+            d.cardsTextInHandFormatChosenManually = SettingsWindow.TextInHand.ChosenManually;
 
             // ---- 只有 GameStaticData 有、没有别的消费者的四格（照抄原版写源，读档时也照抄灌回去）
             d.hiFPS = GameStaticData.hiFPS;
@@ -290,13 +294,29 @@ namespace CardPresentation
             }
             // else：原版 `graphicsQuality = GetDefaultQualitySetting()`（= Ultra）；本仓 `GraphicQuality.Load`
             //       在「Prefs 里没那个键」时同样停在 `GameStaticData` 的出厂值 Ultra ⇒ 等价、不动。
+            // 🆕 会话450（BUG-2）：= 原版 `LoadPlayerData` 手动支里的 `GameStaticData.superSampling = localPlayerData.useSuperSampling`
+            //   （`GraphicsTab__GraphicsQualityDropdownChange` 置 +0x12c 后，`PlayerDataManager__LoadPlayerData.c:173-174` 才读这一格；
+            //    旧码只还原画质档、超采样真源停在出厂 false ⇒ 重启丢勾、URP renderScale 回 1）。
+            //   · `d.useSuperSampling == true` 也放行：兼容修复前写下的旧总档（那时 Collect 只点超采样没留下 chosen=true，
+            //     文件里却是 useSuperSampling=true）；只补还原超采样，不拿它去改画质档。
+            //   · 从未手动改过（chosen=false 且档里 false）⇒ 默认支不动，本仓出厂 = 关。
+            if (!PersistOverride && (d.graphicsQualityChosenManually || d.useSuperSampling))
+                CardPresentation.SuperSampling.RestoreFromSaved(d.useSuperSampling);
 
             // ⚠️ `GameStaticData.smallScreenUI` 在本仓是**只读属性**（唯一来源 = `SmallScreenUI.Enabled`，
             //    见 `GameStaticData` 那一格）⇒ 这里只灌源，⛔ 不去写那个属性。
             if (d.smallUIChosenManually && !PersistOverride) SmallScreenUI.Set(d.smallScreenUI);
             if (d.autoCombatChosenManually && !PersistOverride) CardPresentation.AutoZoom.Set(d.useCombatAutoZoom);
             if (d.cardsTextInHandFormatChosenManually)
-                CardView.SetHandTextFormat(Mathf.Clamp((int)d.cardsTextInHandFormat, 0, 2));
+            {
+                int handFmt = Mathf.Clamp((int)d.cardsTextInHandFormat, 0, 2);
+                // 🆕 会话450（BUG-3）：真 Play 走 `TextInHand.RestoreFromSaved` —— 真源 `_value/_chosenManually`、`CardView.HandTextFormat`、
+                //   `GameStaticData` 镜像与 Pref 一次写齐（旧码只调 `CardView.SetHandTextFormat`，真源 `_value` 仍 0 ⇒ 随后
+                //   `SettingsStartup.ResyncAfterDefaults → TextInHand.Value` 读回 0 又把卡面刷回「全文」）。
+                //   自检 `PersistOverride=true` 只灌镜像（`CardView`），不碰真源 / Prefs —— 保持 B94B7 那类镜像测试的隔离。
+                if (!PersistOverride) SettingsWindow.TextInHand.RestoreFromSaved(handFmt);
+                else CardView.SetHandTextFormat(handFmt);
+            }
 
             // ---- ⑤ 原版末句：`deviceId` 为空 ⇒ 当场再存一次（「首次运行把它补上」）。
             //      ⚠️ 本仓 `deviceId` **恒空**（没有登录链）⇒ 这一支每次都命中、每次读档都会再写一次 ——

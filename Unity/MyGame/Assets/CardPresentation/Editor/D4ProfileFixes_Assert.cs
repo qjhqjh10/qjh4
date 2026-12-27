@@ -44,6 +44,9 @@ public static class D4ProfileFixes_Assert
             catch (System.Exception e) { Ok(false, "A(默认传奇支) 抛出异常：" + e.GetType().Name + " " + e.Message); }
             try { SectionRankActualNonLegendary(prof); }
             catch (System.Exception e) { Ok(false, "A(非传奇支夹具) 抛出异常：" + e.GetType().Name + " " + e.Message); }
+            // 🆕 会话450（账号域收口 · 用户口径「排位暂时都定为传奇，留口子以后接真实」）：统一段位来源 hook 断言。
+            try { SectionRankProviderHook(pp, prof); }
+            catch (System.Exception e) { Ok(false, "A2(PlayerRankDisplay hook) 抛出异常：" + e.GetType().Name + " " + e.Message + "\n" + e.StackTrace); }
 
             Debug.Log(P + "--- B · SHELL-D4-007 头像/头衔 锁态 + 第三态（部分拥有夹具）---");
             try { SectionAvatarPartialOwnership(prof, avatar); }
@@ -54,6 +57,11 @@ public static class D4ProfileFixes_Assert
 
         Debug.Log(P + "--- C · SHELL-D4-012 战将精通空表 🔶 克制降级 ---");
         SectionWarlordEmpty();
+
+        // 🆕 会话450（账号域收口）：成就里程碑 Toast 写口补齐（AtLeast / Set 与累加口一致；播种不误弹）。
+        Debug.Log(P + "--- F · 成就里程碑 Toast：SetAchievementValueAtLeast / SetAchievementValue / AddAchievementValue / 播种静默 ---");
+        try { SectionAchievementWriteToast(); }
+        catch (System.Exception e) { Ok(false, "F(成就 Toast 写口) 抛出异常：" + e.GetType().Name + " " + e.Message + "\n" + e.StackTrace); }
 
         // 🆕 会话446（施工子代理 · SHELL-D4-010 字效 + SHELL-D4-013 战斗记录余项）：独立断言文件，计入本宿主合计。
         //   它自己会临时切到 Battle Log 页、喂完夹具后清掉并切回原页签/放回原记录表。
@@ -173,9 +181,11 @@ public static class D4ProfileFixes_Assert
     static void SectionRankActualDefault(ProfileTab prof)
     {
         ProfileTab.RankDivisionOverrideForTest = null;
-        prof.Setup();   // 默认演示号 7（07-Legend）重建成原版传奇支真实节点
-        Ok(prof.RankDivisionUsed == RankedDivisionInfo.DemoDivisionNumber && prof.CurrentRankLayout.IsLegendary && prof.HighestRankLayout.IsLegendary,
-            "A-节点 默认演示段位号 " + prof.RankDivisionUsed + " = 07-Legend ⇒ 快照走传奇支（IsLegendary=true）");
+        prof.Setup();   // 默认来源 PlayerRankDisplay（恒传奇 7 / 07-Legend）重建成原版传奇支真实节点
+        Ok(PlayerRankDisplay.IsUsingDefault && PlayerRankDisplay.Current == 7
+           && prof.RankDivisionUsed == PlayerRankDisplay.Current && prof.CurrentRankLayout.IsLegendary && prof.HighestRankLayout.IsLegendary,
+            "A-节点 生产默认 PlayerRankDisplay.Current=" + PlayerRankDisplay.Current + "（IsUsingDefault=" + PlayerRankDisplay.IsUsingDefault
+            + "）⇒ Profile BuildRanking 实际用 " + prof.RankDivisionUsed + " = 07-Legend ⇒ 快照走传奇支（IsLegendary=true）");
         Ok(prof.DivisionArtDrawn == 2 && prof.DivisionArtUsed == RankedDivisionInfo.DivisionArtName(RankedDivisionInfo.DemoDivisionNumber),
             "A-节点 两卡各画一张段位大图（Drawn=" + prof.DivisionArtDrawn + " · Used=" + prof.DivisionArtUsed + "）");
 
@@ -259,8 +269,10 @@ public static class D4ProfileFixes_Assert
         {
             ProfileTab.RankDivisionOverrideForTest = 4;   // 04-Admiral：原版非传奇 V2 支（测试专用真实重建）
             prof.Setup();
-            Ok(prof.RankDivisionUsed == 4 && !prof.CurrentRankLayout.IsLegendary && !prof.HighestRankLayout.IsLegendary,
-                "A-非传奇 夹具演示段位号 4（" + RankedDivisionInfo.DivisionName(4) + "）⇒ 快照非传奇支");
+            Ok(PlayerRankDisplay.Current == 4 && !PlayerRankDisplay.IsUsingDefault
+                && prof.RankDivisionUsed == 4 && !prof.CurrentRankLayout.IsLegendary && !prof.HighestRankLayout.IsLegendary,
+                "A-非传奇 兼容夹具 `RankDivisionOverrideForTest=4` 经统一 hook ⇒ PlayerRankDisplay.Current=" + PlayerRankDisplay.Current
+                + "（" + RankedDivisionInfo.DivisionName(4) + "）⇒ 快照非传奇支");
             string wantArt = RankedDivisionInfo.DivisionArtName(4);
             Ok(prof.DivisionArtDrawn == 2 && prof.DivisionArtUsed == wantArt,
                 "A-非传奇 两卡重建成非传奇段位图（Drawn=" + prof.DivisionArtDrawn + " · Used=" + prof.DivisionArtUsed + " · 期望 " + wantArt + "）");
@@ -344,8 +356,112 @@ public static class D4ProfileFixes_Assert
 
     static bool profileIsDefault(ProfileTab prof)
     {
-        return prof != null && prof.RankDivisionUsed == RankedDivisionInfo.DemoDivisionNumber
+        return prof != null && PlayerRankDisplay.IsUsingDefault && PlayerRankDisplay.Current == 7
+               && prof.RankDivisionUsed == PlayerRankDisplay.Current
                && prof.CurrentRankLayout.IsLegendary && prof.HighestRankLayout.IsLegendary;
+    }
+
+    // ============================================================ A2 · 会话450：账号段位显示统一来源 hook（用户口径：暂时都定为传奇，留口子以后接真实）
+    static void SectionRankProviderHook(PlayerProfileWindow pp, ProfileTab prof)
+    {
+        bool wasDefault = PlayerRankDisplay.IsUsingDefault;
+        var savedProvider = PlayerRankDisplay.Provider;
+        int? savedLegacy = ProfileTab.RankDivisionOverrideForTest;
+        var rtab = pp != null ? pp.Page(WindowTabType.ProfileRanking) as RankedTab : null;
+        const int Leg = 7;
+        string legName = RankedDivisionInfo.DivisionName(Leg);
+        string legArt = RankedDivisionInfo.DivisionArtName(Leg);
+        try
+        {
+            // ---- ① 生产默认：Provider 未注入 ⇒ 恒传奇 7 → Profile 两卡实际用 7 + 传奇支；RankedTab 同源 ----
+            ProfileTab.RankDivisionOverrideForTest = null;    // 兼容门面清空 ⇒ 还原内置默认
+            PlayerRankDisplay.UseDefault();
+            Ok(PlayerRankDisplay.IsUsingDefault && PlayerRankDisplay.Current == Leg
+               && PlayerRankDisplay.DefaultDivisionNumber == Leg && PlayerRankDisplay.LegendaryDivisionNumber == Leg
+               && RankedDivisionInfo.DemoDivisionNumber == PlayerRankDisplay.DefaultDivisionNumber,
+               "A2-默认 PlayerRankDisplay：IsUsingDefault=" + PlayerRankDisplay.IsUsingDefault + " · Current=" + PlayerRankDisplay.Current
+               + " · DefaultDivisionNumber=" + PlayerRankDisplay.DefaultDivisionNumber + " · LegendaryDivisionNumber=" + PlayerRankDisplay.LegendaryDivisionNumber
+               + "（兼容常量 DemoDivisionNumber=" + RankedDivisionInfo.DemoDivisionNumber + " 同值）");
+
+            prof.Setup();
+            string crName = LabelText(F(prof.transform, "Ranking/Current Rank/Content/DivisionText"));
+            string hrName = LabelText(F(prof.transform, "Ranking/Highest Rank/Content/DivisionText"));
+            Ok(prof.RankDivisionUsed == Leg && prof.CurrentRankLayout.IsLegendary && prof.HighestRankLayout.IsLegendary
+               && prof.DivisionArtUsed == legArt && prof.DivisionArtDrawn == 2,
+               "A2-默认 Profile BuildRanking 实际用 " + prof.RankDivisionUsed + "（" + legName + "）：Current.IsLegendary=" + prof.CurrentRankLayout.IsLegendary
+               + " · Highest.IsLegendary=" + prof.HighestRankLayout.IsLegendary + " · 两卡大图 " + (prof.DivisionArtUsed ?? "<null>") + " ×" + prof.DivisionArtDrawn + "（期望 " + legArt + "）");
+            Ok(!string.IsNullOrEmpty(legName) && legName != "Ranked/Division/7" && crName == legName && hrName == legName,
+               "A2-默认 资料页 Current/Highest 两卡 DivisionText 都印官方传奇名「" + legName + "」（实得「" + crName + "」/「" + hrName + "」）");
+            Ok(PlayerRankDisplay.CurrentArtName == "07-Legend" && RankedDivisionInfo.DivisionArtName(PlayerRankDisplay.Current) == legArt,
+               "A2-默认 同源映射：PlayerRankDisplay.CurrentArtName=" + PlayerRankDisplay.CurrentArtName
+               + " · RankedDivisionInfo.DivisionArtName(PlayerRankDisplay.Current)=" + RankedDivisionInfo.DivisionArtName(PlayerRankDisplay.Current));
+            if (rtab != null)
+            {
+                rtab.Setup();
+                Ok(rtab.DivisionArtUsed == legArt, "A2-默认 排名页 RankedTab 同源 → DivisionImage 画 " + (rtab.DivisionArtUsed ?? "<null>") + "（期望 " + legArt + "）");
+            }
+            else Ok(false, "A2-默认 前提：拿不到 RankedTab ⇒ 排名页同源那条验不了");
+
+            // ---- ② 注入测试 Provider=4（04-Admiral，非传奇支）→ Profile 实际用 4、非传奇支；RankedTab 同源 ----
+            int injected = 4;
+            PlayerRankDisplay.Provider = () => injected;
+            Ok(!PlayerRankDisplay.IsUsingDefault && PlayerRankDisplay.Current == injected,
+               "A2-注入 Provider=()=>4 ⇒ PlayerRankDisplay.Current=" + PlayerRankDisplay.Current + " · IsUsingDefault=" + PlayerRankDisplay.IsUsingDefault);
+            prof.Setup();
+            string admName = RankedDivisionInfo.DivisionName(injected);
+            string admArt = RankedDivisionInfo.DivisionArtName(injected);
+            crName = LabelText(F(prof.transform, "Ranking/Current Rank/Content/DivisionText"));
+            hrName = LabelText(F(prof.transform, "Ranking/Highest Rank/Content/DivisionText"));
+            Ok(prof.RankDivisionUsed == injected && !prof.CurrentRankLayout.IsLegendary && !prof.HighestRankLayout.IsLegendary
+               && prof.DivisionArtUsed == admArt && prof.DivisionArtDrawn == 2,
+               "A2-注入4 Profile 实际用 " + prof.RankDivisionUsed + "（" + admName + "）⇒ 非传奇支（Current.IsLegendary=" + prof.CurrentRankLayout.IsLegendary
+               + " · Highest.IsLegendary=" + prof.HighestRankLayout.IsLegendary + "）· 两卡大图 " + (prof.DivisionArtUsed ?? "<null>") + " ×" + prof.DivisionArtDrawn + "（期望 " + admArt + "）");
+            Ok(!string.IsNullOrEmpty(admName) && admName != legName && admName != "Ranked/Division/4" && crName == admName && hrName == admName,
+               "A2-注入4 两卡 DivisionText 换成官方非传奇段位名「" + admName + "」（实得「" + crName + "」/「" + hrName + "」；≠ 传奇「" + legName + "」）");
+            if (rtab != null)
+            {
+                rtab.Setup();
+                Ok(rtab.DivisionArtUsed == admArt, "A2-注入4 排名页 RankedTab 同源 → DivisionImage 画 " + (rtab.DivisionArtUsed ?? "<null>") + "（期望 " + admArt + "；同一 Provider 两处一致）");
+            }
+
+            // ---- ③ 模拟真实来源对象：值变了下次重建即反映（证明口子可用、不缓存）----
+            int simulatedRealRank = 2;
+            PlayerRankDisplay.Provider = () => simulatedRealRank;
+            prof.Setup();
+            string art2 = RankedDivisionInfo.DivisionArtName(2);
+            Ok(prof.RankDivisionUsed == 2 && prof.DivisionArtUsed == art2 && !prof.CurrentRankLayout.IsLegendary && !prof.HighestRankLayout.IsLegendary,
+               "A2-真实来源模拟 值=2 ⇒ Profile 实际用 " + prof.RankDivisionUsed + " · 大图 " + (prof.DivisionArtUsed ?? "<null>") + "（期望 " + art2 + "）· 非传奇支");
+            simulatedRealRank = 6;
+            prof.Setup();
+            string art6 = RankedDivisionInfo.DivisionArtName(6);
+            Ok(prof.RankDivisionUsed == 6 && prof.DivisionArtUsed == art6 && !prof.CurrentRankLayout.IsLegendary,
+               "A2-真实来源模拟 同一 Provider 背后数据 2→6 ⇒ 下次重建 Profile 实际用 " + prof.RankDivisionUsed + " · 大图 " + (prof.DivisionArtUsed ?? "<null>") + "（期望 " + art6 + "）⇒ 不缓存/可接活数据源");
+            if (rtab != null)
+            {
+                rtab.Setup();
+                Ok(rtab.DivisionArtUsed == art6, "A2-真实来源模拟 RankedTab 同步反映 2→6：DivisionImage = " + (rtab.DivisionArtUsed ?? "<null>") + "（期望 " + art6 + "）");
+            }
+
+            // ---- ④ 以后接真实本地排位的现成入口 UseRankedData() ----
+            PlayerRankDisplay.UseRankedData();
+            int viaRanked = PlayerRankDisplay.Current;
+            int rankedSource = RankedData.DisplayDivisionNumber;
+            Ok(!PlayerRankDisplay.IsUsingDefault && viaRanked == (rankedSource < 1 ? 1 : rankedSource),
+               "A2-接入点 UseRankedData()：Current=" + viaRanked + " == RankedData.DisplayDivisionNumber 夹取下限=" + rankedSource
+               + "（来源 " + PlayerRankDisplay.SourceLabel + "；以后接真实只需这一处，或无阈值表时仍回退 7）");
+            PlayerRankDisplay.UseProvider(null);
+            Ok(PlayerRankDisplay.IsUsingDefault && PlayerRankDisplay.Current == Leg, "A2-UseProvider(null) 等价回默认：Current=" + PlayerRankDisplay.Current);
+        }
+        finally
+        {
+            ProfileTab.RankDivisionOverrideForTest = savedLegacy;                 // 兼容门面还原
+            if (wasDefault) PlayerRankDisplay.UseDefault(); else PlayerRankDisplay.Provider = savedProvider;   // 精确还原 Provider
+            prof.Setup();
+            if (rtab != null) rtab.Setup();
+        }
+        Ok(profileIsDefault(prof) && rtab != null && rtab.DivisionArtUsed == legArt,
+           "A2-收尾 还原后 Profile RankDivisionUsed=" + prof.RankDivisionUsed + "（传奇支=" + prof.CurrentRankLayout.IsLegendary + "）· RankedTab="
+           + (rtab != null ? rtab.DivisionArtUsed : "<null>") + " · Provider 来源=" + PlayerRankDisplay.SourceLabel + " · Current=" + PlayerRankDisplay.Current);
     }
 
     // ============================================================ B · 头像：部分拥有夹具
@@ -741,7 +857,240 @@ public static class D4ProfileFixes_Assert
             + (v4.CardId ?? "<null>") + " · Has=" + v4.Has + " · Victories=" + v4.Victories + " · Resolved=" + v4.CardResolved + "）");
     }
 
+    // ============================================================ F · 会话450：成就里程碑 Toast 写口收口（账号域）
+    // 被测：ProfileData.SetAchievementValueAtLeast / SetAchievementValue / AddAchievementValue 三个写口 + 播种口 RecordCardPoolCollectedOnce。
+    // 期望文案来自官方词条（Loc.T("Achievements/Title/Ach_1") / "Achievements/NewAchievementMessage"），档位阈值来自资产（ProfileData.Achievements）。
+    // 线程模型：批处理单线程；先快照 `_achProgress/_achHighest` 两个私有表，finally 原样放回（不污染后续断言/玩家档）。
+    static void SectionAchievementWriteToast()
+    {
+        const string Aid = "Ach_1";          // 5 档（阈值运行期从资产读，不写死）
+        const string SeedId = "Ach_24";      // 全解锁播种（卡池收集）
+        const string UnknownId = "Ach_S450_NotExist";
+        var a = ProfileData.AchievementById(Aid);
+        if (!Ok(a != null && a.Thresholds != null && a.Thresholds.Length >= 3,
+                "F0 前提：成就 " + Aid + " 存在且至少 3 档阈值（实得 " + (a != null && a.Thresholds != null ? a.Thresholds.Length : 0) + " 档；不足则下面跨档断言会空转）"))
+            return;
+        int thr1 = a.Thresholds[0], thr2 = a.Thresholds[1], thr3 = a.Thresholds[2];
+        string title = Loc.T(AchievementMilestoneToast.TermTitlePrefix + Aid);
+        string fmt = Loc.T(AchievementMilestoneToast.TermMessage);
+        if (!Ok(!string.IsNullOrEmpty(title) && title != AchievementMilestoneToast.TermTitlePrefix + Aid
+                && !string.IsNullOrEmpty(fmt) && fmt != AchievementMilestoneToast.TermMessage,
+                "F0 前提：官方词条 称号「" + title + "」/ 格式「" + fmt + "」在（否则文案断言测的是空串档）"))
+            return;
+        System.Func<int, string> want = tier => string.Format(fmt, title + " " + tier);
+        string medal1 = "40k_Achievements_icon_medal1", medal2 = "40k_Achievements_icon_medal2", medal3 = "40k_Achievements_icon_medal3";
+
+        ProfileData.AchievementValue(Aid);          // 确保 EnsureSave 已把 `_achProgress/_achHighest` 两张表建出来（本段单独跑也成立）
+        var snapCur = SnapshotAchMap("_achProgress");
+        var snapHigh = SnapshotAchMap("_achHighest");
+        Ok(snapCur != null && snapHigh != null, "F0 前提：拿到 ProfileData 私有成就表 `_achProgress/_achHighest` 快照（用于 finally 原样还原）");
+        int[] outerThr = a.Thresholds;
+        string oldPath = ProfileData.SavePathOverrideForTest, oldRoot = SaveCenter.OverrideRoot;
+        string tmp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "wf_s450_ach_toast_" + System.Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(System.IO.Path.Combine(tmp, "live"));
+        string restoreMsg = "";
+        try
+        {
+            // 存档口隔离到临时路径（批处理本来不落盘；非批处理宿主也不碰玩家真档）
+            ProfileData.SavePathOverrideForTest = System.IO.Path.Combine(tmp, "profile.json");
+            SaveCenter.OverrideRoot = System.IO.Path.Combine(tmp, "live");
+            AchievementMilestoneToast.ResetForTest();
+            ToastNotifications.ClearLive();
+            var tn = ToastNotifications.Instance;
+
+            // ---- 起点：Aid current = 0（下调不弹；随后清零计数）----
+            ProfileData.SetAchievementValue(Aid, 0);
+            AchievementMilestoneToast.ResetForTest();
+            ToastNotifications.ClearLive();
+            Ok(ProfileData.AchievementValue(Aid) == 0 && AchievementMilestoneToast.FiredCount == 0,
+               "F0b 起点 " + Aid + " current=0 · FiredCount=0（期望阈值 " + thr1 + "/" + thr2 + "/" + thr3 + "…）");
+
+            // ---- F1 SetAchievementValueAtLeast：0 → thr1 跨首档 ⇒ 恰 1 条，文案/勋章正确 ----
+            ProfileData.SetAchievementValueAtLeast(Aid, thr1);
+            Ok(ProfileData.AchievementValue(Aid) == thr1 && AchievementMilestoneToast.FiredCount == 1
+               && AchievementMilestoneToast.LastText == want(1) && AchievementMilestoneToast.LastIconArt == medal1,
+               "F1 SetAchievementValueAtLeast 0→" + thr1 + " 跨首档 ⇒ FiredCount=" + AchievementMilestoneToast.FiredCount
+               + " · 文案「" + (AchievementMilestoneToast.LastText ?? "<null>") + "」（期望「" + want(1) + "」）· 勋章 " + (AchievementMilestoneToast.LastIconArt ?? "<null>"));
+
+            // ---- F2 同值 / 更小 ⇒ 不写不弹 ----
+            ProfileData.SetAchievementValueAtLeast(Aid, thr1);
+            ProfileData.SetAchievementValueAtLeast(Aid, thr1 - 1);
+            ProfileData.SetAchievementValueAtLeast(Aid, 0);
+            Ok(ProfileData.AchievementValue(Aid) == thr1 && AchievementMilestoneToast.FiredCount == 1,
+               "F2 AtLeast 同值(" + thr1 + ")/更小(" + (thr1 - 1) + "、0) ⇒ 不写不弹：值仍 " + ProfileData.AchievementValue(Aid)
+               + " · FiredCount=" + AchievementMilestoneToast.FiredCount + "（期望 1）");
+
+            // ---- F3 大跳 thr1 → thr3：连跨第 2、3 档 ⇒ 每档一条（+2），末条 = 第 3 档 ----
+            int f3Before = AchievementMilestoneToast.FiredCount;
+            ProfileData.SetAchievementValueAtLeast(Aid, thr3);
+            Ok(ProfileData.AchievementValue(Aid) == thr3 && AchievementMilestoneToast.FiredCount == f3Before + 2
+               && AchievementMilestoneToast.LastText == want(3) && AchievementMilestoneToast.LastIconArt == medal3,
+               "F3 AtLeast 大跳 " + thr1 + "→" + thr3 + " 连跨第2/3档 ⇒ 每档一条 +2（FiredCount " + f3Before + "→" + AchievementMilestoneToast.FiredCount
+               + "）· 末条「" + (AchievementMilestoneToast.LastText ?? "<null>") + "」/ " + (AchievementMilestoneToast.LastIconArt ?? "<null>"));
+            if (tn != null)
+            {
+                tn.Step(0.02f);   // 批处理没有帧循环 ⇒ 自己泵一拍把 Schedule 队列排空（同 E13 D3）
+                Ok(tn.ScheduledCount == 0 && tn.LiveCount == 3 && tn.LastShownType == ToastNotifications.ToastNotificationType.Achievement && tn.LastShownText == want(3),
+                   "F3b 真实通道：排空后 3 条各自成为独立在飞 Toast（LiveCount=" + tn.LiveCount + " · Scheduled=" + tn.ScheduledCount
+                   + "）· 末条类型=" + tn.LastShownType + " · 文本「" + (tn.LastShownText ?? "<null>") + "」⇒ 大跳不是只弹一条/不重复弹");
+                ToastNotifications.ClearLive();
+            }
+            else Debug.LogWarning(P + "F3b 跳过：`ToastNotifications.Instance` 为 null（通道本身已由 E13 D3 断言）");
+
+            // ---- F4 AddAchievementValue 旧行为：下调不弹；每次真实累加只弹一次，不因收口重复 ----
+            AchievementMilestoneToast.ResetForTest();
+            ToastNotifications.ClearLive();
+            ProfileData.SetAchievementValue(Aid, 0);
+            Ok(ProfileData.AchievementValue(Aid) == 0 && AchievementMilestoneToast.FiredCount == 0,
+               "F4a SetAchievementValue 下调 " + thr3 + "→0：不弹（FiredCount=" + AchievementMilestoneToast.FiredCount + "；只涨不落）");
+            ProfileData.AddAchievementValue(Aid, thr1);
+            Ok(ProfileData.AchievementValue(Aid) == thr1 && AchievementMilestoneToast.FiredCount == 1
+               && AchievementMilestoneToast.LastText == want(1) && AchievementMilestoneToast.LastIconArt == medal1,
+               "F4b AddAchievementValue 0→" + thr1 + " 跨首档 ⇒ 恰 1 条（FiredCount=" + AchievementMilestoneToast.FiredCount + " · 文案「"
+               + (AchievementMilestoneToast.LastText ?? "<null>") + "」）⇒ 与收口前旧行为一致、无重复触发");
+            ProfileData.AddAchievementValue(Aid, thr2 - thr1);
+            Ok(ProfileData.AchievementValue(Aid) == thr2 && AchievementMilestoneToast.FiredCount == 2
+               && AchievementMilestoneToast.LastText == want(2) && AchievementMilestoneToast.LastIconArt == medal2,
+               "F4c AddAchievementValue 再 +" + (thr2 - thr1) + " 跨第2档 ⇒ 累计 2 条（实得 " + AchievementMilestoneToast.FiredCount + "）· 文案「"
+               + (AchievementMilestoneToast.LastText ?? "<null>") + "」/ " + (AchievementMilestoneToast.LastIconArt ?? "<null>")
+               + " ⇒ 每次只弹一次（RaiseAchievementHighest 不弹 + 写口只调一次）");
+
+            // ---- F5 SetAchievementValue 直写口：同样覆盖跨档/不弹/大跳多档 ----
+            AchievementMilestoneToast.ResetForTest();
+            ToastNotifications.ClearLive();
+            ProfileData.SetAchievementValue(Aid, 0);
+            AchievementMilestoneToast.ResetForTest();
+            ProfileData.SetAchievementValue(Aid, thr1);
+            Ok(ProfileData.AchievementValue(Aid) == thr1 && AchievementMilestoneToast.FiredCount == 1
+               && AchievementMilestoneToast.LastText == want(1) && AchievementMilestoneToast.LastIconArt == medal1,
+               "F5a SetAchievementValue 0→" + thr1 + " 跨首档 ⇒ FiredCount=" + AchievementMilestoneToast.FiredCount + " · 文案「"
+               + (AchievementMilestoneToast.LastText ?? "<null>") + "」· 勋章 " + (AchievementMilestoneToast.LastIconArt ?? "<null>"));
+            ProfileData.SetAchievementValue(Aid, thr1);
+            ProfileData.SetAchievementValue(Aid, thr1 - 1);
+            Ok(ProfileData.AchievementValue(Aid) == thr1 - 1 && AchievementMilestoneToast.FiredCount == 1,
+               "F5b SetAchievementValue 同值(" + thr1 + ")/下调(" + (thr1 - 1) + ") ⇒ 不再弹（FiredCount 仍 " + AchievementMilestoneToast.FiredCount + " · 值 " + ProfileData.AchievementValue(Aid) + "）");
+            AchievementMilestoneToast.ResetForTest();
+            ProfileData.SetAchievementValue(Aid, 0);
+            Ok(ProfileData.AchievementValue(Aid) == 0 && AchievementMilestoneToast.FiredCount == 0,
+               "F5c SetAchievementValue 再下调 →0 仍不弹（FiredCount=" + AchievementMilestoneToast.FiredCount + "）");
+            ProfileData.SetAchievementValue(Aid, thr3);
+            Ok(ProfileData.AchievementValue(Aid) == thr3 && AchievementMilestoneToast.FiredCount == 3
+               && AchievementMilestoneToast.LastText == want(3) && AchievementMilestoneToast.LastIconArt == medal3,
+               "F5d SetAchievementValue 0→" + thr3 + " 大跳连跨 3 档（" + thr1 + "/" + thr2 + "/" + thr3 + "）⇒ 每档一条共 3 条（FiredCount="
+               + AchievementMilestoneToast.FiredCount + "）· 末条「" + (AchievementMilestoneToast.LastText ?? "<null>") + "」/ " + (AchievementMilestoneToast.LastIconArt ?? "<null>"));
+
+            // ---- F6 启动/全解锁播种：RecordCardPoolCollectedOnce 走静默口（值照写、不弹）----
+            AchievementMilestoneToast.ResetForTest();
+            ToastNotifications.ClearLive();
+            ProfileData.SetAchievementValue(SeedId, 0);
+            AchievementMilestoneToast.ResetForTest();
+            ToastNotifications.ClearLive();
+            var seedA = ProfileData.AchievementById(SeedId);
+            int delta = ProfileData.RecordCardPoolCollectedOnce();
+            int seedVal = ProfileData.AchievementValue(SeedId);
+            int seedTiers = seedA != null && seedA.Thresholds != null ? seedA.Thresholds.Length : 0;
+            int seedTop = seedTiers > 0 ? seedA.Thresholds[seedTiers - 1] : int.MaxValue;
+            Ok(seedTiers > 0 && delta > 0 && seedVal >= seedTop && seedVal >= delta,
+               "F6a 播种确实发生：RecordCardPoolCollectedOnce 把 " + SeedId + " 由 0 抬到 " + seedVal + "（Δ" + delta + " · 已越过全部 "
+               + seedTiers + " 档阈值，最高档 " + seedTop + "）");
+            Ok(AchievementMilestoneToast.FiredCount == 0 && AchievementMilestoneToast.LastText == null,
+               "F6b 启动/全解锁播种不误弹：跨满 " + seedTiers + " 档但 FiredCount=" + AchievementMilestoneToast.FiredCount
+               + " · LastText=" + (AchievementMilestoneToast.LastText ?? "<null>") + "（Seed 路径走 notify=false 静默核心口）");
+            int delta2 = ProfileData.RecordCardPoolCollectedOnce();
+            Ok(delta2 == 0 && ProfileData.AchievementValue(SeedId) == seedVal && AchievementMilestoneToast.FiredCount == 0,
+               "F6c 重复调用幂等：Δ2=0 · 值仍 " + ProfileData.AchievementValue(SeedId) + " · FiredCount 仍 " + AchievementMilestoneToast.FiredCount);
+
+            // ---- F7 无 achievement（未知 id / null）不炸、不弹 ----
+            AchievementMilestoneToast.ResetForTest();
+            ToastNotifications.ClearLive();
+            bool threw = false; string err = null;
+            try
+            {
+                AchievementMilestoneToast.OnValueChanged(null, 0, 10);
+                AchievementMilestoneToast.OnValueChanged("", 0, 10);
+                AchievementMilestoneToast.OnValueChanged(Aid, 0, 0);
+                ProfileData.SetAchievementValueAtLeast(UnknownId, 5000);
+                ProfileData.AddAchievementValue(UnknownId, 100);
+                ProfileData.SetAchievementValue(UnknownId, 9000);
+            }
+            catch (System.Exception e) { threw = true; err = e.GetType().Name + " " + e.Message; }
+            Ok(!threw && AchievementMilestoneToast.FiredCount == 0 && ProfileData.AchievementValue(UnknownId) == 9000,
+               "F7 无 achievement（未知 id「" + UnknownId + "」/ null / 空串）⇒ 三个写口照写不抛、Toast 守卫跳过：threw=" + threw
+               + (err != null ? "（" + err + "）" : "") + " · FiredCount=" + AchievementMilestoneToast.FiredCount + " · 未知 id 值=" + ProfileData.AchievementValue(UnknownId));
+
+            // ---- F8 Thresholds == null / 空表 ⇒ 写口照写不抛、不弹 ----
+            int[] savedThr = a.Thresholds;
+            threw = false; err = null;
+            AchievementMilestoneToast.ResetForTest();
+            ToastNotifications.ClearLive();
+            ProfileData.SetAchievementValue(Aid, 0);
+            AchievementMilestoneToast.ResetForTest();
+            try
+            {
+                a.Thresholds = null;
+                ProfileData.SetAchievementValueAtLeast(Aid, thr1);
+                int mid = ProfileData.AchievementValue(Aid);
+                ProfileData.AddAchievementValue(Aid, 10);
+                a.Thresholds = new int[0];
+                ProfileData.SetAchievementValue(Aid, thr2);
+                Ok(mid == thr1, "F8a Thresholds=null 时 AtLeast 仍真实写入（0→" + mid + "），只是不弹");
+            }
+            catch (System.Exception e) { threw = true; err = e.GetType().Name + " " + e.Message; }
+            finally { a.Thresholds = savedThr; }
+            Ok(!threw && a.Thresholds == savedThr && ProfileData.AchievementValue(Aid) == thr2 && AchievementMilestoneToast.FiredCount == 0,
+               "F8b Thresholds=null / 空表 ⇒ 写口不抛、进度照写（末值 " + ProfileData.AchievementValue(Aid) + "）、不弹：threw=" + threw
+               + (err != null ? "（" + err + "）" : "") + " · FiredCount=" + AchievementMilestoneToast.FiredCount + " · 阈值已还原");
+            restoreMsg = "快照已还原";
+        }
+        finally
+        {
+            RestoreAchMap("_achProgress", snapCur);
+            RestoreAchMap("_achHighest", snapHigh);
+            if (a != null) a.Thresholds = outerThr;              // 阈值表按原引用还原（含 F8 中途抛异常的兜底）
+            AchievementMilestoneToast.ResetForTest();
+            ToastNotifications.ClearLive();
+            ProfileData.SavePathOverrideForTest = oldPath;
+            SaveCenter.OverrideRoot = oldRoot;
+            try { if (System.IO.Directory.Exists(tmp)) System.IO.Directory.Delete(tmp, true); } catch { }
+        }
+        int wantAid = 0; if (snapCur != null) snapCur.TryGetValue(Aid, out wantAid);
+        var curNow = AchMapForTest("_achProgress");
+        bool restored = snapCur != null && curNow != null && curNow.Count == snapCur.Count;
+        if (restored) foreach (var kv in snapCur) { int v; if (!curNow.TryGetValue(kv.Key, out v) || v != kv.Value) { restored = false; break; } }
+        Ok(restored && ProfileData.AchievementValue(Aid) == wantAid && ProfileData.AchievementValue(UnknownId) == 0
+           && a.Thresholds == outerThr && AchievementMilestoneToast.FiredCount == 0,
+           "F9 收尾：" + restoreMsg + "（`_achProgress/_achHighest` 与原快照逐条一致=" + restored + " · " + Aid + "=" + ProfileData.AchievementValue(Aid)
+           + " · 未知 id 已清除=" + (ProfileData.AchievementValue(UnknownId) == 0) + " · 阈值表原引用还原=" + (a.Thresholds == outerThr) + " · 计数清零 · 临时档删除）");
+    }
+
+    static Dictionary<string, int> AchMapForTest(string field)
+    {
+        var fi = typeof(ProfileData).GetField(field, System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+        return fi != null ? fi.GetValue(null) as Dictionary<string, int> : null;
+    }
+
+    static Dictionary<string, int> SnapshotAchMap(string field)
+    {
+        var m = AchMapForTest(field);
+        return m != null ? new Dictionary<string, int>(m) : null;
+    }
+
+    static void RestoreAchMap(string field, Dictionary<string, int> snap)
+    {
+        var m = AchMapForTest(field);
+        if (m == null || snap == null) return;
+        m.Clear();
+        foreach (var kv in snap) m[kv.Key] = kv.Value;
+    }
+
     // ============================================================ 小工具
+    static string LabelText(Transform t)
+    {
+        if (t == null) return null;
+        var lb = t.GetComponent<Label>();
+        return lb != null ? lb.Text : null;
+    }
+
     static bool Ok(bool cond, string msg)
     {
         if (cond) { Pass++; Debug.Log(P + "OK   " + msg); return true; }

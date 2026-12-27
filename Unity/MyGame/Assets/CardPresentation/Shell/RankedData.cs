@@ -414,10 +414,13 @@ namespace CardPresentation
             Debug.Log("[Ranked] 进入赛季 " + _season + "（`LastPlayedSeason = 0` ⇒ 下次 `Expire` 会走赛季结算）");
         }
 
-        // ============================================================ 段位显示（UI 的单一入口）
-        /// <summary>UI 该显示哪个段位号：
-        /// 有阈值表 ⇒ `DivisionOf(Points)`；没有 ⇒ 退回**演示值** `RankedDivisionInfo.DemoDivisionNumber`
-        /// （那条「演示值」的口径在 `RankedDivisionInfo.DemoDivisionNumber` 的 doc 里，⛔ 别在这里再写第二份）。</summary>
+        // ============================================================ 段位显示（真实来源候选；UI 只经 PlayerRankDisplay 读）
+        /// <summary>按本地排位分算出来的段位号（**未来接真实时的候选来源**）：
+        /// 有阈值表 ⇒ `DivisionOf(Points)`；没有 ⇒ 退回默认值 7（传奇）。
+        /// <para>🔴 **2026-12-27（会话450 · 用户拍板）**：UI ⛔ 不再直接读本属性 —— 账号相关段位显示统一走
+        /// `PlayerRankDisplay.Current`（生产默认恒传奇 7，不按 Points 算）。以后要接真实时只做一处：
+        /// `PlayerRankDisplay.UseRankedData()`（或 `PlayerRankDisplay.Provider = () =&gt; RankedData.DisplayDivisionNumber`）。
+        /// 本属性保留该计算本身，不反向读 `PlayerRankDisplay`（避免 `UseRankedData` 时递归）。</para></summary>
         public static int DisplayDivisionNumber
         {
             get

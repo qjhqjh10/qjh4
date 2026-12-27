@@ -511,8 +511,9 @@ namespace CardPresentation
             if (grTitle != null) grTitle.SetWrapping(false);
             // `DivisionImage`（段位大图）+ `RankImage`（名次数字）
             // 🔴 **2026-10-24（A1）**：改前**不画**（理由写在文件头 ③ 的旧文里，已订正）。
-            //   现在**照事件窗（`RankedDivisionInfo`）同一份判据**画 —— 号 = `RankedDivisionInfo.DemoDivisionNumber`、
-            //   号→图 = `RankedDivisionInfo.DivisionArtName` ⇒ 两个窗口不可能画出不同的段位。
+            //   现在**照事件窗（`RankedDivisionInfo`）同一份判据**画 —— 号 = `PlayerRankDisplay.Current`
+            //   （会话450 · 用户口径：唯一显示来源，默认恒传奇 7、以后可注入真实）、
+            //   号→图 = `RankedDivisionInfo.DivisionArtName` ⇒ 资料页/排名页/事件窗不可能画出不同的段位。
             //   判据/逐行证据表 → `RankedDivisionInfo.DivisionArt` 的 doc ＋ `资料/普查产出_1024c/A1_段位图案映射.md`。
             //
             //   几何**照原版 prefab 字段**（`menu_dump.py bundle_menus_assets_all "Player Profile Window" --depth 25 --md`
@@ -524,11 +525,14 @@ namespace CardPresentation
             //   都**不与它重叠**（原版兄弟序 `DivisionText → DivisionImage → footer`，画序在这里无关）。
             var divImgR = new PxRect(CsL, DimgT, CsR, DimgB);
             var di = Node(c, "DivisionImage", divImgR);
-            DivisionArtUsed = RankedDivisionInfo.DivisionArtName(RankedData.DisplayDivisionNumber);
+            // 会话450 · 用户拍板：段位号统一走 `PlayerRankDisplay.Current`（与资料页 `ProfileTab`、事件窗
+            // `RankedDivisionInfo.Build` 同一来源；默认恒传奇 7，⛔ 不在这里自己读 RankedData 另算）。
+            int rankDivNo = PlayerRankDisplay.Current;
+            DivisionArtUsed = RankedDivisionInfo.DivisionArtName(rankDivNo);
             if (string.IsNullOrEmpty(DivisionArtUsed))
             {
                 Debug.LogWarning("[Ranked] 排名页的段位大图**没画** —— `RankedDivisionInfo.DivisionArt` 里没有段位 "
-                                 + RankedData.DisplayDivisionNumber + " 对应的图；⛔ 不拿别的段位顶替");
+                                 + rankDivNo + " 对应的图；⛔ 不拿别的段位顶替");
             }
             else if (Rect(di, DivisionArtUsed, divImgR, "Image", L_Art, null, true) == null)
             {
