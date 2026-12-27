@@ -1429,6 +1429,9 @@ namespace CardPresentation
             // 🆕 2026-09-27：**只有卡组编辑这条路**开「按督军分流卡池」
             //   （没督军 ⇒ 只列各阵营的督军；定了 ⇒ 只列该阵营的卡）。规格与理由见 `WarlordGatedPool`。
             s.WarlordGatedPool = true;
+            // 🆕 2026-12-27（会话452 续）：`Upgradable only` 按真实升级进度筛（原版 `UpgradableCardFilter` → `CardServices.CheckForCardUpgrade`；
+            //   本作同一份判据 `CardProgress.CanUpgrade`，与收藏窗 Cards/Styles 及卡片详情窗「升级」钮同源）。
+            s.UpgradeAwareFilter = true;
             return s;
         }
 
@@ -3137,7 +3140,7 @@ namespace CardPresentation
                 //    ⚠️ 灰的是**底板那一张图**，旁边的数字（`poolcnt_*`，`Label`）**不灰** ——
                 //    原版那个数字是 GO `Text (TMP)`、**不在** `counter.greyscale` 的 `imageMaterialPairs` 里
                 //    （`m_fontColor` 恒 `(1,1,1,1)`）。
-                bool canAdd = State.CanAdd(def) == DeckError.None;
+                bool canAdd = CheckCanAdd(def) == DeckError.None;   // 🆕 会话452 续：张数条灰显同走「加牌闸」（原版 CanAddCard 被禁 ⇒ false ⇒ 张数条灰；禁的是事件表，不是卡框档位）
                 // 底下那条「张数」（原版 `Collection Card/Content/Counter` + `Text (TMP)`）
                 ShowPoolCounter(vi, true);
                 SetPoolCounter(vi, def, cx - P.CellW * 0.5f, cellTop, !canAdd);
@@ -4061,11 +4064,11 @@ namespace CardPresentation
         {
             if (_cardDrag == null || def == null) return false;
             bool scroll = IsScrollDragThreshold(deltaSincePress);
-            var err = State.CanAdd(def);                 // 原版 `CardDeck.CanAddCard(deck, card, out msg)`
+            var err = CheckCanAdd(def);                  // 原版 `CardDeck.CanAddCard(deck, card, out msg)`｜🆕 会话452 续：含事件禁卡（禁卡不得起拖；原版 `CheckCardDrag` 同一道 `CanAddCard` 闸）
             if (scroll) return false;                    // 滚动的手势：不弹错、也不起拖
             if (err != DeckError.None)
             {
-                SayError(State.AddErrorText(def), "拖不进去：");   // 🆕 2026-10-26（B9 · 卡组:325）：日志与屏幕**分开** —— 屏幕那句 = `DeckError` 词条本身（原版 `ShowError(out msg)`），前缀只留在日志里
+                SayError(AddErrorTextFor(def), "拖不进去：");   // 🆕 2026-10-26（B9 · 卡组:325）：日志与屏幕**分开** —— 屏幕那句 = `DeckError` 词条本身（原版 `ShowError(out msg)`），前缀只留在日志里｜🆕 会话452 续：禁卡档屏幕句 = `MenuDeck/Error/ThisCardIsBanned`
                 Debug.Log("[Drag] `CanAdd` 没过（" + err + "）⇒ **不起拖**（原版这一支 = `UIMessageController.ShowError`）");
                 return false;
             }
@@ -4415,9 +4418,11 @@ namespace CardPresentation
                 }
                 // 🆕 **2026-10-25（`C` 域 · E 查出的 C-P2 ①）**：**异画卡的名单后面加 `*`** ——
                 //   判据 `UICardInfoItem__Initialize.c:116-119`（现读）：`if (card.IsAlternateArt()) text = 名字 + "*";`。
-                //   ⚠️ 「是不是异画」在我们这边**没有 `IsAlternateArt()` 这个字段** ⇒ 只能查那份静态异画表
-                //   `CollectionWindow.AltArtCards`（7 条，唯一真值）。⛔ 别在别处另抄一张表。
-                _deckRowName[i].SetText(CardText.Name(def) + (IsAltArtCard(def) ? "*" : ""));
+                //   ⚠️ 「是不是异画」在我们这边**没有 `IsAlternateArt()` 这个字段**；异画副本是卡组里写作 `#HB_<原卡id>` 的**那一条**
+                //   ⇒ 判据 = `RowUsesAltArt(def)`（读 State.Deck 里实际装的原始条目；`PlayerDeck.IsAltArtEntry` = `#` 前缀，见 `DeckEditorState.cs` 类尾）。
+                //   🆕 会话452 续：改前这里读 `IsAltArtCard(def)`（= 查 `CollectionWindow.AltArtCards` 这 7 位「拥有异画款式」的督军）⇒ 把
+                //   「有异画款式」误当「当前装的是异画」⇒ 原画督军也恒带 `*`；现在只有真换成 `#HB_…` 的那一行才带星（原画档回去 ⇒ 星消失）。
+                _deckRowName[i].SetText(CardText.Name(def) + (RowUsesAltArt(def) ? "*" : ""));   // 🆕 会话452 续：星号 = 卡组里这一条**实际是异画条目**（原版 `card.IsAlternateArt()`）；改前用 `IsAltArtCard(def)` 把「有异画款式」当「正在用异画」⇒ 原画督军也恒带星
                 // 🔴 **2026-10-20（行名左对齐）**：**左沿的落点在这里** —— `SetAlignLeft()`
                 //   只管「真折行时每行在块内怎么排」，把**整块**挪到左沿的是 `AlignLeftOn`
                 //   （两个口的分工 → `Battle/Label.cs` 那两段 doc）。
@@ -5360,7 +5365,7 @@ namespace CardPresentation
             if (!moved)
             {
                 var shown0 = DeckRows();
-                if (row >= 0 && row < shown0.Count) OpenCardWindow(shown0[row]);
+                if (row >= 0 && row < shown0.Count) OpenCardWindow(shown0[row], true);   // 🆕 会话452 续：卡组行点开详情 = 原版把「卡组里那一条 RawCardScript」交给详情（异画条目 ⇒ 起手就停在异画档；见 OpenCardWindow）
                 RefreshDeckList();
                 return;
             }
@@ -5980,6 +5985,7 @@ namespace CardPresentation
             switch (e)
             {
                 case DeckError.NoWarlord: return 2;         // MissingHero
+                case DeckError.InvalidDeckBannedCards: return 3;   // 🆕 会话452 续：原版 `DeckError.InvalidDeckBannedCards = 3`（`DeckError.cs`；`ValidateDeck.c:52,95,105` 写入）
                 case DeckError.TooFewCards:
                 case DeckError.TooManyCards: return 5;      // IncompleteDeck
                 default: return 4;                          // InvalidDeck（原版的 catch-all）
@@ -6010,6 +6016,9 @@ namespace CardPresentation
         public static string MenuDeckErrorKey(DeckError e)
         {
             if (e == DeckError.None) return "";
+            // 🆕 会话452 续：禁卡这一档原版 `ToRawLocalizationString(InvalidDeckBannedCards=3)` 查的是**具名**键 `MenuDeck/Error/InvalidDeckBannedCards`
+            //   （数字族 3 在本地表里不存在）⇒ 直接走具名族，⛔ 别让它落到 InvalidDeck 兜底。
+            if (e == DeckError.InvalidDeckBannedCards) return DeckRules.Describe(e);
             string key = string.Format(MenuDeckErrorKeyFmt, MenuDeckErrorNumber(e));
             return Loc.HasAnyTerm(key) ? key : MenuDeckErrorKeyFallback;
         }
@@ -8261,7 +8270,7 @@ namespace CardPresentation
             if (key == "$owned")
                 Say(State.Filter.Owned ? "Owned only：单机全解锁 ⇒ 结果不变（不筛也在池里）" : "Owned only：已关");
             if (key == "$upgradable")
-                Say(State.Filter.Upgradable ? "Upgradable only：单机版没有升级系统 ⇒ 必然筛成空（预期）" : "Upgradable only：已关");
+                Say(State.Filter.Upgradable ? "Upgradable only：按 `CardProgress.CanUpgrade` 实筛（未满级且多余副本足够；满级/不足的不列）" : "Upgradable only：已关");   // 🆕 会话452 续：旧句「没有升级系统 ⇒ 恒空」已过期（升级面板早已落地）
             ApplyFilter(State.Filter);
         }
 
@@ -8270,6 +8279,16 @@ namespace CardPresentation
         void TryAddCard(CardDef def)
         {
             string why;
+            // 🆕 会话452 续：事件禁卡真拦截（右键 / 拖拽落点 / UiAddCard 三条路都汇到这一个口）。
+            //   原版 `DeckEditingWindow__OnCardClick.c:29-37`：`CardDeck.CanAddCard(deck, card, out msg)` 返回 false ⇒ `UIMessageController.ShowError(out msg)`，
+            //   禁卡那一档 `msg` = `MenuDeck/Error/ThisCardIsBanned`（「你不能使用被禁止的张牌」）—— **官方整句直接出，不拼任何前缀**；不改卡组、不标脏。
+            //   ⚠️ 会话452 续修：首版这里给 `SayError` 传了自造 `logPrefix:"加不进去："` ⇒ `UiLastSay`/日志把前缀与官方句拼在一起；原版 `ShowError(out msg)` 只有官方句，
+            //      本档一律 `SayError(官方句)`（`logPrefix` 省略）；前缀只保留给原版自己确实分开说的场景（如拖拽那条既有日志）。
+            if (CheckCanAdd(def) == DeckError.InvalidDeckBannedCards)
+            {
+                SayError(Loc.T(DeckRules.ThisCardIsBannedKey));
+                return;
+            }
             if (State.TryAdd(def, out why)) { MarkDeckDirty(); RefreshAll(); Say("已加入：" + CardText.Name(def)); }
             // 🔴 **2026-10-18（A985①）**：`State.TryAdd` 的 `out why` **现在已经是人话**了
             //   （`DeckEditorState.TryAdd` 里头自己过了一遍 `DeckRuntime.DeckErrorText(e)`）——
@@ -8390,7 +8409,11 @@ namespace CardPresentation
         CardDetailPopup _cardWindow;
         WindowsManager _cardWinHost;
 
-        void OpenCardWindow(CardDef def)
+        /// <param name="fromDeckRow">🆕 会话452 续：这一下是从**卡组列表那一行**点开的（不是卡池左键）。
+        ///    原版 `DeckEditingWindow__OpenCardInformation(card)` 收到的是卡组里那一条 `RawCardScript`（换过异画就是异画资产
+        ///    `currentAlternateArt != null`）⇒ `CardDisplayWindow.ShowCard → AlternateArtPanel.Initialize` 把当前档落在该异画上；
+        ///    从卡池点开的则是原画资产（档 = 0）。复刻的条目是字符串 ⇒ 这里按 `fromDeckRow` 把异画档名传给 `CardDetailPopup.ShowCard(card, initialAltStyle)`。</param>
+        void OpenCardWindow(CardDef def, bool fromDeckRow = false)
         {
             if (def == null) return;
             if (_cardWinHost == null) _cardWinHost = WindowsManager.EnsureHost();
@@ -8401,7 +8424,8 @@ namespace CardPresentation
             }
             // 🆕 2026-09-28：**把卡表项一起传进去** —— 相关卡那一叠要按它算（判据 → `RelatedCards`）。
             //    ⚠️ 换卡靠 `ShowCard` 里那句**显式 `Build()`**（同窗再开不会重建内容）—— 判据 → 它的 doc。
-            _cardWindow.ShowCard(def);
+            // 🆕 会话452 续：初始异画档 —— 只有从卡组行点开、且这一行实际装着异画条目（`RowUsesAltArt`）才带档名；卡池左键恒 null（原画档）。
+            _cardWindow.ShowCard(def, fromDeckRow ? DeckAltStyleForCard(def) : null);
             // 🔴 **2026-10-25（`C` 卡组编辑域）：原版这一拍还会换页头徽记** ——
             //   `DeckEditingWindow__OpenCardInformation.c:35` = `WildcardDisplay.Initialize(wildcards, 这张卡的 cardArmy)`
             //   （`WildcardDisplay__Initialize` 只有「army == currentArmy 就早退」那一句 ⇒ 换图）。

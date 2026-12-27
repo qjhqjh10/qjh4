@@ -33,7 +33,11 @@ namespace CardPresentation
         /// ⚠️ 我们单机**全解锁** ⇒ 打开它**不改变结果**（不筛选也在池里）—— 如实标注，不是静默失效。</summary>
         public bool Owned;
         /// <summary>🆕 **2026-09-28**（原版 `Upgradable Toggle`）：只看**可升级**的卡。
-        /// ⚠️ 我们**没有升级系统** ⇒ 打开它**必然筛成空**（`项目任务.md` §〇 已拍板「恒空是预期的」）。</summary>
+        /// <para>🔴 **2026-12-27（会话452）就地订正**：原写「我们**没有升级系统** ⇒ 打开它**必然筛成空**」——
+        /// 已过期：升级面板（`CardDetailPopup.DoUpgrade`）与 `CardProgress.CanUpgrade` 早已落地。
+        /// 现在由 <see cref="DeckEditorState.UpgradeAwareFilter"/> 决定：开了就照原版 `UpgradableCardFilter.Filter`
+        /// 的判据（`CardServices.CheckForCardUpgrade`）逐张问 `CardProgress.CanUpgrade`；没开的那条路
+        /// （卡组编辑窗现行口径）仍是旧行为「恒空」—— 见那个属性的说明。</para></summary>
         public bool Upgradable;
         /// <summary>费用的**上界**（含）。`&lt;= 0` ⇒ 只看 `Cost` 这一个值（旧行为）。
         /// 🔴 为什么要它：原版**收藏窗的 Cost 筛选是 8 个区间档**（`1-` / `2`…`7` / `8+`，
@@ -213,6 +217,18 @@ namespace CardPresentation
         /// （`DeckEditingWindow__GetCardCollection.c` 只有 4 个 `OrderBy`）⇒ 收藏窗（`CollectionWindow.CardsState`）
         /// 打开它。次序见 <see cref="SortForDisplay"/>。</summary>
         public bool SortByInventoryOptions;
+
+        /// <summary>🆕 **2026-12-27（会话452 · 收藏界面各标签页）**：`Upgradable only` 筛选要不要真判「可升级」。
+        /// <para>原版判据 = `UpgradableCardFilter.Filter` → `CardServices.CheckForCardUpgrade(card)`
+        /// （`d:/2/tools/cpp2il/out_cpp2il_dev_ilspy/UpgradableCardFilter.cs`；`decomp_full/UpgradableCardFilter___Filter_b__2_0.c`）。
+        /// 我们的等价物 = `CardProgress.CanUpgrade(id, rarity)`（与卡片详情窗「升级」/ 卡包角标同一份：
+        /// 未满级 且 多余副本 ≥ `NeedCopies[level+1]`）。</para>
+        /// <para>🔴 **默认 false 是故意的**：<see cref="DeckEditorState"/> 今天同时被收藏窗（`CollectionWindow.CardsState` /
+        /// `StylesState`）与卡组编辑窗（`DeckRuntime.State`）复用；<see cref="ShowInCollectionOnly"/> 与
+        /// <see cref="SortByInventoryOptions"/> 也是同一种「按宿主分档」的口径开关。本轮（会话452）白名单只覆盖收藏域，
+        /// 由收藏窗的两份 state 显式打开；卡组编辑窗（`DeckRuntime` / `Editor/DeckScene.cs` 另一条线）保持旧档 ⇒
+        /// `DeckScene` 的既有断言零改动、不放宽。卡组编辑窗接上时把它也置 true 即可（同一处判据，不需第二份实现）。</para></summary>
+        public bool UpgradeAwareFilter;
 
         readonly Dictionary<string, CardDef> _byId = new Dictionary<string, CardDef>();
 
@@ -603,6 +619,9 @@ namespace CardPresentation
                 }
                 if (needle != null && !NameSearchMatch(c, needle))
                     continue;
+                // 🆕 2026-12-27（会话452 续）：`Owned only` 按真实库存过滤（原版 showOnlyOwned=true ⇒ 只取已拥有项）。
+                //   全解锁播种下 `CardProgress.Owned` 恒 ≥10 ⇒ 结果不变；将来若出现未拥有/被清空的卡，打开它就会真的把那张滤掉。
+                if (f.Owned && CardProgress.Owned(c.Id, c.Rarity) <= 0) continue;
                 // 🆕 2026-10-25（多选筛选）：三条判定收进 `DeckFilter.*Ok` —— **集合优先、单值兜底**
                 //   （集合为空时逐字等价于原来那三行 ⇒ 今天行为零变化）
                 if (!armyLocked && !DeckFilter.FactionOk(f, c.Faction)) continue;   // ✅ 已复刻（2026-11-04 · B141_W30 · W129 `3-30`）：**锁住时**阵营那一层由 `deckArmy` 独占，`Filter.Factions` 不再参与 —— 于是「`Clear filters` 之后池子结果不变」与原版 `CardArmyFilter__ClearFilters.c:10-13`（`setted` 为真 ⇒ 直接 return、连清空都不清阵营）等价；行隐藏时也没有别的入口能改它
@@ -612,9 +631,10 @@ namespace CardPresentation
                 //   · `Owned`（原版**出厂就是开** —— 三路实读见 `DeckFilter.None`）：单机**全解锁**
                 //     ⇒ 打开它**筛不掉任何一张** ——
                 //     不是我们没做，是「已拥有」在这个前提下恒真。**如实注释，不静默**。
-                //   · `Upgradable`：我们**没有升级系统** ⇒ 打开它**必然一张不剩** ——
-                //     `项目任务.md` §〇 已拍板「恒空是预期的」（界面那边会出声说明）。
-                if (f.Upgradable) continue;
+                //   · `Upgradable`：🔴 **2026-12-27（会话452）就地订正** —— 原写「没有升级系统 ⇒ 恒空」，已过期。
+                //     升级系统在 `CardDetailPopup` + `CardProgress` 里早已落地。现在按 `UpgradeAwareFilter` 分档：
+                //     开了 ⇒ 照原版 `UpgradableCardFilter` 逐张判 `CardProgress.CanUpgrade`；没开 ⇒ 保持旧行为（卡组编辑窗那一档）。
+                if (f.Upgradable && !(UpgradeAwareFilter && CardProgress.CanUpgrade(c.Id, c.Rarity))) continue;
                 // 🆕 2026-10-25（多选筛选 · 费用）：整段收进 `DeckFilter.CostOk`（**集合优先、区间兜底**）
                 if (!f.CostOk(c.Cost)) continue;
                 outList.Add(c);

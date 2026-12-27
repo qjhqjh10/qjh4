@@ -184,8 +184,21 @@ namespace CardPresentation
 
         /// <summary>建这一棵。`art` = 宿主的取图函数（取不到会记进宿主的 `MissingArt`）。
         /// `qArt/qInk/qTop` = 三档渲染队列（由宿主给，照排位窗那一套）。</summary>
-        public static void Build(Transform parent, System.Func<string, Texture2D> art, int qArt, int qInk, int qTop)
+        /// <summary>🆕 会话452：上一次 `Build` 是否有把**本地排位账本实际数据**填进评分两格（true=本机有真实排位/小冲突战绩）。</summary>
+        public static bool LastLocalLedgerShown { get; private set; }
+        /// <summary>上一次 `Build` 填进去的本地账本分（没填 ⇒ -1）。</summary>
+        public static int LastLocalLedgerRating { get; private set; }
+
+        /// <summary>建这一棵。`art` = 宿主的取图函数（取不到会记进宿主的 `MissingArt`）。
+        /// `qArt/qInk/qTop` = 三档渲染队列（由宿主给，照排位窗那一套）。
+        /// <para>🆕 会话452：`preferLocalLedger=true`（只由两扇模式窗传）时，若本机对应账本（`fastLedger`：小冲突=true / 经典=false）
+        /// 已有真实对局记录（`wins+losses&gt;0`），把 `Global Rating` 填成**本地实际分**、`Position` 填成本地离线模拟榜名次；
+        /// 没有对局记录（干净新档）⇒ 两格仍留空（旧断言/旧外观不变）。段位名/大图仍按 `PlayerRankDisplay.Current`
+        /// （会话450 用户拍板默认传奇7；⛔ 本方法不改 `PlayerRankDisplay` 默认）。</para></summary>
+        public static void Build(Transform parent, System.Func<string, Texture2D> art, int qArt, int qInk, int qTop,
+                                 bool preferLocalLedger = false, bool fastLedger = false)
         {
+            LastLocalLedgerShown = false; LastLocalLedgerRating = -1;
             var content = MenuDraw.Node(parent, "Content", ContentR);
 
             // ---- ① 段位名那一条 `RankTitleBG` → `DivisionText` ----
@@ -295,8 +308,31 @@ namespace CardPresentation
             var gloNode = MenuDraw.Node(leg, "Global Rating", GlobalRatingR);
             // ✅ 已复刻（2026-11-05 · B143-W9 · 判据 `判据/B90_N2_小屏字号实例.tsv` 的 `…/Legendary Ratings/{Position,Global Rating}/Individual rating value` = 45.0/0；
             //   几何 = 本文件既有的 `PositionValueR` / `GlobalValueR`）—— 两颗评分标签**以前整族没建**（常规档也没有），这里补上。
-            RatingValueLabel(posNode, PositionValueR, qInk, "Position", 45f, 45f, 0f);
-            RatingValueLabel(gloNode, GlobalValueR, qInk, "Global Rating", 45f, 45f, 0f);
+            var posLb = RatingValueLabel(posNode, PositionValueR, qInk, "Position", 45f, 45f, 0f);
+            var globLb = RatingValueLabel(gloNode, GlobalValueR, qInk, "Global Rating", 45f, 45f, 0f);
+            // 🆕 会话452：模式窗内展示**本地排位账本实际数据**（只在本机真打过对应模式时；🔶 Position 来自本地离线模拟榜）。
+            if (preferLocalLedger)
+            {
+                try
+                {
+                    var ls = RankedData.LocalLedgerSnapshotForTest(fastLedger);
+                    if (ls != null && (ls.wins + ls.losses) > 0)
+                    {
+                        int rating = Mathf.Max(0, ls.rating);
+                        int pos = LeaderboardLocalSimulation.SelfPosition(fastLedger ? LeaderboardKind.Skirmish : LeaderboardKind.Classic, null, true);
+                        if (globLb != null) globLb.SetText(rating.ToString());
+                        if (posLb != null && pos > 0) posLb.SetText("#" + pos);
+                        LastLocalLedgerShown = true; LastLocalLedgerRating = rating;
+                        Debug.Log("[RankedDivisionInfo] 本地排位账本（" + (fastLedger ? "小冲突 fast" : "经典 classic") + "）："
+                                  + ls.wins + " 胜 " + ls.losses + " 负 · 分 " + rating + " · 离线榜名次 #" + pos
+                                  + " ⇒ 填入 Global Rating / Position（🔶 本地数据；段位名仍走 PlayerRankDisplay.Current=" + divNo + "）");
+                    }
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogWarning("[RankedDivisionInfo] 读本地排位账本失败：" + e.GetType().Name + "：" + e.Message + " ⇒ 评分两格留空（不影响段位显示）");
+                }
+            }
             // 🔴 判据 ④ + ⑤：这两支在**预制体里出厂就是 inactive**，而 `displayPosition=1` / `displayRating=0`
             //    说的是**运行期**（有数据时才 `SetActive`）。本地一条数据都没有 ⇒ **两支都保持关着**。
             //    ⇒ 里面那些静态件（`#` 号、金奖杯）**不画** —— 画了就是「有分数」的样子。

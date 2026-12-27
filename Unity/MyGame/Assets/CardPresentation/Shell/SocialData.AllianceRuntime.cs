@@ -26,8 +26,9 @@
 //   · Leader 退出且还有成员 ⇒ 最高角色（同级取最早入盟）者继任 Leader；无人则联盟解散；
 //   · 退盟后若联盟仍有人且为 Open ⇒ 放回本地公开目录（Private 不再列出）；退盟者本人看不到后续；
 //   · 建盟校验：名称非空/≤32 字符、同名（忽略大小写）拒绝、描述 ≤200 字符、语言 ∈ `GroupLanguages`、隐私 ∈ {0,1}；
-//   · 建盟价格：原版成功回调**会**按运行时配置 `AlliancesConfig.createAlliancePrice` 调 `InventoryManager.Add(currency,-amount)`
-//     （decomp 已核实）；但该配置的币种/数额本地查不到，prefab 的 `1000` 水晶只是样例 ⇒ **不扣费、不校验余额**（详见 `AllianceCreateGroup`）；
+//   · 建盟价格（🆕 会话451 已收口）：原版按 `AlliancesConfig.createAlliancePrice` 显示（`PriceDisplay.Setup`）并在建盟成功后扣
+//     `InventoryManager.Add(currency, -amount)`。官方运行值查不到 ⇒ 离线默认照假服务器自设计的占位 `{C1(free,type=40), amount:0}`
+//     （🔶 非官方原价）：运行期显示 `MainMenu/Free`、成功扣 0（真实钱包不动）、不显示 prefab 样例 1000；模型与机制见 `AllianceCreationPrice.cs`；
 //   · 在线状态：自己恒 Connected(3)；其他成员由种子/状态按 `Member.Status/Online` 给值；
 //   · 成员评分：本地组 `Rating`/`DraftRating` 只用于展示与排序，不是真实段位。
 //
@@ -313,7 +314,8 @@ namespace CardPresentation
             if (hasLegacySeed) AdoptAllianceLegacyStatics(_allianceStateDto);
             // 🔶 演示种子只在「真玩」或「自检已注入 SaveCenter.OverrideRoot 临时根」时播；
             //    批处理 + 没注入根（旧自检直接 New 一扇窗）= 保持空表/未入盟，与改前一致，不扰动旧断言。
-            else if (AllianceDiskUsable) SeedAllianceDemoState(_allianceStateDto);
+            //    🆕 会话451：同时尊重种子隔离开关 `WF_REPLICA_SOCIAL_SEEDS=0`（`SocialOfflineStore.SampleSeedsEnabled`）⇒ 不播、不写档。
+            else if (AllianceDiskUsable && SocialOfflineStore.SampleSeedsEnabled) SeedAllianceDemoState(_allianceStateDto);
             NormalizeAllianceState(_allianceStateDto);
             ProjectAllianceStateToSocialData();
             if (_allianceStateDto.Current != null) EnsureAllianceTrophyDefaults();
@@ -638,7 +640,8 @@ namespace CardPresentation
             AllianceTrophies = n;
         }
 
-        /// <summary>装原版可得的默认奖杯（`Default_Trophy.asset`）：仅当定义表为空时装；已有（自检注入）不覆盖。</summary>
+        /// <summary>装自动奖杯定义集：原版 SO `Default_Trophy` + 13 条离线占位 `Trophy_1..13`（🔶 照假服务器 `AlliancesConfig.trophies`
+        /// 的自设计占位投影，非官方真值；见 `AllianceTrophyModel` 文件头）。仅当定义表为空时装；已有（自检注入）不覆盖。</summary>
         public static void EnsureAllianceTrophyDefaults()
         {
             AllianceTrophyModel.EnsureDefaultDefs();
@@ -751,6 +754,34 @@ namespace CardPresentation
             var st = new AllianceStateDto();
             AdoptAllianceLegacyStatics(st);
             return st.Current;
+        }
+
+        /// <summary>🆕 会话451：本地权威联盟「世界」的只读快照（当前联盟 + 目录 + 收到的邀请；按 id/名字去重，全部是深拷贝）。
+        /// 供战斗内联盟面板给人机对手挑一个**与本地联盟页同源**的模拟联盟身份（见 `AllianceBattlePanelData`）。
+        /// ⚠️ 只读、不写盘、不改投影；未载入时会先 `EnsureAllianceLoaded()`（生产里主菜单 Build 已载入；无临时根的批处理保持空表）。</summary>
+        public static List<AllianceGroupDto> AllianceAllGroupsSnapshot()
+        {
+            EnsureAllianceLoaded();
+            var result = new List<AllianceGroupDto>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var st = _allianceStateDto;
+            if (st != null)
+            {
+                AddAllianceSnapshotOne(result, seen, st.Current);
+                if (st.Catalog != null) for (int i = 0; i < st.Catalog.Count; i++) AddAllianceSnapshotOne(result, seen, st.Catalog[i]);
+                if (st.Invited != null) for (int i = 0; i < st.Invited.Count; i++) AddAllianceSnapshotOne(result, seen, st.Invited[i]);
+            }
+            return result;
+        }
+
+        static void AddAllianceSnapshotOne(List<AllianceGroupDto> result, HashSet<string> seen, AllianceGroupDto g)
+        {
+            if (g == null || string.IsNullOrEmpty(g.Name)) return;
+            string key = !string.IsNullOrEmpty(g.Id) ? g.Id : g.Name.Trim();
+            if (!seen.Add(key)) return;
+            if (!string.IsNullOrEmpty(g.Id) && seen.Contains("name:" + g.Name.Trim())) return;   // 同名的另一 id 不重复列
+            seen.Add("name:" + g.Name.Trim());
+            result.Add(NormalizeAllianceGroup(AllianceCloneGroupRaw(g)));
         }
 
         /// <summary>按 id 或名字（先精确、再忽略大小写）找组：当前 → 目录 → 邀请；找不到去旧静态 `OpenAlliances` 找（详情用）。</summary>
@@ -985,12 +1016,13 @@ namespace CardPresentation
 
         /// <summary>= 原版 `CreateAllianceMenu.TryCreateAlliance → AlliancesManager.CreateGroup`（1068）。
         /// 🔶 本地：校验（见文件头）→ 新 Group（创建者 Leader(3)）→ 成为当前联盟 → 落盘 → 联盟频道 Join 事件。
-        /// <para>🔶 不扣费（会话447 复核原版后仍维持）：原版**确实扣款** —— `AlliancesManager.<CreateGroup>b__0`
-        /// （`d:/2/tools/decomp_full/AlliancesManager.__c__DisplayClass41_0___CreateGroup_b__0.c`）在服务端建盟成功后调
-        /// `InventoryManager.Add(price.currency.Reference, -price.amount)`，price = `AlliancesConfig.createAlliancePrice`。
-        /// 但 `createAlliancePrice` 的**币种与数额是运行时下发配置**：本地反编译只有字段定义（默认 null），prefab 静态只有水晶图标 +
-        /// 数字 `1000`（样例）；在 `d:/2`（全盘搜 `createAlliancePrice` 仅命中代码/脚本）、解包资产、调查报告中都查不到运行值。
-        /// ⇒ 不擅自拿样例 `1000`/水晶去扣用户钱包、也不造余额校验；UI 上明示样例价与不扣费（`AllianceSearchTab` 的 `OfflinePriceBoundary`）。</para></summary>
+        /// <para>🆕 会话451 · 建盟费用机制照原版：原版 `AlliancesManager.CreateGroup` 的成功回调
+        /// （`d:/2/tools/decomp_full/AlliancesManager.__c__DisplayClass41_0___CreateGroup_b__0.c`）按
+        /// `AlliancesConfig.createAlliancePrice` 调 `InventoryManager.Add(price.currency.Reference, -price.amount)`。
+        /// 该配置是服务端下发、官方运行值查不到；**离线默认值照假服务器自设计的占位** `{currency:"C1"(free,type=40), amount:0}`
+        /// （`E:/warpforge/05_工具/server/tools/add_all_configs.py:743-812`，🔶 非官方原价）⇒ 见 <see cref="AllianceCreationPrice"/>：
+        /// 显示运行期走 `MainMenu/Free`（不是 prefab 样例 1000），建盟成功扣 `-0`（真实钱包不动）。
+        /// 本地提交前按同一价格复核余额并在成功后落账（非零测试价时真扣 `Wallet`；不足 ⇒ 失败且**不改任何状态**）。</para></summary>
         public static AllianceOpResult AllianceCreateGroup(string name, string desc, string language, int privacy)
         {
             EnsureAllianceLoaded();
@@ -1005,6 +1037,17 @@ namespace CardPresentation
             var st = AllianceCloneState(_allianceStateDto);
             if (st.Current != null) return AllianceOpResult.Fail("你已在一个联盟中。");
             if (AllianceNameExists(st, nm)) return AllianceOpResult.Fail("已存在同名的联盟：" + nm);
+            // 🆕 会话451：建盟费用（原版 `AlliancesManager.CreateGroup` 成功回调扣 `createAlliancePrice`）。
+            //   🔶 离线把「余额复核 + 扣款」收到提交前：余额不足 ⇒ 直接失败、不建盟、不扣款（不留半截状态）。
+            //   默认离线占位 `{C1 free, 0}` 免费 ⇒ 这里不碰钱包；自检注入非零测试价时真扣同一本 `Wallet`。
+            string feeError;
+            if (!AllianceCreationPrice.HasEnoughCurrency())
+            {
+                return AllianceOpResult.Fail("货币不足，无法支付建盟费用（需要 " + AllianceCreationPrice.Amount + "，现有 "
+                                           + AllianceCreationPrice.OwnedCountForFee() + "）。");
+            }
+            if (!AllianceCreationPrice.TryCharge(out feeError))
+                return AllianceOpResult.Fail(string.IsNullOrEmpty(feeError) ? "无法支付建盟费用。" : feeError);
             long now = AllianceNowMs();
             var g = new AllianceGroupDto
             {

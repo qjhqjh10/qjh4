@@ -208,8 +208,11 @@ public static class ProfileDomain_Assert
         bool oldOn = ProfileData.AvatarBorderOn;
         string oldPath = ProfileData.SavePathOverrideForTest, oldRoot = SaveCenter.OverrideRoot;
         string tmp = Path.Combine(Path.GetTempPath(), "wf_s447_border_" + Guid.NewGuid().ToString("N"));
+        // 🆕 会话451：本段验的是原版 `ToggleAvatarBorder` 口径（Default ↔ 在期活动边框）。默认的离线「四条限时边框全可选」循环策略（用户 2026-12-27 裁定，🔶 自设计）另行断言 → `D4BorderSelect_Assert`；这里临时关掉开关跑原版语义，finally 还原。
+        bool oldAllSelectable = ProfileData.OfflineAllBordersSelectable;
         try
         {
+            ProfileData.OfflineAllBordersSelectable = false;
             // 有活动边框在期那支会走 SetEquippedBorder → SaveIfAuto：把落盘口临时隔离，非批处理宿主也不写玩家真档。
             Directory.CreateDirectory(Path.Combine(tmp, "live"));
             ProfileData.SavePathOverrideForTest = Path.Combine(tmp, "profile.json");
@@ -235,6 +238,7 @@ public static class ProfileDomain_Assert
         }
         finally
         {
+            ProfileData.OfflineAllBordersSelectable = oldAllSelectable;   // 🆕 会话451：还原离线全可选开关
             ProfileData.EquippedBorderIndex = old;
             try { avatar.Refresh(); } catch { }
             ProfileData.SavePathOverrideForTest = oldPath;

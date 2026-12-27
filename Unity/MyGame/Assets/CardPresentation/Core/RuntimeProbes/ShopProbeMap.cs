@@ -37,11 +37,13 @@ namespace CardPresentation
         const string EnvDir = "WF_RUNTIME_DIR";
 
         // 生产清单容量（Player；来源：ShopStorefrontManifest.ProductionEntries + ShopWindow.ButtonsNow 的末位隐藏母版）。
-        // 注册时若能只读拿到 ShopData.Offers 实际条数则用实际值，取不到才回落这些常量。
-        public const int TabSlots = 5;               // 4 个生产页签 + 1 颗隐藏母版（TabButtons.tabButtonPrefab）
-        public const int PageSlots = 4;              // Packs / Gold / Items样例 / VIP样例
-        public const int PacksCellSlotsDefault = 11; // BoosterOfferShelf.ExpectedContainers
-        public const int GoldCellSlotsDefault = 5;   // GoldOfferShelf.ExpectedTiers
+        // 🆕 会话451续/452（新口径）：生产只有 1 颗真页签「增强包」+ 1 隐藏母版 = 2 键；1 页面；13 个离线自设店增强包（内嵌开包模拟器配置价 0=免费体验开包，非经济系统）。
+        //   注册时优先只读运行时实值（ButtonsNow().Length / ShopData.Pages.Length / ShopData.Offers(0).Length），取不到才回落以下常量。
+        //   旧 Gold/Items样例/VIP样例 只在显式夹具模式挂载，其默认常量保留给夹具诊断用，生产不登记为预期键。
+        public const int TabSlots = 2;               // 1 颗真实生产键「增强包」+ 1 颗隐藏母版（TabButtons.tabButtonPrefab）
+        public const int PageSlots = 1;              // 仅 Packs(增强包) 生产页；Gold/Items样例/VIP样例已退出生产
+        public const int PacksCellSlotsDefault = 13; // ShopOfflineModShelf.ExpectedOffers（旧 BoosterOfferShelf.ExpectedContainers=11 只在夹具）
+        public const int GoldCellSlotsDefault = 5;   // 仅 Gold 显式夹具用（GoldOfferShelf.ExpectedTiers）
         public const int ItemsSampleSlotsDefault = 3;
         public const int VipSampleSlotsDefault = 1;
 
@@ -269,7 +271,21 @@ namespace CardPresentation
                 var pgs = ShopData.Pages;
                 return pgs != null && pgs.Length > 1 && pgs[1].Builder == ShopCellBuilder.GoldInAppOfferCell;
             }
-            catch { return true; }   // Player 生产清单恒为 Gold 真页
+            catch { return false; }   // 会话451续：Player 生产清单不再挂 Gold（只有增强包）；Gold 仅显式夹具
+        }
+
+        /// <summary>🆕 会话451续：运行时实页签键数（生产 2 = 增强包 + 母版；夹具 5）；取不到回落 <see cref="TabSlots"/>。</summary>
+        static int TabCountNow()
+        {
+            try { var b = ShopWindow.ButtonsNow(); if (b != null && b.Length > 0) return b.Length; } catch { }
+            return TabSlots;
+        }
+
+        /// <summary>🆕 会话451续：运行时实页数（生产 1；夹具 4）；取不到回落 <see cref="PageSlots"/>。</summary>
+        static int PageCountNow()
+        {
+            try { var p = ShopData.Pages; if (p != null && p.Length > 0) return p.Length; } catch { }
+            return PageSlots;
         }
 
         // ============================================================ 注册全部语义键（幂等）
@@ -303,7 +319,7 @@ namespace CardPresentation
             T("shop.window.tabbar", () => (Component)Child(ShopT(), "Content Area/Tab Buttons"));
             T("shop.window.tabs", () => (Component)Child(ShopT(), "Content Area/Tab Buttons/Buttons"));
 
-            for (int i = 0; i < TabSlots; i++)
+            for (int i = 0; i < TabCountNow(); i++)
             {
                 int idx = i;
                 string rootPath = "Content Area/Tab Buttons/Buttons/ShopTabButton_" + idx;
@@ -319,7 +335,8 @@ namespace CardPresentation
         // ------------------------------------------------------------ B. 四个页面的结构根（当前页 activeInHierarchy=true；其余页是隐藏的页对象）
         static void RegisterPagesAndShelves()
         {
-            for (int p = 0; p < PageSlots; p++)
+            int pageCount = PageCountNow();
+            for (int p = 0; p < pageCount; p++)
             {
                 int pg = p;
                 string k = "shop.page[" + pg + "].";
@@ -338,8 +355,11 @@ namespace CardPresentation
                     T(k + "timecounter.time", () => (Component)Child(PageT(pg), "daily shop header/TimeCounter/Time"));
                 }
             }
-            // Packs 页的横向滚动条（BuildScrollbarHorizontal 建完整子树后整颗 SetActive(false)；出厂隐藏，符合原版 m_IsActive:0）
+            // Packs 页的横向滚动条：🆕 会话451续 生产增强包页（13 件溢出，uGUI AutoHide 运行时显示）整颗 active；旧夹具页仍出厂隐藏。
             T("shop.packs.scrollbar", () => (Component)Child(PageT(0), "Packs Scroll View/Scrollbar Horizontal"));
+            T("shop.packs.scrollbar.handle", () => (Component)Child(PageT(0), "Packs Scroll View/Scrollbar Horizontal/Sliding Area/Handle"));
+            T("shop.packs.scrollbar.arrow.left", () => (Component)Child(PageT(0), "Packs Scroll View/Scrollbar Horizontal/Arrow Left 1"));
+            T("shop.packs.scrollbar.arrow.right", () => (Component)Child(PageT(0), "Packs Scroll View/Scrollbar Horizontal/Arrow Right 1"));
         }
 
         // ------------------------------------------------------------ C. Packs 真实卡包货架（BoosterOfferCell，原版 Booster Offer Container 版式）
@@ -395,7 +415,9 @@ namespace CardPresentation
         // ------------------------------------------------------------ E. 离线样例 Catalog（Items / VIP）+ VIP 壳
         static void RegisterSamplesAndVip()
         {
-            for (int pi = 2; pi <= 3; pi++)
+            int pageCount = PageCountNow();
+            if (pageCount <= 2) return;   // 🆕 会话451续：生产只 1 页（Packs），Items/VIP 样例不在生产，不登记空键
+            for (int pi = 2; pi <= 3 && pi < pageCount; pi++)
             {
                 int pg = pi;
                 string pk = "shop.sample.page[" + pg + "].";
@@ -427,6 +449,7 @@ namespace CardPresentation
             }
 
             // VIP 壳（页 3，原版 Card Shop VIP Tab Variant 壳 + 🔶 离线样例货架）。IsVip=true 建 VIP Status、不建 No VIP；反之亦然。
+            if (pageCount <= 3) return;   // 生产无 VIP 页
             string vh = "daily shop header/VIP Status";
             T("shop.vip.status", () => (Component)Child(PageT(3), vh));
             T("shop.vip.status.yes", () => (Component)Child(PageT(3), vh + "/Yes VIP"));

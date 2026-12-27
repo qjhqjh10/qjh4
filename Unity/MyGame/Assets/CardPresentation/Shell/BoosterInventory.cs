@@ -113,6 +113,22 @@ namespace CardPresentation
                     if (r == null || string.IsNullOrEmpty(r.id)) continue;
                     Inventories.DropTables.Create(new DropTableItemRef(r.id, r.id));
                 }
+            // 🆕 会话451（SHELL-SHOP-001/003 · 新口径）：离线 mod 自设 overlay 的容器/掉落表也要先 Create 条目，
+            //   否则 `InventoryStore.Load` 会跳过它们、离线 mod 免费购买入的包重启后丢；官方两份计数仍只报 11/34。
+            var ocs = BoosterTables.OfflineModContainers;
+            for (int i = 0; i < ocs.Length; i++)
+            {
+                var r = ocs[i];
+                if (r == null || string.IsNullOrEmpty(r.id)) continue;
+                Inventories.Containers.Create(new ContainerItem(r.id, r.id));
+            }
+            var ods = BoosterTables.OfflineModDropTables;
+            for (int i = 0; i < ods.Length; i++)
+            {
+                var r = ods[i];
+                if (r == null || string.IsNullOrEmpty(r.id)) continue;
+                Inventories.DropTables.Create(new DropTableItemRef(r.id, r.id));
+            }
 
             InventoryStore.Load(ContainersName, Inventories.Containers);
             InventoryStore.Load(DropTablesName, Inventories.DropTables);

@@ -88,9 +88,12 @@ public static class TopBarBorder_Assert
         LiveOpsLocalEvent ev = null;
         long oldEndMs = 0, oldExpireMs = 0, oldStartMs = 0;
         bool evMoved = false;
+        // 🆕 会话451：本宿主验的是原版限时边框口径（父活动过期 ⇒ 读口卸回 Default）。默认的离线「四条限时边框全可选」策略（用户 2026-12-27 裁定，🔶 自设计 ⇒ `ProfileData.OfflineAllBordersSelectable == true`）下读口不再卸下；这里临时关掉开关跑原版语义（覆盖 E3/E4），finally 还原。
+        bool oldAllSelectable = ProfileData.OfflineAllBordersSelectable;
 
         try
         {
+            ProfileData.OfflineAllBordersSelectable = false;
             Directory.CreateDirectory(tmpDir);
             ProfileData.SavePathOverrideForTest = tmpProfile;
             SaveCenter.OverrideRoot = tmpDir;
@@ -269,6 +272,7 @@ public static class TopBarBorder_Assert
         }
         finally
         {
+            ProfileData.OfflineAllBordersSelectable = oldAllSelectable;   // 🆕 会话451：还原离线全可选开关
             // 1) 期窗原值（静态共享数据）
             if (evMoved && ev != null) { ev.StartMs = oldStartMs; ev.EndMs = oldEndMs; ev.ExpireMs = oldExpireMs; }
             // 2) 临时候选顶栏（先退订静态挑战信号，再销毁根；还回 LastBuilt）

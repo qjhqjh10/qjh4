@@ -770,6 +770,13 @@ namespace CardPresentation
             w.P("pages_count", pageCount);
             w.P("legacy_fixture_pages", ShopStorefrontManifest.LegacyFixturePagesForTest);
             w.P("gold_page_mounted", ShopData.GoldPageMounted);
+            // 🆕 会话451续/452：生产=1页签「增强包」/13 货架/内嵌开包模拟器配置价 0=免费体验开包（非经济系统）；以下为只读诊断字段（本地离线模拟，不联网）。
+            w.P("production_packs_active", ShopStorefrontManifest.ProductionPacksActive).P("economy_mode", "free_opening_simulator_nonofficial");
+            w.P("economy_config_loaded", SafeBool(() => ShopEconomyConfig.Loaded)).P("economy_config_error", SafeToString(() => ShopEconomyConfig.LoadError ?? ""));
+            var eco = ShopEconomyConfig.Data;
+            w.P("economy_currency", eco != null ? (eco.currency ?? "") : "").P("economy_default_booster_price", eco != null ? eco.defaultBoosterPrice : 0).P("economy_entry_count", SafeInt(() => ShopEconomyConfig.EntryCount));
+            w.P("economy_self_designed_nonofficial", true);
+            w.P("legacy_migration_ran", SafeBool(() => ShopLegacyBoosterMigration.Ran)).P("legacy_migration_last_moved", SafeInt(() => ShopLegacyBoosterMigration.LastMovedCount)).P("legacy_migration_total_moved", SafeInt(() => ShopLegacyBoosterMigration.TotalMoved)).P("legacy_migration_save_failed", SafeInt(() => ShopLegacyBoosterMigration.LastSaveFailed));
             int totOffers = 0, priced = 0, freeN = 0, rmUnknown = 0, rmPriced = 0, unavailable = 0, other = 0, purchasable = 0, ownedPositive = 0, soldOut = 0, realContainers = 0, realGold = 0, tradeBlocked = 0, withGrants = 0;
 
             w.K("pages").BeginArr();
@@ -871,10 +878,14 @@ namespace CardPresentation
         static void WriteShopPriceBook(Jw w)
         {
             w.K("price_book").BeginObj();
-            w.P("production_verified_count", OfflineBoosterPriceBook.ProductionVerifiedCount).P("synthetic_count_for_test", OfflineBoosterPriceBook.SyntheticCountForTest).EndObj();
+            w.P("production_verified_count", OfflineBoosterPriceBook.ProductionVerifiedCount).P("synthetic_count_for_test", OfflineBoosterPriceBook.SyntheticCountForTest)
+             .P("offline_self_designed_economy_count", SafeInt(() => OfflineBoosterPriceBook.OfflineSelfDesignedEconomyCount)).EndObj();
             w.K("tables").BeginObj();
             w.P("booster_tables_loaded", BoosterTables.Loaded).P("container_count", BoosterTables.ContainerCount).P("droptable_count", BoosterTables.DropTableCount).P("load_error", BoosterTables.LoadError)
-             .P("expected_containers", BoosterOfferShelf.ExpectedContainers).P("expected_droptables", BoosterOfferShelf.ExpectedDropTables).P("expected_slots", BoosterOfferShelf.ExpectedSlots).EndObj();
+             .P("expected_containers", BoosterOfferShelf.ExpectedContainers).P("expected_droptables", BoosterOfferShelf.ExpectedDropTables).P("expected_slots", BoosterOfferShelf.ExpectedSlots)
+             // 🆕 会话451续：内嵌 offline_mod overlay（🔶 自设计，非官方掉落表；与官方 11/34 分开计数）
+             .P("offline_mod_loaded", SafeBool(() => BoosterTables.OfflineModLoaded)).P("offline_mod_container_count", SafeInt(() => BoosterTables.OfflineModContainerCount)).P("offline_mod_droptable_count", SafeInt(() => BoosterTables.OfflineModDropTableCount)).P("offline_mod_load_error", BoosterTables.OfflineModLoadError)
+             .EndObj();
             w.K("guarantee").BeginObj();
             w.P("threshold", BoosterInfoPopup.GuaranteeThreshold).P("counter_storage_supported", false).P("real_counter_fn_at_zero", BoosterInfoPopup.RealGuaranteeCounter(0));
             BoosterInfoPopup last = null; try { last = BoosterInfoPopup.LastOpened; } catch { }

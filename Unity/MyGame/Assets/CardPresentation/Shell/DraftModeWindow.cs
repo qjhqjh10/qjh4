@@ -318,7 +318,12 @@ namespace CardPresentation
         /// 🔶 自己设计（非原版）：重掷价格表（空表 = 免费） · 原版 `reRollCosts` 服务端下发、本地 0 命中 · TODO(谁定的)｜原注：<para>🔴 **空表 = 我们挑的**（不是原版值）：服务端下发，本地 0 命中（D2 §五·1）。
         /// **空表的语义照原版** = `GetReRollCosts` 返回 **0 = 免费**（见下面 `ReRollCost` 的规则）。
         /// 拿到服务端真值时把这一格填上即可 —— ⛔ 别在别处另写一套价格规则。</para></summary>
-        static readonly int[] ReRollCosts = new int[0];
+        /// <summary>🆕 会话452：重掷价格表（🔶 自己设计配置，可改）。原版 `reRollCosts` 由服务端下发、本地 0 命中 ⇒ 以前空表恒免费；
+        /// 用户 2026-12-27「先补缺口」⇒ 改为本地可玩的真实扣费：第 1 次 100、第 2 次 150、第 3 次起 200（沿用 `GetReRollCosts` 末档规则）。
+        /// 货币走本地持久钱包 `Wallet`（gold，`ReRollCurrency` 可改）；余额不足禁止重掷且不扣款。</summary>
+        public static int[] ReRollCosts = { 100, 150, 200 };
+        /// <summary>重掷扣费货币键（🔶 自设计，可改；默认金币，Wallet 默认 2000）。</summary>
+        public static string ReRollCurrency = Wallet.KeyGold;
 
         /// <summary>`GetReRollCosts(currentReRolls)` 的**原版规则**（逐句照
         /// `d:/2/tools/decomp_full/Everguild.LiveOps.DraftEventData__GetReRollCosts.c`）：
@@ -3191,14 +3196,59 @@ namespace CardPresentation
         {
             if (State != DraftModeState.SelectPack)
             { Debug.LogWarning("[Draft] `Reroll` 只在选包页有效（当前 " + State + "）"); return false; }
-            if (_run != null) _run.reRolls++;
             int cost = ReRollCost;
+            string cur = ReRollCurrency;
+            // 🆕 会话452：真扣本地钱包（🔶 自设计价格表见 `ReRollCosts`）。余额不足 ⇒ 不扣不重抽，出声。
+            if (cost > 0)
+            {
+                if (_run == null) { Debug.LogWarning("[Draft] `Reroll` 收费档但没有进行中的一局 ⇒ 不扣款、不重抽"); return false; }
+                int have = Wallet.Of(cur);
+                if (have < cost)
+                {
+                    Debug.LogWarning("[Draft] `Reroll` 余额不足：" + cur + " 有 " + have + " < 本次费用 " + cost + " ⇒ 禁止重掷（不扣款）");
+                    if (Manager != null) Manager.ShowPopUp(Tr("余额不足：重掷需要 " + cost + " 金币（当前 " + have + "）。", "Not enough gold: reroll costs " + cost + " (you have " + have + ")."), Loc.T("MainMenu/General/OK"), null);
+                    return false;
+                }
+                Wallet.Grant(cur, -cost);          // ← 真扣（Wallet 自己落盘）
+            }
+            if (_run != null) _run.reRolls++;
             RefreshPacksPage();
             SyncRun("重掷了一次");
             Debug.Log("[Draft] `Reroll` ⇒ 第 " + (CurrentDraftRound + 1) + " 轮重新抽包（第 " + ReRolls
-                    + " 次；价格 " + cost + (cost <= 0 ? " = 免费" : "") + "）—— "
-                    + "🔴 原版这一刻走服务端扣费，本地**不扣钱**（只重抽）；`reRollCosts` 表空 ⇒ 恒免费。");
+                    + " 次；价格 " + cost + (cost <= 0 ? " = 免费" : " " + cur + "，扣后余额 " + Wallet.Of(cur)) + "）—— "
+                    + "🔶 本地自设计价格表 + 本地钱包真扣款落盘（原版走服务端）。");
             return true;
+        }
+
+        /// <summary>小工具：中文档给中文、其余给英文的本地提示串（这两句是 🔶 自设计，不进 Loc 表）。</summary>
+        static string Tr(string zh, string en) { return Loc.Current == AvailableLanguages.Chinese ? zh : en; }
+
+        /// <summary>🆕 会话452（🔶 自设计）：本地轮抽奖励表（按 `matchesWon` 下标，超出取末档）。`Wallet` gold / crystals。</summary>
+        public static int[] DraftRewardGoldByWins = { 50, 100, 150, 220, 300, 400, 500 };
+        /// <inheritdoc cref="DraftRewardGoldByWins"/>
+        public static int[] DraftRewardCrystalByWins = { 0, 10, 20, 40, 60, 100, 150 };
+        /// <summary>自检读口：最近一次 `CollectReward` 实发的 gold / crystals（没发 ⇒ 0）。</summary>
+        public static int LastDraftRewardGold { get; private set; }
+        /// <summary>自检读口：最近一次 `CollectReward` 实发的 crystals。</summary>
+        public static int LastDraftRewardCrystals { get; private set; }
+        /// <summary>自检读口：最近一次 `Resign` 实退的金额（0 = 没退；货币见 `TimedDraftLocal.PremiumCurrency`）。</summary>
+        public static int LastDraftRefund { get; private set; }
+
+        /// <summary>🔶 自设计退款规则（纯函数，`Resign` 与断言共用）：付费报名且未开打（仍 `Joined` 且 `matchesWon+matchesLost==0`）⇒ 全额退报名费；否则 0。</summary>
+        public static int RefundForRun(DraftRunSave run)
+        {
+            if (run == null || run.joinState != (int)DraftJoinState.Joined || (run.matchesWon + run.matchesLost) != 0) return 0;
+            if (run.payState == (int)DraftPayState.Premium) return TimedDraftLocal.PremiumCost;
+            if (run.payState == (int)DraftPayState.PremiumTen) return TimedDraftLocal.PremiumTenCost;
+            return 0;
+        }
+
+        /// <summary>🔶 自设计轮抽奖励表（纯函数）：按胜场取 gold / crystals，超末档取末档。</summary>
+        public static void RewardForWins(int wins, out int gold, out int crystals)
+        {
+            int w = Mathf.Clamp(wins, 0, DraftRewardGoldByWins.Length - 1);
+            gold = DraftRewardGoldByWins[w];
+            crystals = DraftRewardCrystalByWins[Mathf.Clamp(w, 0, DraftRewardCrystalByWins.Length - 1)];
         }
 
         /// <summary>`Card List` 页那颗「战将名」：原版 `DrafModeDeckInfoCardListPanel.WarlordTextButtonOnClick`
@@ -3473,8 +3523,15 @@ namespace CardPresentation
         /// 我们：弹同一句官方词条，**OK = 重开一轮**（退款/服务端那半边本地没有 ⇒ 不假装退了什么）。</summary>
         public void Resign()
         {
-            Debug.Log("[Draft] `Resign`（原版 `Draft.RefundRun` 是服务端调用 —— 本地没有服务器 ⇒ "
-                    + "**只重开一轮、不假装退款**；顺手把本地那一局存档清掉 = 原版 `RefundRun` 的等价物）。");
+            // 🆕 会话452（🔶 自设计退款规则，原版 `Draft.RefundRun` 是服务端调用）：
+            //   · 付费报名（`payState == Premium` / `PremiumTen`）且**还没打过任何一场**（`matchesWon+matchesLost == 0`
+            //     且仍 `joinState == Joined`）⇒ 原路退回报名费（`TimedDraftLocal.PremiumCurrency`：PremiumCost / PremiumTenCost）；
+            //   · 免费报名 / 已打过至少一场 ⇒ 不退（报名费/资格已消耗）；`Finished` 收尾后退赛不退。
+            int refund = RefundForRun(_run); string refundCur = TimedDraftLocal.PremiumCurrency;
+            if (refund > 0) CardPresentation.Wallet.Grant(refundCur, refund);   // ← 真退进本地钱包（持久由 Wallet 自己 Save）
+            LastDraftRefund = refund;
+            Debug.Log("[Draft] `Resign` ⇒ 清掉本地这一局并重开；退款 " + refund + (refund > 0 ? " " + refundCur + "（未开打的付费报名全额退）" : "（免费报名或已开打 ⇒ 不退）")
+                      + "；存档已落盘清除。");
             _run = null;                    // 放弃本轮 ⇒ 这一局作废（否则 `BeginRun` 之外的路径会接着它）
             SaveRunIfAuto();                // 🆕 2026-10-25：清档也要落盘（`_run == null` ⇒ 删文件）
             if (Manager != null)
@@ -3484,16 +3541,26 @@ namespace CardPresentation
                 BeginRun(NewSeed());
         }
 
-        /// <summary>🛑 **本版没有领奖步** —— 用户 2026-10-24 拍板「轮抽不做奖励 —— 没有什么奖励，就是一个正常模式就行」
-        /// ⇒ 宝箱 / 奖励档位 / `Collected(22)` / 奖励发放**全不做**（铁律 11 例外②：用户拍板不做）。
-        ///
-        /// <para>这个方法**留着的唯一理由**是「旧的调用点 / 旧自检还能编译」；它的语义已经变成
-        /// **「结束这一局并清掉本地存档」**（= 原版 `ResetCollectedDraft` 那一半）。
-        /// ⛔ 别照原版把它接回一颗 `Collect Button` —— 那颗钮本版整块不建（见 `BuildOngoingPage`）。</para></summary>
+        /// <summary>🆕 会话452：收尾领奖改为**真发本地奖励**（🔶 自设计奖励表 `DraftRewardGoldByWins` / `DraftRewardCrystalByWins`，
+        /// 按 `matchesWon` 取档、超末档取末档；经 `Wallet.Grant` 发进本地钱包并随 Wallet 落盘）。
+        /// 幂等：`_run.rewardsCollected == true`（已发过）⇒ 再调不重复发；发完标已领、清档落盘、关窗
+        /// （= 原版 `ResetCollectedDraft` 那一半仍在）。改前只清档不发奖（早先「轮抽不做奖励」口径；用户 2026-12-27 要求先补缺口）。</summary>
         public void CollectReward()
         {
-            Debug.LogWarning("[Draft] `CollectReward()` 被调到 —— **本版没有领奖步**（用户 2026-10-24「轮抽不做奖励」）"
-                           + " ⇒ 不发任何奖励，只把这一局结束掉并清掉本地存档（= 原版 `ResetCollectedDraft` 的那一半）。");
+            LastDraftRewardGold = 0; LastDraftRewardCrystals = 0;
+            if (_run != null && !_run.rewardsCollected)
+            {
+                int gold, crystals; RewardForWins(_run.matchesWon, out gold, out crystals);
+                if (gold > 0) CardPresentation.Wallet.Grant(CardPresentation.Wallet.KeyGold, gold);
+                if (crystals > 0) CardPresentation.Wallet.Grant(CardPresentation.Wallet.KeyCrystals, crystals);
+                _run.rewardsCollected = true;
+                SaveRunIfAuto();
+                LastDraftRewardGold = gold; LastDraftRewardCrystals = crystals;
+                Debug.Log("[Draft] `CollectReward` 领奖：本局 " + _run.matchesWon + " 胜 ⇒ 实发 gold+" + gold + " crystals+" + crystals
+                          + "（本地钱包余额 gold=" + CardPresentation.Wallet.Of(CardPresentation.Wallet.KeyGold)
+                          + " crystals=" + CardPresentation.Wallet.Of(CardPresentation.Wallet.KeyCrystals) + "；🔶 本地自设计奖励表）");
+            }
+            else Debug.Log("[Draft] `CollectReward`：没有未领奖励的一局（已领/save 为空）⇒ 不重复发奖，仅清档关窗");
             _run = null;
             SaveRunIfAuto();          // 清档也要落盘（否则下次启动又接着这一局）
             Close();

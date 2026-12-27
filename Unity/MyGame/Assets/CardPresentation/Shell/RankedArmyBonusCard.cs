@@ -240,6 +240,28 @@ namespace CardPresentation
             _clip = ViewportClip.Hang(t, "Dynamic Content", contentAbs, MaskPadding, Vector2Int.zero);
             var view = MenuDraw.Node(_clip.transform, "Viewport", contentAbs);
             _content = MenuDraw.Node(view, "Content", contentAbs);
+
+            // ⑥ 🆕 会话452：整卡点击区。原版 `RankedArmyBonusContainer : LiveopMenuContainer`（**LiveopMenuContainer** 族）
+            //   由 `MainMenuWindow` 的容器族实例化，点卡走容器的开窗链（原版开哪扇由 liveop 事件的 `MainWindow` 组件给，
+            //   离线拿不到）。改前这张卡**一个命中件都没有** ⇒ 主菜单横滚到第 5 列点它毫无反应（死卡）。
+            //   🔶 自己设计（非原版）：映射取「奖励活动卡 = 排位阵营加成」最贴近的那一扇 = 本工程排位窗
+            //   `RankedEventWindowV2`（`RankedEventWindow.Create`）；与手挑 5 张卡同一套 `OpenByRef` 复用口径。
+            //   命中矩形 = 整张卡（= 手挑模式卡 `BuildModeCard` 的 `Hit` 同口径）；quad 透明，压在卡内容之上。
+            var hit = MenuDraw.Hit(t, "Hit", cardAbs, MenuDraw.QText + 1, OnCardClicked);
+            if (hit == null) Debug.LogWarning("[RankedArmyBonus] 点击区 `Hit` 没建出来（MenuDraw.Hit 返回 null）⇒ 这张卡点不动（出声，不静默）");
+        }
+
+        /// <summary>自检读口：整卡点击区节点（没建 ⇒ null）。</summary>
+        public Transform HitNode { get { return transform.Find("Hit"); } }
+
+        /// <summary>整卡点击（🔶 映射见 `Build` ⑥）：开排位窗 `RankedEventWindowV2`（已开则复用）。</summary>
+        public void OnCardClicked()
+        {
+            if (Destroyed) return;
+            var wm = WindowsManager.Get();
+            if (wm == null) { Debug.LogWarning("[RankedArmyBonus] 没有 `WindowsManager` ⇒ 点击无效"); return; }
+            WindowsManager.OpenByRef("RankedEventWindowV2", w => RankedEventWindow.Create(w));
+            Debug.Log("[RankedArmyBonus] 点奖励活动卡（`" + RootName + "`）⇒ 开 `RankedEventWindowV2`（🔶 离线映射：原版按事件数据 `MainWindow` 选窗）");
         }
 
         static PxRect Abs(PxRect cardAbs, PxRect rel)

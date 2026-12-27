@@ -1,0 +1,23 @@
+{
+  "_comment": "🔶 自己设计（非原版）· 复刻内嵌离线开包模拟器配置（非官方价；用户 2026-12-27 裁定开包价 0 = 免费体验开包；不是经济系统）。可随游戏安装、可手改；生产 13 个增强包的唯一报价来源。",
+  "_design": "会话452·用户最高优先裁定：商店就是个开包模拟器，用来体验开包的 ⇒ 13 包全部 0 金币免费开。price==0 是合法免费价（价签显示 0＋金币条小图、亮色可点），不是无价；购买不扣钱包/不入负，本地账本 0 金币入库存→自动开真五槽→库存回0→可无限重复点价钮开包。负数/缺失/JSON损坏/币种非 gold 一律无价 `--` 灰硬禁，绝不当免费。本文件不是经济系统：无官方价、无 IAP、无真钱；如未来要测正价账本能力可在测试里内存注入正整数价（不改本正本）。",
+  "_provenance": "🔶 非官方运营数值，由复刻工程自设计，不来自 E:/warpforge、不来自官方服务器；购买/发卡/开包全部本地离线模拟，不联网、不调用云/PlayFab/真钱支付。",
+  "version": 1,
+  "currency": "gold",
+  "defaultBoosterPrice": 0,
+  "boosterPrices": [
+    { "containerId": "Booster Pack Ultramarines", "price": 0 },
+    { "containerId": "Booster Pack Goff", "price": 0 },
+    { "containerId": "Booster Pack SaimHann", "price": 0 },
+    { "containerId": "Booster Pack Sautekh", "price": 0 },
+    { "containerId": "Booster Pack BlackLegion", "price": 0 },
+    { "containerId": "Booster Pack Leviathan", "price": 0 },
+    { "containerId": "Booster Pack TauEmpire", "price": 0 },
+    { "containerId": "Booster Pack Sororitas", "price": 0 },
+    { "containerId": "Booster Pack Genestealers", "price": 0 },
+    { "containerId": "Booster Pack AstraMilitarum", "price": 0 },
+    { "containerId": "Booster Pack DarkAngels", "price": 0 },
+    { "containerId": "Booster Pack EmperorsChildren", "price": 0 },
+    { "containerId": "Booster Pack SpaceWolves", "price": 0 }
+  ]
+}

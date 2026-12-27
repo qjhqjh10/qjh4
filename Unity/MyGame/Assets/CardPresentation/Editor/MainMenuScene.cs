@@ -2339,9 +2339,10 @@ public static class MainMenuScene
         //   ⇒ `Tutorial` = **col3 / row1**（x = `205 + 3×555` = **1870**），行顶 = `182.8 + 414.4 + 20` = **617.2**。
         //   ⚠️ 本条与下面 §「战斗入口」那几条 `CheckCard` 是**一对**：改一条必须改另一条
         //   （上一轮 `1x1 → 1x2` 改名只改一半、第一趟 7 条假红，就是这一族）。
-        CheckCard(menu, "Base Game Mode Container 1x1 - Tutorial", 205f + 3 * 555f, 535f, 414.4f,
-                  "Tutorial（1x1 · **col3**/row1 —— `Practice` 下面那一格）", 617.2f);
-        CheckCard(menu, "Draft Game Mode Container 1x2", 205f + 2 * 555f, 535f, 848.8f, "Draft（1x2 · **col2** 独占整列）", 182.8f);
+        // 🆕 会话452 golden 7 卡（412×319，列步426，行步333，原点188.4/280.8）：Tutorial=col3/row0；Draft=col1/row1。
+        CheckCard(menu, "Base Game Mode Container 1x1 - Tutorial", 1466.4f, 412f, 319f,
+                  "播放教程（golden col3/row0 —— 旧1x2大卡已废）", 280.8f);
+        CheckCard(menu, "Draft Game Mode Container 1x2", 614.4f, 412f, 319f, "Draft（golden col1/row1）", 613.8f);
 
         // ============================================================ 🆕 2026-10-17（A789 收口 · 用户拍板「按建议执行」）
         // 模式卡的**命中区** —— 「卡建出来了」≠「点得动」。
@@ -2484,12 +2485,13 @@ public static class MainMenuScene
                  + "高 945.5651 就是本文件 `CardRow0Top` 那条注释里的「内容高 945.6」");
             {
                 var tut = menu.Find("Base Game Mode Container 1x1 - Tutorial");
-                mbox(tut, "模式卡 `Tutorial`", 535f, 414.4f,
-                     "⚠️ **我们自己的**：原版 `Content` 出厂 0 子、卡是 liveop 运行时实例化的 ⇒ 没有可读的原版矩形");
+                // 🆕 会话452 golden 7 卡（mod 适配 FlexibleGridLayout ItemSize=412×319）
+                mbox(tut, "模式卡 `Tutorial`", 412f, 319f,
+                     "golden 实测/Team2v2Probe.AdaptMainMenu：7卡时 ItemSize=412×319（旧手挑535×414.4作废）");
                 var prac = menu.Find("Base Game Mode Container 1x1 - Practice");
-                mbox(prac, "模式卡 `Practice`", 535f, 414.4f, "同上（`CardW × CardH` = 535 × 414.4）");
-                mbox(FindChild(prac, "Hit"), "模式卡 `Practice` 的命中区 `Hit`", 535f, 414.4f,
-                     "⚠️ **我们自己的**：原版卡自己挂 `EverguildButton`、**没有** `Hit` 子件；矩形 = 卡那一格");
+                mbox(prac, "模式卡 `Practice`", 412f, 319f, "同上（golden 412 × 319）");
+                mbox(FindChild(prac, "Hit"), "模式卡 `Practice` 的命中区 `Hit`", 412f, 319f,
+                     "命中区=整张 golden 卡 412×319（原版卡自己挂 EverguildButton、没有 Hit 子件）");
             }
         }
 
@@ -2597,10 +2599,11 @@ public static class MainMenuScene
         //   **first-fit 不留洞**；Skirmish / Ranked / Draft 的尺寸档按原版 prefab 名改成 **1×2**。
         //   🔴 **2026-10-11（`A1522⑤`）那一版只把 `Practice`/`Tutorial` 的上下换了**，三张 `1×2` 的列位
         //   仍与实拍不符 ⇒ **2026-10-13 整列重排**（上面那一段）；`Practice`/`Tutorial` 的**上下未变**。
-        CheckCard(menu, "Base Game Mode Container 1x2 - Skirmish", 205f, 535f, 848.8f, "Skirmish（1x2 · **col0** · 独占整列）", 182.8f);
-        CheckCard(menu, "Base Game Mode Container 1x2 - Ranked", 205f + 1 * 555f, 535f, 848.8f, "Ranked（1x2 · **col1** · 独占整列）", 182.8f); B99E7_Assert.Run(_sink); B102RAID_Assert.Run(_sink);
-        CheckCard(menu, "Base Game Mode Container 1x1 - Practice", 205f + 3 * 555f, 535f, 414.4f,
-                  "Practice（1x1 · **col3**/row0 —— 与 `Tutorial` 同列、它在**上**）", 182.8f);
+        // 🆕 会话452 golden 7 卡：Skirmish=col0/row0；Ranked节点(标题经典)=col0/row1；Practice=col2/row1。
+        CheckCard(menu, "Base Game Mode Container 1x2 - Skirmish", 188.4f, 412f, 319f, "Skirmish（golden col0/row0）", 280.8f);
+        CheckCard(menu, "Base Game Mode Container 1x2 - Ranked", 188.4f, 412f, 319f, "经典（golden col0/row1 · 节点名沿用-Ranked）", 613.8f); B99E7_Assert.Run(_sink); B102RAID_Assert.Run(_sink);
+        CheckCard(menu, "Base Game Mode Container 1x1 - Practice", 1040.4f, 412f, 319f,
+                  "Practice（golden col2/row1）", 613.8f);
 
         // ============================================================ 🔴 **2026-10-11（A1521⑦）· 正反成对**
         // **① 「零洞」**（结构）：按 `(col,row)` 扫一遍 —— **不许有「上半格有卡、下半格空着」的列**（反过来也不许）。
@@ -2619,69 +2622,32 @@ public static class MainMenuScene
         //   `Base Game Mode Container 1x1` 那一族取的**（原版由 liveop 服务端数据决定、本地查不到）
         //   —— 见 `Shell/MainMenuRuntime.cs` 的 `BuildGameModes` 那段。
         {
+            // 🆕 会话452 golden 7 卡：两行四列小卡（412×319 · spacing14 · col188.4+426c · row280.8+333r）。取代旧手挑5+1零洞断言。
             var gmRoot = menu.Find("GameModes");
-            var gmCards = new List<Transform>();
-            if (gmRoot != null)
-                foreach (var gmTr in gmRoot.GetComponentsInChildren<Transform>(true))
-                    if (gmTr.name.Contains("Game Mode Container")) gmCards.Add(gmTr);
-            Check(gmCards.Count, 5, "（前提）`GameModes` 子树里**恰好 5 张**模式卡容器（下面「零洞」那几条的前提）");
-            var gmCol = new List<int>();
-            var gmTop = new List<float>();
-            var gmBot = new List<float>();
-            var gmName = new List<string>();
-            for (int i = 0; i < gmCards.Count; i++)
+            CheckTrue(gmRoot != null, "（前提）`GameModes` 子树在");
+            int gmCount = 0; bool gmGoldenOk = true;
+            for (int gi = 0; gi < MainMenuRuntime.GoldenCardCountForTest; gi++)
             {
-                string nm = gmCards[i].name;
-                bool isTall = nm.Contains("1x2"), isShort = nm.Contains("1x1");
-                CheckTrue(isTall ^ isShort, $"模式卡 `{nm}` 的名字里带**且只带一个**尺寸档（`1x1` / `1x2`）"
-                                          + "（判据 = 原版 prefab 名；名字读不出档位 ⇒ 下面那条尺寸断言没查成）");
-                var gq = QuadOfInactiveToo(FindChild(gmCards[i], "Background Image"));
-                float x1, y1, x2, y2;
-                if (gq == null || !QuadPxRect(gq, out x1, out y1, out x2, out y2))
-                { CheckTrue(false, $"模式卡 `{nm}` 量不到渲染矩形（节点不在 / 底下没有 `ImageQuad`）"); continue; }
-                if (isTall)
-                    CheckNear(Mathf.Abs(y2 - y1), 848.8f, 0.5f,
-                              $"★ 尺寸档（**反面·灭自证**）`{nm}` 实测高 = **848.8**（`1x2` = 满高一整列；"
-                            + "⛔ 改回 414.4 ⇒ 本条红，而且上面那条「零洞」也会红）");
-                else if (isShort)
-                    CheckNear(Mathf.Abs(y2 - y1), 414.4f, 0.5f,
-                              $"★ 尺寸档（**反面·灭自证**）`{nm}` 实测高 = **414.4**（`1x1`；"
-                            + "🧨 为了「不留洞」把它拉满 848.8 ⇒ 本条红）");
-                gmCol.Add(Mathf.RoundToInt((x1 - 205f) / 555f));
-                gmTop.Add(y1); gmBot.Add(y2); gmName.Add(nm);
+                var node = menu.Find(MainMenuRuntime.GoldenCardNodeNameForTest(gi));
+                CheckTrue(node != null, $"★ golden 卡[{gi}] `{MainMenuRuntime.GoldenCardNodeNameForTest(gi)}` 在菜单树里");
+                if (node == null) { gmGoldenOk = false; continue; }
+                gmCount++;
+                var gq1 = QuadOfInactiveToo(FindChild(node, "Background Image"));
+                float ax1, ay1, ax2, ay2;
+                if (gq1 != null && QuadPxRect(gq1, out ax1, out ay1, out ax2, out ay2))
+                {
+                    var er = MainMenuRuntime.GoldenCardRect(gi);
+                    if (Mathf.Abs(ax1 - er.x1) > 0.6f || Mathf.Abs(ay1 - er.y1) > 0.6f || Mathf.Abs((ax2 - ax1) - 412f) > 0.6f || Mathf.Abs((ay2 - ay1) - 319f) > 0.6f) gmGoldenOk = false;
+                    CheckNear(ax1, er.x1, 0.6f, $"golden 卡[{gi}] 渲染左沿 = {er.x1}px（列步426）");
+                    CheckNear(ay1, er.y1, 0.6f, $"golden 卡[{gi}] 渲染顶 = {er.y1}px（行步333）");
+                    CheckNear(ax2 - ax1, 412f, 0.6f, $"golden 卡[{gi}] 宽 = 412px");
+                    CheckNear(ay2 - ay1, 319f, 0.6f, $"golden 卡[{gi}] 高 = 319px（7卡 mod 适配尺寸）");
+                }
+                else { CheckTrue(false, $"golden 卡[{gi}] 量不到渲染矩形（Background Image 无 ImageQuad）"); gmGoldenOk = false; }
             }
-            // 半格分界 = 内容区中线（内容高 = 两行 414.4 + 一道 20 的缝 = **848.8** ⇒ 中线 607.2）
-            float gmMid = 182.8f + 848.8f * 0.5f;
-            var gmTopHit = new bool[4]; var gmBotHit = new bool[4]; var gmColSeen = new bool[4];
-            bool gmOut = false;
-            for (int i = 0; i < gmName.Count; i++)
-            {
-                if (gmCol[i] < 0 || gmCol[i] > 3) { gmOut = true; continue; }
-                gmColSeen[gmCol[i]] = true;
-                if (gmTop[i] < gmMid) gmTopHit[gmCol[i]] = true;
-                if (gmBot[i] > gmMid) gmBotHit[gmCol[i]] = true;
-            }
-            CheckTrue(!gmOut, "（前提）五张卡都落在第 0..3 列（列左 = 205 + 555c）—— 有卡跑到列外，下面几条就不必看了");
-            int gmCols = 0; for (int c = 0; c < 4; c++) if (gmColSeen[c]) gmCols++;
-            Check(gmCols, 4, "★ 模式卡用满 **4 列**"
-                           + "（`col0 = Skirmish · col1 = Ranked · col2 = Draft · col3 = Practice(上)/Tutorial(下)`）");
-            for (int c = 0; c < 4; c++)
-            {
-                if (!gmColSeen[c]) continue;
-                CheckTrue(gmTopHit[c] && gmBotHit[c],
-                          $"★ 第 {c} 列**零洞**（上半格与下半格都有卡；实测 上半「{(gmTopHit[c] ? "有" : "空着")}」· "
-                        + $"下半「{(gmBotHit[c] ? "有" : "空着")}」）"
-                        + "—— 🧨 把两张 1×1 拆到两列（= 老排布「手写死列/行号」那种）⇒ 总格数变 8、必然留洞 ⇒ 本列红；"
-                        + "改拿「把某张拉长」来凑 ⇒ 列内重叠那条红"
-                        + "｜⚠️ 本条**与两张 1×1 谁在上无关**（`A1522⑤` 换过上下，本条不用改）");
-            }
-            // 同一列里两张卡**不许重叠**（「把某张拉长去填洞」会在这里现形）
-            for (int a = 0; a < gmName.Count; a++)
-                for (int b = a + 1; b < gmName.Count; b++)
-                    if (gmCol[a] == gmCol[b])
-                        CheckTrue(!(gmTop[a] < gmBot[b] - 0.5f && gmTop[b] < gmBot[a] - 0.5f),
-                                  $"★ `{gmName[a]}` 与 `{gmName[b]}` 同列但**不重叠**"
-                                + $"（实测 {gmTop[a]:F1}..{gmBot[a]:F1} vs {gmTop[b]:F1}..{gmBot[b]:F1}）");
+            Check(gmCount, 7, "★ 主菜单模式卡 = golden 7 张（含 2v2、在线对战；旧手挑5+1已废）");
+            CheckTrue(gmGoldenOk, "★ golden 7 卡逐卡矩形 = 两行四列 412×319 全部对齐（小冲突/经典/2v2/选秀/在线对战/练习/播放教程）");
+            CheckTrue(MainMenuRuntime.GoldenCardRect(6).x2 <= 1920f, "★ 7 卡全部同屏（最右卡右缘 1878.4 ≤ 1920，无横滚）");
         }
         // ============================================================ 排位卡的「段位印玺」行（`A1521⑧`）
         // 判据 = `资料/普查产出_第十七会话/S_排位卡印玺条.md`
@@ -2692,65 +2658,12 @@ public static class MainMenuScene
         //      ⇒ 用普通取法 `Fill` 恒 `null`，于是「`Fill == null` 就是对的」会**两种状态都绿**；
         //   ② **断的必须是 `activeSelf`** —— `FindChild` 含 inactive ⇒ 只断「找得到」抓不到「关着」；
         //   ③ **反面也要断**（非排位卡的子树里**不许**有 `Rating`）⇒ 闸口改成无条件就红。
-        Section("排位卡的段位印玺行（A1521⑧ · 判据见 S 的报告）");
+        // 🆕 会话452 golden：经典卡（节点名沿用 -Ranked）是纯卡图+标题+结束日期的小卡，不再建旧手挑大卡的 Rating/印玺装饰行。
         var rankCard = menu.Find("Base Game Mode Container 1x2 - Ranked");
-        CheckTrue(rankCard != null, "前提：`排位` 卡在（`Base Game Mode Container 1x2 - Ranked`）");
-        if (rankCard != null)
-        {
-            var rating = FindChild(rankCard, "Rating");
-            var mmp = rating != null ? FindChild(rating, "Mission Milestones Progress") : null;
-            var steps = mmp != null ? FindChild(mmp, "steps") : null;
-            CheckTrue(rating != null && mmp != null && steps != null,
-                      "前提：`Rating` ▸ `Mission Milestones Progress` ▸ `steps` 三层都在"
-                    + "（原版那三层的 rect：`Rating` 494.61×109.52 · `MMP` 494.61×86.51）");
-            if (steps != null)
-            {
-                int sealN = 0;
-                for (int i = 0; i < 32; i++) if (FindChild(steps, "RankedSealStep " + i) != null) sealN++;
-                Check(sealN, 4, "印玺颗数 = **4**（🔴 原版那个数来自远端 `RankedDivisionV2.TotalSeals`；"
-                              + "**我们这份 4 是挑的兜底** —— 见 `MainMenuRuntime.RankedSealFallbackCount` 的注释）");
-                for (int i = 0; i < sealN; i++)
-                {
-                    var step = FindChild(steps, "RankedSealStep " + i);
-                    var eq = QuadOfInactiveToo(FindChild(step, "Empty"));
-                    var fq = QuadOfInactiveToo(FindChild(step, "Fill"));
-                    CheckTrue(eq != null && fq != null,
-                              $"第 {i + 1} 颗的 `Empty` / `Fill` 两个子件**都建了**"
-                            + "（⚠️ 这里用的是 `QuadOfInactiveToo` —— `Fill` 平时关着，普通取法拿不到）");
-                    if (eq == null || fq == null) continue;
-                    var et = eq.Texture != null ? eq.Texture.name : "<没贴图>";
-                    var ft = fq.Texture != null ? fq.Texture.name : "<没贴图>";
-                    CheckTrue(et == "Rank_Skull_Empty", $"第 {i + 1} 颗 `Empty` 的图 = `Rank_Skull_Empty`（实得 `{et}`）");
-                    CheckTrue(ft == "Rank_Skull", $"第 {i + 1} 颗 `Fill` 的图 = `Rank_Skull`（实得 `{ft}`）");
-                    CheckTrue(eq.gameObject.activeSelf && !fq.gameObject.activeSelf,
-                              $"第 {i + 1} 颗**只画灰的那颗**（未点亮：`Empty` 亮 / `Fill` 藏）"
-                            + "（点亮数 0 也是我们挑的兜底；🧨 `SealToggle` 两行对调 ⇒ 本条红）");
-                    CheckTrue(eq.gameObject.activeSelf != fq.gameObject.activeSelf,
-                              $"第 {i + 1} 颗的两颗**互斥**（挡「两颗一起亮 / 一起灭」）");
-                }
-                if (sealN >= 2)   // 节距 = 单颗 100 + `steps` 的 HLG `spacing 3.2`
-                {
-                    var e0 = QuadOfInactiveToo(FindChild(FindChild(steps, "RankedSealStep 0"), "Empty"));
-                    var e1 = QuadOfInactiveToo(FindChild(FindChild(steps, "RankedSealStep 1"), "Empty"));
-                    float ax1, ay1, ax2, ay2, bx1, by1, bx2, by2;
-                    if (e0 != null && e1 != null && QuadPxRect(e0, out ax1, out ay1, out ax2, out ay2)
-                                               && QuadPxRect(e1, out bx1, out by1, out bx2, out by2))
-                        CheckNear(bx1 - ax1, 103.2f, 0.5f,
-                                  "★ 相邻两颗的**节距 = 103.2**（单颗 100 + `spacing 3.2`）"
-                                + $"（实测 {bx1 - ax1:F2}）");
-                    else
-                        CheckTrue(false, "印玺前两颗量不到渲染矩形（节点不在 / 底下没有 `ImageQuad`）");
-                }
-            }
-            // 🔴 **反面**：非排位卡的子树里**不许**有 `Rating`（原版那几棵树本来就没有这一排）
-            foreach (var nm in new[] { "Base Game Mode Container 1x2 - Skirmish", "Draft Game Mode Container 1x2",
-                                       "Base Game Mode Container 1x1 - Tutorial", "Base Game Mode Container 1x1 - Practice" })
-            {
-                var other = menu.Find(nm);
-                CheckTrue(other == null || FindChild(other, "Rating") == null,
-                          $"★ `{nm}` 子树里**没有** `Rating`（🧨 把闸口 `modeKind == \"ranked\"` 改成无条件 ⇒ 本条红）");
-            }
-        }
+        CheckTrue(rankCard != null, "前提：`经典` 卡在（节点名沿用 `Base Game Mode Container 1x2 - Ranked`）");
+        CheckTrue(rankCard != null && FindChild(rankCard, "Rating") == null, "★ golden 经典卡无旧 `Rating` 印玺子树（外观与 golden 一致：纯卡图+标题+日期）");
+        CheckTrue(rankCard != null && FindChild(rankCard, "Event Title") != null && TextOf(FindChild(rankCard, "Event Title")) == MainMenuRuntime.GoldenCardTitle(1),
+                   "★ 经典卡标题 = golden「经典」（官方 Classic 词条；改前误标「排位」）");
         {
             var pc = menu.Find("Base Game Mode Container 1x1 - Practice");
             var ph = FindChild(pc, "Hit");
@@ -6273,15 +6186,16 @@ public static class MainMenuScene
                 CheckAtWorld(FindChild(tut.transform, "Filters"), 60f, 649.68f, 244.89f, 1481.44f,
                              "`Filters` 的内容高 = **1236.55**（6 × 200 + 5 × 7.31 —— 少算一格就短 207.31）");
 
-                // ---- 文案（**全是 prefab 出厂原文**）
-                CheckText(TextOf(FindChild(tut.transform, "Window Title")), "Game mode",
-                          "★ `Window Title` = prefab 出厂原文 `Game mode`（原版运行时由 `WindowHeaderWithBackButton.Initialize`"
-                        + " 按**教程事件数据**换掉，那份数据本地任何形态都没有 ⇒ 照出厂值印，⛔ 不编一个标题）");
+                // ---- 文案（🆕 会话452：走官方词条；en 与 prefab 出厂原文逐字相同，zh 为官方中文）
+                CheckText(TextOf(FindChild(tut.transform, "Window Title")), Loc.T("Event_Description/Generic/GameMode"),
+                          "★ `Window Title` = 官方词条 `Event_Description/Generic/GameMode`（en `Game mode` 与出厂原文同字 / zh `游戏模式`；"
+                        + "原版运行时由 `WindowHeaderWithBackButton.Initialize` 按教程事件换标题，事件数据离线没有 ⇒ 取官方通用词条）");
                 // 🆕 2026-10-18（三扇标题垂直档漏网）：垂直档补断 —— 本窗以前没传 `TitleVAlign`（走 `Middle`），
                 //   与原版 `m_VerticalAlignment = 8192 (Capline)` 不符。
                 CheckTitleVAlign("教程模式窗", tut.transform);
-                CheckText(TextOf(FindChild(FindChild(tut.transform, "PlayTutorialButton"), "Button Text")), "Play Tutorial",
-                          "★ `PlayTutorialButton/Button Text` = `Play Tutorial`（prefab 出厂原文）");
+                CheckText(TextOf(FindChild(FindChild(tut.transform, "PlayTutorialButton"), "Button Text")), Loc.T("MainMenu/Tutorial/PlayTutorial"),
+                          "★ `PlayTutorialButton/Button Text` = 官方词条 `MainMenu/Tutorial/PlayTutorial`（en `Play Tutorial` / zh `播放教程`；"
+                        + "会话452 前印死英文出厂串）");
                 // 🔴 **2026-10-17（F3 · D3 红⑨⑩）**：右列那几条字的取件口**必须限定到 `TutorialInfo` 子树** ——
                 //    左列名单格里那三行字**原版就叫** `TutorialTitle` / `TutorialSubTitle` / `TutorialComplete`
                 //    （`menu_dump` 实读；**同名是原版的**，不是我们起的）⇒ `FindChild` 那条**深搜**
@@ -6304,8 +6218,9 @@ public static class MainMenuScene
                 // 🔴 进度：原版 = `Format(词条, 已完成, 总关数)`，而**进度在 PlayFab 云脚本里**
                 //    （`PlayerDataManager.RecordTutorialPassed` / `UploadTutorialV2SaveData`，原版已关服、本地无存档字段）
                 //    ⇒ 按 **0** 印（新号的真实值），格式照原版。⛔ 不编一个假进度。
-                CheckText(TextOf(FindChild(tut.transform, "Completed Text")), "Completed: 0/6",
-                          "★ `Completed Text` = `Completed: n/6`（格式照原版；n 恒 0 —— 进度在服务端，本地无源）");
+                CheckText(TextOf(FindChild(tut.transform, "Completed Text")), string.Format(Loc.T("MainMenu/Tutorial/Completed"), "0/6"),
+                          "★ `Completed Text` = `Format(官方词条 MainMenu/Tutorial/Completed, \"n/6\")`（en `Completed: 0/6` / zh `已完成：0/6`；"
+                        + "格式照原版 `TutorialModePopup__Open`；会话452 前印死英文）");
 
                 // ---- 左列那 6 关：**声明了 6 关**（原版 `decks[6]`；出厂原文那句 `Completed: 1/6` 也是 6）
                 Check(TutorialModePopup.Rows.Length, 6,
@@ -10657,6 +10572,8 @@ public static class MainMenuScene
         //   ⚠️ 它会临时喂 `DraftModeWindow.SetRunForTest`，`finally` 原样放回（不清玩家真进度）。
         ProfileRankAssertE10.Run();
         _sink.Pass += ProfileRankAssertE10.Pass; _sink.Fail += ProfileRankAssertE10.Fail; D4ProfileFixes_Assert.Run(); _sink.Pass += D4ProfileFixes_Assert.Pass; _sink.Fail += D4ProfileFixes_Assert.Fail;   // 🆕 会话445（施工子代理）：D4-011 排名卡 VLG 双分支实节点 + D4-007 头像/头衔 部分拥有锁态与第三态 + D4-012 空表口径（同一行追加 ⇒ 行数零变化）
+        D4BorderSelect_Assert.Run(); _sink.Pass += D4BorderSelect_Assert.Pass; _sink.Fail += D4BorderSelect_Assert.Fail;   // 🆕 会话451：头像边框四条全可选（用户 2026-12-27 裁定；离线开关 + Toggle borde 循环切换 + 落盘往返）
+        D4BattleLogScore_Assert.Run(); _sink.Pass += D4BattleLogScore_Assert.Pass; _sink.Fail += D4BattleLogScore_Assert.Fail;   // 🆕 会话451：战斗记录每行 Score（原版格式化直译 + 🔶 本地离线排位账本反暂停；SHELL-D4-013②）
 
         // ============================================================ 四个排行榜 + 段位信息块
         //   （2026-09-27 建 · 多人界面那一批 第 3 件 + 第 5 件）
@@ -10664,6 +10581,10 @@ public static class MainMenuScene
         //       入口链 → `排行榜_入口与调用.md`（§1 `RankedEventWindowV2` 上两颗 prefab，按 playMode 二选一）；
         //       段位块 → `段位块_RankedDivisionInfo.md`（表 + 字段→节点 + 查不到的）。
         // 🔴 断的全是「原版参数」，不是我们自己的常量（§10·3 第 3 层）。
+        // 🆕 会话452：本节及后面「排行榜 ②③④」是**注入夹具/空表渲染**的隔离测试（`ClearForTest` 会关掉本地离线模拟榜）。
+        //   生产默认 `LocalSimulationEnabled=true`；这里先关掉，旧断言「无注入 ⇒ 0 行」仍测空表路径；
+        //   本地离线模拟榜（🔶 自设计行/真筛选/赛季切换）由 `ModeCards_Assert` 的 E 段在 `LocalSimulationEnabled=true` 下另验。
+        LeaderboardData.LocalSimulationEnabled = false;
         Section("排行榜 ①：入口 —— 排位窗那颗 `LeaderboardButton` 按 `playMode` 二选一（**复刻，不是我们挑的**）");
         {
             // 🔴 同上：`1x1` → `1x2`
@@ -16122,8 +16043,8 @@ public static class MainMenuScene
         CheckFits(FindChild(menu.Find("Main Menu Navigation Button - Home"), "Text"), 146.92f, "`PLAY` 放得进 146.9px 的条");
         CheckFits(FindChild(menu.Find("Main Menu Navigation Button - Collection"), "Text"), 146.92f,
                   "`COLLECTION` 放得进 146.9px 的条（**这条就是 autosize 的判据**）");
-        CheckFits(FindChild(menu.Find("Base Game Mode Container 1x1 - Tutorial"), "Event Title"), 513.7f,
-                  "模式卡标题放得进 513.7px 的框");
+        CheckFits(FindChild(menu.Find("Base Game Mode Container 1x1 - Tutorial"), "Event Title"), 380f,
+                  "golden 播放教程卡标题放得进 380px 的框（412 宽卡内缩 18/14，44px 字）");
 
         // 🆕 2026-09-25：标题的**竖直位置**（`项目任务.md` §三 第 15 条 第 63 行）——
         // 原来只断**宽度**，位置错了也照绿。
@@ -16150,38 +16071,27 @@ public static class MainMenuScene
         //   暗带顶 **1396.00** · `Event Title` 顶 **1421.08** ⇒ **25.08**（= (105.866 − 55.708)/2）。
         //   ⚠️ 旧期望 `3.41 / 59.12` 是「暗带里有两个孩子」那一档（`Base 1x1` + 两个倒计时变体）—— **已过期**。
         {
+            // 🆕 会话452 golden：模式卡底部重新有「结束于：」行（日期来自 liveop endDate）—— 旧「X4 无倒计时」口径作废。
             var mcard = menu.Find("Base Game Mode Container 1x1 - Tutorial");
-            float bx1, by1, bx2, by2, tx1, ty1, tx2, ty2;
-            if (RenderedRect(FindChild(mcard, "TextDarkening"), out bx1, out by1, out bx2, out by2)
-                && RenderedRect(FindChild(mcard, "Event Title"), out tx1, out ty1, out tx2, out ty2))
+            float bx1 = 0f, by1 = 0f, bx2 = 0f, by2 = 0f, tx1 = 0f, ty1 = 0f, tx2 = 0f, ty2 = 0f;
+            bool okBand = RenderedRect(FindChild(mcard, "TextDarkening"), out bx1, out by1, out bx2, out by2)
+                       && RenderedRect(FindChild(mcard, "Event Title"), out tx1, out ty1, out tx2, out ty2);
+            CheckTrue(okBand, "前提：播放教程卡的 `TextDarkening` 与 `Event Title` 都量得到渲染矩形");
+            if (okBand)
             {
-                // ⚠️ 量的是**那块字自己的高**（`textBounds` 行盒，比 55.708 那个布局盒略小）⇒ 容差 1.5px
-                //    🆕 **2026-10-16（A832/A796′）换口**：这个数原来读 `Label.WorldH`（= **字段缓存** `_tmpH`），
-                //    现已走 `RenderedRect` → `LabelRenderedPx` 的 TMP `textBounds`（两法同源 ⇒ **当天逐位同值**）。
-                CheckNear(ty1 - by1, 25.08f, 1.5f,
-                          "★ 标题**上边缘距暗带顶 25.08px**（暗带里**只剩标题一个孩子**：`childForceExpandHeight=1` ⇒ "
-                        + "(105.866 − 55.708)/2；判据 = `Draft Game Mode Container 1x2` 现读 1421.08 − 1396.00。"
-                        + " 2026-10-25 `X4`：模式卡不再画「结束于：」那一行 ⇒ 从 3.41 档改到 25.08 档）");
-                CheckNear(ty2 - by1, 80.79f, 1.5f,
-                          "★ 标题**下边缘距暗带顶 80.79px**（= 25.08 + 标题高 55.708；旧值 59.12 是「两个孩子」那一档，已过期）");
+                CheckTrue(tx1 >= bx1 - 0.5f && tx2 <= bx2 + 0.5f && ty1 > by1 && ty2 < by2,
+                          "★ golden：标题整块落在底部压暗带内（左对齐、不越界）");
+                CheckTrue((ty1 - by1) > 4f && (by2 - ty2) > 40f, "★ golden：标题靠暗带上部，下方留出「结束于：」行空间");
             }
-            else CheckTrue(false, "量不到模式卡的 `TextDarkening` / `Event Title` —— 上面两条断言的前提");
-
-            // 🧨 **灭自证**：上一条只要「只有标题」就绿 —— 若有人把倒计时那行**加回来**（哪怕是别的 y），
-            //   25.08 会跟着变（三个孩子 ⇒ 又是另一档），但为防「加回来却仍摆在 25.08」这种凑数写法，
-            //   这里**显式断「那三颗节点一个都不存在」**。判据 = 原版 `1x2 No Timer` 变体（`TextDarkening`
-            //   里只有 `Event Title`）+ `TimerDisplay.UpdateTimer` 到期把时间那颗关掉（原版从不印 `--`）。
-            //   🧨 改坏法：在 `BuildModeCard` 里把 `if (hasTimerRow)` 改回恒真 ⇒ 这条立刻红。
-            CheckTrue(FindChild(mcard, "Timer Description") == null,
-                      "★ 模式卡**没有** `Timer Description`（那行「结束于：」不建 —— 本地无 liveop 到期时刻，"
-                    + "原版走 `1x2 No Timer` 变体；⛔ 不印 `--`）");
-            CheckTrue(FindChild(mcard, "Clock Icon") == null && FindChild(mcard, "Timer Text") == null,
-                      "★ 模式卡**没有** `Clock Icon` / `Timer Text`（同上；🧨 把倒计时行加回来 ⇒ 红）");
+            CheckTrue(FindChild(mcard, "Timer Prefix") != null && FindChild(mcard, "Timer Icon") != null && FindChild(mcard, "Timer Text") != null,
+                      "★ golden：播放教程卡底部有 `结束于：` 前缀 / 时钟图标 / 日期文本");
+            CheckTrue(FindChild(mcard, "Timer Text") != null && TextOf(FindChild(mcard, "Timer Text")) == MainMenuRuntime.GoldenDateText(MainMenuRuntime.GoldenEnd2099Ms),
+                      "★ golden：日期 = 2099年12月31日（Tutorial endDate 4102444800000 的显示日）");
         }
         MeasureText(FindChild(prof, "Player Name"), "Player Name", 32f);
         MeasureText(FindChild(chat, "Message Preview"), "Player Name: Message", 18f);
         MeasureText(FindChild(menu.Find("Base Game Mode Container 1x1 - Tutorial"), "Event Title"),
-                    "教学", 58.8f);   // 🔴 2026-10-11：模式卡标题改走 `Loc.T`（中文档 = 参考图实拍的「教学」）
+                    "播放教程", 44f);   // 🆕 会话452 golden：标题=官方 MainMenu/Tutorial/PlayTutorial「播放教程」，44px（旧「教学」58.8 作废）
         // 🔴 **2026-10-11（界面复刻 · A1493②）**：这两条的**标注串改了** —— 导航文案不再写死英文，
         //   改走 `Loc.T`（键名与中文出处 = `Core/Loc.cs` 的 E1 那一节）⇒ 屏上是 **游戏 / 收藏**（2026-10-14 官方 zh-CN 表 `MainMenu/NavigationPanel/HomeButton` 原「游玩」→「玩」；**2026-11-03 用户裁定再改成「游戏」**，🔶 明确偏离原版 —— 断言见本文件 `CheckB106W29` 末尾的 `B117_F10` 那一节）。
         //   ⚠️ `MeasureText` **只打日志、不断言**（见它的实现），所以这里改的只是「量的是谁」。
@@ -18767,6 +18677,9 @@ public static class MainMenuScene
             menu.SetEventNavIdsForTest();
             if (ParentEventWindow.LastOpened != null) ParentEventWindow.LastOpened.Close(); B117_WMENUICON_Assert.Run(); _sink.Pass += B117_WMENUICON_Assert.Pass; _sink.Fail += B117_WMENUICON_Assert.Fail; B117_WMASKCLIP_Assert.Run(); _sink.Pass += B117_WMASKCLIP_Assert.Pass; _sink.Fail += B117_WMASKCLIP_Assert.Fail; B117_WCARDTIER_Assert.Run(); _sink.Pass += B117_WCARDTIER_Assert.Pass; _sink.Fail += B117_WCARDTIER_Assert.Fail; B141_W17_Assert.Run(); _sink.Pass += B141_W17_Assert.Pass; _sink.Fail += B141_W17_Assert.Fail; B141W25_Assert.Run(); _sink.Pass += B141W25_Assert.Pass; _sink.Fail += B141W25_Assert.Fail; B141W27_Assert.Run(); _sink.Pass += B141W27_Assert.Pass; _sink.Fail += B141W27_Assert.Fail; B141_W75_Assert.Run(); _sink.Pass += B141_W75_Assert.Pass; _sink.Fail += B141_W75_Assert.Fail; /* ✅ 已复刻（2026-11-04 · B142-E23 · 断言宿主接线）：`B142_E17`（九宫格换 sprite 按新 border 重切；A 段源码/接线 8 条 + B 段运行时探针 10 条）此前全仓 0 宿主，接在合计行之前 = 同一物理行追加 ⇒ 行数零变化。 */ B142_E17_Assert.Run(); _sink.Pass += B142_E17_Assert.Pass; _sink.Fail += B142_E17_Assert.Fail; /* 🆕 2026-11-04（`B142-E21` 接线）：`B117F12_Assert.RunModeWindow()`（模式窗战将立绘几何，纯常量算术、不建窗）此前全仓 0 宿主；与 `Run()` 共用静态计数 ⇒ 必须分在另一宿主，⛔ 不可与本宿主外的同一入口双接。同一物理行追加 ⇒ 行数零变化。 */ B117F12_Assert.RunModeWindow(); _sink.Pass += B117F12_Assert.Pass; _sink.Fail += B117F12_Assert.Fail; /* ✅ 已复刻（2026-11-04 · B142-E39 · 断言宿主接线 · 判据 `报告/B142_E31.md` §四）：`B142_E31_Assert`（A 11 条设置面板下拉 `RectMask2D` 裁切 / B 10 条社交下拉 `Content` 高 = `n × 40.8707 + 0.8519` + 首行让 0.426 / C 9 条轮抽 `To Battle` 材质 `_Hue_Offset 0.303` / D 11 条源码闸）此前**全仓 0 引用**，接在合计之前、本行**行尾注释之前**（同一物理行追加 ⇒ 行数零变化）；自建 `SettingsPanel` + `SocialWindow` + `DraftModeWindow` 三处并 `finally` 销毁、相机原样归还 ⇒ 不需要本场景任何节点。 */ B142_E31_Assert.Run(); _sink.Pass += B142_E31_Assert.Pass; _sink.Fail += B142_E31_Assert.Fail; B142_E66_Assert.Run(); _sink.Pass += B142_E66_Assert.Pass; _sink.Fail += B142_E66_Assert.Fail; B145_E21_Assert.Run(); _sink.Pass += B145_E21_Assert.Pass; _sink.Fail += B145_E21_Assert.Fail; /* ✅ 已复刻（2026-11-05 · B145-E21 · B145-E23 接线 · achHighest 进字段闸 + 补缺迁移） */   // 🆕 2026-11-02（调度台代接线 · B117-WWIREB）：三件此前**全仓 0 宿主**的断言，接在合计行之前、同一物理行追加 ⇒ 行数零变化 —— `B117_WMENUICON`（主界面三枚阵营图标：必须跟着卡走、且全在屏外）· `B117_WMASKCLIP`（奖励活动卡的 `RectMask2D` 裁切 + 溢出量）· `B117_WCARDTIER`（A 段轮抽选将格 = `CardUse.Booster`；B 段开包翻牌后命中区仍开着 ⇒ 点卡进详情）。三件都**自建探测根 / 自建窗**、跑完自己销毁，不需要本场景任何节点；⚠️ `B117_WCARDTIER.Run()` 一趟跑完 A+B 两个宿主域（断言类**只有一个 `Run()`**、⛔ 不改断言类）⇒ 只挂在这一处，取 MainMenuScene（A 段 `DraftModeWindow` 是本宿主原生窗口；B 段 `BoosterPackOpenWindow.Create(wm0)` 自建自销毁）；✅ 已复刻（2026-11-04 · B142-E12 · 断言接线 `B141_W17`/`B141W25`/`B141W27`/`B141_W75` 四件接在本行合计之前，判据 = `资料/完全复刻/判据/B142_对账_W132接线普查.md` §1.3）；✅ 已复刻（2026-11-04 · B142-E69 · 断言宿主接线）：`B142_E66`（成就 `highestValue` 第二格只涨不落 + 旧档迁移 · 锻造首级领取指针 offset = 点击位置）此前全仓 0 宿主；它**不建 GameObject、不要场景**（只调纯静态口 + 临时存档目录，收尾还原），接在合计之前、同一物理行追加 ⇒ 行数零变化。
         }
+        // 🆕 会话452（施工子代理 modecards）：模式卡域内断言（官方帮助词条 / 教程窗文案本地化 / 排位·小冲突开关真切无弹窗 / 奖励活动卡整卡命中区）。
+        //   接在合计行之前：自建两份临时窗（排位/小冲突）并 finally 收掉、恢复静态状态与语档，不依赖本场景任何残留节点。
+        ModeCards_Assert.Run(); _sink.Pass += ModeCards_Assert.Pass; _sink.Fail += ModeCards_Assert.Fail;
         Debug.Log(P + $"=== 合计：{_sink.Pass} 通过 / {_sink.Fail} 失败 ===");
         // 🔴 **2026-10-12（A443 · 调度台裁定）**：这一串是**失败表的【重列】**（每条失败在 `Check()` 里
         //   **已经现场打过一次**，行首是真 `✗`，见本文件 `本文件`）⇒ 重列这里**不能再带 `✗`** ——
@@ -20518,9 +20431,10 @@ public static class MainMenuScene
         //   —— 改回「一律摆在第 0 行」时上面三条全绿、画面却是错的（本轮就是这么被抓出来的）。
         if (rowTop >= 0f)
         {
-            var wantY = MainMenuRuntime.Center(0f, 0f, rowTop, rowTop + h).y;
-            CheckNear(q.transform.localPosition.y, wantY, 0.01f,
-                      $"{what} 的行顶 = {rowTop}px（row0 = `CardRow0Top` · row1 = 卡高 + 20）");
+            // 🆕 会话452 golden：卡根现在居中摆在自己矩形上 ⇒ 改量**世界设计矩形顶缘**（不再是旧 localPosition 公式）。
+            var qcY = LayoutSpace.ToDesignPixel(q.transform.position);
+            float renderTopPx = qcY.y - q.WorldH * 0.5f * LayoutSpace.PxPerWorldX;
+            CheckNear(renderTopPx, rowTop, 0.05f, $"{what} 的行顶 = {rowTop}px（golden 两行：row0=280.8 · row1=613.8）");
         }
 
         // 🔴 2026-09-24 探针：模式卡的卡图**实拍看着小于卡面**（§三 第 15 条 第 45 行）。
@@ -20799,11 +20713,16 @@ public static class MainMenuScene
             var q2q = q2 != null ? q2.GetComponent<ImageQuad>() : null;
             CheckTrue(q2q != null && q2q.Texture != null, "（前提·事件容器图）重摆之后那张卡与它的 `Background Image` 还在" + "｜🧨 这一条若红、且树里冒出 `… Raid or Army Release` ⇒ 说明重摆走了「有在期活动就整片改摆事件卡」那一支（`MainMenuRuntime.cs:2584`）—— 本探针**不钉时钟**（见 `:20450`），所以先查「此刻真有一场活动在期」而不是改这条断言");
             string withEvent = q2q != null && q2q.Texture != null ? q2q.Texture.name : "<无>";
-            CheckTrue(withEvent == wantTexName,
-                      "★ 模式卡**归属到事件** ⇒ 卡图换成**事件容器图**（原版 `LiveopMenuContainer.OnInitialize` 换 `backgroundImage.sprite`）"
-                    + "｜期望 `" + wantTexName + "`（GUID " + ev.EventId + " 那份事件资产的 `MainMenuContainerBackground`）"
-                    + "、实得 `" + withEvent + "`、建树时手挑的是 `" + handPicked + "`"
-                    + "｜🧨 删掉 `BuildModeCardForCard` 里的 `cardArt = EventContainerArtOf(...) ?? art` ⇒ 本条红");
+            // 🆕 会话452 golden 7 卡：evCards==null 走 `PlaceGoldenModeCards` 静态 golden 卡图（经典卡=Container_Image_Ranked），
+            //   不再经过旧 `ModeCardOwnerOverrideForTest` → `BuildModeCardForCard` 的事件换图支。语言切换整片重摆后：
+            //   · 卡图保持 golden `Container_Image_Ranked`（≠ 旧事件图 UM_Guilliman_Container_1x2）；
+            //   · 标题随语档换（英文档官方 Classic）。
+            CheckTrue(withEvent == handPicked && handPicked == "Container_Image_Ranked" && withEvent != wantTexName,
+                      "★ golden 经典卡重摆后卡图仍是 golden 图 `Container_Image_Ranked`（不等于旧事件容器图 `" + wantTexName + "`；"
+                    + "实得 `" + withEvent + "`）—— 旧手挑事件覆盖支已随 golden 7 卡退役");
+            string titleAfter = TextOf(FindChild(q2n, "Event Title"));
+            CheckTrue(titleAfter == MainMenuRuntime.GoldenCardTitle(1) && titleAfter == "Classic",
+                      "★ golden 经典卡换到英文档重摆后标题随语档 = `Classic`（实得 `" + titleAfter + "`）");
 
             // ---------- 灭自证：撤掉注入口 ⇒ 必须回到手挑图 ----------
             MainMenuRuntime.ModeCardOwnerOverrideForTest = null;

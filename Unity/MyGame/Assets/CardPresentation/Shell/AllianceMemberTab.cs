@@ -1205,10 +1205,13 @@ namespace CardPresentation
         /// `你已经获得了{0}个奖杯！`；`…/Count/Singular` = `You have achieved 1 trophy!` / `你获得了1个战利品！`。
         /// ⇒ 现在走 `Loc.T`（判据 = 原版 `AllianceTrophiesView.cs:267-277`：`count != 1` 取 `Count` 并
         /// `string.Format(count)`、`count == 1` 取 `Count/Singular`（那一支**不带参数**））。
-        /// 达成数 = 有定义表用 `AllianceTrophyModel.VisibleCountOrMinusOne`，没有则 `SocialData.AllianceTrophies`。</summary>
+        /// 达成数（🆕 会话451 订正）= 有定义表用 `AllianceTrophyModel.AchievedVisibleCount`（可见定义里 `CurrentTier &gt; 0` 的枚数，
+        /// 原版 `AllianceTrophiesView.Draw` 的 `allianceTrophy2 += currentTier &gt; 0`）；没有定义表则 `SocialData.AllianceTrophies`。
+        /// ⚠️ 旧写法用 `VisibleCountOrMinusOne`（可见定义数 = 网格格数）：只装 1 条默认奖杯时两者恰好同为 1；会话451 装上 13 条离线占位后
+        /// 14 格可见但只有 Default 已达成 ⇒ 页头仍须是官方单数词条 `You have achieved 1 trophy!`，不能变成 14。</summary>
         static string TrophyCountText()
         {
-            int n = AllianceTrophyModel.VisibleCountOrMinusOne;
+            int n = AllianceTrophyModel.AchievedVisibleCount;
             if (n < 0) n = SocialData.AllianceTrophies;
             if (n == 1) return Loc.T("SocialMenu/Alliances/Trophies/Count/Singular");
             return string.Format(Loc.T("SocialMenu/Alliances/Trophies/Count"), n);

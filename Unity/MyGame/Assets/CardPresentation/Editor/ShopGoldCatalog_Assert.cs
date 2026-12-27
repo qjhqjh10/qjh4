@@ -71,11 +71,12 @@ public static class ShopGoldCatalog_Assert
             Wallet.ResetForTest();
             ShopTabPage.ResetGoldCountersForTest(); ShopTabPage.ResetTradeStateForTest(); ShopTabPage.ResetOwnedAffordForTest(); ShopTabPage.ResetSoldOutForTest(); ShopTabPage.ResetOfferCountersForTest();
 
-            // 显式切到**生产清单**（批处理默认是旧样例夹具清单，见 ShopStorefrontManifest 文件头）
-            ShopStorefrontManifest.SetLegacyFixturePagesForTest(false);
+            // 🆕 会话451（新口径）：Gold 页在「原版 + 假服务器」实跑里**不露出**（原版实拍只有增强包一颗页签）⇒ 已退出生产清单；
+            //   本套件改为显式挂 `GoldFixtureEntries`（= 会话447–450 旧生产清单 4 条）验收 Gold 版式/官方词条/硬禁；Player 生产永不见 Gold。
+            ShopStorefrontManifest.SetGoldFixturePagesForTest(true);
             ShopData.ResetRealShelfCacheForTest();
             ShopData.ResetForTest();
-            C(ShopStorefrontManifest.LegacyFixturePagesForTest, false, "GLD-00 夹具：已显式切到生产清单（非旧样例夹具模式）");
+            C(ShopStorefrontManifest.LegacyFixturePagesForTest, false, "GLD-00 夹具：已显式切到 Gold 夹具清单（非旧样例夹具模式；生产清单见 ShopOfflineModStore_Assert）");
 
             // ======================================================== 一、生产清单
             S("GLD-01 生产 storefront 清单：页 1 = 原版 `Gold Tab` / GoldShopTab / Flexible / `MenuShop/RMGoldStore`；旧 Daily 样例不在生产清单");
@@ -383,7 +384,13 @@ public static class ShopGoldCatalog_Assert
             Tr(!ShopData.GoldPageMounted, "GLD-07 夹具模式下 GoldPageMounted=false（生产 Gold 页未挂到旧清单）");
             C(ShopStorefrontManifest.Find("fixture.daily").StableId, "fixture.daily", "GLD-07 夹具模式下 Find('fixture.daily') 才命中");
             C(ShopStorefrontManifest.Find("store.gold"), null, "GLD-07 夹具模式下列表不含生产 Gold 项（两套清单互斥）");
-            Tr(ShopStorefrontManifest.LegacyFixtureEntries.Length == 4 && ShopStorefrontManifest.ProductionEntries.Length == 4 && !ReferenceEquals(ShopStorefrontManifest.LegacyFixtureEntries, ShopStorefrontManifest.ProductionEntries), "GLD-07 两套清单各自 4 条、互不为同一数组");
+            Tr(ShopStorefrontManifest.LegacyFixtureEntries.Length == 4 && ShopStorefrontManifest.GoldFixtureEntries.Length == 4 && ShopStorefrontManifest.ProductionEntries.Length == 1
+               && !ReferenceEquals(ShopStorefrontManifest.LegacyFixtureEntries, ShopStorefrontManifest.GoldFixtureEntries)
+               && !ReferenceEquals(ShopStorefrontManifest.GoldFixtureEntries, ShopStorefrontManifest.ProductionEntries)
+               && !ReferenceEquals(ShopStorefrontManifest.LegacyFixtureEntries, ShopStorefrontManifest.ProductionEntries),
+               "GLD-07 会话451 新口径：旧样例夹具 4 条 · Gold 夹具 4 条 · **生产清单只 1 条（增强包）**，三套互不为同一数组；Gold 不在生产清单");
+            Tr(Array.FindIndex(ShopStorefrontManifest.ProductionEntries, x => x.StableId == "store.gold" || x.Label == "Gold") < 0,
+               "GLD-07 生产清单里没有 store.gold/Gold（原版+假服务器不露出 Gold 页；Gold 只在 GoldFixtureEntries 显式夹具）");
             ShopData.ResetForTest();
 
             S("小结：✓ " + _sink.Pass + " · ✗ " + _sink.Fail + "（GLD：Gold Tab 真页 GoldShopTab/Flexible/InAppOfferContainer · 官方 GoldTier1..5 · 真钱 IAP -- 硬禁 · 旧 Daily 退出生产清单）");

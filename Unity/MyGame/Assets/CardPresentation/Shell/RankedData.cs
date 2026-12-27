@@ -163,6 +163,10 @@ namespace CardPresentation
         static int _season = 1;
         static int _lastPlayedSeason = 1;     // 0 = 还没打过任何赛季（原版 `LastPlayedSeason == 0` 那一支）
         static int _savedTier;                // = 原版 `AllianceTrophySave.tier` 的排位版（`CurrentTier` 用 Math.Max）
+        // 🆕 会话451：本地离线排位账本（🔶 自己设计，非原版；见下方「本地离线排位账本」一节）。
+        //   ⛔ 与上面旧字段 `_points/_lossStreak/_season` **完全无关**：不拿旧值播种、不改旧字段语义。
+        static LocalRankedState _localClassic = LocalRankedLedger.Fresh();
+        static LocalRankedState _localFast = LocalRankedLedger.Fresh();
 
         public static long Points { get { Load(); return _points; } }
         public static bool IsRanked { get { Load(); return _isRanked; } }
@@ -194,6 +198,10 @@ namespace CardPresentation
             public int season = 1;
             public int lastPlayedSeason = 1;
             public int savedTier;
+            /// <summary>🆕 会话451：本地离线排位账本（🔶 自设计，非原版字段）。老档没有这两个键 ⇒ `JsonUtility` 读成 null
+            /// ⇒ `LocalRankedLedger.Normalize(null)` = 干净初值（rating 0 / streak 0 / season 1 …）。additive，version 仍 1。</summary>
+            public LocalRankedState localClassic;
+            public LocalRankedState localFast;
         }
 
         static void Load()
@@ -212,6 +220,9 @@ namespace CardPresentation
                 _season = s.season <= 0 ? 1 : s.season;
                 _lastPlayedSeason = s.lastPlayedSeason;
                 _savedTier = s.savedTier;
+                // 🆕 会话451：本地账本从新字段读（老档缺键 ⇒ null ⇒ 干净初值）；⛔ 绝不拿旧 points/season/lossStreak 播种。
+                _localClassic = LocalRankedLedger.Normalize(s.localClassic);
+                _localFast = LocalRankedLedger.Normalize(s.localFast);
             }
             catch (Exception e)
             {
@@ -230,6 +241,7 @@ namespace CardPresentation
                 {
                     points = _points, isRanked = _isRanked, lossStreak = _lossStreak,
                     season = _season, lastPlayedSeason = _lastPlayedSeason, savedTier = _savedTier,
+                    localClassic = _localClassic, localFast = _localFast,   // 🆕 会话451：本地离线排位账本（🔶 自设计）
                 };
                 string json = JsonUtility.ToJson(s, true);
                 // 🆕 2026-10-25（执行代理 R4 · 存档 Step 4「双写期」）：**不再自己写盘** —— 走
@@ -414,6 +426,67 @@ namespace CardPresentation
             Debug.Log("[Ranked] 进入赛季 " + _season + "（`LastPlayedSeason = 0` ⇒ 下次 `Expire` 会走赛季结算）");
         }
 
+        // ============================================================ 本地离线排位账本（🆕 会话451 · 战斗记录 Score 的数值来源）
+        //
+        // 🔶 自己设计（非原版）：服务器相关，照原版假服务器 WfOfflineProbe/Server/Ranked.cs 与 server.py 的排位设计移植到本机单机结算；
+        //    K=32 / bot 哈希分 / 0–120 标尺 / 反暂停 均为离线自设计，不是官方数值。
+        //
+        //   · 状态 = `_localClassic / _localFast`（`Save.localClassic / localFast`，与旧 points/isRanked/lossStreak/season 同一份 ranked.json，
+        //     但**字段完全独立**：⛔ 不读旧 Points/_season/_lossStreak 当初值，⛔ 不写它们，⛔ 不碰 PlayerRankDisplay）。
+        //   · 唯一调用点 = `BattleLogScore.Compute`（← `BattleDriver.RecordBattleLog`）：Classic 且 IsRanked 且非平局 → classic；
+        //     单机小冲突非平局 → fast；其余（练习/教程/其它/平局/非排位）不改账本；联机/回放不结算。
+        //   · 算法本体与逐条取舍 → `Shell/LocalRankedLedger.cs` 文件头。平局不调（`Apply` 只读回显、`Changed=false`）；
+        //     非排位传 `isRanked=false`（同上）。只有 `Changed==true` 才 `SaveNow()`。
+        //   · ⚠️ 旧闸（本文件上方 `ApplyMatchResult` + `BattleDriver.UpdateHud` 约 :32702）只看全局 `IsRanked`，对任何模式的单机结算都会动旧
+        //     `LossStreak`（含小冲突/练习）；那是**旧字段的既有语义**，本账本不去改它，也**不把它当连胜用**（连胜是 `LocalRankedState.streak`）。
+
+        /// <summary>🔶 本地离线排位账本结算（单机、非平局、计分）。
+        /// <paramref name="fast"/> false = classic（经典）· true = fast（小冲突）。</summary>
+        /// <param name="outcome">本局结果；`Draw` ⇒ 不改任何字段（`Changed=false`）。</param>
+        /// <param name="isRanked">false ⇒ 不改任何字段（`Changed=false`，只回显 old）。</param>
+        /// <param name="playerHeroRawId">我方督军原始 id（护盾/byArmy 认前缀，如 `"UM46"`；认不出不影响 Elo）。</param>
+        /// <param name="opponentName">对手显示名（传奇段 bot 名哈希；空则用 <paramref name="opponentId"/>）。</param>
+        public static LocalRankedResult SettleLocalLedger(bool fast, BattleLogData.Outcome outcome, bool isRanked,
+                                                          string playerHeroRawId, string opponentName, string opponentId)
+        {
+            Load();
+            var st = fast ? _localFast : _localClassic;
+            var res = LocalRankedLedger.Apply(st, (LocalLedgerOutcome)(int)outcome, isRanked,
+                                              playerHeroRawId, opponentName, opponentId, LocalRankedLedger.CurrentSeasonNow());
+            if (res.Changed) SaveNow();      // 非排位 / 平局：只回显，不改内存、不写盘
+            return res;
+        }
+
+        /// <summary>本地账本当前分（只读；干净初值 0）。⛔ 不是旧 <see cref="Points"/>。</summary>
+        public static int LocalLedgerRating(bool fast) { Load(); return (fast ? _localFast : _localClassic).rating; }
+
+        /// <summary>本地账本当前赛季号（只读；干净初值 1）。⛔ 不是旧 <see cref="SeasonNumber"/>。</summary>
+        public static int LocalLedgerSeason(bool fast) { Load(); return (fast ? _localFast : _localClassic).season; }
+
+        // ---- 自检口（⛔ 生产不用；只动本地账本，不写盘除非显式 SaveNow） ----
+        /// <summary>自检：取一份本地账本快照（深拷贝；改它不影响真状态）。</summary>
+        public static LocalRankedState LocalLedgerSnapshotForTest(bool fast)
+        {
+            Load();
+            return LocalRankedLedger.Copy(fast ? _localFast : _localClassic);
+        }
+
+        /// <summary>自检：注入本地账本状态（经 Normalize；只改内存，不写盘）。</summary>
+        public static void SetLocalLedgerForTest(bool fast, LocalRankedState state)
+        {
+            Load();
+            var n = LocalRankedLedger.Normalize(state);
+            if (fast) _localFast = n; else _localClassic = n;
+        }
+
+        /// <summary>自检：两份本地账本都回干净初值（内存）。</summary>
+        public static void ResetLocalLedgersForTest()
+        {
+            Load();
+            _localClassic = LocalRankedLedger.Fresh();
+            _localFast = LocalRankedLedger.Fresh();
+        }
+
         // ============================================================ 段位显示（真实来源候选；UI 只经 PlayerRankDisplay 读）
         /// <summary>按本地排位分算出来的段位号（**未来接真实时的候选来源**）：
         /// 有阈值表 ⇒ `DivisionOf(Points)`；没有 ⇒ 退回默认值 7（传奇）。
@@ -456,8 +529,22 @@ namespace CardPresentation
             _legendaryElo = LegendaryEloFallback;
             PointDelta = null;
             _points = 0; _isRanked = false; _lossStreak = 0; _season = 1; _lastPlayedSeason = 1; _savedTier = 0;
+            _localClassic = LocalRankedLedger.Fresh(); _localFast = LocalRankedLedger.Fresh();   // 🆕 会话451：本地账本也回干净初值
             _loaded = true;
             _warnedNoTable = _warnedNoDelta = false;
+        }
+
+        /// <summary>自检：还原 `SavedTier`（`ResetForTest` 会把它归零；本类没有生产写口能把它设回去）。</summary>
+        public static void SetSavedTierForTest(int v) { Load(); _savedTier = Math.Max(0, v); }
+
+        /// <summary>🆕 会话451 自检：丢掉内存态、从存档重新读一遍（验 `localClassic/localFast` 与旧字段的落盘往返）。
+        /// 只重置本类自有字段后调 <see cref="Load"/>；不动注入的 `_ranks/_legendaryElo/PointDelta`。</summary>
+        public static void ReloadForTest()
+        {
+            _loaded = false;
+            _points = 0; _isRanked = false; _lossStreak = 0; _season = 1; _lastPlayedSeason = 1; _savedTier = 0;
+            _localClassic = LocalRankedLedger.Fresh(); _localFast = LocalRankedLedger.Fresh();
+            Load();
         }
 
         // ============================================================ 加分活动 / 阵营状态（原版 RankedScoreBoost* / GetArmyState）

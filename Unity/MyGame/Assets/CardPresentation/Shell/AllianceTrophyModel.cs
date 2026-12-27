@@ -18,12 +18,26 @@
 // ❌ 仍是服务器：**`save.groupScore`（公会总分）与 `save.tier`（服务端记住的最高档）** —— 原版从
 //    `AllianceTrophySave`（公会存档，PlayFab Groups 下发）拿；本地没有 ⇒ `WhyNoGroupScore`，
 //    默认 0，由 `SetScoreForTest` / 将来的真数据入口注入。
-// ❌ **奖杯定义**：本地只有 **1 份**模板 `Default_Trophy.asset`
+// ❌ **奖杯定义（官方真值）**：本地只有 **1 份**原版 SO `Default_Trophy.asset`
 //    （`assetripper_out/ExportedProject/Assets/MonoBehaviour/Default_Trophy.asset`，`challengeType 2`、
 //     `targetValue 0`、`targetId Default_Badge`）—— 成套的 `AllianceTrophyData` SO **不在本地**
-//    （`assets_full` 只有奖杯**图**：`bundle_alliancesbadgesimages_assets_all/Sprite/Alliance_Trophies_*.json`）
-//    ⇒ `Defs` 默认为空，用 `SetDefsForTest` 注入；空表时 `BuildTrophyRows` 退回原来的
-//    `SocialData.AllianceTrophies` 计数（**行为不变**）。
+//    （`assets_full` 只有奖杯**图**：`bundle_alliancesbadgesimages_assets_all/Sprite/Alliance_Trophies_*.json`）。
+//
+// ============================ 🆕 会话451：离线占位奖杯集（🔶 自己设计/离线占位，非官方真值） ============================
+//   会话450 口径：官方活动/奖杯这类纯运营数据关服后查不到，假服务器回包里的自设计值只能当**离线行为参考**、不得冒充官方。
+//   假服务器 `E:/warpforge/05_工具/server/tools/add_all_configs.py:743-812, ~897+` 的 `AlliancesConfig.trophies` 为了让原版
+//   奖杯页有内容，自设计了 **14 条**：`Default_Trophy`（原版 SO）+ `Trophy_1..13`（13 个阵营奖杯占位：id↔army 是标题语义软判据、
+//   里程碑一律 `[10,25,50]`、奖励一律 `Default_Badge`、描述借 `Default_Trophy` 的描述词条——源码注释自注「兜底、不是判据」）。
+//   用户 2026-12-27 口径：假服务器/离线 mod 有设计、原版客户端有真实消费点的，照它机制补齐并标 🔶。
+//   ⇒ `EnsureDefaultDefs()`（= 假服务器同款 `AlliancesConfig.trophies` 的本地投影）装 **Default_Trophy（官方 SO 映射）
+//      + 13 条 `IsOfflinePlaceholder=true` 的占位定义**；标题词条用官方 13 语言表里真实存在的
+//      `SocialMenu/Alliances/Trophy/Trophy_1..13`（Honoured Company…Wolves of Fenris），其余数值/描述是 🔶 占位、不是官方真值。
+//   ⇒ 原版 `AllianceTrophiesView.Draw` 的计数语义一并归位：**格子数 = 可见定义数**（`VisibleCountOrMinusOne`），
+//      **页头「You have achieved N trophies!」的 N = 其中 `CurrentTier > 0` 的枚数**（`AchievedVisibleCount`；旧实现两者共用
+//      可见数，只因当时只有 Default 一条而恰好相等）。假服务器占位下 14 格可见、只有 Default 已达成（tier=1）⇒ 页头仍是单数 1。
+//   ⇒ 本地无真实 `groupScore/tier`（服务器下发）⇒ 占位的 13 枚都停在第 0 档（进度 0/10）；不伪造进度。
+//   ⇒ 若日后拿到原版 16 套 `AllianceTrophyData` SO，以原版定义覆盖本占位集（`SetDefsForTest` 或改 `EnsureDefaultDefs`）。
+//   空表时（未入盟/复位后）`BuildTrophyRows` 仍退回原来的 `SocialData.AllianceTrophies` 计数（**行为不变**）。
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -46,6 +60,10 @@ namespace CardPresentation
         /// `AllianceTrophiesView.Draw` **只对 `IsFeatured` 为真的那一枚**调 `ToggleSelected` 点亮描边
         /// （判据 `AllianceTrophiesView__Draw.c:192-196`）。⚠️ 本地没有可读的真值 ⇒ 默认 `false`。</summary>
         public bool IsFeatured;
+        /// <summary>🆕 会话451：🔶 离线占位定义（照假服务器自设计的 `AlliancesConfig.trophies` 投影；不是原版 SO 真值）。`Default_Trophy` 为 false。</summary>
+        public bool IsOfflinePlaceholder;
+        /// <summary>🆕 会话451：占位挑战的 `GamesPlayed.army`（原版 `CardArmy` 枚举数值：10 UM / 20 ORK / …；仅占位定义带值）。</summary>
+        public int Army;
     }
 
     /// <summary>一个奖杯的进度态（= 原版 `AllianceTrophySave` 的那两个字段）。</summary>
@@ -85,37 +103,68 @@ namespace CardPresentation
         // 安装时机：只在「已入盟」的刷新路径（`SocialData.EnsureAllianceTrophyDefaults`）—— 未入盟时定义表保持空，
         // 旧自检（`AllianceTrophyModel.ResetForTest` 后按 `VisibleCountOrMinusOne == -1` 退回计数）的语义不被扰动。
         public const string DefaultTrophyId = "Default_Trophy";
+        /// <summary>🆕 会话451：离线占位定义条数（`Trophy_1..13`；照假服务器 `AlliancesConfig.trophies` 的自设计占位，🔶 非官方真值）。</summary>
+        public const int OfflinePlaceholderCount = 13;
+        /// <summary>自动装上的定义总数 = 1 条原版 SO + 13 条离线占位。</summary>
+        public const int OfflineDefCount = OfflinePlaceholderCount + 1;
+        /// <summary>占位定义借用的描述词条（假服务器配置同款：`Trophy_1..13` 本地没有独立描述词条，借 `Default_Trophy` 的描述**兜底**，不是判据）。</summary>
+        public const string OfflinePlaceholderDescTerm = "SocialMenu/Alliances/Trophies/Default_Trophy/Description";
+        /// <summary>🔶 假服务器占位 `Trophy_1..13` 的 `GamesPlayed.army`（`add_all_configs.py` 2026-11-07 B168 S3 软判据映射：标题语义 ↔ 阵营，不是字段级官方判据）。</summary>
+        public static readonly int[] OfflinePlaceholderArmies = { 10, 50, 20, 60, 40, 30, 80, 70, 90, 100, 110, 120, 130 };
+        /// <summary>假服务器占位里程碑（三条 `[10,25,50]`；🔶 自设计，非官方阈值）。</summary>
+        public static readonly int[] OfflinePlaceholderMilestones = { 10, 25, 50 };
         /// <summary>定义表是不是由 <see cref="EnsureDefaultDefs"/> 自动装上的（测试复位只撤这一种，不撤自检注入的）。</summary>
         public static bool DefaultDefsAutoInstalled { get; private set; }
 
-        /// <summary>装原版 `Default_Trophy.asset` 那一条（幂等；已有任何定义 ⇒ 不覆盖、返回 false）。</summary>
+        /// <summary>装「原版可得 + 离线占位」定义集（幂等；已有任何定义 ⇒ 不覆盖、返回 false）。
+        /// <para>🆕 会话451：= 离线假服务器 `AlliancesConfig.trophies` 的 14 条投影 —— 第 1 条 `Default_Trophy` 来自原版 SO 实读；
+        /// 其后 13 条 `Trophy_1..13` 是 **🔶 离线占位**（`IsOfflinePlaceholder=true`，标题用官方词条表里存在的
+        /// `SocialMenu/Alliances/Trophy/Trophy_N`，里程碑 `[10,25,50]`、奖励 `Default_Badge`、`keepPointsOnLeave=true`、
+        /// `hideIfNotAchieved=false`、`dontShowProgress=false`、`IsFeatured=false` 全照假服务器配置；不是官方数值）。</para>
+        /// <para>只给假服务器配置里那 13 条做占位：`Trophy_SM2` / `Trophy_UMRF2`（官方词条存在但假服务器配置未列）不装。</para></summary>
         public static bool EnsureDefaultDefs()
         {
             if (_defs != null && _defs.Length > 0) return false;
-            _defs = new[]
+            var list = new List<AllianceTrophyDef>(OfflineDefCount);
+            list.Add(new AllianceTrophyDef
             {
-                new AllianceTrophyDef
+                Id = DefaultTrophyId,
+                TitleTerm = "SocialMenu/Alliances/Trophy/Default_Trophy",
+                DescTerm = "SocialMenu/Alliances/Trophies/Default_Trophy/Description",
+                MilestoneTargets = new[] { 0 },
+                RewardBadgeId = AllianceBadgeArt.DefaultBadgeId,
+                KeepPointsOnLeave = false, HideIfNotAchieved = false, DontShowProgress = false, IsFeatured = true,
+                IsOfflinePlaceholder = false, Army = 0,
+            });
+            for (int i = 0; i < OfflinePlaceholderCount; i++)
+            {
+                int n = i + 1;
+                list.Add(new AllianceTrophyDef
                 {
-                    Id = DefaultTrophyId,
-                    TitleTerm = "SocialMenu/Alliances/Trophy/Default_Trophy",
-                    DescTerm = "SocialMenu/Alliances/Trophies/Default_Trophy/Description",
-                    MilestoneTargets = new[] { 0 },
-                    RewardBadgeId = AllianceBadgeArt.DefaultBadgeId,
-                    KeepPointsOnLeave = false, HideIfNotAchieved = false, DontShowProgress = false, IsFeatured = true,
-                },
-            };
-            _states[DefaultTrophyId] = new AllianceTrophyState { GroupScore = 0, SavedTier = 0, PlayerScore = 0 };
+                    Id = "Trophy_" + n,
+                    TitleTerm = "SocialMenu/Alliances/Trophy/Trophy_" + n,
+                    DescTerm = OfflinePlaceholderDescTerm,   // 🔶 借用兜底（假服务器同款；不是 Trophy_N 的官方描述）
+                    MilestoneTargets = (int[])OfflinePlaceholderMilestones.Clone(),
+                    RewardBadgeId = AllianceBadgeArt.DefaultBadgeId,   // 🔶 假服务器占位：13 条统一指 Default_Badge
+                    KeepPointsOnLeave = true, HideIfNotAchieved = false, DontShowProgress = false, IsFeatured = false,
+                    IsOfflinePlaceholder = true, Army = OfflinePlaceholderArmies[i],
+                });
+            }
+            _defs = list.ToArray();
+            for (int i = 0; i < _defs.Length; i++)
+                _states[_defs[i].Id] = new AllianceTrophyState { GroupScore = 0, SavedTier = 0, PlayerScore = 0 };
             _warnedDefs = false;
             DefaultDefsAutoInstalled = true;
             return true;
         }
 
-        /// <summary>撤掉自动装上的默认定义（测试复位 / 离盟后的模型复位；自检注入的定义不动）。</summary>
+        /// <summary>撤掉自动装上的定义集（原版默认 + 13 条离线占位；测试复位 / 离盟后的模型复位；自检注入的定义不动）。</summary>
         public static void RemoveDefaultDefsIfAutoInstalled()
         {
             if (!DefaultDefsAutoInstalled) return;
+            if (_defs != null)
+                for (int i = 0; i < _defs.Length; i++) if (_defs[i] != null && !string.IsNullOrEmpty(_defs[i].Id)) _states.Remove(_defs[i].Id);
             _defs = Array.Empty<AllianceTrophyDef>();
-            _states.Remove(DefaultTrophyId);
             _warnedDefs = false;
             DefaultDefsAutoInstalled = false;
         }
@@ -172,6 +221,32 @@ namespace CardPresentation
                 int n = 0;
                 for (int i = 0; i < _defs.Length; i++)
                     if (IsVisible(_defs[i], StateOf(_defs[i]))) n++;
+                return n;
+            }
+        }
+
+        /// <summary>🆕 会话451：原版 `AllianceTrophiesView.Draw` 页头 «You have achieved N trophies!» 的 N —— 遍历奖杯列表，
+        /// 对每枚先跳过 `hideIfNotAchieved` 且 0 分的，再按 `CurrentTier &gt; 0` 计数（ilspy `AllianceTrophiesView.cs:177-194` 的
+        /// `allianceTrophy2 += (currentTier &gt; 0)`，`achievedTrophiesCount.text` 在 `:264-277` 用它选单数/复数词条）。
+        /// 无定义表 ⇒ 返回 `-1`（调用方退回 `SocialData.AllianceTrophies`，与 `VisibleCountOrMinusOne` 同约定）。
+        /// ⚠️ 与 `VisibleCountOrMinusOne`（= 网格格数 / 可见定义数）**不是同一个数**：装上 13 条离线占位后 14 格可见但只有 Default 达成。</summary>
+        public static int AchievedVisibleCount
+        {
+            get
+            {
+                if (!HasDefs)
+                {
+                    if (!_warnedDefs) { _warnedDefs = true; Debug.Log("[AllianceTrophy] " + WhyNoDefs); }
+                    return -1;
+                }
+                int n = 0;
+                for (int i = 0; i < _defs.Length; i++)
+                {
+                    var d = _defs[i]; if (d == null) continue;
+                    var s = StateOf(d);
+                    if (!IsVisible(d, s)) continue;
+                    if (CurrentTier(d, s) > 0) n++;
+                }
                 return n;
             }
         }

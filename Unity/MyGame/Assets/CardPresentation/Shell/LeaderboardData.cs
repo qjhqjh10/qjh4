@@ -143,15 +143,28 @@ namespace CardPresentation
 
         static string Key(LeaderboardKind kind, LeaderboardTab tab) { return kind + "/" + tab; }
 
-        /// <summary>这一页的行。**本地默认 = 空表**（原版读服务器）。</summary>
+        /// <summary>🆕 会话452：生产默认走本地离线模拟榜（`LeaderboardLocalSimulation`，🔶 自设计）。
+        /// 设 false ⇒ 回到旧行为「无注入 = 空表」（旧注入夹具用它保持隔离；`ClearForTest` 会顺手关掉）。</summary>
+        public static bool LocalSimulationEnabled = true;
+
+        /// <summary>这一页的行。测试注入优先；否则 `LocalSimulationEnabled` ⇒ 本地离线模拟榜；再否则空表。</summary>
         public static List<LeaderboardRowData> Rows(LeaderboardKind kind, LeaderboardTab tab)
         {
+            return Rows(kind, tab, null, true);
+        }
+
+        /// <summary>🆕 会话452：带阵营筛选（`selectedArmy`，空=全部）与赛季视图（`currentSeason=false` ⇒ 上一赛季）的行表。
+        /// 行数据仍是本次现算的新 List（窗口只读渲染，不缓存）。</summary>
+        public static List<LeaderboardRowData> Rows(LeaderboardKind kind, LeaderboardTab tab, string selectedArmy, bool currentSeason)
+        {
             List<LeaderboardRowData> l;
-            return _injected.TryGetValue(Key(kind, tab), out l) ? l : Empty;
+            if (_injected.TryGetValue(Key(kind, tab), out l)) return l;
+            if (!LocalSimulationEnabled) return Empty;
+            return LeaderboardLocalSimulation.Rows(kind, tab, selectedArmy, currentSeason);
         }
 
         /// <summary>本地有没有任何数据 —— **窗口用它决定要不要出声**（不许静默）。</summary>
-        public static bool HasAny { get { return _injected.Count > 0 || _cache.Count > 0; } }
+        public static bool HasAny { get { return _injected.Count > 0 || _cache.Count > 0 || LocalSimulationEnabled; } }
 
         /// <summary>只给自检用：塞一批行进去（证明行族 builder 画得对）。</summary>
         public static void InjectForTest(LeaderboardKind kind, LeaderboardTab tab, List<LeaderboardRowData> rows)
@@ -159,8 +172,15 @@ namespace CardPresentation
             _injected[Key(kind, tab)] = rows ?? new List<LeaderboardRowData>();
         }
 
-        /// <summary>只给自检用：清掉（**必须清** —— 否则下一条断言量到的是上一条的数据）。</summary>
-        public static void ClearForTest() { _injected.Clear(); }
+        /// <summary>只给自检用：清掉注入（**必须清** —— 否则下一条断言量到的是上一条的数据），
+        /// 并关掉本地离线模拟（旧的「无注入 ⇒ 空表」夹具隔离；生产不调它）。</summary>
+        public static void ClearForTest() { _injected.Clear(); LocalSimulationEnabled = false; }
+
+        /// <summary>只给自检用：重新打开/关闭本地离线模拟榜（测完还原原值）。</summary>
+        public static void SetLocalSimulationEnabledForTest(bool on) { LocalSimulationEnabled = on; }
+
+        /// <summary>这一格当前是不是由 `InjectForTest` 夹具供数（夹具不过滤/不分赛季）。</summary>
+        public static bool HasInjected(LeaderboardKind kind, LeaderboardTab tab) { return _injected.ContainsKey(Key(kind, tab)); }
 
         // ============================================================ ② 本地计分层（2026-10-25 新增）
         static readonly Dictionary<string, LocalLeaderboardResult> _cache =

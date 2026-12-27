@@ -84,6 +84,228 @@ namespace CardPresentation.ScoreBars
             return a;
         }
 
+        // ============================================================================================
+        //  🆕 会话452：**小冲突本地离线活动模拟（🔶 自己设计，非原版）** —— 真实可玩的进度/领奖
+        //
+        //  原版 `SkirmishEventWindow.RefreshScore` 的 `currentScore` / `collectedRewards` / `milestones[]` 全来自服务端
+        //  `IFastModeEvent`（已关服）。用户 2026-12-27：本地离线版可做的用内嵌数据/本地模拟补上。
+        //  这里定义一档**本机可玩**的离线小冲突活动：
+        //    · 进度分 = **本机真实小冲突胜场** × `LocalPointsPerWin`（胜场从 `BattleLogData.All` 里 `Mode=="Skirmish"` 且
+        //      `Result==Victory` 的记录现数 —— 由 `BattleDriver` 真实结算写入的战斗记录，不是自增假数）；
+        //    · 5 档阈值/奖励为**内嵌自设计配置**（下表，可改；不是官方运营数值）；
+        //    · 状态投影 = 原版规则 `FromScore`：分不够 Locked / 够且未领 Unlocked / 已领 Collected（`collected` = 已领档数，顺序领）；
+        //    · `Collect` = `TryClaimLocal()`：把当前 Unlocked 档的奖励经 `Wallet.Grant` 真发进本地钱包（落盘经 Wallet 自己），
+        //      并把 `collected` 写进本机存档 `WarpforgeSkirmishEvent/skirmish_event.json`（重启后仍记得已领/箱子开图）。
+        //  ⚠️ 旧 `CreateTable()` / `CurrentScore` **保持原义**（prefab 出厂态镜像），仍供 `EnergySinglePlayerOnlyEventWindow`
+        //     与 `B97MINI2` 的「接组件零像素变化」断言使用；`SkirmishEventWindow` 生产改用本节的 `TakeLocalSnapshot()`。
+        // ============================================================================================
+        /// <summary>每场本地小冲突胜利折多少进度分（🔶 自设计配置，可改）。</summary>
+        public const int LocalPointsPerWin = 10;
+        /// <summary>5 档里程碑阈值（进度分；🔶 自设计配置，可改 ⇒ 对应当 1/3/6/10/15 胜）。</summary>
+        public static readonly int[] LocalThresholds = { 10, 30, 60, 100, 150 };
+        /// <summary>5 档可领奖励的货币键（🔶 自设计配置；用本机钱包已有货币）。</summary>
+        public static readonly string[] LocalRewardCurrency =
+        {
+            CardPresentation.Wallet.KeyGold, CardPresentation.Wallet.KeyGold, CardPresentation.Wallet.KeyCrystals,
+            CardPresentation.Wallet.KeyGold, CardPresentation.Wallet.KeyCrystals,
+        };
+        /// <summary>5 档可领奖励数量（🔶 自设计配置）。</summary>
+        public static readonly int[] LocalRewardAmounts = { 100, 200, 50, 500, 150 };
+
+        /// <summary>本地活动存档 DTO（落盘）。`collected` = 已领档数（0..5，顺序）。</summary>
+        [Serializable]
+        public class LocalEventState
+        {
+            public int version = 1;
+            public int collected;
+        }
+
+        /// <summary>自检用：存档目录改道到临时目录（不改玩家真档）。</summary>
+        public static string OverrideDir;
+        public const string StoreFileName = "skirmish_event.json";
+        static string StoreDir
+        {
+            get
+            {
+                return string.IsNullOrEmpty(OverrideDir)
+                     ? System.IO.Path.Combine(CardPresentation.SaveRoot.Path, "WarpforgeSkirmishEvent")
+                     : OverrideDir;
+            }
+        }
+        /// <summary>本地活动存档路径。</summary>
+        public static string StorePath { get { return System.IO.Path.Combine(StoreDir, StoreFileName); } }
+        static bool StoreOn
+        {
+            get { return !string.IsNullOrEmpty(OverrideDir) || (Application.isPlaying && !Application.isBatchMode); }
+        }
+
+        static bool _localLoaded;
+        static LocalEventState _localState;
+
+        static LocalEventState LocalState()
+        {
+            if (_localLoaded && _localState != null) return _localState;
+            _localLoaded = true;
+            _localState = new LocalEventState();
+            if (!StoreOn) return _localState;
+            try
+            {
+                var path = StorePath;
+                if (!System.IO.File.Exists(path)) return _localState;
+                var dto = JsonUtility.FromJson<LocalEventState>(System.IO.File.ReadAllText(path));
+                if (dto == null || dto.version != 1)
+                {
+                    Debug.LogWarning("[SkirmishLocal] 本地活动存档不可读/版本不认识（" + path + "）⇒ 按全新开始（已领 0 档）");
+                    return _localState;
+                }
+                dto.collected = Mathf.Clamp(dto.collected, 0,LineCount);
+                _localState = dto;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[SkirmishLocal] 读本地活动存档失败（" + StorePath + "）：" + e.Message + " ⇒ 按全新开始（已领 0 档）");
+                _localState = new LocalEventState();
+            }
+            return _localState;
+        }
+
+        /// <summary>把当前 `collected` 落盘（StoreOn 为假 ⇒ 只在内存，返回 false 不出错）。</summary>
+        public static bool SaveLocalState()
+        {
+            var st = LocalState();
+            if (!StoreOn) return false;
+            try
+            {
+                var path = StorePath;
+                var dir = System.IO.Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir) && !System.IO.Directory.Exists(dir)) System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.WriteAllText(path, JsonUtility.ToJson(st, true));
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogError("[SkirmishLocal] 本地活动存档写盘失败（" + StorePath + "）：" + e.Message + " ⇒ 本次已领只在内存里（关游戏会丢）");
+                return false;
+            }
+        }
+
+        /// <summary>自检用：忘掉内存缓存（下次按盘重新读）。</summary>
+        public static void ReloadLocalStateForTest() { _localLoaded = false; _localState = null; }
+        /// <summary>自检用：当前内存里已领档数。</summary>
+        public static int LocalCollectedForTest { get { return LocalState().collected; } }
+        /// <summary>自检用：直接设置已领档数（只改内存，不落盘）。</summary>
+        public static void SetLocalCollectedForTest(int collected) { LocalState().collected = Mathf.Clamp(collected, 0, LineCount); }
+        /// <summary>自检用：删掉本地活动存档并复位内存。</summary>
+        public static void DeleteLocalStateForTest()
+        {
+            _localLoaded = true; _localState = new LocalEventState();
+            if (!StoreOn) return;
+            try { if (System.IO.File.Exists(StorePath)) System.IO.File.Delete(StorePath); }
+            catch (Exception e) { Debug.LogWarning("[SkirmishLocal] 删本地活动存档失败（" + StorePath + "）：" + e.Message); }
+        }
+
+        /// <summary>数出真实小冲突胜场（`BattleLogData.All` 里 `Mode=="Skirmish"` 且 `Result==Victory`）。</summary>
+        public static int CountLocalSkirmishWins(IList<CardPresentation.BattleLogData.Match> log)
+        {
+            if (log == null) return 0;
+            int n = 0;
+            for (int i = 0; i < log.Count; i++)
+            {
+                var m = log[i];
+                if (m == null || m.Result != CardPresentation.BattleLogData.Outcome.Victory) continue;
+                if (!string.Equals(m.Mode, "Skirmish", StringComparison.OrdinalIgnoreCase)) continue;
+                n++;
+            }
+            return n;
+        }
+
+        /// <summary>本机当前小冲突胜场（读 `BattleLogData.All`）。</summary>
+        public static int LocalWins() { return CountLocalSkirmishWins(CardPresentation.BattleLogData.All); }
+
+        /// <summary>进度分 = 真实小冲突胜场 × `LocalPointsPerWin`。</summary>
+        public static int LocalScoreOf(int wins) { return Math.Max(0, wins) * LocalPointsPerWin; }
+
+        /// <summary>5 档奖励（每档 1 条，`RewardSpec.Id` = 钱包货币键）—— 供 `GenericScoreBarLine.ChestClicked` 预览。</summary>
+        public static CampaignData.RewardSpec[] LocalRewardsOf(int tierIndex)
+        {
+            int i = Mathf.Clamp(tierIndex, 0, LineCount - 1);
+            return new[] { new CampaignData.RewardSpec(LocalRewardCurrency[i], LocalRewardAmounts[i], 0) };
+        }
+
+        /// <summary>由（真实胜场, 已领档数）成 5 档 `GenericScoringMilestone[]`：阈值/奖励=内嵌配置；状态走原版 `FromScore` 规则。</summary>
+        public static GenericScoringMilestone[] CreateLocalTable(int wins, int collected)
+        {
+            int score = LocalScoreOf(wins);
+            var tbl = FromScore(score, LocalThresholds, Mathf.Clamp(collected, 0, LineCount));
+            for (int i = 0; i < tbl.Length; i++) tbl[i].rewards = LocalRewardsOf(i);
+            return tbl;
+        }
+
+        /// <summary>当前本地快照（一次算好：分/胜场/已领/表）。`Wins` 与 `Score` 同源。</summary>
+        public sealed class LocalSnapshot
+        {
+            public int Wins, Score, Collected;
+            public GenericScoringMilestone[] Table;
+        }
+
+        /// <summary>取当前本地离线小冲突活动快照（读 `BattleLogData.All` 真实胜场 + 本地存档已领数）。</summary>
+        public static LocalSnapshot TakeLocalSnapshot()
+        {
+            int wins = LocalWins();
+            int score = LocalScoreOf(wins);
+            int collected = LocalState().collected;
+            return new LocalSnapshot { Wins = wins, Score = score, Collected = collected, Table = CreateLocalTable(wins, collected) };
+        }
+
+        /// <summary>给定状态表里有没有 `Unlocked`（可领）。</summary>
+        public static bool HasClaimable(GenericScoringMilestone[] table)
+        {
+            if (table == null) return false;
+            for (int i = 0; i < table.Length; i++)
+                if (table[i] != null && table[i].state == GenericScoringMilestoneState.Unlocked) return true;
+            return false;
+        }
+
+        /// <summary>把当前可领档全部领掉：真发奖到 `Wallet`（Gold/Crystals，各自 `Wallet.Grant` 即落盘）+ 写本地已领档数。
+        /// 没有可领档 ⇒ 返回 false 且不发任何东西。返回 true 时 `claimedNow` = 本次新领几档。</summary>
+        public static bool TryClaimLocal(out int claimedNow, out int goldGained, out int crystalsGained)
+        {
+            claimedNow = 0; goldGained = 0; crystalsGained = 0;
+            var st = LocalState();
+            int wins = LocalWins();
+            int score = LocalScoreOf(wins);
+            int unlocked = 0;
+            for (int i = 0; i < LocalThresholds.Length; i++) if (score >= LocalThresholds[i]) unlocked++;
+            int from = Mathf.Clamp(st.collected, 0, LineCount);
+            if (unlocked <= from) return false;
+            for (int i = from; i < unlocked; i++)
+            {
+                string cur = LocalRewardCurrency[i];
+                int amt = LocalRewardAmounts[i];
+                if (amt <= 0 || string.IsNullOrEmpty(cur)) continue;
+                CardPresentation.Wallet.Grant(cur, amt);       // ← 真发进本地钱包（持久由 Wallet 自己 Save）
+                if (cur == CardPresentation.Wallet.KeyGold) goldGained += amt;
+                else if (cur == CardPresentation.Wallet.KeyCrystals) crystalsGained += amt;
+            }
+            claimedNow = unlocked - from;
+            st.collected = unlocked;
+            SaveLocalState();
+            Debug.Log("[SkirmishLocal] 领奖：本次新领 " + claimedNow + " 档（collected " + from + "→" + unlocked
+                      + "），发放 gold+" + goldGained + " crystals+" + crystalsGained + "（🔶 本地离线活动自设计奖励）");
+            return true;
+        }
+
+        static bool _localSaid;
+        /// <summary>出声一次：屏幕上的进度来自本地离线模拟（真实胜场 + 内嵌阈值/奖励），不是官方活动。</summary>
+        public static void LogLocalOnce(string who)
+        {
+            if (_localSaid) return;
+            _localSaid = true;
+            Debug.Log("[" + who + "] 小冲突记分条 = **本地离线活动模拟**（🔶 自己设计，非原版；`Shell/MilestoneLocalSimulation.cs`）："
+                      + "进度分 = 本机真实小冲突胜场 × " + LocalPointsPerWin + "，阈值 [" + string.Join(",", LocalThresholds) + "]，"
+                      + "奖励 [" + string.Join(",", LocalRewardAmounts) + "]，领奖走本地 Wallet。官方运营阈值/奖励不可得故自设。");
+        }
+
         /// <summary>出声一次（每扇窗各一次没必要 ⇒ 全进程一次）：说明屏幕上那个 5 档表是**模拟的**。</summary>
         public static void LogOnce(string who)
         {

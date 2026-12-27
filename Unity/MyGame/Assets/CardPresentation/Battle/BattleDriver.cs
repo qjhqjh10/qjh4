@@ -6001,7 +6001,11 @@ namespace CardPresentation
             UpdateHud();
         }
 
-        /// <summary>敌方名牌（对手档案 / 联盟面板）那一下 —— 原版 `BattleHud__AlliancePanelOpenButton.c`。</summary>
+        /// <summary>敌方名牌（对手档案 / 联盟面板）那一下 —— 原版 `BattleHud__AlliancePanelOpenButton.c`。
+        /// <para>🆕 会话451（SHELL-SOCIAL-001 · BattlePanel 供数）：实参不再写死 `("", "", null, 0, -1, -1)`，改由
+        /// `AllianceBattlePanelData.Resolve(...)` 供数（🔶 离线本地自洽，非原版服务端）：离线人机 = 真实对手显示名 + HUD 同源称号/头像
+        /// + 本地权威联盟快照组（没有则内置 13 阵营离线模拟名册）+ 确定性模拟个人分 1..120；真实在线 P2P 对端 = 真名 +
+        /// HUD 同源称号/头像，联盟/评级仍空态（现有握手不带，不拿模拟值冒充真人）。详见 `Shell/AllianceBattlePanelData.cs`。</para></summary>
         void ClickAllianceHud()
         {
             if (HudClickBlocked) return;
@@ -6011,7 +6015,7 @@ namespace CardPresentation
                 Debug.LogWarning("[Battle] 点了敌方名牌，但 `AlliancePanelWindow` 没建起来 ⇒ 这一下没有效果");
                 return;
             }
-            string foeAvatarArt = (ProfileData.Avatars != null && ProfileData.Avatars.Count > 0) ? ProfileData.Avatars[BotAvatarIndex()].Art : null; _alliancePanel.Open(AlliancePanelName, "", "", null, 0, -1, -1, foeAvatarArt, null); if (foeAvatarArt != null) Debug.Log("[Battle] 对手档案窗的头像 = 「" + foeAvatarArt + "」（🔶 自己设计（非原版）：远端无头像数据 —— 原版 `AIBotsConfig.GetRandomAvatar` 吃的允许清单在 LiveOps 配置里、本地 0 命中；本地按本局种子确定性挑，与 HUD `AvatarImage_Foe` 同一个值；调度台 2026-10-29 裁定）");   // 🆕 2026-10-29（`B95_WBD` · 账 `社交/聊天:187`）：实参 1-7 = 名字/称号/联盟名/徽章 id/徽章档/我方分/联盟分（两个 rating 恒 **-1 = 「我们不知道」**：原版是**排位 ELO**、纯服务端，`0` 是**合法分数**、⛔ 不能当哨兵）；**第 8 格 `avatarArt` = 对手头像**（这扇窗是**对手档案**：`AlliancePanelName` 就是敌方名牌那个名字）；**第 9 格 `avatarBorderArt = null` = 不知道 ⇒ 面板保持出厂那张框**。⛔ **`avatarArt` 为空 ⇒ 面板不建节点/不换图**（`ChangeAvatar(NULL)` 整段跳过 —— 判据 `AvatarDisplay__ChangeAvatar.c:34`），⛔ **别回落 DefaultAvatar**
+            string foeAvatarArt = (ProfileData.Avatars != null && ProfileData.Avatars.Count > 0) ? ProfileData.Avatars[BotAvatarIndex()].Art : null; var panelView = AllianceBattlePanelData.Resolve(AlliancePanelName, _net != null && !string.IsNullOrEmpty(NetMatchmaking.FoeName), BotTitleName, foeAvatarArt, _foeFaction, _seed); _alliancePanel.Open(panelView.PlayerName, panelView.Title, panelView.AllianceName, panelView.BadgeId, panelView.BadgeTier, panelView.PlayerScore, panelView.AllianceScore, panelView.AvatarArt, panelView.AvatarBorderArt); if (foeAvatarArt != null) Debug.Log("[Battle] 对手档案窗的头像 = 「" + foeAvatarArt + "」（🔶 自己设计（非原版）：远端无头像数据 —— 原版 `AIBotsConfig.GetRandomAvatar` 吃的允许清单在 LiveOps 配置里、本地 0 命中；本地按本局种子确定性挑，与 HUD `AvatarImage_Foe` 同一个值；调度台 2026-10-29 裁定）");   // 🆕 2026-10-29（`B95_WBD` · 账 `社交/聊天:187`）：实参 1-7 = 名字/称号/联盟名/徽章 id/徽章档/我方分/联盟分（🆕 会话451：两格 rating 由 `AllianceBattlePanelData` 供数 —— 离线人机填本地模拟个人分 1..120 + 快照/名册联盟分；真实在线 P2P 对端才是 **-1 = 「我们不知道」**，原版是排位 ELO、纯服务端，`0` 是合法分数不能当哨兵）；**第 8 格 `avatarArt` = 对手头像**（这扇窗是**对手档案**：`AlliancePanelName` 就是敌方名牌那个名字）；**第 9 格 `avatarBorderArt = null` = 不知道 ⇒ 面板保持出厂那张框**。⛔ **`avatarArt` 为空 ⇒ 面板不建节点/不换图**（`ChangeAvatar(NULL)` 整段跳过 —— 判据 `AvatarDisplay__ChangeAvatar.c:34`），⛔ **别回落 DefaultAvatar**
             UpdateHud();
         }
 
@@ -6672,9 +6676,10 @@ namespace CardPresentation
         ///   ⛔ 我们**没有 bot 的名字数据源** ⇒ 取「玩家实际看到的那一串」，⛔ **不编造**一个新名字
         ///   （本工程红线：不静默失败、不说谎）。</item>
         /// </list>
-        /// <para>⛔ 也**不给 bot 编联盟名 / 称号 / 评级** —— 那三格照原版单机形态恒为空
-        /// （`Open(name, "", "")` ⇒ 称号关 + `Alliance` 组关 + 「还没有加入任何联盟」那行开，
-        ///  那**正是**原版单机情境的形态）。</para>
+        /// <para>🆕 会话451：本属性只负责「名字」这一格（仍是真实显示名，不改写）。联盟/称号/评级/头像等其余八格统一由
+        /// `Shell/AllianceBattlePanelData.Resolve(...)` 供数：离线人机按用户 2026-12-27 口径用「HUD 同源显示称号/头像 + 本地权威联盟快照
+        /// （没有则内置模拟名册）+ 确定性模拟个人分」填满并标 `🔶 自己设计（非原版）`；真实在线 P2P 对端仍只给真实可得字段，
+        /// 联盟/评级保持原版 `NotInAnAlliance` 空态（⛔ 不给真人编联盟名）。</para>
         /// <para>⚠️ 判「有没有对端名」的那个谓词**与名牌那一行同一个**（`UpdateHud` 里写 `_enemyText` 那一句）——
         /// ⛔ 别简化成「只要 `_net != null`」：那样「联机但还没握手/对端名为空」的局会把**空串**当名字传进去。</para></summary>
         public string AlliancePanelName
@@ -32793,20 +32798,24 @@ namespace CardPresentation
         {
             var me = Ctx.Players[_me];
             var foe = Ctx.Players[1 - _me];
-            BattleLogData.Add(new BattleLogData.Match
+            var heroCard = (me != null && me.Warlord != null) ? me.Warlord.Card : null;
+            // 🆕 会话451（账 SHELL-D4-013② · 方案 B-可见）：本方法只**采集本局既有事实**，计分/格式化/落串全部交给
+            //   `Shell/BattleLogScore.cs` 的 `BuildMatch`（→ `RankedData.SettleLocalLedger` → `Shell/LocalRankedLedger.cs`）。
+            //   ⛔ 别在这里写任何分数、算式或把两格 Score 写死成空串（两处写同一条规则 = 迟早不一致）。
+            BattleLogData.Add(BattleLogScore.BuildMatch(new RecordInput
             {
-                Result = Ctx.Winner == 3 ? BattleLogData.Outcome.Draw
-                       : Ctx.Winner == _me + 1 ? BattleLogData.Outcome.Victory
-                       : BattleLogData.Outcome.Defeat,
+                // 结果 = `Ctx.Winner`（`3` = 平局；与结算面板同源）。
+                Outcome = Ctx.Winner == 3 ? BattleLogData.Outcome.Draw
+                        : Ctx.Winner == _me + 1 ? BattleLogData.Outcome.Victory
+                        : BattleLogData.Outcome.Defeat,
                 OwnHeroName = HeroDisplayName(me), EnemyHeroName = HeroDisplayName(foe),
                 OwnName = ProfileData.PlayerName,
                 // 联机局 = 对面的真名（源只有一处：`NetMatchmaking.FoeName`，别自己取机器名）；
                 // 单机 = `FoeDisplayName()`（原版本地生成，判据 `MatchData__SetBotOpponent.c:100-110`）
                 EnemyName = FoeDisplayName() ?? "",
-                PlayerClan = "", EnemyClan = "",
+                // 我方 = 已达成档数（`_foeSkullCount` = 原版 `BattleScoreManager.GetSkullCount()` 同一格，见上面方法头）。
                 OwnSkulls = _foeSkullCount,
                 EnemySkulls = DeckRules.SkullsFor(_myWarlordMinHp == int.MaxValue ? 30 : _myWarlordMinHp),
-                OwnScore = "", EnemyScore = "",
                 // 模式：原版 `matchType` → 本地化键那条映射**本地查不到**（`BattleLogData.Mode` 的注释）
                 // ⇒ 存的就是**本工程唯一的模式字符串口径**（`PlayModeNames.Name`；`NetPendingBattle` 的
                 // `ModeStr` 与录像头同款）。
@@ -32815,17 +32824,28 @@ namespace CardPresentation
                 //   现在印 `Ctx.PlayMode` 的枚举名（练习局 = `OfflinePractice`、遭遇 = `Skirmish`…）。
                 //   ⚠️ 如实标：这一格是**给人看的字符串**（`MatchLogRow` 直接画上去），而原版那一档是
                 //      **本地化过的**模式名（本地没有那张表）⇒ 我们印的是**枚举名**，不是原版那句话。
-                Mode = PlayModeNames.Name(Ctx.PlayMode),
-                Pinned = false,
-                // 回放**编号**恒 -1：原版那个数是**服务器分配的**，本地没有对等物
-                //（判据 → `BattleLogData.Match.RecordingIndex` 的注释；「有没有录像」认的是 `ReplayFile` 那一格）。
-                // 🔴 **2026-10-12 订正（铁律 5）**：这句原来写「**回放没做**（§三 第 18 条 第 6 件）
-                //    ⇒ 没有编号可比。行上那颗 `ReplayButton` 本来就会如实出声」—— **前半句是错的**：
-                //    回放 **2026-09-27 就做完了**（`RecFinish` 把文件名挂到刚写的那条记录上 =
-                //    `BattleLogData.AttachReplay`；行上那颗钮走 `Shell/MatchLogRow.cs` 的 `OnReplay` **真的会播**）。
-                //    错因 = 那句是回放还没做时写的，做完之后没回头改。
-                RecordingIndex = -1,
-            });
+                //   （`BattleLogScore.BuildMatch` 仍写 `PlayModeNames.Name(Mode)`；`MatchType` 另按假服务器分支映射。）
+                Mode = Ctx.PlayMode,
+                // 🆕 会话451：只给传奇护盾 / byArmy 认阵营前缀（`UM46` → Ultramarines）；认不出（如新阵营 `MECH…`）⇒
+                //   不享受传奇护盾，与假服务器 `ArmyEnumOf` 空串分支一致；Elo 照算。
+                OwnHeroRawId = heroCard != null ? heroCard.Id : null,
+                // 联机（`_net != null`）与回放（`_replaySession`）不结算本地账本：联机行 Score 保持空串、数值全 0；回放既有行为不落新行。
+                Online = _net != null,
+                Replay = _replaySession,
+                // 经典「排名/未排名」开关（只对 Classic 生效；小冲突单机 bot 默认计入独立 fast 账本）。
+                ClassicRanked = RankedData.IsRanked,
+                // `Pinned=false` / `RecordingIndex=-1`（原版那个数是服务器分配的，本地恒 -1）由 BuildMatch 填。
+            }));
+        }
+
+        /// <summary>🆕 会话451 自检口：用给定输入驱动**生产那条记录路径**（`BattleLogScore.BuildMatch` → `BattleLogData.Add`），
+        /// 不依赖真打一局（仿 `RecordVictoryForTest` 先例）。⚠️ 只给 Editor 断言用（落盘只走 `BattleLogData.OverrideDir` 临时档）；
+        /// 生产唯一入口仍是上面的 `RecordBattleLog()`。返回刚记下的那条。</summary>
+        public static BattleLogData.Match RecordBattleLogForTest(RecordInput input)
+        {
+            var m = BattleLogScore.BuildMatch(input);
+            BattleLogData.Add(m);
+            return m;
         }
 
         // ============================================================ 🆕 2026-10-24（E13）· 2026-10-25（`X2`）改写：结算 → 成就进度

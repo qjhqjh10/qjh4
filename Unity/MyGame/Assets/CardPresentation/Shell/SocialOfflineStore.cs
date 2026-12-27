@@ -14,6 +14,9 @@
 //  “（离线样例）”** 的合成数据：3 个好友（Connected / Away / Disconnected 各一）+ 2 条 Global 聊天。
 //  它们不是真人、不是官方文案；只用来让原版「有消息才显示 ChatPreview」的机制在离线新档自然点亮。
 //  用户删光好友后盘上文件仍在（空表）⇒ 不会重新播种；只有 `ResetForTest()` 清盘后才回到新档。
+//  🆕 会话451 · 隔离入口：① 环境变量 `WF_REPLICA_SOCIAL_SEEDS=0|false|off|no` ⇒ 本进程不播任何合成样例（好友/聊天/联盟演示种子），
+//  新档保持空表且不写这几份档；② `ClearSamples()` 从当前档只移除样例好友/样例消息（保留用户自己的数据）；③ 整档隔离根沿用
+//  `WF_REPLICA_SAVE_ROOT`（会话447）；④ 进程内自检仍用 `BeginTestIsolation()` / `ResetForTest()`。
 //  假服务器已关服，真实跨账号好友/聊天不在本层范围。
 //
 //  单表原则：内存里的唯一真值仍是 `SocialData.Friends` / `SocialData.ChatMessages`（既有测试与 UI 都读它们）；
@@ -38,6 +41,29 @@ namespace CardPresentation
 
         /// <summary>合成样例的显式标记（好友名 / 聊天发信人都带它，界面上一眼可辨）。</summary>
         public const string SampleMark = "（离线样例）";
+
+        // ============================================================ 🆕 会话451 · 合成种子的隔离入口
+        /// <summary>环境变量：设为 `0` / `false` / `off` / `no` ⇒ **本进程不播任何合成样例**（好友 3 条、Global 聊天 2 条、
+        /// 以及联盟的演示邀请/目录种子 —— 见 `SocialData.AllianceRuntime.cs` 的 `EnsureAllianceLoaded` 同读本属性）。
+        /// 未设 / 空 / 其他值 = 默认开（保留会话441 审计 S0.2 的「新档有离线样例 ⇒ 原版有消息才显示 ChatPreview 的机制自然点亮」）。
+        /// <para>用法：`WF_REPLICA_SOCIAL_SEEDS=0` 直接起 Player（或在测试进程里 `Environment.SetEnvironmentVariable` 后
+        /// `ResetForTest()` + `EnsureLoaded()`）。典型场景：不想在真实档里看到任何合成好友/消息，或要做干净新档对照。</para>
+        /// <para>配套：要连已有真实档也一并隔离，用会话447 已提供的整档隔离根 `WF_REPLICA_SAVE_ROOT=&lt;临时目录&gt;`（`SaveRoot.IsolationRoot`）；
+        /// 只是清掉**已经写进当前档**的样例（保留用户自己加的好友/消息）用 <see cref="ClearSamples"/>。</para></summary>
+        public const string SeedEnvVar = "WF_REPLICA_SOCIAL_SEEDS";
+
+        static bool SeedsEnabledByEnvironment()
+        {
+            string raw;
+            try { raw = Environment.GetEnvironmentVariable(SeedEnvVar); } catch (Exception) { return true; }
+            if (string.IsNullOrEmpty(raw)) return true;
+            string v = raw.Trim().ToLowerInvariant();
+            return !(v == "0" || v == "false" || v == "off" || v == "no");
+        }
+
+        /// <summary>此刻新档是否允许自动播合成样例 = `_seedEnabled`（`BeginTestIsolation` 会关）且环境变量 <see cref="SeedEnvVar"/> 未关。
+        /// 动态读 env（不缓存）⇒ 同一进程里改 env 后 `ResetForTest()`/`ReloadForTest()` 立刻生效。联盟载入也读这一格。</summary>
+        public static bool SampleSeedsEnabled { get { return _seedEnabled && SeedsEnabledByEnvironment(); } }
 
         // ============================================================ 可序列化 DTO（JsonUtility）
         [Serializable]
@@ -238,7 +264,7 @@ namespace CardPresentation
                 }
                 return;
             }
-            if (!_seedEnabled) return;
+            if (!SampleSeedsEnabled) return;
             SeedFriends();
             PersistFriends();
         }
@@ -504,7 +530,7 @@ namespace CardPresentation
                 }
                 return;
             }
-            if (!_seedEnabled) return;
+            if (!SampleSeedsEnabled) return;
             SeedGlobalChat();
             PersistChatHistory();
         }
@@ -548,6 +574,65 @@ namespace CardPresentation
             _lastSaveError = ok ? null : "SaveCenter.Set(SocialChat) 失败：" + (SaveCenter.LastWriteError ?? "?");
             if (!ok) UnityEngine.Debug.LogWarning("[SocialStore] 聊天历史**没能落盘** ⇒ " + _lastSaveError);
             return ok;
+        }
+
+        // ============================================================ 🆕 会话451 · 清掉已落盘的合成样例（只动样例，不碰用户数据）
+
+        public sealed class ClearSamplesResult
+        {
+            public int FriendsRemoved;
+            public int MessagesRemoved;
+            public bool FriendsSaved;
+            public bool ChatSaved;
+            public bool RemovedAnything { get { return FriendsRemoved > 0 || MessagesRemoved > 0; } }
+        }
+
+        /// <summary>是不是仓库自己播的合成好友（种子 3 条 / 从样例聊天加为好友的也算样例来源）：名字带 <see cref="SampleMark"/> 或 id 以 `offline-sample-` 开头。</summary>
+        public static bool IsSampleFriend(SocialData.Friend f)
+        {
+            if (f == null) return false;
+            string id = f.Id ?? "";
+            return (!string.IsNullOrEmpty(f.Name) && f.Name.EndsWith(SampleMark, StringComparison.Ordinal))
+                || id.StartsWith("offline-sample-", StringComparison.Ordinal);
+        }
+
+        /// <summary>是不是仓库自己播的合成聊天消息：发信人带 <see cref="SampleMark"/> / PlayerId 以 `offline-sample-` 开头 / 正文以「【离线样例】」开头。</summary>
+        public static bool IsSampleMessage(SocialData.ChatMessage m)
+        {
+            if (m == null) return false;
+            string id = m.PlayerId ?? "";
+            return (!string.IsNullOrEmpty(m.Sender) && m.Sender.EndsWith(SampleMark, StringComparison.Ordinal))
+                || id.StartsWith("offline-sample-", StringComparison.Ordinal)
+                || (!string.IsNullOrEmpty(m.Text) && m.Text.StartsWith("【离线样例】", StringComparison.Ordinal));
+        }
+
+        /// <summary>🆕 会话451（审计 S0.2「种子必须集中可配置、可清空」的「可清空」口）：从**当前档**移除合成样例好友与合成样例聊天消息，
+        /// 重建好友页/预览/聊天窗并落盘；**用户自己加的好友、发的消息、联盟系统事件、屏蔽名单、禁言状态一律不动**。
+        /// 幂等（没有样例时什么都不写盘）。⚠️ 只清好友/聊天样例；联盟的 `wf-seed-*` 演示目录/邀请属于另一份档 `_ours_AllianceState`，
+        /// 不在这里动（新档不想播种请用 <see cref="SeedEnvVar"/>=0；已入盟的真实本地状态更不能被这里清掉）。</summary>
+        public static ClearSamplesResult ClearSamples()
+        {
+            EnsureLoaded();
+            var res = new ClearSamplesResult();
+            var fr = SocialData.Friends;
+            for (int i = fr.Count - 1; i >= 0; i--)
+                if (IsSampleFriend(fr[i])) { fr.RemoveAt(i); res.FriendsRemoved++; }
+            var msgs = SocialData.ChatMessages;
+            for (int i = msgs.Count - 1; i >= 0; i--)
+                if (IsSampleMessage(msgs[i])) { msgs.RemoveAt(i); res.MessagesRemoved++; }
+            if (res.FriendsRemoved > 0)
+            {
+                res.FriendsSaved = PersistFriends();
+                RefreshFriendsUi();
+            }
+            if (res.MessagesRemoved > 0)
+            {
+                res.ChatSaved = PersistChatHistory();
+                RefreshAfterChatChange(null);       // 通知主菜单预览/聊天窗/联盟预览重算（空历史 ⇒ 预览照原版隐藏）
+            }
+            UnityEngine.Debug.Log("[SocialStore] ClearSamples：移除样例好友 " + res.FriendsRemoved + " 条 · 样例消息 " + res.MessagesRemoved
+                                + " 条（保留用户自己的数据）" + (res.RemovedAnything ? " · 已落盘 好友=" + res.FriendsSaved + " 聊天=" + res.ChatSaved : " · 无需改动"));
+            return res;
         }
 
         // ============================================================ 聊天：统一写口

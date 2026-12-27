@@ -70,6 +70,72 @@ public static class SocialChatFriends_Assert
         var chat2 = SectionAllianceDynamic(chat);
         SectionFriendsAndBadges(chat2 == null ? chat : chat2);
         SectionFinalPersistence();
+        SectionSampleSeedIsolation();
+    }
+
+    // ============================================================ 🆕 会话451：合成种子隔离入口（S-ISO）
+    /// <summary>收尾后单独在临时根里验证：① `WF_REPLICA_SOCIAL_SEEDS=0` 时新档**不播也不写**合成样例（好友/聊天/联盟演示种子）；
+    /// ② 默认开时行为与原 S0.1/S0.2 一致；③ `ClearSamples()` 只移除样例好友/样例消息并落盘，保留用户自己的数据，幂等。
+    /// 全程只动自建临时根；结束时还原环境变量并把主测试根恢复成「默认开的新档」。</summary>
+    static void SectionSampleSeedIsolation()
+    {
+        Debug.Log(P + "--- S-ISO · 合成种子隔离入口：WF_REPLICA_SOCIAL_SEEDS=0 不播不写；ClearSamples 只清样例 ---");
+        string prevEnv = Environment.GetEnvironmentVariable(SocialOfflineStore.SeedEnvVar);
+        string prevRoot = SaveCenter.OverrideRoot;
+        string isoRoot = Path.Combine(Path.GetTempPath(), "wf_social451_seed_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        Directory.CreateDirectory(isoRoot);
+        try
+        {
+            SaveCenter.OverrideRoot = isoRoot;
+            SaveCenter.ResetForTest();
+            Environment.SetEnvironmentVariable(SocialOfflineStore.SeedEnvVar, "0");
+            Ok(!SocialOfflineStore.SampleSeedsEnabled, "S-ISO1 `" + SocialOfflineStore.SeedEnvVar + "=0` ⇒ SampleSeedsEnabled=false");
+            SocialOfflineStore.ResetForTest();
+            SocialOfflineStore.EnsureLoaded();
+            Ok(SocialData.Friends.Count == 0, "S-ISO2 ★ 关种子后新档好友 0 条（实得 " + SocialData.Friends.Count + "）");
+            Ok(SocialData.ChatMessages.Count == 0, "S-ISO3 ★ 关种子后新档聊天 0 条（实得 " + SocialData.ChatMessages.Count + "）");
+            Ok(!File.Exists(SaveCenter.PathOf(SaveKeys.FriendsData)) && !File.Exists(SaveCenter.PathOf(SocialOfflineStore.ChatHistoryKey)),
+               "S-ISO4 ★ 关种子后好友/聊天档都没被写盘（合成样例不落任何档）");
+            Ok(!File.Exists(SaveCenter.PathOf(SocialOfflineStore.LocalStateKey)), "S-ISO4b 关种子后本地社交状态档也没被写盘");
+            // 联盟：ResetAllianceOfflineForTest 会把 _allianceLoaded 置 true；这里用生产重读口让它从空根真正走一遍「无档」分支。
+            SocialData.ReloadAllianceFromDiskForTest();
+            Ok(SocialData.OpenAlliances.Count == 0 && SocialData.Invitations.Count == 0 && !SocialData.AllianceIsMember && SocialData.AllianceName == null,
+               "S-ISO5 ★ 关种子后联盟演示种子也不播：目录/邀请 0、未入盟（实得目录 " + SocialData.OpenAlliances.Count + " / 邀请 " + SocialData.Invitations.Count + "）");
+            Ok(!File.Exists(SaveCenter.PathOf(SocialData.AllianceStateKey)), "S-ISO6 ★ 关种子后联盟档 `" + SocialData.AllianceStateKey + "` 也没被写盘");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(SocialOfflineStore.SeedEnvVar, prevEnv);
+            SaveCenter.OverrideRoot = prevRoot;
+            try { if (Directory.Exists(isoRoot)) Directory.Delete(isoRoot, true); } catch (Exception) { }
+        }
+
+        try { Environment.SetEnvironmentVariable(SocialOfflineStore.SeedEnvVar, null); } catch (Exception) { }   // 下面走「默认开」对照（若外部原本设了值，本方法末尾还原）
+        Ok(SocialOfflineStore.SampleSeedsEnabled, "S-ISO7 还原环境变量后 SampleSeedsEnabled=true（默认开，原新档行为不变）");
+        SocialOfflineStore.ResetForTest();          // 清原临时根（此时 OverrideRoot 已还原到 _tempRoot）→ 下次载入按新档重新播种
+        SocialOfflineStore.EnsureLoaded();
+        Ok(SocialData.Friends.Count == 3 && CountChannel("Global") == 2 && CountChannel("Alliance") == 0,
+           "S-ISO8 默认开：新档仍播 3 好友 + 2 条 Global 样例（原 S0.1/S0.2 行为不变；实得 " + SocialData.Friends.Count + " / " + CountChannel("Global") + "）");
+
+        var addReal = SocialOfflineStore.AddFriendByName("Aragorn451");
+        Ok(addReal.Ok, "S-ISO9 前提：用户自己加一名好友 Aragorn451（实得 " + addReal.Outcome + "）");
+        var post = SocialOfflineStore.TryPost("Global", new SocialData.ChatMessage { Sender = ProfileData.PlayerName, PlayerId = "local-user-451", Text = "SOCIAL451 用户自己的消息", Mine = true });
+        Ok(post.Posted, "S-ISO10 前提：用户自己发一条 Global 消息成功（实得 " + (post.Posted ? "posted" : post.Reason) + "）");
+
+        var clr = SocialOfflineStore.ClearSamples();
+        Ok(clr.FriendsRemoved == 3 && clr.MessagesRemoved == 2 && clr.FriendsSaved && clr.ChatSaved,
+           "S-ISO11 ★ ClearSamples：移除样例好友 3 / 样例消息 2 并各自落盘（实得 " + clr.FriendsRemoved + " / " + clr.MessagesRemoved + " saved=" + clr.FriendsSaved + "/" + clr.ChatSaved + " · LastSaveOk=" + SocialOfflineStore.LastSaveOk + "）");
+        Ok(SocialData.Friends.Count == 1 && SocialData.Friends[0] != null && SocialData.Friends[0].Name == "Aragorn451",
+           "S-ISO12 ★ 用户自己加的好友保留（仅剩 Aragorn451；实得 " + SocialData.Friends.Count + "）");
+        Ok(SocialData.ChatMessages.Count == 1 && SocialData.ChatMessages[0] != null && SocialData.ChatMessages[0].Text == "SOCIAL451 用户自己的消息",
+           "S-ISO13 ★ 用户自己发的消息保留（仅剩 1 条；实得 " + SocialData.ChatMessages.Count + "）");
+        SocialOfflineStore.ReloadForTest();
+        Ok(SocialData.Friends.Count == 1 && SocialData.ChatMessages.Count == 1 && SocialData.Friends.Exists(f => f != null && f.Name == "Aragorn451"),
+           "S-ISO14 ★ 重启回读：样例不再回来，用户好友/消息仍在（实得 " + SocialData.Friends.Count + " / " + SocialData.ChatMessages.Count + "）");
+        var clr2 = SocialOfflineStore.ClearSamples();
+        Ok(!clr2.RemovedAnything && clr2.FriendsRemoved == 0 && clr2.MessagesRemoved == 0 && SocialData.Friends.Count == 1 && SocialData.ChatMessages.Count == 1,
+           "S-ISO15 幂等：没有样例时再清 0/0、不误删用户数据（实得 " + clr2.FriendsRemoved + " / " + clr2.MessagesRemoved + "，剩 " + SocialData.Friends.Count + " / " + SocialData.ChatMessages.Count + "）");
+        try { Environment.SetEnvironmentVariable(SocialOfflineStore.SeedEnvVar, prevEnv); } catch (Exception) { }   // 还原外部环境（通常本来就是 null）
     }
 
     static void SectionRepositorySeed()

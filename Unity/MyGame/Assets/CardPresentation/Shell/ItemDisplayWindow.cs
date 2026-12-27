@@ -117,6 +117,24 @@ namespace CardPresentation
 
         /// <summary>原版 `CosmeticItem.itemDescriptionKey`（卡背那一批 237/243 用这一条）。</summary>
         public const string DescTerm = "Item_Description/CardbackGeneric";
+        /// <summary>🆕 452（同轮订正）：6 张赛季排位奖励卡背（`Cardback_Ranked_Generic_Tier1..3` / `Cardback_Ranked_Skirmish_Tier1..3`）
+        /// 在原版 SO 里用的 `itemDescriptionKey` 是 `Item_Description/CardbackSeasson`（原版拼写如此）。
+        /// <para>🔴 官方 13 语言全表 `Resources/official_loc_13lang.json` **有这条的 13 种官方译文**
+        /// （zh「由最优秀的人获得，这张卡背让你作为顶级玩家脱颖而出。请自豪地使用它，直到赛季结束。」/
+        /// en "Earned by the best, this cardback lets you stand out as a top player. Use it proudly until the season concludes." …）
+        /// ⇒ 本键**不进手写表**，由 `Loc.T` 直接读官方值（全部语言官方，零自拟覆盖）。</para></summary>
+        public const string DescSeasonTerm = "Item_Description/CardbackSeasson";
+        /// <summary>🆕 452：`ItemDrawerOptions.TypeString` 的本地补文键。<b>🔶 自己设计（非原版）</b>：
+        /// 原版那份 `ItemDrawerConfig` 资产不在解包树里，此前此格留空；现用「卡背 / Card Back」补上类型名。</summary>
+        public const string TypeTerm = "Item_Type/Cardback";
+
+        /// <summary>是否原版 SO 用 `Item_Description/CardbackSeasson` 的那 6 张赛季排位奖励卡背（按 SO 名前缀；6/6 实测名见本类注释）。</summary>
+        public static bool IsSeasonRewardCardback(string so)
+        {
+            if (string.IsNullOrEmpty(so)) return false;
+            return so.StartsWith("Cardback_Ranked_Generic_Tier", System.StringComparison.Ordinal)
+                || so.StartsWith("Cardback_Ranked_Skirmish_Tier", System.StringComparison.Ordinal);
+        }
 
         // 文字档位（prefab 逐颗实读）
         public const float TitleFont = 37f, TitleFontMin = 10f, TitleFontMax = 37f, TitleFontBase = 36f;
@@ -217,9 +235,13 @@ namespace CardPresentation
             // 原版 `CosmeticItemCardback.LocalizedName` = I2(`"Cardbacks/" + nameTextReference`)。
             // ⚠️ 我们这一行只有 `so`（= 原版 m_Name；56/243 与 nameTextReference 不同）⇒ 见文件头那条。
             c.Title = Loc.BulkOr("Cardbacks/" + it.so, ReverseName(it.so));
-            c.Description = Loc.HasAnyTerm(DescTerm) ? Loc.T(DescTerm) : null;
+            // 🆕 452（同轮订正）：6 张赛季排位奖励卡背用原版真实键 `Item_Description/CardbackSeasson` —— 该键在官方 13 语言表里有全部官方译文，`Loc.T` 直接取官方（⛔ 不再手写自拟覆盖）；其余 227 张仍是官方 Generic。
+            string dTerm = IsSeasonRewardCardback(it.so) ? DescSeasonTerm : DescTerm;
+            c.Description = Loc.HasAnyTerm(dTerm) ? Loc.T(dTerm) : null;
             if (c.Description == null)
-                Debug.LogWarning("[ItemDisplay] 词条 `" + DescTerm + "` 三档（手写表 / bulk / 官方全表）都取不到 ⇒ `Description` 那一格留空（⛔ 不编）");
+                Debug.LogWarning("[ItemDisplay] 词条 `" + dTerm + "` 三档（手写表 / bulk / 官方全表）都取不到 ⇒ `Description` 那一格留空（⛔ 不编）");
+            // 🆕 452：`ItemDrawerOptions.TypeString` 的资产本地不存在 ⇒ 此前留空；现用 🔶 自设计本地补文 `Item_Type/Cardback`（卡背 / Card Back）。
+            c.Type = Loc.HasAnyTerm(TypeTerm) ? Loc.T(TypeTerm) : null;
             c.Lore = Loc.LoreByUniqueId(it.uniqueId);
             return c;
         }

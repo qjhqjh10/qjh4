@@ -292,6 +292,31 @@ namespace CardPresentation
             return new PxRect(cell.x1, cell.y1, cell.x2, cell.y2 - CardsCounterH);
         }
 
+        // ============================================================ 🆕 2026-12-27（会话452 续）· 卡面「可升级」高亮
+        /// <summary>可升级高亮着色蒙版（🔶 自己设计非原版：由原版 `Card_Ready_For_Level_Up.png` 的 alpha 轮廓派生：RGB 全白、alpha 照抄。
+        /// 原版 `BasicCardUI.cardUpgradeHighlight` 用的是该 sprite + 自定义 RGB 流光 shader `Everguild/UI/Card Ready for level up`；
+        /// 本工程没有那个 shader（AssetRipper 导出是 DummyShaderTextExporter 桩、D4 同名材质是 URP/Unlit 占位）⇒ 用这张内嵌蒙版 + `CardReadyHighlightPulse` 本地近似）。
+        /// 放在 `Resources/Art/ui_menu/`，Player/批处理都走 `Art(name)`。</summary>
+        public const string UpgradeReadyMaskArt = "Card_Ready_For_Level_Up_GlowMask";
+        /// <summary>原版 prefab（`Collection Card.prefab` ▸ `CardUI ▸ Card Ready for level up`）的 RectTransform 实读：
+        /// 锚 (0.5,0.5)、pivot (0.5,0.5)、`anchoredPosition=(0, 0.0168)`、`sizeDelta=(1.7831, 2.7378)`、scale 1。
+        /// 父 `CardUI` 的卡体名义尺寸 = `CardView.Width × CardView.Height` = 2.0927 × 3.3313 ⇒ 三个归一化比例：宽 0.8521、高 0.8218、中心上移 0.00504·H。</summary>
+        public const float UpgradeReadyW = 1.7831f, UpgradeReadyH = 2.7378f, UpgradeReadyDy = 0.0168f;
+        static bool _upgradeMaskWarned;
+        /// <summary>建出来的可升级高亮层累计数（自检用；重建会再建）。</summary>
+        public static int UpgradeHighlightBuilt { get; private set; }
+        public static void ResetUpgradeHighlightBuiltForTest() { UpgradeHighlightBuilt = 0; }
+
+        /// <summary>🆕 452：高亮层在**画布坐标**里的矩形（输入 = 该卡实际卡体矩形：张牌页 = `CardsCardRect(cell)`；风格页 = 整格）。纯函数，自检用。</summary>
+        public static PxRect UpgradeReadyRect(PxRect cardR)
+        {
+            float cx = cardR.CX;
+            float cy = cardR.CY - cardR.H * (UpgradeReadyDy / CardView.Height);   // 画布 y 向下；原版 anchoredPosition.y 向上为正 ⇒ 中心上移
+            float hw = cardR.W * (UpgradeReadyW / CardView.Width) * 0.5f;
+            float hh = cardR.H * (UpgradeReadyH / CardView.Height) * 0.5f;
+            return new PxRect(cx - hw, cy - hh, cx + hw, cy + hh);
+        }
+
         /// <summary>`/Counter/Text (TMP)` 的矩形（相对**画布**；输入 = 上面那条的矩形）。</summary>
         public static PxRect CardsCounterTextRect(PxRect bar)
         {
@@ -896,6 +921,9 @@ namespace CardPresentation
                     _cardsState = new DeckEditorState(CardDatabase.Load());
                     _cardsState.ShowInCollectionOnly = true;
                     _cardsState.SortByInventoryOptions = true;
+                    // 🆕 2026-12-27（会话452）：收藏卡牌页的 `Upgradable only` 按真实升级进度筛（原版 `UpgradableCardFilter` → `CheckForCardUpgrade`；我们同一份 `CardProgress.CanUpgrade`）。
+                    // 只有 `DeckEditorState.UpgradeAwareFilter=true` 的宿主才走这条；卡组编辑窗那一档保持旧行为（见那个属性的 doc）。
+                    _cardsState.UpgradeAwareFilter = true;
                     // 🆕 **2026-10-25（`C` 域）**：把卡按「全解锁」口径**播种**进背包框架层
                     //   （每张卡数量 = 能带几张 = `DeckRules.CopyLimit`）—— 卡池一建就播，之后
                     //   `CardsCounterText` 的「已拥有」读数就走 `Inventories.Cards`（幂等，重复调无害）。
@@ -1729,7 +1757,7 @@ namespace CardPresentation
                 _cellUsed.Add(v);
                 // 🆕 2026-10-17（B10 · 账上「卡重复与升级 · 三件 UI ①」）：格子**底下那条「张数」**
                 //    （原版 `Collection Card/Content/Counter`）—— 判据 / 文案 / 几何全在 `BuildCardsCounter` 那一段。
-                BuildCardsCounter(cellT, i, r, list[i]); BuildCardsBanBadge(cellT, i, r, list[i]);   // 🆕 B97_BAN：藏卡 ban 徽标（原版 Collection Card/CardUI/Ban Icon，判据→判据/B97_藏卡ban徽标_施工单.md）
+                BuildCardsCounter(cellT, i, r, list[i]); BuildCardsBanBadge(cellT, i, r, list[i]); BuildCardsUpgradeHighlight(cellT, i, CardsCardRect(r), list[i]);   // 🆕 452：可升级卡叠「Card Ready for level up」（原版 CollectionCard.CheckUpgradeHighlight）   // 🆕 B97_BAN：藏卡 ban 徽标（原版 Collection Card/CardUI/Ban Icon，判据→判据/B97_藏卡ban徽标_施工单.md）
                 // ⚠️ 闭包**别捕循环变量 `i`** —— 点击发生在重建之后，那时 `i` 已经是 `list.Count`（越界）
                 var def = list[i];
                 // 🆕 2026-10-23（`C3`）：点之前先来一下选中 punch（原版 `CollectionCard.SelectedHighlight(true)`）——
@@ -2342,6 +2370,7 @@ namespace CardPresentation
             {
                 if (_stylesState == null)
                 {
+                    Inventories.SeedAltArtsAllUnlocked();   // 🆕 452 续：全解锁口径下 7 张异画各 +1（幂等）⇒ 风格页 `Owned only` 有真实库存可判
                     var pool = new List<CardDef>();
                     foreach (var a in AltArtCards)
                     {
@@ -2350,6 +2379,7 @@ namespace CardPresentation
                         else Debug.LogWarning("[Collection] 异画表里的卡 id 在卡池里查不到：" + a.CardId);
                     }
                     _stylesState = new DeckEditorState(pool) { Filter = AltArtInitialFilter };   // 🔴 2026-10-31（B107_W14 · 账 N84）：异画页出厂 `Owned = false`（判据 → `AltArtInitialFilter` 的 doc）
+                    _stylesState.UpgradeAwareFilter = true;   // 🆕 会话452：异画页筛选抽屉同族的 `Upgradable only` 也走真实升级进度（不再恒空）
                 }
                 return _stylesState;
             }
@@ -2372,9 +2402,13 @@ namespace CardPresentation
         {
             var visible = StylesState.VisibleCards();
             var show = new List<AltArtCard>();
+            bool ownedOnly = StylesState.Filter.Owned;   // 🆕 452 续：原版风格页 `showOnlyOwned`（出厂 false）——打开后只列背包里已解锁的异画
             foreach (var a in CurrentStyleAltArts())
+            {
+                if (ownedOnly && !CardProgress.IsAltArtUnlocked(a.CardId)) continue;
                 foreach (var c in visible)
                     if (c.Id == a.CardId) { show.Add(a); break; }
+            }
             return show;
         }
 
@@ -2728,10 +2762,11 @@ namespace CardPresentation
                 BuildWatch.CellPhase("④ `SetFace` + `SetHighlight`（`SetFace` 是空操作）");
                 StyleCells.Add(v.transform);
                 _styleUsed.Add(v);
+                BuildCardsUpgradeHighlight(cellT, i, r, card);   // 🆕 452：异画格同族（可升级才叠；立绘/命中不变）
                 // 🆕 2026-10-23（`C3`）：异画格与卡池格同一颗 punch（原版同一个 `CollectionCard.SelectedHighlight`）。
                 var aHit = AddHit(parent, "AltArtHit_" + a.CardId, r, QPageRow,
                                   // 🆕 2026-10-25（R13）：同一条「列表忙就不选」（判据 → `ListBusy`）。
-                                  () => { if (ListBusy(StyleScroll)) return; PunchCardCell(cellT); OpenCardDetail(card); }, clickCue: CardClickCue);
+                                  () => { if (ListBusy(StyleScroll)) return; PunchCardCell(cellT); OpenCardDetail(card, a.Style); }, clickCue: CardClickCue);   // 🆕 会话452：风格页入口 ⇒ 大图初始即该异画（原版 `AlternateArtCardCollectionTab.OnItemSelected` → `ShowCard(异画卡)`）
                 AttachCardHover(aHit, v);      // 🆕 N70 P0-5：悬停描边 0.2s（同卡牌格）
                 BuildWatch.CellPhase("⑤ 命中区（`AddHit`；本页**没有**张数条）");
                 // 🆕 **2026-10-24（A18）**：入场动画 —— 与卡池页**同一条实现**（原版两页的格子都是
@@ -2941,7 +2976,7 @@ namespace CardPresentation
                     ? "只列已拥有 —— **单机全解锁 ⇒ 结果不变**" : "已关"));
             if (key == "$upgradable")
                 Debug.Log("[Collection] Upgradable only：" + (FltState.Filter.Upgradable
-                    ? "只列可升级 —— **单机版没有升级系统 ⇒ 必然筛成空**（预期行为）" : "已关"));
+                    ? "只列可升级 —— 按 `CardProgress.CanUpgrade` 实筛（与原版 `CardServices.CheckForCardUpgrade` 同口径；满级/副本不够的不列）" : "已关"));
             _flt.OnChanged();
             RefreshClearFilters();   // 🆕 A1496：`Clear filters` 的显隐跟着筛选走（四页一起刷，幂等）
         }
@@ -5396,7 +5431,14 @@ namespace CardPresentation
         /// <summary>开 `CardDetailPopup`（= 原版菜单版 `CardDisplayWindow`）。
         /// **两处入口共用这一份**（CLAUDE.md §三）：Cards 页点一张卡（`CardCollectionTab.OnItemSelected`
         /// → `CardDisplayWindow.Instance.ShowCard(card,…)`）与 Styles 页点一张异画（`AlternateArtCardCollectionTab` 同一条）。</summary>
-        public CardDetailPopup OpenCardDetail(CardDef card)
+        /// <summary>🆕 2026-12-27（会话452）：`initialAltStyle` = 打开时**前台立绘先摆哪一档异画**（风格枚举名，如 `HammerAndBolter`）。
+        /// <para>原版收藏→风格页 `OnItemSelected` 传给 `CardDisplayWindow.ShowCard` 的是**异画那一张** `RawCardScript`
+        /// （`d:/2/tools/cpp2il/out_cpp2il_dev_ilspy/AlternateArtCardCollectionTab.cs` 的 `OnItemSelected`），
+        /// `AlternateArtPanel.Initialize` 见 `rawCardData.IsAlternateArt()` ⇒ `currentStateIndex` = 该风格在 `alternateArts` 里的 1 基下标、
+        /// 初始 `SetStyle(altStyle)` ⇒ **大图一开始就是异画**（不是原画）。
+        /// 复刻此前在风格页点格只调 `OpenCardDetail(card)`，`AltStyleIndex` 复位 0 ⇒ 大图先摆**原画**，与进错页面一样。
+        /// 卡牌页/其它入口不传 ⇒ 仍是原画档（`null`）。</para></summary>
+        public CardDetailPopup OpenCardDetail(CardDef card, string initialAltStyle = null)
         {
             // 🆕 **2026-10-25（接线）**：原版 `CardDisplayOpened` —— 只**收指针**、不改状态机
             //   （判据 `WildcardTutorialManager` 那一支；我们的等价口在 `WildcardTutorial.NotifyCardDisplayOpened`）。
@@ -5432,9 +5474,10 @@ namespace CardPresentation
             }
             var w = CardDetailPopup.Create(Manager);
             Manager.OpenWindow(w);
-            w.ShowCard(card);                 // 原版 `ShowCard` 复用同一个窗（不新建）
+            w.ShowCard(card, initialAltStyle);                 // 原版 `ShowCard` 复用同一个窗（不新建）；会话452：风格页入口带初始异画档
             LastCardDetail = w;
-            Debug.Log("[Collection] 开卡片详情窗：「" + card.Name + "」");
+            Debug.Log("[Collection] 开卡片详情窗：「" + card.Name + "」"
+                      + (string.IsNullOrEmpty(initialAltStyle) ? "" : "（初始立绘 = 异画档「" + initialAltStyle + "」）"));
             return w;
         }
 
@@ -6675,6 +6718,31 @@ namespace CardPresentation
         // 我方卡体渲染高 345.728（= 格高 − 张数条，见 `CardsCardRect`）⇒ 每卡单位 345.728 ÷ 3.3313 = 103.78 px ⇒ 方叉 = 1.75 × 103.78 = **181.6 px**，中心 = 卡心（格心 − `CardsCounterH`/2）。
         // ⚠️ 徽标作 `cellT`（`Content <i>`）的子件 ⇒ 随容器一起建/销毁，**不会残留到别的卡**（判据 §三·1）。
         // 判据全文 → `资料/完全复刻/判据/B97_藏卡ban徽标_施工单.md`。对照实现 → `Deck/DeckRuntime.cs` 的 `SetPoolBanIcon`。
+        /// <summary>🆕 452 续：给**可升级**的卡格叠原版位置上的「Card Ready for level up」着色轮廓（本地近似流光，驱动见 `CardReadyHighlightPulse`）。
+        /// 判据 = `CardProgress.CanUpgrade(id, rarity)`（与详情窗「升级」/ `Upgradable only` 同一份）；不可升级的卡**不建**（不留半透明空层）。
+        /// 层压在卡面/张数条之上（QPageOverlay=3034，低于筛选抽屉 3040）；父节点 = 格子容器（随 `CellFade` 一起入场、随重建销毁）。</summary>
+        void BuildCardsUpgradeHighlight(Transform parent, int i, PxRect cardR, CardDef def)
+        {
+            if (def == null || parent == null) return;
+            if (!CardProgress.CanUpgrade(def.Id, def.Rarity)) return;
+            if (Art(UpgradeReadyMaskArt) == null)
+            {
+                if (!_upgradeMaskWarned)
+                {
+                    _upgradeMaskWarned = true;
+                    Debug.LogWarning("[Collection] 可升级高亮蒙版 `" + UpgradeReadyMaskArt + "` 不在 Resources/Art/ui_menu ⇒ 可升级卡不显示高亮（卡面/功能不受影响）");
+                }
+                return;
+            }
+            var rr = UpgradeReadyRect(cardR);
+            var q = Rect(parent, UpgradeReadyMaskArt, rr, "Card Ready for level up", QPageOverlay, null, false);
+            if (q == null) return;
+            q.SetRenderQueue(QPageOverlay);
+            var pulse = q.gameObject.AddComponent<CardReadyHighlightPulse>();
+            pulse.Init(q, i);
+            UpgradeHighlightBuilt++;
+        }
+
         void BuildCardsBanBadge(Transform parent, int i, PxRect cell, CardDef def)
         {
             const string BanSprite = "40k_Cross_icon_cross_big_Banned_card";

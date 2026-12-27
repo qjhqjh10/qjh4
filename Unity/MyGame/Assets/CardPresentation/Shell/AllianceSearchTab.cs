@@ -301,9 +301,10 @@ namespace CardPresentation
             _onCreateTab = true;         // 原版 `ShowCreateAllianceMenu` 末句（`Initialize` 靠它恢复）
             SwapTabArt(1);
             Say("`Create` 页：Name / Desc 可真输入，两个下拉可真选（缺省 Global / Open）；点 `Continue` 走本地权威 "
-              + "`SocialData.AllianceCreateGroup`（🔶 离线模拟建盟，创建者 Leader）。价格栏 `1000` 是 prefab 样例价："
-              + "原版建盟成功回调确实按 `AlliancesConfig.createAlliancePrice` 扣款（InventoryManager.Add(币种, -数额)），"
-              + "但该配置是运行时下发、本机查不到币种与数额 ⇒ 离线不扣费、也不校验余额（不拿样例数字扣真实钱包）。");
+              + "`SocialData.AllianceCreateGroup`（🔶 离线模拟建盟，创建者 Leader）。价格栏运行期按 `AllianceCreationPrice` 显示："
+              + "离线默认取假服务器 AlliancesConfig 自设计占位 C1(free)×0 ⇒ 显示 MainMenu/Free（不是 prefab 样例 1000）；"
+              + "原版机制 = Initialize 时 PriceDisplay.Setup(createAlliancePrice)、建盟成功扣 InventoryManager.Add(币种,-数额)，"
+              + "离线占位数额 0 ⇒ 免费不扣款。官方真实建盟价查不到（🔶 非官方值）。");
         }
 
         // ---------------------------------------------------------- `GeneralDetails`（未入盟支那一棵，act F）
@@ -990,20 +991,25 @@ namespace CardPresentation
             // 🔴 **2026-10-10（A259）**：这个矩形原来是**内联字面量**（同文件别处都抽了名字，就它没抽）
             //   ⇒ 就地抽成同段的局部名（与上面那颗 `price` 同一族）。**零行为变化**。
             var priceIcon = new PxRect(495.15f, 730.73f, 542.06f, 777.65f);   // `Price Display > icon`（水晶）
-            Rect(pb, "40k_general_icon_currency_crystal", priceIcon, "icon", L_Art, null, true);
+            var priceIconQuad = Rect(pb, "40k_general_icon_currency_crystal", priceIcon, "icon", L_Art, null, true);
             var priceTextR = new PxRect(546.75f, 730.73f, 613.81f, 777.65f);
-            var lbPrice = Text(pb, priceTextR, "1000", Color.white, "text", 40f, L_Text, 13.46f,
+            // 🆕 会话451 · 建盟钮价格走**运行期**（原版 `CreateAllianceMenu.Initialize → createButton.Setup(config.createAlliancePrice)`
+            //   → `PriceDisplayButton.Setup(Price)` → `PriceDisplay.Setup(CurrencyValue)`）：
+            //   · 离线默认价 = 假服务器 AlliancesConfig 自设计占位 `{C1(free,type=40), amount:0}`（🔶 非官方原价，见 `AllianceCreationPrice.cs`）；
+            //   · 免费货币(0x28) ⇒ 原版走 `SetupFree`：文本 = 官方 `MainMenu/Free`（Free / 免费），**货币图标隐藏**；
+            //     非免费/测试价才显示数额 + 水晶样例图标。prefab 静态 `1000` 只是未 Initialize 的样例，运行期会被整格重写。
+            //   · 字号/矩形/折行/纵向对齐仍保持原版 prefab 真值（不随文案变；老 MainMenuScene 的几何断言继续成立）。
+            var lbPrice = Text(pb, priceTextR, AllianceCreationPrice.ButtonText, Color.white, "text", 40f, L_Text, 13.46f,
                  alignLeft: false, wrap: false, autoMaxPx: 40f, autoBasePx: 39f);
+            if (priceIconQuad != null && !AllianceCreationPrice.ShowsCurrencyIcon) priceIconQuad.gameObject.SetActive(false);
             // 🆕 **2026-10-16（A712 阶段 2）**：纵向那一半 —— 原版 `m_VerticalAlignment = 8192 (Capline)`
             //   （判据 = 上面 `Center/Capline` 那一条 dump）。
             MenuDraw.SetVAlign(lbPrice, Label.VAlign.Capline, priceTextR);
-            // 🆕 会话447（A11/A12 边界标注 · 🔶 自己设计的离线说明文字）：原版建盟成功回调确实扣款
-            //   （`AlliancesManager.<CreateGroup>b__0`：`InventoryManager.Add(price.currency.Reference, -price.amount)`，decomp 已核实），
-            //   但 `AlliancesConfig.createAlliancePrice`（币种 + 数额）是运行时下发配置，**本地资产/反编译/解包数据里都查不到**
-            //   （只搜到类定义；prefab 静态只有水晶图标 + 样例数字 1000）。所以这里保留 `1000` 原样（老断言按它断），
-            //   在旁边显式标出它是样例价、离线不扣费 —— 不拿样例数字去扣真实钱包。
+            // 🆕 会话447 加、会话451 改写（A11/A12 边界标注 · 🔶 自己设计的离线说明文字）：原版建盟成功回调确实按
+            //   `AlliancesConfig.createAlliancePrice` 扣款；**官方原价查不到**，现在显示/扣费用的是离线假服务器的占位 `C1×0`（免费）。
+            //   说明文字紧挨着价格栏，明示这不是官方原价、而是离线自设计占位。
             Text(_createView, new PxRect(700f, 736f, 1340f, 794f),
-                 "离线边界：1000 为 prefab 样例价；原版价格/币种由运行时配置下发，本机查不到，建盟不扣费。",
+                 "离线自设计（非官方）：建盟费用取离线假服务器占位 C1×0（免费）；官方原价查不到，本条不冒充官方。",
                  new Color(0.86f, 0.80f, 0.68f, 1f), "OfflinePriceBoundary", 26f, L_Text, 14f, wrap: true, alignLeft: true,
                  autoMaxPx: 28f, autoBasePx: 20f);
             // ☝ A414（表 #13）：原版 `…/Price Display Button/…/Price Display/text`（`'1000'`）

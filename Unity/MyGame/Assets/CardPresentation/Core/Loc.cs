@@ -2943,11 +2943,20 @@ namespace CardPresentation
 
             // ============================================================ 🆕 **2026-10-17（界面线 T18/T25）：物品展示窗的 `Description` 词条**
             //  键 = 原版 `CosmeticItem.itemDescriptionKey`（`bundle_cosmeticsso_assets_all` 的 243 个卡背 SO 里
-            //        **237 个**是这一键；另 6 个（Ranked/Skirmish Tier1–3）是 `Item_Description/CardbackSeasson`
-            //        —— **那一键官方表里没有**，也无从按卡背查到是哪 6 个（`Resources/Cardbacks.json` 不存这一列））。
-            //  值 = 官方本地化表 `d:/4/Unity/数据/游戏数据/官方本地化_en+zh-CN.json` 的同键两列，**逐字**（2026-10-17 现读）。
+            //        **237 个**是这一键；另 6 个（Ranked/Skirmish Tier1–3）是 `Item_Description/CardbackSeasson` —— 官方 13 语言表有全部 13 种官方译文（原先误以为没有，见下方订正）。
+            //  值 = 官方本地化表（`Resources/official_loc_13lang.json`，13 语言全列；2026-10-17 曾只读 en+zh-CN 老提取）的同键各列，**逐字**。
             //  消费侧 = `Shell/ItemDisplayWindow.ForCardback`（唯一调用点）。
             { "Item_Description/CardbackGeneric",        new Entry("卡背装饰。将其分配给你的卡组，以在战斗中使用它。", "Cosmetic item. Assign it to your deck to use it as reverse image for your cards in battle.") },
+            // 🔴 2026-12-27（会话452 续 · 就地订正）：原来在此手写了 `Item_Description/CardbackSeasson` 的自拟中英——
+            //   **错**：官方 13 语言全表 `Resources/official_loc_13lang.json` 里这条**有全部 13 种官方译文**
+            //   （zh「由最优秀的人获得，这张卡背让你作为顶级玩家脱颖而出。请自豪地使用它，直到赛季结束。」/
+            //    en "Earned by the best, this cardback lets you stand out as a top player. Use it proudly until the season concludes." …）。
+            //   手写表优先级高于官方 13 语言表 ⇒ 会盖掉官方值并打红 `MainMenuScene` C1「手写表中文列逐条=官方 zh 列」。
+            //   ⇒ **从手写表删掉该键**，交给 `Loc.T` → `OfficialCurrent` / `Lang13Text` 直接读官方译文（13 语全走官方，零自拟）。
+            //   ⚠️ 旧注释写「官方表里没有」是当时只读了 en+zh-CN 两份老提取的误判；官方 13 语言表里确实有。
+            // 下面这条才是 🔶 自己设计（非原版）的本地补文：
+            //   · `Item_Type/Cardback` = 物品展示窗 Type 格的本地补文（原版 `ItemDrawerConfig`/`ItemDrawerOptions.TypeString` 资产未解出、官方无此键，此前留空）。
+            { "Item_Type/Cardback",                      new Entry("卡背", "Card Back") },
         };
         //  ⚠️ **`Wire/HostRestarted` 的 ZH/EN 是本轮【故意改过的】**（`A1038` 顺手项，同 `NetBattle` 那条
         //     R7 中性化纪律）：原来 ZH = 调用点原话「主机重开了」，而那个调用点（`NetRuntime.Reset()`）

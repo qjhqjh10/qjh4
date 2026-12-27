@@ -88,15 +88,70 @@ namespace CardPresentation
         /// <summary>`Assets/RuleEngine/Resources/booster_tables.json` 的无扩展名路径。</summary>
         public const string ResourcePath = "booster_tables";
 
+        // ============================================================ 🆕 会话451（SHELL-SHOP-001/003 · 新口径）：原版「离线 mod + 假服务器」自设店的卡包数据
+        //  · 官方 11 容器 / 34 掉落表（上面 ResourcePath）**一个字不改**：`Containers`/`DropTables`/`ContainerCount`/`DropTableCount`
+        //    仍只报官方 SO 两份表（B143_R4 的 A2/A3=11/34、旧 BoosterOfferShelf 与 PHC 全部继续吃它们）。
+        //  · 原版离线客户端在假服务器驱动下实际露出的「增强包」页是离线 mod 自设的 13 个免费卡包（OfflineStorePacks），
+        //    开包走 WfOfflineProbe.Server.ShopData.Load/RollContainer/RollWithPity 的 26 个 booster + 88 张掉落表。
+        //    ⇒ 新资源 `Assets/CardPresentation/Resources/offline_mod_booster_tables.json` 把那份 **🔶 自己设计（非原版）** 数据逐字段转写；
+        //      全部 id 加命名空间前缀 `offline_mod::`，与官方表零相撞；官方查不到时才回落 overlay。
+        //  · ⛔ 这 88 张表里只有 UM/Goff/EC/SW 等来自官方 SO，其余是离线 mod 为可玩自造的掉落 —— 不是官方掉落率/保底率。
+        public const string OfflineModResourcePath = "offline_mod_booster_tables";
+        /// <summary>离线 mod 自设卡包/掉落表的命名空间前缀（避免与官方 `booster_tables.json` 的 id 冲突）。</summary>
+        public const string OfflineModIdPrefix = "offline_mod::";
+
+        /// <summary>给一份离线 mod 原始 id 加命名空间（幂等；空串原样返回）。</summary>
+        public static string OfflineModId(string originalId)
+        {
+            if (string.IsNullOrEmpty(originalId)) return originalId;
+            return originalId.StartsWith(OfflineModIdPrefix, StringComparison.Ordinal) ? originalId : OfflineModIdPrefix + originalId;
+        }
+
+        /// <summary>去掉离线 mod 命名空间前缀（非 overlay id 原样返回）。</summary>
+        public static string OfflineModOriginalId(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return id;
+            return id.StartsWith(OfflineModIdPrefix, StringComparison.Ordinal) ? id.Substring(OfflineModIdPrefix.Length) : id;
+        }
+
+        /// <summary>是不是离线 mod 自设表的 id。</summary>
+        public static bool IsOfflineModId(string id)
+        {
+            return !string.IsNullOrEmpty(id) && id.StartsWith(OfflineModIdPrefix, StringComparison.Ordinal);
+        }
+
         /// <summary>掉落表嵌套的深度上限（`DT All → DT R1` 是 1 层；留余量，防数据成环）。</summary>
         public const int MaxRollDepth = 8;
 
         static BoosterTableDoc _doc;
         static Dictionary<string, BoosterContainerRow> _byContainer;
         static Dictionary<string, BoosterDropTableRow> _byDropTable;
+        // 🆕 会话451：离线 mod 自设表（overlay；与官方两表分开持有，只增不改官方）。
+        static BoosterTableDoc _modDoc;
+        static Dictionary<string, BoosterContainerRow> _modByContainer;
+        static Dictionary<string, BoosterDropTableRow> _modByDropTable;
+        static bool _modTried;
 
         /// <summary>最近一次加载失败的原因（`null` = 成功或还没加载）。</summary>
         public static string LoadError { get; private set; }
+        /// <summary>🆕 会话451：离线 mod overlay 加载失败原因（null = 成功或还没试）；失败不影响官方表。</summary>
+        public static string OfflineModLoadError { get; private set; }
+        /// <summary>🆕 会话451：离线 mod overlay 是否已装载。</summary>
+        public static bool OfflineModLoaded { get { return _modDoc != null; } }
+        /// <summary>🆕 会话451：overlay 的 26 个离线 mod 卡包（🔶 自设计；未加载 = 空数组）。⛔ 别改。</summary>
+        public static BoosterContainerRow[] OfflineModContainers
+        {
+            get { EnsureLoaded(); return _modDoc != null && _modDoc.containers != null ? _modDoc.containers : new BoosterContainerRow[0]; }
+        }
+        /// <summary>🆕 会话451：overlay 的 88 张离线 mod 掉落表（🔶 自设计；未加载 = 空数组）。⛔ 别改。</summary>
+        public static BoosterDropTableRow[] OfflineModDropTables
+        {
+            get { EnsureLoaded(); return _modDoc != null && _modDoc.dropTables != null ? _modDoc.dropTables : new BoosterDropTableRow[0]; }
+        }
+        /// <summary>🆕 会话451：overlay 容器份数（独立于官方 <see cref="ContainerCount"/>）。</summary>
+        public static int OfflineModContainerCount { get { EnsureLoaded(); return _modByContainer != null ? _modByContainer.Count : 0; } }
+        /// <summary>🆕 会话451：overlay 掉落表份数（独立于官方 <see cref="DropTableCount"/>）。</summary>
+        public static int OfflineModDropTableCount { get { EnsureLoaded(); return _modByDropTable != null ? _modByDropTable.Count : 0; } }
 
         /// <summary>表加载好了吗（`true` 之后 <see cref="TryGetContainer"/> 才有意义）。</summary>
         public static bool Loaded { get { return _doc != null; } }
@@ -123,34 +178,82 @@ namespace CardPresentation
         /// <summary>加载一次（幂等）。失败**出声**并留 <see cref="LoadError"/>（⛔ 不静默）。</summary>
         public static void EnsureLoaded()
         {
-            if (_doc != null || LoadError != null) return;
-            var ta = Resources.Load<TextAsset>(ResourcePath);
+            if (_doc == null && LoadError == null)
+            {
+                var ta = Resources.Load<TextAsset>(ResourcePath);
+                if (ta == null)
+                {
+                    LoadError = "`Resources/" + ResourcePath + ".json` 取不到（`Resources.Load<TextAsset>` 返 null）";
+                    Debug.LogWarning("[BoosterTables] " + LoadError + " ⇒ 卡包 / 掉落表两档一律当「查不到」");
+                }
+                else
+                {
+                    try { BuildFromJson(ta.text); }
+                    catch (Exception e)
+                    {
+                        LoadError = "`" + ResourcePath + ".json` 解析失败：" + e.Message;
+                        Debug.LogWarning("[BoosterTables] " + LoadError);
+                    }
+                }
+            }
+            EnsureOfflineModLoaded();
+        }
+
+        /// <summary>🆕 会话451：懒装载离线 mod overlay（只一次；失败只出声 + 记 <see cref="OfflineModLoadError"/>，官方表照常可用）。</summary>
+        static void EnsureOfflineModLoaded()
+        {
+            if (_modTried) return;
+            _modTried = true;
+            var ta = Resources.Load<TextAsset>(OfflineModResourcePath);
             if (ta == null)
             {
-                LoadError = "`Resources/" + ResourcePath + ".json` 取不到（`Resources.Load<TextAsset>` 返 null）";
-                Debug.LogWarning("[BoosterTables] " + LoadError + " ⇒ 卡包 / 掉落表两档一律当「查不到」");
+                OfflineModLoadError = "`Resources/" + OfflineModResourcePath + ".json` 取不到（Resources.Load<TextAsset> 返 null）";
+                Debug.LogWarning("[BoosterTables] " + OfflineModLoadError + " ⇒ 离线 mod 自设的 13 个增强包没有可开包数据（官方表不受影响）");
                 return;
             }
-            try { BuildFromJson(ta.text); }
+            try
+            {
+                var doc = JsonUtility.FromJson<BoosterTableDoc>(ta.text);
+                if (doc == null) { OfflineModLoadError = "overlay FromJson 返 null"; Debug.LogWarning("[BoosterTables] " + OfflineModLoadError); return; }
+                var byC = new Dictionary<string, BoosterContainerRow>(StringComparer.Ordinal);
+                if (doc.containers != null)
+                    for (int i = 0; i < doc.containers.Length; i++)
+                    {
+                        var r = doc.containers[i];
+                        if (r == null || string.IsNullOrEmpty(r.id)) continue;
+                        byC[r.id] = r;
+                    }
+                var byD = new Dictionary<string, BoosterDropTableRow>(StringComparer.Ordinal);
+                if (doc.dropTables != null)
+                    for (int i = 0; i < doc.dropTables.Length; i++)
+                    {
+                        var r = doc.dropTables[i];
+                        if (r == null || string.IsNullOrEmpty(r.id)) continue;
+                        byD[r.id] = r;
+                    }
+                _modByContainer = byC; _modByDropTable = byD; _modDoc = doc;
+            }
             catch (Exception e)
             {
-                LoadError = "`" + ResourcePath + ".json` 解析失败：" + e.Message;
-                Debug.LogWarning("[BoosterTables] " + LoadError);
+                OfflineModLoadError = "`" + OfflineModResourcePath + ".json` 解析失败：" + e.Message;
+                Debug.LogWarning("[BoosterTables] " + OfflineModLoadError);
             }
         }
 
-        /// <summary>自检 / 探针用：直接从一段 json 文本装表（⛔ 生产侧别调）。</summary>
+        /// <summary>自检 / 探针用：直接从一段 json 文本装表（⛔ 生产侧别调）。overlay 不随自定义 json 装载。</summary>
         public static void ReloadForTest(string jsonText)
         {
             _doc = null; _byContainer = null; _byDropTable = null; LoadError = null;
+            _modDoc = null; _modByContainer = null; _modByDropTable = null; OfflineModLoadError = null; _modTried = true;
             if (string.IsNullOrEmpty(jsonText)) { LoadError = "空 json"; return; }
             BuildFromJson(jsonText);
         }
 
-        /// <summary>自检收尾：丢回「未加载」（下一次 `EnsureLoaded` 会重新读 Resources）。</summary>
+        /// <summary>自检收尾：丢回「未加载」（下一次 `EnsureLoaded` 会重新读 Resources；overlay 一并复位）。</summary>
         public static void ResetForTest()
         {
             _doc = null; _byContainer = null; _byDropTable = null; LoadError = null;
+            _modDoc = null; _modByContainer = null; _modByDropTable = null; OfflineModLoadError = null; _modTried = false;
         }
 
         static void BuildFromJson(string text)
@@ -188,15 +291,22 @@ namespace CardPresentation
         {
             row = null;
             EnsureLoaded();
-            return !string.IsNullOrEmpty(id) && _byContainer != null && _byContainer.TryGetValue(id, out row);
+            if (string.IsNullOrEmpty(id)) return false;
+            if (_byContainer != null && _byContainer.TryGetValue(id, out row)) return true;
+            row = null;
+            // 🆕 会话451：官方表查不到 → 回落离线 mod overlay（id 带 `offline_mod::` 命名空间，不会与官方重名）。
+            return _modByContainer != null && _modByContainer.TryGetValue(id, out row);
         }
 
-        /// <summary>按 `uniqueId` 取一张掉落表。</summary>
+        /// <summary>按 `uniqueId` 取一张掉落表（官方表优先；🆕 会话451 起查不到回落离线 mod overlay）。</summary>
         public static bool TryGetDropTable(string id, out BoosterDropTableRow row)
         {
             row = null;
             EnsureLoaded();
-            return !string.IsNullOrEmpty(id) && _byDropTable != null && _byDropTable.TryGetValue(id, out row);
+            if (string.IsNullOrEmpty(id)) return false;
+            if (_byDropTable != null && _byDropTable.TryGetValue(id, out row)) return true;
+            row = null;
+            return _modByDropTable != null && _modByDropTable.TryGetValue(id, out row);
         }
 
         /// <summary>权重数组之和（<= 0 表示这张表掷不出来）。</summary>

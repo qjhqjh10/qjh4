@@ -47,6 +47,18 @@ namespace CardPresentation
         /// 自检用：`GridScroll.ClipNode` 直接读得到。</summary>
         ViewportClip _gridVp;
 
+        // 🆕 会话451（新口径 · 对齐原版实拍底部的金色横向滚动条）：生产新增强包页（离线自设店 13 件，内容宽 2853.3 > 视口 1589.3）
+        //   原版 `ScrollRect.m_HorizontalScrollbarVisibility = AutoHide(1)` 在**运行期内容溢出时显示滚动条**（uGUI `ScrollRect.cs:1220-1240`
+        //   `UpdateOneScrollbarVisibility`：非 Permanent 档 `SetActive(hScrollingNeeded)`；`hScrollingNeeded = content.size.x > view.size.x + .01`）。
+        //   旧注释「AutoHide 无条件 SetActive(false)」是误读；原版实拍 `_tmp_view/s450_orig_capture/01_orig_after_nav_shop.png` 底部可见米白滑块。
+        //   旧夹具页（legacy/gold fixture）保持旧行为（建、关），既有 B116_W4/W15 断言一条不动；只有生产 `ProductionPacksActive && IsRealOfferPage` 激活并按 Offset/内容比摆滑块。
+        Transform _packSbRoot, _packSbHandle;
+        // 🆕 会话451续（补齐拖动）：生产九宫格滑块的 9 个子块各挂 WindowButton + PointerLayer.RegisterDrag，直接拖滑块→SetOffset→内容/滑块同步。
+        //   与 `MenuScroll.ScrollbarBinding` 的纵向实现同形（这里只读复用公开的 PointerLayer.RegisterDrag / MenuDraw.PointerFramePxFromDesign，不改共享 MenuScroll）。
+        readonly System.Collections.Generic.List<WindowButton> _packSbDragButtons = new System.Collections.Generic.List<WindowButton>();
+        bool _packSbDragging;
+        float _packSbDragStartPx, _packSbDragStartNorm, _packSbPtrPerDesignX = 1f, _packSbShowW;
+
         /// <summary>🆕 **2026-10-18（N63）**：`TimeCounter` 的两颗字（`RefreshText` / `Time`）——
         /// 换语言时由 <see cref="RefreshLanguageTexts"/> 重设（`Loc` 不发静态事件，见 `Loc.SetLanguage`）。</summary>
         Label _refreshText, _refreshTime;
@@ -486,6 +498,8 @@ namespace CardPresentation
             //   也要吃那颗视口节点。⚠️ **每次 `BuildGrid` 都重赋** —— `Setup()` 会把上一轮那颗节点整棵
             //   销毁，而 `_gridScroll` 是**复用**的（上面那个 `else` 支）⇒ 不重赋就会静默停在已销毁的组件上。
             _gridScroll.ClipNode = _gridVp;
+            // 🆕 会话451：生产增强包页的底部横向滚动条（与 Offset/内容比同步；旧夹具页此调用为空操作）。
+            SyncPackScrollbar(contentW, vpRect);
 
             // 🔴 **`Clip` 与 `ClipSoftness` 那一对（旧写法）已在 2026-10-13 删掉** —— 见 `Setup()` 里
             //    `_gridVp` 那一段：状态现在长在 `Packs Scroll View/Viewport` 那颗 `ViewportClip` 上，
@@ -2027,8 +2041,26 @@ namespace CardPresentation
                 return got;
             }
             var oc = OfflineShopLedger.LastOutcome;
+            // 🆕 会话451续（用户：可以装入复刻游戏内部的就放在游戏内部；购买/发卡本地离线模拟不联网）：
+            //   生产自有离线店（`IsOfflineModStoreOffer`）对齐原版静态真值「买成功即开」：账本已扣金币→入真实库存1→立刻走已验证的
+            //   `OpenRealOwnedContainer`（严格 ShowOwnedContainer：扣库存1→overlay 五槽/30 保底摇5张→发卡入库），成功后库存回0、货架价签回实际金币价；
+            //   若开包窗因任何原因没开成：不谎报，库存仍1，回退到「打开 (1)」手动路径（`OpenRealOwnedContainer` 失败分支会出声/计数）。
+            //   旧官方 11 容器夹具（PHC 合成价）保持两步入账（买后 Open(1)，不自动开）逐条不变。
+            if (o.IsOfflineModStoreOffer)
+            {
+                bool autoOpened = false;
+                try { autoOpened = OpenRealOwnedContainer(idx); }
+                catch (System.Exception e) { Debug.LogWarning("[Shop] 买后自动开包异常：" + e.GetType().Name + "：" + e.Message + " ⇒ 库存已入库，保留手动「打开 (1)」路径"); }
+                if (!autoOpened)
+                {
+                    Debug.LogWarning("[Shop] 「" + o.Name + "」已扣款并入库（钱包 " + oc.WalletBefore + " → " + oc.WalletAfter + "，库存 " + oc.OwnedBefore + " → " + oc.OwnedAfter
+                                     + "），但买后自动开包未成功 ⇒ 保留真实库存 " + ShopData.OwnedOf(_page, idx) + "，货架刷成手动「打开(n)」可再点；不重复扣款");
+                    Setup();
+                }
+                return got;
+            }
             Debug.Log("[Shop] 真实容器购买成功：`" + o.ContainerId + "` · 扣 " + oc.PriceAmount + " " + oc.Currency + "（钱包 " + oc.WalletBefore + " → " + oc.WalletAfter
-                      + "）· 真实容器库存 " + oc.OwnedBefore + " → " + oc.OwnedAfter + " · 已落盘；刷新货架为 `Open (" + oc.OwnedAfter + ")`（不自动开包，玩家点 Open 走真五槽）");
+                      + "）· 真实容器库存 " + oc.OwnedBefore + " → " + oc.OwnedAfter + " · 已落盘；刷新货架为 `Open (" + oc.OwnedAfter + ")`（旧官方夹具：两步开包，玩家点 Open 走真五槽）");
             Setup();   // 价签从带价变为官方 Open (n)；重建同一页（含新库存）
             return got;
         }
@@ -2073,10 +2105,12 @@ namespace CardPresentation
         /// `m_SizeDelta (-509.1857, 5.469)` · `m_Pivot (0,0)`；父 = `Packs Scroll View` **1589.30 × 1009.06**
         /// （= <see cref="FlexScrollView"/>）⇒ 宽 `1589.30 − 509.1857` = **1080.114**、高 **5.469**，
         /// 距父**下沿** 15.14 ⇒ 折成本文件这套「像素、y 向下」= `504.33, 1059.39 → 1584.44, 1064.86`。</para>
-        /// <para>⚠️ 原版这颗 **`m_IsActive: 0`**；且 `Packs Scroll View` 的 `ScrollRect.m_HorizontalScrollbarVisibility = 1`
-        /// （**AutoHide**；`&114470112387431263`）⇒ uGUI `ScrollRect.UpdateOneScrollbarVisibility` 对**非 `Permanent`** 档
-        /// **无条件 `SetActive(false)`** ⇒ 原版整棵（连同下面 4 颗箭头）**恒不显示** = 死装饰。
-        /// 我们**照 `activeSelf` 摆**：建、但关。⛔ 别改成显示，也⛔ 别给它编交互（`Assembly-CSharp` 全仓 0 处按名引用）。</para></summary>
+        /// <para>⚠️ 原版这颗 **`m_IsActive: 0`**；且 `Packs Scroll View` 的 `ScrollRect.m_HorizontalScrollbarVisibility = 1`（**AutoHide**）。
+        /// 🆕 会话451 订正：旧注写「AutoHide ⇒ uGUI 无条件 SetActive(false) ⇒ 恒不显示」是**误读** —— 实读
+        /// `Library/PackageCache/com.unity.ugui@…/Runtime/UGUI/UI/Core/ScrollRect.cs:1094-1110,1220-1240`：`hScrollingNeeded` 在运行时 =
+        /// `m_ContentBounds.size.x > m_ViewBounds.size.x + 0.01`，`UpdateOneScrollbarVisibility` 非 Permanent 档 `SetActive(hScrollingNeeded)`。
+        /// ⇒ 内容溢出的原版运行期**显示**本件；原版实拍 `_tmp_view/s450_orig_capture/01_orig_after_nav_shop.png` 底部金色/米白滑块可见。
+        /// 生产增强包页（13 件，溢满）由 `SyncPackScrollbar` 激活并按 Offset/内容比摆滑块；**旧夹具页仍照旧建、关**（B116_W4/W15 原样）。</para></summary>
         public static readonly PxRect ScrollbarH = new PxRect(504.33f, 1059.39f, 1584.44f, 1064.86f);
 
         /// <summary>`Scrollbar Horizontal/Arrow Left 1`（`RT &224320256170494724`：锚点 `(0,0.5)` · `pos (3.8147E-06, 0)` ·
@@ -2102,8 +2136,8 @@ namespace CardPresentation
         /// 🆕 **2026-11-02（`B116_W25` · `B-330`）多出第 6 颗 `Background`**：原版父件**自身**挂着一颗红底
         /// `Image`，而本工程的图像只能落在节点上 ⇒ 用子件表达它，并放在五颗原版子件**之后**（`index 5`）。
         /// ⛔ 前五颗的次序判据一个字没动（`Editor/B116W4_Assert.cs` 的 D-⓪/D-① 逐位比）。</para>
-        /// <para>🔴 **建完就 `SetActive(false)`**：照原版 `m_IsActive: 0`（运行时 `ScrollRect` 的 AutoHide 还会再关一次）——
-        /// 所以这整棵**今天是看不见的**，它的价值是**节点级闭合**（`B-320` 的判据就是「节点在不在」）。</para></summary>
+        /// <para>🔴 **旧夹具页建完 `SetActive(false)`**（沿用 `m_IsActive: 0` 出厂态）；🆕 会话451：生产增强包页（`ProductionPacksActive && IsRealOfferPage`）
+        /// 按 uGUI AutoHide 运行时真值在内容溢出时显示，滑块由 `SyncPackScrollbar` 缩放/定位（透明整卡/箭头九宫格参数一字未动）。</para></summary>
         void BuildScrollbarHorizontal(Transform sv)
         {
             if (sv == null) return;
@@ -2119,7 +2153,81 @@ namespace CardPresentation
             BuildArrowFlip(sb, "Arrow Left 1", ArrowLeft1);
             BuildArrowFlip(sb, "Arrow Left 1 2", ArrowLeft1B);
             BuildScrollbarBack(sb);   // 🆕 `B116_W25`（账 `B-330`）：原版挂在 `Scrollbar Horizontal` **自身**上的红底（五颗之后，见类尾）
-            sb.gameObject.SetActive(false);
+            // 🆕 会话451：生产增强包页（ProductionPacksActive && IsRealOfferPage）显示；旧夹具/legacy 仍按旧口径建、关（B116_W4/W15 原样）。
+            _packSbRoot = null; _packSbHandle = null; _packSbDragButtons.Clear(); _packSbDragging = false;
+            if (IsRealOfferPage && ShopStorefrontManifest.ProductionPacksActive)
+            {
+                _packSbRoot = sb;
+                _packSbHandle = sa != null ? sa.Find("Handle") : null;
+                WirePackScrollbarDrag();
+            }
+            sb.gameObject.SetActive(_packSbRoot != null);
+        }
+
+        /// <summary>🆕 会话451续：给生产滑块九宫格子块挂可拖（原版 Scrollbar Handle 可拖；只影响生产增强包页）。失败只出声，静态展示/滚轮/拖内容仍可用。</summary>
+        void WirePackScrollbarDrag()
+        {
+            _packSbDragButtons.Clear();
+            if (_packSbHandle == null) return;
+            try
+            {
+                var quads = _packSbHandle.GetComponentsInChildren<ImageQuad>(true);
+                for (int i = 0; i < quads.Length; i++)
+                {
+                    var q = quads[i];
+                    if (q == null) continue;
+                    var wb = q.GetComponent<WindowButton>();
+                    if (wb == null) wb = q.gameObject.AddComponent<WindowButton>();
+                    wb.target = q;          // 原版 m_TargetGraphic = Handle 的 Image（九宫格九块各自为政、同色偏）
+                    wb.tintOnHover = true;  // 与 MenuScroll.ScrollbarTint 同源（WindowButton 的 Highlight/Pressed 常量）
+                    PointerLayer.RegisterDrag(wb, pos => PackScrollbarDrag(pos), pos => _packSbDragging = false);
+                    _packSbDragButtons.Add(wb);
+                }
+                Vector2 c = new Vector2(SlidingArea.CX, SlidingArea.CY);
+                float p0 = MenuDraw.PointerFramePxFromDesign(c, _packSbHandle).x;
+                float p1 = MenuDraw.PointerFramePxFromDesign(new Vector2(c.x + 1f, c.y), _packSbHandle).x;
+                float k = p1 - p0;
+                _packSbPtrPerDesignX = Mathf.Abs(k) < 1e-4f ? 1f : k;
+            }
+            catch (System.Exception e) { Debug.LogWarning("[Shop] 生产横向滚动条拖拽登记异常（不影响显隐/滚轮/拖内容）：" + e.GetType().Name + "：" + e.Message); }
+        }
+
+        /// <summary>自检读口：生产九宫格滑块挂了几个可拖命中件（正常 9 = 九宫格 9 块；旧夹具页 0）。</summary>
+        public int PackScrollbarDragPiecesForTest { get { return _packSbDragButtons.Count; } }
+
+        /// <summary>滑块拖动（指针帧 px；与 MenuScroll.ScrollbarDragTo 同口径：起始归一化位置 + 横向位移/可走宽度）。</summary>
+        void PackScrollbarDrag(Vector2 px)
+        {
+            if (_gridScroll == null || _gridScroll.MaxOffset <= 0f) return;
+            float trackW = SlidingArea.W, showW = _packSbShowW;
+            float travel = trackW - showW;
+            if (travel <= 0.01f) return;
+            if (!_packSbDragging) { _packSbDragging = true; _packSbDragStartPx = px.x; _packSbDragStartNorm = Mathf.Clamp01(_gridScroll.Offset / _gridScroll.MaxOffset); }
+            float k = Mathf.Abs(_packSbPtrPerDesignX) < 1e-4f ? 1f : _packSbPtrPerDesignX;
+            float dxDesign = (px.x - _packSbDragStartPx) / k;
+            _gridScroll.SetOffset(Mathf.Clamp01(_packSbDragStartNorm + dxDesign / travel) * _gridScroll.MaxOffset);
+        }
+
+        /// <summary>🆕 会话451：生产增强包页的横向滚动条（原版 AutoHide 在溢出时显示；滑块占轨道 = 视口/内容，左沿随 Offset 线性移动）。
+        /// 旧夹具页（_packSbRoot==null）逐像素不变。Handle 是九宫格根：按比例缩根 X 并移到目标中心（子块随根缩放）。</summary>
+        void SyncPackScrollbar(float contentW, PxRect vp)
+        {
+            if (_packSbRoot == null) return;
+            float maxOff = Mathf.Max(0f, contentW - vp.W);
+            bool show = maxOff > 0.01f;
+            if (_packSbRoot.gameObject.activeSelf != show) _packSbRoot.gameObject.SetActive(show);
+            if (!show || _packSbHandle == null || _gridScroll == null) return;
+            float ratio = Mathf.Clamp01(vp.W / Mathf.Max(1f, contentW));
+            float trackW = SlidingArea.W;
+            float showW = Mathf.Max(1f, trackW * ratio);
+            _packSbShowW = showW;
+            float norm = Mathf.Clamp01(_gridScroll.Offset / maxOff);
+            float x1 = SlidingArea.x1 + norm * (trackW - showW);
+            float cx = x1 + showW * 0.5f;
+            // 根按原全宽建（子块坐标以根中心为基准）⇒ 先把根中心摆到目标滑块中心，再把根 X 缩放为 ratio；视觉宽 = 原宽×ratio = showW。
+            MenuDraw.ApplyPxRect(_packSbHandle, _packSbHandle.parent,
+                new PxRect(cx - trackW * 0.5f, SlidingArea.y1, cx + trackW * 0.5f, SlidingArea.y2));
+            _packSbHandle.localScale = new Vector3(ratio, 1f, 1f);
         }
 
         /// <summary>一颗「原版挂了 `UIFlippable`（水平镜像）」的箭头静态件。</summary>

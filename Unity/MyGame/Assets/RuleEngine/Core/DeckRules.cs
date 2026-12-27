@@ -83,6 +83,10 @@ namespace RuleEngine
         //   我们这一档是**为了把两句话分开**才造的枚举值，键名取原版实有的那一条）。
         //   ⚠️ **追加在枚举末尾**（⛔ 别插中间：枚举序号一旦位移，按号取值的地方会静默错位）。
         LegendaryTotalExceeded, InvalidArmy, InvalidCard,   // ← `InvalidArmy` 见文件尾 partial 的 `IsNeutralFaction`/`DeckArmy` 那段（2026-10-31 `B105_W4`；写成同一行 = 零行数变化，本文件被账按行号引用）｜🆕 `InvalidCard`（2026-11-03 `B121_WC` · 账 `B120-E03g`）= 原版 `CardDeck__CanAddCard.c:40` 的具名键 `MenuDeck/Error/InvalidCard`（官方表 EN/ZH 齐全 ⇒ `Loc.T` 取得到）：**卡自己的规则不许进任何卡组**（`CardDef.NotDeckable`）。判据/为什么不能并进 `EffectOnlyCard` → 文件尾 `IsNotDeckable` 的 doc。
+        // 🆕 2026-12-27（会话452 续）：事件禁卡。原版 `DeckError.InvalidDeckBannedCards = 3`（`DeckError.cs`）；复刻枚举按既有约定**追加在末尾**（不挪旧下标）。
+        //    校验产出 = 原版 `DeckUtility.ValidateDeck` 的错码 3（督军或 cardLibrary 里任何一张被 `CustomGameModeEvent.GetBaseData().IsCardBanned` 命中）；
+        //    「加一张」的入口结果也借用这一档，由显示层按「加牌」语境出原版那条 `MenuDeck/Error/ThisCardIsBanned`（见 `DeckRulesBanned.cs` 文件头）。
+        InvalidDeckBannedCards,
     }
 
     public static partial class DeckRules
@@ -469,6 +473,9 @@ namespace RuleEngine
             // ② 督军位
             if (warlord == null) return DeckError.NoWarlord;
             if (warlord.Type != "hero") return DeckError.WarlordNotHero;
+            // 🆕 2026-12-27（会话452 续）：事件禁卡（原版 `DeckUtility__ValidateDeck.c:38-41`：hero 类型/阵营过闸后、进卡表逐张校验**之前**先问 `playEventData2.IsCardBanned(deck.deckHero)` ⇒ 错码 3 `InvalidDeckBannedCards`）。
+            //    ⚠️ 只查督军 + 下面的 cardLibrary；原版 `ValidateDeck` 不读防御卡字段 ⇒ 防御卡位这里不查（见 `DeckRulesBanned.cs` 文件头 ③）。
+            if (IsBannedInActiveEvent(warlord.Id)) return DeckError.InvalidDeckBannedCards;
 
             // ③ 防御卡位 —— 🔴 **2026-09-26 改成「可带可不带」**（原来要求恰好 1 张）
             //    判据（唯一）→ `资料/加时与冲突模式_原版规格.md` §2.7c：
@@ -497,6 +504,11 @@ namespace RuleEngine
             //     原来的 `IsEffectOnly(c.Subtype)`（按兵种猜的三类）**已删** —— 见那个方法的订正注。
             foreach (var c in cards)
                 if (IsNotDeckable(c)) return DeckError.InvalidCard; else if (CannotAddToDeck(c)) return DeckError.EffectOnlyCard;   // 🆕 2026-11-03（`B121_WC` · `B120-E03g`）：`NotDeckable` 排在准入判据之前（同一物理行追加 = 零行数漂移）
+
+            // 🆕 2026-12-27（会话452 续）：事件禁卡（原版 `DeckUtility__ValidateDeckCards.c:85-92`：逐张过完 类型/准入/阵营 之后、**同名上限与张数之前** `IsCardBanned(card)` ⇒ 错码 3 `InvalidDeckBannedCards`）。
+            //    `cards` 里是 `ResolveEntry` 归回的原卡 ⇒ 异画条目 `#HB_x` 也按原卡 id 查同一张禁卡表；无活动/空表 ⇒ `IsBannedInActiveEvent` 恒 false（零变化）。
+            foreach (var c in cards)
+                if (IsBannedInActiveEvent(c.Id)) return DeckError.InvalidDeckBannedCards;
 
             // ⑦ 同名上限
             var copies = new Dictionary<string, int>();
@@ -599,6 +611,9 @@ namespace RuleEngine
             //   🔴 `MaxCopiesReached` 的文案带 **`{0}`**（= 同名份数上限）⇒ 上屏前必须填数；**本层拿不到那张卡** ⇒ `ErrorTextKey(e)` 的默认档（`copiesCap < 0`）退回 `InvalidDeck`（⛔ 绝不把 `{0}` 印到屏幕上），**拿得到上限时才走具名键**。✅ 接线已落（2026-11-04 `B142-E4`）：`DeckRuntime.DeckErrorText(e, copiesCap)` 填 `{0}` —— 剩 `DeckEditorState.TryAdd` 那一行传上限（白名单外，已上报）。
             //   `Tip/DeckFull` 与 `MaxLegendayCopiesReached` 都**没有**占位符 ⇒ 已进 `HasOfficialNamedKey`。
             if (e == DeckError.LegendaryTotalExceeded) return TermPrefix + "MaxLegendayCopiesReached"; if (e == DeckError.CopyLimitExceeded) return TermPrefix + "MaxCopiesReached"; if (e == DeckError.TooManyCards) return "MenuDeck/Tip/DeckFull";
+            // 🆕 会话452 续：事件禁卡 —— 原版 `DeckError.InvalidDeckBannedCards=3` 经 `ToRawLocalizationString` 的具名键（官方 en `The deck has banned cards` / zh `卡组有禁用的张牌`）。
+            //    ⚠️ `ThisCardIsBanned`（「加一张」被拒那条）是另一条键，只在 `DeckRuntime` 的加牌出口用，⛔ 别混进这里。
+            if (e == DeckError.InvalidDeckBannedCards) return TermPrefix + "InvalidDeckBannedCards";
             return TermPrefix + e;
         }
 
@@ -635,6 +650,7 @@ namespace RuleEngine
         {
             return e == DeckError.InvalidDeck                 // `MenuDeck/Error/InvalidDeck`（原版有）
                 || e == DeckError.EffectOnlyCard              // `Describe` 已把它映射成 `InvalidCard`（原版有；🆕 2026-11-04 `B141 · W31` 订正 —— 原来写的 `InvalidDeck` 是兜底，不是原版那一支）
+                || e == DeckError.InvalidDeckBannedCards
                 || e == DeckError.LegendaryTotalExceeded || e == DeckError.InvalidArmy || e == DeckError.InvalidCard || e == DeckError.TooManyCards || e == DeckError.CopyLimitExceeded;  // 前者 = `MaxLegendayCopiesReached`；`InvalidArmy` = 原版 `CardDeck.CanAddCard` 的具名键（判据见文件尾 `DeckArmy` 那段）；🆕 `InvalidCard` = `CardDeck__CanAddCard.c:40` 的具名键；🆕 2026-11-04（`B141 · W31` · 3-18）`TooManyCards` = `MenuDeck/Tip/DeckFull`（`.c:166-174`，无占位符 ⇒ 能直接上屏）；🆕 2026-11-04（`B142-E4`）`CopyLimitExceeded` = `MenuDeck/Error/MaxCopiesReached`（官方 EN/ZH 两表真有；⚠️ 它的**文案**带 `{0}`）—— 这说的是「原版表里**有没有这条键**」，与「拿不拿得到上限」是两件事：**能不能上屏由 `ErrorTextKey` 判**（`copiesCap < 0` ⇒ 退回 `InvalidDeck`，⛔ 绝不把 `{0}` 印到屏幕上）｜✅ 已复刻（2026-11-04 · B142-E4 · 断言 `B142_E4_Assert` B1/B2）
         }
 
@@ -659,6 +675,7 @@ namespace RuleEngine
                 case DeckError.NoWarlord: return "MissingHero";
                 case DeckError.TooFewCards:
                 case DeckError.TooManyCards: return "IncompleteDeck";
+                case DeckError.InvalidDeckBannedCards: return "InvalidDeckBannedCards";   // 原版 `DeckError` 6 值之一（=3）
                 default: return "InvalidDeck";
             }
         }

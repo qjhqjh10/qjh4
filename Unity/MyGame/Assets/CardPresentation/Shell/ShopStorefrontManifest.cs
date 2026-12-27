@@ -85,12 +85,33 @@ namespace CardPresentation
         public const string SourceReal = "原版 prefab `Packs Tab`/`BoosterShopTab` + 只读 booster_tables.json 的 11 个原版 ShopContainer";
         public const string SourceGold = "原版 prefab `Gold Tab`/`GoldShopTab` + 官方词条 ShopOffers/GoldTier1..5 · ShopOffers/Descriptions/GoldPackage · MenuShop/ShopItemType/Gold；价格/艺术资源无本地真值（🔶 不编）";
         public const string SourceFixture = "🔶 自己设计（非原版）· OfflineFixture 离线自编样例（B6 Catalog 真卡面未恢复）";
+        /// <summary>🆕 会话451：生产唯一页签的来源标注 —— 原版离线 mod + 假服务器自设店（内容非官方）。</summary>
+        public const string SourceOfflineModStore = "🔶 自己设计（非原版 · 离线自设计）· 原版离线 mod + 假服务器自设店 OfflineStorePacks（13 件 OfflineOfferBooster_*，price gold 0）· 原版 Packs Tab/BoosterOfferContainer 版式 · 非官方选品/报价/掉落率";
 
         /// <summary>旧 `fixture.daily` 页的 Note（只出现在夹具模式）。</summary>
         const string NoteLegacyDaily = "🔶 离线自编样例（3 件）—— 原版没有 DailyShopTab；仅夹具模式挂载，生产页 1 已是原版 Gold Tab（GoldShopTab/Flexible 两行）";
 
-        /// <summary>🆕 会话447：生产清单（4 条）。[0] Packs 真实卡包 · [1] Gold 真实金币包 · [2]/[3] 显式离线样例。</summary>
+        /// <summary>🆕 会话451（新口径 · 用户 2026-12-27）：**生产清单只有 1 条 = 原版「离线 mod + 假服务器」实际露出的唯一页签「增强包」**。
+        /// 依据：原版实拍 `_tmp_view/s450_orig_capture/01_orig_after_nav_shop.png` 只有增强包一颗页签；原版收到 `HandlerData.Shops.RawEvents`
+        /// 唯一有 offers 的 store 是 `OfflineStorePacks`（13 项），Gold/Daily/Items/VIP 在原版此状态下都不露出。
+        /// 数据源 = `ShopOfflineModShelf`（🔶 离线 mod 自设的 13 个免费卡包，gold 0 占位价）；版式仍是原版 Packs Tab / BoosterOfferCell。
+        /// ⛔ 真钱 Gold 页、Daily/Items/VIP 样例全部退出生产；只在下方 `GoldFixtureEntries` / `LegacyFixtureEntries` 显式夹具里保留给既有断言。</summary>
         public static readonly ShopStorefrontEntry[] ProductionEntries =
+        {
+            new ShopStorefrontEntry
+            {
+                StableId = "store.packs", Label = "Boosters", Kind = ShopStoreKind.OriginalPrefabRealShelf,
+                Prefab = "Packs Tab", Tab = WindowTabType.ShopCrates,
+                Term = "MenuShop/ShopItemType/BoosterPacks", Icon = "40K_shop_bt_boosters", Enabled = true,
+                InstId = "ShopMenu_BoostersButton", Flexible = true, TimerAsText = false,
+                Builder = ShopCellBuilder.BoosterOfferCell, Source = SourceOfflineModStore,
+                Note = "🔶 原版离线 mod + 假服务器自设店（非官方选品/报价）：OfflineStorePacks 13 件 OfflineOfferBooster_* · 原版 Packs Tab/BoosterOfferContainer 版式 · 仅增强包一颗页签 · gold 0 为离线自设计免费占位（非官方价）",
+            },
+        };
+
+        /// <summary>🆕 会话451：**Gold 真页显式夹具清单**（= 会话447–450 的旧生产清单 4 条，逐字段相同；会话451 起原版假服务器驱动下不露出 Gold，故退出生产）。
+        /// 仅供 `Editor/ShopGoldCatalog_Assert.cs`（GLD-*）自建商店窗验收 Gold Tab/GoldOfferShelf/GoldOfferCell 用；Player 生产永不见。</summary>
+        public static readonly ShopStorefrontEntry[] GoldFixtureEntries =
         {
             new ShopStorefrontEntry
             {
@@ -99,7 +120,7 @@ namespace CardPresentation
                 Term = "MenuShop/BoosterPackStore", Icon = "40K_shop_bt_boosters", Enabled = true,
                 InstId = "ShopMenu_BoostersButton", Flexible = true, TimerAsText = false,
                 Builder = ShopCellBuilder.BoosterOfferCell, Source = SourceReal,
-                Note = "真实卡包货架：11 个原版容器（BoosterOfferShelf）· 原版 Booster Offer Container 版式（BoosterOfferCell）· 无 header 计时 · 无价 -- 硬禁（Phase C 账本已接，生产报价 0/11）",
+                Note = "夹具模式下的旧 Packs 真实容器页（官方 11 个 ShopContainer，BoosterOfferShelf）· 仅 Gold 夹具清单/旧断言用",
             },
             new ShopStorefrontEntry
             {
@@ -108,7 +129,7 @@ namespace CardPresentation
                 Term = "MenuShop/RMGoldStore", Icon = "40k_shop_bt_gold", Enabled = true,
                 InstId = "ShopMenu_GoldButton", Flexible = true, TimerAsText = false,
                 Builder = ShopCellBuilder.GoldInAppOfferCell, Source = SourceGold,
-                Note = "真实金币包页（GoldShopTab ↔ Gold Tab）：官方 GoldTier1..5 = 400/900/2000/5250/11500 Gold · 原版 InAppOfferContainer 版式（GoldOfferCell）· 无 header/计时 · 真钱 IAP 无本地价 ⇒ -- 灰硬禁（不假支付）",
+                Note = "🔶 显式夹具（非生产）：GoldShopTab ↔ Gold Tab 版式 + 官方 GoldTier1..5 词条；原版假服务器驱动下不露出 Gold 页；真钱 IAP 无本地价 ⇒ -- 灰硬禁",
             },
             new ShopStorefrontEntry
             {
@@ -117,7 +138,7 @@ namespace CardPresentation
                 Term = "MenuShop/ShopItemType/Cosmetics", Icon = "40k_shop_bt_ticket", Enabled = true,
                 InstId = "ShopMenu_ItemsButton", Flexible = false, TimerAsText = false,
                 Builder = ShopCellBuilder.LegacyCatalog, Source = SourceFixture,
-                Note = "🔶 离线自编样例（3 件）—— 真实每日选品/Cosmetics 目录与原版 Card Drawer 卡面仍未恢复（B6 开放）",
+                Note = "🔶 离线自编样例（3 件）—— 仅 Gold 夹具清单；原版假服务器驱动下不露出",
             },
             new ShopStorefrontEntry
             {
@@ -126,7 +147,7 @@ namespace CardPresentation
                 Term = "MenuShop/VIPCardStore/Title", Icon = "40K_shop_bt_cards_vip", Enabled = true,
                 InstId = "ShopMenu_VipButton", Flexible = false, TimerAsText = true,
                 Builder = ShopCellBuilder.LegacyCatalog, Source = SourceFixture + "；壳/页头/遮罩按原版 prefab `Card Shop VIP Tab Variant`",
-                Note = "🔶 离线自编样例（仅 1 件商品档 VIP Wildcard Bundle；自编假卡包 VIP Booster Cache 已下线未挂载）—— VIP 资格 known/unknown 与真实货架未做",
+                Note = "🔶 离线自编样例（仅 1 件商品档 VIP Wildcard Bundle）—— 仅 Gold 夹具清单；原版假服务器驱动下不露出",
             },
         };
 
@@ -185,6 +206,7 @@ namespace CardPresentation
         //   · 显式测试接缝 `SetLegacyFixturePagesForTest` 仍可强制切换（先写值并置已解析，不再探测）。
         static bool _legacyFixturePages;        // 解析后的值（字段初始化器 = 托管默认 false，⛔ 不调 Unity API）
         static bool _legacyFixtureResolved;     // 是否已解析 / 已被测试接缝显式赋值
+        static ShopStorefrontEntry[] _overrideEntries;   // 🆕 会话451：显式夹具覆盖（GoldFixtureEntries）；null = 按 _legacyFixturePages 选
 
         /// <summary>Editor 批处理默认判定（纯托管，懒解析一次）。⛔ 别改回 `UnityEngine.Application.isBatchMode` 的字段初始化器/cctor 调用。</summary>
         static bool ResolveLegacyFixtureDefault()
@@ -217,19 +239,44 @@ namespace CardPresentation
             }
         }
 
-        /// <summary>当前生效清单（生产 4 条 / 夹具 4 条）。既有读口名字保持不变。</summary>
-        public static ShopStorefrontEntry[] Entries { get { return LegacyFixturePagesForTest ? LegacyFixtureEntries : ProductionEntries; } }
+        /// <summary>当前生效清单：显式覆盖（Gold 夹具 4 条）→ 否则 旧样例夹具 4 条 / 生产 1 条。既有读口名字保持不变。</summary>
+        public static ShopStorefrontEntry[] Entries
+        {
+            get
+            {
+                if (_overrideEntries != null) return _overrideEntries;
+                return LegacyFixturePagesForTest ? LegacyFixtureEntries : ProductionEntries;
+            }
+        }
 
-        /// <summary>🆕 会话447（🔶 仅测试接缝）：切换 Pages 用生产清单还是旧样例夹具清单，并原地重写 `ShopData.Pages`。
-        /// 只应在自建商店窗之前调用；新 Gold/Catalog 断言在 try/finally 里切生产再还原。Player 构建永不走这里。</summary>
+        /// <summary>🆕 会话451：当前是不是**新口径生产货架**（唯一页签 store.packs → `ShopOfflineModShelf` 13 件）。
+        /// false = 显式夹具（旧官方容器 11 件 `BoosterOfferShelf` / Gold / Daily / Items / VIP）。</summary>
+        public static bool ProductionPacksActive { get { return ReferenceEquals(Entries, ProductionEntries); } }
+
+        static void PublishPages()
+        {
+            // 🆕 会话451：整份替换（生产 1 条 vs 夹具 4 条长度不同）；顺手清货架按语言缓存，避免沿用上一模式的数组。
+            ShopData.Pages = BuildPages();
+            ShopData.ResetRealShelfCacheForTest();
+        }
+
+        /// <summary>🆕 会话447 / 451（🔶 仅测试接缝）：切换 Pages 用生产清单（1 条）还是旧样例夹具清单（4 条），并整份重写 `ShopData.Pages` + 清缓存。
+        /// 只应在自建商店窗之前调用；断言在 try/finally 里还原。Player 构建永不走这里。</summary>
         public static void SetLegacyFixturePagesForTest(bool legacy)
         {
+            _overrideEntries = null;
             _legacyFixturePages = legacy;
             _legacyFixtureResolved = true;     // 会话447：显式接缝优先级最高，不再做批处理默认探测
-            var built = BuildPages();
-            var pages = ShopData.Pages;
-            if (pages == null) return;
-            for (int i = 0; i < pages.Length && i < built.Length; i++) pages[i] = built[i];
+            PublishPages();
+        }
+
+        /// <summary>🆕 会话451（🔶 仅测试接缝）：把 Gold 真页作为**显式夹具**挂上（GoldFixtureEntries = 旧 447–450 生产清单 4 条）；false = 清覆盖回到当前 legacy/production 选择。
+        /// 仅供 ShopGoldCatalog_Assert 等验收 Gold 版式/官方词条/硬禁；⛔ Player 生产没有 Gold 页。</summary>
+        public static void SetGoldFixturePagesForTest(bool on)
+        {
+            if (on) { _overrideEntries = GoldFixtureEntries; _legacyFixturePages = false; _legacyFixtureResolved = true; }
+            else _overrideEntries = null;
+            PublishPages();
         }
 
         /// <summary>把当前生效清单转成 `ShopData.Pages`（值拷贝；测试改 `Pages[i].TimerAsText` 不会污染清单正本）。</summary>

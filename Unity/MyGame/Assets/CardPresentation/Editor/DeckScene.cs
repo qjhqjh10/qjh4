@@ -1406,6 +1406,9 @@ public static class DeckScene
             B116W36_Assert.Run(); _sink.Pass += B116W36_Assert.Pass; _sink.Fail += B116W36_Assert.Fail; /* 🔴 B-339（B116_W38）：卡组库**跨窗存活** ⇒ 保存失败支也关窗、库内容不丢 */ B116W38_Assert.Run(); _sink.Pass += B116W38_Assert.Pass; _sink.Fail += B116W38_Assert.Fail;
             B105W4_Assert.Run(); _sink.Pass += B105W4_Assert.Pass; _sink.Fail += B105W4_Assert.Fail;            B106W7_Assert.Run(); _sink.Pass += B106W7_Assert.Pass; _sink.Fail += B106W7_Assert.Fail; B111R1WB_Assert.Run(); _sink.Pass += B111R1WB_Assert.Pass; _sink.Fail += B111R1WB_Assert.Fail;   TestDoneHighlightToggler(); B107_W14_Assert.Reset(); B107_W14_Assert.RunStatic(); B107_W14_Assert.RunDeckScene(_rt); _sink.Pass += B107_W14_Assert.Pass; _sink.Fail += B107_W14_Assert.Fail; B121_WC_Assert.Run(); _sink.Pass += B121_WC_Assert.Pass; _sink.Fail += B121_WC_Assert.Fail; /* 🆕 2026-11-03（B123-C2）：卡组编辑窗 Clear filters 三处同批 + 死回调 + 空名 + 队列钉子（A0–A17）；同一物理行追加 ⇒ 行数零变化。 */ B123_C2_Assert.Run(); _sink.Pass += B123_C2_Assert.Pass; _sink.Fail += B123_C2_Assert.Fail;   // 🆕 2026-10-31（调度台接线 · W7）：阵营口径按 `deckArmy` / `CanAddHero` 返 `InvalidArmy` / `DeckLibrary.Create` 已封口
 
+            // 🆕 2026-12-27（会话452 续 · 执行代理 DeckFix）：卡组编辑独立缺口 —— 事件禁卡真拦截（加牌/校验/保存）+ 异画进卡组的编辑器真窗 UI + 小冲突传奇总数。
+            //   自建隔离临时档（`MyGame/Temp/_deckfix_452_<tag>.json`）、自还原 Pending/事件/override；结果并进本宿主合计。
+            DeckFix_Assert.Run(); _sink.Pass += DeckFix_Assert.Pass; _sink.Fail += DeckFix_Assert.Fail;
             int total = _sink.Pass + _sink.Fail;
             if (_sink.Fail == 0) Debug.Log(P + $"=== 结束：{_sink.Pass}/{total} 全过 ✅ ===");
             else
@@ -4561,11 +4564,22 @@ public static class DeckScene
             }
             Shoot("deck_filters.png");   // 改版面要看截图（断言测不出「字压住了 / 图标没出来」）
 
-            // 两个开关点了真的改状态（`Upgradable` 在单机必然筛成空 —— 界面上会出声说明，不许静默）
+            // 两个开关点了真的改状态。🆕 2026-12-27（会话452 续）迁移：`Upgradable only` 不再是「单机没有升级系统 ⇒ 恒空」——
+            //   升级系统已在 `CardDetailPopup` + `CardProgress` 落地；`DeckRuntime.NewState()` 已把 `UpgradeAwareFilter` 置 true ⇒
+            //   这里按原版 `UpgradableCardFilter → CheckForCardUpgrade` 同口径（`CardProgress.CanUpgrade`）真筛。旧期望「0」随真实行为迁移（不放宽：仍逐张对期望集合）。
             int visBefore = state.VisibleCards().Count;
+            var upExpect = new List<string>();
+            foreach (var uc in state.VisibleCards()) if (CardProgress.CanUpgrade(uc.Id, uc.Rarity)) upExpect.Add(uc.Id);
+            CheckTrue(upExpect.Count > 0, $"（前提）卡池里至少有一张按 `CardProgress.CanUpgrade` 可升级的卡（实得 {upExpect.Count} / {visBefore}）—— ⛔ 不为 0 才能区分「真筛」与「整表塌掉」");
             _rt.UiFilterRow("$upgradable");
             Check(state.Filter.Upgradable, true, "点 `Upgradable` ⇒ 开关打开");
-            Check(state.VisibleCards().Count, 0, "打开后**一张不剩**（单机没有升级系统 ⇒ 恒空是预期的）");
+            var upGot = state.VisibleCards();
+            Check(upGot.Count, upExpect.Count, "打开后 = 逐张 `CardProgress.CanUpgrade` 为真的集合（原版 `UpgradableCardFilter.Filter` 同口径；旧期望恒 0 已迁移）");
+            var upGotIds = new HashSet<string>();
+            foreach (var uc in upGot) upGotIds.Add(uc.Id);
+            int upMiss = 0; foreach (var id in upExpect) if (!upGotIds.Contains(id)) upMiss++;
+            Check(upMiss, 0, "可升级期望表里的每一张都在结果里（0 漏）");
+            CheckTrue(upGotIds.Count == upGot.Count, "结果无重复卡 id");
             _rt.UiFilterRow("$upgradable");
             Check(state.VisibleCards().Count, visBefore, "再点一下 ⇒ 回到原来的张数");
 

@@ -203,11 +203,16 @@ public static class B97_MENU_Assert
           "MC-1 无在期活动 ⇒ 容器表为空（手挑那 5 张**不进容器表**：原版主菜单根本没有静态卡）");
 
         float off0 = menu.ModeScroll.Offset;
-        menu.ModeScroll.ScrollBy(120f);                       // 触发 `OnChanged` ⇒ `RebuildModeCards(false)` = **增量支**
-        T(menu.ModeScroll.Offset > off0, "MC-2 前提：滚动确实动了（`OnChanged` ⇒ 增量刷新真的跑了一趟）");
+        // 🆕 会话452 golden 7 卡（412×319 spacing14，mod 适配后全部同屏 ≤1920）⇒ 横向滚动行程为 0：ScrollBy 被夹在起点（不再硬造滚动）。
+        menu.ModeScroll.ScrollBy(120f);
+        T(Mathf.Abs(off0) < 0.01f && Mathf.Abs(menu.ModeScroll.Offset) < 0.01f,
+          "MC-2 ★ golden 7 卡全同屏：`ScrollBy(120)` 被夹在起点 0（横向无需滚动；旧手挑大卡可滚行程已废）");
+        // 增量刷新仍要真跑一趟：显式触发 MenuScroll.OnChanged（= ScrollRect 偏移变化那条生产回调）⇒ RebuildModeCards(false)。
+        T(menu.ModeScroll.OnChanged != null, "MC-2b 前提：滚动回调 `OnChanged` 已接（BuildGameModes 设）");
+        if (menu.ModeScroll.OnChanged != null) menu.ModeScroll.OnChanged();
         C(menu.LiveOpContainerCountForTest, 0, "MC-3 增量刷新一趟之后容器表仍为空（没把非容器卡误登记进去）");
 
-        menu.ModeScroll.ScrollBy(-120f);                      // 滚回去（不给后面的断言留状态）
+        menu.ModeScroll.ScrollBy(-120f);                      // 仍被夹在 0（不给后面的断言留状态）
         C(menu.LiveOpContainerCountForTest, 0, "MC-4 再滚回来仍为空");
         C(menu.LiveOpContainerNameForTest(0), (string)null, "MC-5 空表时 `NameForTest(0)` = null（读口本身不抛）");
     }

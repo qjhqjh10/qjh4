@@ -109,8 +109,21 @@ namespace CardPresentation
         /// <summary>🆕 会话446：真实容器报价的**来源证据**（`OfflineBoosterPriceBook` 记录的 Evidence：原版导出文件:行；自检合成价会明写非原版）。自编 fixture/无价 = null。</summary>
         public string PriceEvidence;
 
-        /// <summary>🆕 会话444：这一件是不是「真实容器货架」条目（原版本地 ShopContainer 驱动，交易硬禁）。</summary>
-        public bool IsRealContainerOffer { get { return Source == ShopOfferSource.OriginalContainerDerived && !string.IsNullOrEmpty(ContainerId); } }
+        /// <summary>🆕 会话444：这一件是不是「真实容器货架」条目（原版本地 ShopContainer 驱动，交易硬禁）。
+        /// 🆕 会话451（新口径）：生产货架换成了原版离线 mod + 假服务器的自设店条目（`OfflineModStoreDerived`；容器 id 带 `offline_mod::` 命名空间），
+        /// 它们同样有真实可掷的 5 槽容器/掉落表（BoosterTables overlay）⇒ 一并归入「真实容器条」，走同一套 BoosterInfoPopup / Open(n) 真开包 / 账本交易路径。
+        /// 旧 `OriginalContainerDerived`（官方 11 SO）只在显式夹具模式见，仍为 true。</summary>
+        public bool IsRealContainerOffer
+        {
+            get
+            {
+                return (Source == ShopOfferSource.OriginalContainerDerived || Source == ShopOfferSource.OfflineModStoreDerived)
+                       && !string.IsNullOrEmpty(ContainerId);
+            }
+        }
+
+        /// <summary>🆕 会话451：这一件是不是原版离线 mod 自设店条目（🔶 非官方报价/选品，见 ShopOfflineModShelf）。</summary>
+        public bool IsOfflineModStoreOffer { get { return Source == ShopOfferSource.OfflineModStoreDerived; } }
 
         /// <summary>🆕 会话447（Gold Tab 真页）：官方档位 1..5（`ShopOffers/GoldTierN`）；非 Gold 条目 = 0。</summary>
         public int GoldTier;
@@ -234,10 +247,11 @@ namespace CardPresentation
         }
 
         /// <summary>页表 = 离线 storefront 清单（🆕 会话444；会话447 起 Gold 真页进入生产清单）。
-        /// **生产清单**：0 Packs 真实卡包（11 原版容器）· 1 Gold 真页（原版 Gold Tab / 官方 GoldTier1..5）· 2 Items 🔶 离线样例 · 3 VIP 🔶 离线样例。
-        /// 旧 Daily 自造样例只在显式夹具清单（`ShopStorefrontManifest.LegacyFixtureEntries` · Editor 批处理旧断言）出现，⛔ 不在生产清单。
-        /// ⚠️ `SetLegacyFixturePagesForTest` 会原地重写本数组（只测试用）；Player 构建恒为生产清单。</summary>
-        public static readonly PageSpec[] Pages = ShopStorefrontManifest.BuildPages();
+        /// 🆕 会话451（新口径 · 用户 2026-12-27）：**生产清单只剩 1 条** = 原版「离线 mod + 假服务器」实际露出的唯一页签「增强包」
+        /// （`ShopOfflineModShelf` 的 13 件免费卡包）。Gold / Items / VIP / Daily 全部退出生产，只在显式夹具清单/测试接缝里保留。
+        /// ⚠️ 会话451 起本字段不再 `readonly`：`SetLegacyFixturePagesForTest` / `SetGoldFixturePagesForTest` 换清单时**整份替换**
+        /// （生产 1 条 / 夹具 4 条长度不同，旧实现只原地覆盖前 4 格会留旧页尾巴）。Player 构建恒为生产清单。</summary>
+        public static PageSpec[] Pages = ShopStorefrontManifest.BuildPages();
 
         /// <summary>母版键那张图（`TabButtons.tabButtonPrefab` 的 `Shop Icon` = `40K_shop_bt_boosters`）。</summary>
         public const string MasterKeyIcon = "40K_shop_bt_boosters";
@@ -272,12 +286,30 @@ namespace CardPresentation
         // 🆕 会话444（B2 Phase B 第一片）：第 0 页 = **真实卡包货架**（`BoosterOfferShelf`：只读 `BoosterTables` 的 11 个原版 ShopContainer）。
         //    每次按当前语言惰性重建显示名（官方词条派生）；真实条目的价格/限购/交易全部硬禁（见 BoosterOfferShelf / Buy）。
         // 🆕 会话447：第 1 页生产 = **Gold Tab 真页**（`GoldOfferShelf`：官方 GoldTier1..5；真钱 IAP 无本地价 ⇒ `--` 灰硬禁）。`_daily` 只在夹具清单模式被读取。
+        // 🆕 会话451（新口径）：
+        //  · **生产清单**（Player / `SetLegacyFixturePagesForTest(false)` / `SetGoldFixturePagesForTest(false)`）→ `ShopOfflineModShelf`
+        //    = 原版离线 mod + 假服务器自设店 OfflineStorePacks 的 13 件（官方词条名/类型 + 原版透明立绘 + gold 0 自设计占位价，🔶 非官方价）。
+        //  · **显式夹具**（Editor 批处理默认旧清单 / Gold 真页夹具）→ 旧 `BoosterOfferShelf` 的官方 11 个 ShopContainer（`--` 硬禁）与 Gold/Items/VIP/Daily 样例。
+        //    ‖ 旧 PHB/PHC/B143 等断言继续在这一支上覆盖既有引擎能力，一条没放宽；新口径生产支由 `Editor/ShopOfflineModStore_Assert.cs` 专项验收。
         static ShopOffer[] _packs;
         static string _packsLang;
+        static ShopOffer[] _modPacks;
+        static string _modPacksLang;
         static readonly ShopOffer[] _noRealOffers = new ShopOffer[0];
         static ShopOffer[] RealPacks()
         {
             string lang = Loc.Current.ToString();
+            if (ShopStorefrontManifest.ProductionPacksActive)
+            {
+                // 🆕 会话451续：进生产店时幂等把旧官方普通容器库存迁到等价 overlay 容器（🔶 自设计兼容；仅在真实持久目录生效，Editor 无注入不碰档）。
+                try { ShopLegacyBoosterMigration.EnsureMigrated(); } catch (System.Exception e) { Debug.LogWarning("[ShopMigration] 迁移异常（不影响进店/原库存保留）：" + e.GetType().Name + "：" + e.Message); }
+                if (_modPacks == null || _modPacksLang != lang)
+                {
+                    _modPacks = ShopOfflineModShelf.Build();
+                    _modPacksLang = lang;
+                }
+                return _modPacks ?? _noRealOffers;
+            }
             if (_packs == null || _packsLang != lang)
             {
                 _packs = BoosterOfferShelf.Build();
@@ -327,8 +359,9 @@ namespace CardPresentation
             }
         }
 
-        /// <summary>🆕 会话444：自检用 —— 丢掉按语言缓存的真实卡包货架数组（下一次 `Offers(0)` 重新从只读表构建）。</summary>
-        public static void ResetRealShelfCacheForTest() { _packs = null; _packsLang = null; _gold = null; _goldLang = null; }
+        /// <summary>🆕 会话444：自检用 —— 丢掉按语言缓存的真实卡包货架数组（下一次 `Offers(0)` 重新从只读表构建）。
+        /// 🆕 会话451：离线 mod 生产货架缓存（`_modPacks`）一并清。</summary>
+        public static void ResetRealShelfCacheForTest() { _packs = null; _packsLang = null; _modPacks = null; _modPacksLang = null; _gold = null; _goldLang = null; }
 
         public static string PageLabel(int pageIndex)
         {

@@ -69,6 +69,15 @@ namespace CardPresentation
         /// <summary>🆕 会话444（B2 Phase B 第一片）：真实卡包容器的原版 store 报价（价格/限购/上架期）本地查不到 ⇒
         /// **没有价格数据**，`ShopPrice.Unavailable` 只负责印原版字面 `--` 并硬禁；⛔ 这不是原版价，也不是模拟币价。</summary>
         OfflineUnavailable = 2,
+        /// <summary>🆕 会话451（新口径）：🔶 自己设计（非原版）· 原版离线 mod + 假服务器自设店的免费占位价（gold 0）。
+        /// 出处 = `E:/warpforge/05_工具/server/data/shop_offers.json` 的 `priceGold: 0`（生成脚本注明 `PRICE = 0` 是「免费」自设计）与
+        /// `ExecuteCloudScript.InitializeLiveOps.json` → `HandlerData.Shops.RawEvents[OfflineStorePacks].items[].price = {Currency:0(gold),Amount:0}`；
+        /// 原版离线客户端由它把价钮画成金色 `0`+金币条。**⛔ 不是官方价**、不得当官方报价引用；只为对齐「原版 + 假服务器」实际所见与可玩的离线交易。</summary>
+        OfflineModSelfDesigned = 3,
+        /// <summary>🆕 会话451续，会话452 改口径：🔶 自己设计（非原版）· 复刻内嵌 `Resources/shop_economy.json`（离线开包模拟器配置，非官方价、不是经济系统）。
+        /// 当前用户裁定正本 13 包全部 **0 金币 = 合法免费体验价**（显示 `0`＋金币条、亮色可点、不扣钱包、可无限开）；正整数仅测试内存注入正价时出现。
+        /// 生产 13 个增强包唯一价源；`OfflineModSelfDesigned(3)` 是会话451上半的旧 gold0 占位枚举，生产已不用（仅留兼容旧引用）。</summary>
+        OfflineSelfDesignedEconomy = 4,
     }
 
     /// <summary>条目来源：离线自编 fixture / 原版 store 数据 / 原版本地容器 SO（只读 `booster_tables.json` 的真实 ShopContainer 行）。
@@ -82,6 +91,9 @@ namespace CardPresentation
         OriginalContainerDerived = 2,
         /// <summary>🆕 会话447：由原版 prefab + 官方词条派生的真货架（Gold Tab 的 `ShopOffers/GoldTier1..5`）；不是远程 store 导出记录，⛔ 不当作有原版报价。</summary>
         OriginalTermDerived = 3,
+        /// <summary>🆕 会话451（新口径）：🔶 离线自设计货架条目 —— 取自「原版离线 mod + 假服务器」自设的 `OfflineStorePacks` 13 个 `ShopOfferDataV2`（OfflineOfferBooster_&lt;Army&gt;）；
+        /// 容器/掉落表来自离线 mod 数据（`BoosterTables.OfflineMod*`）。⚠️ 不是官方商店报价，也不是官方选品；只为对齐原版客户端在该数据下的实际露出。</summary>
+        OfflineModStoreDerived = 4,
     }
 
     /// <summary>🆕 会话444：显示名的证据档位。`None` = 自编 fixture 旧名；`OfficialTerm` = 直接取官方本地化词条；

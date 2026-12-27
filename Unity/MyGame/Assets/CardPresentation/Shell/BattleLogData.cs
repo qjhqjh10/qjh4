@@ -27,7 +27,7 @@
 //     **错因**：这句是 2026-09-26 建文件时写的，第二天接线后**没人回头改这句**。
 //     ⇒ **列表不再恒空**（本机打过局之后就有记录）。⚠️ 仍成立的那半：**表默认是空的**（不编假数据，见上面用户口径）。
 //   · **`matchType` → 模式文案的映射查不到**（原版那条是服务端本地化键）⇒ 我们直接存字符串。
-//   · 原版 `BattleLogMatch` 还有 season/ownExp/enemyExp/ownTotalExp/replaysVersion 等字段 ⇒ 不建；
+//   · 原版 `BattleLogMatch` 的 season/ownExp/enemyExp/ownTotalExp/ownGlobalRating/enemyGlobalRating/matchType：会话446 前「不建」，🆕 会话451 已建成 `Match` 的 8 个 int 字段（旧档缺字段默认 0，见文件末「会话451」partial）；replaysVersion 仍不建。
 //     🔴 2026-10-28（账 433）订正：`botaltid` 原也「不建」，现建了（`Match.BotAltId` +0x98 + `ModifyBattleLogBotAltId`，见文件末 partial）。
 //
 // ---- 🆕 2026-10-24（E13）：**落盘 + 录像兜底** ----
@@ -68,8 +68,8 @@ namespace CardPresentation
             public string PlayerClan, EnemyClan;
             /// <summary>两边的骷髅数（原版 `ownSkulls` / `enemySkulls`），显示成 `x3`。</summary>
             public int OwnSkulls, EnemySkulls;
-            /// <summary>两边那两格评分文字（原版 `ownGlobalRating` / `enemyGlobalRating` + `RankedRating`）。
-            /// ⚠️ 原版那是**数字 + 段位图标**；本地没有段位数据 ⇒ 我们存**整串文字**（空 = 那一格空着）。</summary>
+            /// <summary>两边那两格评分文字（原版 `BattleLogPlayerDisplay.Initialize` 每帧算出的 `playerXp.text`）。
+            /// 🆕 会话451：真实单机新记录由 `BattleLogScore.BuildMatch` 写入**当局快照串**（原版数值分支如 `1 (+1)` / `13 (-1)`；UI 只读快照、不随当前分回溯）；联机行 / 旧档 / 录像兜底行保持 `""`（旧档不追溯）。数值输入见文件末「会话451」partial。</summary>
             public string OwnScore, EnemyScore;
             /// <summary>模式那行（原版 `matchType` → 本地化文案；**映射表本地查不到** ⇒ 直接存文案）。</summary>
             public string Mode;
@@ -436,7 +436,7 @@ namespace CardPresentation
                             ? rec.start.myName : ProfileData.PlayerName,
                     EnemyName = rec.start != null ? (rec.start.foeName ?? "") : "",
                     PlayerClan = "", EnemyClan = "",
-                    // 骷髅数 / 评分不在录像头里（`ReplayRecord` 没记过）⇒ **留 0 / 空**，⛔ 不猜
+                    // 骷髅数 / 评分不在录像头里（`ReplayRecord` 没记过）⇒ **留 0 / 空**，⛔ 不猜（🆕 会话451：真实记录已由 `BattleLogScore` 写 Score 快照；录像兜底行没有输入 ⇒ 仍保持空串，8 个新 int 默认 0，不追溯）
                     OwnSkulls = 0, EnemySkulls = 0,
                     OwnScore = "", EnemyScore = "",
                     Mode = rec.start != null ? PlayModeNames.Name(PlayModeNames.Parse(rec.start.mode)) : "",
@@ -684,6 +684,45 @@ namespace CardPresentation
         public static bool IsFallbackPinnedForTest(string replayFile)
         {
             return !string.IsNullOrEmpty(replayFile) && _pinnedFallbackFiles.Contains(replayFile);
+        }
+    }
+
+    // ============================================================ 🆕 会话451 · 战斗记录 Score 的数值输入（partial 追加在文件末，不改既有成员行号）
+    // 原版 `BattleLogMatch`（cpp2il `BattleLogMatch.cs`；`BattleLogItem__Initialize.c:49-119`）——
+    // `BattleLogPlayerDisplay.Initialize` 把我方/敌方各自的 `(EventXp = TotalExp, RankedRating = GlobalRating, XPChange = Exp)` 喂进格式化：
+    //   数值分支 `"{max(1,max(EventXp,RankedRating))} ({XPChange:+#;-#;0})"`（InvariantCulture）。
+    // 复刻按方案 B-可见「两者都要」：`OwnScore/EnemyScore` = 写入时格式化好的**快照串**（`Shell/BattleLogScore.cs`；UI `MatchLogRow` 只读快照，
+    //   历史行不随当前分回溯）；下面 8 个 int = 当局数值输入（留证 / 对拍 / 将来重渲染）。
+    // 口径（用户 2026-12-27 拍板 D1–D6）：
+    //   · 🔶 自己设计（非原版）：服务器相关，照原版假服务器 WfOfflineProbe/Server/Ranked.cs 与 server.py 的排位设计移植到本机单机结算；
+    //     K=32 / bot 哈希分 / 0–120 标尺 / 反暂停 均为离线自设计，不是官方数值。算法在 `Shell/LocalRankedLedger.cs`，账本在 `RankedData.localClassic/localFast`。
+    //   · `OwnExp` = 本局实际 delta（🔶 本地映射；假服务器填 0）；`EnemyExp / OwnTotalExp / EnemyTotalExp` 恒 0（不复用 Collector XP）。
+    //   · `OwnGlobalRating = new`；`EnemyGlobalRating = opp`（非传奇 = 我方 old；传奇 = bot 名哈希）；Classic 非排位两者 = old；其余 = 0。
+    //   · `Season` = 本地账本 season（干净新账本从 1 起；⛔ 不取旧残留 `_season`）；联机行 8 个 int 全 0。
+    //   · `MatchType` 照假服务器分支映射：10 Classic 计分 / 170 Classic 不计分 / 210 小冲突 bot / 90 练习（两种练习）/ 0 其它或联机。
+    //   · 旧档没有这 8 个键 ⇒ JsonUtility 默认 0，旧 `OwnScore=""` 不改写不追溯；录像兜底行保持空串；联机新行保持空串且 int 全 0。
+    //   · `StoreDto.version` 仍为 1（additive）。
+    public static partial class BattleLogData
+    {
+        public partial class Match
+        {
+            /// <summary>我方 XPChange（括号里的增减）。🔶 本机单机计分 = 本地账本本局实际 delta（+1/+2/−1/0…；受保护/护盾可为 0）；其余 0。</summary>
+            public int OwnExp;
+            /// <summary>敌方 XPChange：恒 0（假服务器同口径；不伪造对手增减）。</summary>
+            public int EnemyExp;
+            /// <summary>我方 EventXp：恒 0（不复用 Collector XP；假服务器同口径）。</summary>
+            public int OwnTotalExp;
+            /// <summary>敌方 EventXp：恒 0。</summary>
+            public int EnemyTotalExp;
+            /// <summary>我方 RankedRating / GlobalRating：计分局 = 结算后 new；Classic 非排位 = old；其它/联机 = 0。</summary>
+            public int OwnGlobalRating;
+            /// <summary>敌方 RankedRating / GlobalRating：计分局 = opp（非传奇 = 我方 old；传奇 = bot 名哈希 🔶）；Classic 非排位 = old；其它/联机 = 0。</summary>
+            public int EnemyGlobalRating;
+            /// <summary>原版 `MatchSeason`：本地账本 season（干净新账本 1）；联机行 0；原版数值分支不读它。</summary>
+            public int Season;
+            /// <summary>原版 `matchType`（写进战斗记录的那一格）：10 Classic 计分 / 170 Classic 不计分 / 210 小冲突 bot / 90 练习 / 0 其它或联机。
+            /// ⚠️ 不是 `RuleEngine.BattleContext.MatchType`（Ctx 字段那是另一套数）；这里照假服务器写进 BattleLog 的分支映射。</summary>
+            public int MatchType;
         }
     }
 }

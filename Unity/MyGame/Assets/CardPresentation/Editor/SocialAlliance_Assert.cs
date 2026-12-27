@@ -609,7 +609,10 @@ public static class SocialAlliance_Assert
                 Tr(Click(troHit), "H22 点 Trophies 页签");
                 Tr(memberTab.OnTrophyTab && memberTab.TrophiesView.activeSelf && !memberTab.GeneralView.activeSelf, "H23 切到 TrophiesWindow");
                 var defs = AllianceTrophyModel.Defs;
-                Tr(AllianceTrophyModel.HasDefs && defs.Length == 1 && defs[0].Id == "Default_Trophy", "H24 ★ 默认奖杯定义已从原版 `Default_Trophy.asset` 装上（1 条）");
+                // 🆕 会话451：自动装上的定义集 = 原版 SO `Default_Trophy`（第 1 条）+ 照离线假服务器 `AlliancesConfig.trophies` 的
+                // 13 条 `Trophy_1..13` 占位（🔶 非官方真值；见 AllianceTrophyModel 文件头）。旧期望「1 条」作废。
+                Tr(AllianceTrophyModel.HasDefs && defs.Length == AllianceTrophyModel.OfflineDefCount && defs.Length == 14 && defs[0].Id == "Default_Trophy",
+                   "H24 ★ 奖杯定义集已装上：原版 `Default_Trophy.asset`（第 1 条）+ 13 条离线占位 `Trophy_1..13` = 14 条（实得 " + (defs != null ? defs.Length : -1) + "）");
                 if (defs.Length >= 1)
                 {
                     var d = defs[0];
@@ -1102,7 +1105,44 @@ public static class SocialAlliance_Assert
                            "N9 ★★ 点 Classic ⇒ 同样走离线边界口（不再是只打日志）");
                     }
                     Tr(duel.OpponentName == "DuelTarget" && duel.PlayerId == "offline-duel-target-id", "N10 文本/携带 id 仍是真实对手（未改写成调试名）");
+                    Tr(ChallengeManager.LastDuelBoundary == ChallengeManager.DuelOfflineBoundaryKey && ChallengeManager.LastDuelPlayerId == "offline-duel-target-id",
+                       "N10b 会话451：弹窗携带的真实对手 id 一路传到边界口（LastDuelPlayerId=offline-duel-target-id；实得 " + (ChallengeManager.LastDuelPlayerId ?? "<null>") + "）");
                     try { duel.Close(); } catch (Exception) { }
+                }
+
+                // 🆕 会话451（N11–N14）：旧 447 是「ChallengeManager 开窗后从外面重绑 WindowButton.onClick」；现在收口进 DuelPopupWindow 本体
+                //   （Build 末尾 ApplyOfflineModeButtons + OnMode 自己 CanPlay → HandleDuelModePressed）。⇒ **不经 ChallengeManager 的包装**
+                //   直接走 DuelPopupWindow.OpenStartChallengeWindow 也必须自带离线可见/可点/真路由（防有人把窗内改动还原而外面重绑掩盖）。
+                ChallengeManager.ClearDuelAttemptForTest();
+                ChallengeManager.Reset();
+                var duelDirect = DuelPopupWindow.OpenStartChallengeWindow(wm, new DuelPopupWindow.DuelPopUpData("DirectTarget", "direct-id-451"));
+                Tr(duelDirect != null && duelDirect.CurrentState == WindowState.Open, "N11 直接 `DuelPopupWindow.OpenStartChallengeWindow`（不经 ChallengeManager 包装）开出同一扇窗");
+                if (duelDirect != null)
+                {
+                    var bs2 = Deep(duelDirect.transform, "Button Skirmish"); var bc2 = Deep(duelDirect.transform, "Button Classic");
+                    Tr(bs2 != null && bc2 != null && bs2.gameObject.activeSelf && bc2.gameObject.activeSelf,
+                       "N12 ★ 直接开窗也两钮可见（🔶 离线适配在窗自己 `Build→ApplyOfflineModeButtons`，不靠调用方）");
+                    var skWb2 = bs2 != null && Child(bs2, "Hit") != null ? ButtonOf(Child(bs2, "Hit")) : null;
+                    var clWb2 = bc2 != null && Child(bc2, "Hit") != null ? ButtonOf(Child(bc2, "Hit")) : null;
+                    Tr(skWb2 != null && skWb2.Interactable && !skWb2.SoftDisabled && clWb2 != null && clWb2.Interactable && !clWb2.SoftDisabled,
+                       "N13 ★ 直接开窗两钮都可交互（不再灰）");
+                    if (skWb2 != null)
+                    {
+                        skWb2.Click();      // 原生 onClick（DuelButton 绑的 () => OnMode("Skirmish")）
+                        Tr(ChallengeManager.LastDuelBoundary == ChallengeManager.DuelOfflineBoundaryKey && ChallengeManager.LastDuelMode == "Skirmish"
+                           && ChallengeManager.LastDuelOpponent == "DirectTarget" && ChallengeManager.LastDuelPlayerId == "direct-id-451" && ChallengeManager.State == DuelState.Idle,
+                           "N14 ★★ 原生 onClick ⇒ OnMode ⇒ HandleDuelModePressed：boundary/mode/对手名/真实 id 全对、State 仍 Idle（实得 mode="
+                           + (ChallengeManager.LastDuelMode ?? "<null>") + " id=" + (ChallengeManager.LastDuelPlayerId ?? "<null>") + "）");
+                    }
+                    ChallengeManager.ClearDuelAttemptForTest();
+                    if (clWb2 != null)
+                    {
+                        clWb2.Click();
+                        Tr(ChallengeManager.LastDuelBoundary == ChallengeManager.DuelOfflineBoundaryKey && ChallengeManager.LastDuelMode == "Classic" && ChallengeManager.LastDuelOpponent == "DirectTarget"
+                           && ChallengeManager.LastDuelPlayerId == "direct-id-451" && ChallengeManager.State == DuelState.Idle,
+                           "N15 ★★ Classic 同理（原生路径：mode=Classic / DirectTarget / direct-id-451）");
+                    }
+                    try { duelDirect.Close(); } catch (Exception) { }
                 }
                 ChallengeManager.ClearDuelAttemptForTest();
             }
@@ -1163,6 +1203,284 @@ public static class SocialAlliance_Assert
                 {
                     sortSrc.Clear();
                     alloc.Search.RebuildForTest();
+                }
+            }
+
+            // ======================================================== 会话451：建盟费用（显示 + 扣费机制；离线占位 C1×0 取自假服务器）
+            MenuCheck.Section(_sink, "Q · 建盟费用：离线假服务器占位 C1×0 ⇒ 显示官方 MainMenu/Free（不是 1000）；成功按价扣、余额不足拒绝且不改状态");
+            {
+                int walletStart = 0; bool walletTouched = false;
+                try
+                {
+                    AllianceCreationPrice.ResetForTest();
+                    C(AllianceCreationPrice.CurrencyCode, "C1", "Q1 默认离线价格币种 = C1（假服务器 AlliancesConfig.createAlliancePrice.currency 占位）");
+                    C(AllianceCreationPrice.CurrencyType, 40, "Q1b 默认币种类型 = 40（GameCurrency.free；假服务器离线 CurrencyConfig 里 C1 的 type）");
+                    C(AllianceCreationPrice.Amount, 0, "Q1c 默认数额 = 0（免费；假服务器占位 amount）");
+                    Tr(AllianceCreationPrice.IsOfflinePlaceholderInUse && AllianceCreationPrice.IsFreeCurrency, "Q1d 默认处于离线占位态且是免费货币（🔶 非官方原价；官方真实建盟价查不到）");
+                    string wantFree = Loc.T("MainMenu/Free");
+                    C(AllianceCreationPrice.ButtonText, wantFree, "Q2 ★ 运行期文案：免费货币 ⇒ 官方词条 MainMenu/Free（Free / 免费），不是 prefab 样例 1000（实得 " + AllianceCreationPrice.ButtonText + "）");
+                    Tr(AllianceCreationPrice.ButtonText != "1000" && !AllianceCreationPrice.ShowsCurrencyIcon, "Q3 ★ 不再是样例 1000，且免费不显示货币图标（原版 PriceDisplay.SetupFree）");
+
+                    var cvQ = alloc.Search != null ? alloc.Search.CreateAllianceView : null;
+                    Tr(cvQ != null, "Q4 前提：Create Alliance View 已随 Search 建出");
+                    if (cvQ != null)
+                    {
+                        var pbQ = Deep(cvQ.transform, "Price Display Button");
+                        var txQ = pbQ != null ? Child(pbQ, "text") : null;
+                        var icQ = pbQ != null ? Child(pbQ, "icon") : null;
+                        C(txQ != null ? LabelText(txQ) : null, wantFree, "Q5 ★ UI `Price Display Button/text` 显示官方 MainMenu/Free（原版 Initialize → createButton.Setup(price) → PriceDisplay.Setup 会重写 prefab 样例）");
+                        Tr(icQ != null && !icQ.gameObject.activeSelf, "Q6 ★ UI 上免费货币图标已隐藏（icon 节点 inactive）");
+                        var noteQ = Deep(cvQ.transform, "OfflinePriceBoundary");
+                        string noteQt = noteQ != null ? LabelText(noteQ) : null;
+                        Tr(!string.IsNullOrEmpty(noteQt) && noteQt.Contains("非官方") && noteQt.Contains("假服务器") && noteQt.Contains("C1"),
+                           "Q7 价格旁保留 🔶 边界说明（明示离线自设计/非官方、来源假服务器占位 C1×0）：「" + noteQt + "」");
+                    }
+
+                    // ---- Q8–Q10：默认占位价（C1 free × 0）建盟成功 ⇒ 走到扣费口但净扣 0，真实钱包不动
+                    SocialData.AllianceInstallStateForTest(new SocialData.AllianceStateDto(), persist: true);
+                    walletStart = Wallet.Of(Wallet.KeyCrystals); walletTouched = true;
+                    int beforeOwned = CurrencyExtensions.GetOwnedCount(GameCurrency.crystals);
+                    int charge0 = AllianceCreationPrice.ChargeCount;
+                    var rFree = SocialData.AllianceCreateGroup("Fee Free Guild", "free default", "Global", 0);
+                    Tr(rFree.Ok && SocialData.AllianceIsMember && SocialData.AllianceName == "Fee Free Guild", "Q8 ★ 默认占位价（C1×0）建盟成功（实得 Ok=" + rFree.Ok + " err=" + (rFree.Error ?? "") + "）");
+                    Tr(AllianceCreationPrice.ChargeCount == charge0 + 1 && AllianceCreationPrice.LastChargedAmount == 0,
+                       "Q9 ★ 成功建盟走到扣费口一次、记 LastChargedAmount=0（免费；ChargeCount " + charge0 + "→" + AllianceCreationPrice.ChargeCount + "）");
+                    C(Wallet.Of(Wallet.KeyCrystals), walletStart, "Q10 ★ 免费建盟不扣水晶钱包（余额与建盟前一致，实得 " + Wallet.Of(Wallet.KeyCrystals) + "）");
+                    C(CurrencyExtensions.GetOwnedCount(GameCurrency.crystals), beforeOwned, "Q10b 顶栏/商店同一本账的拥有数也不变（" + beforeOwned + "）");
+
+                    // ---- Q11–Q14：注入非零测试价（🔶 仅自检；C2 水晶 × 150）⇒ 成功建盟真扣 150
+                    int wBefore = Wallet.Of(Wallet.KeyCrystals);
+                    if (wBefore < 150) { Wallet.Grant(Wallet.KeyCrystals, 150 - wBefore + 50); wBefore = Wallet.Of(Wallet.KeyCrystals); }
+                    AllianceCreationPrice.SetPriceForTest("C2", (int)GameCurrency.crystals, 150);
+                    Tr(!AllianceCreationPrice.IsOfflinePlaceholderInUse && !AllianceCreationPrice.IsFreeCurrency && AllianceCreationPrice.ButtonText == "150" && AllianceCreationPrice.ShowsCurrencyIcon && AllianceCreationPrice.HasEnoughCurrency(),
+                       "Q11 ★ 注入测试价 C2×150 ⇒ 非免费：文案=150、显示图标、余额足够为真（owned=" + wBefore + "）");
+                    SocialData.AllianceInstallStateForTest(new SocialData.AllianceStateDto(), persist: true);
+                    int charge1 = AllianceCreationPrice.ChargeCount;
+                    var rPaid = SocialData.AllianceCreateGroup("Fee Paid Guild", "paid test price", "Global", 0);
+                    int wAfter = Wallet.Of(Wallet.KeyCrystals);
+                    Tr(rPaid.Ok && SocialData.AllianceName == "Fee Paid Guild", "Q12 ★ 非零测试价建盟成功（实得 Ok=" + rPaid.Ok + " err=" + (rPaid.Error ?? "") + "）");
+                    C(wAfter, wBefore - 150, "Q13 ★★ 建盟成功按价格真扣 150 水晶（同一本 Wallet 账：前 " + wBefore + " → 后 " + wAfter + "）");
+                    Tr(AllianceCreationPrice.ChargeCount == charge1 + 1 && AllianceCreationPrice.LastChargedAmount == 150, "Q14 扣费口记录 LastChargedAmount=150、调用 +1（实得 " + AllianceCreationPrice.LastChargedAmount + "）");
+
+                    // ---- Q15–Q18：余额不足（测试价 = 当前余额 + 1）⇒ 拒绝建盟、不扣钱、不留半截状态、不进扣费口
+                    int bal = wAfter;
+                    AllianceCreationPrice.SetPriceForTest("C2", (int)GameCurrency.crystals, bal + 1);
+                    Tr(!AllianceCreationPrice.HasEnoughCurrency(), "Q15 前提：测试价 " + (bal + 1) + " > 余额 " + bal + " ⇒ HasEnoughCurrency=false");
+                    SocialData.AllianceInstallStateForTest(new SocialData.AllianceStateDto(), persist: true);
+                    int charge2 = AllianceCreationPrice.ChargeCount;
+                    var rPoor = SocialData.AllianceCreateGroup("Fee Too Expensive", "no money", "Global", 0);
+                    Tr(!rPoor.Ok && !string.IsNullOrEmpty(rPoor.Error) && rPoor.Error.Contains("不足"), "Q16 ★ 余额不足建盟被拒并带原因（实得 Ok=" + rPoor.Ok + " err=" + (rPoor.Error ?? "") + "）");
+                    int wPoor = Wallet.Of(Wallet.KeyCrystals);
+                    C(wPoor, bal, "Q17 ★ 余额不足时一分钱没扣（钱包仍 " + wPoor + "）");
+                    Tr(AllianceCreationPrice.ChargeCount == charge2, "Q18 ★ 余额不足在建盟前被挡下：扣费口没被调用（ChargeCount 仍 " + charge2 + "）");
+                    var poorMem = SocialData.AllianceSnapshotForTest();
+                    Tr(poorMem.Current == null && !SocialData.AllianceIsMember && poorMem.Catalog.Count == 0 && poorMem.Invited.Count == 0,
+                       "Q19 ★ 失败不留半截状态：内存里未入盟、Current 为空、目录/邀请不增");
+                    SocialData.ReloadAllianceFromDiskForTest();
+                    var poorDisk = SocialData.AllianceSnapshotForTest();
+                    Tr(poorDisk.Current == null && !SocialData.AllianceIsMember && poorDisk.Catalog.Count == 0,
+                       "Q20 ★ 盘上也没有半截新盟（重读后仍未入盟、目录仍空）");
+                }
+                finally
+                {
+                    AllianceCreationPrice.ResetForTest();
+                    if (walletTouched)
+                    {
+                        try { int wNow = Wallet.Of(Wallet.KeyCrystals); if (wNow != walletStart) Wallet.Grant(Wallet.KeyCrystals, walletStart - wNow); } catch (Exception) { }
+                    }
+                    SocialData.ResetAllianceOfflineForTest();
+                }
+            }
+
+            // ======================================================== 会话451：离线占位奖杯集（假服务器 AlliancesConfig.trophies 投影）+ 原版达成数语义
+            MenuCheck.Section(_sink, "R · 联盟奖杯：原版 Default_Trophy（SO）+ 13 条离线占位 Trophy_1..13（🔶 非官方真值）；格数 14 / 达成数 1");
+            {
+                SocialData.AllianceInstallStateForTest(new SocialData.AllianceStateDto(), persist: false);
+                Tr(!AllianceTrophyModel.HasDefs && AllianceTrophyModel.VisibleCountOrMinusOne == -1 && AllianceTrophyModel.AchievedVisibleCount == -1,
+                   "R0 未入盟/复位 ⇒ 无定义表：可见数/达成数都 = -1（调用方退回旧计数）");
+                var stR = new SocialData.AllianceStateDto();
+                var gR = MakeGroup("wf-test-trophies", "Trophy Guild", "trophies", "English", 0, 10, 0, "Default_Badge", 1, 1766000000000L);
+                gR.Members.Add(MakeMember("local-player", ProfileData.PlayerName, 3, 10, 3, true));
+                stR.Current = gR;
+                SocialData.AllianceInstallStateForTest(stR, persist: false);
+                var defsR = AllianceTrophyModel.Defs;
+                Tr(AllianceTrophyModel.DefaultDefsAutoInstalled && defsR != null && defsR.Length == 14 && AllianceTrophyModel.OfflineDefCount == 14,
+                   "R1 ★ 入盟自动装 14 条定义（1 条原版 SO + 13 条离线占位；实得 " + (defsR != null ? defsR.Length : -1) + "）");
+                if (defsR != null && defsR.Length == 14)
+                {
+                    C(defsR[0].Id, AllianceTrophyModel.DefaultTrophyId, "R2 第 1 条仍是 Default_Trophy");
+                    Tr(!defsR[0].IsOfflinePlaceholder && defsR[0].IsFeatured, "R2b Default_Trophy 不标离线占位且是 featured（当前组徽章 Default_Trophy）");
+                    int[] wantArmy = { 10, 50, 20, 60, 40, 30, 80, 70, 90, 100, 110, 120, 130 };
+                    bool okIds = true, okTitles = true, okFlags = true, okMile = true, okArmy = true, okDesc = true; string bad = "";
+                    for (int i = 0; i < 13; i++)
+                    {
+                        var d = defsR[i + 1]; string wantId = "Trophy_" + (i + 1);
+                        if (d == null || d.Id != wantId || !d.IsOfflinePlaceholder) { okIds = false; bad += " id#" + (i + 1) + "=" + (d != null ? d.Id : "null"); continue; }
+                        string tt = Loc.T(d.TitleTerm) ?? "";
+                        if (d.TitleTerm != "SocialMenu/Alliances/Trophy/" + wantId || tt.Length == 0 || tt == d.TitleTerm) { okTitles = false; bad += " title#" + wantId + "=" + tt; }
+                        if (d.IsFeatured || !d.KeepPointsOnLeave || d.HideIfNotAchieved || d.DontShowProgress) okFlags = false;
+                        if (d.RewardBadgeId != "Default_Badge" || d.Army != wantArmy[i]) okArmy = false;
+                        if (d.DescTerm != AllianceTrophyModel.OfflinePlaceholderDescTerm) okDesc = false;
+                        var m = d.MilestoneTargets;
+                        if (m == null || m.Length != 3 || m[0] != 10 || m[1] != 25 || m[2] != 50) okMile = false;
+                    }
+                    Tr(okIds, "R3 ★ 后 13 条 = Trophy_1..Trophy_13 且全部 IsOfflinePlaceholder=true（🔶 照假服务器自设计配置投影，不冒充官方 SO）" + (okIds ? "" : " 异常:" + bad));
+                    Tr(okTitles, "R4 13 条标题都走官方 13 语言表实存词条 SocialMenu/Alliances/Trophy/Trophy_1..13（有真实译文，不是自造键）" + (okTitles ? "" : " 异常:" + bad));
+                    Tr(okMile && okArmy && okFlags, "R5 ★ 占位数值照假服务器配置：里程碑 [10,25,50] · 奖励 Default_Badge · keepPointsOnLeave=true · hideIfNotAchieved=false · dontShowProgress=false · IsFeatured=false · army 映射 10/50/20/60/40/30/80/70/90/100/110/120/130");
+                    Tr(okDesc, "R6 描述借 Default_Trophy 的描述词条（假服务器同款兜底；🔶 不是 Trophy_N 的官方独立描述）");
+                    C(AllianceTrophyModel.VisibleCountOrMinusOne, 14, "R7 ★ 可见定义数（网格格数）= 14：假服务器 14 条 hideIfNotAchieved 全 false");
+                    C(AllianceTrophyModel.AchievedVisibleCount, 1, "R8 ★★ 已达成数 = 1：只有 targetValue=0 的 Default_Trophy CurrentTier=1；13 条占位 0 分停 0 档（原版页头计数 = currentTier>0 的枚数）");
+                    C(SocialData.AllianceTrophies, 1, "R9 SocialData.AllianceTrophies（达成数投影）仍 = 1");
+                    // 页头（H31 已在 H 段断过真实节点）：featured 仍是 Default，不因多了 13 条占位而变
+                    var feat = defsR[0]; Tr(feat.IsFeatured && AllianceTrophyModel.IsVisible(feat, AllianceTrophyModel.StateOf(feat)), "R10 featured 仍是 Default_Trophy 且可见（占位全 IsFeatured=false ⇒ 页头展示/描边不变）");
+                    var t1 = AllianceTrophyModel.Find("Trophy_1"); var s1 = AllianceTrophyModel.StateOf(t1);
+                    C(AllianceTrophyModel.CurrentTier(t1, s1), 0, "R11 Trophy_1 在 0 分组分下 = 0 档（不伪造已达成进度）");
+                    C(AllianceTrophyModel.TargetMilestone(t1, s1), 10, "R12 Trophy_1 下一档目标 = 10（占位里程碑 [10,25,50] 第一档）");
+                    // 档位换算对占位同样成立（阈值两侧换档；证明占位不是死数据）
+                    AllianceTrophyModel.SetScoreForTest("Trophy_1", 10); var s1b = AllianceTrophyModel.StateOf(t1);
+                    C(AllianceTrophyModel.CurrentTier(t1, s1b), 1, "R13 注分 10 到 Trophy_1 ⇒ 到第 1 档（占位定义走同一档位换算）");
+                    C(AllianceTrophyModel.AchievedVisibleCount, 2, "R14 达成数随之 1 → 2（Default + Trophy_1）");
+                }
+                SocialData.ResetAllianceOfflineForTest();
+                Tr(!AllianceTrophyModel.HasDefs && AllianceTrophyModel.Find("Trophy_1") == null && AllianceTrophyModel.AchievedVisibleCount == -1,
+                   "R15 复位（离盟）撤掉整套自动定义（含 13 条占位及其状态），不残留");
+            }
+
+            // ======================================================== 会话451续：BattlePanel 联盟面板供数（AllianceBattlePanelData + 真窗呈现）
+            MenuCheck.Section(_sink, "S · BattlePanel 联盟面板供数：真实对手名/显示称号 + 本地权威联盟快照或内置模拟名册 + 模拟个人分；真实在线 P2P 不冒充；同窗复用评分复位");
+            {
+                GameObject cvS = null; AlliancePanelWindow winS = null;
+                try
+                {
+                    // ---- S1–S4：本地没有任何联盟世界 ⇒ 内置 13 阵营模拟名册兜底 ----
+                    SocialData.AllianceInstallStateForTest(new SocialData.AllianceStateDto(), persist: false);
+                    var vS1 = AllianceBattlePanelData.Resolve("Bot Vex", false, "Probe Title", "probe_avatar", "Ultramarines", 12345);
+                    Tr(vS1.AllianceSimulated && !vS1.OpponentIsOnlinePeer, "S1 离线人机对手 ⇒ AllianceSimulated=true / OpponentIsOnlinePeer=false（🔶 联盟身份是本地模拟，不冒充真账号）");
+                    C(vS1.PlayerName, "Bot Vex", "S1b 对手名 = 名牌真实显示名（原样，不改写）");
+                    C(vS1.Title, "Probe Title", "S1c 称号 = HUD 同源显示称号（原样传入面板 Title 组）");
+                    C(vS1.AvatarArt, "probe_avatar", "S1d 头像 = HUD 同源美术键（原样传入面板）");
+                    Tr(vS1.AllianceName == "Dawn Sentinels" && vS1.BadgeId == "UM_Forge_Badge" && vS1.BadgeTier == 2 && vS1.AllianceScore == 1040
+                       && vS1.Source == "local_sim_roster:10" && vS1.SourceMembers == 0,
+                       "S2 ★ 空本地世界 ⇒ 按对手实际阵营 Ultramarines(army=10) 取内置模拟名册：Dawn Sentinels / UM_Forge_Badge×TIER2 / 联盟分1040 / 来源 local_sim_roster:10（实得 "
+                       + vS1.AllianceName + " / " + vS1.BadgeId + "×" + vS1.BadgeTier + " / " + vS1.AllianceScore + " / " + vS1.Source + "）");
+                    Tr(vS1.PlayerScore >= AllianceBattlePanelData.SimulatedScoreMin && vS1.PlayerScore <= AllianceBattlePanelData.SimulatedScoreMax,
+                       "S3 ★ 个人分 = 🔶 本地确定性模拟 " + AllianceBattlePanelData.SimulatedScoreMin + ".." + AllianceBattlePanelData.SimulatedScoreMax + "（实得 " + vS1.PlayerScore + "；非真实段位）");
+                    var vS1b = AllianceBattlePanelData.Resolve("Bot Vex", false, "Probe Title", "probe_avatar", "Ultramarines", 12345);
+                    Tr(vS1b.PlayerScore == vS1.PlayerScore && vS1b.AllianceName == vS1.AllianceName && vS1b.BadgeTier == vS1.BadgeTier,
+                       "S3b 同 seed/阵营 ⇒ 完全确定性（不碰任何 RNG；同分同联盟）");
+
+                    bool all13 = true; string bad13 = ""; var seenNames = new HashSet<string>();
+                    foreach (var e in ArmyIcons.All)
+                    {
+                        var v = AllianceBattlePanelData.Resolve("Bot", false, null, null, e.Faction, 77);
+                        string sprite;
+                        bool badgeOk = AllianceBadgeArt.TryGetSpriteName(v.BadgeId, out sprite);
+                        if (!v.AllianceSimulated || string.IsNullOrEmpty(v.AllianceName) || !seenNames.Add(v.AllianceName) || !badgeOk
+                            || v.BadgeTier < 1 || v.BadgeTier > AllianceTrophyArt.MaxTierFrame || v.AllianceScore <= 0
+                            || v.PlayerScore < AllianceBattlePanelData.SimulatedScoreMin || v.PlayerScore > AllianceBattlePanelData.SimulatedScoreMax
+                            || v.Source != "local_sim_roster:" + e.Army)
+                        { all13 = false; bad13 += " " + e.Faction + "→" + v.AllianceName + "/" + v.BadgeId + "/" + v.Source + "/tier" + v.BadgeTier + "/r" + v.AllianceScore; }
+                    }
+                    Tr(all13 && seenNames.Count == 13, "S4 ★ 13 个阵营都出得了内置模拟联盟身份：名字 13 个互异、徽章 id 全是 AllianceBadgeArt 真有的 Forge 徽章、档位 1..4、联盟分>0、个人分在 1..120、按阵营各自入册" + (all13 ? "" : " 异常:" + bad13));
+                    var vUnknown = AllianceBattlePanelData.Resolve("Bot Unknown", false, null, null, "NotARealFaction", 9);
+                    Tr(vUnknown.AllianceSimulated && !string.IsNullOrEmpty(vUnknown.AllianceName) && vUnknown.Source.StartsWith(AllianceBattlePanelData.SourceLocalRosterPrefix) && vUnknown.AllianceScore > 0,
+                       "S4b 未知/空阵营名 ⇒ 按 seed 确定性落到名册内一个阵营（不崩、不空态；来源 " + vUnknown.Source + "）");
+
+                    // ---- S5–S7：本地权威快照 A（玩家自己的当前联盟 = Dawn Sentinels[UM]；目录有 Obsidian Fleet[BL]） ----
+                    var stS = new SocialData.AllianceStateDto();
+                    var ownS = MakeGroup("wf-s-own-dawn", "Dawn Sentinels", "my own local alliance", "English", 0, 777, 0, "UM_Forge_Badge", 2, 1766000000000L);
+                    ownS.Members.Add(MakeMember("local-player", ProfileData.PlayerName, 3, 777, 3, true));
+                    ownS.Members.Add(MakeMember("wf-s-own-dawn-m2", "Brother Probe", 0, 500, 3, false));
+                    stS.Current = ownS;
+                    var blS = MakeGroup("wf-s-obsidian", "Obsidian Fleet", "local catalog BL group", "English", 0, 1333, 0, "BL_Forge_Badge", 3, 1766000000000L);
+                    blS.Members.Add(MakeMember("wf-s-obsidian-m1", "Warsmith Probe", 3, 1333, 3, false));
+                    blS.Members.Add(MakeMember("wf-s-obsidian-m2", "Legionary Probe", 0, 900, 3, false));
+                    blS.Members.Add(MakeMember("wf-s-obsidian-m3", "Legionary Probe II", 0, 800, 2, false));
+                    stS.Catalog.Add(blS);
+                    SocialData.AllianceInstallStateForTest(stS, persist: false);
+                    Tr(SocialData.AllianceLoaded && SocialData.AllianceIsMember && SocialData.AllianceName == "Dawn Sentinels",
+                       "S5 前提：本地权威快照已装入（玩家在 Dawn Sentinels，目录有 Obsidian Fleet）");
+                    var vOwnUm = AllianceBattlePanelData.Resolve("Bot UM", false, "", null, "Ultramarines", 5);
+                    Tr(vOwnUm.AllianceName != "Dawn Sentinels" && vOwnUm.AllianceName == "Ultramar Vanguard" && vOwnUm.Source == "local_sim_roster:10"
+                       && vOwnUm.BadgeId == "UM_Forge_Badge" && vOwnUm.AllianceScore == 1040,
+                       "S6 ★★ 玩家自己的当前联盟（Dawn Sentinels · UM · 成员含 IsPlayer）被排除：不把对手算进我的盟；内置名册撞上我的盟名时换同阵营备用名 Ultramar Vanguard（实得 "
+                       + vOwnUm.AllianceName + " / " + vOwnUm.Source + "）");
+                    var vBl = AllianceBattlePanelData.Resolve("Bot BL", false, "HUD Title", "bl_avatar", "BlackLegion", 5);
+                    Tr(vBl.Source == "local_snapshot:wf-s-obsidian" && vBl.AllianceName == "Obsidian Fleet" && vBl.AllianceScore == 1333
+                       && vBl.BadgeId == "BL_Forge_Badge" && vBl.BadgeTier == 3 && vBl.SourceMembers == 3,
+                       "S7 ★★ 本地权威快照里有同阵营（BlackLegion→BL_Forge_Badge）的目录组 ⇒ 优先用它（Obsidian Fleet / 1333 / BL_Forge_Badge×TIER3 / 成员 3，与联盟页同一份数据；实得 "
+                       + vBl.AllianceName + " / " + vBl.AllianceScore + " / " + vBl.BadgeId + "×" + vBl.BadgeTier + " / members=" + vBl.SourceMembers + " / " + vBl.Source + "）");
+                    var vSor = AllianceBattlePanelData.Resolve("Bot SOR", false, "", null, "Sororitas", 5);
+                    Tr(vSor.Source == "local_sim_roster:80" && vSor.AllianceName == "Iron Tide" && vSor.AllianceScore == 820 && vSor.BadgeId == "SOR_Forge_Badge" && vSor.BadgeTier == 2,
+                       "S8 本地快照里没有可用的 Sororitas 组 ⇒ 回落内置模拟名册 Iron Tide / 820 / SOR_Forge_Badge×TIER2（实得 " + vSor.AllianceName + " / " + vSor.Source + "）");
+
+                    // ---- S9–S16：本地权威快照 B（玩家自己的盟不是 UM；目录有 UM 组 Ultramar Shieldhost）⇒ 用该快照组喂真窗 AlliancePanelWindow.Open ----
+                    var stB = new SocialData.AllianceStateDto();
+                    var ownB = MakeGroup("wf-s-own-other", "My Own Cadre", "my own", "Global", 0, 400, 0, "Default_Badge", 1, 1766000000000L);
+                    ownB.Members.Add(MakeMember("local-player", ProfileData.PlayerName, 3, 400, 3, true));
+                    stB.Current = ownB;
+                    var umB = MakeGroup("wf-s-um-shield", "Ultramar Shieldhost", "local catalog UM group", "English", 0, 1212, 0, "UM_Forge_Badge", 2, 1766000000000L);
+                    umB.Members.Add(MakeMember("wf-s-um-shield-m1", "Captain Probe", 3, 1212, 3, false));
+                    umB.Members.Add(MakeMember("wf-s-um-shield-m2", "Sergeant Probe", 2, 900, 3, false));
+                    umB.Members.Add(MakeMember("wf-s-um-shield-m3", "Brother Probe", 0, 700, 1, false));
+                    stB.Catalog.Add(umB);
+                    SocialData.AllianceInstallStateForTest(stB, persist: false);
+                    var vUm = AllianceBattlePanelData.Resolve("Brother Target", false, "HUD Title", "um_avatar", "Ultramarines", 5);
+                    Tr(vUm.Source == "local_snapshot:wf-s-um-shield" && vUm.AllianceName == "Ultramar Shieldhost" && vUm.AllianceScore == 1212
+                       && vUm.BadgeId == "UM_Forge_Badge" && vUm.BadgeTier == 2 && vUm.SourceMembers == 3,
+                       "S9 ★★ 目录里有 UM 组 ⇒ 取本地权威快照：Ultramar Shieldhost / 1212 / UM_Forge_Badge×TIER2 / 成员 3（实得 " + vUm.AllianceName + " / " + vUm.AllianceScore + " / " + vUm.Source + " members=" + vUm.SourceMembers + "）");
+
+                    cvS = new GameObject("[Social451] AlliancePanel Canvas", typeof(Canvas));
+                    var cvComp = cvS.GetComponent<Canvas>(); cvComp.renderMode = RenderMode.ScreenSpaceOverlay;
+                    var hostS = new GameObject("[Social451] AlliancePanel Host", typeof(RectTransform));
+                    hostS.transform.SetParent(cvS.transform, false);
+                    var hostRtS = (RectTransform)hostS.transform;
+                    hostRtS.anchorMin = Vector2.zero; hostRtS.anchorMax = Vector2.one; hostRtS.offsetMin = Vector2.zero; hostRtS.offsetMax = Vector2.zero;
+                    winS = AlliancePanelWindow.Create(hostRtS, "Alliance Panel", hostRtS);
+                    Tr(winS != null, "S10 前提：`AlliancePanelWindow` 在临时 Canvas 下建得出来（画布档）");
+                    if (winS != null)
+                    {
+                        winS.Open(vUm.PlayerName, vUm.Title, vUm.AllianceName, vUm.BadgeId, vUm.BadgeTier, vUm.PlayerScore, vUm.AllianceScore, vUm.AvatarArt, vUm.AvatarBorderArt);
+                        C(winS.NameLabel != null ? winS.NameLabel.Text : null, "Brother Target", "S11 ★ 面板 `Name Text` = 对手真实显示名");
+                        Tr(winS.TitleHolderNode != null && winS.TitleHolderNode.gameObject.activeSelf && winS.TitleLabel != null && winS.TitleLabel.Text == "HUD Title",
+                           "S12 ★ 面板 `TitleHolder` 开、`Title Text` = HUD 同源称号（实得开=" + (winS.TitleHolderNode != null && winS.TitleHolderNode.gameObject.activeSelf) + " 文本=" + (winS.TitleLabel != null ? winS.TitleLabel.Text : "<null>") + "）");
+                        Tr(winS.AllianceGroupNode != null && winS.AllianceGroupNode.gameObject.activeSelf && winS.NotInAllianceNode != null && !winS.NotInAllianceNode.gameObject.activeSelf,
+                           "S13 ★★ 有联盟支：`Alliance` 组开、`NotInAnAlliance` 空态行关（面板不再恒为空态）");
+                        C(winS.AllianceNameLabel != null ? winS.AllianceNameLabel.Text : null, "Ultramar Shieldhost", "S14 ★ `Alliance Name` = 所选本地权威快照组的名字");
+                        C(winS.PlayerRatingLabel != null ? winS.PlayerRatingLabel.Text : null, vUm.PlayerScore.ToString(), "S15 ★ `Player Rating Display` 的 value = 模拟个人分（" + vUm.PlayerScore + "）");
+                        C(winS.AllianceRatingLabel != null ? winS.AllianceRatingLabel.Text : null, "1212", "S16 ★ `Alliance Rating Display` 的 value = 本地权威快照组的 Rating 1212");
+                        var expBadgeTex = AllianceBadgeArt.Get(vUm.BadgeId);
+                        C(winS.AllyBadgeArtName, expBadgeTex != null ? expBadgeTex.name : null, "S17 ★ 面板徽章图 = UM_Forge_Badge 实际贴图（AllianceBadgeArt 真图，不是默认占位）");
+                        var expFrameTex = AllianceTrophyArt.GetTierFrame(vUm.BadgeTier);
+                        C(winS.AllyBadgeFrameArtName, expFrameTex != null ? expFrameTex.name : null, "S18 ★ 面板档位框 = TIER2 实际贴图（AllianceTrophyArt，与联盟分/档位同源）");
+
+                        // ---- S19–S21：真实在线 P2P 对端（无跨端社交字段）⇒ 不模拟真人；同窗复用时两格评级要复位为空态串 ----
+                        var vOnline = AllianceBattlePanelData.Resolve("RealPeer", true, "Peer Title", "peer_avatar", "Ultramarines", 12345);
+                        Tr(vOnline.OpponentIsOnlinePeer && !vOnline.AllianceSimulated, "S19 真实在线 P2P 对端 ⇒ OpponentIsOnlinePeer=true / AllianceSimulated=false");
+                        Tr(vOnline.PlayerName == "RealPeer" && vOnline.Title == "Peer Title" && vOnline.AvatarArt == "peer_avatar"
+                           && string.IsNullOrEmpty(vOnline.AllianceName) && string.IsNullOrEmpty(vOnline.BadgeId) && vOnline.BadgeTier == 0
+                           && vOnline.PlayerScore == -1 && vOnline.AllianceScore == -1 && vOnline.Source == AllianceBattlePanelData.SourceOnlineNoPayload,
+                           "S20 ★ 在线真名/显示称号/头像保留；联盟名空 / 徽章空 / 档 0 / 两分 -1 / 来源 online_p2p_no_social_payload（不拿模拟联盟冒充真人）");
+                        winS.Open(vOnline.PlayerName, vOnline.Title, vOnline.AllianceName, vOnline.BadgeId, vOnline.BadgeTier, vOnline.PlayerScore, vOnline.AllianceScore, vOnline.AvatarArt, vOnline.AvatarBorderArt);
+                        C(winS.NameLabel != null ? winS.NameLabel.Text : null, "RealPeer", "S21 复用同一面板开在线对端：名字换成 RealPeer");
+                        Tr(winS.NotInAllianceNode != null && winS.NotInAllianceNode.gameObject.activeSelf && winS.AllianceGroupNode != null && !winS.AllianceGroupNode.gameObject.activeSelf,
+                           "S22 ★ 在线对端无联盟资料 ⇒ 原版 `NotInAnAlliance` 空态（不显示上一位人机对手的模拟联盟）");
+                        Tr(winS.PlayerRatingLabel != null && winS.PlayerRatingLabel.Text == AlliancePanelWindow.PlayerRateEmpty
+                           && winS.AllianceRatingLabel != null && winS.AllianceRatingLabel.Text == AlliancePanelWindow.AllianceRateEmpty,
+                           "S23 ★★ 同窗从带分人机对手再开到 -1 在线对端：两格评级复位为原版空态串（实得「" + (winS.PlayerRatingLabel != null ? winS.PlayerRatingLabel.Text : "<null>") + "」/「" + (winS.AllianceRatingLabel != null ? winS.AllianceRatingLabel.Text : "<null>") + "」，不残留 1212/模拟分）");
+                        // 再开回人机对手（同一窗）⇒ 分数/联盟重新写回（复位是双向的）
+                        winS.Open(vUm.PlayerName, "", vUm.AllianceName, vUm.BadgeId, vUm.BadgeTier, vUm.PlayerScore, vUm.AllianceScore, null, null);
+                        Tr(winS.NotInAllianceNode != null && !winS.NotInAllianceNode.gameObject.activeSelf && winS.AllianceGroupNode != null && winS.AllianceGroupNode.gameObject.activeSelf
+                           && winS.PlayerRatingLabel.Text == vUm.PlayerScore.ToString() && winS.AllianceRatingLabel.Text == "1212",
+                           "S24 ★ 再开回人机对手：有联盟支/两格评级重新写回；空称号 ⇒ TitleHolder 由原版按空隐藏（开=" + (winS.TitleHolderNode != null && winS.TitleHolderNode.gameObject.activeSelf) + "）");
+                        Tr(winS.TitleHolderNode != null && !winS.TitleHolderNode.gameObject.activeSelf, "S25 空称号 ⇒ TitleHolder 关（原版按称号空不空分叉）");
+                    }
+                }
+                finally
+                {
+                    try { if (winS != null) UnityEngine.Object.DestroyImmediate(winS.gameObject); } catch (Exception) { }
+                    try { if (cvS != null) UnityEngine.Object.DestroyImmediate(cvS); } catch (Exception) { }
+                    try { SocialData.ResetAllianceOfflineForTest(); } catch (Exception) { }
                 }
             }
         }

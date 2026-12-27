@@ -1002,25 +1002,34 @@ public static class DraftAssertD3
            "① 三个子件都在：`Reroll Text` / `Price Display Button 2 Variant/Generic UI Button` / `…/Price Display`"
          + "（节点名逐字照 prefab）");
 
-        // ---- ② 价格：表空 ⇒ 0 = 免费（原版 `PriceDisplay.SetupFree` 画「Free」）----
-        Eq(win.ReRollCost, 0, "② `reRollCosts` 表空 ⇒ 价格 = **0 = 免费**（原版 `GetReRollCosts` 表空那一支）"
-          + "🧨 怎么改会红：自己编一个价格（那张表在服务端、本地 0 命中）");
-        Eq(win.RerollPriceText, Loc.T("MainMenu/Free"),
-           "② 价格钮上印的是「Free」（`cost == 0` ⇒ 原版 `PriceDisplay.SetupFree`）");
+        // ---- ② 价格：🆕 会话452 本地自设计价格表（🔶）真扣本地钱包；改前表空恒免费 ----
+        //   原断言「ReRollCost==0 / 印 Free」随用户 2026-12-27「先补缺口」改为：首档 = 配置表首项（100 gold），
+        //   价格钮印数字；两次重掷真从 Wallet 扣款、余额不足禁止由 `ModeCards_Assert` F 段另验。
+        Eq(win.ReRollCost, DraftModeWindow.ReRollCosts[0], "② 首档重掷价 = `ReRollCosts[0]`（🔶 本地自设计配置，默认 100 gold；改前空表恒免费）");
+        Eq(win.ReRollCost, 100, "② 首档重掷价 = 100（配置现值）");
+        Eq(win.RerollPriceText, "100", "② 价格钮印数字 `100`（cost > 0 不再走 Free 文案）");
 
-        // ---- ③ 点一次 ⇒ 真的重抽 + 次数 +1；点第二次**照样成功**（原版没有上限）----
+        // ---- ③ 点一次 ⇒ 真的重抽 + 次数 +1 + 真扣费；点第二次照样成功（原版没有次数上限）----
         var before = new List<string>();
         for (int i = 0; i < win.OfferedPacks.Count; i++) before.Add(win.OfferedPacks[i].key);
         int r0 = win.ReRolls;
+        string rcur = DraftModeWindow.ReRollCurrency;
+        bool hadRcur = Wallet.Gold.ContainsKey(rcur); int prevRcur = Wallet.Of(rcur);
+        Wallet.Gold[rcur] = Mathf.Max(prevRcur, 2000);   // 夹具：保证余额足够走完两次收费重掷（结束时按 prevRcur 原样还原）
+        int c1 = win.ReRollCost;
         Ok(win.ReRollPacks(), "③ `ReRollPacks()` 成功");
         Eq(win.ReRolls, r0 + 1, "③ `currentReRolls` +1（原版 `save.currentReRolls`）");
+        Eq(Wallet.Of(rcur), prevRcur - c1, "③ 第一次重掷真扣本地钱包 " + c1 + " " + rcur);
         bool changed = false;
         for (int i = 0; i < win.OfferedPacks.Count; i++)
             if (!before.Contains(win.OfferedPacks[i].key)) changed = true;
         Ok(changed, "③ 包**真的换了**（盐 = `seed + reRolls×7919`，见 `RollOffers`）"
           + "🧨 怎么改会红：重掷不换盐（那样点了等于没点）");
-        Ok(win.ReRollPacks(), "③ 再点一次**仍然成功**（原版没有「次数用完」的上限）");
+        int c2 = win.ReRollCost;
+        Ok(win.ReRollPacks(), "③ 再点一次**仍然成功**（原版没有「次数用完」的上限，余额足够）");
         Eq(win.ReRolls, r0 + 2, "③ 次数 = +2");
+        Eq(Wallet.Of(rcur), prevRcur - c1 - c2, "③ 两次共扣 " + (c1 + c2) + " " + rcur + "（第二档价 " + c2 + "）");
+        if (hadRcur) Wallet.Gold[rcur] = prevRcur; else Wallet.Gold.Remove(rcur);   // 自检不把扣费漏给后面的段
 
         // ---- ④ 右栏 Deck Info 内容块：卡背两层 + 战将卡面 + 9 行费用分布 ----
         var holder = win.DeckInfoHolder;

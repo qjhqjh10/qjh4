@@ -656,9 +656,15 @@ namespace CardPresentation
         ///    与反编译不符。现在走唯一的落盘写口 <see cref="ProfileData.SetEquippedBorder"/>(0/activeIdx)，随后本页在层级中则 Refresh。</para>
         /// <para>⚠️ 边界：`FindActiveAvatarBorder` 末尾的「活动优先 + Default 兜底」仍是既有 🔶 自设计（B93S4Assert G3 锁着其非空口径）；
         ///    真原版在没有任何活动边框时它返回 null、`CheckEnableAvatarBorder` 会把这颗钮 SetActive(false)。今天四条限时边框父活动均已过期，
-        ///    ⇒ 这里拿到的是 Default 兜底、再点是无操作（不会再把边框隐藏掉）。`AvatarBorderOn` 只留作旧档/旧渲染口径，不再由本钮翻转。</para></summary>
+        ///    ⇒ 这里拿到的是 Default 兜底、再点是无操作（不会再把边框隐藏掉）。`AvatarBorderOn` 只留作旧档/旧渲染口径，不再由本钮翻转。</para>
+        /// <para>🆕 会话451 · 🔶 自己设计（非原版）：用户 2026-12-27 裁定四条限时活动边框全部可选 ⇒ `ProfileData.OfflineAllBordersSelectable`
+        ///    打开（默认）时本钮改为**循环切换** `Borders` 下一条 0→1→2→3→4→0……（实现 = 类尾 `ToggleBorderCycleOffline`，
+        ///    下标由 `ProfileData.NextSelectableBorderIndex` 纯计算）；开关关掉时下面的原版代码逐句照旧。</para></summary>
         public void ToggleBorder()
         {
+            // 🔶 自己设计（非原版）：用户 2026-12-27 裁定四条限时活动边框全部可选（Default + 4 条限时 = 5 条均可选）。
+            //   开关打开（默认）⇒ 循环切换（见类尾 `ToggleBorderCycleOffline`）；关掉 ⇒ 下面的原版 `ToggleAvatarBorder` 一字不动。
+            if (ProfileData.OfflineAllBordersSelectable) { ToggleBorderCycleOffline(); return; }
             var active = ProfileData.FindActiveAvatarBorder();
             if (active == null) return;                      // 原版 `if (!cosmeticItemAvatarBorder) return;`
             var list = ProfileData.Borders;
@@ -761,10 +767,20 @@ namespace CardPresentation
             return string.IsNullOrEmpty(a) ? ArtBorder : a;
         }
 
-        /// <summary>原版 `AvatarTab.CheckEnableAvatarBorder`：按「有没有可用边框」决定**那颗钮**显不显示。</summary>
+        /// <summary>原版 `AvatarTab.CheckEnableAvatarBorder`：按「有没有可用边框」决定**那颗钮**显不显示。
+        /// <para>🆕 会话451 · 🔶 自己设计（非原版）：用户 2026-12-27 裁定四条限时活动边框全部可选 ⇒ `ProfileData.OfflineAllBordersSelectable`
+        /// 打开（默认）时只要 `ProfileData.Borders` 还有可选边框（5 条都在）就显示这颗钮 —— 不再要求「有父活动此刻在期」；
+        /// 开关关掉时照旧 = `FindActiveAvatarBorder() != null`（原版那一句）。</para></summary>
         public void ApplyBorderLayer()
         {
             if (_toggleBorderNode == null) return;
+            // 🔶 自己设计（非原版）：用户 2026-12-27 裁定四条限时活动边框全部可选 ⇒ 离线开关打开时「有可选边框就显示」。
+            if (ProfileData.OfflineAllBordersSelectable)
+            {
+                var list = ProfileData.Borders;
+                _toggleBorderNode.gameObject.SetActive(list != null && list.Count > 0);
+                return;
+            }
             var active = ProfileData.FindActiveAvatarBorder();
             _toggleBorderNode.gameObject.SetActive(active != null);
         }
@@ -1010,5 +1026,33 @@ namespace CardPresentation
         const int QCellOrderBase = 3180;     // 绝对渲染队列起点（本页 `Q` = `QPageBase + 1*10` = 3170）｜✅ 已复刻（2026-11-04 · B141 · 判据 = 原版两扇**不同画布**：档案窗 `PopUps` 排序层 / `3 - PopUp Holder` 永远压在开包窗（`2 - Canvas Holder`，`Default`）之上 ⇒ 开包窗整带被降到 `PlayerProfileWindow.QShade − 28` = 3122–3149，**严格低于**本页 3170 与格子带 3180–3299；见 `BoosterPackOpenWindow.QBase` 那段）
         const int QCellOrderLayers = 3;      // 一格 3 层：0 `Highlight` < 1 `Border` < 2 `Image`
         const int QCellOrderSlots = 8;       // 8 行档 × 5 列 × 3 层 = 120 号（3180–3299）
+
+        // ============================================================ 🆕 会话451 · 离线全边框选择（🔶 自己设计（非原版））
+        //
+        //  🔶 自己设计（非原版）：用户 2026-12-27 裁定四条限时活动边框全部可选（Default + EC Release + Expansion pass +
+        //     Expansion pass UM Guilliman + SW Release 共 5 条）。
+        //  原版 `AvatarTab.ToggleAvatarBorder`（判据见上面 `ToggleBorder`）= 只在 `Default` ↔ `FindActiveAvatarBorder()` 之间换装；
+        //  离线按用户裁定把 `Toggle borde` 改为**循环切换**：每次点击装备 `ProfileData.Borders` 的下一条，顺序 0→1→2→3→4→0……。
+        //   · 「下一条」= `ProfileData.NextSelectableBorderIndex(当前下标)`（纯计算；开关关着时它返回原版口径的结果）。
+        //   · 落盘仍走唯一写口 `ProfileData.SetEquippedBorder(index)`（写 `SaveDto.equippedBorderIndex`）。
+        //   · 切完照原版 callback：`if (this != null && gameObject.activeInHierarchy) Refresh();`
+        //   · 日志带旧/新边框名与下标（真机验收靠日志 + 画面 + 存档）。
+        //  ⚠️ 只由 `ToggleBorder` 在 `OfflineAllBordersSelectable == true` 时调用；开关关着走原版那段、不经过这里。
+        //  ⚠️ 声明在类尾：新成员不插进上面的账落点之间。
+        void ToggleBorderCycleOffline()
+        {
+            var list = ProfileData.Borders;
+            if (list == null || list.Count == 0) return;                 // 没有可选边框 ⇒ 不写盘（同原版 `if (!cosmeticItemAvatarBorder) return;` 的早退）
+            int oldRaw = ProfileData.EquippedBorderIndex;
+            int oldIdx = oldRaw >= 0 && oldRaw < list.Count ? oldRaw : 0;
+            string oldName = list[oldIdx] != null ? list[oldIdx].n : "<空>";
+            int next = ProfileData.NextSelectableBorderIndex(oldRaw);
+            if (!ProfileData.SetEquippedBorder(next)) return;            // 唯一落盘写口（失败时它自己会出声）
+            // 原版 callback：`if (this != null && gameObject.activeInHierarchy) RefreshDisplays();`
+            if (this != null && gameObject.activeInHierarchy) Refresh();
+            string newName = next >= 0 && next < list.Count && list[next] != null ? list[next].n : "<空>";
+            Debug.Log("[Profile][BORDERSEL] `ToggleAvatarBorder`（离线全可选 · 循环切换）：旧「" + oldName + "」#(" + oldIdx + ") → 新「"
+                    + newName + "」#(" + next + ")；顺序 0→1→2→3→4→0（落盘走 SetEquippedBorder）");
+        }
     }
 }

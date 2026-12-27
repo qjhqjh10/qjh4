@@ -450,7 +450,8 @@ namespace CardPresentation
             var scoreR = UguiRect.Child(sideR, ScoreA[side], ScoreA[side], ScoreP[side], ScorePos[side], ScoreSz);
             // ⚠️ `Score` 那一格**与外层相反**：我方是 `Left/Middle`、敌方是 `Right/Middle`；Pragati 白（默认原版 Atlas 材质）。
             // 🆕 会话446（C9）：auto max 两侧都是原版 50（旧码上限=当前 px：我方46.25/敌方35.85）。
-            //   ⚠️ 文本仍是记录里的 `OwnScore/EnemyScore`；真实单机记录写空串且本地无 rating/exp 源（SHELL-D4-013 ② 缺口，未伪造）。
+            //   ⚠️ 文本仍是记录里的 `OwnScore/EnemyScore` 快照（只读，不按当前分重算）。🆕 会话451：真实单机新记录由 `BattleLogScore.BuildMatch`
+            //   写入原版数值分支串（如 `1 (+1)` / `13 (-1)`；🔶 本地离线排位账本）；联机行 / 旧档 / 录像兜底行仍为空串（旧档不追溯）。
             TextSide(c, box, mine ? m.OwnScore : m.EnemyScore, scoreR, "Score",
                      mine ? ScorePx : ScorePxEnemy, L_Text, ScoreAutoMin, !mine, autoMaxPx: ScoreAutoMax);
 

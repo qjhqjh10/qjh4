@@ -498,6 +498,19 @@ namespace CardPresentation
         public bool RatingEmptyWarned { get { return _ratingWarned; } }
         /// <summary>名字那一段（原版字段 `playerName`）。</summary>
         public Label NameLabel { get { return _nameLb; } }
+        // 🆕 会话451：只读读口（给战斗内联盟面板供数 `AllianceBattlePanelData` 的自检读标签/徽章实值；⛔ 不带任何写口）。
+        /// <summary>`Title Text`（`_titleLb`；`Apply` 写入 `title` 实参）。</summary>
+        public Label TitleLabel { get { return _titleLb; } }
+        /// <summary>`Alliance Name`（`_allianceLb`；`Apply` 写入 `allianceName` 实参）。</summary>
+        public Label AllianceNameLabel { get { return _allianceLb; } }
+        /// <summary>`Player Rating Display` 的 `Individual rating value`（索引 0）。</summary>
+        public Label PlayerRatingLabel { get { return _ratingValues.Count > 0 ? _ratingValues[0] : null; } }
+        /// <summary>`Alliance Rating Display` 的 `Individual rating value`（索引 1）。</summary>
+        public Label AllianceRatingLabel { get { return _ratingValues.Count > 1 ? _ratingValues[1] : null; } }
+        /// <summary>`Alliance Badge Drawer/Badge` 当前贴图名（未换过/无数据 ⇒ null 或回落默认图名，见 `Apply`）。</summary>
+        public string AllyBadgeArtName { get { return _allyBadge != null && _allyBadge.Texture != null ? _allyBadge.Texture.name : null; } }
+        /// <summary>`Alliance Badge Drawer/Frame` 当前档位框图贴图名（未换过/无数据 ⇒ null）。</summary>
+        public string AllyBadgeFrameArtName { get { return _allyBadgeFrame != null && _allyBadgeFrame.Texture != null ? _allyBadgeFrame.Texture.name : null; } }
 
         // ============================================================ 建
         /// <summary>在 <paramref name="parent"/> 下建出整扇窗（**默认关着**，照原版 `Awake` 的
@@ -1166,8 +1179,12 @@ namespace CardPresentation
             //      与 `RatingValueForTest(i)` 同一个口径。
             bool scoredPlayer = playerScore >= 0 && _ratingValues.Count > 0 && _ratingValues[0] != null;
             bool scoredAlliance = allianceScore >= 0 && _ratingValues.Count > 1 && _ratingValues[1] != null;
-            if (scoredPlayer) _ratingValues[0].SetText(playerScore.ToString());
-            if (scoredAlliance) _ratingValues[1].SetText(allianceScore.ToString());
+            // 🆕 会话451：本窗是**同一实例反复 Open**（战斗内每次点敌方名牌）。原来只在「有分」时写两格数值 ⇒ 先开后一次
+            //   带分的（离线人机模拟供数）再开一次 -1（真实在线 P2P 未知/旧调用）会把上一位对手的分留在屏上。
+            //   现在按 `-1 = 不知道` 哨兵在两格都显式写：有分写数值、-1 写回 prefab 的空态串（`PlayerRateEmpty`/`AllianceRateEmpty`）。
+            //   分 ≥ 0 仍照原版 `score.ToString()`（`0` 是合法值）。
+            if (_ratingValues.Count > 0 && _ratingValues[0] != null) _ratingValues[0].SetText(scoredPlayer ? playerScore.ToString() : PlayerRateEmpty);
+            if (_ratingValues.Count > 1 && _ratingValues[1] != null) _ratingValues[1].SetText(scoredAlliance ? allianceScore.ToString() : AllianceRateEmpty);
             if (!_ugui && gameObject.activeInHierarchy && (scoredPlayer || scoredAlliance))
             {
                 // 与下面那三颗同一个理由：`Label.SetText` 会重排，世界档的字墨是**居中**到锚点上的

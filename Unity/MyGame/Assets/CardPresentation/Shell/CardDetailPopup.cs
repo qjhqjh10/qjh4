@@ -936,16 +936,41 @@ namespace CardPresentation
         /// ② **`Build()` 必须排在 `OpenWindow` 【之后】**：`Build()` 里那些 `MenuDraw.Text` / TMP 用法
         ///    要窗**已激活**（批处理与运行时同理：未激活对象上量不出 TMP 尺寸 —— 见 `CLAUDE.md` §三那条）。
         ///    窗在 `ShowCard` 之前一定是关着的（新建的那一扇 `CurrentState = Closed`）⇒ 先开再建。</para></summary>
-        public void ShowCard(CardDef card)
+        /// <summary>🆕 会话452：风格枚举名 → `AltStyleIndex`（0 = 原画；1..Count = `AltStylesOf(card)` 的 1 基下标）。
+        /// 找不到 / 空 ⇒ 0（并出声：传了非空风格却不在表里，只可能是调用方写错）。</summary>
+        public static int ResolveInitialAltIndex(CardDef card, string style)
+        {
+            if (string.IsNullOrEmpty(style) || card == null) return 0;
+            var styles = AltStylesOf(card.Id);
+            for (int i = 0; i < styles.Count; i++)
+                if (string.Equals(styles[i].Style, style, System.StringComparison.Ordinal)) return i + 1;
+            Debug.LogWarning("[CardDetail] 初始异画风格「" + style + "」不在「" + card.Id + "」的异画表里（共 "
+                             + styles.Count + " 档）⇒ 初始仍摆原画（AltStyleIndex = 0）");
+            return 0;
+        }
+
+        /// <summary>🆕 2026-12-27（会话452）：`initialAltStyle` = 这次开窗**前台立绘先摆哪一档异画**（风格枚举名，如 `HammerAndBolter`）。
+        /// <para>原版 `CardDisplayWindow.ShowCard(rawCardScript, …, showOptions:true, …)` 收到的是调用方给的
+        /// **那一张** `RawCardScript`：卡牌页/背包传的是本体（`IsAlternateArt()==false` ⇒ `AlternateArtPanel.Initialize`
+        /// 置 `currentStateIndex = 0`、`SetStyle(Default)`）；**风格页**（`AlternateArtCardCollectionTab.OnItemSelected`）
+        /// 传的是**异画那一张**（`currentAlternateArt.style = 所见风格`）⇒ `Initialize` 扫 `alternateArts[]` 得到
+        /// 该风格的 1 基下标并 `SetStyle(altStyle)` ⇒ **大图一开始画的就是异画**、面板当前档也是它
+        /// （`d:/2/tools/cpp2il/out_cpp2il_dev_ilspy/AlternateArtPanel.cs:294-412`）。</para>
+        /// <para>复刻（A1699 起）只有「一律回原画」这一支；会话452 补上风格页入口的初始异画档：
+        /// `CollectionWindow` 在风格页点格时把 `a.Style` 传进来，其它入口仍是一律原画（`null`）。
+        /// 🔴 本函数**不改**通用 `ShowCard(card)` 的默认口径（`null` ⇒ `AltStyleIndex = 0`）：全解锁口径下
+        /// 本地 7 张异画仍视为未装备的收藏品，只有「从风格页点开的那一张」初始就是异画。</para></summary>
+        public void ShowCard(CardDef card, string initialAltStyle = null)
         {
             Card = card;
             HasCard = card != null;
             LoreVisible = true;                 // 原版每次 `ShowCard` 都把 `loreObjectBG` 复位
             // 🆕 A1699：异画也复位回**原画**（原版每开一次窗都重跑 `AlternateArtPanel.Initialize`，
             // 而 `Initialize` 把 `currentStateIndex` 从 0 起算、再扫出「这张卡在用的那种」）。
-            // ⚠️ 我们**不照抄「落在该卡在用的那种」那一步**：本地 7 张异画**都是未装备的收藏品**
-            //（原版那一步读的是服务端「当前装备的卡」）⇒ 起来一律是**原画**，如实标注。
-            AltStyleIndex = 0;
+            // ⚠️ 通用入口**不照抄「落在该卡在用的那种」那一步**：本地 7 张异画**都是未装备的收藏品**
+            //（原版那一步读的是服务端「当前装备的卡」）⇒ `initialAltStyle == null` 时一律是**原画**。
+            // 🆕 会话452：风格页入口是**明确点了某一张异画**（原版传的就是那张 `AlternateArtCard`）⇒ 落在该风格档。
+            AltStyleIndex = ResolveInitialAltIndex(card, initialAltStyle);
             if (Manager != null)
             {
                 Manager.OpenWindow(this);       // 还开着就复用同一扇（原版 `WindowsManager.OpenWindow(this)`）

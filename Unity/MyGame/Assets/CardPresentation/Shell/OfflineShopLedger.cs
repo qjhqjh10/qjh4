@@ -19,7 +19,15 @@
 //     `ShopOffers/Descriptions/GoldPackage` 只说「Gold … purchase items such as booster packs」；**没有任何卡包的数字价**。
 //   · `E:/warpforge/05_工具/server/data/shop_offers.json`（离线 mod 数据）：`tools/gen_shop_data.py:32-42` 写明 `PRICE = 0` 是用户口径「免费」的 🔶 自设计，
 //     `priceGold` 由它写入；`GetStoreItems.json` 的 `Store: []`。⇒ **不是原版证据，不能拿来当真实价格**。
-//  ⇒ 因此：生产 `VerifiedProduction` = 空。**11 件真实容器全部继续 `--` 硬禁、不编价**。只有日后拿到原版 store 导出（或等价硬证）把记录填进来，才按本引擎扣款/入库。
+//  ⇒ 因此：**官方带出处报价**的 `VerifiedProduction` 仍为空（不编官方价）。旧 `BoosterOfferShelf` 的 11 个官方容器在显式夹具模式仍是 `--` 硬禁。
+//  🆕 会话451（用户 2026-12-27 新口径）：「生产」改对齐**假服务器驱动下原版实际露出的离线 mod 自设店** —— OfflineStorePacks 13 件、每件 `price={Currency:0(gold),Amount:0}`；
+//     这是原版离线 mod 自己设计的免费占位（`shop_offers.json priceGold:0`，生成脚本注明 PRICE=0 是自设计），不是官方价。
+//     ⇒ 第一版（会话451上半）曾用 `OfflineSelfDesignedFree` gold 0 占位；🆕 **会话451续（用户口径：装入游戏内部的缺口补上）已撤出生产**：
+//     🆕 **会话452 用户最高优先裁定：「商店开包价格改为0吧，他就是个开包模拟器，用来体验开包的。」**
+//     生产价目改由 **内嵌 `Resources/shop_economy.json`**（`ShopEconomyConfig`，🔶 自己设计的离线开包模拟器配置，**非官方价、不是经济系统**）：正本 13 包全部 **0 gold = 合法免费体验价**。
+//     `OfflineSelfDesignedProductionRecords()` 懒读该配置生成 13 条（仅 `offline_mod::` 容器，Source=`OfflineSelfDesignedEconomy`，Evidence 明写非官方/0=免费模拟器）；
+//     金额0时本账本 `needsDebit=false` **不碰钱包**，仍真实入库/落盘，随后 UI 自动开真五槽。负数/缺行/坏配置 ⇒ 不进报价簿 ⇒ `--` 灰硬禁（⛔ 不当免费）。
+//     正价扣款/余额不足/回滚能力仍保留给注入正价（PHC 合成价 / 测试内存改价）；`VerifiedProduction` 依旧 0；`_syntheticForTest != null` 时整体替换。
 //
 // ============================ 二、🔶 自己设计（非原版）逐条 ============================
 //  🔶 自己设计（非原版）：`OfflineBoosterPriceBook` —— 原版报价由服务端 store 下发（`ShopElement.price`）；离线没有服务器，这里用「只接受带证据记录」的本地登记表对位。
@@ -50,13 +58,38 @@ namespace CardPresentation
     /// <summary>🔶 自己设计（非原版）：离线真实卡包报价闸。生产表为空（没有原版价格真源）；来源/自设计 → 文件头。</summary>
     public static class OfflineBoosterPriceBook
     {
-        /// <summary>生产可购价的**唯一**登记处：只收原版 store 硬证记录。会话446 查证后为空（⛔ 不编造）。</summary>
+        /// <summary>官方带出处报价的登记处：只收原版 store 硬证记录。会话446 查证后为空（⛔ 不编造）。</summary>
         static readonly BoosterPriceRecord[] VerifiedProduction = new BoosterPriceRecord[0];
+
+        /// <summary>🆕 会话452：🔶 自己设计（非原版）· 复刻内嵌离线开包模拟器价（来自 `Resources/shop_economy.json`，仅 offline_mod:: 容器；正本全 0=免费，注入正价时为正整数）。
+        /// 懒生成 + 按 `ShopEconomyConfig.Epoch` 失效重建（⛔ 不在静态字段初始化器里调 Unity Resources API）。</summary>
+        static BoosterPriceRecord[] _offlineProductionCache;
+        static int _offlineProductionEpoch = -1;
+
+        static BoosterPriceRecord[] OfflineSelfDesignedProductionRecords()
+        {
+            ShopEconomyConfig.EnsureLoaded();
+            int ep = ShopEconomyConfig.Epoch;
+            if (_offlineProductionCache != null && _offlineProductionEpoch == ep) return _offlineProductionCache;
+            string[] ids = ShopOfflineModShelf.ContainerIds();
+            var list = new List<BoosterPriceRecord>(ids.Length);
+            for (int i = 0; i < ids.Length; i++)
+            {
+                ShopPrice p; string ev, why;
+                if (!ShopEconomyConfig.TryGetBoosterPrice(ids[i], out p, out ev, out why)) continue;   // 缺行/负数/坏配置 ⇒ 不进报价簿 ⇒ `--` 硬禁（⛔ 不当免费）；显式0合法计入
+                list.Add(new BoosterPriceRecord { ContainerId = ids[i], Currency = p.Currency, Amount = p.Amount, Evidence = ev });
+            }
+            _offlineProductionCache = list.ToArray();
+            _offlineProductionEpoch = ep;
+            return _offlineProductionCache;
+        }
 
         static List<BoosterPriceRecord> _syntheticForTest;
 
-        /// <summary>生产表里带证据的原版报价条数（会话446 = 0）。</summary>
+        /// <summary>官方带出处报价条数（仍 = 0；⛔ 不是 13）。</summary>
         public static int ProductionVerifiedCount { get { return VerifiedProduction.Length; } }
+        /// <summary>🆕 会话452：🔶 内嵌开包模拟器配置生效的生产报价条数（正本 = 13，全部合法 gold 0 免费；注入正价时为正整数；缺行/负数/坏配置时 < 13）。</summary>
+        public static int OfflineSelfDesignedEconomyCount { get { return OfflineSelfDesignedProductionRecords().Length; } }
         /// <summary>自检注入的合成价条数（生产恒 0；非 null 表示自检覆盖生效）。</summary>
         public static int SyntheticCountForTest { get { return _syntheticForTest != null ? _syntheticForTest.Count : 0; } }
 
@@ -111,20 +144,32 @@ namespace CardPresentation
         /// <summary>清掉自检合成价覆盖，回到生产真表（空）。</summary>
         public static void ClearSyntheticPricesForTest() { _syntheticForTest = null; }
 
-        /// <summary>这一容器有没有**带证据、离线可付**的报价。返回的 `ShopPrice` 是本次推导值；`evidence` 逐字带出来源。 </summary>
+        /// <summary>这一容器有没有**带证据、离线可付**的报价。返回的 `ShopPrice` 是本次推导值；`evidence` 逐字带出来源。
+        /// 优先序：① 自检合成价（有则整体替换）② 官方带出处 `VerifiedProduction`（空）③ 🆕 会话452 内嵌开包模拟器 `Resources/shop_economy.json`（仅 offline_mod:: 容器，正本 gold 0 免费/注入正价，Source=OfflineSelfDesignedEconomy）。
+        /// 🆕 用户口径：购买/扣款/发卡/开包全部是**本地离线模拟，不联网、不调用云/PlayFab/真钱支付**。</summary>
         public static bool TryGetTradablePrice(string containerId, out ShopPrice price, out string evidence)
         {
             price = default(ShopPrice);
             evidence = null;
             if (string.IsNullOrEmpty(containerId)) return false;
-            var src = _syntheticForTest != null ? (IList<BoosterPriceRecord>)_syntheticForTest : VerifiedProduction;
+            if (_syntheticForTest != null)
+                return TryFind(_syntheticForTest, containerId, ShopPriceSource.OriginalStore, out price, out evidence);
+            if (TryFind(VerifiedProduction, containerId, ShopPriceSource.OriginalStore, out price, out evidence)) return true;
+            return TryFind(OfflineSelfDesignedProductionRecords(), containerId, ShopPriceSource.OfflineSelfDesignedEconomy, out price, out evidence);
+        }
+
+        static bool TryFind(IList<BoosterPriceRecord> src, string containerId, ShopPriceSource source, out ShopPrice price, out string evidence)
+        {
+            price = default(ShopPrice);
+            evidence = null;
+            if (src == null) return false;
             for (int i = 0; i < src.Count; i++)
             {
                 var rec = src[i];
                 if (rec == null || !string.Equals(rec.ContainerId, containerId, StringComparison.Ordinal)) continue;
                 string why;
                 if (!IsAcceptable(rec, out why)) continue;
-                price = ShopPrice.Of(rec.Currency, rec.Amount, ShopPriceSource.OriginalStore);
+                price = ShopPrice.Of(rec.Currency, rec.Amount, source);
                 evidence = rec.Evidence;
                 return true;
             }
@@ -233,7 +278,9 @@ namespace CardPresentation
         }
 
         /// <summary>🔶 自己设计（非原版）：离线买一个**真实**卡包容器（唯一入口；价格只从 <see cref="OfflineBoosterPriceBook"/> 取，调用方不能传价）。
-        /// 成功 = 钱扣了、容器 +1、两份盘都回读确认；其余一律 Success=false 且不改余额/库存（或已回滚并确认）。</summary>
+        /// 🆕 用户口径（会话451续）：**本地离线模拟，不联网** —— 扣金币（本地持久 `Wallet`）→ 入库（本地 `Inventories.Containers`/盘）→ 发卡/开包（本地 overlay 掉落表）
+        /// 全在游戏进程内完成，不调用任何服务器/PlayFab/真钱支付；跨账号联机才需云，本交易不涉及。
+        /// 成功 = 钱扣了（正整数价时真实 `Wallet.Grant(-Amount)` + 盘回读）、容器 +1、两份盘都回读确认；其余一律 Success=false 且不改余额/库存（或已回滚并确认）。</summary>
         public static ShopTradeOutcome TryBuyBooster(string containerId)
         {
             var oc = new ShopTradeOutcome { ContainerId = containerId };
@@ -247,7 +294,7 @@ namespace CardPresentation
             // ② 有带证据的离线可付报价？
             ShopPrice price; string evidence;
             if (!OfflineBoosterPriceBook.TryGetTradablePrice(containerId, out price, out evidence) || !ShopPriceRules.IsPurchasable(price))
-                return Fail(oc, ShopTradeFailure.PriceUnavailable, "`" + containerId + "` 没有原版可核报价（生产登记表为空）⇒ 保持 `--` 硬禁，不扣款、不入库、不编价");
+                return Fail(oc, ShopTradeFailure.PriceUnavailable, "`" + containerId + "` 没有可核报价（官方带出处报价表为空；内嵌开包模拟器 shop_economy.json 未给出该容器的合法非负金币价/配置不可用）⇒ 保持 `--` 灰硬禁，不扣款、不入库、不编价、不当免费");
             oc.Currency = price.Currency; oc.PriceAmount = price.Amount; oc.PriceEvidence = evidence;
 
             bool pricedCurrency = price.Status == ShopPriceStatus.CurrencyPriced;

@@ -22,15 +22,14 @@
 // （练习 / 铁 I）每边只有一枚金色 rank 图标，没有蓝/红阵营小徽。
 //
 // ============================ 复刻侧的数据边界 ============================
-// 本工程的对局记录是**本地记录**（`BattleLogData.Match`，原版那格在服务器）：真实落盘/内存模型里没有
-// `MatchSeason`（事件赛季）、没有 `RankedDivisionV2/V3` 对象、没有 `ownTotalExp/ownGlobalRating`；
-// `BattleDriver.RecordBattleLog()` 也不写这些（会话440 已记，本轮复核仍无源；`RankedData` 的阈值表与每局
-// MMR 增减都在远端/未注入，见 `Shell/RankedData.cs:142 WhyNoPointDelta`）。
-// ⇒ 生产记录**无法证明**原版 ②③④ 任一前置成立 ⇒ 一律按原版的落空分支处理：`Score Icon (1)` **隐藏**。
+// 本工程的对局记录是**本地记录**（`BattleLogData.Match`，原版那格在服务器）。🆕 会话451 起真实单机新记录已由
+// `BattleLogScore.BuildMatch` 落 `Season` 与 `ownGlobalRating/enemyGlobalRating` 等数值输入（🔶 本地离线排位账本，原版数值分支的 Score 串）；
+// 但本机**没有**原版的排位事件对象 / `RankedDivisionV2/V3` 段位视图（本地数值分支 = 原版 `division == null` 那一支）。
+// ⇒ 生产记录**无法证明**原版 ②③④ 任一前置成立 ⇒ 一律按原版的落空分支处理：`Score Icon (1)` **隐藏**（原版数值分支同样不置 flag2）。
 //    ⛔ 不再把 prefab 出厂图（Sororitas）或按督军名反解的阵营图无条件画上屏（实拍多出的蓝/红小徽）。
 // 记录模型（`BattleLogData.Match` 的 partial 另一半，见本文件下方）留一格**快照**：
 //    `OwnModernRankArmyGlyph / EnemyModernRankArmyGlyph` = 写记录时按上面的原版规则算出的 `flag2`
-//    （`ArmyGlyphEligible(...) == true` 且该督军卡已解析）。真实记录不写 ⇒ false（旧档/录像兜底行同）。
+//    （`ArmyGlyphEligible(...) == true` 且该督军卡已解析）。真实记录不写（`BattleLogScore` 不置）⇒ false（旧档/录像兜底行同）。
 //    将来若接入真实排位事件数据，只要在写记录时按原版输入调用 `ArmyGlyphEligible` 填这格即可；
 //    自检用合成夹具把它置 true 来验正控（有资格 + 卡可解析 → 才画真实阵营图标）。
 //  ⚠️ 这不是把分支删掉：规则（纯函数）与正控渲染都在；缺的只是本地没有的排位远端输入，如实留账。

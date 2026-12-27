@@ -2473,7 +2473,7 @@ namespace CardPresentation
         //   （`Nine` / `ClipText` 都吃），卡图则用 **UV 窗收缩**（与它现有的「UV 裁到卡面」同一套算法）。
         static PxRect ModeViewport { get { float vw = LayoutSpace.VisibleWidth * (LayoutSpace.DesignPxH / LayoutSpace.DesignHeight); return new PxRect(0.087f * vw, 71.33f, vw, 1080f); } }   // 原版 `GameModes/Viewport` 左缘 = **0.087 × 画布宽**、右缘 = **画布右缘**（AUD05 主菜单 §4·4④：16:9 ⇒ 167.04/1920 · 21:9 ⇒ 219.24/2520）；⚠️ y=71.33 / 高 1080 **留 16:9 档** —— 非 16:9 的纵向锚点**没有判据**（J5），⛔ 别按比例推
         /// <summary>内容右端（= 第 4 列右缘 `205 + 3×555 + 535`）。</summary>
-        static float ModeContentX2 { get { return CardCol0 + 3 * CardColStep + CardW; } }   // 内容右端（= 第 4 列右缘；16:9 ⇒ 2405）。⚠️ `CardCol0` 自 AUD05 S3 起是随可见宽现算的 ⇒ 这里不能再是 `const`
+        static float ModeContentX2 { get { return GoldenContentRight; } }   // 🆕 会话452 golden 7 卡：最右列右缘 1878.4（≤视口右缘，无需横滚）   // 内容右端（= 第 4 列右缘；16:9 ⇒ 2405）。⚠️ `CardCol0` 自 AUD05 S3 起是随可见宽现算的 ⇒ 这里不能再是 `const`
 
         Transform _modeContent;
         MenuScroll _modeScroll;
@@ -2622,6 +2622,11 @@ namespace CardPresentation
                     Put(evCards[i].NodeName, evCards[i].Art, evCards[i].Title, evCards[i].H, evCards[i].Kind);
                 return;                       // 有事件数据 ⇒ ⛔ 不再建下面那 5 张手挑卡
             }
+            // 🆕 会话452（动态 golden 验收打回）：evCards==null ⇒ **原版动态 7 卡**（列主序 小冲突/经典/2v2/选秀/在线对战/练习/播放教程，
+            //   412×319 · spacing14 · 底部「结束于：」行）。旧手挑 5+1 代码保留在下方但不再执行（仅作历史/事件驱动卡参照）。
+            PlaceGoldenModeCards(content);
+            return;
+            // ───────── 以下为旧手挑 5+1（已被 golden 7 卡取代，⛔ 不执行）─────────
             Put("Base Game Mode Container 1x2 - Skirmish", "40k_main_GameMode_Skirmish",
                 Loc.T("MainMenu/GameModes/Skirmish"), CardHTall, "skirmish");                   // col0（1×2 · 独占整列）
             Put("Base Game Mode Container 1x2 - Ranked", "Container_Image_Ranked",
@@ -2778,6 +2783,15 @@ namespace CardPresentation
                 //   （`EventComponents[MainWindow(10)]`）；本机没有那份引用 ⇒ 走唯一共用口 `OpenEventHub`，
                 //   与左竖导航第 6 颗（EVENT）同一条路（判据 → `WindowsManager.OpenEventHub` 的 doc）。
                 //   🔶 事件类型 → 哪一扇窗的映射本地解不出（服务端字段）⇒ 按 Parent 开、并出声，⛔ 不静默。
+                // 🆕 会话452 golden 7 卡：离线原版 mod 注入的两张卡（用户要求主界面照 golden 建卡并接可用本地边界）。
+                case "2v2":
+                    ShowLocalModeBoundary(wm, "2v2");
+                    Debug.Log("[Menu] golden 模式卡 `2v2`（离线 mod 注入）⇒ 本地边界提示（2v2 使用经典模式卡组；四人 2v2 对局本复刻未接通）");
+                    return;
+                case "online":
+                    ShowLocalModeBoundary(wm, "online");
+                    Debug.Log("[Menu] golden 模式卡 `在线对战`（离线 mod 注入）⇒ 本地边界提示（联机大厅本复刻未接通）");
+                    return;
                 case "event":
                     WindowsManager.OpenEventHub(ParentEventWindow.EventWindowKind.Parent);
                     Debug.Log("[Menu] 模式卡（事件驱动）⇒ 开 `ParentEventWindow`（`OpenEventHub`）；"

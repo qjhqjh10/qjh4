@@ -27,7 +27,8 @@
 //  · A7：真实页签必须**显式**传（值与缺省不同）—— 删掉命名参数 ⇒ 两值相等 ⇒ 红。
 //  · A8/A8b：母版与 5 个页签同值；只改母版或只改页签 ⇒ 红。
 //  · A9/A9b/A9c：键心口径的三个字面量（−47.9 / +27.2 / 差 75.1）—— 谁把公式或符号弄反 ⇒ 红。
-//  · S1：`ShopWindow.cs` 的**非注释代码**里 `badgeDy: 47.9f` 恰好 **5** 处。
+//  · S1：`ShopWindow.cs` 的**非注释代码**里 `badgeDy: 47.9f` 恰好 **2** 处（🆕 会话451：动态页签循环体显式 1 处 + 母版显式 1 处；旧写死 4+1=5 随生产清单改 1 真页签而撤）。
+//        运行时 A1–A8 仍逐颗断 `ButtonsNow()` 每个真实页签实得 +47.9，SO 源码闸只防「循环/母版任一边漏传」。
 //  · S2：`MainMenuSubmenuWindow.cs` 的缺省仍 `float badgeDy = -27.2f`。
 //  · S3：基类摆放式 `cy - spec.BadgeDy` 在代码里仍有 **4** 处（`Badge Highlight` 上下沿 2 + `badgeRect` 上下沿 2）；
 //        把符号改成 `cy +` ⇒ 0 ⇒ 红。
@@ -149,9 +150,13 @@ public static class B141_W5_Assert
         string baseSrc = ReadSrc("CardPresentation/Shell/MainMenuSubmenuWindow.cs");
         if (shopSrc == null || baseSrc == null) return;
 
-        C(CountOfCode(shopSrc, "badgeDy: 47.9f"), 5,
-          "S1 `Shell/ShopWindow.cs` 的**非注释代码**里 `badgeDy: 47.9f` 恰好 **5** 处 = 4 个真实页签各一处 + 母版显式一处（会话444：清单由固定 5 真页改 4 真页，母版改成命名参数仍显式传；源码闸计数不变）"
-        + "｜🧨 少一处（某一颗没继承）或多一处（顺手改了别处）⇒ 红");
+        // 🆕 会话451（新口径 · 生产清单只 1 真页签）：`ButtonsNow()` 从「写死 pages[0..3] 四次 + 母版一次 = 5 处」改成**按 `pages.Length` 的循环**
+        //   （每颗真实页签在循环体里显式命名传 `badgeDy: 47.9f`，一处源码覆盖任意颗数）+ 母版仍显式一处 ⇒ 非注释代码里该字面量恰好 **2** 处。
+        //   鉴别力未降：删掉循环里那一颗的真实页签 badgeDy ⇒ 只剩母版 1 处 ⇒ 红；删母版 ⇒ 只剩循环 1 处 ⇒ 红；再冒出硬编码/别处顺手传 ⇒ >2 ⇒ 红；
+        //   运行时 A1–A8 仍逐颗断 `ButtonsNow()` 的每个真实 spec 实得 +47.9（Editor 批处理 legacy 清单 4 真页仍全量覆盖），OFFM-01 另断生产 1 真键同值。
+        C(CountOfCode(shopSrc, "badgeDy: 47.9f"), 2,
+          "S1 `Shell/ShopWindow.cs` 的**非注释代码**里 `badgeDy: 47.9f` 恰好 **2** 处 = 真实页签循环体显式一处（对 pages.Length 每颗生效）＋母版显式一处（会话451：生产 1 真页签动态清单；旧的 4 硬编码+母版=5 已撤）"
+        + "｜🧨 真实循环那颗不显式传/删掉 ⇒ 只剩 1 处红；母版删 ⇒ 只剩 1 处红；别处再多写死一处 ⇒ >2 红");
 
         C(CountOfCode(baseSrc, "float badgeDy = -27.2f"), 1,
           "S2 `MainMenuSubmenuWindow.TabBtnSpec` 的缺省仍是 **−27.2**（奖励窗 / 收藏窗靠它）"

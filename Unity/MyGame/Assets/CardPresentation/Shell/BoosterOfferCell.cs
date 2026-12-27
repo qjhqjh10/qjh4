@@ -124,6 +124,10 @@ namespace CardPresentation
             }
 
             // ② `background`：彩色报价底图（运行期取图；缺图 ⇒ 出声且不画，⛔ 不画灰占位）
+            //   🆕 会话451：生产离线自设店（ShopOfflineModShelf）的 offer drawData **没有 BackgroundImage** ⇒ BackgroundArt=null：
+            //   原版 `PurchaseableOfferContainer.OnInitialize` 此时 `background.enabled=false` ⇒ 本格**有意不画底图、不出声**（不是缺图）。
+            //   旧夹具条仍有 BackgroundArt（或自编 Art）⇒ 行为不变。
+            if (!string.IsNullOrEmpty(o.BackgroundArt) || !o.IsOfflineModStoreOffer)
             {
                 var bgRect = Map(cellRect, BackgroundRect);
                 var bgTex = BoosterOfferShelf.OfferArtTexture(o.BackgroundArt);

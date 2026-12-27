@@ -291,8 +291,11 @@ public static class B108A10_Assert
             Near(v.y1, 71.33f, 0.001f, "21:9 ⇒ y1 **不变**（J5：没有纵向判据）");
             Near(MainMenuRuntime.ModeCardCol0ForTest, 219.24f + 37.96f, 0.1f,
                  "21:9 ⇒ 第 0 列左沿 = 新视口左缘 + 左内缩（`Scale` = 1 ⇒ 不缩）= **257.20**");
-            Near(MainMenuRuntime.ModeContentX2ForTest, 257.20f + 3f * 555f + 535f, 0.2f,
-                 "21:9 ⇒ 内容右端 = 257.20 + 3×555 + 535 = **2457.20**（列宽/步进不变，只有起点跟视口走）");
+            // 🆕 会话452 golden 7 卡：内容右端 = 固定 golden 栅格最右列右缘 188.4+3×426+412 = **1878.4**（绝对设计 px，不随宽高比移位）。
+            Near(MainMenuRuntime.ModeContentX2ForTest, 1878.4f, 0.2f,
+                 "21:9 ⇒ golden 7 卡内容右端仍 = **1878.4**（golden 绝对栅格；旧手挑205+3×555+535随视口起点已废）");
+            Near(MainMenuRuntime.ModeContentX2ForTest, 1878.4f, 0.05f,
+                 "（对照）`ModeContentX2` 与宽高比无关");
 
             cam.aspect = 4f / 3f;
             v = MainMenuRuntime.ModeViewportForTest;

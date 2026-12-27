@@ -153,7 +153,7 @@ namespace CardPresentation
             // `资料/普查产出_0927/段位块_RankedDivisionInfo.md`（表 + 字段→节点对照 + 查不到的）。
             // ⚠️ 它建在 `col` 下（原版层级：`Ranked Division Info` 的直接子节点），
             //    节点名与 rect 全在 `RankedDivisionInfo` 那个文件里（**别在这儿再抄一份**）。
-            RankedDivisionInfo.Build(col, Tex, QArt, QText, QArt1);
+            RankedDivisionInfo.Build(col, Tex, QArt, QText, QArt1, preferLocalLedger: true, fastLedger: DeckGameMode == (int)RuleEngine.GameMode.Skirmish);   // 🆕 会话452：模式窗内填本地账本实际分/名次（段位名仍默认传奇7）
 
             // 🆕 **2026-10-22（M1）**：`Content/Timer`（段位块里那行「结束于：…」）—— 见上面 `TmrL…` 那段判据。
             // ⚠️ 它建在 `RankedDivisionInfo.Build` **之后**、挂到它建出来的 `Content` 底下（原版父链 =
@@ -279,27 +279,20 @@ namespace CardPresentation
 
         /// <summary>`ChangeRankedToggle` 的点击 —— = 原版 `RankedEventWindow.ChangeRankedButtonClick`
         /// / `ChangeRankedModeToggle.Clicked`（`ChangeRankedModeToggle__Clicked.c`：读 `IsRanked` ⇒
-        /// `set_IsRanked(!v)` ⇒ **再读一次**并 `Setup(state, "MainMenu/RankedWindow/Ranked", sprite)`）。</summary>
-        void ChangeRankedButtonClick()
+        /// `set_IsRanked(!v)` ⇒ **再读一次**并 `Setup(state, "MainMenu/RankedWindow/Ranked", sprite)`）。
+        /// <para>🆕 会话452：**照原版只切状态、不弹任何说明窗**。原版这条链（`Clicked` → `IRankedEvent.ToggleRankedMode`
+        /// → `ToggleDisplay.Setup`）没有任何 `ShowPopUp`；我们过去在切完之后自造了一扇 `MainMenu/Ranked/OfflineNote`
+        /// 提示窗（「本地版没有联机，只能看看界面」）—— 用户 2026-12-27 口径改为本地离线用本地数据/模拟补缺，
+        /// 这段自造文案已撤。真的切：旗标 + 本地存档 `RankedData.ToggleRankedMode`；实战结算走会话451 的本地排位账本
+        /// （`LocalRankedLedger`，经 `BattleLogScore` 消费）。</para></summary>
+        public void ChangeRankedButtonClick()
         {
             // 原版 `ChangeRankedModeToggle` 切的是「打排位还是非排位」（`RankedEventBase.ToggleRankedMode`：
             // `IsRanked = isRanked;` + `GameStaticData.unrankedMultiplayer = !isRanked`）。
-            // 🔴 **2026-10-25（代理 G 执行）：真的切**（旗标 + 本地存档，`RankedData.ToggleRankedMode`）；
-            // **但如实说明「分不会变」** —— MMR 与每局增减在服务器 CloudScript（`RankedData.WhyNoPointDelta`），
-            // 本地这张表只记我们自己算得出的东西（段位换算/连败/赛季）。用户 2026-09-24 的裁决：
-            // 「点了要如实说明」⇒ 不假装有排行分，也不假装没切。
             RankedData.ToggleRankedMode(!RankedData.IsRanked);
             SetRankedToggle();          // 原版写完旗标**再读一次**并 `ToggleDisplay.Setup(state, term, sprite)`
             Debug.Log("[Event] `ChangeRankedToggle` ⇒ RankedMode = " + RankedMode
-                      + "（`RankedData.IsRanked`，本地存档）；⚠️ **排位分不会因此变化** —— "
-                      + "MMR 与每局增减在服务器 CloudScript（`RankedData.WhyNoPointDelta`）");
-            if (Manager != null)
-                // 🆕 2026-10-18（双语③ P2）：钮文案改走语言表；键 = 原版 mTerm `MainMenu/General/OK`
-                //   （`Core/Loc.cs` 的表，大写 `OK`）。
-                // 🆕 2026-10-18（波 1b · P2b）：正文也改走语言表 —— 键 `MainMenu/Ranked/OfflineNote`
-                //   是波 0b 补进表的那 111 条之一。
-                Manager.ShowPopUp(Loc.T("MainMenu/Ranked/OfflineNote"),
-                                  Loc.T("MainMenu/General/OK"), null);
+                      + "（`RankedData.IsRanked`，本地存档；原版 `ToggleDisplay.Setup` 同样不弹窗）");
         }
 
         /// <summary>按 `RankedData.IsRanked` 重刷两行文字的明暗（= 原版「亮的那一个就是当前模式」）。
@@ -335,8 +328,7 @@ namespace CardPresentation
 
         void ApplyToggleState(Label unranked, Label ranked)
         {
-            // 本地的真实状态 = 非排位（RankedMode 恒 false）⇒ 照状态把两行文字的颜色分开，
-            // **不是**随便挑一个 —— 亮的那一个就是当前模式。
+            // 照 `RankedData.IsRanked` 的真实状态把两行文字的颜色分开（亮的那个 = 当前模式）。
             var on = Color.white;
             var off = new Color(1f, 1f, 1f, 0.45f);
             if (unranked != null) unranked.SetColor(RankedMode ? off : on);
@@ -352,6 +344,42 @@ namespace CardPresentation
         /// 这条口径早就在，见 `LeaderboardWindow` 那段注释与 `资料/阶段二_多人界面_原版规格.md` §4·1）
         /// ⇒ 取 **classic** 那张。⚠️ **这是「按 playMode 映射」推出来的、不是本地读到的**，如实标。</summary>
         protected override string GameModeIconArt { get { return "40k_gamemode_icon_classic"; } }
+
+        // ============================================================ 🆕 会话452：帮助按钮的官方文案
+        //
+        // 原版 `RankedEventWindowV2.HelpButtonClick`（ILSpy `RankedEventWindowV2.cs:280-298`）：
+        //   `HasComponent(liveOps, HelpPopup)` ⇒ `OpenWindow(GetComponentReference(liveOps, HelpPopup), liveOps)`。
+        // 排位窗按 `playMode` 服务两种赛制（`LeaderboardKindForMode` 同一判据：经典 ⇒ 经典榜、其余 ⇒ 遭遇榜），
+        // 官方本地化表（`Resources/official_names.json` 的 bulk 表 · 官方 13 语言表同键）对两种赛制各有一对帮助词条：
+        //   `Event_Description/Classic/HelpTitle`  = 「Welcome to Classic mode!」/「欢迎来到经典模式！」
+        //   `Event_Description/Classic/Help`       = 经典规则全文（30-card decks / +10 Health / …）
+        //   `Event_Description/Skirmish/HelpTitle` = 「Welcome to the Skirmish!」/「欢迎来到小规模战斗！」
+        //   `Event_Description/Skirmish/Help`      = 小冲突规则全文（12-card decks / +2 Energy / …）
+        // 🔴 改前：`RankedEventWindow` 没覆写这两个属性 ⇒ `LocalLiveOpsEventId == null` ⇒ 词条 null ⇒ 帮助弹窗
+        //   **标题/正文全空**（`BaseEventPopup.ResolveTerm` 留空 + 出声）。现在按本窗模式取官方那一对。
+        // 两条正文都没有 `{0}` 实参（`Help` 里只有 `<b>` / `<br>` 富文本标签）。
+        public const string HelpTitleTermClassic = "Event_Description/Classic/HelpTitle";
+        public const string HelpBodyTermClassic = "Event_Description/Classic/Help";
+        public const string HelpTitleTermSkirmish = "Event_Description/Skirmish/HelpTitle";
+        public const string HelpBodyTermSkirmish = "Event_Description/Skirmish/Help";
+
+        /// <summary>按本窗 `DeckGameMode` 取帮助标题词条（纯函数，自检口；`Skirmish(13)` ⇒ 小冲突那对，其余 ⇒ 经典那对）。</summary>
+        public static string HelpTitleTermFor(int deckGameMode)
+        {
+            return deckGameMode == (int)RuleEngine.GameMode.Skirmish ? HelpTitleTermSkirmish : HelpTitleTermClassic;
+        }
+
+        /// <summary>按本窗 `DeckGameMode` 取帮助正文词条（纯函数，自检口）。</summary>
+        public static string HelpBodyTermFor(int deckGameMode)
+        {
+            return deckGameMode == (int)RuleEngine.GameMode.Skirmish ? HelpBodyTermSkirmish : HelpBodyTermClassic;
+        }
+
+        protected override string EventHelpTitleTerm { get { return HelpTitleTermFor(DeckGameMode); } }
+
+        protected override string EventHelpDescriptionTerm { get { return HelpBodyTermFor(DeckGameMode); } }
+
+        protected override string[] EventHelpDescriptionArgs { get { return null; } }   // 官方正文无 `{n}` 占位符
 
         // ============================================================ 全屏「找对手」那一步（**入口是我们定的**）
         //

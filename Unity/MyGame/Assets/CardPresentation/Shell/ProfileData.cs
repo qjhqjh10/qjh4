@@ -1581,6 +1581,19 @@ namespace CardPresentation
                                + "生成器：`工具/gen_profile_cosmetics.py` 的 `load_borders()`");
         }
 
+        /// <summary>离线策略开关：**四条限时活动边框是否全部可选**（默认 `true`）。
+        /// <para>🔶 自己设计（非原版）：用户 2026-12-27 裁定四条限时活动边框全部可选（加上 `Default` 共 5 条：
+        /// EC Release / Expansion pass / Expansion pass UM Guilliman / SW Release 全部可选）。原版在限时活动过期后会把已装备的那条
+        /// 卸回 `Default`（`PlayerAvatarDataManager.RefreshExpiredBorders`）；离线版按用户裁定把过期限时边框视为可选可用。</para>
+        /// <para>`true`（默认）：<see cref="EquippedBorder"/> 读口**不跑**到期卸下扫描（已装备的 1–4 号原样保留、不会被重置回 `Default`）；
+        /// <see cref="NextSelectableBorderIndex"/> 循环取 `(current + 1) % Count`；`AvatarTab.ToggleBorder` 5 条循环切换、
+        /// `AvatarTab.ApplyBorderLayer` 只要 `Borders` 非空就显示那颗钮。</para>
+        /// <para>`false`：逐字回到原版语义 —— 读口每次 `RefreshExpiredBorders(NowUtc)`（过期就卸回 `Default` 并落盘）；
+        /// `ToggleBorder` 仍在 `Default` ↔ `FindActiveAvatarBorder()` 间换装；钮显隐 = `FindActiveAvatarBorder() != null`。</para>
+        /// <para>⚠️ 三个原版口径函数 <see cref="IsBorderUsable"/> / <see cref="RefreshExpiredBorders"/> / <see cref="UsableBorderCountForTest"/>
+        /// **不受本开关影响**（始终按活动期窗判 —— 既有断言与诊断靠它们验原版到期扫描）；开关只在生产路径分流。</para></summary>
+        public static bool OfflineAllBordersSelectable = true;
+
         /// <summary>已装备边框的下标（0 = `Default`）。🆕 **2026-10-28（B90-N1 · FP-PROFILE-02）起【落盘】**。
         /// <para>🔶 自己设计（非原版）：原版「当前边框」在**服务器背包**里（`PlayerAvatarDataManager.SetCurrentItem`，
         /// 判据 → `CosmeticItemAvatarBorder__HandleOnCollect.c:12-20`），本地那份背包**不存在**（⇒ 领取链只装备、不入背包）；🆕 2026-10-29 起「获得边框」这个动作**已接**（`RewardService.HandleOnCollectEquivalent`，`aa != 0` ⇒ 调本文件的 `SetEquippedBorderById`）；
@@ -1594,7 +1607,11 @@ namespace CardPresentation
             get
             {
                 EnsureSave(); var list = Borders;   // 🆕 B90-N1：下标现在住在存档里（`LoadFromDisk` 才写进字段）⇒ 读口必须先保证已读盘
-                if (list == null || list.Count == 0) return null; RefreshExpiredBorders(LiveOpsLocalCatalog.NowUtc);   // 🆕 B89-E30（账 `L141`）：读到就扫一次（原版在登录/开窗时扫；那两个调用点不在本批白名单 ⇒ 挂在唯一读口上，见类尾那段说明）
+                if (list == null || list.Count == 0) return null;
+                // 🆕 B89-E30（账 `L141`）：读到就扫一次（原版在登录/开窗时扫；那两个调用点不在本批白名单 ⇒ 挂在唯一读口上，见类尾那段说明）。
+                // 🔶 自己设计（非原版）：用户 2026-12-27 裁定四条限时活动边框全部可选 ⇒ 默认（开关打开）**不跑到期卸下扫描**，
+                //   已装备的 1–4 号即使父活动已过期也原样返回、不重置回 Default；只有关掉开关才走原版「读到就扫、过期就卸」。
+                if (!OfflineAllBordersSelectable) RefreshExpiredBorders(LiveOpsLocalCatalog.NowUtc);
                 int i = EquippedBorderIndex;
                 if (i < 0 || i >= list.Count) i = 0;
                 return list[i];
@@ -1734,6 +1751,33 @@ namespace CardPresentation
                 if (IsBorderUsable(list[i], utc, out why)) n++;
             }
             return n;
+        }
+
+        /// <summary>`Toggle borde` 下一拍该装备的边框下标（**纯计算**：不改内存、不写盘、不调 `RefreshExpiredBorders`）。
+        /// <para>🔶 自己设计（非原版）：用户 2026-12-27 裁定四条限时活动边框全部可选 ⇒ <see cref="OfflineAllBordersSelectable"/> 打开（默认）时
+        /// 走**循环切换**：`current` 为合法下标 ⇒ `(current + 1) % Borders.Count`（0→1→2→3→4→0……）。</para>
+        /// <para>开关关着 ⇒ 按原版 `AvatarTab.ToggleAvatarBorder` 的「`Default` ↔ 当前在期活动边框」规则给结果：
+        /// ① `FindActiveAvatarBorder()` 为 null 或不在清单里 ⇒ 不变（返回当前有效下标，同原版早退）；
+        /// ② 当前装备的不是 `Default`（且此刻可用）⇒ 回 `Default`（0）；
+        /// ③ 当前是 `Default`（或原本那条已过期 —— 原版读口会先把它卸回 `Default`）⇒ 有在期活动边框就换到它（`activeIdx`），
+        ///    否则留在 `Default`。副作用（过期卸下并落盘）仍归原版读口 / `RefreshExpiredBorders`，本函数不碰。</para>
+        /// <para>⚠️ `current` 越界（&lt; 0 或 ≥ Count）⇒ **夹回 0**（视同 `Default`）再按上面的规则算：开关开 ⇒ 清单 &gt; 1 条时得 `1`；
+        /// 开关关 ⇒ 按 ③ 走（今天在期边框只有 `Default` 兜底 ⇒ 得 `0`）。清单空 ⇒ 返回 `0`（调用方不应写盘）。</para></summary>
+        public static int NextSelectableBorderIndex(int current)
+        {
+            var list = Borders;
+            int count = list != null ? list.Count : 0;
+            if (count <= 0) return 0;
+            if (current < 0 || current >= count) current = 0;          // 越界夹回 0（= Default）
+            if (OfflineAllBordersSelectable) return (current + 1) % count;   // 🔶 自己设计（非原版）：用户 2026-12-27 裁定四条限时活动边框全部可选 ⇒ 5 条循环 0→1→2→3→4→0
+            // —— 以下 = 开关关着：原版 `AvatarTab.ToggleAvatarBorder` 的 Default ↔ 在期活动边框（纯函数版，不落盘）——
+            var active = FindActiveAvatarBorder();
+            int activeIdx = active == null ? -1 : list.IndexOf(active);
+            if (activeIdx < 0) return current;                         // 原版 `if (active == null) return;` / `if (activeIdx < 0) return;`
+            bool defaultEquipped = current == 0 || !IsBorderUsable(list[current], LiveOpsLocalCatalog.NowUtc, out _);   // 原版 IsDefaultBorderEquipped（过期那条会被读口先卸回 Default）
+            if (!defaultEquipped) return 0;                            // 原版 equip DefaultAvatarBorderItem
+            if (activeIdx != 0) return activeIdx;                      // 原版 equip 当前活动边框
+            return 0;                                                  // activeIdx == 0（只有 Default 兜底）⇒ 换装目标仍是 Default，无变化
         }
 
         // ============================================================================================

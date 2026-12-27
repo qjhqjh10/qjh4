@@ -310,12 +310,15 @@ namespace CardPresentation
             //   **`m_enableAutoSizing = 1` · `auto[18.0~48.0]`** · 对齐 `Left/Midline` ·
             //   **折行 = 1** · 框 **180.84 × 50.00**（与本文件 `VCount*` 四个常量逐位同值）。
             //   ⚠️ 原版**折行 = 1** ⇒ 传 `wrapPx` 与它同档，⛔ 不要补 `SetWrapping(false)`。
-            var tv = MenuDraw.Text(skull, new PxRect(VCountL, VCountT, VCountR, VCountB), "0", Color.white,
+            // 🆕 会话452：改为**本机真实小冲突胜场**（`BattleLogData.All` 里 Mode=="Skirmish" ∧ Victory 的记录数）。
+            //   改前恒印 "0"（本地没有 liveop 事件）。本地离线活动模拟口径见 `MilestoneLocalSimulation` 文件头。
+            int localWins = CardPresentation.ScoreBars.MilestoneLocalSimulation.LocalWins();
+            var tv = MenuDraw.Text(skull, new PxRect(VCountL, VCountT, VCountR, VCountB), localWins.ToString(), Color.white,
                                    "Total Victories", 48f, QText,
                                    VCountR - VCountL, 18f, 48f, 36f, face: TmpFont.Face.LatinCardBody);
             MenuDraw.AlignLeft(tv, new PxRect(VCountL, VCountT, VCountR, VCountB));
-            Debug.Log("[Event] `Total Victories` 印的是 **0** —— 原版读 liveop 事件里的胜利数，"
-                      + "我们本地没有事件（**不编数字**，如实印 0）");
+            _victoryCountLabel = tv;
+            Debug.Log("[Event] `Total Victories` 印本机真实小冲突胜场 **" + localWins + "**（🔶 本地离线活动模拟；改前恒 0）");
 
             BuildScoreBar(col);
         }
@@ -362,7 +365,7 @@ namespace CardPresentation
                          OpenClassicLeaderboard, lbQ, ArtMulligan, clickCue: WindowSounds.PositiveCue);
 
             // ---- ③ 段位信息块 `Content`（唯一一份 builder；含 `DivisionText` / `DivisionImage` / `footer` / 里程碑 / `steps`）----
-            RankedDivisionInfo.Build(col, Tex, QArt, QText, QArt1);
+            RankedDivisionInfo.Build(col, Tex, QArt, QText, QArt1, preferLocalLedger: true, fastLedger: true);   // 🆕 会话452：小冲突经典式左列填本地 fast 账本实际分/名次
 
             // ---- ④ `Content/Timer`（= `RankingDisplay.timerDisplay`，那一行「结束于：…」）----
             //   ⚠️ 必须建在 `RankedDivisionInfo.Build` **之后**（它才建出 `Content`），且挂在 `Content` 下
@@ -408,12 +411,27 @@ namespace CardPresentation
                                 "小冲突的结束时刻由服务端下发，本地没有"); else tm.gameObject.SetActive(false);
         }
 
-        /// <summary>本窗「是排位还是非排位」。**本地恒 false（非排位）** —— 没有服务器、也没有分段数据；
-        /// 点了**如实说明**，不假装切（同 `Shell/RankedEventWindow.cs` 的口径，那边是同一颗 `ChangeRankedToggle`）。</summary>
-        static bool ClassicRankedMode { get { return false; } }
+        /// <summary>本窗「是排位还是非排位」= 本地唯一真值 `RankedData.IsRanked`（与 `RankedEventWindow.RankedMode` 同一格）。
+        /// <para>🆕 会话452：改前这里是 `static bool … => false`（恒非排位）＋点击只弹自造提示「本地没有排位赛」。
+        /// 用户 2026-12-27 口径：本地离线用本地数据/模拟补缺；且同一颗 `ChangeRankedToggle` 在排位窗
+        /// （`RankedEventWindow`）里真的切 `RankedData.ToggleRankedMode` 并落盘 —— 小冲突窗的经典式左列是我们用
+        /// 同一族 prefab 件补的常驻形态（见 `SkirmishWindowAssertE15` 头注：原版它只在活动期存在），
+        /// 开关语义必须与排位窗一致：真切、真换图、真换字色、**不弹自造窗**。切到排位后，小冲突单机结算本就走
+        /// `LocalRankedLedger` 的 fast 账本（`BattleLogScore.Compute` 只对「Classic ∧ IsRanked」与「小冲突非平局」记账）。</para></summary>
+        static bool ClassicRankedMode { get { return RankedData.IsRanked; } }
+
+        // 开关粒与两行字（状态跟着 `RankedData.IsRanked` 刷 —— 同排位窗 `_tgKnob` / `_unrankedLbl` / `_rankedLbl`）
+        ImageQuad _classicKnob;
+        Label _classicUnrankedLbl, _classicRankedLbl;
+
+        /// <summary>自检读口：经典式左列 `ChangeRankedToggle/Image` 那颗开关粒（没建 ⇒ null）。</summary>
+        public ImageQuad ClassicToggleKnobForTest { get { return _classicKnob; } }
+        /// <summary>自检读口：本窗经典式左列的排位状态（= `RankedData.IsRanked`）。</summary>
+        public bool ClassicToggleRankedForTest { get { return ClassicRankedMode; } }
 
         /// <summary>`ChangeRankedToggle`（`ToggleDisplay`）：底图 `40k_menu_bt`（col a=0 ⇒ 透明）+ 开关粒
-        /// `40_main_bt_toggle_on` + 两行 45px 文字（字距 −4，原版实测）。命中区 = **底图 ∪ 两颗文字**（并集）。</summary>
+        /// `40_main_bt_toggle_{on,off}`（按 `RankedData.IsRanked` 选，见 `SetClassicRankedToggle`）+ 两行 45px 文字（字距 −4，原版实测）。
+        /// 命中区 = **底图 ∪ 两颗文字**（并集）。</summary>
         void BuildClassicToggle(Transform col)
         {
             var tg = MenuDraw.Node(col, "ChangeRankedToggle", new PxRect(TgL, TgT, TgR, TgB));
@@ -431,8 +449,10 @@ namespace CardPresentation
                                    face: TmpFont.Face.LatinCardBody);
             if (rk != null) rk.SetCharSpacing(-4f);
             MenuDraw.AlignLeft(rk, new PxRect(TgRankedL, TgRankedT, TgRankedR, TgRankedB));
-            MenuDraw.Rect(tg, Tex("40_main_bt_toggle_on"),
+            // 开关粒初值按当前真实状态（改前恒挂 `…_toggle_on` ⇒ 非排位时也画成「开」，同排位窗 B93_D1 修过的缺陷）。
+            _classicKnob = MenuDraw.Rect(tg, Tex(RankedEventWindow.ToggleKnobArt(ClassicRankedMode)),
                           new PxRect(TgKnobL, TgKnobT, TgKnobR, TgKnobB), "Image", QArt1, null, true);
+            _classicUnrankedLbl = un; _classicRankedLbl = rk;
             // 命中区 = 底图 ∪ 两颗 TMP（判据 = 原版 `ChangeRankedToggle` 子树的可射线件并集，
             //   旧口径只传底图 = 左右各漏 ~180/225px ⇒ 点在字上不出反应）。
             MenuDraw.Hit(tg, "Hit", MenuDraw.Union(
@@ -440,26 +460,40 @@ namespace CardPresentation
                              new PxRect(TgRankedL, TgRankedT, TgRankedR, TgRankedB),
                              new PxRect(TgUnrankedL, TgUnrankedT, TgUnrankedR, TgUnrankedB)),
                          QHit, ToggleClassicRankedMode, clickCue: WindowSounds.SelectToggleCue);
-            ApplyClassicToggleState(un, rk);
+            SetClassicRankedToggle();
         }
 
         void ApplyClassicToggleState(Label unranked, Label ranked)
         {
-            // 本地真实状态 = 非排位 ⇒ 亮的那一颗就是当前模式（⛔ 不是随便挑一个颜色）。
+            // 真实状态 = `RankedData.IsRanked` ⇒ 亮的那一颗就是当前模式（⛔ 不是随便挑一个颜色）。
             var on = Color.white;
             var off = new Color(1f, 1f, 1f, 0.45f);
             if (unranked != null) unranked.SetColor(ClassicRankedMode ? off : on);
             if (ranked != null) ranked.SetColor(ClassicRankedMode ? on : off);
         }
 
-        void ToggleClassicRankedMode()
+        /// <summary>按 `RankedData.IsRanked` 重刷开关粒贴图 + 两行字明暗（= 排位窗 `SetRankedToggle` 的同款；
+        /// 开关图映射共用 `RankedEventWindow.ToggleKnobArt`，⛔ 不另写一份）。</summary>
+        public void SetClassicRankedToggle()
         {
-            // 原版切的是「打排位还是非排位」。本地没有排位赛（没有服务器与分段数据）⇒ **如实说明**。
-            Debug.LogWarning("[Event] `ChangeRankedToggle`（经典式左列）点了 —— 本地**没有排位赛**"
-                             + "（没有服务器与分段数据），如实说明、不假装切换");
-            var wm = Manager != null ? Manager : WindowsManager.Instance;
-            if (wm != null)
-                wm.ShowPopUp(Loc.T("MainMenu/Ranked/OfflineNote"), Loc.T("MainMenu/General/OK"), null);
+            if (_classicKnob != null)
+            {
+                var art = RankedEventWindow.ToggleKnobArt(ClassicRankedMode);
+                var tex = Tex(art);
+                if (tex != null) _classicKnob.SetTexture(tex);
+                else Debug.LogWarning("[Event] `ChangeRankedToggle`（经典式左列）的开关图 `" + art + "` **取不到** ⇒ 开关停在旧状态（⛔ 不静默）");
+            }
+            ApplyClassicToggleState(_classicUnrankedLbl, _classicRankedLbl);
+        }
+
+        /// <summary>经典式左列 `ChangeRankedToggle` 的点击 —— 与 `RankedEventWindow.ChangeRankedButtonClick`
+        /// 同一口径（原版 `ChangeRankedModeToggle.Clicked`：读状态 ⇒ 取反写回 ⇒ 按新状态换 sprite/文字；无弹窗）。</summary>
+        public void ToggleClassicRankedMode()
+        {
+            RankedData.ToggleRankedMode(!RankedData.IsRanked);
+            SetClassicRankedToggle();
+            Debug.Log("[Event] `ChangeRankedToggle`（经典式左列）⇒ RankedMode = " + ClassicRankedMode
+                      + "（`RankedData.IsRanked`，与排位窗同一格本地存档）");
         }
 
         void OpenClassicLeaderboard()
@@ -532,6 +566,9 @@ namespace CardPresentation
         void BuildMilestones(Transform bar)
         {
             _scoreLines.Clear();                    // 每次建树重建组件表（⛔ 别让上一次开窗的悬空组件留在表里）
+            // 🆕 会话452：真实本地离线活动表（🔶 自设计阈值/奖励，见 `MilestoneLocalSimulation`）。改前这里是
+            //   占位「5×1256 / 全 Unlocked / 无奖励」，`Collect` 点了弹自造英文「not available offline」。
+            var localSnap = CardPresentation.ScoreBars.MilestoneLocalSimulation.TakeLocalSnapshot();
             var levels = MenuDraw.Node(bar, "Score Levels",
                                        ScoreRect(299f, LevelCy1 - LevelStep * 2f, 100f, 0f));
             for (int i = 0; i < 5; i++)
@@ -549,15 +586,19 @@ namespace CardPresentation
                 //   `Highlight Crate`（`Crate Border Highlight` 金色 + `UIBorderGlow`）—— 原版是**在「可领取」时**才点亮那一档。
                 //   ⚠️ **实读的字段是 col(0.98,0.801,0.0588,1)**（不透明）——
                 //   **我们按「没有活动数据 ⇒ 哪一档都不亮」画 alpha 0，这一条是我们挑的**（不是原版字段值）。
+                //   🆕 会话452：按本地真实进度态决定高亮是否点亮（Unlocked ⇒ 官方金 (0.98,0.801,0.0588,1) 可见；
+                //   Locked/Collected ⇒ alpha 0；`GenericScoreBarLine.Initialize` 仍按 state 开关节点）。
+                bool hiOn = localSnap.Table != null && i < localSnap.Table.Length && localSnap.Table[i].state == GenericScoringMilestoneState.Unlocked;
                 var hiQ = MenuDraw.Rect(row, Tex("Crate_Border_Highlight"),
                               ScoreRect(299f + HiCrateDx, cy + HiCrateDy, HiCrateW * HiCrateScale, HiCrateH * HiCrateScale),
-                              "Highlight Crate", QArt1, new Color(0.98f, 0.801f, 0.0588f, 0f));
+                              "Highlight Crate", QArt1, new Color(0.98f, 0.801f, 0.0588f, hiOn ? 1f : 0f));
                 // 🆕 **2026-10-17（A1221）**：`Score`（原版 `…/Skull/Score`）。判据（同文末命令现读）：
                 //   `'1256'` · 字号 **48** · 基准 **36** · **`auto[18.0~48.0]`** · 对齐 `Right/Midline` ·
                 //   **折行 = 1** · 祖先刻度积 **1.0924350**（见 `ScoreFontScale` 那条 doc）⇒ 四格**一起乘**、框不动。
                 var sr = new PxRect(rowR.x1 + ScoreOffL, rowR.y1 + ScoreOffT,
                                     rowR.x1 + ScoreOffR, rowR.y1 + ScoreOffB);
-                var sc = MenuDraw.Text(row, sr, "1256", Color.white, "Score",
+                int thrScore = localSnap.Table != null && i < localSnap.Table.Length ? localSnap.Table[i].score : 0;
+                var sc = MenuDraw.Text(row, sr, thrScore.ToString(), Color.white, "Score",
                                        48f * ScoreFontScale, QText, sr.W,
                                        18f * ScoreFontScale, 48f * ScoreFontScale, 36f * ScoreFontScale, face: TmpFont.Face.LatinCardBody);
                 MenuDraw.AlignRight(sc, sr);           // 原版 `Right/Midline`（折行 1 ⇒ ⛔ 不补 SetWrapping(false)）
@@ -592,13 +633,41 @@ namespace CardPresentation
             var ch = MenuDraw.Hit(collect, "CollectHit", CollectR, QHit, CollectClicked, cb, "UI_Button_Mulligan",
                          "UI_Button_Mulligan_hover", "UI_Button_Mulligan_Pressed",
                          clickCue: WindowSounds.PositiveCue);
-            // 原版 `RewardProgressBarPanel.Initialize`：`collectButton.interactable = HasMilestoneToCollect(milestones)`（见类尾那两条）
-            if (ch != null) { var cw = ch.GetComponent<WindowButton>(); if (cw != null) cw.Interactable = HasMilestoneToCollect(ForceMilestoneStatesForTest); }
+            // 原版 `RewardProgressBarPanel.Initialize`：`collectButton.interactable = HasMilestoneToCollect(milestones)`。
+            // 🆕 会话452：生产（`ForceActiveEventForTest==null`）按本地离线活动真实状态表；旧的强制活动夹具
+            //   （`ForceActiveEventForTest` 有值）仍走 `ForceMilestoneStatesForTest` 语义，保证 ShellScene B93 段隔离。
+            if (ch != null) { var cw = ch.GetComponent<WindowButton>(); _collectButton = cw; if (cw != null) cw.Interactable = ResolveCollectInteractable(); }
 
-            Debug.Log("[Event] 记分条的 `Score` 照 **prefab 出厂原文 `1256`**、`Collect` 照出厂建 —— "
-                      + "原版 `MilestoneScoreBar.Initialize(currentScore, scoringMilestones)` 会按活动分数改它们，"
-                      + "本地没有活动数据（⛔ 不编数字）");
+            Debug.Log("[Event] 记分条 = 本地离线活动模拟：本机小冲突胜场 " + localSnap.Wins + " ⇒ 进度分 " + localSnap.Score
+                      + "，已领 " + localSnap.Collected + "/5 档（🔶 自设计阈值/奖励；真实胜负来自 BattleLogData）");
         }
+
+        /// <summary>`Collect` 现在可不可点：真实本地进度有 `Unlocked` 档才可点。旧强制活动夹具走 `ForceMilestoneStatesForTest`。</summary>
+        bool ResolveCollectInteractable()
+        {
+            if (ForceMilestoneStatesForTest != null) return HasMilestoneToCollect(ForceMilestoneStatesForTest);
+            if (ForceActiveEventForTest.HasValue) return false;       // 旧夹具：只注入「活动态」不注入状态 ⇒ 不可点（原出厂基线）
+            var snap = CardPresentation.ScoreBars.MilestoneLocalSimulation.TakeLocalSnapshot();
+            return CardPresentation.ScoreBars.MilestoneLocalSimulation.HasClaimable(snap.Table);
+        }
+
+        /// <summary>把 `Total Victories` 那一格刷成本机真实胜场（领奖/重开窗同步）。</summary>
+        void RefreshLocalVictoryText(int wins)
+        {
+            if (_victoryCountLabel != null) _victoryCountLabel.SetText(wins.ToString());
+        }
+
+        /// <summary>按本地离线活动当前快照重刷记分条（`Score` 文本/箱子开闭/高亮/进度条）与 `Collect` 可点态。</summary>
+        public void RefreshLocalRewardState()
+        {
+            var snap = CardPresentation.ScoreBars.MilestoneLocalSimulation.TakeLocalSnapshot();
+            if (_scoreBar != null) _scoreBar.Initialize(snap.Score, snap.Table, null);
+            RefreshLocalVictoryText(snap.Wins);
+            if (_collectButton != null) _collectButton.Interactable = ResolveCollectInteractable();
+        }
+
+        /// <summary>自检读口：`Total Victories` 那颗字当前文本。</summary>
+        public string VictoryCountTextForTest { get { return _victoryCountLabel != null ? _victoryCountLabel.Text : null; } }
 
         /// <summary>🆕 **2026-10-17（N31）自检用**：第 `i` 行（**树序下标**，0 = `Level 1`）的行中心 y
         /// （`ScoreRect` 那一帧的设计 px）—— `BuildMilestones` 与自检**共用这一处**（先例 =
@@ -616,10 +685,23 @@ namespace CardPresentation
         /// ⛔ 别硬套官方键、也别把这句话当成原版文案。</para></summary>
         void CollectClicked()
         {
-            Debug.Log("[Event] `Collect` 点了 ⇒ **如实提示「暂无服务器」**"
-                    + "（原版要 LiveOps 活动数据领奖；本地没有活动、也没有服务器 —— 照边界③不静默）。");
-            if (WindowsManager.Instance != null)
-                WindowsManager.Instance.ShowPopUp("Event rewards are not available offline.", "OK", null);
+            // 🆕 会话452：**真领**。改前只弹自造英文 `Event rewards are not available offline.`（占位）。
+            //   现在走 `MilestoneLocalSimulation.TryClaimLocal`：按本机真实胜场解锁的档位，把奖励经 `Wallet.Grant`
+            //   发进本地钱包并把已领档数落盘；随后用新状态重刷记分条（已领档箱子变开图、高亮灭、Collect 变灰）。
+            //   没有可领档（按钮本应不可点；防御直调）⇒ 出声、不改任何状态。
+            int claimed, gold, crystals;
+            if (!CardPresentation.ScoreBars.MilestoneLocalSimulation.TryClaimLocal(out claimed, out gold, out crystals))
+            {
+                Debug.LogWarning("[Event] `Collect` 被调到但当前**没有可领档**（小冲突胜场 "
+                                 + CardPresentation.ScoreBars.MilestoneLocalSimulation.LocalWins() + " ⇒ 进度分 " + CardPresentation.ScoreBars.MilestoneLocalSimulation.LocalScoreOf(CardPresentation.ScoreBars.MilestoneLocalSimulation.LocalWins())
+                                 + "；已领 " + CardPresentation.ScoreBars.MilestoneLocalSimulation.LocalCollectedForTest + " 档）⇒ 不发任何奖励");
+                RefreshLocalRewardState();
+                return;
+            }
+            RefreshLocalRewardState();
+            Debug.Log("[Event] `Collect` 领奖成功：新领 " + claimed + " 档，gold+" + gold + " / crystals+" + crystals
+                      + "（本地钱包余额 gold=" + Wallet.Of(Wallet.KeyGold) + " crystals=" + Wallet.Of(Wallet.KeyCrystals)
+                      + "；已领 " + CardPresentation.ScoreBars.MilestoneLocalSimulation.LocalCollectedForTest + " 档已落盘）");
         }
 
         // ============================================================ 计时器 + 禁用卡提示
@@ -883,16 +965,24 @@ namespace CardPresentation
         /// 标签 tag 与变体不是同一组（本变体是 `WelcomeTitle(5)` / `Help(12)`，而 Scoring Event **没配 key 5**）——
         /// 我们这两个值是**直接喂文本**的、不按 tag 解析，所以这里只决定「取哪条词」。</para></summary>
         protected override EventPopupVariant HelpVariant { get { return EventPopupVariant.EventHelp; } }
-        protected override string EventHelpTitleTerm { get { return "Event_Description/ExpansionPass/Title"; } }
-        /// <inheritdoc cref="EventHelpTitleTerm"/>
-        protected override string EventHelpDescriptionTerm { get { return "Event_Description/ExpansionPass/GeneralHelp"; } }
 
-        /// <summary>`GeneralHelp` 的官方值里带 **`+{0}%`** —— 原版由事件 `EventLabel.Args` 填，
-        /// 4 个 Scoring Event SO 逐个现读都是 `{ argType: 0, valueArg: "20" }`
-        /// （`Expansion Orks1` / `Expansion UM1` / `Release Emperors Children` / `Release Space Wolves` 的
-        /// `drawData.EventLabels[key=12].Args`）⇒ 实参 = **"20"**。
-        /// ⛔ 不传的话界面上会印出 `+{0}%`（与「印键名」同一种坏法）。</summary>
-        protected override string[] EventHelpDescriptionArgs { get { return new[] { "20" }; } }
+        // 🆕 会话452：帮助内容改回**小冲突自己的官方说明**。
+        //   🔴 上面那段「记分活动 SO 的 label 0/12 = ExpansionPass/Title + GeneralHelp」只证明「那 4 场记分活动」
+        //   指向扩展通行证文案；它被我们拿来当**小冲突窗 Help** 的文案是错位：点小冲突窗的 `?` 会看到
+        //   「Expansion Pass / 通过在多人或选秀中…+20%」而不是小冲突规则。原版这一跳是
+        //   `LiveOpsAssetUtility.LoadAsset(ev, HelpPopup)` —— 内容来自**事件/模式数据**，不是写死 expand。
+        //   官方本地化表（`Resources/official_names.json` bulk 表；官方 `official_loc_13lang.json` 同键）里
+        //   小冲突有自己的一对：`Event_Description/Skirmish/HelpTitle`（Welcome to the Skirmish! / 欢迎来到小规模战斗！）
+        //   与 `Event_Description/Skirmish/Help`（12-card decks / +2 Energy / … 全文）。与 `Classic/Help*` 同一族。
+        //   两条都是纯文本+`<b>`/`<br>` 富文本，**不含 `{n}` 实参** ⇒ `EventHelpDescriptionArgs` 恒 null。
+        public const string HelpTitleTermKey = "Event_Description/Skirmish/HelpTitle";
+        public const string HelpBodyTermKey = "Event_Description/Skirmish/Help";
+        protected override string EventHelpTitleTerm { get { return HelpTitleTermKey; } }
+        /// <inheritdoc cref="EventHelpTitleTerm"/>
+        protected override string EventHelpDescriptionTerm { get { return HelpBodyTermKey; } }
+
+        /// <summary>官方 `Skirmish/Help` 正文里没有 `{n}` 占位符 ⇒ 不传实参（旧值 `"20"` 是扩展通行证 `+{0}%` 的）。</summary>
+        protected override string[] EventHelpDescriptionArgs { get { return null; } }
 
         // ============================================================ scale 换算
         /// <summary>「记分条子系统」的本地坐标 → **画布矩形**（绕 `Scoring Bar` 的中心乘 1.2563）。</summary>
@@ -992,6 +1082,8 @@ namespace CardPresentation
             = new System.Collections.Generic.List<CardPresentation.ScoreBars.GenericScoreBarLine>();
         CardPresentation.ScoreBars.MilestoneScoreBar _scoreBar;
         UnityEngine.UI.Slider _scoreSlider;
+        Label _victoryCountLabel;                 // 🆕 会话452：`Total Victories` 那颗字（真实小冲突胜场）
+        WindowButton _collectButton;              // 🆕 会话452：`Collect` 的命中钮（可点态按本地真实进度）
 
         /// <summary>自检读口：本窗的 `MilestoneScoreBar`（没建 ⇒ null）。</summary>
         public CardPresentation.ScoreBars.MilestoneScoreBar ScoreBarForTest { get { return _scoreBar; } }
@@ -1010,9 +1102,13 @@ namespace CardPresentation
             _scoreSlider = slider;
             _scoreBar = bar.gameObject.AddComponent<CardPresentation.ScoreBars.MilestoneScoreBar>();
             _scoreBar.Bind(slider, _scoreLines.ToArray());
-            CardPresentation.ScoreBars.MilestoneLocalSimulation.LogOnce("Event");
-            _scoreBar.Initialize(CardPresentation.ScoreBars.MilestoneLocalSimulation.CurrentScore,
-                                 CardPresentation.ScoreBars.MilestoneLocalSimulation.CreateTable(), null);
+            // 🆕 会话452：生产喂**真实本地离线活动进度**（本机真实小冲突胜场 → 阈值/奖励为内嵌 🔶 配置）。
+            //   旧占位 `CreateTable()`（5×1256 全 Unlocked）仍留给 Energy 窗与 B97MINI2 的零像素变化断言。
+            CardPresentation.ScoreBars.MilestoneLocalSimulation.LogLocalOnce("Event");
+            var snap = CardPresentation.ScoreBars.MilestoneLocalSimulation.TakeLocalSnapshot();
+            _scoreBar.Initialize(snap.Score, snap.Table, null);
+            RefreshLocalVictoryText(snap.Wins);
+            if (_collectButton != null) _collectButton.Interactable = ResolveCollectInteractable();
         }
 
         // ============================================================ 界面 #4（B99_W2 · 2026-10-29 · 追加在类尾）

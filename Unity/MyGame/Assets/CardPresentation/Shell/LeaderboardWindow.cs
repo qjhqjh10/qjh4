@@ -589,13 +589,20 @@ namespace CardPresentation
         }
 
         /// <summary>选中某个阵营（原版 = `ToggleGroup` 只亮一颗 + `HighlightBG.SetActive`）。
-        /// 🔴 **本地的榜是空的**（原版读服务器）⇒ 这条筛选**现在筛不出任何变化**，如实出声、不假装。</summary>
+        /// 🆕 会话452：阵营是真筛选 —— 本地离线模拟榜按 `SelectedArmy` 重算行表并重画列表（不再只打「榜是空的」）。
+        /// 注入夹具（`InjectForTest`）保持原样不过滤，旧注入测试不受影响。</summary>
         public void SelectArmy(string army)
         {
             SelectedArmy = army == SelectedArmy ? null : army;      // 再点一次 = 取消（Toggle 语义）
             RebuildArmyButtons();
-            Debug.Log("[Leaderboard] 选中阵营：" + (SelectedArmy ?? "（取消，全部）")
-                      + " —— ⚠️ **本地的榜是空的**（原版按这个阵营去服务器拉）⇒ 列表不会有变化，**如实说明**");
+            RebuildRows();
+            if (_scroll != null) _scroll.SetOffset(0f);            // 换筛选回到顶部（偏移变了会经 OnChanged 再重画一次，幂等）
+            if (LeaderboardData.LocalSimulationEnabled && !LeaderboardData.HasInjected(Kind, CurrentTab))
+                Debug.Log("[Leaderboard] 选中阵营：" + (SelectedArmy ?? "（取消，全部）")
+                          + " ⇒ 本地离线模拟榜按阵营重滤：本页现建 " + BuiltRows + " 行（🔶 自设计数据）");
+            else
+                Debug.Log("[Leaderboard] 选中阵营：" + (SelectedArmy ?? "（取消，全部）")
+                          + " ⇒ 注入夹具不按阵营过滤，本页仍 " + BuiltRows + " 行");
         }
 
         // ---------------------------------------------------------- 嵌入版
@@ -766,17 +773,20 @@ namespace CardPresentation
             _lastSeasonText = st; st.gameObject.SetActive(!ShowCurrent);   // 原版 `ChangeSeasonRankingView` 的 `lastSeasonText.SetActive(!showCurrent)`（`showCurrent` 默认 true ⇒ 出厂关着）
         }
 
-        void OnSeasonButton()
+        /// <summary>赛季切换按钮（`Last season` ↔ `Current season`）。🆕 会话452：改前只弹自造
+        /// `LeaderboardOfflineNote`（「本地版没有赛季数据，只能看看界面」）—— 现改为**真的切**
+        /// `SetSeasonView(!ShowCurrent)`：按钮文案换到另一季、`Last Season Text` 按原版显隐、行表按该季重算
+        /// （本地离线模拟榜的上一季 = 确定性换表；本机自己那行无历史档 ⇒ 同当前本地分，如实记在
+        /// `LeaderboardLocalSimulation` 文件头）。注入夹具不随赛季变化（旧注入测试隔离）。</summary>
+        public void OnSeasonButton()
         {
-            Debug.Log("[Leaderboard] `Last season` 键 —— 原版切到**上一赛季**的榜（服务器数据）。"
-                      + "本地没有赛季、也没有上一赛季榜 ⇒ 如实说明。");
+            bool toCurrent = !ShowCurrent;
+            SetSeasonView(toCurrent);
             if (Manager != null)
-                // 🆕 2026-10-18（双语③ P2）：钮文案改走语言表；键 = 原版 mTerm `MainMenu/General/OK`
-                //   （`Core/Loc.cs` 的表，大写 `OK`）。
-                // 🆕 2026-10-18（波 1b · P2b）：正文也改走语言表 —— 键 `MainMenu/RankedWindow/LeaderboardOfflineNote`
-                //   是波 0b 补进表的那 111 条之一（值**逐字 = 原来那两句** ⇒ 中文档零变化）。
-                Manager.ShowPopUp(Loc.T("MainMenu/RankedWindow/LeaderboardOfflineNote"),
-                                  Loc.T("MainMenu/General/OK"), null);
+                Debug.Log("[Leaderboard] 赛季切换 ⇒ " + (toCurrent ? "当前赛季" : "上一赛季") + "（`ShowCurrent=" + ShowCurrent + "`）"
+                          + (LeaderboardData.LocalSimulationEnabled && !LeaderboardData.HasInjected(Kind, CurrentTab)
+                             ? "；本地离线模拟榜重算，本页现建 " + BuiltRows + " 行（🔶 自设计数据）"
+                             : "；注入夹具不变，本页仍 " + BuiltRows + " 行"));
         }
 
         // ---------------------------------------------------------- 列表
@@ -787,7 +797,7 @@ namespace CardPresentation
             MenuDraw.ClearChildren(_listContent);
             BuiltRows = 0;
 
-            var rows = LeaderboardData.Rows(Kind, CurrentTab);
+            var rows = LeaderboardData.Rows(Kind, CurrentTab, SelectedArmy, _showCurrent);   // 🆕 会话452：带上阵营筛选与赛季视图（本地离线模拟榜）
             float top = _scroll != null ? _scroll.Viewport.y1 : 0f;
             // 🔴 2026-10-03（本件 ①）：**内容高要写进滚动区**。此前 `MenuScroll.TopAligned(ScrollR, 0f)`
             //    之后再没人设过 `ContentX2` ⇒ `ContentX1 == ContentX2 == Viewport.y1` ⇒ `ClampLo == ClampHi == 0`
@@ -803,8 +813,9 @@ namespace CardPresentation
                                           + (rows.Count - 1) * LeaderboardRow.RowGap);
             if (rows.Count == 0)
             {
-                Debug.Log("[Leaderboard] `" + NameOf(Kind) + "` / `" + CurrentTab + "` —— 本地**没有榜单数据**"
-                          + "（原版读服务器：`LeaderboardManager` / 各 `RankingDataProvider`）⇒ **照原版留空**"
+                Debug.Log("[Leaderboard] `" + NameOf(Kind) + "` / `" + CurrentTab + "` · 阵营 `" + (SelectedArmy ?? "全部") + "` · "
+                          + (_showCurrent ? "当前赛季" : "上一赛季") + " —— 这一格**没有行**"
+                          + "（可能是：注入夹具清空、本地模拟被关、或所选阵营没有离线样本）⇒ 留空"
                           + "（四棵榜都没有空态节点，我们**不自己造**）。");
                 RefreshHighlightedRow(rows);   // 空表 ⇒ 没有自己那一行 ⇒ `ShowHighlightedRow(false)`
                 return;

@@ -415,7 +415,7 @@ namespace CardPresentation
                 RootRect = new PxRect(HdrL, HdrT, HdrR, HdrB),
                 PlateRect = new PxRect(HdrL, HdrBgT, HdrBgR, HdrBgB),
                 TitleRect = new PxRect(TitleL, TitleT, TitleR, TitleB),
-                TitleText = TitleText,
+                TitleText = HeaderTitleLabel(),
                 TitleMode = WindowHeader.TitleFit.FitAfterSpacing,
                 // 自适应那两个量**照本窗原来的写法**（`TitleR - TitleL` / `TitleB - TitleT`）——
                 // 别改成 `TitleRect.W/H`：两种写法可能差 1 ulp，而它会静默改自适应结果。
@@ -659,8 +659,11 @@ namespace CardPresentation
             //   `74.25` / `auto[10~74.25]` / `base 12`）⇒ 四格照抄、不换算。
             //   ⚠️ 折行 0 ⇒ `SetAutoFitBox` 内部 `SetWrapWidth` 会**无条件**开成 `Normal` ⇒ 紧跟一句关掉
             //   （同窗 `BuildPlayButton` 那一处同款写法）。
+            // 🆕 会话452：文案改走官方词条 `MainMenu/Tutorial/Completed`（en `Completed: {0}` / zh `已完成：{0}`），
+            //   实参 = `"{完成数}/{总关数}"`（原版 `TutorialModePopup__Open`：`Format(词条, 已完成 + "/" + 总数)`）。
+            //   改前写死英文 `"Completed: " + n + "/6"` ⇒ 中文档里混英文。
             var compLb = MenuDraw.Text(root, new PxRect(CompL, CompT, CompR, CompB),
-                          "Completed: " + CompletedCount() + "/" + Rows.Length, Color.white,
+                          CompletedLabel(CompletedCount(), Rows.Length), Color.white,
                           "Completed Text", 54f, QText, CompR - CompL, 10f, 54f, 12f, face: TmpFont.Face.LatinCardBody);
             if (compLb != null) compLb.SetWrapping(false);          // 原版折行=0（A205：关这一下顺带推版面）
         }
@@ -689,7 +692,9 @@ namespace CardPresentation
             //   ⚠️ 传 `wrapPx` 会**顺带把折行模式开成 `Normal(1)`**（`SetWrapWidth` 无条件写）⇒ 原版这颗是 `0`
             //   ⇒ 紧跟一句 `SetWrapping(false)` 还原自己那一档（成对写法同 A404 / A205 / A34-F4 那一族）。
             //   ⚠️ 顺序：`SetWrapping` 会把版面推下去 ⇒ **在 `Align*` / 量宽之前**（本处不调 `Align*`）。
-            var playLb = MenuDraw.Text(btn, new PxRect(PlayTxL, PlayTxT, PlayTxR, PlayTxB), PlayText, Color.white,
+            // 🆕 会话452：文案改走官方词条 `MainMenu/Tutorial/PlayTutorial`（en `Play Tutorial` / zh `播放教程`）。
+            //   改前直接印 prefab 出厂英文 `PlayText` ⇒ 中文档里按钮是英文。
+            var playLb = MenuDraw.Text(btn, new PxRect(PlayTxL, PlayTxT, PlayTxR, PlayTxB), PlayLabel(), Color.white,
                                        "Button Text", 74.25f, QText, PlayTxR - PlayTxL, 10f, 74.25f, 12f, face: TmpFont.Face.LatinCardBody);
             if (playLb != null) playLb.SetWrapping(false);
             MenuDraw.Hit(btn, "PlayHit", new PxRect(PlayL, PlayT, PlayR, PlayB), QHit, () => PlayTutorial(),
@@ -773,6 +778,33 @@ namespace CardPresentation
         /// <summary>`TutorialComplete` 的运行时文案 —— 词条 `MainMenu/Tutorial/CompletedItem`
         /// （en `Completed!` / zh `已完成!`；判据 = `TutorialArmySelectionButton.Initialize`）。</summary>
         public static string ItemDoneLabel() { return LocOr("MainMenu/Tutorial/CompletedItem", "Completed!"); }
+
+        /// <summary>🆕 会话452：`PlayTutorialButton/Button Text` 的运行时文案 —— 官方词条 `MainMenu/Tutorial/PlayTutorial`
+        /// （en `Play Tutorial` / zh `播放教程`；prefab 出厂英文 `PlayText` 仅作缺键兜底）。判据 = 原版 prefab 那颗 TMP
+        /// 挂的 I2 `Localize` 词条 + 官方 13 语言表同键。</summary>
+        public static string PlayLabel() { return LocOr("MainMenu/Tutorial/PlayTutorial", PlayText); }
+
+        /// <summary>🆕 会话452：`Completed Text` 的运行时文案 —— 官方词条 `MainMenu/Tutorial/Completed`
+        /// （en `Completed: {0}` / zh `已完成：{0}`），实参 = `完成数 + "/" + 总关数`（原版 `TutorialModePopup__Open`
+        /// 的 `string.Format(LocalizationManager.GetTranslation("MainMenu/Tutorial/Completed"), arg)`）。
+        /// 缺键/格式串没有 `{0}` ⇒ 回落 prefab 出厂英文格式并出声（同 `WarlordLine` 的写法）。</summary>
+        public static string CompletedLabel(int done, int total)
+        {
+            string fmt = LocOr("MainMenu/Tutorial/Completed", "Completed: {0}");
+            string arg = done + "/" + total;
+            try { return string.Format(fmt, arg); }
+            catch (System.FormatException)
+            {
+                const string missKey = "fmt:MainMenu/Tutorial/Completed";
+                if (!_missingText.Contains(missKey)) { _missingText.Add(missKey); Debug.LogWarning("[Tutorial] 词条 `MainMenu/Tutorial/Completed` 的格式串不合法（" + fmt + "）⇒ 用出厂格式兜底"); }
+                return "Completed: " + arg;
+            }
+        }
+
+        /// <summary>🆕 会话452：`Window Title` 的运行时文案。原版 `header.Initialize(tutorialEvent, …)` 按教程事件词条换标题；
+        /// 事件数据离线拿不到，取官方通用词条 `Event_Description/Generic/GameMode`（en `Game mode` 与出厂原文逐字相同 /
+        /// zh `游戏模式`）—— 改前中文档里标题恒英文 `Game mode`。</summary>
+        public static string HeaderTitleLabel() { return LocOr("Event_Description/Generic/GameMode", TitleText); }
 
         /// <summary>取一条官方词条；取不到（表里没有）⇒ 用调用方给的**出厂原文**兜底并出声一次。
         /// ⚠️ `Loc.T` 对缺键**返回键名本身** ⇒ 判据是「返回值 == 键」。</summary>

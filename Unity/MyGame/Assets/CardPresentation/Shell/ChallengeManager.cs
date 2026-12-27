@@ -100,16 +100,20 @@ namespace CardPresentation
         // 需要对手在线 + PlayFab 私聊送邀约 + 服务器匹配。离线没有传输层，也没有任何真实在线对手 ⇒ **只能给明确的离线边界**：
         // 不置 `InviteSent`（那是假状态）、不写挂起队列、不假装已发出。`LastDuel*` 留作 UI/自检读口。
         // 🔶 自己设计（非原版文案）：下面的提示句是本仓自拟的离线边界提示；状态码 `DuelOfflineBoundaryKey` 也是离线新增。
+        // 🆕 会话451：生产路径已收口到 `DuelPopupWindow.OnMode` 自己调本方法（按钮可见性适配也在那扇窗 `Build` 里）；
+        //   本类不再从外面重绑 `WindowButton.onClick`（旧 447 适配代码已删，同一条规则只留一处）。
         public const string DuelOfflineBoundaryKey = "offline_no_transport";
         /// <summary>最近一次从挑战弹窗点模式的结果：空 = 还没点过；否则为 <see cref="DuelOfflineBoundaryKey"/>（离线未发送）。</summary>
         public static string LastDuelBoundary { get; private set; }
         public static string LastDuelMode { get; private set; }
         public static string LastDuelOpponent { get; private set; }
+        /// <summary>🆕 会话451：最近一次点模式时弹窗携带的对手 id（`DuelPopupWindow.PlayerId`；证明真实 id 一路传到了边界口）。</summary>
+        public static string LastDuelPlayerId { get; private set; }
         /// <summary>自检用：清掉上一次的挑战弹窗模式尝试记录。</summary>
-        public static void ClearDuelAttemptForTest() { LastDuelBoundary = null; LastDuelMode = null; LastDuelOpponent = null; }
+        public static void ClearDuelAttemptForTest() { LastDuelBoundary = null; LastDuelMode = null; LastDuelOpponent = null; LastDuelPlayerId = null; }
 
-        /// <summary>`DuelPopupWindow` 的模式钮（`"Skirmish"` / `"Classic"`）过了 `CanPlay` 之后应调本方法。
-        /// 离线行为：记录这次尝试 → 弹一条明确的离线边界横幅（`MessageToast`，不伪装已发送）→ 返回 false（未发起）。
+        /// <summary>`DuelPopupWindow` 的模式钮（`"Skirmish"` / `"Classic"`）过了 `CanPlay` 之后调本方法（生产唯一调用点 = `DuelPopupWindow.OnMode`）。
+        /// 离线行为：记录这次尝试（含对手 id）→ 弹一条明确的离线边界横幅（`MessageToast`，不伪装已发送）→ 返回 false（未发起）。
         /// ⚠️ 不改 `State`（不会留下假的 `InviteSent`）。</summary>
         public static bool HandleDuelModePressed(string mode, string opponentName, string playerId)
         {
@@ -119,6 +123,7 @@ namespace CardPresentation
             LastDuelBoundary = DuelOfflineBoundaryKey;
             LastDuelMode = m;
             LastDuelOpponent = who;
+            LastDuelPlayerId = string.IsNullOrEmpty(playerId) ? "" : playerId;
             string notice = "离线边界：好友挑战需要在线服务器转发邀约，当前未连接，未向「" + who + "」发出" + modeName + "挑战。";
             bool shown = false;
             try { shown = MessageToast.Show(notice, false); } catch (Exception) { }
@@ -317,52 +322,9 @@ namespace CardPresentation
                 return null;
             }
             var duel = DuelPopupWindow.OpenStartChallengeWindow(wm, new DuelPopupWindow.DuelPopUpData(opponentName, playerId));
-            if (duel != null) ApplyOfflineDuelButtons(duel);
+            // 🆕 会话451：不再在这里改按钮（旧 447 的 `ApplyOfflineDuelButtons` 已删）。`DuelPopupWindow.Build()` 自己
+            //   `ApplyOfflineModeButtons()` 放开两钮，`DuelPopupWindow.OnMode` 自己 `CanPlay → HandleDuelModePressed`。
             return duel;
-        }
-
-        /// <summary>会话447（集成接缝 · 🔶 离线适配）：`DuelPopupWindow.cs` 本轮不在社交域白名单 —— 它建出来的两模式钮在离线条件下
-        /// 是隐藏的（`SkirmishEventWindow.HasActiveSkirmishEvent` 本地无 FastMode 在期事件 ⇒ false；`Classic` 写死 false），
-        /// 而且过了 `CanPlay` 的 `OnMode` 只打一句日志就结束（= 点了没反应的静默失败）。
-        /// 本类（原版就是挑战流程的 owner）在**不改那扇窗源码**的前提下，用它的公开节点名/公开 `WindowButton.onClick` 把两钮接回
-        /// 离线边界口：① 让两钮在离线可见（🔶 原版「不在活动期整颗藏」⇒ 离线无活动目录，这一档为可验证入口显式放开）；
-        /// ② 去掉无活动卡组的灰态（🔶）；③ 点击先走原版同样的 `CanPlay` 闸（缺该模式卡组弹官方 `DontHaveDeckForGameMode`），
-        /// 过了再进 <see cref="HandleDuelModePressed"/>：明确告知「好友挑战需要在线服务器转发邀约，未发送」并记录尝试，不置假状态。
-        /// ⚠️ 仍然不退化成「点了只打日志」：有 `MessageToast` 横幅 + `LastDuelBoundary` 状态可读；文案/按钮字保持窗自己建的。</summary>
-        static void ApplyOfflineDuelButtons(DuelPopupWindow duel)
-        {
-            if (duel == null) return;
-            UnityEngine.Transform btns = duel.transform.Find("Window/Buttons");
-            if (btns == null)
-            {
-                UnityEngine.Debug.LogWarning("[Challenge] 判定接入点缺失：挑战弹窗里找不到 `Window/Buttons` ⇒ 模式钮仍是旧的「只打日志」实现（结构被别人改了？）");
-                return;
-            }
-            BindOfflineDuelButton(duel, btns, "Button Skirmish", "Skirmish");
-            BindOfflineDuelButton(duel, btns, "Button Classic", "Classic");
-        }
-
-        static void BindOfflineDuelButton(DuelPopupWindow duel, UnityEngine.Transform btns, string nodeName, string mode)
-        {
-            var node = btns.Find(nodeName);
-            if (node == null) { UnityEngine.Debug.LogWarning("[Challenge] 挑战弹窗缺模式钮节点 `" + nodeName + "` ⇒ 离线边界口接不上它。"); return; }
-            if (!node.gameObject.activeSelf) node.gameObject.SetActive(true);
-            UnityEngine.Transform hit = node.Find("Hit");
-            WindowButton wb = hit != null ? hit.GetComponent<WindowButton>() : null;
-            if (wb == null)
-            {
-                UnityEngine.Debug.LogWarning("[Challenge] `" + nodeName + "/Hit` 上没有 WindowButton ⇒ 离线边界口接不上它（真鼠标仍点不动）。");
-                return;
-            }
-            wb.SetSoftDisabled(false);
-            var owner = duel;
-            wb.onClick = () =>
-            {
-                if (owner == null) return;
-                var gm = mode == "Classic" ? RuleEngine.GameMode.Classic : RuleEngine.GameMode.Skirmish;
-                if (!DuelPopupWindow.CanPlayForTest(gm)) return;       // 原版 OnMode 第一句：缺该模式卡组 ⇒ 官方 DontHaveDeckForGameMode 横幅，不再往下
-                HandleDuelModePressed(mode, owner.OpponentName, owner.PlayerId);
-            };
         }
 
         // ============================================================ ⑧ 接受挑战 → 建局（原版 245 + 251 行）

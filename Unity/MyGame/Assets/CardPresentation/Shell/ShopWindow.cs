@@ -76,18 +76,17 @@ namespace CardPresentation
             //   每颗真页签的 icon / label / instId / term 都来自对应条目（⛔ 不再固定索引猜词条；旧第 0 页假卡包页与重复 Boosters 页已撤）。
             //   母版（`TabButtons.tabButtonPrefab` 的 `Shop Icon`）照旧追加一颗、照建但关着。
             var pages = ShopData.Pages;
-            if (pages == null || pages.Length != 4) { Debug.LogError("[Shop] storefront 清单页数不是 4（实得 " + (pages != null ? pages.Length : 0) + "）⇒ `ButtonsNow` 按前 4 项仍会如实少键"); }
-            var list = new System.Collections.Generic.List<TabBtnSpec>(5);
-            // 四颗生产页签：**全部取自清单字段**（icon/label/instId/term）；每颗显式 `badgeDy: 47.9f`（原版 5 颗键同值；另 1 处是下面的母版）。
-            var p0 = pages[0];
-            list.Add(new TabBtnSpec(p0.Icon, p0.Label, 36f, 5f, 36f, p0.InstId, badgeDy: 47.9f, term: p0.Term));
-            var p1 = pages[1];
-            list.Add(new TabBtnSpec(p1.Icon, p1.Label, 36f, 5f, 36f, p1.InstId, badgeDy: 47.9f, term: p1.Term));
-            var p2 = pages[2];
-            list.Add(new TabBtnSpec(p2.Icon, p2.Label, 36f, 5f, 36f, p2.InstId, badgeDy: 47.9f, term: p2.Term));
-            var p3 = pages[3];
-            list.Add(new TabBtnSpec(p3.Icon, p3.Label, 36f, 5f, 36f, p3.InstId, badgeDy: 47.9f, term: p3.Term));
-            // 母版：文案 `Booster Packs`（原版 prefab 静态占位）/ 图标 `40K_shop_bt_boosters` / badgeDy +47.9（原版 `Shop Icon/Badge Highlight` 键心 −47.9 px）。
+            if (pages == null || pages.Length == 0) { Debug.LogError("[Shop] storefront 清单为空 ⇒ `ButtonsNow` 只剩母版键"); pages = new ShopData.PageSpec[0]; }
+            // 🆕 会话451（新口径）：页签数量改由清单实际条数决定（生产 = 1 条：只有「增强包」；原版+假服务器实拍只这一颗页签）。
+            //   旧实现写死遍历 pages[0..3] 并断言 Length==4 ⇒ 生产 1 条时 IndexOutOfRange / 报错。夹具清单（4 条）产出与改前逐字段相同（4 真键 + 母版）。
+            var list = new System.Collections.Generic.List<TabBtnSpec>(pages.Length + 1);
+            for (int i = 0; i < pages.Length; i++)
+            {
+                var p = pages[i];
+                // 每颗显式 `badgeDy: 47.9f`（原版 5 颗键同值；另 1 处是下面的母版）：icon/label/instId/term 全部取自清单字段。
+                list.Add(new TabBtnSpec(p.Icon, p.Label, 36f, 5f, 36f, p.InstId, badgeDy: 47.9f, term: p.Term));
+            }
+            // 母版：文案 `Booster Packs`（原版 prefab 静态占位）/ 图标 `40K_shop_bt_boosters` / badgeDy +47.9（原版 `Shop Icon/Badge Highlight` 键心 −47.9 px）；照建但关着、不在 tabs 里。
             list.Add(new TabBtnSpec(ShopData.MasterKeyIcon, "Booster Packs", 25.65f, 12f, 33f, "", badgeDy: 47.9f));
             return list.ToArray();
         }

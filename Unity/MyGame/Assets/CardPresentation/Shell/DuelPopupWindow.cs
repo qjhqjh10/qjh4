@@ -26,6 +26,9 @@
 // ---- 三个钮各自要什么 ----
 // `Skirmish` / `Classic` 都是**开一局好友对决**（原版 `ChallengeManager` → 各自那个 `IPlayEvent`）——
 // 要**对手在线 + 服务器** ⇒ 我们**出声**，不静默。
+// 🆕 会话451：两模式钮的点击不再止于一句日志 —— `OnMode` 过 `CanPlay` 后走 `ChallengeManager.HandleDuelModePressed`
+//   （原版 `StartChallengeWithUser → OpenDuel → SendPracticeInvitation` 的离线边界口：记录尝试 + `MessageToast` 明示
+//   未发出、`State` 保持 `Idle`，不伪造 `InviteSent`）。离线可见性适配 `ApplyOfflineModeButtons` 也在本窗内（见 `Build`）。
 using UnityEngine;
 using RuleEngine;          // 🆕 2026-10-27（第四批）：`CanPlay` 要 `GameMode`（`RuleEngine/Core/GameplayVariables.cs:32`）
 
@@ -208,6 +211,11 @@ namespace CardPresentation
                     + "（本地无排位事件表）⇒ **不在活动期的钮整颗藏起来**；"
                     + "两钮另按「没有活动卡组」走 `SoftDisabled`（原版 `GetEventDeck() == null`）——"
                     + "**离线两颗都藏是原版口径，不是 bug**。");
+            // 🔶 自己设计（非原版 · 仅离线入口适配，会话451）：上面是原版口径 ⇒ 本机无在期活动表时两钮都藏、都灰，
+            //   好友/聊天/成员三个入口点进来的「好友挑战」窗就永远没有可点的模式钮。离线没有活动目录也没有传输层，
+            //   所以在本窗内（不是某个调用方私下重绑）把两钮显式放开为可点入口；点击仍先过原版 `CanPlay` 闸，
+            //   过了只给 `ChallengeManager.HandleDuelModePressed` 的离线边界（不假装发出邀约）。
+            ApplyOfflineModeButtons();
 
             // 右上那颗绿圆钮 = **关闭钮**（节点名没写 Close，图标是关闭 ⇒ 普查 §B 判为 closeButton）
             // 🔴🔴 **2026-10-18（A1149 第一半）圆底盘【挂点】归真**（本件 = 第九会话 P7）：
@@ -273,6 +281,32 @@ namespace CardPresentation
             else Debug.LogWarning("[Duel] 模式钮上没挂 `WindowButton` ⇒ `SoftDisable` 那一步落空（如实出声）。");
         }
 
+        /// <summary>🔶 自己设计（非原版 · 仅离线入口适配，会话451）：把被原版「不在活动期 ⇒ 整颗藏 / 无活动卡组 ⇒ 灰」
+        /// 藏掉的两颗模式钮在离线重新放开为**可点入口** —— 节点置活 + `WindowButton.SetSoftDisabled(false)`。
+        /// <para>⛔ 不重绑 `onClick`：两钮自己的回调（`DuelButton` 里 `() =&gt; OnMode("Skirmish"|"Classic")`）就是唯一路径，
+        /// 谁开这扇窗（`ChallengeManager.OpenStartChallengeWindow`、`Create + Open`、真鼠标、自检）都走同一条
+        /// `OnMode → CanPlay → ChallengeManager.HandleDuelModePressed`。幂等；`Build` 末尾自动调一次。</para></summary>
+        public void ApplyOfflineModeButtons()
+        {
+            var btns = transform.Find("Window/Buttons");
+            if (btns == null)
+            {
+                Debug.LogWarning("[Duel] 离线适配：找不到 `Window/Buttons` ⇒ 两模式钮保持原版闸（离线会都藏）。");
+                return;
+            }
+            OfflineReachable(btns.Find("Button Skirmish"), "Button Skirmish");
+            OfflineReachable(btns.Find("Button Classic"), "Button Classic");
+        }
+
+        static void OfflineReachable(Transform node, string nodeName)
+        {
+            if (node == null) { Debug.LogWarning("[Duel] 离线适配：缺模式钮节点 `" + nodeName + "` ⇒ 接不上入口。"); return; }
+            if (!node.gameObject.activeSelf) node.gameObject.SetActive(true);
+            var wb = node.GetComponentInChildren<WindowButton>(true);
+            if (wb != null) wb.SetSoftDisabled(false);
+            else Debug.LogWarning("[Duel] 离线适配：`" + nodeName + "` 上没有 `WindowButton` ⇒ 点不动（真鼠标仍到不了离线边界口）。");
+        }
+
         void DuelButton(Transform parent, string name, string iconName, string icon, PxRect r, PxRect txR,
                         PxRect icR, string text, System.Action onClick, string clickCue)
         {
@@ -324,14 +358,17 @@ namespace CardPresentation
         /// 只差取的那个 `IPlayEvent`（普查 §③「好友挑战」那一条）。它们要的是**对手在线 + 服务器**。
         /// <para>🔴 **2026-10-27（第四批 · E9d · 账 134）**：两个方法的第一句都是 `if (CanPlay(activeEvent))`
         /// （`DuelPopupWindow.cs:163` / `:177`）—— 我们原来**没有这道闸** ⇒ 没卡组也照弹「要服务器」。
-        /// 现在补上：`CanPlay` 为假 ⇒ 只弹「没有这个模式的卡组」、不再往下走。</para></summary>
+        /// 现在补上：`CanPlay` 为假 ⇒ 只弹「没有这个模式的卡组」、不再往下走。</para>
+        /// <para>🆕 **会话451（收口「点了只打日志」）**：过闸之后原版走
+        /// `ChallengeManager.StartChallengeWithUser → OpenDuel → SendPracticeInvitation`（要求对手在线 + PlayFab 私聊 + 服务器匹配）。
+        /// 离线没有传输层 ⇒ 唯一的落点 = <see cref="ChallengeManager.HandleDuelModePressed"/>（🔶 离线边界口）：
+        /// 记下 `LastDuelBoundary/Mode/Opponent/PlayerId` → `MessageToast` 明示未发出 → 返回 false；**不改 `State`**（不置假 `InviteSent`）。
+        /// 两模式钮的 `onClick` 就是 `DuelButton` 绑定的本方法 ⇒ 这里才是生产路径；`ChallengeManager` 不再从外面重绑按钮。</para></summary>
         void OnMode(string mode)
         {
             var gm = mode == "Skirmish" ? GameMode.Skirmish : GameMode.Classic;
-            if (!CanPlay(gm)) return;          // 原版两条 `OnXxxButtonPressed` 的第一句
-            Debug.Log("[Duel] `" + mode + "`：原版 `ChallengeManager.OpenDuel` 拿「对手 + 模式」去开一局 —— "
-                    + "要**服务器**（对手得在线）⇒ 本地开不了。**没有静默**，点了就报这一句。"
-                    + "（对面名字：`" + (OpponentName ?? "") + "`）");
+            if (!CanPlay(gm)) return;          // 原版两条 `OnXxxButtonPressed` 的第一句：缺卡组 ⇒ 官方横幅 DontHaveDeckForGameMode
+            ChallengeManager.HandleDuelModePressed(mode, OpponentName, PlayerId);   // 🔶 离线边界（见上）；原版在线 = StartChallengeWithUser
         }
 
         // ============================================================ 自检口（B89-E16d 追加在类尾；⛔ 生产路径别调）

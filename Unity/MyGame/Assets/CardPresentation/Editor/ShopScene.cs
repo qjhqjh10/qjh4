@@ -1334,6 +1334,7 @@ public static class ShopScene
         _shopPhaseBExecuted = false;
         _shopPhaseCExecuted = false;
         _shopGoldExecuted = false;
+        _shopOfflineModExecuted = false;
         try { RunCore(); runCompleted = true; }
         catch (System.Exception e)
         {
@@ -1374,6 +1375,18 @@ public static class ShopScene
                 }
                 catch (System.Exception e4) { _sink.Fail++; Debug.LogError("[ShopGoldCatalog_Assert] 兜底运行自身抛异常：" + e4); }
             }
+            // 🆕 会话451（新口径）：生产商店 = 原版离线 mod + 假服务器自设店（唯一增强包页签 · 13 件 · gold 0 自设计占位价 · 0 金币真账本）。旧段异常后也独立兜底一次。
+            if (!_shopOfflineModExecuted)
+            {
+                _shopOfflineModExecuted = true;
+                try
+                {
+                    ShopOfflineModStore_Assert.Run();
+                    _sink.Pass += ShopOfflineModStore_Assert.Pass; _sink.Fail += ShopOfflineModStore_Assert.Fail;
+                    Debug.Log(P + $"[ShopOfflineModStore_Assert] 兜底独立跑（旧段异常后）：通过 {ShopOfflineModStore_Assert.Pass} / 失败 {ShopOfflineModStore_Assert.Fail}");
+                }
+                catch (System.Exception e5) { _sink.Fail++; Debug.LogError("[ShopOfflineModStore_Assert] 兜底运行自身抛异常：" + e5); }
+            }
         }
         finally
         {
@@ -1395,6 +1408,8 @@ public static class ShopScene
     static bool _shopPhaseCExecuted;
     /// <summary>🆕 会话447：`ShopGoldCatalog_Assert` 是否已在本趟跑过（Run 的异常兜底用；防重复计入）。</summary>
     static bool _shopGoldExecuted;
+    /// <summary>🆕 会话451：`ShopOfflineModStore_Assert` 是否已在本趟跑过（异常兜底防重复计入）。</summary>
+    static bool _shopOfflineModExecuted;
 
     static void RunCore()
     {
@@ -6725,6 +6740,11 @@ public static class ShopScene
         _shopGoldExecuted = true;
         ShopGoldCatalog_Assert.Run();
         _sink.Pass += ShopGoldCatalog_Assert.Pass; _sink.Fail += ShopGoldCatalog_Assert.Fail;
+        // 🆕 会话451（用户新口径）：生产商店 = 原版离线 mod + 假服务器在商店里实际露出的店（只「增强包」一颗页签 · 13 件 · 原版立绘/无底图 · gold 0 自设计占位价可点 · 0 金币真账本）。
+        //   本套件内部显式切生产清单（SetLegacyFixturePagesForTest(false)，finally 还原），与 Gold 夹具（GLD-*）互不影响；之后旧断言仍见旧样例夹具清单。
+        _shopOfflineModExecuted = true;
+        ShopOfflineModStore_Assert.Run();
+        _sink.Pass += ShopOfflineModStore_Assert.Pass; _sink.Fail += ShopOfflineModStore_Assert.Fail;
         B103F4_Assert.RunShop(); _sink.Pass += B103F4_Assert.Pass; _sink.Fail += B103F4_Assert.Fail; B103F5_Assert.RunShopGrid(); _sink.Pass += B103F5_Assert.Pass; _sink.Fail += B103F5_Assert.Fail; B109_E2_Booster_Assert.Run(); _sink.Pass += B109_E2_Booster_Assert.Pass; _sink.Fail += B109_E2_Booster_Assert.Fail; B112B_Assert.Run(); _sink.Pass += B112B_Assert.Pass; _sink.Fail += B112B_Assert.Fail; B116W4_Assert.RunShop(); _sink.Pass += B116W4_Assert.Pass; _sink.Fail += B116W4_Assert.Fail; B117_WSOUNDCOOL_Assert.Run(); _sink.Pass += B117_WSOUNDCOOL_Assert.Pass; _sink.Fail += B117_WSOUNDCOOL_Assert.Fail; B141_W5_Assert.Run(); _sink.Pass += B141_W5_Assert.Pass; _sink.Fail += B141_W5_Assert.Fail; B141_W28_Assert.Run(); _sink.Pass += B141_W28_Assert.Pass; _sink.Fail += B141_W28_Assert.Fail; B142_E55_Assert.Run(); _sink.Pass += B142_E55_Assert.Pass; _sink.Fail += B142_E55_Assert.Fail; Debug.Log(P + $"=== 合计：{_sink.Pass} 通过 / {_sink.Fail} 失败 ===");   // 🆕 2026-11-02（调度台代接线 · B117-WWIREB）：`B117_WSOUNDCOOL`（`AudioCue.timeToPlayAgain` 冷却收口 —— 原版 `AudioCue__ConfigAudioSource.c:19-21` 的 `(Time.time-last < ttp) && (last != 0)`、先写戳再挑 clip、键 = cue 实例）。零前提、不建场景对象、不出声；**A0 是 `Time.time > 0` 硬前提，批处理里为 0 时红是有意的**（原版 `last != 0` 哨兵照抄，⛔ 别改断言）。接在合计行之前、同一物理行追加 ⇒ 行数零变化
         // 🔴 **2026-10-11（A350 · 调度台裁定）**：这一串是失败表的【重列】（`Check` 里已经逐条打过）
         //   ⇒ 行首标记统一成 `失败重列：`（原来写的是 `失败 N：` —— 同一件事四个宿主四种标记：

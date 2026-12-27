@@ -405,10 +405,17 @@ namespace CardPresentation
             var artwork = Node(window, "Artwork", new PxRect(395.72f, 188.35f, 960.00f, 851.65f));
             ArtBgNode = Node(artwork, "background", ArtBgR);
             string bgArtName = realOffer ? o.BackgroundArt : o.Art;
-            var bgQ = Rect(ArtBgNode, bgArtName, ArtBgR, "Image", QArt, null, true);
-            if (bgQ == null)
-                Debug.LogWarning("[BoosterInfo] ⚠️ 商品「" + o.Name + "」的 `background` 图 `" + (bgArtName ?? "<空>")
-                                 + "` 取不到 ⇒ 这一块**空着**（不拿别的图冒充）");
+            // 🆕 会话451：生产离线自设店（原版+假服务器）的 offer **没有 BackgroundImage**（BackgroundArt=null）⇒ 原版 background.enabled=false：
+            //   有意不建底图 Image、不出缺图声（⛔ 不是缺图，也不拿 40K_shop_offer_bg_* 硬填）。旧真实容器条/夹具条照旧画或出声。
+            ImageQuad bgQ = null;
+            bool bgExpected = !(realOffer && string.IsNullOrEmpty(bgArtName));
+            if (bgExpected)
+            {
+                bgQ = Rect(ArtBgNode, bgArtName, ArtBgR, "Image", QArt, null, true);
+                if (bgQ == null)
+                    Debug.LogWarning("[BoosterInfo] ⚠️ 商品「" + o.Name + "」的 `background` 图 `" + (bgArtName ?? "<空>")
+                                     + "` 取不到 ⇒ 这一块**空着**（不拿别的图冒充）");
+            }
             ArtFgNode = Node(artwork, "foreground", ArtFgR);
             if (realOffer && !string.IsNullOrEmpty(o.Art))
             {
@@ -668,6 +675,28 @@ namespace CardPresentation
             //   旧自编 fixture 条保持历史 Right 摆法（旧断言不迁移）。
             bool realPopupOffer = o.IsRealContainerOffer;
             PxRect priceTextR = realPopupOffer ? PopUpPriceDisplayR : PriceR;
+            // 🆕 会话451（新口径）：原版 `BoosterInfoPopup.ToFocus → priceDisplayButton.Setup(offer)` 对**普通币种价**同样走
+            //   `PriceDisplay.Setup(CurrencyValue)` → 金币条小图 `GetIcon(IconSize.Small)` 在文字左（HLG，同格内价签）。生产离线自设店 = gold 0 ⇒ 这里画原版金币条小图。
+            //   旧真实容器条（unavailable `--`）/真钱文本/旧 fixture 无币种价 ⇒ IconArtForDisplay 返 null ⇒ 不画（旧断言不变）。
+            //   🔶 几何：HLG 框高 = icon 布局边（格内实测同为 46.88²×1.2；弹窗框高 43.5 ⇒ 布局 43.5²×1.2），文字在右侧余框居中（与格内同一公式）。
+            //   ⚠️ 弹窗这颗 icon 的 prefab 逐像素锚点未单独 dump（原版实拍待补），先按同一 PriceDisplay HLG 规则对齐。
+            float popIconLayout = priceTextR.H;
+            bool popHasIcon = false;
+            if (realPopupOffer)
+            {
+                string popIconArt = ShopPriceRules.IconArtForDisplay(o.Price);
+                if (!string.IsNullOrEmpty(popIconArt))
+                {
+                    float vis = popIconLayout * BoosterOfferCell.PriceIconVisualScale;
+                    float icx = priceTextR.x1 + popIconLayout * 0.5f;
+                    float icy = (priceTextR.y1 + priceTextR.y2) * 0.5f;
+                    var iconVis = new PxRect(icx - vis * 0.5f, icy - vis * 0.5f, icx + vis * 0.5f, icy + vis * 0.5f);
+                    var popIconQ = Rect(gb, popIconArt, iconVis, "icon", QBtn, null, true);
+                    popHasIcon = popIconQ != null;
+                    if (!popHasIcon) Debug.LogWarning("[BoosterInfo] 商品「" + o.Name + "」的价签币种小图 `" + popIconArt + "` 取不到 ⇒ 不画（只出声，不拿别的图顶替）");
+                }
+            }
+            if (popHasIcon) priceTextR = new PxRect(priceTextR.x1 + popIconLayout + 2f, priceTextR.y1, priceTextR.x2, priceTextR.y2);
             var pt = MenuDraw.Text(gb, priceTextR, ShownPrice, new Color(0.992f, 0.868f, 0.733f, 1f), "Button Text", 40f, QBtnText,
                                    priceTextR.W, 13.46f, 40f, 39f, face: TmpFont.Face.LatinCardBody);
             if (pt != null) pt.SetWrapping(false);                    // 原版折行=0（A205：关这一下顺带推版面）

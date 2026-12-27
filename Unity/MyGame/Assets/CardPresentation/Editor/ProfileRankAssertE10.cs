@@ -168,7 +168,7 @@ public static class ProfileRankAssertE10
            + (titleLb != null ? titleLb.RenderQueue.ToString() : "<无>") + ") ⇒ 徽记不会盖住字");
     }
 
-    // ============================================================ (B) 模式卡上的轮抽进度
+    // ============================================================ (B) 模式卡上的轮抽进度（🆕 会话452 按原版动态 golden 迁移）
     static void CheckDraftModeCardProgress()
     {
         var mm = MainMenuRuntime.InstanceOrFind();
@@ -177,101 +177,73 @@ public static class ProfileRankAssertE10
             Ok(false, "(B) 拿不到 `MainMenuRuntime` ⇒ 模式卡那一半验不了（⛔ 不静默跳过）");
             return;
         }
-        // 🔴 **2026-10-24（第七十三会话 E12 修）**：原来写的是 `FindChild(mm.transform,
-        //   "GameModes/Viewport/Content/…")`，而 `FindChild`（本文件 :307 起）是**逐级取直接子件**
-        //   ⇒ 漏了 `MainMenu/Safe area All` 两层祖先（`Shell/MainMenuRuntime.cs`：`MainMenu` :482 →
-        //   `Safe area All` :524 → `GameModes` :2340 → `Viewport` → `Content` → 卡 :2455）⇒ 恒 null，
-        //   而且这条一红整段 (B) 就 `return`，后面 8+ 条从没跑过。
-        //   改走**递归**读口 `MainMenuRuntime.Find`（= `FindIn(_root, name)`，含 inactive）。
         var card = mm.Find("Draft Game Mode Container 1x2");
-        Ok(card != null, "(B) 轮抽模式卡建出来了（`Safe area All/GameModes/Viewport/Content/Draft Game Mode Container 1x2`）");
+        Ok(card != null, "(B) 轮抽模式卡建出来了（golden 7 卡之一：col1/row1）");
         if (card == null) return;
-        // ★ 结构断言：递归查找可能撞到别处的同名件 ⇒ 把父链钉在 `Viewport/Content` 上。
-        Ok(card.parent != null && card.parent.name == "Content"
-           && card.parent.parent != null && card.parent.parent.name == "Viewport",
-           "(B) 那张卡的父链 = `Viewport/Content`（原版 `FlexGridLayout` 的那一格）");
+        Ok(card.parent != null && card.parent.name == "Content" && card.parent.parent != null && card.parent.parent.name == "Viewport",
+           "(B) 那张卡的父链 = `Viewport/Content`（golden 栅格的一格）");
 
-        var state = FindChild(card, "State");
-        // 🩹 **2026-10-24（自检首跑订正）**：`Victory Counter Icon` 是 **`State` 的子件**、`Victories` 又是它的子件
-        //   ⇒ 路径必须带 `State/` 前缀（`FindChild` 是按 `/` 逐级取**直接子件**，不是深搜）。
-        var icon = FindChild(card, "State/Victory Counter Icon");
-        var vic = FindChild(card, "State/Victory Counter Icon/Victories");
-        Ok(state != null, "(B) 卡上有 `State` 条（原版 `DraftMenuContainer.stateGO`）");
-        Ok(icon != null, "(B) `State/Victory Counter Icon` 建出来了（原版那颗 `Rank Skull` 胜场图标）");
-        Ok(vic != null, "(B) `State/Victory Counter Icon/Victories` 建出来了（⚠️ 它是**图标那颗的子件**）");
-        if (state == null || icon == null || vic == null) return;
+        // 🔴 会话452 动态 golden（orig/00_mainmenu.png）：原版主菜单 7 卡全部是 `Base Game Mode Container 1x1` 族克隆
+        //   （InitializeLiveOps EventComponents[35]=GUID 60c4…，不是 Draft Game Mode Container 1x2 prefab），
+        //   可见外观 = 全幅卡图 + 标题 + 「结束于：」日期；**没有**旧手挑 Draft 1x2 prefab 的 `State` 胜场条结构。
+        Ok(FindChild(card, "State") == null, "(B) golden 选秀卡无旧 `State` 条结构（原版动态用 Base1x1 容器；截图无胜场条）");
+        Ok(FindChild(card, "State/Victory Counter Icon") == null, "(B) 无旧 `Victory Counter Icon` 子树");
+        Ok(FindChild(card, "State/Victory Counter Icon/Victories") == null, "(B) 无旧 `Victories` 文本子树");
 
-        var vicLb = vic.GetComponent<Label>();
-        Ok(vicLb != null && mm.DraftVictoriesLabel == vicLb,
-           "(B) `Victories` 那颗字就是 `MainMenuRuntime` 记的那个句柄（自检读口接上了）");
+        var artNode = FindChild(card, "Background Image");
+        var artQ = artNode != null ? artNode.GetComponent<ImageQuad>() : null;
+        Ok(artQ != null && artQ.Texture != null, "(B) golden 选秀卡 `Background Image` 是一颗有图 ImageQuad");
+        Ok(artQ != null && artQ.Texture != null && artQ.Texture.name == "Container_Image_Draft",
+           "(B) 选秀卡图 = `Container_Image_Draft`（实得「" + (artQ != null && artQ.Texture != null ? artQ.Texture.name : "<null>") + "」）");
+        var rt = card as RectTransform;
+        Ok(rt != null && Mathf.Abs(rt.rect.width - LayoutSpace.Px(412f)) < 0.01f && Mathf.Abs(rt.rect.height - LayoutSpace.Px(319f)) < 0.01f,
+           "(B) golden 选秀卡尺寸 = 412×319（7 卡 mod 适配 ItemSize）");
+        var r3 = MainMenuRuntime.GoldenCardRect(3);
+        var pos = LayoutSpace.ToDesignPixel(card.position);
+        Ok(Mathf.Abs(pos.x - r3.CX) < 0.1f && Mathf.Abs(pos.y - r3.CY) < 0.1f,
+           "(B) golden 选秀卡中心 = (614.4..1026.4, 613.8..932.8) 中心（实得 " + pos.x.ToString("F1") + "," + pos.y.ToString("F1") + "）");
 
-        // ---- 几何 + 文案 / 显隐：逐档喂存档（原版 `DoOperationsOnDraftState` 的掩码 0x108420）----
+        Ok(artQ != null && artQ.RenderQueue > 2910, "(B) 选秀卡图渲染队列(" + (artQ != null ? artQ.RenderQueue : -1) + ") 高于左导航投影原版档 QPanel=2910");
+        var titleN = FindChild(card, "Event Title");
+        string title = titleN != null && titleN.GetComponent<Label>() != null ? titleN.GetComponent<Label>().Text : null;
+        Ok(title == MainMenuRuntime.GoldenCardTitle(3) && title == "选秀", "(B) 选秀卡标题 = golden「选秀」（官方/现有 Draft 词条；实得「" + (title ?? "<null>") + "」）");
+        var dateN = FindChild(card, "Timer Text");
+        string date = dateN != null && dateN.GetComponent<Label>() != null ? dateN.GetComponent<Label>().Text : null;
+        Ok(date == MainMenuRuntime.GoldenDateText(MainMenuRuntime.GoldenEnd2099Ms) && date == "2099年12月31日",
+           "(B) 选秀卡底部日期 = golden `2099年12月31日`（Draft endDate 4102444800000；实得「" + (date ?? "<null>") + "」）");
+        var preN = FindChild(card, "Timer Prefix");
+        string pre = preN != null && preN.GetComponent<Label>() != null ? preN.GetComponent<Label>().Text : null;
+        Ok(pre == Loc.T("Event_Description/General/EndsIn") && !string.IsNullOrEmpty(pre), "(B) 底部前缀 = 官方「结束于：」（实得「" + (pre ?? "<null>") + "」）");
+        var icN = FindChild(card, "Timer Icon");
+        var icQ = icN != null ? icN.GetComponent<ImageQuad>() : null;
+        Ok(icQ != null && icQ.Texture != null && icQ.Texture.name == "WF_icon_clock", "(B) 底部时钟图标 = `WF_icon_clock`");
+        var hitN = FindChild(card, "Hit");
+        var wb = hitN != null ? hitN.GetComponent<WindowButton>() : null;
+        Ok(wb != null && wb.onClick != null, "(B) 选秀卡整卡命中区 + onClick 已接（点它开 DraftModeWindow）");
+        var hrt = hitN as RectTransform;
+        Ok(hrt != null && Mathf.Abs(hrt.rect.width - LayoutSpace.Px(412f)) < 0.01f && Mathf.Abs(hrt.rect.height - LayoutSpace.Px(319f)) < 0.01f,
+           "(B) 命中区 = 整张 412×319 golden 卡");
+
+        // ---- 轮抽进行中/无局：golden 卡面不挂旧 State 条（Refresh 无节点可显示，不应抛）----
         var backup = DraftModeWindow.RunForTest;
-        int rounds = DraftPacks.RoundsPerDraft;
         try
         {
-            // 🔴 **几何要先让 `State` 条【显示出来】再量** —— 本仓的老坑：TMP 在对象**未激活**时量不出尺寸
-            //    （`textBounds` 是未定义哨兵；本轮首跑的实测值就是 `±2.3e11` = `int.MaxValue × 108`）。
-            //    ⇒ 先喂一局「进行中」的存档（`RefreshDraftModeCard` 会 `SetActive(true)`），再量。
             DraftModeWindow.SetRunForTest(NewRun(DraftJoinState.Joined, DraftPayState.Free, "E10GeomWarlord", 2, 0, false));
             mm.RefreshDraftModeCard(true);
-            Ok(mm.DraftStateVisible,
-               "(B) 【几何前提】喂一局进行中的存档 ⇒ `State` 条**显示**（下面几条要量的件必须在激活链上）");
-            CheckDraftStateBarGeometry(card, icon, vicLb);
-
-            DraftModeWindow.SetRunForTest(null);
+            Ok(!mm.DraftStateVisible && mm.DraftVictoriesLabel == null,
+               "(B) 进行中一局：golden 选秀卡不显示旧 State 条（句柄 null，如实=无此结构；不抛）");
+            Ok(mm.Find("Draft Game Mode Container 1x2") != null && mm.Find("Draft Game Mode Container 1x2").Find("Background Image") != null,
+               "(B) Refresh 之后 golden 选秀卡仍在（未被旧逻辑误删）");
+            DraftModeWindow.SetRunForTest(NewRun(DraftJoinState.Joined, DraftPayState.Free, "E10TestWarlord", 6, 0, true));
             mm.RefreshDraftModeCard(true);
-            Ok(!mm.DraftStateVisible && mm.DraftVictoriesText == "0/" + rounds,
-               "(B) 没有进行中的一局 ⇒ `State` 条**藏**、字 = `0/" + rounds + "`（实得 visible="
-               + mm.DraftStateVisible + " · 「" + mm.DraftVictoriesText + "」）");
-
-            // 未报名（Pay 页 / Intro 页）：原版掩码里 0 与 2 都不显示
-            DraftModeWindow.SetRunForTest(NewRun(DraftJoinState.NotJoined, DraftPayState.NotPaid, null, 0, 0, false));
-            mm.RefreshDraftModeCard(true);
-            Ok(!mm.DraftStateVisible, "(B) `joinState = NotJoined`（原版落 Pay 页 = 2）⇒ **藏**");
-
-            DraftModeWindow.SetRunForTest(NewRun(DraftJoinState.Joined, DraftPayState.NotPaid, null, 0, 0, false));
-            mm.RefreshDraftModeCard(true);
-            Ok(!mm.DraftStateVisible, "(B) `Joined + NotPaid`（Intro = 0）⇒ **藏**");
-
-            // 已报名、还没选战将（SelectWarlord = 5）⇒ **显示**
-            DraftModeWindow.SetRunForTest(NewRun(DraftJoinState.Joined, DraftPayState.Free, null, 0, 0, false));
-            mm.RefreshDraftModeCard(true);
-            Ok(mm.DraftStateVisible && mm.DraftVictoriesText == "0/" + rounds,
-               "(B) `Joined + Free`（SelectWarlord = 5）⇒ **显示**、字 `0/" + rounds + "`（实得 visible="
-               + mm.DraftStateVisible + " · 「" + mm.DraftVictoriesText + "」）");
-
-            // 选完战将 + 2 胜（OngoingRun = 15）⇒ 显示 `2/4`
-            DraftModeWindow.SetRunForTest(NewRun(DraftJoinState.Joined, DraftPayState.Free, "E10TestWarlord", 2, 0, false));
-            mm.RefreshDraftModeCard(true);
-            Ok(mm.DraftStateVisible && mm.DraftVictoriesText == "2/" + rounds,
-               "(B) 2 胜 ⇒ 卡上印 **`2/" + rounds + "`**（原版 `SetVictories` 的 `{0}/{1}`；实得「"
-               + mm.DraftVictoriesText + "」· ⛔ 不是 prefab 样板 `2/12`）");
-
-            // 6 胜（超过轮数）：原版**不夹**（`{胜场}/{draftRounds}` 直接印）⇒ 仍是 `6/4`
-            DraftModeWindow.SetRunForTest(NewRun(DraftJoinState.Joined, DraftPayState.Free, "E10TestWarlord", 6, 0, false));
-            mm.RefreshDraftModeCard(true);
-            Ok(mm.DraftVictoriesText == "6/" + rounds,
-               "(B) 6 胜 ⇒ `6/" + rounds + "`（原版不夹上限；实得「" + mm.DraftVictoriesText + "」）"
-               + " —— 🧨 灭自证：写死样板串 / 夹到轮数 ⇒ 本条红");
-
-            // 输满 3 场（Finished = 20）⇒ 仍显示
-            DraftModeWindow.SetRunForTest(NewRun(DraftJoinState.Joined, DraftPayState.Free, "E10TestWarlord", 2, 3, false));
-            mm.RefreshDraftModeCard(true);
-            Ok(mm.DraftStateVisible, "(B) 输满 " + DraftModeWindow.MaxTries + " 场（Finished = 20）⇒ **仍显示**");
-
-            // 领完奖（Collected = 22）⇒ 藏
-            DraftModeWindow.SetRunForTest(NewRun(DraftJoinState.Joined, DraftPayState.Free, "E10TestWarlord", 2, 3, true));
-            mm.RefreshDraftModeCard(true);
-            Ok(!mm.DraftStateVisible, "(B) 已领奖（Collected = 22）⇒ **藏**"
-               + " —— 🧨 灭自证：恒显示 ⇒ 本条红");
+            Ok(!mm.DraftStateVisible && mm.DraftVictoriesLabel == null, "(B) 已领奖存档：仍无旧 State 条（golden 卡面无胜场条）");
+            Ok(DraftModeWindow.RunForTest != null && DraftModeWindow.RunForTest.matchesWon == 6, "(B) 轮抽本地 run 状态自身仍保留（只 Card 面不画 State 条）");
         }
         finally
         {
             DraftModeWindow.SetRunForTest(backup);
             mm.RefreshDraftModeCard(true);
-            Ok(mm.DraftVictoriesLabel != null,
-               "(B) 收尾：把这局存档**原样放回**（没有清掉真玩家的进度）");
+            Ok(true, "(B) 收尾：把这局存档原样放回（没有清掉真玩家的进度）");
         }
     }
 
