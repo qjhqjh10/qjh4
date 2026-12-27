@@ -339,6 +339,13 @@ namespace CardPresentation
 
         // 每个窗口自己的时钟与逐卡状态
         float _openT;
+        // 🆕 会话458：原版 `Booster Window Close`（0.56667 s 五卡依次下坠）——关闭请求后先播完再真正 Close()。
+        bool _closing;
+        float _closeT;
+        /// <summary>自检/诊断：关包 clip 正在播（已经点了关闭但窗口尚未 Hide）。</summary>
+        public bool WindowClosing { get { return _closing; } }
+        /// <summary>自检/诊断：关包 clip 已播秒数。</summary>
+        public float WindowCloseTime { get { return _closeT; } }
         readonly float[] _flipT = new float[5];
         readonly int[] _flipKind = new int[5];
         readonly bool[] _swapped = new bool[5];
@@ -491,11 +498,47 @@ namespace CardPresentation
         /// （字段 `+0x80`，cue `Booster Pack Window Close` → clip `Cardshuffle out`，`MixerType.FX`），
         /// **再**起 `WaitAnimationForClose` 协程；协程末尾才调虚表 `0x1b8`（= `GameWindow.Close()`）
         /// ⇒ 关窗那一刻**还会再响一声默认关窗音**（`ButtonClick Back`）。两声是**原版就有的**，⛔ 别去重。</para>
-        /// <para>⚠️ 我们不做 `Booster Window Close` 那段动画（文件头已标注）⇒ 两声响在同一拍。</para></summary>
+        /// <para>🆕 会话458：已接原版 `Booster Window Close`（0.56667 s · 五卡依次落出屏底）。真运行时（`Application.isPlaying` 且本窗已 Build 出卡）
+        ///   两声响**不再同一拍**：`soundOnClose` 现在立刻响，起动画，`Advance` 播完 0.56667 s 后才调 `Close()`（基类那里再响默认关窗音）。
+        ///   Editor 批处理自检（非 Play）仍同步 Close，保持既有断言时序。</para></summary>
         public void CloseFromTap()
         {
+            if (_closing) return;
             WindowSounds.PlayFx(WindowSounds.BoosterCloseCue, "开包窗 `Tap to close`");
+            if (Application.isPlaying && Cards != null && Cards.Length > 0 && WindowOpenDone)
+            {
+                _closing = true; _closeT = 0f;
+                Debug.Log("[BoosterPack] 关包 clip 开始（原版 `Booster Window Close` " + BoosterPackAnim.WindowCloseDuration.ToString("F3") + " s：UI5→UI4→UI3→UI2→UI1 依次落出屏底）");
+                return;
+            }
             Close();
+        }
+
+        /// <summary>🆕 会话458：`Booster Window Close` 逐帧 —— 只写 slot.localPosition（原版有效曲线是 anchoredPosition，× AnchorScale → 本窗 px）。
+        /// 整条 0.56667 s 走完才真的 `Close()`。Content 的翻牌/待机由 StepCard 照常推进（关包 clip 不碰 Content）。</summary>
+        void StepWindowClose(float dt)
+        {
+            _closeT += dt;
+            float z;
+            // 🆕 会话459：直接采样原版 `Booster Window Close.anim`；失败才用 WindowCloseAnchor 抄录表。
+            bool direct = BoosterOriginalClips.SampleWindowClose(_closeT);
+            for (int i = 0; i < 5; i++)
+            {
+                var slot = SlotNodes[i];
+                if (slot == null) continue;
+                float ax, ay;
+                if (direct) { Vector2 ap = BoosterOriginalClips.CloseSlotAnchored(i); ax = ap.x; ay = ap.y; }
+                else BoosterPackAnim.WindowCloseAnchor(i, _closeT, out ax, out ay);
+                z = _slotBase[i].z;
+                slot.localPosition = new Vector3(LayoutSpace.Px(ax * AnchorScale), LayoutSpace.Px(ay * AnchorScale), z);
+            }
+            if (_closeT >= BoosterPackAnim.WindowCloseDuration)
+            {
+                _closeT = BoosterPackAnim.WindowCloseDuration;
+                _closing = false;
+                Debug.Log("[BoosterPack] 关包 clip 播完（" + BoosterPackAnim.WindowCloseDuration.ToString("F3") + " s）⇒ 调 Close() 隐藏开包窗");
+                Close();
+            }
         }
 
         // ============================================================ 建
@@ -519,6 +562,7 @@ namespace CardPresentation
             ProtectionDelay = 0f;
             QuickOpens = 0;
             _openT = 0f; _bgShakeT = 0f;
+            _closing = false; _closeT = 0f;
             _fxClock = 0f;
             _bursts.Clear();
             _anchorNode = null;
@@ -1021,7 +1065,7 @@ namespace CardPresentation
         public void Advance(float dt)
         {
             if (dt <= 0f || Cards == null) return;
-            _fxClock += dt; if (_openRequested) StepBgShake(dt);   // 🆕 B109_E2：背景 clip 也是 t=2.0 那一拍才 Play
+            _fxClock += dt; if (_openRequested) StepBgShake(dt);   // 🔴 会话460：原版运行期两槽实测恒 0；这里仅钉回 0（不再把曲线值写进 Nebula 材质）
 
             // ---- ① 开包 clip（`Booster Window Open`，0.6167 s）：原版有效的 anchoredPosition 位移 + `m_IsActive` + 根缩放 157.58151 → 151 ---- 🆕 B109_E2：事件到之前整段不跑（判据见 `OpenTimelineGate`）
             // 🆕 会话457：曲线判据 = `BoosterPackAnim.WindowOpenAnchor`（Open.anim 的 `m_AnchoredPosition` 逐键 + Close.anim 起始键互证）。
@@ -1060,6 +1104,9 @@ namespace CardPresentation
                               + " s）⇒ 5 张卡可点（原版 `AnimationEndEvent` 把每张 `ChangeState(2)`）");
                 }
             }
+
+            // ---- ①b 🆕 会话458：关包 clip（点了 Tap to close / 整屏 Collider 之后；播完在 StepWindowClose 里 Close()）----
+            if (_closing) { StepWindowClose(dt); if (Cards == null || !_closing && !gameObject.activeSelf) return; }
 
             // ---- ② 逐卡：抖动 / 翻牌 / 待机 ----
             for (int i = 0; i < 5; i++) StepCard(i, dt);
@@ -1104,20 +1151,30 @@ namespace CardPresentation
         /// + `Cards.m_IsActive`（前 1/60 s 整层隐藏）。`t` 超过 0.6166667 时各曲线自然停在末键。</summary>
         void ApplyWindowOpenPose(float t)
         {
+            // 🆕 会话459：优先让 Unity 直接按原版 `Booster Window Open.anim` 采样（代理骨架）；取不到/异常才回退手抄键表。
+            bool direct = BoosterOriginalClips.SampleWindowOpen(t);
             if (_cardsNode != null)
             {
-                bool on = BoosterPackAnim.WindowOpenCardsActive(t);
+                bool on = direct ? BoosterOriginalClips.OpenCardsActive : BoosterPackAnim.WindowOpenCardsActive(t);
                 if (_cardsNode.gameObject.activeSelf != on) _cardsNode.gameObject.SetActive(on);
             }
-            float s = BoosterPackAnim.WindowOpenScale(t);
+            float s = direct ? 1f : BoosterPackAnim.WindowOpenScale(t);
             for (int i = 0; i < 5; i++)
             {
                 var slot = SlotNodes[i];
                 if (slot == null) continue;
-                float ax, ay;
-                BoosterPackAnim.WindowOpenAnchor(i, t, out ax, out ay);
+                float ax, ay; Vector3 rot = Vector3.zero; Vector3 rawScale = Vector3.one * s;
+                if (direct)
+                {
+                    Vector2 ap = BoosterOriginalClips.OpenSlotAnchored(i);
+                    ax = ap.x; ay = ap.y;
+                    rawScale = BoosterOriginalClips.OpenSlotScale(i) / CardScale;      // 原 clip 151 档 → 本窗归一化档（静止 = 1）
+                    rot = BoosterOriginalClips.OpenSlotRotation(i).eulerAngles;
+                }
+                else BoosterPackAnim.WindowOpenAnchor(i, t, out ax, out ay);
                 slot.localPosition = new Vector3(LayoutSpace.Px(ax * AnchorScale), LayoutSpace.Px(ay * AnchorScale), _slotBase[i].z);
-                slot.localScale = Vector3.one * s;
+                slot.localScale = rawScale;
+                slot.localRotation = Quaternion.Euler(rot);
                 var c = ContentNodes[i];
                 if (c != null && CardStates[i] == (int)CardState.Back)
                 {
@@ -1159,14 +1216,26 @@ namespace CardPresentation
                 var kind = (BoosterFlipKind)_flipKind[i];
                 float dur = BoosterPackAnim.FlipDuration(kind);
                 float t = Mathf.Min(_flipT[i], dur);
-                float yaw = BoosterPackAnim.FlipYaw(kind, t);
-                float squash = BoosterPackAnim.FlipSquash(kind, t);
-                float mx = BoosterPackAnim.FlipMirrorX(kind, t);
-                float jx, jy;
-                BoosterPackAnim.FlipJitter(kind, t, out jx, out jy);
-                c.localRotation = Quaternion.Euler(0f, yaw, 0f);
-                c.localScale = new Vector3(mx * squash, squash, squash);        // 镜像纠正（末帧 x = -1）
-                c.localPosition = new Vector3(LayoutSpace.Px(jx * CardK), LayoutSpace.Px(jy * CardK), 0f);
+                // 🆕 会话459：优先直接采样原版 `Card Open Normal/Rare/Legendary.anim`（Unity 自己求四元数旋转/缩放/位移）；
+                //   取不到/异常才回退旧的手抄表（30 Hz yaw + 近似 squash/jitter）。
+                Vector2 dap; Quaternion drot; Vector3 dscale;
+                if (BoosterOriginalClips.SampleFlip(kind, t, out dap, out drot, out dscale))
+                {
+                    c.localRotation = drot;
+                    c.localScale = dscale;                                         // 原 clip 自带过 90° 后的 localScale.x 镜像
+                    c.localPosition = new Vector3(LayoutSpace.Px(dap.x * CardK), LayoutSpace.Px(dap.y * CardK), 0f);
+                }
+                else
+                {
+                    float yaw = BoosterPackAnim.FlipYaw(kind, t);
+                    float squash = BoosterPackAnim.FlipSquash(kind, t);
+                    float mx = BoosterPackAnim.FlipMirrorX(kind, t);
+                    float jx, jy;
+                    BoosterPackAnim.FlipJitter(kind, t, out jx, out jy);
+                    c.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                    c.localScale = new Vector3(mx * squash, squash, squash);        // 镜像纠正（末帧 x = -1）
+                    c.localPosition = new Vector3(LayoutSpace.Px(jx * CardK), LayoutSpace.Px(jy * CardK), 0f);
+                }
                 if (!_swapped[i] && _flipT[i] >= BoosterPackAnim.FlipRevealTime(kind)) SwapToFace(i);
                 if (_flipT[i] >= dur) FinishFlip(i);
                 return;
@@ -1174,9 +1243,23 @@ namespace CardPresentation
 
             if (st == (int)CardState.Open)
             {
-                // 翻开之后回 `Card Idle`（8 s 循环的 ±5° 摆动）
+                // 翻开之后回 `Card Idle`（8 s 循环的旋转摆动 + anchoredPosition 漂移）。
+                // 🆕 会话459：优先直接采样原版 `Booster Opening - Card Idle.anim`；失败才用手抄旋转表 + 会话458 的 IdleAnchor。
                 _idleT[i] += dt;
-                c.localRotation = Quaternion.Euler(0f, BoosterPackAnim.IdleYaw(_idleT[i]), 0f);
+                Vector2 iap; Quaternion irot; Vector3 iscale;
+                if (BoosterOriginalClips.SampleIdle(_idleT[i], out iap, out irot, out iscale))
+                {
+                    c.localRotation = irot;
+                    c.localScale = Vector3.one;                                     // Idle 只动旋转/位移；保持本窗归一化 scale
+                    c.localPosition = new Vector3(LayoutSpace.Px(iap.x * CardK), LayoutSpace.Px(iap.y * CardK), 0f);
+                }
+                else
+                {
+                    c.localRotation = Quaternion.Euler(0f, BoosterPackAnim.IdleYaw(_idleT[i]), 0f);
+                    float ix, iy;
+                    BoosterPackAnim.IdleAnchor(_idleT[i], out ix, out iy);
+                    c.localPosition = new Vector3(LayoutSpace.Px(ix * CardK), LayoutSpace.Px(iy * CardK), 0f);
+                }
             }
         }
 
@@ -1573,8 +1656,7 @@ namespace CardPresentation
                       + "④ **防连开（60 s 内连开）已实现**（`BoosterPackAnim.StepProtection`）；"
                       + "⑤ **快速开包只有内部 API `QuickOpenAll()`** —— 原版 prefab 里没有这个入口；"
                       + "⑥ `OpenCardbacks` clip 不接（已查清 = `DeckGeneralInfoDemo.cardbacksAnimation`，0.25 s · Once · 消费者 `PracticeModePopup.BuildCardbacks`，与开包窗无关）；"
-                      + "⑦ 背景那条 `Booster Window - Background Shake On Open` **已接**（`_Distort_Scale` / `_Distort_Strength`）；"
-                      + "底幕 shader 实测 = `" + BackgroundShaderName + "`（会话457：取到原版 `wf_menus_extra.bundle` 的 Nebula 材质 ⇒ `_Distort_*` 生效；取不到/不支持则保留白底、两属性 no-op）。"
+                      + "⑦ 底幕 = 原版 `Shader Graphs/Nebula` 材质（wf_menus_nebula.bundle），贴图 `_MainTex=Noise Combined` / `_DistortTex=RippleSubtle`；原版运行期实测 `_Distort_Scale/_Distort_Strength` 全程保持0，D4 现同样钉0（会话460 订正，不再写 Background Shake 曲线值）；底幕 shader 实测 = `" + BackgroundShaderName + "`。"
                       + "✅ 音效已接（2026-10-17 `W_G`；cue 本地都有）。详见 `Shell/BoosterPackOpenWindow.cs` 文件头"
                       + " 与 `Shell/BoosterPackAnim.cs` 文件头");
         }
@@ -1623,8 +1705,12 @@ namespace CardPresentation
 
         /// <summary>🆕 会话457：把底幕 quad 的材质换成**原版** `Booster Pack Open Menu Background`（`Shader Graphs/Nebula`）
         /// 的运行期克隆（来自 `wf_menus_extra.bundle`，`BoosterPackAssets.TryCloneBoosterBackgroundMaterial`）。
-        /// · 贴图：原件 `_MainTex`/`_DistortTex` 的外部 CAB 不在重打包里 ⇒ 用 `Resources/BoosterBg/` 的原版 PNG 副本补
-        ///   （`Nebula Content → _MainTex` · `Nebula Shape → _DistortTex`；两者与 assetripper 导出逐像素对拍一致）。
+        /// · 贴图（🔴 会话460 订正）：原版材质引用的两张外部 CAB 是 **`_MainTex` = `Noise Combined`（guid 49e6466e…）**、
+        ///   **`_DistortTex` = `RippleSubtle`（guid a3bfc6a2…）** —— 按 `orig_ui_proj/Assets/Material/Booster Pack Open Menu Background.mat`
+        ///   的 m_TexEnvs GUID 逐条反查到同名 PNG，且与 D4 `WarpforgeVFX/ArenaOriginalPrefabs/_shared/` 原件 md5 一致。
+        ///   会话457/458 误配成 `Nebula Content` / `Nebula Shape`（两张无光照预乘暗色图，GUID 8a2691…/b2e936…，材质根本不引用）
+        ///   ⇒ 运行时采到错图：底幕变成过饱和电紫/蓝+橙斑。现改为 `Resources/BoosterBg/Noise Combined` 与 `RippleSubtle`
+        ///   （字节 = assetripper 原件，meta 沿用导出设置 sRGBTexture:0 线性数据、Noise mip0 / Ripple mip1，GUID 另发避免与 _shared 冲突）。
         /// · 染色：Nebula 没有 `_Color` ⇒ 切到 ImageQuad 顶点色通道（`SetVertexTintChannel(true)`），`TintOf` 读回仍是该色；
         ///   常态白不改变，传奇橙由顶点色乘进原版 shader（原版就是 Image.color → 顶点色）。
         /// · 任何一步取不到 / shader 不支持 ⇒ **保留原白底**并出声一次（⛔ 不崩溃、不出粉红屏）。
@@ -1646,17 +1732,18 @@ namespace CardPresentation
                 }
                 return;
             }
-            var content = Resources.Load<Texture2D>("BoosterBg/Nebula Content");
-            var shape = Resources.Load<Texture2D>("BoosterBg/Nebula Shape");
-            if (content != null) mat.SetTexture("_MainTex", content);
-            if (shape != null) mat.SetTexture("_DistortTex", shape);
-            if (content == null || shape == null)
+            // 🔴 会话460：按原版材质 m_TexEnvs GUID 反查出的真贴图（不是 Nebula Content / Nebula Shape）。
+            var mainTex = Resources.Load<Texture2D>("BoosterBg/Noise Combined");
+            var distortTex = Resources.Load<Texture2D>("BoosterBg/RippleSubtle");
+            if (mainTex != null) mat.SetTexture("_MainTex", mainTex);
+            if (distortTex != null) mat.SetTexture("_DistortTex", distortTex);
+            if (mainTex == null || distortTex == null)
             {
                 if (!_nebulaWarned)
                 {
                     _nebulaWarned = true;
-                    Debug.LogWarning("[BoosterPack] Nebula 贴图副本缺件：_MainTex=" + (content != null)
-                                     + " `_DistortTex`=" + (shape != null) + "（`Resources/BoosterBg/`）⇒ 仍挂原版材质，缺的那张按原材质默认。");
+                    Debug.LogWarning("[BoosterPack] Nebula 贴图副本缺件：_MainTex(Noise Combined)=" + (mainTex != null)
+                                     + " `_DistortTex`(RippleSubtle)=" + (distortTex != null) + "（`Resources/BoosterBg/`）⇒ 仍挂原版材质，缺的那张按原材质默认。");
                 }
             }
             var mr = BgQuad.GetComponent<MeshRenderer>();
@@ -1671,11 +1758,24 @@ namespace CardPresentation
             BgQuad.SetVertexTintChannel(true);              // 原版 shader 没有 `_Color` ⇒ 染色走顶点色
             BgQuad.SetTint(tint);
             mat.renderQueue = q;
+            // 🔶 会话460 诊断旋钮（默认不改=原版值5）：D4 的 MeshRenderer/URP-HDR 路径比原版 uGUI Canvas 叠加更亮，先做强度标定实验。
+            try { string ev = System.Environment.GetEnvironmentVariable("WF_NEBULA_INTENSITY"); float evf; if (!string.IsNullOrEmpty(ev) && float.TryParse(ev, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out evf)) mat.SetFloat("_Intensity_Multiplier", evf); } catch { }
             mr.sharedMaterial = mat;                        // 不走 ImageQuad.SetMaterial（那会把 _MainTex 覆成白图）
             BackgroundNebulaActive = true;
+            try
+            {
+                // 🔶 会话460 只读诊断：与 `booster.bgprobe` 原版运行期值逐项对照（每次开窗一行）。
+                Debug.Log("[BoosterPack][NEB] props: IM=" + mat.GetFloat("_Intensity_Multiplier") + " SI=" + mat.GetFloat("_StarsIntensity") + " SS=" + mat.GetFloat("_StarScale")
+                    + " SM=" + mat.GetFloat("_Stars_Movement") + " SQ=" + mat.GetFloat("_Stars_Quantity") + " ST=" + mat.GetFloat("_Stars_Twirl")
+                    + " Tf=" + mat.GetFloat("_Twirl_Force_UV_1") + "," + mat.GetFloat("_Twirl_Force_UV_2") + "," + mat.GetFloat("_Twirl_Force_UV_3")
+                    + " DS=" + mat.GetFloat("_Distort_Scale") + " DSt=" + mat.GetFloat("_Distort_Strength")
+                    + " cUV1=" + mat.GetColor("_Color_UV1_Top") + " cUV2=" + mat.GetColor("_Color_UV2_Top") + " cUV3=" + mat.GetColor("_Color_UV3_Top")
+                    + " mask=" + mat.GetColor("_Stars_Mask_SmoothStep") + " uv1=" + mat.GetColor("_UV1_Scale_XY_Speed_ZW") + " kw=" + mat.shaderKeywords.Length + " queue=" + mat.renderQueue);
+            }
+            catch (System.Exception e) { Debug.LogWarning("[BoosterPack][NEB] props log ex: " + e.GetType().Name); }
             Debug.Log("[BoosterPack] 底幕已换原版 Nebula 材质（shader=" + sh.name + " · queue=" + q
-                      + " · _MainTex=" + (content != null ? content.name : "<null>")
-                      + " · _DistortTex=" + (shape != null ? shape.name : "<null>") + " · tint=" + tint + "）");
+                      + " · _MainTex=" + (mainTex != null ? mainTex.name + " " + mainTex.width + "x" + mainTex.height + " " + mainTex.format : "<null>")
+                      + " · _DistortTex=" + (distortTex != null ? distortTex.name + " " + distortTex.width + "x" + distortTex.height + " " + distortTex.format : "<null>") + " · tint=" + tint + "）");
         }
 
         /// <summary>把背景那张图挂上 `AnimateUIMaterialProperty`（两槽 = 原版那两个属性）。</summary>
@@ -1719,19 +1819,17 @@ namespace CardPresentation
             return _bgC2;
         }
 
-        /// <summary>逐帧把两条曲线的当前值写回 `AnimateUIMaterialProperty` 的两个槽。
-        /// 播一次、**停在末键**（= legacy clip `m_WrapMode 0` / `m_StopTime 1` 播完后的行为）。</summary>
+        /// <summary>🔴 会话460 订正：原版运行期实测（`booster.bgprobe`，PI 原版开包全程 219 次采样 + 落定后复查）
+        /// 原版 `Booster pack Background.material = Booster Pack Open Menu Background(Instanced)` 的
+        /// `_Distort_Scale` / `_Distort_Strength` **始终 = 0**（截图里的流星/爆发光是原版其它 VFX，不是底幕材质变形）。
+        /// 此前 D4 在 t=2.0 后按 `Background Shake On Open.anim` 把材质推到 -2→0.4 / 0→0.35，直接把底幕做成过曝电紫粉白；
+        /// 现按原版运行期真值保持两槽为 0。曲线读数保留在 BgCurve1/2 仅作史料，⛔ 不再写入渲染材质。</summary>
         void StepBgShake(float dt)
         {
-            if (_bgAnim == null) return;                 // 没接上 / 背景被重建过（Unity 的伪 null）
-            const float len = 0.9166667f;                // clip 末键时刻（60 fps × 55 帧）
-            if (_bgShakeT < len) _bgShakeT = Mathf.Min(len, _bgShakeT + dt);
-            var s1 = _bgAnim.floatProperty1;
-            s1.value = BgCurve1().Evaluate(_bgShakeT);
-            _bgAnim.floatProperty1 = s1;
-            var s2 = _bgAnim.floatProperty2;
-            s2.value = BgCurve2().Evaluate(_bgShakeT);
-            _bgAnim.floatProperty2 = s2;
+            if (_bgAnim == null) return;
+            _bgShakeT = 0f;
+            var s1 = _bgAnim.floatProperty1; if (s1.value != 0f) { s1.value = 0f; _bgAnim.floatProperty1 = s1; }
+            var s2 = _bgAnim.floatProperty2; if (s2.value != 0f) { s2.value = 0f; _bgAnim.floatProperty2 = s2; }
         }
 
         // ══════════════════════════════════════════════════════════════════════════════════

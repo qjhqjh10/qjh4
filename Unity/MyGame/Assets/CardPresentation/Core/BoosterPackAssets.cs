@@ -410,8 +410,14 @@ namespace CardPresentation
         //   `Assets/WarpforgeVFX/Materials/Booster Pack Open Menu Background.mat` 是导出期退化的近似材质（URP/Unlit
         //   + Noise Combined），**不是**原版，⛔ 不要拿它当底幕。这里只在运行时从 bundle 取原件并 `new Material(原件)` 克隆。
         //   ⚠️ 材质里 `_MainTex`/`_DistortTex` 的 PPtr 指向原始外部 CAB（cab-6e07… / cab-68cc…），D4 的重打包里没有那两只
-        //   ⇒ 由调用方用 `Resources/BoosterBg/`（原版 `Nebula Content` / `Nebula Shape` PNG 的副本，像素已对拍）补上。
-        public const string MenusBundleRelPath = "WarpforgeVFX/wf_menus_extra.bundle";
+        //   ⇒ 由调用方从 `Resources/BoosterBg/` 补：🔴 会话460 按原件材质 GUID 反查确认真实映射是
+        //   `_MainTex = Noise Combined`（guid 49e6466e…）/ `_DistortTex = RippleSubtle`（guid a3bfc6a2…）；
+        //   会话457/458 注释里写的 `Nebula Content`/`Nebula Shape` 是错配，已弃用。
+        // 🆕 会话458：改用轻量重打包 `wf_menus_nebula.bundle`（198,310 B · md5 83b1bacc047870398cf0790526663e51）。
+        //   原 `wf_menus_extra.bundle` 里这两个对象虽在包内，却不在容器/预载表 ⇒ 运行时实测 prefab=True 但 images=0 / shaders=0 / mats=0，
+        //   LoadAllAssets 全空（会话458日志 [NEB]）。用 extract_missing_shaders.repack_tree(names=[], extra_materials=[…], extra_shaders=[…])
+        //   把原版 `Booster Pack Open Menu Background` + `Shader Graphs/Nebula` 当资产根登记进容器/预载表；不改原 wf_menus_extra（B103W7b 旧计数仍成立）。
+        public const string MenusBundleRelPath = "WarpforgeVFX/wf_menus_nebula.bundle";
         public const string BackgroundMaterialName = "Booster Pack Open Menu Background";
         static AssetBundle _menusBundle;
         static bool _menusTried;
@@ -461,32 +467,46 @@ namespace CardPresentation
             AssetBundle b;
             if (!TryEnsureMenusBundle(out b) || b == null) return false;
             Material orig = null;
+            // 🔶 会话458：先经原版窗口 prefab 的传递依赖把包内 `Shader Graphs/Nebula` 真正解出来。
+            //   与 `wf_boosters_extra.bundle` 同一条口径（本文件头 ③）：ShaderGraph 的 shader 不在容器/预载表里，单 LoadAllAssets<Material>() 拿到的材质 m_Shader 可能是空。
             try
             {
-                var mats = b.LoadAllAssets<Material>();
-                if (mats != null)
-                    for (int i = 0; i < mats.Length; i++)
-                        if (mats[i] != null && mats[i].name == BackgroundMaterialName) { orig = mats[i]; break; }
-            }
-            catch (Exception e) { Debug.LogWarning("[BoosterPack] 取 `" + BackgroundMaterialName + "` 异常：" + e.Message); }
-            if (orig == null)
-            {
-                try
+                var prefab = b.LoadAsset<GameObject>("Booster Pack Open Window");   // 轻量 Nebula 包不含 prefab ⇒ null；这里的真正作用是后面的 LoadAllAssets（材质/shader 已登记为根）
+                int imgN = 0, bgHit = 0;
+                if (prefab != null)
                 {
-                    var prefab = b.LoadAsset<GameObject>("Booster Pack Open Window");
-                    if (prefab != null)
+                    var imgs = prefab.GetComponentsInChildren<UnityEngine.UI.Image>(true);
+                    imgN = imgs != null ? imgs.Length : 0;
+                    for (int i = 0; imgs != null && i < imgs.Length; i++)
                     {
-                        var imgs = prefab.GetComponentsInChildren<UnityEngine.UI.Image>(true);
-                        for (int i = 0; i < imgs.Length; i++)
-                        {
-                            if (imgs[i] == null || imgs[i].gameObject.name != "Booster pack Background") continue;
-                            var m = imgs[i].material;                 // Graphic.material 返回所挂材质本体（不克隆）
-                            if (m != null && m.shader != null && m.shader.name == "Shader Graphs/Nebula") { orig = m; break; }
-                        }
+                        if (imgs[i] == null || imgs[i].gameObject == null || imgs[i].gameObject.name != "Booster pack Background") continue;
+                        bgHit++;
+                        var m = imgs[i].material;
+                        if (m != null && m.shader != null && m.shader.name == "Shader Graphs/Nebula") orig = m;
                     }
                 }
-                catch (Exception e) { Debug.LogWarning("[BoosterPack] 从原版窗口 prefab 取底幕材质异常：" + e.Message); }
+                Shader[] shaders = null;
+                Material[] mats = null;
+                try { shaders = b.LoadAllAssets<Shader>(); } catch (Exception e) { Debug.LogWarning("[BoosterPack][NEB] LoadAllAssets<Shader> 异常：" + e.GetType().Name + " " + e.Message); }
+                try { mats = b.LoadAllAssets<Material>(); } catch (Exception e) { Debug.LogWarning("[BoosterPack][NEB] LoadAllAssets<Material> 异常：" + e.GetType().Name + " " + e.Message); }
+                Shader nebula = null;
+                if (shaders != null)
+                    for (int i = 0; i < shaders.Length; i++)
+                        if (shaders[i] != null && shaders[i].name == "Shader Graphs/Nebula") nebula = shaders[i];
+                if (orig == null && mats != null)
+                    for (int i = 0; i < mats.Length; i++)
+                        if (mats[i] != null && mats[i].name == BackgroundMaterialName) { orig = mats[i]; break; }
+                if (orig != null && orig.shader == null && nebula != null) { try { orig.shader = nebula; } catch (Exception e) { Debug.LogWarning("[BoosterPack][NEB] 回填 Nebula shader 异常：" + e.Message); } }
+                Debug.Log("[BoosterPack][NEB] bundle=" + Path.GetFileName(MenusBundleRelPath) + " prefab=" + (prefab != null) + " images=" + imgN + " bgHit=" + bgHit
+                    + " shaders=" + (shaders == null ? "null" : shaders.Length.ToString()) + " nebula=" + (nebula != null ? (nebula.isSupported ? "supported" : "unsupported") : "null")
+                    + " mats=" + (mats == null ? "null" : mats.Length.ToString()) + " orig=" + (orig != null) + " origShader=" + (orig != null && orig.shader != null ? orig.shader.name + (orig.shader.isSupported ? "(supported)" : "(unsupported)") : "<null>"));
+                if (orig != null && orig.shader != null && !orig.shader.isSupported)
+                {
+                    // 原包 Nebula 可能只有某渲染管线的子着色器；不硬报成功，交给 TryUseOriginalNebula 的白底回退。
+                    Debug.LogWarning("[BoosterPack][NEB] 取到 Nebula 材质但 shader isSupported=false（当前渲染管线/关键字不匹配）");
+                }
             }
+            catch (Exception e) { Debug.LogWarning("[BoosterPack] 从原版窗口 prefab 取底幕材质异常：" + e.GetType().Name + " " + e.Message); }
             if (orig == null || orig.shader == null)
             {
                 Debug.LogWarning("[BoosterPack] `wf_menus_extra.bundle` 里取不到原版 `" + BackgroundMaterialName + "`（或它 shader 为空）⇒ 底幕保留白底。");

@@ -180,6 +180,33 @@ namespace CardPresentation
         /// <summary>`Cards` 这一层在 clip 时刻 `t` 是否激活（`m_IsActive` 曲线：t &lt; 1/60 s 关，之后开）。</summary>
         public static bool WindowOpenCardsActive(float t) { return t >= WindowOpenFirstFrameT; }
 
+        // ============================================================ ①b 关包（`Booster Window Close`，会话458 接上）
+        // 判据 = 原版 `Assets/WarpforgeVFX/Animations/Booster Window Close.anim`（m_Legacy 1 · 60 fps · 各卡 anchoredPosition x/y 两键，inSlope/outSlope 全 0）：
+        //   UI1 x -425→-1, y 210→-990 @0.56667s · UI2 x 0→0, y 318→-985 @0.48333s · UI3 x 425→-4, y 210→-998 @0.4s ·
+        //   UI4 x -212.5→-2, y -338→-993 @0.31667s · UI5 x 212.5→-1, y -326→-995 @0.25s。
+        //   起始键逐值 = Open 末帧（静止扇形）；终止键 y≈-990 = 卡整张落到屏底以下。依次下落顺序 UI5→UI4→UI3→UI2→UI1（先下排两张，再上排右、中、左），全部落完在 0.56667 s。
+        //   两端斜率 0 的三次 Hermite 退化成 smoothstep；m_LocalPosition 单键/旋转/缩放恒定是死曲线，不施加。
+        public const float WindowCloseDuration = 0.5666667f;
+        static readonly float[] WindowCloseEndT = { 0.5666667f, 0.4833333f, 0.4f, 0.3166667f, 0.25f };
+        static readonly float[] WindowCloseEndX = { -1f, 0f, -4f, -2f, -1f };
+        static readonly float[] WindowCloseEndY = { -990f, -985f, -998f, -993f, -995f };
+
+        /// <summary>`Booster Window Close` 在时刻 `t` 的某卡有效 `m_AnchoredPosition`（`Cards` 父局部单位；× `AnchorScale` = 画布 px）。
+        /// 每张卡在各自 EndT 后停在离屏终值；调用方在整条 0.56667 s 结束后才真正关窗。</summary>
+        public static void WindowCloseAnchor(int slot, float t, out float x, out float y)
+        {
+            if (slot < 0) slot = 0; else if (slot > 4) slot = 4;
+            float sx, sy;
+            WindowOpenRestAnchor(slot, out sx, out sy);
+            float u = Mathf.Clamp01(t / WindowCloseEndT[slot]);
+            u = u * u * (3f - 2f * u);                         // 两键 in/outSlope 全 0 的非加权 Hermite
+            x = Mathf.Lerp(sx, WindowCloseEndX[slot], u);
+            y = Mathf.Lerp(sy, WindowCloseEndY[slot], u);
+        }
+
+        /// <summary>关包 clip 某卡落出屏幕的完成时刻（= 该卡 y 曲线末键时间；UI1..UI5 = 0.56667 / 0.48333 / 0.4 / 0.31667 / 0.25）。</summary>
+        public static float WindowCloseFinishT(int slot) { return WindowCloseEndT[slot < 0 ? 0 : (slot > 4 ? 4 : slot)]; }
+
         // ============================================================ ② 翻牌（`Booster Opening - Card Open *`）
 
         /// 🔶 自己设计（非原版）：翻牌动画采样步长 `FlipSampleStep = 1/30` · 原 clip 是 60 Hz 关键帧，我们按代码补间（原版判据拿不到） · TODO(谁定的)｜原注：<summary>采样步长（**我们的**采样，不是原版 —— 原 clip 是 60 Hz 关键帧；见文件头「等价物」）。</summary>
@@ -337,6 +364,31 @@ namespace CardPresentation
         };
         /// <summary>`Card Idle` 的循环长度（clip 8 s）。</summary>
         public const float IdleDuration = 8f;
+
+        // ---- 会话458：`Card Idle.anim` 的 `Content.m_AnchoredPosition` 曲线（此前只搬了旋转，位移漂移没接）----
+        // 判据 = 原版 `Booster Opening - Card Idle.anim` m_FloatCurves（path=Content，attribute=m_AnchoredPosition.x/y，逐键实读）：
+        //   x: 4 键 (0,0,in/out .0578) → (2,.04,0/0) → (6,-.04,0/0) → (8,-.001892,in/out .0532)
+        //   y: 6 键 (0,0,.1374) → (1,.05,0) → (3,-.05,0) → (5,.05,0) → (7,-.05,0) → (8,0,.1744)
+        //   单位 = 卡单位（× CardK = px；幅度约 ±0.05×132.3 = ±6.6 px）。原 clip 是 8 s Loop，非加权 Hermite（与 Open 同一 evaluator）。
+        // x / y 各自一套键表与切线（原曲线就是两条独立曲线）。
+        static readonly float[] IdleXT = { 0f, 2f, 6f, 8f };
+        static readonly float[] IdleXV = { 0f, 0.04f, -0.04f, -0.001892f };
+        static readonly float[] IdleXIn = { 0.0578f, 0f, 0f, 0.0532f };
+        static readonly float[] IdleXOut = { 0.0578f, 0f, 0f, 0.0532f };
+        static readonly float[] IdleYT = { 0f, 1f, 3f, 5f, 7f, 8f };
+        static readonly float[] IdleYV = { 0f, 0.05f, -0.05f, 0.05f, -0.05f, 0f };
+        static readonly float[] IdleYIn = { 0.1374f, 0f, 0f, 0f, 0f, 0.1744f };
+        static readonly float[] IdleYOut = { 0.1374f, 0f, 0f, 0f, 0f, 0.1744f };
+
+        /// <summary>`Card Idle` 在时刻 `t`（自动按 8 s 循环）的 `Content.anchoredPosition`（卡单位）。
+        /// 翻完 `FinishFlip` 后每帧由 `StepCard(Open)` 接到 `Content.localPosition`（× CardK → px）。</summary>
+        public static void IdleAnchor(float t, out float x, out float y)
+        {
+            if (t < 0f) t = -t;
+            t = Mathf.Repeat(t, IdleDuration);
+            x = Hermite(t, IdleXT, IdleXV, IdleXIn, IdleXOut);
+            y = Hermite(t, IdleYT, IdleYV, IdleYIn, IdleYOut);
+        }
         /// <summary>Idle 采样步长（0.25 s —— 我们的采样，见文件头「等价物」）。</summary>
         public const float IdleSampleStep = 0.25f;
 

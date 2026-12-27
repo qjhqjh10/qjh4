@@ -525,11 +525,11 @@ namespace CardPresentation
                 long now = WallMs();
                 if (_pollingActive || _historyInFlight || _activeChannel.Length > 0) StopPolling(now, "panel_closed");
                 ForgetPendingTranslations();
-                // 🔶 会话454补（真机 P0 · 入口不能读一次就永久消失）：点击 ChatPreview 时按原版「读了就收」会 SetChatPreviewVisible(false)；
-                //   在线关窗后在这里让主菜单预览按当前云状态重新 Show（云消息 0 条 ⇒ 空态仅露圆图标；有消息 ⇒ 最近两条）。
-                //   ⛔ 只在云在线接管 Global 时做；离线/降级/未启用不触发 ⇒ 旧「读完收起、有新消息才再亮」的行为逐字不变。
-                if (IsCloudOnline && IsChannelCloudActive(SocialCloudChannels.Global))
-                    SocialOfflineStore.RefreshChatPreviewViews();
+                // 🔶 会话454补 / 🔴 会话458 用户口径（「关闭聊天窗后也应该可以点击重新打开」）：
+                //   点 ChatPreview 时按原版「读了就收」会 SetChatPreviewVisible(false)；聊天窗关闭后**无论离线还是云在线**都重算主菜单预览，
+                //   让可点击的气泡入口按当前消息重新 Show（云消息/离线本地消息 0 条 ⇒ 云在线仅露圆图标；离线无消息不造气泡）。
+                //   这是对原版「读完等到下一条新消息才再亮」的用户口径覆盖，只影响 ChatPanel 正常关闭这一拍；不写存档。
+                SocialOfflineStore.RefreshChatPreviewViews();
             }
             catch (Exception e) { Debug.LogWarning(LogPrefix + "OnPanelClosed 异常：" + e.GetType().Name); }
         }

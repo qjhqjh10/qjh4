@@ -3864,7 +3864,7 @@ namespace CardPresentation
             bool cloudEntry = SocialCloudChatBridge.IsChannelCloudActive("Global");
             var picked = new List<SocialData.ChatMessage>();
             for (int i = all.Count - 1; i >= 0 && picked.Count < 2; i--)
-                if (all[i] != null && all[i].Channel == "Global" && !SocialOfflineStore.IsSampleMessage(all[i])) picked.Insert(0, all[i]);   // 会话456 · A-01：🔶离线合成样例不是真消息，不得点亮原版 ChatPreview；原版只有收到≥1条真实消息才 Show（离线新档保持无气泡；云在线空态入口仍走 cloudEntry 分支）
+                if (all[i] != null && all[i].Channel == "Global") picked.Insert(0, all[i]);   // 🔴 会话458（用户报「聊天气泡怎么不见了，也无法点击」）：撤回会话456的样例过滤。离线档内置的本地 Global 聊天记录（含带「离线样例」标记的两条种子）就是本档真实存在的消息；原版判据是「有消息才 Show、点了开聊天窗」。云在线接管 Global 时 VisibleMessagesForChannel 仍只返回云消息，不混样例。
             // 会话446（S0.5/C02）：原版「没有消息 ⇒ 不 Show」；离线在**已有预览**时若消息被清空（例如把最后一位发言者屏蔽后
             // 本地历史立即清除，🔶 离线口径），要同步收起预览并隐藏两行，不能把旧名字留在屏幕上。
             if (picked.Count == 0)
