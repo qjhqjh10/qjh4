@@ -1,4 +1,4 @@
-// B463_WP_R02_Assert.cs — 会话463 追加 · WP-R02「对手 / 双方 / 阵亡者 加能量」路由与双侧执行断言
+// B463_WP_R02_Assert.cs — 会话463 追加 · 会话464 第二步续写 · WP-R02「对手 / 双方 / 阵亡者 加能量」路由与双侧执行断言
 //
 // 背景：只读审计 R-02 唯一待证项 —— 正文路 ApplyManaBuff 不支持 enemyPlayer 能量，模板路 B115 看似支持双侧，
 //       但未证实进攻卡（环境卡）附魔触发是否端到端走到 B115。本文件把「静态取证」变成可复跑的 Editor 读数。
@@ -10,20 +10,31 @@
 //       row friendlyPlayer=1 refillMana=1、row enemyPlayer=1 refillMana=1。
 //   · ASH59 / AM65 / SW63（双方各 +1 Energy，开局）：manaBuff 在**环境卡自己的** trigger0 ca60 行上（friendly=1 且 enemy=1）。
 //
-// 三组读数（前缀 [B463R02]）：
+// 四组读数（前缀 [B463R02]）：
 //   PIN  —— 真实入口 RuleCore.RunAbilityOfAnotherCard(envCard,"ThisCardPlayed",seat,…) 真的挂了哪张模板到谁的督军。
 //   EXEC —— 公开模板执行器闸 RuleCore.RunEnchantmentLogicRowsForTest（B115.RunEnchantmentLogicRows）在内存对局里逐行跑出的能量差。
 //           只证明「B115 的双侧管道本身能跑、各加 1 不重复」；⚠️ 它绕开了事件派发闸与行级 playersAffected，不是端到端。
-//   GAP  —— 期望取自**卡面文本**、入口取真实事件/真实环境入口的端到端读数。静态取证预测它们当前**不达标**：
+//   GAP  —— 期望取自**卡面文本 + 2026-12-28 离线原版动态真值**、入口取真实事件/真实环境入口的端到端读数。
+//           注：GAP.* 用例只记「实际读数是否满足卡面/动态真值」；环境模板事件派发已接线后它们全部应为 PASS。
+//           首版静态取证预测它们不达标（历史）：
 //             (a) 模板即使挂上，When 事件（earnedskull=640 / die=90）只走 BroadcastWhen → FireBoardWhenListener 的正文 op 路，
 //                 不调用 FireEnchantmentAbilitiesByNumber / RunEnchantmentLogicRows；数值路生产调用点只有 60/185/187/210/410。
+//                 ⇒ 会话464 第二步已补：BroadcastWhenCore 同步调用 RuleCore.RunWhenEventActiveEnvManaRows
+//                   （Core/EnchantmentExecutor_B115.cs：spellType200 环境模板的 trigger640/90 ca60 行，只给有权方一侧）。
+//                 故 UM51×2 / DA64 / BL60×2 这 5 条现在走真实入口应实测 PASS（GapExpect 条件成立即记 PASS）。
 //             (b) ASH59 / SW63（及 AM65 的 ca60 行）在 CardDatabase.EnsureOffensiveEnvGrantsMerged 里被 ca!=30/40 剔出反查表，
 //                 RunAbilityOfAnotherCard 只挂 ca30/40 的附魔、不执行环境卡自己的 ca60 行。
-//           GAP 计入单独的 Gap 计数（不是 Fail：它们是尚未接线的真实缺口读数；若哪天真接上，该条自动变成 PASS）。
+//                 ⇒ 会话463 第一步已补 RunOwnManaBuffRowsOfCard；这 3 条已转 PASS。
+//           GAP 计入单独的 Gap 计数（不是 Fail：它们是尚未接线的真实缺口读数；接上后该条自动变成 PASS）。
+//   EVT  —— 会话464 新增的硬负例 / 覆盖（全部 Ok 硬判，失败记 Fail 不是 Gap；同样只走真实入口）：
+//             DA64 的 earner=P1 方向 · 载体挂在 P1 督军时按载体归属相对取行（UM51 两方向）· UM51 遇部队阵亡不得能量 ·
+//             BL60 遇得骷髅不得回能 · 无附魔对照（两种得骷髅广播 + 两方部队阵亡）零变化 · 非环境模板 Wages of Retribution
+//             （spellType0 / trigger90 / ca60 quest）真阵亡时不发任务点。INV：每个 createMana 正例（UM51/DA64）当前 Energy 均不动、MaxEnergy 只在非得骷髅方 +1；
+//             refill 正例（BL60）MaxEnergy 双方不动、只有阵亡部队拥有者当前 Energy +1（≤ 上限）。
 //
-// 预期（静态预测；首版只读基线实跑为 pass=21 fail=0 gap=8）：WP-R02 第一步落地后 ASH59 / AM65 / SW63 三条 GAP 转为 PASS，
-//   [B463R02] TOTAL pass=24 fail=0 gap=5（剩余 5 条为 UM51×2 / DA64 / BL60×2 的 When 事件派发缺口）。
-// 第二步落地后预期 pass=29 fail=0 gap=0。
+// 预期（历史读数：首版只读基线 pass=21 fail=0 gap=8；会话463 WP-R02 第一步后 pass=24 fail=0 gap=5）。
+//   会话464 第二步落地后：原 29 条全部 PASS（pass=29 fail=0 gap=0），外加 EVT 12 条 Ok 硬判 ⇒ 预期
+//   [B463R02] TOTAL pass=41 fail=0 gap=0（若运行时读数不同，以 Unity 批处理日志为准，本注释不代替实跑）。
 // 独立运行：Unity -batchmode -projectPath d:/4/Unity/MyGame -executeMethod B463_WP_R02_Assert.Run -quit -logFile <日志>
 // 不启动场景/Player/服务端；不写盘；不碰真实存档。
 using System;
@@ -136,6 +147,7 @@ public static class B463_WP_R02_Assert
         Try(delegate { SectionExecutor(pool, env); }, "EXEC");
         Try(delegate { SectionBaseline(pool); }, "BASE");
         Try(delegate { SectionGaps(pool, env); }, "GAP");
+        Try(delegate { SectionEventRules(pool, env); }, "EVT");
         Debug.Log(Tag + " TOTAL pass=" + Pass + " fail=" + Fail + " gap=" + Gap);
     }
 
@@ -337,14 +349,17 @@ public static class B463_WP_R02_Assert
         bool applied = ApplyEnv(ctx, Get(env, envId), 0);            // 环境卡由先手 P0 选
         bool attached = tplId != null && HasEnch(ctx.Players[0], tplId);
         int m0 = ctx.Players[0].MaxEnergy, m1 = ctx.Players[1].MaxEnergy;
+        int c0 = ctx.Players[0].Energy, c1 = ctx.Players[1].Energy;   // 🆕 会话464：动态真值 = createMana 只抬上限，当前 Energy 双方都不动
         var damaged = ctx.Players[1 - earner].Warlord;               // 谁掉血跨过骷髅阈值，对面得骷髅
         RuleCore.BroadcastEarnedSkull(ctx, earner, damaged);        // 真实 640 广播入口（NoteWarlordHealthForSkulls 的唯一下游）
         RuleCore.PumpActionQueues(ctx);
         int dm0 = ctx.Players[0].MaxEnergy - m0, dm1 = ctx.Players[1].MaxEnergy - m1;
+        int dc0 = ctx.Players[0].Energy - c0, dc1 = ctx.Players[1].Energy - c1;
         int expGainer = 1 - earner, expOwnerDelta = expGainer == 0 ? 1 : 0, expOppDelta = expGainer == 1 ? 1 : 0;
-        GapExpect(applied && dm0 == expOwnerDelta && dm1 == expOppDelta,
+        GapExpect(applied && dm0 == expOwnerDelta && dm1 == expOppDelta && dc0 == 0 && dc1 == 0,
                   "GAP." + envId + ".earnerP" + earner + ".opponentGains1Energy",
                   "envApplied=" + applied + " tplAttachedToP0=" + attached + " BroadcastEarnedSkull(who=P" + earner + ") -> MaxEnergy delta P0=" + dm0 + " P1=" + dm1
+                  + " | current Energy delta P0=" + dc0 + " P1=" + dc1 + " (expect 0/0: createMana leaves current untouched; now P0 " + ctx.Players[0].Energy + "/" + ctx.Players[0].MaxEnergy + " P1 " + ctx.Players[1].Energy + "/" + ctx.Players[1].MaxEnergy + ")"
                   + " | card text expects earner P" + earner + " opponent P" + expGainer + " +1 only");
     }
 
@@ -395,5 +410,178 @@ public static class B463_WP_R02_Assert
         BothGainGap(pool, env, 5006, "SW63");
         FeastGap(pool, env, 5007, 0);
         FeastGap(pool, env, 5008, 1);
+    }
+
+    // ==================================================================
+    //  EVT · 会话464 第二步 · 动态真值硬负例 / 覆盖（全部走真实入口；不直调内部派发函数）
+    //    真值 → d:/4/_tmp_view/s464_oracle/trial_A_*.jsonl / trial_B_*.jsonl（见 B115.RunWhenEventActiveEnvManaRows 头注）
+    //    · 只动有权方：EarnedSkull → 非得骷髅方 MaxEnergy +1、当前 Energy 双方不动；Die → 阵亡部队拥有者当前 Energy +1、MaxEnergy 双方不动。
+    //    · 防误伤：错事件不触发；无附魔对照零变化；非环境模板（spellType 0）不醒；载体在 P1 时按载体归属 p 相对取行。
+    //    · 本组全部用 Ok（失败 = Fail，不是 Gap）；能量先钉成低于上限的定值，任何「顺手回当前能量」或「回错边」都会立刻显形。
+    // ==================================================================
+    const string WagesOfRetributionId = "41642ef512a2dbf42889c51fff3a8aaa";   // Wages of Retribution T17：spellType 0 · trigger 90 · ca60 · friendly quest +1（非环境模板）
+
+    static string EnergyDetail(PlayerState ps, PlayerState os)
+    {
+        return "P0 " + ps.Energy + "/" + ps.MaxEnergy + " P1 " + os.Energy + "/" + os.MaxEnergy;
+    }
+
+    /// <summary>真实部署一张无正文普通部队 UM6（Primaris Intercessor）→ 返回棋盘上的那个单位（失败 null）。</summary>
+    static UnitState SpawnUm6ForEvent(BattleContext ctx, List<CardDef> pool, int side, out int slot)
+    {
+        slot = -1;
+        var um6 = Get(pool, "UM6");
+        bool deployed = um6 != null && RuleCore.DeployFree(ctx, side, ctx.NewInstance(um6), out slot);
+        RuleCore.PumpActionQueues(ctx);
+        return deployed && slot >= 0 && slot < ctx.Players[side].Board.Length ? ctx.Players[side].Board[slot] : null;
+    }
+
+    /// <summary>真伤害入口（Hurt → CleanupDeaths → BroadcastWhen(Die)）；返回「确实死了」（不看伤害返回值）。</summary>
+    static bool KillForEvent(BattleContext ctx, int side, UnitState troop, int slot)
+    {
+        if (troop == null || slot < 0 || slot >= ctx.Players[side].Board.Length) return false;
+        RuleCore.HurtForTest(ctx, troop, 99, "B463R02.EVT");
+        RuleCore.PumpActionQueues(ctx);
+        return !troop.IsAlive || !ReferenceEquals(ctx.Players[side].Board[slot], troop);
+    }
+
+    /// <summary>EarnedSkull 正例（Ok 硬判）：载体放在 carrierSeat 的督军上；期望**只有非得骷髅方** MaxEnergy +1、当前 Energy 两边均不动。</summary>
+    static void SkullPositiveOk(List<CardDef> pool, List<CardDef> env, int seed, string envId, string tplId, int carrierSeat, int earner)
+    {
+        var ctx = Ctx(pool, seed);
+        bool applied = ApplyEnv(ctx, Get(env, envId), carrierSeat);
+        bool attached = tplId != null && HasEnch(ctx.Players[carrierSeat], tplId);
+        var ps = ctx.Players[0]; var os = ctx.Players[1];
+        ps.MaxEnergy = 5; os.MaxEnergy = 5; ps.Energy = 2; os.Energy = 1;   // 都低于上限
+        var damaged = ctx.Players[1 - earner].Warlord;
+        RuleCore.BroadcastEarnedSkull(ctx, earner, damaged);                 // 真实 640 广播入口（与 SkullGap 同一入口）
+        RuleCore.PumpActionQueues(ctx);
+        int expGainer = 1 - earner;
+        int expMax0 = expGainer == 0 ? 6 : 5, expMax1 = expGainer == 1 ? 6 : 5;
+        bool ok = applied && attached && ps.MaxEnergy == expMax0 && os.MaxEnergy == expMax1 && ps.Energy == 2 && os.Energy == 1;
+        Ok(ok, "EVT." + envId + ".carrierP" + carrierSeat + ".earnerP" + earner + ".onlyNonEarnerMaxPlus1.currentUntouched",
+           "envApplied=" + applied + " tplAttachedToP" + carrierSeat + "=" + attached + " BroadcastEarnedSkull(who=P" + earner + ")"
+           + " -> MaxEnergy P0=" + ps.MaxEnergy + "(expect " + expMax0 + ") P1=" + os.MaxEnergy + "(expect " + expMax1 + ")"
+           + " | current Energy P0=" + ps.Energy + "(expect 2) P1=" + os.Energy + "(expect 1)"
+           + " | createMana 只给非得骷髅方 P" + expGainer + " 永久 +1 上限、当前能量不动 | final " + EnergyDetail(ps, os));
+    }
+
+    /// <summary>错事件隔离：UM51（trigger640 ca60 createMana）挂在 P0 督军，真部队阵亡（Die=90）不得给任何一方能量。</summary>
+    static void Um51IgnoresTroopDeath(List<CardDef> pool, List<CardDef> env, int seed, int dyingSide)
+    {
+        var ctx = Ctx(pool, seed);
+        bool applied = ApplyEnv(ctx, Get(env, "UM51"), 0);
+        bool attached = HasEnch(ctx.Players[0], ThunderstormId);
+        var ps = ctx.Players[0]; var os = ctx.Players[1];
+        int slot;
+        var troop = SpawnUm6ForEvent(ctx, pool, dyingSide, out slot);
+        ps.MaxEnergy = 5; os.MaxEnergy = 5; ps.Energy = 2; os.Energy = 2;   // 低于上限：若 Die 误触发 createMana 会看得见
+        bool died = KillForEvent(ctx, dyingSide, troop, slot);
+        Ok(applied && attached && died && ps.MaxEnergy == 5 && os.MaxEnergy == 5 && ps.Energy == 2 && os.Energy == 2,
+           "EVT.UM51.ignoresTroopDeath.troopOfP" + dyingSide,
+           "envApplied=" + applied + " tplAttachedToP0=" + attached + " troopSpawned=" + (troop != null) + " died=" + died
+           + " -> MaxEnergy P0=" + ps.MaxEnergy + " P1=" + os.MaxEnergy + " (expect 5/5) current Energy P0=" + ps.Energy + " P1=" + os.Energy + " (expect 2/2)"
+           + " | UM51 只有 trigger640 的 createMana 行；Die(90) 不得给任何一方加能量 | final " + EnergyDetail(ps, os));
+    }
+
+    /// <summary>错事件隔离：BL60（trigger90 ca60 refillMana）挂在 P0 督军，骷髅广播（EarnedSkull=640）不得回任何一方能量。</summary>
+    static void Bl60IgnoresSkull(List<CardDef> pool, List<CardDef> env, int seed, int earner)
+    {
+        var ctx = Ctx(pool, seed);
+        bool applied = ApplyEnv(ctx, Get(env, "BL60"), 0);
+        bool attached = HasEnch(ctx.Players[0], DaemonicFeastId);
+        var ps = ctx.Players[0]; var os = ctx.Players[1];
+        ps.MaxEnergy = 5; os.MaxEnergy = 5; ps.Energy = 2; os.Energy = 1;   // 都低于上限：若 640 误跑 refill 会看得见
+        var damaged = ctx.Players[1 - earner].Warlord;
+        RuleCore.BroadcastEarnedSkull(ctx, earner, damaged);                 // 真实 640 广播入口
+        RuleCore.PumpActionQueues(ctx);
+        Ok(applied && attached && ps.MaxEnergy == 5 && os.MaxEnergy == 5 && ps.Energy == 2 && os.Energy == 1,
+           "EVT.BL60.ignoresEarnedSkull.earnerP" + earner,
+           "envApplied=" + applied + " tplAttachedToP0=" + attached + " BroadcastEarnedSkull(who=P" + earner + ")"
+           + " -> MaxEnergy P0=" + ps.MaxEnergy + " P1=" + os.MaxEnergy + " (expect 5/5) current Energy P0=" + ps.Energy + " P1=" + os.Energy + " (expect 2/1)"
+           + " | BL60 只有 trigger90 的 refill 行；EarnedSkull(640) 不得回任何一方能量 | final " + EnergyDetail(ps, os));
+    }
+
+    /// <summary>无附魔对照（动态真值 trial_B 同形）：没挂任何环境附魔时，某一方得骷髅广播对两边 total/unused 都零变化。</summary>
+    static void NoEnvSkullControl(List<CardDef> pool, int seed, int earner)
+    {
+        var ctx = Ctx(pool, seed);
+        var ps = ctx.Players[0]; var os = ctx.Players[1];
+        int ench0 = EnchCount(ps), ench1 = EnchCount(os);
+        ps.MaxEnergy = 5; os.MaxEnergy = 5; ps.Energy = 2; os.Energy = 1;
+        var damaged = ctx.Players[1 - earner].Warlord;
+        RuleCore.BroadcastEarnedSkull(ctx, earner, damaged);
+        RuleCore.PumpActionQueues(ctx);
+        Ok(ench0 == 0 && ench1 == 0 && ps.MaxEnergy == 5 && os.MaxEnergy == 5 && ps.Energy == 2 && os.Energy == 1,
+           "EVT.CTRL.noEnv.earnedSkullP" + earner + ".noEnergyChange",
+           "ench P0=" + ench0 + " P1=" + ench1 + " BroadcastEarnedSkull(who=P" + earner + ") -> MaxEnergy P0=" + ps.MaxEnergy + " P1=" + os.MaxEnergy
+           + " current Energy P0=" + ps.Energy + " P1=" + os.Energy + " (expect untouched 5/5 max, 2/1 current) | final " + EnergyDetail(ps, os));
+    }
+
+    /// <summary>无附魔对照：没挂任何环境附魔时，真部队阵亡（Die）对两边 total/unused 都零变化。</summary>
+    static void NoEnvDeathControl(List<CardDef> pool, int seed, int dyingSide)
+    {
+        var ctx = Ctx(pool, seed);
+        var ps = ctx.Players[0]; var os = ctx.Players[1];
+        int ench0 = EnchCount(ps), ench1 = EnchCount(os);
+        int slot;
+        var troop = SpawnUm6ForEvent(ctx, pool, dyingSide, out slot);
+        ps.MaxEnergy = 5; os.MaxEnergy = 5; ps.Energy = 2; os.Energy = 1;
+        bool died = KillForEvent(ctx, dyingSide, troop, slot);
+        Ok(ench0 == 0 && ench1 == 0 && died && ps.MaxEnergy == 5 && os.MaxEnergy == 5 && ps.Energy == 2 && os.Energy == 1,
+           "EVT.CTRL.noEnv.troopOfP" + dyingSide + "Dies.noEnergyChange",
+           "ench P0=" + ench0 + " P1=" + ench1 + " troopSpawned=" + (troop != null) + " died=" + died
+           + " -> MaxEnergy P0=" + ps.MaxEnergy + " P1=" + os.MaxEnergy + " current Energy P0=" + ps.Energy + " P1=" + os.Energy
+           + " (expect untouched 5/5 max, 2/1 current) | final " + EnergyDetail(ps, os));
+    }
+
+    /// <summary>非环境模板不醒：手动把 spellType0 的 Wages of Retribution（trigger90 ca60 → friendly quest +1）挂到 P0 督军，
+    /// P0 真部队阵亡（entitled=0 == 载体 p=0，若无 SpellType 闸本会误发）→ 任务点与能量都必须零变化。</summary>
+    static void WagesNonEnvIgnoresDeath(List<CardDef> pool, int seed)
+    {
+        var ctx = Ctx(pool, seed);
+        var ps = ctx.Players[0]; var os = ctx.Players[1];
+        var wages = ctx.FindEnchantmentTemplate(WagesOfRetributionId);
+        bool attached = false;
+        if (wages != null && ps.Warlord != null && ps.Warlord.Instance != null)
+        {
+            var eff = Enchantments.Attach(ctx, ps.Warlord.Instance, wages, Enchantments.BuffTypeEnchantment, source: "B463R02.EVT.nonEnv");
+            attached = eff != null && wages.SpellType == 0;
+        }
+        int slot;
+        var troop = SpawnUm6ForEvent(ctx, pool, 0, out slot);
+        ps.MaxEnergy = 5; os.MaxEnergy = 5; ps.Energy = 2; os.Energy = 1;
+        ps.QuestPoints = 0; ps.QuestMilestone = 0; os.QuestPoints = 0; os.QuestMilestone = 0;
+        bool died = KillForEvent(ctx, 0, troop, slot);
+        Ok(attached && died && ps.QuestPoints == 0 && ps.QuestMilestone == 0 && os.QuestPoints == 0 && os.QuestMilestone == 0
+           && ps.MaxEnergy == 5 && os.MaxEnergy == 5 && ps.Energy == 2 && os.Energy == 1,
+           "EVT.NONENV.WagesOfRetribution.trigger90.ca60quest.notFiredOnDeath",
+           "attached=" + attached + " (tpl found=" + (wages != null) + " spellType=" + (wages != null ? wages.SpellType : -999) + ") died=" + died
+           + " -> QuestPoints P0=" + ps.QuestPoints + " P1=" + os.QuestPoints + " QuestMilestone P0=" + ps.QuestMilestone + " P1=" + os.QuestMilestone
+           + " (expect all 0) | MaxEnergy P0=" + ps.MaxEnergy + " P1=" + os.MaxEnergy + " current Energy P0=" + ps.Energy + " P1=" + os.Energy
+           + " (expect untouched 5/5 max, 2/1 current) | spellType0 非环境模板不归 WP-R02 事件口 | final " + EnergyDetail(ps, os));
+    }
+
+    static void SectionEventRules(List<CardDef> pool, List<CardDef> env)
+    {
+        // (a) 覆盖：DA64 的第二个方向（earner=P1）；以及载体挂在 P1 督军时按「载体归属 p」相对取行（UM51 两方向）——全部 Ok 硬判
+        SkullPositiveOk(pool, env, 6001, "DA64", StarOrbitId, 0, 1);
+        SkullPositiveOk(pool, env, 6002, "UM51", ThunderstormId, 1, 0);
+        SkullPositiveOk(pool, env, 6003, "UM51", ThunderstormId, 1, 1);
+
+        // (b) 错事件隔离：UM51 遇阵亡不得能量（两方阵亡）；BL60 遇骷髅不得回能（两方得骷髅）
+        Um51IgnoresTroopDeath(pool, env, 6101, 0);
+        Um51IgnoresTroopDeath(pool, env, 6102, 1);
+        Bl60IgnoresSkull(pool, env, 6103, 0);
+        Bl60IgnoresSkull(pool, env, 6104, 1);
+
+        // (c) 无附魔对照：两种得骷髅广播 + 两方部队真阵亡，均零变化
+        NoEnvSkullControl(pool, 6201, 0);
+        NoEnvSkullControl(pool, 6202, 1);
+        NoEnvDeathControl(pool, 6203, 0);
+        NoEnvDeathControl(pool, 6204, 1);
+
+        // 非环境模板（spellType 0 · trigger90 · ca60）不醒
+        WagesNonEnvIgnoresDeath(pool, 6301);
     }
 }

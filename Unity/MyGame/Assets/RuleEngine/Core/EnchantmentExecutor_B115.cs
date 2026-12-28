@@ -1958,5 +1958,147 @@ namespace RuleEngine
             return ResolveEnchantmentTargets(ctx, owner, chosen, chosen, ta, card, row, "ThisCardPlayed");
         }
 
+        // ================================================================================================
+        //  🆕 B463-WP-R02 第二步（会话 464 · 2026-12-28）：环境卡附魔模板的 **When 事件能量行** 派发口
+        // ================================================================================================
+        //  【原版动态真值｜离线原版客户端逐条实采，证据文件只读】
+        //    · d:/4/_tmp_view/s464_oracle/trial_A_UM51_BL60_on_P0_pid2848_out.jsonl
+        //        UM51 Thunderstorm 挂在 P0 督军（activeEnchantments: d722e8df… Z-UM-Thunderstorm_enchantment）：
+        //          P 得骷髅（原版 BattleManager.BroadcastEarnSkull(true)）→ E totalMana 1→2、unusedMana 仍 1；P 仍 total 2 / unused 2。
+        //          E 得骷髅（…(false)）→ P totalMana 2→3、unusedMana 仍 2；E 仍 total 2 / unused 1。
+        //        BL60 Daemonic Feast 同挂 P0 督军（ba33eab5… Z-BlackLegion-Daemonic Feast_enchantment）：
+        //          真部署 P0 的 UM6 → 真伤害 99 击杀 → P unusedMana 2→3（totalMana 仍 3）；E 仍 total 2 / unused 1。
+        //          真部署 P1 的 UM6 → 真伤害 99 击杀 → E unusedMana 1→2（totalMana 仍 2）；P 仍 total 3 / unused 3。
+        //    · d:/4/_tmp_view/s464_oracle/trial_B_control_then_DA64_on_P0_pid16072_out.jsonl
+        //        无附魔对照：BroadcastEarnSkull(true) 与 (false) 后两边 total/unused 均不变（观察 >2 s）。
+        //        DA64 Star Orbit 挂 P0 督军（13fc6dfb… Z-DA-Star Orbit_enchantment）：
+        //          P 得骷髅 → E totalMana 1→2、unused 仍 1；P 仍 2/2。
+        //          E 得骷髅 → P totalMana 2→3、unused 仍 2；E 仍 2/1。
+        //  ⇒ 结论（与卡面文字一致；推翻早先静态担心「friendly/enemy 两侧行对每个事件都会跑」）：
+        //    · EarnedSkull（trigger 640）：**只有不得骷髅的那一方** 1 - who 的 MaxEnergy +1（createMana）；当前 Energy 双方都不动。
+        //    · Die（trigger 90，观察者 OtherUnitDeath）：**只有阵亡部队的拥有者** who 的当前 Energy +1（refill，≤ MaxEnergy）；MaxEnergy 不动、对方不动。
+        //    · 载体归属 = p ⇒ 模板行 friendlyPlayer=1 给 p、enemyPlayer=1 给 1-p；一行只在其受赠方 == 有权方（entitled）时才结算：
+        //        行给 p 且 p == entitled，或行给 1-p 且 1-p == entitled。
+        //      例（载体在 P0）：P 得骷髅（entitled=1）→ 只跑 enemy 行；P1 得骷髅（entitled=0）→ 只跑 friendly 行；
+        //                      P0 部队阵亡（entitled=0）→ 只跑 friendly refill 行；P1 部队阵亡（entitled=1）→ 只跑 enemy refill 行。
+        //
+        //  【本补丁的范围｜只补 WP-R02 的这几行】
+        //    · 只扫双方棋盘 `Players[p].Board`（督军在 `Board[BoardSpec.WarlordSlot]`，`PlayerState.Warlord` 是同一个对象）
+        //      上**不在待死队列**（`!ctx.IsPendingDeath(u)`，原版棋盘跳的 IsInPlay）的单位的 `Instance.ActiveEnchantments`。
+        //    · 只认 `e.Card.SpellType == 200`（`Enchantments.SpellTypeOffensiveCard`，进攻环境卡模板）且该行 `r.Ca == 60`（buffMana）。
+        //      `enchantment_templates.json` 现读：spellType 200 的模板里 trigger 640/90 带 ca60 的**恰是**
+        //      UM51 Thunderstorm（640）· DA64 Star Orbit（640）· BL60 Daemonic Feast（90）三张；其余 spellType 200 的
+        //      trigger 640/90 行是 ca 0/10/30/130 等 —— 本补丁**不唤醒**（仍留给各自 ca 的既有缺口）。
+        //      非环境模板（SpellType != 200：如 Wages of Retribution spellType0 trigger90 ca60 quest、Undying Legions
+        //      spellType0 trigger90 ca30）**不碰**。其他事件（非 640/90）**不碰**。
+        //    · 生产上 trigger 640/90 目前从不进 `FireEnchantmentAbilitiesByNumber`（数值路只发 60/185/187/210/410），
+        //      `RunEnchantmentLogicRows` 也到不了这两档 ⇒ 本口是这两档环境模板行的**唯一**执行路，不会与 B115 既有两个入口双发。
+        //    · 金额 / 累计 / 上限 / 资源优先级**不复制第二份**：单侧旗标行直接转调现有 `RunManaBuffRowOfEnchantment`
+        //      （→ `ProcessManaBuffForSide` → `DoEnergy` / `DoRefill`）。`carrier` 传载体 `u`（规则不读它，只为与既有调用形一致）。
+        //    · 🔴 只同步改能量，不入队、不再广播任何 When 事件 ⇒ 在 `BroadcastWhenCore` 里同步调用不会递归。
+        //    · `RunEnchantmentLogicRowsForTest` / `RunEnchantmentLogicRows` **未改**：直接调执行器仍按原 B115 语义两侧行都跑（EXEC.* 仍测那条管道）。
+        //
+        //  🧨 灭自证：
+        //    · 删掉 `card.SpellType != SpellTypeOffensiveCard` 闸 ⇒ `EVT.NONENV.WagesOfRetribution…` 红（P0 督军被手动挂 spellType0 的 ca60 quest 模板，
+        //      P0 部队真阵亡时 entitled=0 == 载体 p=0，会误发 +1 任务点）；
+        //    · 去掉行受赠方 == entitled 的过滤（或改成两侧都跑）⇒ `GAP.UM51.*` / `GAP.DA64.*` 与 `EVT.DA64.carrierP0.earnerP1.*` 的「只有非得骷髅方 MaxEnergy +1」红；
+        //    · 去掉 `r.Ca != ChosenBuffMana` 的 continue ⇒ 同 trigger 上别的 ca 会被交进本口（仍要过后续分支，但范围声明失效）；
+        //    · 删掉 `BroadcastWhenCore` 里那一句 ⇒ 5 条 `GAP.*`（UM51×2 / DA64×1 / BL60×2）回 GAP。
+        internal static int RunWhenEventActiveEnvManaRows(BattleContext ctx, string kind, int who)
+        {
+            if (ctx == null || ctx.IsOver || ctx.Players == null || ctx.Players.Length < 2) return 0;
+            if (who != 0 && who != 1) return 0;
+
+            int triggerNumber, entitled;
+            if (kind == WhenEventKind.EarnedSkull) { triggerNumber = 640; entitled = 1 - who; }   // who = 得骷髅方；有权方 = 对手
+            else if (kind == WhenEventKind.Die) { triggerNumber = 90; entitled = who; }           // who = 阵亡部队拥有者；有权方 = 他
+            else return 0;
+
+            int applied = 0;
+            for (int p = 0; p < 2; p++)
+            {
+                var ps = ctx.Players[p];
+                if (ps == null) continue;
+                var board = ps.Board;
+                if (board == null) continue;
+                for (int s = 0; s < board.Length; s++)
+                {
+                    var u = board[s];
+                    if (u == null || u.Instance == null) continue;
+                    if (ctx.IsPendingDeath(u)) continue;                 // 原版棋盘跳只看 IsInPlay：待死单位不算
+                    var active = u.Instance.ActiveEnchantments;
+                    if (active == null || active.Count == 0) continue;  // 无附魔（绝大多数局）⇒ 这里就跳过，零分配
+                    int count = active.Count;                            // 能量行不增删附魔；按进入时条数遍历
+                    for (int i = 0; i < count; i++)
+                    {
+                        var e = active[i];
+                        if (e == null || e.Card == null) continue;
+                        var card = e.Card;
+                        if (card.SpellType != Enchantments.SpellTypeOffensiveCard) continue;   // 只认进攻环境卡模板（spellType 200）
+                        if (IsHandWrittenEnchantmentLane(card) || CarrierBodyCoversSelfEnchantment(e, u)) continue;   // 与 B115 共用的双发闸
+                        if (Enchantments.AllSpent(u.Instance, card)) continue;   // 原版 RawCardScript__TriggerAbilities.c:66 IsSpentEnchantment
+                        var rows = card.TriggerAbilityRowsOf(triggerNumber);
+                        if (rows == null || rows.Length == 0) continue;
+                        string by = $"{(u.Name ?? "?")}·{(card.Name ?? "?")}·trigger#{triggerNumber}";
+                        for (int ri = 0; ri < rows.Length; ri++)
+                        {
+                            var r = rows[ri];
+                            if (r == null || r.Lg < 0) continue;
+                            if (r.Ca != ChosenBuffMana) continue;       // 只派 ca60；同 trigger 上别的 ca 不在 WP-R02 范围（保持既有无执行器状态）
+                            var mb = card.AbilityManaBuffAt(r.Ab, r.Lg);
+                            if (mb == null)
+                            {
+                                NoteEnchantRowDataGapEx(card, r, "`manaBuff`（十一格）在运行时**取不到** ⇒ **本行不结算**");
+                                continue;
+                            }
+                            bool friendly = mb.FriendlyPlayer != 0, enemy = mb.EnemyPlayer != 0;
+                            if (!friendly && !enemy)
+                            {
+                                NoteEnchantRowDataGapEx(card, r, "`ca 60 buffMana` 的 `friendlyPlayer` / `enemyPlayer` 都是 0 ⇒ 原版 `ResolveManaBuff.c:94-104` **一条都不跑**（⛔ 不猜给谁）");
+                                continue;
+                            }
+                            if (friendly && enemy)
+                            {
+                                // 既有 RunManaBuffRowOfEnchantment 会把 friendly→p 与 enemy→1-p **两侧都结算**；在事件过滤路上那会给无权方也加能量。
+                                // 现池三张模板的每一行恰只置一侧（DATA.* 已断言）；此支是防御：只给有权方 entitled，仍走同一个 ProcessManaBuffForSide。
+                                applied += RunManaBuffRowOfEnchantmentOnlySide(ctx, u, card, r, mb, entitled, by);
+                                continue;
+                            }
+                            int recipient = friendly ? p : (1 - p);      // 这一行的受赠方（相对载体归属 p）
+                            if (recipient != entitled) continue;         // 不是有权方 ⇒ 原版有效行为里不执行这一行
+                            applied += RunManaBuffRowOfEnchantment(ctx, p, u, card, r, by);
+                        }
+                    }
+                }
+            }
+            if (applied > 0)
+                ctx.Log($"[B463-WP-R02] 环境附魔事件能量行：{kind}(who=P{who}) ⇒ 有权方 P{entitled}（trigger#{triggerNumber}）共结算 {applied} 行/侧"
+                      + "（原版 2026-12-28 动态真值：EarnedSkull 只抬非得骷髅方 MaxEnergy；Die 只补阵亡部队拥有者当前 Energy）");
+            return applied;
+        }
+
+        /// <summary>B463-WP-R02 事件过滤路的**防御支**：一行 ca60 同时置了 friendlyPlayer 与 enemyPlayer 时，只结算有权方 <paramref name="onlySide"/> 一侧。
+        /// <para>金额公式 = `RunManaBuffRowOfEnchantment` 同式（`AbilityLogic__PlayAbility.c:706` `manaAmount *= fm`）；真正加能量仍走同一个
+        /// `ProcessManaBuffForSide`（上限 / 资源优先级 / 日志均单源）。⛔ 不改既有 `RunManaBuffRowOfEnchantment` / `ProcessManaBuffForSide` 对其它调用方的行为。
+        /// 现池 0 行进入本支（三张模板每行恰一侧）。</para></summary>
+        static int RunManaBuffRowOfEnchantmentOnlySide(BattleContext ctx, UnitState carrier,
+                                                       CardDef enchantmentCard, CardDef.TriggerAbilityIndexSpec row,
+                                                       CardDef.AbilityManaBuffSpec mb, int onlySide, string by)
+        {
+            if (ctx == null || enchantmentCard == null || row == null || mb == null) return 0;
+            if (onlySide != 0 && onlySide != 1) return 0;
+            int amount = mb.ManaAmount * (row.Fm > 0 ? row.Fm : 1);   // `.c:706`：manaAmount *= local_178
+            if (amount <= 0)
+            {
+                NoteEnchantRowDataGapEx(enchantmentCard, row, $"`ca 60 buffMana` 的 `manaAmount × fm = {amount}`"
+                    + "（≤ 0）⇒ **本行不结算**");
+                return 0;
+            }
+            int applied = ProcessManaBuffForSide(ctx, onlySide, carrier, row, mb, amount, by);
+            ctx.Log($"{by}：`chosenAbility 60`（buffMana；friendly+enemy 双旗标行，B463 事件过滤只给有权方 P{onlySide}）⇒ {applied} 侧结算"
+                  + "（原版 `AbilityLogic__PlayAbility.c:685-721` → `ProcessManaBuff.c`）");
+            return applied;
+        }
+
     }
 }

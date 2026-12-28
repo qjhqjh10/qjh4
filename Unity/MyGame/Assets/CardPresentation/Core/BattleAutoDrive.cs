@@ -123,6 +123,11 @@ public class BattleAutoDrive : MonoBehaviour
         DumpSpace();
         yield return Shot("02_换牌之后");
 
+        // 🔶 仅测试（非原版/非产品路径）：默认关（WF_AUTODRIVE_TEST_ENV 未设零动作）。
+        //    换牌完成 + 等完 2 s 之后、第一步之前，按环境变量把指定进攻环境卡灌给选定座位的督军。
+        //    只影响 `-wfdrive`/`-wfhuman` 这条自动驱动；未设环境变量时这里立刻返回，日志/节奏/规则零变化。
+        InjectTestEnvCards();
+
         // ---- 3. 一步步驱到结束 -----------------------------------------------
         int n = 0;
         while (!_drv.Ctx.IsOver && n < maxSteps)
@@ -178,6 +183,108 @@ public class BattleAutoDrive : MonoBehaviour
         // ⚠️ 想打完还留着看，就别给 `-wfdrive` —— 这是跑批工具，不是产品逻辑。
         Debug.Log("[AutoDrive] 收工，退出 player");
         Application.Quit(0);
+    }
+
+    // ── 仅测试：往已开局的 BattleContext 注入指定进攻环境卡 ───────────────────
+    //
+    // 🔶 仅测试（非原版/非产品路径）：默认关（WF_AUTODRIVE_TEST_ENV 未设零动作）。
+    //
+    // 用途：-wfscene Battle -wfdrive 的独立 player 里卡组/环境卡是随机发到的（常常只出 UM 那几张），
+    // 没法稳定验「某张进攻环境卡（如 DA64 / UM51 / ASH59 / SW63 / AM65）开局给督军挂能量」。
+    // 这里只做**测试夹具**：在既有流程（换牌完成 + 2 s 等待之后、第一步之前）调用**产品同一条公开入口**
+    // `RuleCore.RunAbilityOfAnotherCard(..., "ThisCardPlayed", seat, actingCard: hero, ...)` 再泵动作队列，
+    // 让环境卡自己的开局能力按真实规则跑 —— 不新增/修改任何规则、不伪造能量数值、不碰 Ctx.Offensive* 选卡状态。
+    // 原版/产品路径（正常启动、非 -wfdrive、环境变量没设）走不到任何一行有效动作。
+    //
+    //   WF_AUTODRIVE_TEST_ENV      = 逗号分隔的进攻环境卡 id，例如 "DA64" / "DA64,UM51"（逐项 Trim，空项与重复项忽略）
+    //   WF_AUTODRIVE_TEST_ENV_SEAT = 可选，"0" 或 "1" 指定承载督军的座位；不设 = 本机座位 `_drv.MyIndex`
+    //
+    // 每次 Run 只调一次；单张失败只 LogError 并继续下一张，绝不把默认路径带崩。
+    void InjectTestEnvCards()
+    {
+        string raw = System.Environment.GetEnvironmentVariable("WF_AUTODRIVE_TEST_ENV");
+        if (string.IsNullOrWhiteSpace(raw)) return;       // 未设/全空白 ⇒ 零动作、零日志
+
+        var ids = new System.Collections.Generic.List<string>();
+        var seen = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+        foreach (string part in raw.Split(','))
+        {
+            string id = part == null ? "" : part.Trim();
+            if (id.Length == 0) continue;                 // 空项（",," / 尾逗号）忽略
+            if (!seen.Add(id)) continue;                  // 重复 id 只注入一次
+            ids.Add(id);
+        }
+        if (ids.Count == 0) return;                       // 只有逗号/空白 ⇒ 没有要注入的卡
+
+        int seat = _drv != null ? _drv.MyIndex : 0;       // 默认 = 本机座位
+        string seatRaw = System.Environment.GetEnvironmentVariable("WF_AUTODRIVE_TEST_ENV_SEAT");
+        if (!string.IsNullOrWhiteSpace(seatRaw))
+        {
+            string s = seatRaw.Trim();
+            if (s == "0") seat = 0;
+            else if (s == "1") seat = 1;
+            else
+            {
+                Debug.LogError("[AutoDrive][TEST-ENV] WF_AUTODRIVE_TEST_ENV_SEAT=\"" + seatRaw
+                               + "\" 不是 0 或 1 ⇒ 什么都不注入（TEST-ONLY）");
+                return;
+            }
+        }
+
+        // 入口条件：Ctx 已就绪、对局未结束、换牌确已完成（Mulligan() 可能 10 s 超时后带着仍开着的面板返回）。
+        var ctx = _drv != null ? _drv.Ctx : null;
+        if (ctx == null || ctx.IsOver || _drv.InMulligan)
+        {
+            Debug.LogError("[AutoDrive][TEST-ENV] 跳过注入：ctx=" + (ctx != null)
+                           + " over=" + (ctx != null && ctx.IsOver)
+                           + " inMulligan=" + (_drv != null && _drv.InMulligan)
+                           + "（TEST-ONLY WF_AUTODRIVE_TEST_ENV）");
+            return;
+        }
+        if (seat < 0 || seat > 1)
+        {
+            Debug.LogError("[AutoDrive][TEST-ENV] 座位 " + seat + " 越界（只认 0/1）⇒ 什么都不注入（TEST-ONLY）");
+            return;
+        }
+
+        var pool = CardDatabase.OffensiveEnvCards;
+        for (int i = 0; i < ids.Count; i++)
+        {
+            string id = ids[i];
+            try
+            {
+                var envCard = pool != null ? CardDatabase.FindById(pool, id) : null;
+                if (envCard == null)
+                {
+                    Debug.LogError("[AutoDrive][TEST-ENV] 找不到进攻环境卡 id=\"" + id + "\"（CardDatabase.OffensiveEnvCards 共 "
+                                   + (pool != null ? pool.Count : -1) + " 张）⇒ 跳过这一张（TEST-ONLY）");
+                    continue;
+                }
+                var pm = ctx.Players != null && seat < ctx.Players.Length ? ctx.Players[seat] : null;
+                var hero = pm != null ? pm.Warlord : null;
+                if (hero == null)
+                {
+                    Debug.LogError("[AutoDrive][TEST-ENV] 座位 " + seat + " 取不到督军（Players[" + seat + "].Warlord == null）"
+                                   + " ⇒ 跳过 card=" + id + "（TEST-ONLY）");
+                    continue;
+                }
+
+                // 与 BattleDriver.ApplyEnvWarlordAbilityOnce / B463_WP_R02_Assert 同一条公开入口、同一组实参；
+                // 这里只把 `by` 换成夹具标签，便于日志里分辨是自动驱动注入而不是真发到了这张环境卡。
+                bool ran = RuleCore.RunAbilityOfAnotherCard(
+                    ctx, envCard, "ThisCardPlayed", seat,
+                    abilityOwnerUnit: null,
+                    actingCard: hero,
+                    targetCard: null,
+                    by: "AutoDrive.TEST-ENV");
+                RuleCore.PumpActionQueues(ctx);
+                Debug.Log("[AutoDrive][TEST-ENV] injected " + id + " into seat " + seat + " hero=" + hero.Name + " ran=" + ran + " (TEST-ONLY WF_AUTODRIVE_TEST_ENV; not product path)");
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogError("[AutoDrive][TEST-ENV] 注入 " + id + " 抛异常，继续下一张（TEST-ONLY）：" + e);
+            }
+        }
     }
 
     // ── 换牌 ────────────────────────────────────────────────────────────────
