@@ -76,7 +76,11 @@ namespace RuleEngine
         /// <returns>真的结算了几行（0 = 这条 trigger 上这行附魔没有可执行的行）。</returns>
         internal static int RunEnchantmentLogicRows(BattleContext ctx, ActiveEnchantment e, UnitState carrier,
                                                     int owner, int slot, int triggerNumber, string tn,
-                                                    UnitState actingCard, UnitState targetCard)
+                                                    UnitState actingCard, UnitState targetCard,
+                                                    // 🆕 B465（会话465 · 2026-12-29）：两个**可选尾参**，默认值 = 逐字旧行为（既有调用点一个都不用改）。
+                                                    //   onlyAbility >= 0 ⇒ 只跑 `r.Ab == onlyAbility` 那些行（事件派发口按 ability 过 acting 闸，逐条派）；
+                                                    //   skipBuffMana ⇒ 跳过 `r.Ca == ChosenBuffMana`（ca60 只由 RunWhenEventActiveEnvManaRows 负责，⛔ 双发）。
+                                                    int onlyAbility = -1, bool skipBuffMana = false)
         {
             if (ctx == null || e == null || e.Card == null || carrier == null) return 0;
             var card = e.Card;
@@ -92,6 +96,8 @@ namespace RuleEngine
                 var r = rows[i];
                 if (r == null) continue;
                 if (r.Lg < 0) continue;      // 这条 ability **本来就没有 logic 行** ⇒ 原版那个循环是空的（不是缺口）
+                if (onlyAbility >= 0 && r.Ab != onlyAbility) continue;   // 🆕 B465：事件派发口只跑过闸的那一条 ability（默认 -1 = 不筛，旧行为）
+                if (skipBuffMana && r.Ca == ChosenBuffMana) continue;    // 🆕 B465：事件派发口把 ca60 留给 RunWhenEventActiveEnvManaRows（默认 false = 旧行为）
                 if (r.Ca == ChosenRemoveThisEnchantment)
                 {
                     done += RunRemoveThisEnchantmentForTrigger(ctx, owner, carrier, triggerNumber,
@@ -2098,6 +2104,310 @@ namespace RuleEngine
             ctx.Log($"{by}：`chosenAbility 60`（buffMana；friendly+enemy 双旗标行，B463 事件过滤只给有权方 P{onlySide}）⇒ {applied} 侧结算"
                   + "（原版 `AbilityLogic__PlayAbility.c:685-721` → `ProcessManaBuff.c`）");
             return applied;
+        }
+
+        // ================================================================================================
+        //  🆕 B465（会话465 · 2026-12-29）：环境卡附魔模板 —— **EarnedSkull(640) 的非 ca60 行** 派发口
+        // ================================================================================================
+        //  【为什么还要第二个事件口】
+        //    · 会话464 的 `RunWhenEventActiveEnvManaRows` 只接 `r.Ca == 60 (buffMana)`；同一个 trigger640 上
+        //      另有 10 张 spellType200 模板的**非能量行**（ca 0 / 10 / 30 / 130）此前没有任何事件派发口
+        //      （`FireEnchantmentAbilitiesByNumber` 的数值路只发 60/185/187/210/410）⇒ 永远不结算。
+        //    · 本口只服务 `WhenEventKind.EarnedSkull`（`BroadcastWhenCore` 同一物理行、仅此 kind 调用），
+        //      trigger 固定 640，扫描范围/环境闸/待死闸与 `RunWhenEventActiveEnvManaRows` 同一套。
+        //      `RunWhenEventActiveEnvManaRows` 与 ca60 行为**一个字节都没改**；本口对每张模板先找「带非 ca60 行的
+        //      ability」，只有 ca60 行的模板（Star Orbit / Thunderstorm 等）整张不进 ⇒ ⛔ 双发。
+        //      真正下行时 `skipBuffMana: true` 再挡一次 ca60；`onlyAbility: ab` 只跑过 acting 闸的那一条 ability。
+        //
+        //  【真值（只读；`Resources/enchantment_templates.json` spellType200 · trigger640 全 12 张）】
+        //    · 非 ca60（本口范围，10 张）：
+        //        BL59 Hellfire Outburst  ab0: lg0 ca10 dmg4 敌方单位(含英雄/部队/残骸)max1 · lg1 ca10 dmg4 己方单位(含英雄/部队/残骸/自己)max1 —— 无 acting 闸 ⇒ 任一方得骷髅两侧各随机 1 个单位受 4。
+        //        GSC62 Toxic Fumes       ab0: lg0 ca10 dmg1 双方部队(仅 includeMinions) —— 无 acting 闸 ⇒ 双方所有部队各受 1（英雄不在内）。
+        //        EC63 Stimm-Vents Leak   ab0 acting=己方英雄(含自己) → lg0 ca10 dmg1 己方单位(含英雄/部队/残骸/自己)max1；
+        //                                ab1 acting=敌方英雄 → lg0 ca10 dmg1 敌方单位(含英雄/部队/残骸)max1 ⇒ 只打「得骷髅者自己那一侧」的一个单位。
+        //        UM49 Aerial Clash       ab0 acting=己方英雄(含自己) · ab1 acting=敌方英雄；每条 ability 各有 lg0 ca0 pa10(己方抽1) + lg1 ca0 pa20(敌方抽1) ⇒ 只跑匹配的一条，双方各抽 1（⛔ 两条都跑 = 各抽 2）。
+        //        GSC60 Mining Tremors    ab0 acting=己方英雄(含自己) → lg0 ca0 pa20（对手抽1）；ab1 acting=敌方英雄 → lg0 ca0 pa10（己方抽1）⇒ 只跑匹配的一条 = 只有得骷髅者的对手抽 1。
+        //        TAU61 Radiation Storm   ab0: lg0 ca30 buffOthers ta10 目标双方部队 → abilityBuffs(ab0,lg0,buffEffect,buffType3 addTrait,trait480 vulnerable,traitValue2) ⇒ 双方所有部队+2 vulnerable。
+        //        TAU59 Solar Eclipse     ab0: lg0 ca30 buffOthers ta50 己方手牌法术 max1 / lg1 同形敌方手牌法术 max1 → abilityBuffs(ab0,lg0 / ab0,lg1,buffType2 changeCost,costChange -1) ⇒ 双方手牌各随机 1 张 Stratagem 费用 -1（走既有 RunBuffOthersHandRowOfEnchantment，不登记 HandEffectRecords）。
+        //        SAU62 Earthquake        ab0 acting=双方英雄(含自己) → lg0 ca130 stun 敌方部队(未晕)max1 · lg1 ca130 stun 己方部队(未晕)max1 ⇒ 任一方得骷髅两侧各随机晕 1 个部队。
+        //        SOR63 Shrine Bombardment ab0 无 acting 闸 → lg0 ca130 stun 己方部队 max1 · lg1 ca130 stun 敌方部队 max1 ⇒ 任一方得骷髅两侧各随机晕 1 个部队。
+        //        AM63 Dawn Attack        ab0 acting=双方英雄(含自己) → lg0 ca30 buffOthers ta10 己方部队(未盲)max1 · lg1 敌方部队(未盲)max1 → abilityBuffs(buffType3 addTrait,trait975 blind,traitValue0) ⇒ 两侧各随机 1 个部队获得 blind。
+        //    · 仅 ca60（旧口负责，本口不碰）：UM51 Thunderstorm（ab0 enemy createMana / ab1 friendly createMana 各1）· DA64 Star Orbit（同形）。
+        //    · BL60 Daemonic Feast 是 trigger90 ca60（Die），与本口无关。
+        //
+        //  【actingCardCriteria 的运行时来源（🔴 关键事实，别照直觉以为 `AbilityCriteriaAllowsAt` 已经能判）】
+        //    · `CardDatabase.LoadEnchantmentTemplates()` 造模板 `CardDef` 时**没有**传 `abilityActingCriteria`、
+        //      也**没有** `Attach...`；`enchantment_templates.json` 的 DTO 本身不含 acting 字段（raw grep `acting` = 0 处）
+        //      ⇒ 运行时模板 `card.AbilityActingCriteriaVersioned == false`、`card.AbilityActingCriteriaAt(ab) == null`。
+        //      若直接调 `AbilityCriteriaAllowsAt(ctx, p, u, card, ab, earnerHero, null, …)`：它会因 actSet==null 当作
+        //      「这条 ability 没有 acting 条件」回 true ⇒ Stimm-Vents / Aerial Clash / Mining Tremors 的敌我两条 ability 会**同时跑**
+        //      （Stimm 两侧都掉血、Aerial Clash 每人抽 2、Mining Tremors 双方都抽）—— 那是错的。
+        //    · 原版真值在 `Resources/cards_truth.json` 的 `cardAbilities[].actingCardCriteria`
+        //      （运行时只读旁表 = `CardAbilitiesTruth`，`CardDatabase.Load()` 启动时已 `WarmUp()`；Core/StructuredAbilityPilot 已有先例）。
+        //      ⇒ 本口：`AbilityActingCriteriaVersioned == true` 的卡仍走共用 `AbilityCriteriaAllowsAt`；
+        //        模板（false）改读 truth 的 `abilities[ab].actingCardCriteria`，转成 `CardDef.CountSetSpec` 后交同一个
+        //        `TargetCriteriaEval.Matches`（`⛔ 不写第二套筛选`），owner = 载体归属 p、thisCard = 载体 u、actingCard = 得骷髅方督军。
+        //        truth 里该 ability 没有 `actingCardCriteria` 或 `targetCriteria` / `boardCriteria` / `multiCountCriteria`（四个都语义为空）
+        //        = 原版这一条没有任何前置闸 ⇒ 放行（Helfire/Toxic/Radiation/Solar/Shrine）。
+        //    · 🔴 **JsonUtility 缺键物化（r1 实跑读数）**：`cards_truth.json` 里缺席的对象键在运行时 DTO 上是**非 null 的全 0 `CriteriaDto`**
+        //      （`a.actingCardCriteria != null`、`a.targetCriteria != null`、`a.boardCriteria != null`、`a.multiCountCriteria != null` 全为真，
+        //      但逐格为 0、两个数组为 null/空）。⛔ 不能用 `!= null` 判「有没有这一格」；一律走 `TruthCriteriaAbsent(c)`：
+        //      所有数值格（含 conditionsFilter / excludeCondition）为 0 且 filterSpecificCards / excludeEnchantments 为 null 或空 ⇒ 没有这一格。
+        //      Helfire/Toxic/Radiation/Solar/Shrine 的 acting 与 Quake/Dawn/Stimm/Aerial/Mining 的 target/board/multi 都靠这条才不会被误判为「有闸」。
+        //    · 三态：`false` = 明确不满足 ⇒ 跳过该 ability；`true` = 放行；`null`（truth 未装载 / 查不到该模板或 ability /
+        //      acting 候选拿不到 / truth 的 acting 或其它 ability 级条件**语义非空**且本回退判不了）= **判不了 ⇒ 不结算 + 一次 Warning（⛔ 不静默当放行）**。
+        //      现读 12 张模板的 truth JSON 只带 `actingCardCriteria`（无 target/board/multiCount 级条件）⇒ 正常路径不会落 null。
+        //    · ⚠️ 如实标注：这是「模板 acting 闸」的只读旁路回退，不是改 `CardDatabase.LoadEnchantmentTemplates` 去挂 acting 列
+        //      （那是 Data 层，超出本次白名单）。若日后模板 `CardDef` 挂上了 acting 列，本口自动改走 `AbilityCriteriaAllowsAt`。
+        //
+        //  【不改的东西 / 不双发】
+        //    · 行执行器一律复用 B115 既有实现：ca0 `RunDrawCardRowOfEnchantment` · ca10 `RunDoDamageRowOfEnchantment` ·
+        //      ca30 `RunAbilityBuffRowOfEnchantment`（ta50 转 `RunBuffOthersHandRowOfEnchantment`）· ca130 `RunStunRowOfEnchantment`。
+        //    · 同步入队/结算既有动作（Hurt / Draw / AddTrait / AddStun / CostMods），不直接再广播 EarnedSkull；只有伤害打到督军且跨过
+        //      {20,10,0} 阈值时由原版 `Hurt → NoteWarlordHealthForSkulls` 正常触发下一次得骷髅事件（与别的伤害同一条原版链）。
+        //    · 只在 done>0 时写一条汇总 `ctx.Log("[B465-ENV-EVT] …")`；done==0 静默返回（不写 Events）。
+        //
+        //  【🧨 灭自证】
+        //    · 去掉 `card.SpellType != SpellTypeOffensiveCard` ⇒ 手动挂的 spellType0 Wages of Retribution 不再被挡（负例红 / 语义声明失效）；
+        //    · 去掉 `IsHandWrittenEnchantmentLane / AllSpent / IsPendingDeath` 任一闸 ⇒ 与旧口/原版附魔趟的口径分叉；
+        //    · 去掉 `r.Ca != ChosenBuffMana` 的 ability 收集条件或下行 `skipBuffMana:true` ⇒ Star Orbit / Thunderstorm 会被新口再跑一遍；
+        //    · 去掉 acting 闸（或对模板 false 直接回 true）⇒ Stimm-Vents 两方向两侧都掉血、Aerial Clash 每人抽2、Mining Tremors 双方都抽；
+        //    · 把 `onlyAbility` 去掉 ⇒ Aerial Clash / Mining Tremors / Stimm-Vents 双 ability 都跑；
+        //    · 把 `null` 当放行 ⇒ truth 缺表时错误结算（本口选择跳过并出声）。
+        internal static int RunWhenSkullActiveEnvAbilityRows(BattleContext ctx, int who)
+        {
+            if (ctx == null || ctx.IsOver || ctx.Players == null || ctx.Players.Length < 2) return 0;
+            if (who != 0 && who != 1) return 0;
+            _b465EnvSkullInvocations++;
+            const int triggerNumber = 640;
+            var psWho = ctx.Players[who];
+            var earnerHero = psWho != null ? psWho.Warlord : null;
+            int done = 0;
+            List<string> settled = null;          // 只在真有结算时分配
+            for (int p = 0; p < 2; p++)
+            {
+                var ps = ctx.Players[p];
+                if (ps == null) continue;
+                var board = ps.Board;
+                if (board == null) continue;
+                for (int s = 0; s < board.Length; s++)
+                {
+                    var u = board[s];
+                    if (u == null || u.Instance == null) continue;
+                    if (ctx.IsPendingDeath(u)) continue;                  // 与原口同：待死单位不算
+                    var active = u.Instance.ActiveEnchantments;
+                    if (active == null || active.Count == 0) continue;
+                    int count = active.Count;
+                    for (int i = 0; i < count; i++)
+                    {
+                        var e = active[i];
+                        if (e == null || e.Card == null) continue;
+                        var card = e.Card;
+                        if (card.SpellType != Enchantments.SpellTypeOffensiveCard) continue;   // 只认进攻环境卡模板（spellType 200）
+                        if (IsHandWrittenEnchantmentLane(card) || CarrierBodyCoversSelfEnchantment(e, u)) continue;   // 与 B115 / 旧口共用的双发闸
+                        if (Enchantments.AllSpent(u.Instance, card)) continue;
+                        var rows = card.TriggerAbilityRowsOf(triggerNumber);
+                        if (rows == null || rows.Length == 0) continue;
+                        List<int> abilities = null;
+                        for (int ri = 0; ri < rows.Length; ri++)
+                        {
+                            var rr = rows[ri];
+                            if (rr == null || rr.Lg < 0) continue;
+                            if (rr.Ca == ChosenBuffMana) continue;          // ca60 不在本口范围（旧口唯一负责）
+                            if (abilities == null) abilities = new List<int>(2);
+                            if (!abilities.Contains(rr.Ab)) abilities.Add(rr.Ab);
+                        }
+                        if (abilities == null) continue;                   // ca60-only 模板 ⇒ 整张跳过
+                        abilities.Sort();
+                        for (int ai = 0; ai < abilities.Count; ai++)
+                        {
+                            int ab = abilities[ai];
+                            string why;
+                            bool? gate = EnvSkullAbilityActingGate(ctx, p, u, card, ab, triggerNumber, earnerHero, out why);
+                            if (gate == false) continue;                   // 明确不满足：这一条 ability 的行不跑
+                            if (gate == null)
+                            {
+                                NoteEnvSkullGateGap(card, ab, why);        // 判不了：出声 + 跳过（⛔ 不静默放行）
+                                continue;
+                            }
+                            int n = RunEnchantmentLogicRows(ctx, e, u, p, s, triggerNumber, "EarnedSkull",
+                                                            earnerHero, null, onlyAbility: ab, skipBuffMana: true);
+                            if (n > 0)
+                            {
+                                done += n;
+                                if (settled == null) settled = new List<string>(4);
+                                settled.Add($"{(card.Name ?? "?")}[ab{ab}]×{n}");
+                            }
+                        }
+                    }
+                }
+            }
+            _b465EnvSkullRowsExecuted += done;
+            if (done > 0)
+                ctx.Log($"[B465-ENV-EVT] 环境附魔 EarnedSkull 非能量行：earnedskull(who=P{who}) · actingCard=P{who}督军「{(earnerHero != null ? (earnerHero.Name ?? "?") : "<null>")}」· trigger#{triggerNumber}"
+                      + $" ⇒ {string.Join("、", settled.ToArray())}，共结算 {done} 行/目标（ca60 仍只由 [B463-WP-R02] 负责）");
+            return done;
+        }
+
+        /// <summary>B465 新派发口被真实事件调到的次数 / 累计结算量（诊断读数，⛔ 不参与规则；Editor/B465 负例用它证「钩子到了、行了数」）。</summary>
+        internal static int _b465EnvSkullInvocations;
+        internal static int _b465EnvSkullRowsExecuted;
+        internal static int _b465EnvSkullGateGaps;
+        public static int EnvSkullEventInvocationsForTest { get { return _b465EnvSkullInvocations; } }
+        public static int EnvSkullEventRowsForTest { get { return _b465EnvSkullRowsExecuted; } }
+        public static int EnvSkullEventGateGapsForTest { get { return _b465EnvSkullGateGaps; } }
+
+        /// <summary>自检门：B465「truth criteria 语义为空」判据（Editor/B465 用来钉 JsonUtility 缺键 → 非 null 全 0 DTO 仍算无闸）。</summary>
+        public static bool TruthCriteriaAbsentForTest(CardAbilitiesTruth.CriteriaDto c) { return TruthCriteriaAbsent(c); }
+
+        /// <summary>自检门：直接调 B465 的 EarnedSkull 非能量派发口（只给 Editor/B465 的 ca60 负例读数；生产唯一入口 = `BroadcastWhenCore` 那一行的钩子）。</summary>
+        public static int RunWhenSkullActiveEnvAbilityRowsForTest(BattleContext ctx, int who)
+        {
+            return RunWhenSkullActiveEnvAbilityRows(ctx, who);
+        }
+
+        static readonly HashSet<string> _b465EnvSkullGateGapNoted = new HashSet<string>(System.StringComparer.Ordinal);
+
+        /// <summary>B465 acting 闸「判不了」的一次性出声（走 `Debug.LogWarning`、不进 `ctx.Log`，同 `NoteEnchantRowUnsupported` 的纪律）。</summary>
+        static void NoteEnvSkullGateGap(CardDef card, int ab, string why)
+        {
+            string key = (card != null ? (string.IsNullOrEmpty(card.Id) ? (card.Name ?? "?") : card.Id) : "?") + "|" + ab + "|" + (why ?? "");
+            if (!_b465EnvSkullGateGapNoted.Add(key)) return;
+            _b465EnvSkullGateGaps++;
+            UnityEngine.Debug.LogWarning(
+                $"[B465-ENV-EVT] 环境附魔「{(card != null ? (card.Name ?? "?") : "?")}」的 ability#{ab}（trigger#640）acting 闸**判不了**：{why}"
+              + " ⇒ 本次 EarnedSkull **不结算该 ability 的行**（⛔ 不把「判不了」当放行）");
+        }
+
+        /// <summary>B465：环境模板某条 ability 的 acting 闸（三态：`true` 放行 / `false` 跳过 / `null` 判不了）。判据与数据来源 → 类尾 B465 段头注。</summary>
+        static bool? EnvSkullAbilityActingGate(BattleContext ctx, int owner, UnitState carrier, CardDef card,
+                                               int ab, int triggerNumber, UnitState actingCandidate, out string why)
+        {
+            why = null;
+            if (card == null || ab < 0 || carrier == null) { why = "卡/载体/ability 下标缺失"; return null; }
+            // ① 卡表主路（CardDatabase.Parse）造出来、带 acting 列的 CardDef：走全仓共用的三道闸实现。
+            if (card.AbilityActingCriteriaVersioned)
+                return AbilityCriteriaAllowsAt(ctx, owner, carrier, card, ab, actingCandidate, null, out why);
+            // ② 运行时附魔模板（AbilityActingCriteriaVersioned == false）：读原版只读旁表 cards_truth 的同一格。
+            var truth = CardAbilitiesTruth.Find(card.Id);
+            var abilities = truth != null ? truth.abilities : null;
+            if (abilities == null || ab >= abilities.Length || abilities[ab] == null)
+            {
+                why = "运行时模板未携带 acting 列（AbilityActingCriteriaVersioned=false），cards_truth 旁表里也查不到该模板/ability"
+                    + $"（truth={(truth != null)} abilities={(abilities != null ? abilities.Length : -1)}）";
+                return null;
+            }
+            var a = abilities[ab];
+            if (a.trigger != triggerNumber)
+            {
+                why = $"cards_truth 的 abilities[{ab}].trigger={a.trigger} ≠ {triggerNumber}（下标对不上 ⇒ 不猜）";
+                return null;
+            }
+            var act = a.actingCardCriteria;
+            // 🔴 JsonUtility 把缺席的子对象物化成**非 null 全 0 DTO** ⇒ 「没有这一格」只能按语义为空判（⛔ 不是 `== null` / `!= null`）。
+            bool actAbsent = TruthCriteriaAbsent(act);
+            bool otherGatesAbsent = TruthCriteriaAbsent(a.targetCriteria) && TruthCriteriaAbsent(a.boardCriteria) && TruthCriteriaAbsent(a.multiCountCriteria);
+            if (actAbsent && otherGatesAbsent) return true;            // 原版这一条 ability 没有任何 acting/target/board 条件 ⇒ 放行（不是「判不了」）
+            if (!otherGatesAbsent)
+            {
+                why = $"cards_truth 的 abilities[{ab}] 还带**语义非空**的 target/board/multiCount 级条件，本模板回退只判 actingCardCriteria";
+                return null;
+            }
+            if (act.excludeEnchantments != null && act.excludeEnchantments.Length > 0)
+            {
+                why = $"cards_truth 的 abilities[{ab}].actingCardCriteria 带 excludeEnchantments（truth 只有 m_PathID），本层没有解引用表";
+                return null;
+            }
+            if (actingCandidate == null) { why = $"abilities[{ab}] 有 actingCardCriteria，但本次拿不到得骷髅方督军作为 actingCard"; return null; }
+            var set = EnvActingCriteriaFromTruth(act);
+            CardDef.ConditionSpec cond = null;
+            if (act.conditionsFilter != 0 || act.excludeCondition != 0)
+                cond = new CardDef.ConditionSpec { Ability = ab, Logic = -1, Role = "acting", Condition = act.conditionsFilter, Exclude = act.excludeCondition != 0 };
+            string gap;
+            var ok = TargetCriteriaEval.Matches(ctx, owner, set, actingCandidate, cond, thisCard: carrier, targetCard: null, out gap, actingCard: actingCandidate);
+            if (ok == false)
+                why = $"cards_truth abilities[{ab}].actingCardCriteria 不满足：actingCard「{(actingCandidate.Name ?? "?")}」不是该条 ability 的候选（owner=P{owner}）";
+            else if (ok == null) why = gap ?? $"abilities[{ab}].actingCardCriteria 判不了";
+            return ok;
+        }
+
+        /// <summary>B465：`cards_truth` 的 `CriteriaDto` **语义为空**（= 原版没有这一格条件 / JSON 里这个对象键缺席）。
+        /// <para>🔴 Unity `JsonUtility` 会把缺席的子对象字段物化成 **非 null 的全 0 `CriteriaDto`**（r1 Unity 实跑读数：
+        /// Helfire/Toxic/Radiation/Solar/Shrine 的 truth JSON 没有 `actingCardCriteria` 键，运行时 `a.actingCardCriteria != null` 但逐格 0；
+        /// 所有模板 JSON 都没有 `targetCriteria`/`boardCriteria`/`multiCountCriteria`，运行时三者同样非 null 全 0）。
+        /// ⇒ 判「有没有这一格」必须按本方法，⛔ 不能写 `act == null` 或 `a.targetCriteria != null`。</para>
+        /// <para>判据（全 0 / 全空，逐格列全 36 个数值格 + 两个引用数组）：所有数值格 == 0（含 `conditionsFilter` / `excludeCondition`），
+        /// 且 `filterSpecificCards`、`excludeEnchantments` 为 null 或长度 0。任一格非 0/非空 ⇒ 语义非空（有这一格条件）。
+        /// `c == null` 也归「空」（手写夹具直接 null）。全 0 的 criteria 在 `TargetCriteriaEval` 里本来也等价于 `ta=0 any` 放行，语义一致。</para></summary>
+        static bool TruthCriteriaAbsent(CardAbilitiesTruth.CriteriaDto c)
+        {
+            if (c == null) return true;
+            if ((c.filterSpecificCards != null && c.filterSpecificCards.Length > 0)
+                || (c.excludeEnchantments != null && c.excludeEnchantments.Length > 0)) return false;
+            return c.targetsAffected == 0 && c.friendlyUnits == 0 && c.enemyUnits == 0
+                && c.includeHero == 0 && c.includeMinions == 0 && c.includeSpells == 0
+                && c.includeWhispers == 0 && c.includeWeapons == 0 && c.includeRemnants == 0
+                && c.includeHeroParts == 0 && c.includeSelf == 0 && c.excludeNotSelf == 0
+                && c.excludeSimilarCards == 0 && c.excludeTargetted == 0
+                && c.excludeFriendlyHero == 0 && c.excludeEnemyHero == 0
+                && c.chosenArmy == 0 && c.armyFilter == 0 && c.keywordFilter == 0
+                && c.excludeRace == 0 && c.traitsFilter == 0
+                && c.conditionsFilter == 0 && c.excludeTrait == 0 && c.excludeCondition == 0
+                && c.maxTargets == 0 && c.targetSelectMethod == 0
+                && c.attackFilter == 0 && c.attackFilterOption == 0
+                && c.currentHealthFilter == 0 && c.currentHealthFilterOption == 0
+                && c.manaCostFilter == 0 && c.manaCostFilterOption == 0
+                && c.rarityFilter == 0 && c.rarityFilterOption == 0
+                && c.spellType == 0 && c.selectFromChooseResolution == 0;
+        }
+
+        /// <summary>B465：`cards_truth.json` 的 `actingCardCriteria`（强类型只读 DTO）→ `TargetCriteriaEval.Matches` 认的 36 格。
+        /// <para>truth 是紧凑导出：缺席的数值键 = `0`（运行时 DTO 字段默认 0）、缺席的数组 = `null`/空；逐格照抄，不做额外默认。
+        /// 缺席对象在运行时是非 null 全 0 DTO —— 是否「有这一格」由调用前的 <see cref="TruthCriteriaAbsent"/> 判，本方法只在语义非空时才被调用。
+        /// 仅 `ExcludeEnchantmentIds` 无法从 truth 的 `int[] m_PathID` 还原成卡 id（非空时闸口已判 null）。</para></summary>
+        static CardDef.CountSetSpec EnvActingCriteriaFromTruth(CardAbilitiesTruth.CriteriaDto c)
+        {
+            if (c == null) return null;
+            return new CardDef.CountSetSpec
+            {
+                TargetsAffected = c.targetsAffected,
+                ChosenArmy = c.chosenArmy,
+                ArmyFilter = c.armyFilter,
+                KeywordFilter = c.keywordFilter,
+                TraitsFilter = c.traitsFilter,
+                MaxTargets = c.maxTargets,
+                TargetSelectMethod = c.targetSelectMethod,
+                AttackFilter = c.attackFilter,
+                AttackFilterOption = c.attackFilterOption,
+                CurrentHealthFilter = c.currentHealthFilter,
+                CurrentHealthFilterOption = c.currentHealthFilterOption,
+                ManaCostFilter = c.manaCostFilter,
+                ManaCostFilterOption = c.manaCostFilterOption,
+                RarityFilter = c.rarityFilter,
+                RarityFilterOption = c.rarityFilterOption,
+                SpellType = c.spellType,
+                FriendlyUnits = c.friendlyUnits,
+                EnemyUnits = c.enemyUnits,
+                IncludeHero = c.includeHero,
+                IncludeMinions = c.includeMinions,
+                IncludeSpells = c.includeSpells,
+                IncludeWhispers = c.includeWhispers,
+                IncludeWeapons = c.includeWeapons,
+                IncludeRemnants = c.includeRemnants,
+                IncludeHeroParts = c.includeHeroParts,
+                IncludeSelf = c.includeSelf,
+                ExcludeNotSelf = c.excludeNotSelf,
+                ExcludeSimilarCards = c.excludeSimilarCards,
+                ExcludeTargetted = c.excludeTargetted,
+                ExcludeFriendlyHero = c.excludeFriendlyHero,
+                ExcludeEnemyHero = c.excludeEnemyHero,
+                ExcludeRace = c.excludeRace,
+                ExcludeTrait = c.excludeTrait,
+                SelectFromChooseResolution = c.selectFromChooseResolution,
+                FilterSpecificCardIds = c.filterSpecificCards,
+                ExcludeEnchantmentIds = null,
+                // `PlayerTurn` 属于 BoardCriteria，纯 TargetCriteria 没有这一格 ⇒ 留 Unknown（TargetCriteriaEval 不读它）。
+            };
         }
 
     }
