@@ -388,12 +388,7 @@ namespace CardPresentation
                 //   （原版没有对应词条；判据与删除范围 → `SetHint` 的 doc）。
             }
             if (NetApply.EndsTurn(m))
-            {
-                _aiTimer = NextAiFirstActionDelay(); _aiSteps = 0; _aiRejected.Clear();
-                // 🆕 2026-10-22（`W63`）：**联机局的回合从这里开始**（`ApplyLoggedAction` 不调 `ResetClock`）
-                //   ⇒ 抬头只在这一处补；⛔ **不顺手修时钟/`ResetClock`**（那是另一条账，见 `ShowYourTurnHeadsUp` 的 doc）。
-                ShowYourTurnHeadsUp();
-            }
+                AfterNetEndsTurnApplied();          // 🆕 2026-12-28（会话463 · WP-R01）：联机活局轮到本机 ⇒ ResetClock（含 StartTurn + 抬头，一次）；其余档保持原样只补抬头
 
             // 🆕 2026-09-30：**进攻卡那一条落地之后，环境要补跑一次**。
             //   为什么：本机是**后手**时，自己那条防御卡先落地、`BeginBattleAfterSetup` 已经跑过一遍，
@@ -14583,7 +14578,36 @@ namespace CardPresentation
             return ReleasedThisFrame() && HandleDisplayWindowClick(WorldPointer());
         }
 
-        /// <summary>轮到玩家时把表拨回去（原版 `ClockManager.StartTimer` 的等价物）。</summary>
+        /// <summary>🆕 2026-12-28（会话463 · WP-R01）：**权威流里对面那条 `EndTurn`（或重连重放的 `EndTurn`）落地之后**的收尾
+        /// —— `ApplyLoggedAction` 的 `NetApply.EndsTurn(m)` 支只经这一处。
+        ///
+        /// <para>**联机活局**（`_net != null` ∧ 不是回放 / 重连重放 ∧ 对局没结束 ∧ 轮到本机 `Ctx.Active == _me`）：
+        /// 调 <see cref="ResetClock"/>（= 原版 `ClockManager.StartTimer`）⇒ 表拨回满额（含 `_reducedNextTurn` 缩时）、
+        /// 清倒计时 / 催时 / 无行动锁存、归零动作计数与 `_cardsPlayedThisTurn`；`StartTurn` 音效与「你的回合」抬头
+        /// **由 `ResetClock` 自己播一次**（`myTurnNow` 那一支）⇒ ⛔ 这里不再另外调 `ShowYourTurnHeadsUp()`（否则抬头 / 1.5 s hold 双触发）。</para>
+        ///
+        /// <para>**其余各档一律保持改前行为、只补抬头**：回放（`_replaySession`）· 重连重放（`_logReplaying`，`_replaySession` 为假）·
+        /// 单机（`_net == null`）· 没轮到我 · 对局已结束 —— 都不碰时钟、不播 `StartTurn`，只调
+        /// <see cref="ShowYourTurnHeadsUp"/>（它自己还会按 `Ctx` / `IsOver` / `Active` 再筛一遍）。
+        /// ⚠️ 回放 / 重连那条 `ShowYourTurnHeadsUp` 是既有行为（`W63` 起就在），本轮不动。</para>
+        ///
+        /// <para>⚖️ 时机依据：`NetApply.Apply` 的 `EndTurn` 支（`Net/NetApply.cs:175-178`）= `RuleCore.EndTurn` + `RuleCore.BeginTurn`，
+        /// 换边在引擎里当场完成 ⇒ 对面结束回合之后本机 `Ctx.Active` 已经是 `_me`。主机的入口 = `NetBattle.Dispatch` 的
+        /// `NetKind.Action`（收客机动作），客机的入口 = `Dispatch` 的 `NetKind.Applied`（主机广播且 `preApplied == false`）。
+        /// **自己结束回合那一端不走这里**：`EndPlayerTurn` 已在本地 `EndTurn` / `BeginTurn` + `StopClockVisuals`（不清 `_clockLeft`），
+        /// 回执 `preApplied == true` 只认领 seq 不落地 ⇒ 同一回合不会重复 Reset。</para></summary>
+        void AfterNetEndsTurnApplied()
+        {
+            _aiTimer = NextAiFirstActionDelay(); _aiSteps = 0; _aiRejected.Clear();
+            if (_net != null && !_logReplaying && !_replaySession
+                && Ctx != null && !Ctx.IsOver && Ctx.Active == _me)
+                ResetClock();                       // 联机活局 · 轮到我方：满额起表 + StartTurn + 抬头（全在 ResetClock 里，一次）
+            else
+                ShowYourTurnHeadsUp();              // 回放 / 重连重放 / 单机 / 未轮到我 / 已结束：保持原样（只补抬头，⛔ 不碰时钟）
+        }
+
+        /// <summary>轮到玩家时把表拨回去（原版 `ClockManager.StartTimer` 的等价物）。
+        /// 🆕 2026-12-28（会话463 · WP-R01）：联机活局的后续己方回合也走这里（入口 = <see cref="AfterNetEndsTurnApplied"/>）。</summary>
         void ResetClock()
         {
             _clockLeft = ClockSuppressedForThisMatch ? 0f : TurnSecondsForThisMatch;   // ✅ 2026-11-04（`B140_WM` · `B140-WM-02`）：教程/战役局原版 `StartTimer` 在置数之前就 return ⇒ **不启表、无倒计时、不自动结束**（`ClockManager__StartTimer.c:14-33`）；`TickClock` 本来就以 `_clockLeft <= 0` 早退 ⇒ 表不走
@@ -14647,13 +14671,13 @@ namespace CardPresentation
         /// 现在引擎侧在本地人类回合把 post-wait 那半**推掉**（`RuleCore.ShouldDeferTurnDraw`），
         /// 由 <see cref="HoldForTurnHeadsUp"/> 在 1.5 s 后补跑（`RuleCore.ResolvePendingTurnDraw`）。</para>
         ///
-        /// <para>**调用点两处**（⛔ 别在别处再叫）：
-        /// ① <see cref="ResetClock"/>（单机 / 联机各自的「玩家回合开始」都从这儿过）；
-        /// ② <see cref="ApplyLoggedAction"/> 的 `NetApply.EndsTurn` 支 —— **联机局的回合是在权威流里开始的**，
-        ///    那条路**不调 `ResetClock`**（同一个缺口也吃掉了「每回合重置时钟」与 `StartTurn` 音效，
-        ///    那是另一条账）⇒ 只补抬头、⛔ 不动时钟。</para>
+        /// <para>**调用点**（⛔ 别在别处再叫；两条最终都只经下面两处）：
+        /// ① <see cref="ResetClock"/>（单机 / 联机各自的「玩家回合开始」都从这儿过；🆕 2026-12-28 会话463 · WP-R01 起，
+        ///    联机活局里对面结束回合、轮到本机那条也由 `ResetClock` 调本方法**一次**）；
+        /// ② <see cref="AfterNetEndsTurnApplied"/> 的 `else` 支 —— 回放 / 重连重放 / 单机 / 未轮到我 / 已结束那几档保持原样
+        ///    只补抬头、⛔ 不动时钟。**联机活局轮到本机那一档走 ①，⛔ 那里不再另调本方法**（否则抬头 / 1.5 s hold 双触发）。</para>
         ///
-        /// ⚠️ 闸在这里**再做一遍**（`ResetClock` 已经筛过，联机那一支没有）—— 免得将来多一个调用点就漏闸。</summary>
+        /// ⚠️ 闸在这里**再做一遍**（`else` 支那几档没有经过 `ResetClock` 的 `myTurnNow` 筛）—— 免得将来多一个调用点就漏闸。</summary>
         void ShowYourTurnHeadsUp()
         {
             if (Ctx == null || Ctx.IsOver || Ctx.Active != _me) return;
