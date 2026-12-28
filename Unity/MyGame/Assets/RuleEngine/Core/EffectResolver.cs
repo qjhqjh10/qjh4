@@ -18351,7 +18351,8 @@ namespace RuleEngine
             {
                 int presence = abilityCard.AbilityTriggerPresence(triggerName);
                 int granted = Enchantments.RunGrantedEnvAbility(ctx, abilityCard, owner, actingCard, who);
-                bool __enchRan = RunActiveEnchantmentTriggerOf(ctx, abilityOwnerUnit, triggerName, owner, actingCard, targetCard); if (__enchRan || granted > 0) return true;   // 🔴 2026-10-29（`B97_W35` · 账 L1278 残余②）：原版 `RawCardScript__TriggerAbilities.c:50-190` 在「自己那趟」之后**必定**再扫一趟「`thisCard` 身上 `activeEnchantments` 里未 spent 的附魔卡的同一 trigger」（跟自己那趟有没有正文**无关**）；`RunGrantedEnvAbility` 是 `spellType 200` 的**另一条链**（环境卡挂载，判据 `Enchantments.RunGrantedEnvAbility` 的头注），保留调用但⛔ 不再拿它冒充这一跳
+                int ownMana = (abilityCard.SpellType == Enchantments.SpellTypeOffensiveCard && string.Equals(triggerName, "ThisCardPlayed", System.StringComparison.OrdinalIgnoreCase)) ? RunOwnManaBuffRowsOfCard(ctx, abilityCard, owner, 0, who) : 0;   // 🔶 B463-WP-R02：环境卡**自己的** ca60 开局行（原版 PlayAbility.c:685-721 → AddManaBuff/ResolveManaBuff）交给 B115 同一执行器；这些行不进 _enchantGrants、不挂 ActiveEnchantment ⇒ 其它两路跑不到，且只在本入口跑一次
+                bool __enchRan = RunActiveEnchantmentTriggerOf(ctx, abilityOwnerUnit, triggerName, owner, actingCard, targetCard); if (__enchRan || granted > 0 || ownMana > 0) return true;   // 🔴 2026-10-29（`B97_W35` · 账 L1278 残余②）：原版 `RawCardScript__TriggerAbilities.c:50-190` 在「自己那趟」之后**必定**再扫一趟「`thisCard` 身上 `activeEnchantments` 里未 spent 的附魔卡的同一 trigger」（跟自己那趟有没有正文**无关**）；`RunGrantedEnvAbility` 是 `spellType 200` 的**另一条链**（环境卡挂载，判据 `Enchantments.RunGrantedEnvAbility` 的头注），保留调用但⛔ 不再拿它冒充这一跳
                 ctx.Log($"{who}：原版 `TriggerOtherCardAbility` 要让「{abilityCard.Name}」按 {triggerName.ToUpperInvariant()} 跑它自己的能力，"
                       + $"但本版这条能力的正文**解析不出来**（`AbilityTriggerPresence` = {presence}）—— **这一跳没有生效**");
                 return false;

@@ -4261,14 +4261,28 @@ namespace RuleEngine
                 }
                 // 能力树 → 逐 ability 的 `targetsAffected`（`-1` 保持「这一格是缺键」，⛔ 不压成 0）
                 var abilityTargets = new List<CardDef.AbilityTargetSpec>();
+                List<CardDef.AbilityManaBuffSpec> envMana = null;   // 🔶 B463-WP-R02：环境卡自己的 ca60 manaBuff 真值行（ASH59/SW63/AM65 开局双方+1）→ CardDef.AbilityManaBuffAt 载荷
                 if (c.abilities != null)
                 {
-                    foreach (var a in c.abilities)
+                    for (int ai = 0; ai < c.abilities.Length; ai++)
                     {
+                        var a = c.abilities[ai];
                         if (a == null || a.logic == null) { abilityTargets.Add(null); continue; }
                         var ta = new int[a.logic.Length];
                         for (int i = 0; i < a.logic.Length; i++)
-                            ta[i] = a.logic[i] != null ? a.logic[i].targetsAffected : -1;
+                        {
+                            var lg = a.logic[i];
+                            ta[i] = lg != null ? lg.targetsAffected : -1;
+                            if (lg == null || lg.manaAmount < 0) continue;          // -1 = 真值里没有 manaBuff 键（≠ 0）
+                            if (a.trigger != 0 || lg.chosenAbility != 60) continue; // 只挂 ThisCardPlayed 的 ca60 开局行（本表现读仅 3 行：ASH59 / SW63 / AM65）
+                            if (envMana == null) envMana = new List<CardDef.AbilityManaBuffSpec>(2);
+                            envMana.Add(new CardDef.AbilityManaBuffSpec
+                            {
+                                Ab = ai, Lg = i, ManaAmount = lg.manaAmount,
+                                FriendlyPlayer = lg.manaFriendlyPlayer, EnemyPlayer = lg.manaEnemyPlayer,
+                                CreateMana = lg.manaCreateMana, RefillMana = 0,   // 本表只导出四格；三张现读均为 createMana=1（无 refill 行）
+                            });
+                        }
                         abilityTargets.Add(new CardDef.AbilityTargetSpec { Trigger = a.trigger, TargetsAffected = ta });
                     }
                 }
@@ -4297,6 +4311,10 @@ namespace RuleEngine
                                       //    ⛔ 别自己发明一个。
                                       abilityTargets: abilityTargets.Count > 0 ? abilityTargets : null);
                 def.AttachCardType(c.cardType);
+                if (envMana != null)
+                {
+                    def.AttachAbilityManaBuff(envMana.ToArray());   // 🔶 B463-WP-R02：只给有 manaBuff 真值行的环境卡挂载荷（现读 3 张）；B115 现有 RunManaBuffRowOfEnchantment 直接消费
+                }
                 list.Add(def);
             }
             _offensiveEnvCards = list;

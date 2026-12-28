@@ -1007,6 +1007,41 @@ namespace RuleEngine
             return applied;
         }
 
+        /// <summary>🔶 B463-WP-R02：**环境卡自己的** `ThisCardPlayed` `ca60 buffMana` 真值行（不是附魔模板）→ 复用同一份 B115 行执行器。
+        /// <para>调用点只有 `RuleCore.RunAbilityOfAnotherCard` 的正文空分支，且限 `SpellType==200` 进攻卡 + `triggerName=="ThisCardPlayed"`；
+        /// 每次开局环境入口（`BattleDriver.ApplyEnvWarlordAbilityOnce`）只调一次。这些行不进 `_enchantGrants`、也不挂成 `ActiveEnchantment`，
+        /// 所以不会被 `FireEnchantmentAbilitiesByNumber` / `RunEnchantmentLogicRowsByKeyword` 再跑一遍（⛔ 双发）。</para>
+        /// <para>🔴 首版用 `card.TriggerAbilityRowsOf(triggerNumber)` 在真实 Unity 路径恒 `null`：环境卡 `CardDef` 构造时**只灌了
+        /// `abilityTargets`/`abilityTriggers`/`AbilityManaBuff`，从未 `AttachTriggerAbilityIndices`** ⇒ 改为直接遍历真值 DTO
+        /// `CardDatabase.OffensiveEnvAbilitiesOf(card.Id)`（与 `EnsureOffensiveEnvFrom` 同一份 `offensive_env_cards.json`）。</para>
+        /// <para>`RunManaBuffRowOfEnchantment` 本来就不使用 `carrier`（只用 `ctx/card/row`）；传 `null` 保持同一实现，⛔ 不复制规则。</para></summary>
+        internal static int RunOwnManaBuffRowsOfCard(BattleContext ctx, CardDef card, int owner, int triggerNumber, string by)
+        {
+            if (ctx == null || card == null) return 0;
+            var abilities = CardDatabase.OffensiveEnvAbilitiesOf(card.Id);
+            if (abilities == null || abilities.Length == 0) return 0;
+            int applied = 0;
+            for (int ai = 0; ai < abilities.Length; ai++)
+            {
+                var a = abilities[ai];
+                if (a == null || a.logic == null || a.trigger != triggerNumber) continue;
+                for (int li = 0; li < a.logic.Length; li++)
+                {
+                    var lg = a.logic[li];
+                    if (lg == null || lg.chosenAbility != ChosenBuffMana) continue;
+                    var mb = card.AbilityManaBuffAt(ai, li);
+                    if (mb == null) continue;
+                    var row = new CardDef.TriggerAbilityIndexSpec
+                    {
+                        Ab = ai, Lg = li, Trigger = a.trigger, TriggerValue = 0, Ca = ChosenBuffMana,
+                        Ta = lg.targetsAffected, Pa = lg.playersAffected, Fm = 0, Mult = 0,
+                    };
+                    applied += RunManaBuffRowOfEnchantment(ctx, owner, null, card, row, by);
+                }
+            }
+            return applied;
+        }
+
         /// <summary>`ProcessManaBuff`（一侧）—— 优先级照原版 `:38-104` 的 else-if 链：
         /// `spiritStoneMana` → `faithMana` → `questPoints` → 普通法力（`createMana` / `refillMana`）。</summary>
         static int ProcessManaBuffForSide(BattleContext ctx, int side, UnitState carrier,

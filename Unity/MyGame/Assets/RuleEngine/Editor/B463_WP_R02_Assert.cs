@@ -21,7 +21,9 @@
 //                 RunAbilityOfAnotherCard 只挂 ca30/40 的附魔、不执行环境卡自己的 ca60 行。
 //           GAP 计入单独的 Gap 计数（不是 Fail：它们是尚未接线的真实缺口读数；若哪天真接上，该条自动变成 PASS）。
 //
-// 预期（修正手牌夹具后的静态预测；首跑实得 pass=20 fail=1 gap=8，唯一 FAIL 是本夹具漏 Add 手牌）：[B463R02] TOTAL pass=21 fail=0 gap=8。
+// 预期（静态预测；首版只读基线实跑为 pass=21 fail=0 gap=8）：WP-R02 第一步落地后 ASH59 / AM65 / SW63 三条 GAP 转为 PASS，
+//   [B463R02] TOTAL pass=24 fail=0 gap=5（剩余 5 条为 UM51×2 / DA64 / BL60×2 的 When 事件派发缺口）。
+// 第二步落地后预期 pass=29 fail=0 gap=0。
 // 独立运行：Unity -batchmode -projectPath d:/4/Unity/MyGame -executeMethod B463_WP_R02_Assert.Run -quit -logFile <日志>
 // 不启动场景/Player/服务端；不写盘；不碰真实存档。
 using System;
@@ -207,7 +209,7 @@ public static class B463_WP_R02_Assert
                       + " owner(P0) ench " + b0 + "->" + a0 + " [" + EnchIds(ps) + "]"
                       + " opp(P1) ench " + b1 + "->" + a1 + " [" + EnchIds(os) + "]";
         if (string.IsNullOrEmpty(expectTpl))
-            Ok(card != null && !ran && a0 == b0 && a1 == b1, "PIN.attach." + envId + ".noEnchantmentAttached", detail);
+            Ok(card != null && ran && a0 == b0 && a1 == b1, "PIN.attach." + envId + ".noEnchantmentAttached", detail + " (ran=True 来自该卡自己的开局 ca60 能量行；仍不挂任何附魔)");
         else
             Ok(card != null && ran && a0 - b0 == 1 && a1 - b1 == 0 && HasEnch(ps, expectTpl),
                "PIN.attach." + envId + ".toOwnerWarlord." + ShortName(expectTpl), detail + " expectTpl=" + ShortName(expectTpl));
@@ -352,8 +354,10 @@ public static class B463_WP_R02_Assert
         int m0 = ctx.Players[0].MaxEnergy, m1 = ctx.Players[1].MaxEnergy;
         bool applied = ApplyEnv(ctx, Get(env, envId), 0);
         int dm0 = ctx.Players[0].MaxEnergy - m0, dm1 = ctx.Players[1].MaxEnergy - m1;
-        GapExpect(dm0 == 1 && dm1 == 1, "GAP." + envId + ".matchStart.bothPlayersGain1Energy",
-                  "RunAbilityOfAnotherCard(ThisCardPlayed, seat=P0) returned=" + applied + " -> MaxEnergy delta P0=" + dm0 + " P1=" + dm1 + " | card text expects both +1");
+        int ce0 = ctx.Players[0].Energy, ce1 = ctx.Players[1].Energy;
+        GapExpect(dm0 == 1 && dm1 == 1 && ce0 == 10 && ce1 == 10 && applied, "GAP." + envId + ".matchStart.bothPlayersGain1Energy",
+                  "RunAbilityOfAnotherCard(ThisCardPlayed, seat=P0) returned=" + applied + " -> MaxEnergy delta P0=" + dm0 + " P1=" + dm1
+                  + " current Energy P0=" + ce0 + " P1=" + ce1 + " (createMana：只抬上限+permanent bonus，当前能量应不动) | card text expects both +1");
     }
 
     static void FeastGap(List<CardDef> pool, List<CardDef> env, int seed, int dyingSide)
