@@ -43,6 +43,8 @@ namespace CardPresentation
         static readonly Color CloudPendingColor = new Color(1f, 0.84f, 0.25f, 1f);
 
         // ---- 在途闸（全部只在主线程读写；回调第一句清零）----
+        /// <summary>🆕 会话462 云存档：登出前正在限时冲刷账号档（防重复点击；完成后才调 RequestLogout）。</summary>
+        bool _cloudLogoutInFlight;
         /// <summary>账号页 Register 请求在途（防双击重复提交）。</summary>
         bool _cloudRegisterInFlight;
         /// <summary>登录弹窗 Login 请求在途。⛔ `TickLoginWait` 见它直接 return（不是写在这一档的旧离线等待）。</summary>
@@ -142,34 +144,62 @@ namespace CardPresentation
         /// 默认关 / 离线 / 仅本地 `SignIn` 自检注入（`Registered` 但非云在线）⇒ false，维持原版隐藏。</summary>
         public bool AccountCloudLogoutVisible
         {
-            get { return AccountState.IsCloudOnline && SocialCloudRuntime.Enabled; }
+            // 🆕 会话462 · 严格照原版离线 PC：AccountTab 预建的 Logout Button 恒隐藏（原版 Refresh 从不点亮它）；
+            //   可见的退出入口是登录窗里登录钮正上方的「游客模式」钮（SettingsWindow.AccountGuestUi.cs）。
+            //   Editor 旧宿主（AccountGuestPolicy.Active=false）保留会话454 的便利显示，避免旧断言全红。
+            get
+            {
+                if (AccountGuestPolicy.Active) return false;
+                return AccountState.IsCloudOnline && SocialCloudRuntime.Enabled;
+            }
         }
 
-        /// <summary>🔶 自己设计（非原版 · 服务器相关）：登出。尽力通知 `presence.offline`（不等待/不重试）并清云会话；
-        /// 再清账号页内存云在线态并刷新回未登录版式（`RefreshAccount` 同时把 `Logout Button` 关回隐藏、恢复注册钮与可编辑输入框）。</summary>
+        /// <summary>🔶 自己设计（非原版 · 服务器相关）：登出/游客模式钮 = AccountSessionController.RequestLogout：
+        /// 提交 guest 产品身份（切回 profiles/guest）→ 尽力 presence.offline + 清内存云会话/删 DPAPI 令牌 → 真实 Player 受控重启。
+        /// 不是只清内存：原版离线「登出回登录前游客档」的 D4 等价。</summary>
         void CloudAccountLogout()
         {
+            if (_cloudLogoutInFlight) return;   // 🆕 会话462 云存档：登出前冲刷在途，防重复提交
+            // 🆕 会话462 云存档：登出前先把账号档里尚未上传的改动限时 PUT 一次（只上行；失败也继续登出，本地脏档留给下次登录对账）。
+            //    FlushBeforeLogout 无需上传时会同步回调；需要网络时在主线程 Tick 完成后回调。回调里再提交 RequestLogout。
+            if (AccountSessionController.IsLoggedIn && SocialCloudRuntime.Enabled)
+            {
+                _cloudLogoutInFlight = true;
+                AccountCloudSave.FlushBeforeLogout(delegate(bool flushed)
+                {
+                    _cloudLogoutInFlight = false;
+                    try { CloudAccountLogoutCommit(flushed); }
+                    catch (Exception e) { Debug.LogWarning("[Settings][SocialCloud] 登出冲刷回调异常：" + e.GetType().Name); try { CloudAccountLogoutCommit(false); } catch (Exception) { } }
+                });
+                if (_cloudLogoutInFlight) CloudAccountShow("正在保存云端存档…", Color.white, "logout flush -> 请求在途（限时；失败不阻断登出）");
+                return;
+            }
+            CloudAccountLogoutCommit(false);
+        }
+
+        void CloudAccountLogoutCommit(bool preflushOk)
+        {
             string before = "";
-            try
-            {
-                var st = SocialCloudRuntime.Status;
-                if (st != null) before = st.Mode ?? "";
-            }
-            catch (Exception) { before = ""; }
-            try
-            {
-                SocialCloudRuntime.Logout();   // 同步：清令牌/身份回 OfflineGuest；在途认证/心跳的迟到回调作废（cancelled）
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("[Settings][SocialCloud] 🔶 account.logout threw " + e.GetType().Name);
-            }
-            AccountState.ClearCloudOnline();
-            AccountState.SignOut();
+            try { var st = SocialCloudRuntime.Status; if (st != null) before = st.Mode ?? ""; } catch { before = ""; }
             _cloudLoginSubmittedName = "";
             _cloudRegisterSubmittedName = "";
-            RefreshAccount();   // Registered 已回 false：RefreshAccount 隐藏 Logout、恢复 Register 钮与可编辑空输入框；on=false ⇒ 不会弹订阅窗
-            Debug.Log("[Settings][SocialCloud] 🔶 账号页 Logout：自有云登出（before=" + before + " -> offline_guest）；已回退离线游客 / 本地离线模拟照常；Logout 钮已随 RefreshAccount 关回隐藏");
+            string err;
+            AccountLogoutOutcome outcome = AccountSessionController.RequestLogout(out err);
+            if (outcome == AccountLogoutOutcome.Failed)
+            {
+                Debug.LogWarning("[Settings][SocialCloud] 退出登录失败：" + (err ?? "?") + "（保持当前账号，不切档）");
+                CloudAccountShow(string.IsNullOrEmpty(err) ? "退出登录失败，请稍后重试" : ("退出登录失败：" + err), AcErrColor, "logout failed");
+                return;
+            }
+            if (outcome == AccountLogoutOutcome.AlreadyGuest)
+            {
+                try { MessageToast.Show("当前已是游客模式", false); } catch { }
+                RefreshAccount();
+                return;
+            }
+            // LoggedOutInProcess（Editor/自检）或 Restarting（真实 Player：旧实例 Application.Quit 已由控制器调用）
+            RefreshAccount();
+            Debug.Log("[Settings][SocialCloud] 账号页退出登录（" + before + " -> offline_guest）：产品身份 guest，游客档 profiles/guest；云端登出前冲刷=" + (preflushOk ? "已同步/无需上传" : "未上传成功（本地脏档保留，下次登录对账）") + "；结果=" + outcome);
         }
 
         // ============================================================ 可选：云游客入口（留给后续 UI / 自检；⛔ 不挂到任何原版隐藏钮上）
@@ -179,6 +209,13 @@ namespace CardPresentation
         /// 目前**没有可见按钮**调用它（原版账号页没有云游客控件，本笔不加自绘控件）。</summary>
         public void AccountContinueAsCloudGuest()
         {
+            if (AccountGuestPolicy.Active)
+            {
+                // 🆕 会话462：真实 Player 不启用隐形的「云游客」入口 —— 产品游客 = 离线游客（本地 profiles/guest），
+                //   不是服务端随机分配 pid 的云游客；「游客模式」钮走 AccountLogout 回本地游客档。仅 Editor 旧用例保留 API。
+                Debug.Log("[Settings][SocialCloud] 🔶 account.guest ignored：产品两态只认离线游客/登录账号；云游客无可见入口、不参与身份");
+                return;
+            }
             if (!SocialCloudRuntime.Enabled)
             {
                 Debug.Log("[Settings][SocialCloud] 🔶 account.guest ignored：自有云未启用 ⇒ 保持离线游客（逐字旧行为）");
@@ -213,10 +250,13 @@ namespace CardPresentation
             if (r != null && r.Success)
             {
                 string nm = !string.IsNullOrEmpty(r.Name) ? r.Name : submitted;
-                // 仅内存云在线态（服务端名 + 服务端 pid）；⛔ 不写盘、不伪造 PlayFab。
-                AccountState.SetCloudOnline(nm, r.Pid);
-                Debug.Log("[Settings][SocialCloud] 🔶 account.register 成功：mode=" + (r.ModeName ?? "") + " pid=" + (r.Pid ?? "") + " -> 自有云在线（复用原版已登录版式）");
+                // 🆕 会话462 · 照原版离线：注册（含同设备前两账号自动批准 active）**不自动登录**，不写账号身份、不切档、不装会话。
+                //   提示玩家自己点「切换账户」用新账号登录；成功提示走原生 toast，不覆盖账号页常驻红字。
+                Debug.Log("[Settings][SocialCloud] account.register 成功（未登录）：pid=" + (r.Pid ?? "") + " state=" + (r.State ?? "") + " ⇒ 保持离线游客/原状态，请玩家自行登录");
                 if (this == null) return;
+                string okMsg = "注册成功（同一设备前两个账号自动通过），请点「切换账户」用新账号登录";
+                try { MessageToast.Show(okMsg, false); } catch { }
+                CloudAccountShow(okMsg, Color.white, "register active(register-only；未登录)");
                 RefreshAccount();
                 return;
             }
@@ -241,11 +281,84 @@ namespace CardPresentation
             string submitted = _cloudLoginSubmittedName ?? "";
             _cloudLoginSubmittedName = "";
 
+            // 🆕 会话462 云存档：注册账号登录成功、且不是同账号热刷新 ⇒ 在 AcceptLogin 提交身份之前异步预取新 pid 云档。
+            //    · 预取期间保持登录等待态（_cloudLoginInFlight=true ⇒ TickLoginWait 不扣时、不提前收尾）。
+            //    · 无档/有档已落地 → CanSwitch=true → 走原 AcceptLogin（DPAPI/闸/写身份/受控重启）。
+            //    · 云不可达/坏包/外来载荷 → CanSwitch=false → 这里回滚本次新云会话，保持原身份原档、登录窗给暂时提示。
+            if (r != null && r.Success && !r.IsGuest)
+            {
+                string pid = r.Pid ?? "";
+                bool sameAccount = AccountSessionController.IsLoggedIn && string.Equals(AccountSessionController.AccountPid, pid, StringComparison.Ordinal);
+                if (!sameAccount && SocialCloudRuntime.Enabled)
+                {
+                    _cloudLoginInFlight = true;   // 继续等待：云存档预取完成后才收尾
+                    SocialCloudResult captured = r;
+                    string submittedCaptured = submitted;
+                    Debug.Log("[Settings][SocialCloud] account.login 成功 → 先读取云存档（pid=" + pid + "），完成后再提交账号切换");
+                    try
+                    {
+                        AccountCloudSave.PrepareLoginSwitch(captured, delegate(AccountCloudLoginPlan plan)
+                        {
+                            _cloudLoginInFlight = false;
+                            if (plan == null || !plan.CanSwitch)
+                            {
+                                string code = plan != null ? (plan.ErrorCode ?? "") : "null_plan";
+                                string msg = plan != null && !string.IsNullOrEmpty(plan.ErrorMessage) ? plan.ErrorMessage : "云端存档暂时读不到，账号未切换，请稍后重试";
+                                Debug.LogWarning("[Settings][SocialCloud] 云存档预取未通过 code=" + code + " ⇒ 保持原身份/原档，回滚本次新云会话");
+                                try { SocialCloudRuntime.Logout(); } catch (Exception) { }   // 尚未写 DPAPI 令牌/身份；只撤运行时新会话
+                                try { if (this != null) LoginShowMessage(msg, Color.red); } catch (Exception) { }
+                                return;
+                            }
+                            try { CloudCommitAccountLogin(captured, submittedCaptured, plan); }
+                            catch (Exception e)
+                            {
+                                Debug.LogWarning("[Settings][SocialCloud] 云存档预取后提交登录异常：" + e.GetType().Name);
+                                try { SocialCloudRuntime.Logout(); } catch (Exception) { }
+                                try { if (this != null) LoginShowMessage("登录切换失败，已保持原身份，请稍后重试", Color.red); } catch (Exception) { }
+                            }
+                        });
+                    }
+                    catch (Exception e)
+                    {
+                        _cloudLoginInFlight = false;
+                        Debug.LogWarning("[Settings][SocialCloud] 云存档预取派发异常：" + e.GetType().Name + " ⇒ 保持原身份/原档");
+                        try { SocialCloudRuntime.Logout(); } catch (Exception) { }
+                        LoginShowMessage("云端存档暂时读不到，账号未切换，请稍后重试", Color.red);
+                    }
+                    return;
+                }
+            }
+            CloudCommitAccountLogin(r, submitted, null);
+        }
+
+        /// <summary>🆕 会话462：账号登录的统一提交（云存档预取通过后 / 同号热刷新 / 失败回包共用）。</summary>
+        void CloudCommitAccountLogin(SocialCloudResult r, string submitted, AccountCloudLoginPlan plan)
+        {
             if (r != null && r.Success)
             {
                 string nm = !string.IsNullOrEmpty(r.Name) ? r.Name : submitted;
-                AccountState.SetCloudOnline(nm, r.Pid);
-                Debug.Log("[Settings][SocialCloud] 🔶 account.login 成功：mode=" + (r.ModeName ?? "") + " pid=" + (r.Pid ?? "") + " guest=" + r.IsGuest + " -> 自有云在线");
+                if (r.IsGuest)
+                {
+                    LoginShowMessage("云游客会话不是账号登录，请使用玩家名与密码登录", Color.red);
+                    try { SocialCloudRuntime.Logout(); } catch { }
+                    return;
+                }
+                string errMsg;
+                AccountLoginOutcome outcome = AccountSessionController.AcceptLogin(r, submitted, out errMsg);
+                if (outcome == AccountLoginOutcome.Failed)
+                {
+                    Debug.LogWarning("[Settings][SocialCloud] account.login 成功回包但账号未切换：" + (errMsg ?? "?") + " ⇒ 保持原身份/原档");
+                    LoginShowMessage(string.IsNullOrEmpty(errMsg) ? "登录失败，请稍后重试" : errMsg, Color.red);
+                    return;
+                }
+                string cloudTag = plan == null ? "" : (plan.AppliedCloud ? ("；云存档已应用 rev=" + plan.Rev + " files=" + plan.FileCount + (string.IsNullOrEmpty(plan.BackupName) ? "" : (" 旧本地备份=" + plan.BackupName))) : (plan.CloudHadSave ? "；云存档已预取" : "；云端无档（新账号档，不复制游客档）"));
+                Debug.Log("[Settings][SocialCloud] account.login 成功：pid=" + (r.Pid ?? "") + " guest=" + r.IsGuest + " outcome=" + outcome
+                          + (outcome == AccountLoginOutcome.Restarting ? "（身份已提交，受控重启/手动重开兜底）" : "（同号热更新或自检模式）") + cloudTag);
+                if (outcome == AccountLoginOutcome.HotUpdated)
+                {
+                    // 同号热刷新 / Editor 非交互：立即请求一次对账（新进程重启路径由启动钩子自行对账）。
+                    try { AccountCloudSave.RequestSync("login"); } catch (Exception) { }
+                }
                 if (this == null) return;
                 if (_lwLoading != null) _lwLoading.gameObject.SetActive(false);
                 if (_lwError != null) _lwError.SetColor(AcErrColor);
@@ -260,7 +373,7 @@ namespace CardPresentation
             string mode = r != null ? (r.ModeName ?? "") : "";
             if (CloudIsPending(r))
             {
-                // 待审批（含注册 pending 后再登录被 403 account_pending 拒）：黄字提示、窗保持打开、输入框与钮按长度闸恢复、未登录。
+                // 待审批（含注册 pending 后再登录被 403 account_pending 拒）：黄字提示，窗保持打开、输入框与钮按长度闸恢复、未登录。
                 LoginShowMessage(CloudMsgPendingLogin, CloudPendingColor);
                 Debug.Log("[Settings][SocialCloud] 🔶 account.login 待审批：runtime state=" + mode + " code=" + code + " http=" + http + "；窗保持打开，未登录");
                 return;
@@ -268,7 +381,7 @@ namespace CardPresentation
             bool transport = CloudIsTransportFailure(r);
             string msg = CloudAuthFailureMessage(r, false);
             LoginShowMessage(msg, Color.red);
-            Debug.LogWarning("[Settings][SocialCloud] 🔶 account.login 失败：code=" + code + " http=" + http + " mode=" + mode + (transport ? " -> 无法连接自有云，离线游客回退（未写账号态）" : " -> 被拒绝（未写账号态）") + "；窗保持打开");
+            Debug.LogWarning("[Settings][SocialCloud] 🔶 account.login 失败：code=" + code + " http=" + http + " mode=" + mode + (transport ? " -> 无法连接自有云，离线游客回退（未写账号态）" : " -> 被拒绝（未写账号态）"));
         }
 
         void CloudOnGuestResult(SocialCloudResult r)

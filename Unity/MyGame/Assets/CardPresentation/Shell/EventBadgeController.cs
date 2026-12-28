@@ -27,8 +27,8 @@
 //     · provider = `LocalEventRewardBadgeProvider`（本文件尾部）：只读 `MilestoneLocalSimulation.TakeLocalSnapshot()`，
 //       5 档里 `state == Unlocked`（够分且未领）的档数 > 0 ⇒ 每档发一条；0 档 ⇒ 不发；
 //     · 渲染 = 主菜单 **REWARDS** 导航钮（左竖第 4 颗，0-based `idx = MainMenuRuntime.RewardsNavIndex = 3`，`NavItemShown(3) == true`）
-//       ⚠️ 2026-12-27（会话455 · 用户口径）：奖励（Rewards）界面隐藏（`MainMenuRuntime.RewardsHidden = true` ⇒ `NavItemShown(3) == false`）⇒ 该钮整颗 `SetActive(false)`、不建命中区，
-//       本回落角标的定义/provider 接线**保留但不再显示**（无处可见）；未删本地奖励逻辑，恢复 = `RewardsHidden` 改回 `false`。
+//       🆕 2026-12-28（会话462 · 用户口径「奖励不再隐藏」）：`MainMenuRuntime.RewardsHidden = false` ⇒ `NavItemShown(3) == true`，
+//       该钮恢复 active + 命中区，本回落角标的定义/provider 经 `BadgeWiring.Attach` 照常生效、**可见可点**（2026-12-27 会话455 曾临时隐藏 ⇒ 当时不显示）。
 //       上**原版就有**的 `Badge Highlight` + `OneText`（`UiBadgeNotification`，接线见 `MainMenuRuntime.NavBadgeDefs(3)`）—— 复用既有官方样式红点，不自造美术、
 //       ⛔ 不改 `EventBadge.Bind(...)` 的 6 件契约 / 8 拍时间轴 / `ShowNotification` 的既有语义；
 //     · 🔴 N-07d 更正（运行期实证 `_tmp_view/s453_accept/player_s453a.log`）：N-07b 原把定义/provider 挂在 **EVENT** 导航钮（左竖第 6 颗，`idx >= 5`），
@@ -169,8 +169,8 @@ namespace CardPresentation
     //   在**REWARDS 导航钮**（左竖第 4 颗，`idx = MainMenuRuntime.RewardsNavIndex = 3`）上显示「本地可领未领的活动奖励档数」，
     //   由 `UiBadgeNotificationManager.GetCount` 与 REWARDS 原有 `RewardsBadge` 聚合计数（Missions/Campaign/Forge）逐条求和。
     //   🔴 N-07d：原 N-07b 挂在 EVENT 钮（idx 5）—— 那颗恒隐藏（`NavItemShown(5)==false`）⇒ 已移到 REWARDS 钮；EVENT 钮保持隐藏。
-    //   ⚠️ 2026-12-27（会话455 · 用户口径）：奖励界面隐藏（`MainMenuRuntime.RewardsHidden = true`）⇒ REWARDS 钮也隐藏，本回落角标**不显示**
-    //      （provider 与定义保留、只读无害；恢复 = `RewardsHidden` 改回 `false`）。见 `MainMenuRuntime.NavBadgeDefs(3)`。
+    //   🆕 2026-12-28（会话462 · 用户口径「奖励不再隐藏」）：`MainMenuRuntime.RewardsHidden = false` ⇒ REWARDS 钮恢复显示，本回落角标随钮**照常显示**、可点
+    //      （2026-12-27 会话455 曾临时隐藏；定义/provider 一直保留）。见 `MainMenuRuntime.NavBadgeDefs(3)`。
     //   判据与边界 → `EventBadgeController.cs` 文件头「N-07b/N-07d 本地回落」段。
 
     /// <summary>🔶 自己设计（非原版）：本地活动奖励回落角标的通知类型（一条 = 一档够分且未领的本地小冲突里程碑奖励）。
@@ -184,7 +184,7 @@ namespace CardPresentation
     /// 小冲突活动模拟：进度分 = 本机真实小冲突胜场 × 10，5 档阈值/奖励为内嵌自设计配置，已领档数落本机存档）；
     /// 5 档表里 `state == GenericScoringMilestoneState.Unlocked`（分已够、尚未领）的档数 = N：</para>
     /// <list type="bullet">
-    /// <item>N &gt; 0 ⇒ 发 N 条 <see cref="LocalEventRewardBadge"/> ⇒ **REWARDS 导航钮**（左竖第 4 颗，idx=3；⚠️ 2026-12-27 起按 `RewardsHidden` 隐藏 ⇒ 角标不显示，恢复后此条成立）红点计数 = REWARDS 原有聚合计数 + N（`UiBadgeNotification.Show()`）；</item>
+    /// <item>N &gt; 0 ⇒ 发 N 条 <see cref="LocalEventRewardBadge"/> ⇒ **REWARDS 导航钮**（左竖第 4 颗，idx=3；🆕 2026-12-28 起 `RewardsHidden = false` 钮已恢复显示 ⇒ 角标照常显示并计入）红点计数 = REWARDS 原有聚合计数 + N（`UiBadgeNotification.Show()`）；</item>
     /// <item>N == 0（新档/未达第一档/已全部领完）⇒ 一条都不发 ⇒ 本地贡献 0（REWARDS 红点只剩原有 Missions/Campaign/Forge 计数；都为 0 才隐藏），**不编提示**；</item>
     /// <item>读状态异常 ⇒ 当 0 条处理并出声，不编提示。</item>
     /// </list>
@@ -198,10 +198,10 @@ namespace CardPresentation
         /// <summary>数据源标签（诊断/日志用）。</summary>
         public const string SourceLabel = "MilestoneLocalSimulation.TakeLocalSnapshot（本地小冲突活动模拟；🔶 自己设计（非原版），非官方 LiveOps 数据）";
 
-        /// <summary>口径摘要（诊断/日志用）。⚠️ 2026-12-27（会话455 · 用户口径）：奖励界面隐藏（`MainMenuRuntime.RewardsHidden = true`）⇒
-        /// 宿主 REWARDS 导航钮整颗 `SetActive(false)`、不建命中区 ⇒ 本回落角标**不显示、点不到**；定义/provider 只读保留，恢复 = `RewardsHidden` 改回 `false`。</summary>
+        /// <summary>口径摘要（诊断/日志用）。🆕 2026-12-28（会话462 · 用户口径「奖励不再隐藏」）：`MainMenuRuntime.RewardsHidden = false` ⇒
+        /// 宿主 REWARDS 导航钮恢复 active + 命中区 ⇒ 本回落角标随钮**照常显示、可点**（2026-12-27 会话455 曾临时隐藏）；定义/provider 照常只读求值。</summary>
         public const string RuleNote =
-            "🔶 自己设计（非原版）：本地回落角标的设计宿主 = REWARDS 导航钮（左竖第 4 颗，idx=3；EVENT 钮仍隐藏；2026-12-27 起 RewardsHidden=true ⇒ 该钮隐藏、角标不显示）只读 MilestoneLocalSimulation 快照；" +
+            "🔶 自己设计（非原版）：本地回落角标的设计宿主 = REWARDS 导航钮（左竖第 4 颗，idx=3；EVENT 钮仍隐藏；2026-12-28 起 RewardsHidden=false ⇒ 该钮恢复显示、角标随钮显示）只读 MilestoneLocalSimulation 快照；" +
             "计数 = 5 档里 state==Unlocked（够分且未领）的档数与 REWARDS 原有 RewardsBadge 聚合计数相加；>0 亮并显示合计，本地 0 档贡献 0；不写存档/不声称原版 EventBadge prefab";
 
         public Type NotificationType { get { return typeof(LocalEventRewardBadge); } }

@@ -46,6 +46,8 @@ namespace RuleEngine
             foreach (var c in pool)
             {
                 if (c == null || c.Faction != faction) continue;
+                // 会话462：自动凑牌只从玩家可见的官方池抽；13 张自设 `TRANSFORM_*` 与隐藏 `show=0` 不进候选。
+                if (!CardDatabase.IsOfficialVisible(c)) continue;
                 // 🔴 **2026-10-14（`A1867`）：按原版**不能进卡组**的卡，自动凑牌也不许抽它。**
                 //    判据只此一处 = `DeckRules.CannotAddToDeck`（原版 `inventoryOptions != 0 ||
                 //    showInCollectionOptions != 5`，出处 `DeckUtility__ValidateDeckCards.c:68-77`）——
@@ -232,7 +234,8 @@ namespace RuleEngine
             foreach (var c in pool)
             {
                 if (c == null) continue;
-                if (c.Type == "defence") defencePool.Add(c);
+                // 会话462：兜底随机补的防御卡也只从官方可见池取；`index` 仍收全池（已存档卡组/自设玩法照旧解析）。
+                if (c.Type == "defence" && CardDatabase.IsOfficialVisible(c)) defencePool.Add(c);
                 CardDef prev;
                 if (!index.TryGetValue(c.Id, out prev)) { index[c.Id] = c; continue; }
                 // ---- 同名撞车（卡名当 id 的后果）----

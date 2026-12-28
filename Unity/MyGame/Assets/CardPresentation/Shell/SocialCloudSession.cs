@@ -149,6 +149,37 @@ namespace CardPresentation
             LastHttpStatus = httpStatus;
         }
 
+        /// <summary>🆕 会话462：注册被服务端自动批准（active）—— 只记注册结果，**不安装会话令牌、不进入在线态**。
+        /// 原版离线 PC 注册成功不自动登录（要玩家自己点切换账户登录）；_authFrom 保持注册前状态（正常是游客/降级）。</summary>
+        public void CompleteRegisterOnly(SocialCloudAuthResponse r, int httpStatus)
+        {
+            Token = null;
+            Pid = r != null ? (r.pid ?? "") : "";
+            Name = r != null ? (r.name ?? "") : "";
+            ExpiresAt = "";
+            IsGuest = false;
+            BeatCount = 0;
+            Mode = (_authFrom == SocialCloudMode.Connecting) ? SocialCloudMode.OfflineGuest : _authFrom;
+            if (Mode == SocialCloudMode.PendingApproval) Mode = SocialCloudMode.OfflineGuest;
+            LastErrorCode = "";
+            LastHttpStatus = httpStatus;
+        }
+
+        /// <summary>🆕 会话462：从 DPAPI 解密出来的会话快照恢复为 OnlineRegistered（仅启动恢复用；随后应立即 account.refresh 校验/轮换令牌）。</summary>
+        public void RestorePersisted(string token, string pid, string name, string expiresAt)
+        {
+            Token = token ?? "";
+            Pid = pid ?? "";
+            Name = name ?? "";
+            ExpiresAt = expiresAt ?? "";
+            IsGuest = false;
+            BeatCount = 0;
+            Mode = string.IsNullOrEmpty(Token) ? SocialCloudMode.OfflineGuest : SocialCloudMode.OnlineRegistered;
+            _authFrom = Mode;
+            LastErrorCode = "";
+            LastHttpStatus = 0;
+        }
+
         /// <summary>认证请求被语义拒绝（400/403/409 或 2xx 的 ok:false）：退回认证前状态，只记错误码/HTTP 状态。⛔ 不算成功。</summary>
         public void FailAuthSemantic(string code, int httpStatus)
         {

@@ -9843,3 +9843,21 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+# ==========================================================================================
+# 会话462 · desc / descZh 口径备忘（只读审计追加的注释；不改任何逻辑、不改产物一个字节）
+# ==========================================================================================
+# cards_engine.json 的 `desc` 与 `descZh` **不是同一个权威层**，产出/消费时别混：
+#   · `desc`：源 = card_stats.json 的 OCR/PnP 英文抄录（再经 cardface_fixes.json 的 desc 人工修正）。
+#     它是旧扁平自然语言（无 [[..]]/((..)) 标记，属性和图标被改写成 [Melee]/[Spirit Stone] 之类）。
+#     消费方 = RuleEngine 自写的文本规则解析器（EffectText.Parse / IsFullyParsed / SimpleAI /
+#     DeckBuilder.TacticPlayable 等）—— **换官方模板会改规则行为，⛔ 别为显示而全局覆盖**。
+#   · `descZh`：三个写手混在一列（低→高）：zh_cards.json 自译 → 官方 Card_Description/* 原文 →
+#     cardface_fixes.json 的 PnP 人工值。它可能是官方 I2 **模板原串**（带 [[..]]/((..)) 记号，现读约 600+ 张）
+#     或自译/人工中文；RuleEngine 仅 CreatePool 的 Dark Pact 识别把它当线索，不进规则语法解析。
+#   · 原版卡面**显示**的真值不是这两列：原版 = RawCardScript 描述引用 → I2 当前语言模板 →
+#     ModifyLocalization 运行时展开（[[enum]] / ((Key,args)) / $$cardId$$）。D4 屏显走
+#     CardPresentation/Battle/BattleDriver.FaceTextFull：官方 I2 优先（+ Offline 文本补丁），旧列只在缺键时兜底。
+#   · 真正的原版规则输入是 RawCardScript.cardAbilities 等**结构化**字段（本文件派生的 triggerAbilityIndices /
+#     abilitySummon / abilityBuffs / ...）；用扁平 desc 跑规则是 D4 过渡架构。要完全照原版需重写结构化执行引擎
+#     （见 `_tmp_view/s462_agents/hidden_so_and_desc.md` Task B），本轮不改 parser、不重生成主池。

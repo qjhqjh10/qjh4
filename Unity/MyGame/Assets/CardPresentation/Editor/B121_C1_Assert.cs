@@ -211,7 +211,7 @@ public static class B121_C1_Assert
             cards.Create(unownedDef);
             Check(cards.Get(unownedDef) != null && cards.Get(unownedDef).Amount == 0,
                   "COLL-08 前提：`unownedDef` 在背包里是**数量 0** 的条目（`CardOwned` 走背包、答 false）");
-            Check(cards.Get(ownedDef) == null, "COLL-08 前提：`ownedDef` 不在背包 ⇒ 走「给足」口径（= 已拥有）");
+            Check(cards.Get(ownedDef) == null, "COLL-08 前提：`ownedDef` 不在背包 ⇒ 走真实库存兜底 2 张（= 已拥有）");
 
             v1 = ProbeCard("B121_C1_GreyOwned");
             v2 = ProbeCard("B121_C1_GreyUnowned");

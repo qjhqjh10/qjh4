@@ -1219,6 +1219,8 @@ namespace CardPresentation
         /// <para>禁言时**不进编辑**（原版 `CheckChatBan` 把输入框 `interactable = false`）。</para></summary>
         public static void Begin(ChatPanel win)
         {
+            // 🆕 会话462：真实 Player 离线游客不可使用聊天 —— 输入框不进入编辑（账号态照旧）。
+            if (!AccountGuestPolicy.ChatAllowed) { Debug.Log("[Chat][AccountGate] 离线游客：聊天输入被禁（登录账号后可用）"); return; }
             var input = InputOf(win);
             if (input == null)
             {
@@ -1270,6 +1272,8 @@ namespace CardPresentation
         /// <returns>`true` = 真的多了一行（自检读口）；`false` = 空串 / 禁言 / 没有输入框（三种都出声）。</returns></summary>
         public static bool Send(ChatPanel win)
         {
+            // 🆕 会话462：游客兜底 —— 即使有旧窗口实例/直调，也不走云发送也不走本地回显。
+            if (!AccountGuestPolicy.ChatAllowed) { Debug.Log("[Chat][AccountGate] 离线游客：发送被拒（不写本机聊天档、不发云）"); return false; }
             if (win == null)
             {
                 Debug.LogWarning("[Chat] 发送键：没有窗实例 ⇒ 不发（不静默）。");

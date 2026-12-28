@@ -39,6 +39,7 @@ namespace UnityEngine
             PropertyNameCaseInsensitive = false,
         };
         public static T FromJson<T>(string json) { return JsonSerializer.Deserialize<T>(json, Opt); }
+        public static string ToJson(object obj, bool prettyPrint = false) { return JsonSerializer.Serialize(obj, new JsonSerializerOptions(Opt) { WriteIndented = prettyPrint }); }
     }
 
     /// <summary>🆕 2026-10-25（`R11`）：为把 `Data/SimpleAI.cs` 编进探针（`ai` 模式）而加的两个形状。

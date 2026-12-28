@@ -74,7 +74,7 @@ public static class CollectionTabs_Assert
     // ============================================================ A · `Upgradable only`
     static void GroupUpgradableFilter()
     {
-        CardProgress.ResetForTest();               // 出厂态：等级全部 Lv1、拥有数给足（不落盘）
+        CardProgress.ResetForTest();               // 出厂态：等级全部 Lv1、真实库存基线每卡 2 张（不落盘；会话462不再给足 x11/x10）
         var pool = CardDatabase.Load();
         Check(pool != null && pool.Count > 0, "（前提）卡库非空");
         if (pool == null || pool.Count == 0) return;
@@ -84,20 +84,21 @@ public static class CollectionTabs_Assert
         Check(all.Count > 0, "（前提）收藏可见卡池非空（实得 " + all.Count + "）");
         if (all.Count == 0) return;
 
-        // ---- 夹具：保证至少第一张可见卡在 Lv1 时「多余副本够」⇒ CanUpgrade 真（幂等；生产播种本来就是「给足」）----
+        // ---- 夹具（会话462）：新真实库存基线 = 每卡 2 张，初始无多余副本可升；本组专测 Upgradable 真筛，
+        //      故显式用生产 AddOwned 给 c0 补到「卡组上限（分卡型）+ 升满所需副本」，不再假设出厂给足恒可真。 ----
         var c0 = all[0];
         int own0 = CardProgress.Owned(c0.Id, c0.Rarity);
         int cap0 = CardProgress.DeckCap(c0.Rarity, c0.Type);
         int enough = cap0 + (CardProgress.NeedCopies[CardProgress.MaxLevel] - CardProgress.NeedCopies[1]);
         if (own0 < enough) CardProgress.AddOwned(c0.Id, c0.Rarity, enough - own0);
         Check(CardProgress.Level(c0.Id) == 1, "（夹具）「" + c0.Id + "」出厂等级 = 1");
-        Check(CardProgress.CanUpgrade(c0.Id, c0.Rarity),
-              "（夹具）「" + c0.Id + "」Lv1 且多余副本 " + CardProgress.Spares(c0.Id, c0.Rarity) + " ≥ 需要 "
-              + CardProgress.NeedCopies[2] + " ⇒ `CardProgress.CanUpgrade` 真（= 详情窗「升级」钮可按）");
+        Check(CardProgress.CanUpgrade(c0.Id, c0.Rarity, c0.Type),
+              "（夹具）「" + c0.Id + "」Lv1 且多余副本 " + CardProgress.Spares(c0.Id, c0.Rarity, c0.Type) + " ≥ 需要 "
+              + CardProgress.NeedCopies[2] + "（显式 AddOwned 补足）⇒ `CardProgress.CanUpgrade` 真（= 详情窗「升级」钮可按）");
 
-        // ---- 独立期望表：对修前那份**完整可见序**逐张问同一个产品判据 `CanUpgrade` ----
+        // ---- 独立期望表：对修前那份**完整可见序**逐张问同一个产品判据 `CanUpgrade`（分卡型） ----
         var expect = new List<string>();
-        foreach (var c in all) if (CardProgress.CanUpgrade(c.Id, c.Rarity)) expect.Add(c.Id);
+        foreach (var c in all) if (CardProgress.CanUpgrade(c.Id, c.Rarity, c.Type)) expect.Add(c.Id);
         Check(expect.Count > 0, "（前提）期望表非空（实得 " + expect.Count + " / " + all.Count + "）");
 
         var f = DeckFilter.None; f.Upgradable = true;
@@ -138,7 +139,7 @@ public static class CollectionTabs_Assert
 
         // ---- 反证②：把这张升到满级 ⇒ 从结果里消失、总数恰少 1 ----
         CardProgress.SetLevel(c0.Id, CardProgress.MaxLevel);
-        Check(!CardProgress.CanUpgrade(c0.Id, c0.Rarity), "（夹具）升到 Lv" + CardProgress.MaxLevel + " 后 `CanUpgrade` 变假");
+        Check(!CardProgress.CanUpgrade(c0.Id, c0.Rarity, c0.Type), "（夹具）升到 Lv" + CardProgress.MaxLevel + " 后 `CanUpgrade` 变假");
         var gotMax = col.VisibleCards();
         bool stillC0 = false;
         foreach (var c in gotMax) if (c.Id == c0.Id) { stillC0 = true; break; }
@@ -288,7 +289,7 @@ public static class CollectionTabs_Assert
         if (all.Count == 0) return;
         var c0 = all[0];
         int orig = CardProgress.Owned(c0.Id, c0.Rarity);
-        Check(orig > 0, "（前提）全解锁播种下「" + c0.Id + "」拥有数 > 0（实得 " + orig + "）");
+        Check(orig > 0, "（前提）真实库存播种（2 张/卡）下「" + c0.Id + "」拥有数 > 0（实得 " + orig + "）");
         // 造一张「未拥有」：把背包数量压到 0
         CardProgress.AddOwned(c0.Id, c0.Rarity, -orig);
         Check(CardProgress.Owned(c0.Id, c0.Rarity) == 0, "（夹具）把「" + c0.Id + "」拥有数压到 0");

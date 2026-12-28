@@ -2380,12 +2380,12 @@ namespace CardPresentation
                 _email = "";
                 _id = (System.Math.Abs(Environment.TickCount) % 900000000 + 100000000).ToString();
             }
-            /// <summary>离线态 = 旧语义（`_registered`）；云在线时 `Registered` 也返回 true（登录版式复用原版已登录那一支）。</summary>
-            public static bool Registered { get { Load(); return _registered || _cloudOnline; } }
-            /// <summary>离线/自检 = 旧 `_email`；云在线 = 服务端账号名。</summary>
-            public static string Email { get { Load(); return _cloudOnline ? (_cloudName ?? "") : (_email ?? ""); } }
-            /// <summary>离线/自检 = 旧本地随机 id；云在线 = 服务端账号 pid（⛔ 不回落本地随机值）。</summary>
-            public static string PlayerId { get { Load(); return _cloudOnline ? (_cloudPid ?? "") : (_id ?? ""); } }
+            /// <summary>离线态 = 旧语义（`_registered`）；🆕 会话462：产品身份为已登录账号时也返回 true（冷启/重启后靠落盘 identity 恢复原版已登录版式）。</summary>
+            public static bool Registered { get { Load(); return _registered || _cloudOnline || (AccountGuestPolicy.Active && AccountIdentityStore.IsLoggedIn); } }
+            /// <summary>离线/自检 = 旧 `_email`；云在线/已登录产品账号 = 账号名（账号名落盘在 identity.json，不存密码）。</summary>
+            public static string Email { get { Load(); if (_cloudOnline) return _cloudName ?? ""; if (AccountGuestPolicy.Active && AccountIdentityStore.IsLoggedIn) return AccountIdentityStore.AccountName ?? ""; return _email ?? ""; } }
+            /// <summary>离线/自检 = 旧本地随机 id；云在线/已登录产品账号 = 服务端账号 pid（⛔ 不回落本地随机值）。</summary>
+            public static string PlayerId { get { Load(); if (_cloudOnline) return _cloudPid ?? ""; if (AccountGuestPolicy.Active && AccountIdentityStore.IsLoggedIn) return AccountIdentityStore.AccountPid ?? ""; return _id ?? ""; } }
             /// <summary>🔶 自己设计（非原版 · 服务器相关）：当前是否是自建云在线（注册账号或云游客）。</summary>
             public static bool IsCloudOnline { get { Load(); return _cloudOnline; } }
             /// <summary>🔶 自己设计（非原版 · 服务器相关）：自建云注册/登录成功回调写入（服务端名 + 服务端 pid）；只改内存、不落盘、
@@ -2449,11 +2449,13 @@ namespace CardPresentation
                 // 🆕 **2026-10-19（A1181）**：账号页这两颗标签的自适应 = 原版 `Account Form > EmailText / PasswordText`
                 //   逐字段实读 `fs 37` · `min **10**` · `max **37**` · `base **37**` · `折行 **1**`
                 //   （⚠️ 登录弹窗里同名的两颗**下限不同**（32 / 29）—— 两棵树各取各的，见 `BuildLoginWindow`）。
-                var lblEmail = Text(form, "EmailText", AcTerm(lkAcEmail, "E-mail"), AcLblL, AcLblR,
+                // 🆕 会话462：原版离线账号=玩家名 ⇒ 账户页 EmailText 标签改「玩家名」（真实 Player 生效；Editor 旧宿主保持 E-mail 旧断言）。
+                bool guiPlayerName = AccountGuestPolicy.Active;
+                var lblEmail = Text(form, "EmailText", guiPlayerName ? "玩家名" : AcTerm(lkAcEmail, "E-mail"), AcLblL, AcLblR,
                                     AcEmailLblT, AcEmailLblT + AcLblH, AcFormFontPx, Color.white, QText,
                                     null, AcLblR - AcLblL, 10f, 37f, 37f, 47f, 10f);   // B106_W15：小屏档 47/10（§3·11）
                 if (lblEmail != null) AlignLeft(lblEmail, new PxRect(AcLblL, AcEmailLblT, AcLblR, AcEmailLblT + AcLblH));
-                OnLangText(lblEmail, () => AcTerm(lkAcEmail, "E-mail"));
+                OnLangText(lblEmail, () => guiPlayerName ? "玩家名" : AcTerm(lkAcEmail, "E-mail"));
                 _acEmail = AcInput.Create(form, "InputEmail", new PxRect(AcInL, AcEmailInT, AcInR, AcEmailInT + AcInH),
                                           1f, "", QContent, QText, QOverlay);   // 原版 Placeholder m_text 为空串
 
@@ -2560,6 +2562,8 @@ namespace CardPresentation
                     Hit(n, "Hit", AcSocX1[i], AcSocY1[i], AcSocX2[i], AcSocY2[i], QOverlay,
                         () => AccountOpenUrl(AcSocNode[k], AcSocUrl[k]));
                 }
+                // 🆕 会话462 · 原版离线版 ServerLinkProbe.HideSocialLinks / 安卓 hideSocial：两态都隐藏整排外部社媒图标（节点保留不删）。
+                if (AccountGuestPolicy.Active) links.gameObject.SetActive(false);
             }
 
             // ⑥ `Buttons`（原版那颗 100×100 的空容器 —— **自己没图**；两个 HLG 组 + 两颗中缝钮都在它下面）
@@ -2799,7 +2803,7 @@ namespace CardPresentation
         public void AccountLogout()
         {
             // 🔶 自己设计（非原版 · 服务器相关 · 会话453）：自建云开启 ⇒ 登出云会话 + 清云在线内存态回离线游客；默认关 ⇒ 旧路径逐字不动。
-            if (SocialCloudRuntime.Enabled) { CloudAccountLogout(); return; }
+            if (SocialCloudRuntime.Enabled || (AccountGuestPolicy.Active && AccountIdentityStore.IsLoggedIn)) { CloudAccountLogout(); return; }
             AccountState.SignOut();
             RefreshAccount();
             Debug.Log("[Settings] 账号页 Logout：原版按钮恒隐藏且走服务器；离线只复位测试注入态");
@@ -2825,6 +2829,9 @@ namespace CardPresentation
         {
             get
             {
+                // 🆕 会话462 · 原版离线 PC（OFF227/ServerLinkProbe 三后置 + Open 后置）：登录钮恒亮，打开空输入也可点；
+                //   真正校验在 CloudLoginSubmit 点击后做（缺名字/太短等给出中文提示），等待/在途由 _lwWaiting/_cloudLoginInFlight 另行禁用。
+                if (AccountGuestPolicy.Active) return true;
                 int el = _lwEmail != null ? _lwEmail.Text.Length : 0;
                 int pl = _lwPwd != null ? _lwPwd.Text.Length : 0;
                 // 🔶 自己设计（非原版 · 服务器相关 · 会话453）：自建云开启时第一格是「账号名」不是邮箱 ⇒ 长度闸按 AccountStore 规则
@@ -2918,7 +2925,9 @@ namespace CardPresentation
             SetAct(_acSwitchBtn, true);       // `:34`（`+0x48`）—— 恒开
             SetAct(_acResetBtn, on);          // `:38`（`+0x50`）
             SetAct(_acForgotBtn, false);      // `:43`（`+0x58`）—— 恒关
-            SetAct(_acNewsBtn, on);           // `:48`（`+0x88`）
+            // 🆕 会话462 · 照安卓离线（accounts.js hideNewsletter）：真实 Player 两态都隐藏「订阅新闻通讯」；Editor 旧宿主保持原版开关。
+            bool showNews = on && !AccountGuestPolicy.Active;
+            SetAct(_acNewsBtn, showNews);     // `:48`（`+0x88`）
             // 🔶 自己设计（非原版 · 服务器相关 · 会话454）：仅自有云在线时点亮原版预建的 `Logout Button`；云登出后 `IsCloudOnline=false` ⇒ 本条把它关回。
             SetAct(_acLogoutBtn, AccountCloudLogoutVisible);
             // 🔴 B106_W15（2026-10-31）· 判据 = `AccountTab__Refresh.c` 登录态那一支（逐句实读）：
@@ -2928,11 +2937,14 @@ namespace CardPresentation
             if (_acPwd != null) _acPwd.SetText(on ? "**********" : "");
             if (_acEmail != null) _acEmail.SetInteractable(!on);
             if (_acPwd != null) _acPwd.SetInteractable(!on);
-            ShowAccountErrorText("");
+            // 🆕 会话462 · 照安卓离线 accounts.js applyConnLabel：清掉旧临时信息后，把常驻红字短句写进原版 errorMessage 行
+            //   （账号态「已连接服务器」/ 游客「未连接服务器」；#EB382E）。刷新清空不能再把状态抹掉；真错误/成功提示只在当次临时覆盖。
+            if (AccountGuestPolicy.Active) ApplyAccountConnectionHint(); else ShowAccountErrorText("");
             if (_acPid != null) _acPid.SetText(AcPidPrefix + AccountState.PlayerId);
             // 🔶 自己设计（非原版 · 服务器相关 · 会话453）：云在线时记一条明确日志（只含服务端名/pid，不含密码/令牌）；默认关 ⇒ 旧日志逐字不变。
             if (AccountState.IsCloudOnline) Debug.Log($"[Settings][SocialCloud] 🔶 账号页刷新：自有云在线 name={AccountState.Email} pid={AccountState.PlayerId}（登录版式复用原版已登录那一支；Logout 钮={(_acLogoutBtn != null && _acLogoutBtn.gameObject.activeSelf ? "显示" : "隐藏")}）");
-            else Debug.Log($"[Settings] 账号页刷新：登录态 = {on}（仅自检注入态；生产路径恒未登录）"); MaybeShowNewsletterPopup(on);
+            else Debug.Log($"[Settings] 账号页刷新：登录态 = {on}" + (AccountGuestPolicy.Active ? $"（产品身份 {AccountIdentityStore.ActiveKey}）" : "（仅自检注入态；生产路径恒未登录）"));
+            MaybeShowNewsletterPopup(showNews);
         }
 
         static void SetAct(Transform t, bool on) { if (t != null) t.gameObject.SetActive(on); }
@@ -3201,11 +3213,12 @@ namespace CardPresentation
             // ③ 两颗标签 + 两颗输入框（与页内那两颗同形，只差矩形与 `ppuMul`）
             // 🔴 **A1181**：⚠️ 这两颗**与页内同名的那两颗下限不同**（逐颗实读：弹窗 `EmailText` = `32 / 37 / 37`、
             //   `PasswordText` = `29 / 37 / 37`；页内那两颗都从 **10** 起）—— ⛔ 别按同族一刀切（铁律 5·c）。
-            var lblE = Text(lw, "EmailText", AcTerm(lkAcEmail, "E-mail"), LwLblL, LwLblR,
+            bool lwPlayerName = AccountGuestPolicy.Active;   // 🆕 会话462：登录窗同账户页改「玩家名」
+            var lblE = Text(lw, "EmailText", lwPlayerName ? "玩家名" : AcTerm(lkAcEmail, "E-mail"), LwLblL, LwLblR,
                             LwEmailLblT, LwEmailLblT + LwLblH, LwFormFontPx, Color.white, QLwText,
                             null, LwLblR - LwLblL, 32f, 37f, 37f);
             if (lblE != null) AlignLeft(lblE, new PxRect(LwLblL, LwEmailLblT, LwLblR, LwEmailLblT + LwLblH));
-            OnLangText(lblE, () => AcTerm(lkAcEmail, "E-mail"));
+            OnLangText(lblE, () => lwPlayerName ? "玩家名" : AcTerm(lkAcEmail, "E-mail"));
             _lwEmail = AcInput.Create(lw, "InputEmail", new PxRect(LwInL, LwEmailInT, LwInR, LwEmailInT + LwInH),
                                       LwInPpuMul, "", QLwContent, QLwText, QLwHit);   // 原版 Placeholder m_text 为空串
             var lblP = Text(lw, "PasswordText", AcTerm(lkAcPassword, "Password"), LwLblL, LwLblR,
@@ -3265,6 +3278,9 @@ namespace CardPresentation
                 // 🆕 B106_W15：那颗钮的 `WindowButton` = 原版 `+0x78` 的 `Selectable`（长度闸 / 等待态开关它）
                 _lwLoginBtnWb = btnHit != null ? btnHit.GetComponent<WindowButton>() : null;
             }
+
+            // ⑥·5 🆕 会话462 · 原版离线 PC：登录钮正上方「游客模式」钮（账号态=退出回游客档；游客点击只提示）。见 SettingsWindow.AccountGuestUi.cs
+            BuildAccountGuestModeButton(lw);
 
             // ⑦ `Generic Close Button Green`（75×75 · 图 = `UI_Button_Round_background`）
             //    🔴 换图目标 = **子件 `Icon`**（`EverguildButton.m_TargetGraphic` 实读指的就是那颗 `40k_bt_close`；

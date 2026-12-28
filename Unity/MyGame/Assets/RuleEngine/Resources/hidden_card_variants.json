@@ -1,0 +1,7553 @@
+{
+ "format": "wf-hidden-card-variants-v2",
+ "version": 2,
+ "source": "cards_raw.json（1,351 个 RawCardScript SO · full_raw 原值）+ cards_truth.json（规则真值整行）+ 官方本地化_en+zh-CN.json（I2 模板原串）；engineRow = 主生成器 gen_cards_engine.build() 同一套派生列（输入 truth 行按 id 直取，基础字段/flags 回填 raw）；四张现有旁表只用于算集合差",
+ "note": "原版隐藏 SO 的残差注册表（27 张 = raw 1,351 − 主池 1,142 − 现有四张旁表覆盖的 195）。⛔ 不进 cards_engine.json / 不进 Load() 可玩池 / RawCardPool 随机扫描 / 收藏 / 组牌 / 开包 / 选秀 / 成就分母。v2：14 张非占位行带 engineRow（结构化触发/召唤/buff 等，与主卡表同 schema）；运行时由 CardDatabasePartial_HiddenVariants 复用主 Parse 挂载，仍为 Just-In-Time 旁表。13 张 Normal Conditions 空槽无 ability 只有基础字段。生成器 = 工具/gen_hidden_card_variants.py；⛔ 别手改。",
+ "count": 27,
+ "coverage": {
+  "rawSo": 1351,
+  "enginePool": 1142,
+  "officialInEnginePool": 1129,
+  "selfDesignedInEnginePool": 13,
+  "hiddenOutsideEngine": 222,
+  "existingSideTables": {
+   "enchantment_templates.json": 86,
+   "choice_option_cards.json": 57,
+   "offensive_env_cards.json": 39,
+   "tutorial_variants.json": 19
+  },
+  "existingSideTablesCoverHiddenOutsideEngine": 195,
+  "residualRegisteredHere": 27,
+  "allRawSoAccountedFor": 1351,
+  "byCategory": {
+   "empty_offensive_slot": 13,
+   "warlord_easy": 6,
+   "warlord_tutorial": 1,
+   "tutorial_deck_card": 2,
+   "unit_summon_variant": 1,
+   "summoned_tactic_variant": 1,
+   "startinghand_named_unreferenced": 2,
+   "removed_unreferenced": 1
+  },
+  "engineRowSchemaVersion": 50,
+  "structured": {
+   "structuredRows": 14,
+   "placeholderNoAbilities": 13,
+   "withTriggerAbilityIndices": 13,
+   "withAbilityBuffs": 3,
+   "withActiveAbilityLogic": 8,
+   "talentHostRows": 7
+  }
+ },
+ "cards": [
+  {
+   "id": "bf538271ab431244399a01e3ba3a103f",
+   "mName": "Z-NC-AstraMilitarum-Normal Conditions",
+   "name": "Normal Conditions (GSC)",
+   "nameZh": "正常条件",
+   "officialNameEn": "Normal Conditions",
+   "officialNameZh": "正常条件",
+   "category": "empty_offensive_slot",
+   "faction": "AstraMilitarum",
+   "cardArmy": 100,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 200,
+   "cost": -1,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "special",
+   "rarityRaw": 5,
+   "keyword": 0,
+   "cardShortId": 0,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "NormalOffensiveConditions",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/NormalOffensiveConditions",
+   "textKey": "Card_Description/bf538271ab431244399a01e3ba3a103f",
+   "officialDescEn": "",
+   "officialDescZh": "",
+   "referencedBy": [
+    "offensive_cards.json:armies.AstraMilitarum.emptyOffensiveCard.cardRef"
+   ],
+   "truth": {
+    "id": "bf538271ab431244399a01e3ba3a103f",
+    "name": "Normal Conditions (GSC)",
+    "army": 100,
+    "manaCost": -1,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 200,
+    "rarity": 5,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 2,
+      "targetCriteria": {
+       "targetsAffected": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "0161699f3a4cf5c489126356b3538ce5",
+   "mName": "Z-NC-BlackLegion-Normal Conditions",
+   "name": "Normal Conditions (Black Legion)",
+   "nameZh": "正常条件",
+   "officialNameEn": "Normal Conditions",
+   "officialNameZh": "正常条件",
+   "category": "empty_offensive_slot",
+   "faction": "BlackLegion",
+   "cardArmy": 50,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 200,
+   "cost": -1,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "special",
+   "rarityRaw": 5,
+   "keyword": 0,
+   "cardShortId": 0,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "NormalOffensiveConditions",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/NormalOffensiveConditions",
+   "textKey": "Card_Description/0161699f3a4cf5c489126356b3538ce5",
+   "officialDescEn": "",
+   "officialDescZh": "",
+   "referencedBy": [
+    "offensive_cards.json:armies.BlackLegion.emptyOffensiveCard.cardRef"
+   ],
+   "truth": {
+    "id": "0161699f3a4cf5c489126356b3538ce5",
+    "name": "Normal Conditions (Black Legion)",
+    "army": 50,
+    "manaCost": -1,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 200,
+    "rarity": 5,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 2,
+      "targetCriteria": {
+       "targetsAffected": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "77621c4437867564a8eb7cf208e1c64d",
+   "mName": "Z-NC-DA-Normal Conditions",
+   "name": "Normal Conditions (DA)",
+   "nameZh": "正常条件",
+   "officialNameEn": "Normal Conditions",
+   "officialNameZh": "正常条件",
+   "category": "empty_offensive_slot",
+   "faction": "DarkAngels",
+   "cardArmy": 110,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 200,
+   "cost": -1,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "special",
+   "rarityRaw": 5,
+   "keyword": 0,
+   "cardShortId": 0,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "NormalOffensiveConditions",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/NormalOffensiveConditions",
+   "textKey": "Card_Description/77621c4437867564a8eb7cf208e1c64d",
+   "officialDescEn": "",
+   "officialDescZh": "",
+   "referencedBy": [
+    "offensive_cards.json:armies.DarkAngels.emptyOffensiveCard.cardRef"
+   ],
+   "truth": {
+    "id": "77621c4437867564a8eb7cf208e1c64d",
+    "name": "Normal Conditions (DA)",
+    "army": 110,
+    "manaCost": -1,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 200,
+    "rarity": 5,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 2,
+      "targetCriteria": {
+       "targetsAffected": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "8d1fbc34ac945c547b61bc9627a77fda",
+   "mName": "Z-NC-EmperorsChildren-Normal Conditions",
+   "name": "Normal Conditions (Black Legion)",
+   "nameZh": "正常条件",
+   "officialNameEn": "Normal Conditions",
+   "officialNameZh": "正常条件",
+   "category": "empty_offensive_slot",
+   "faction": "EmperorsChildren",
+   "cardArmy": 120,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 200,
+   "cost": -1,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "special",
+   "rarityRaw": 5,
+   "keyword": 0,
+   "cardShortId": 0,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "NormalOffensiveConditions",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/NormalOffensiveConditions",
+   "textKey": "Card_Description/8d1fbc34ac945c547b61bc9627a77fda",
+   "officialDescEn": "",
+   "officialDescZh": "",
+   "referencedBy": [
+    "offensive_cards.json:armies.EmperorsChildren.emptyOffensiveCard.cardRef"
+   ],
+   "truth": {
+    "id": "8d1fbc34ac945c547b61bc9627a77fda",
+    "name": "Normal Conditions (Black Legion)",
+    "army": 120,
+    "manaCost": -1,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 200,
+    "rarity": 5,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 2,
+      "targetCriteria": {
+       "targetsAffected": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "239f468a65ba1b24ba119ab1a1ac53cc",
+   "mName": "Z-NC-GenestealerCults-Normal Conditions",
+   "name": "Normal Conditions (GSC)",
+   "nameZh": "正常条件",
+   "officialNameEn": "Normal Conditions",
+   "officialNameZh": "正常条件",
+   "category": "empty_offensive_slot",
+   "faction": "Genestealers",
+   "cardArmy": 90,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 200,
+   "cost": -1,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "special",
+   "rarityRaw": 5,
+   "keyword": 0,
+   "cardShortId": 0,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "NormalOffensiveConditions",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/NormalOffensiveConditions",
+   "textKey": "Card_Description/239f468a65ba1b24ba119ab1a1ac53cc",
+   "officialDescEn": "",
+   "officialDescZh": "",
+   "referencedBy": [
+    "offensive_cards.json:armies.Genestealers.emptyOffensiveCard.cardRef"
+   ],
+   "truth": {
+    "id": "239f468a65ba1b24ba119ab1a1ac53cc",
+    "name": "Normal Conditions (GSC)",
+    "army": 90,
+    "manaCost": -1,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 200,
+    "rarity": 5,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 2,
+      "targetCriteria": {
+       "targetsAffected": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "5c4d9e7824bf8d941b69eeb2589e30aa",
+   "mName": "Z-NC-Goff-Normal Conditions",
+   "name": "Normal Conditions (Goff)",
+   "nameZh": "正常条件",
+   "officialNameEn": "Normal Conditions",
+   "officialNameZh": "正常条件",
+   "category": "empty_offensive_slot",
+   "faction": "Goff",
+   "cardArmy": 20,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 200,
+   "cost": -1,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "special",
+   "rarityRaw": 5,
+   "keyword": 0,
+   "cardShortId": 211,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "NormalOffensiveConditions",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/NormalOffensiveConditions",
+   "textKey": "Card_Description/5c4d9e7824bf8d941b69eeb2589e30aa",
+   "officialDescEn": "No Offensive Effect",
+   "officialDescZh": "No Offensive Effect",
+   "referencedBy": [
+    "offensive_cards.json:armies.Goff.emptyOffensiveCard.cardRef"
+   ],
+   "truth": {
+    "id": "5c4d9e7824bf8d941b69eeb2589e30aa",
+    "name": "Normal Conditions (Goff)",
+    "army": 20,
+    "manaCost": -1,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 200,
+    "rarity": 5,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 2,
+      "targetCriteria": {
+       "targetsAffected": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "e4bb5208917e50248b1913c0f0daa691",
+   "mName": "Z-NC-Leviathan-Normal Conditions",
+   "name": "Normal Conditions (Leviathan)",
+   "nameZh": "正常条件",
+   "officialNameEn": "Normal Conditions",
+   "officialNameZh": "正常条件",
+   "category": "empty_offensive_slot",
+   "faction": "Leviathan",
+   "cardArmy": 60,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 200,
+   "cost": -1,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "special",
+   "rarityRaw": 5,
+   "keyword": 0,
+   "cardShortId": 0,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "NormalOffensiveConditions",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/NormalOffensiveConditions",
+   "textKey": "Card_Description/e4bb5208917e50248b1913c0f0daa691",
+   "officialDescEn": "",
+   "officialDescZh": "",
+   "referencedBy": [
+    "offensive_cards.json:armies.Leviathan.emptyOffensiveCard.cardRef"
+   ],
+   "truth": {
+    "id": "e4bb5208917e50248b1913c0f0daa691",
+    "name": "Normal Conditions (Leviathan)",
+    "army": 60,
+    "manaCost": -1,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 200,
+    "rarity": 5,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 2,
+      "targetCriteria": {
+       "targetsAffected": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "b5036545b0241504f96efdc00cf4ce01",
+   "mName": "Z-NC-SW-Normal Conditions",
+   "name": "Normal Conditions (SW)",
+   "nameZh": "正常条件",
+   "officialNameEn": "Normal Conditions",
+   "officialNameZh": "正常条件",
+   "category": "empty_offensive_slot",
+   "faction": "SpaceWolves",
+   "cardArmy": 130,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 200,
+   "cost": -1,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "special",
+   "rarityRaw": 5,
+   "keyword": 0,
+   "cardShortId": 0,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "NormalOffensiveConditions",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/NormalOffensiveConditions",
+   "textKey": "Card_Description/b5036545b0241504f96efdc00cf4ce01",
+   "officialDescEn": "",
+   "officialDescZh": "",
+   "referencedBy": [
+    "offensive_cards.json:armies.SpaceWolves.emptyOffensiveCard.cardRef"
+   ],
+   "truth": {
+    "id": "b5036545b0241504f96efdc00cf4ce01",
+    "name": "Normal Conditions (SW)",
+    "army": 130,
+    "manaCost": -1,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 200,
+    "rarity": 5,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 2,
+      "targetCriteria": {
+       "targetsAffected": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "744e35eddd8fa0a489902221ed82a733",
+   "mName": "Z-NC-SaimHann-Normal Conditions",
+   "name": "Normal Conditions (Saim Hann)",
+   "nameZh": "正常条件",
+   "officialNameEn": "Normal Conditions",
+   "officialNameZh": "正常条件",
+   "category": "empty_offensive_slot",
+   "faction": "SaimHann",
+   "cardArmy": 30,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 200,
+   "cost": -1,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "special",
+   "rarityRaw": 5,
+   "keyword": 0,
+   "cardShortId": 0,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "NormalOffensiveConditions",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/NormalOffensiveConditions",
+   "textKey": "Card_Description/744e35eddd8fa0a489902221ed82a733",
+   "officialDescEn": "",
+   "officialDescZh": "",
+   "referencedBy": [
+    "offensive_cards.json:armies.SaimHann.emptyOffensiveCard.cardRef"
+   ],
+   "truth": {
+    "id": "744e35eddd8fa0a489902221ed82a733",
+    "name": "Normal Conditions (Saim Hann)",
+    "army": 30,
+    "manaCost": -1,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 200,
+    "rarity": 5,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 2,
+      "targetCriteria": {
+       "targetsAffected": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "96748dc1b99eea34babbceb588ff601b",
+   "mName": "Z-NC-Sautekh-Normal Conditions",
+   "name": "Normal Conditions (Sautekh)",
+   "nameZh": "正常条件",
+   "officialNameEn": "Normal Conditions",
+   "officialNameZh": "正常条件",
+   "category": "empty_offensive_slot",
+   "faction": "Sautekh",
+   "cardArmy": 40,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 200,
+   "cost": -1,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "special",
+   "rarityRaw": 5,
+   "keyword": 0,
+   "cardShortId": 0,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "NormalOffensiveConditions",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/NormalOffensiveConditions",
+   "textKey": "Card_Description/96748dc1b99eea34babbceb588ff601b",
+   "officialDescEn": "",
+   "officialDescZh": "",
+   "referencedBy": [
+    "offensive_cards.json:armies.Sautekh.emptyOffensiveCard.cardRef"
+   ],
+   "truth": {
+    "id": "96748dc1b99eea34babbceb588ff601b",
+    "name": "Normal Conditions (Sautekh)",
+    "army": 40,
+    "manaCost": -1,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 200,
+    "rarity": 5,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 2,
+      "targetCriteria": {
+       "targetsAffected": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "0360bbe6c59d84b4aaf03454a7e0e4ff",
+   "mName": "Z-NC-Sororitas-Normal Conditions",
+   "name": "Normal Conditions (Sororitas)",
+   "nameZh": "正常条件",
+   "officialNameEn": "Normal Conditions",
+   "officialNameZh": "正常条件",
+   "category": "empty_offensive_slot",
+   "faction": "Sororitas",
+   "cardArmy": 80,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 200,
+   "cost": -1,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "special",
+   "rarityRaw": 5,
+   "keyword": 0,
+   "cardShortId": 0,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "NormalOffensiveConditions",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/NormalOffensiveConditions",
+   "textKey": "Card_Description/0360bbe6c59d84b4aaf03454a7e0e4ff",
+   "officialDescEn": "",
+   "officialDescZh": "",
+   "referencedBy": [
+    "offensive_cards.json:armies.Sororitas.emptyOffensiveCard.cardRef"
+   ],
+   "truth": {
+    "id": "0360bbe6c59d84b4aaf03454a7e0e4ff",
+    "name": "Normal Conditions (Sororitas)",
+    "army": 80,
+    "manaCost": -1,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 200,
+    "rarity": 5,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 2,
+      "targetCriteria": {
+       "targetsAffected": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "592d08f237a69e14cb738607af3da0d1",
+   "mName": "Z-NC-TauEmpire-Normal Conditions",
+   "name": "Normal Conditions (TauEmpire)",
+   "nameZh": "正常条件",
+   "officialNameEn": "Normal Conditions",
+   "officialNameZh": "正常条件",
+   "category": "empty_offensive_slot",
+   "faction": "TauEmpire",
+   "cardArmy": 70,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 200,
+   "cost": -1,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "special",
+   "rarityRaw": 5,
+   "keyword": 0,
+   "cardShortId": 0,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "NormalOffensiveConditions",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/NormalOffensiveConditions",
+   "textKey": "Card_Description/592d08f237a69e14cb738607af3da0d1",
+   "officialDescEn": "",
+   "officialDescZh": "",
+   "referencedBy": [
+    "offensive_cards.json:armies.TauEmpire.emptyOffensiveCard.cardRef"
+   ],
+   "truth": {
+    "id": "592d08f237a69e14cb738607af3da0d1",
+    "name": "Normal Conditions (TauEmpire)",
+    "army": 70,
+    "manaCost": -1,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 200,
+    "rarity": 5,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 2,
+      "targetCriteria": {
+       "targetsAffected": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "e9b45df57f8a55d49a5083327af8377b",
+   "mName": "Z-NC-UM-Normal Conditions",
+   "name": "Normal Conditions (Ultramarines)",
+   "nameZh": "正常条件",
+   "officialNameEn": "Normal Conditions",
+   "officialNameZh": "正常条件",
+   "category": "empty_offensive_slot",
+   "faction": "Ultramarines",
+   "cardArmy": 10,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 200,
+   "cost": -1,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "special",
+   "rarityRaw": 5,
+   "keyword": 0,
+   "cardShortId": 0,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "NormalOffensiveConditions",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/NormalOffensiveConditions",
+   "textKey": "Card_Description/e9b45df57f8a55d49a5083327af8377b",
+   "officialDescEn": "",
+   "officialDescZh": "",
+   "referencedBy": [
+    "offensive_cards.json:armies.Ultramarines.emptyOffensiveCard.cardRef"
+   ],
+   "truth": {
+    "id": "e9b45df57f8a55d49a5083327af8377b",
+    "name": "Normal Conditions (Ultramarines)",
+    "army": 10,
+    "manaCost": -1,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 200,
+    "rarity": 5,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 2,
+      "targetCriteria": {
+       "targetsAffected": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "b3a0be3e80b938144ba9364714823062",
+   "mName": "BlackLegion_war_Haarken Worldclaimer_EASY",
+   "name": "Haarken Worldclaimer",
+   "nameZh": "夺星者哈肯",
+   "officialNameEn": "Haarken Worldclaimer",
+   "officialNameZh": "夺星者哈肯",
+   "category": "warlord_easy",
+   "faction": "BlackLegion",
+   "cardArmy": 50,
+   "type": "hero",
+   "cardType": 10,
+   "spellType": 0,
+   "cost": 2,
+   "attack": 2,
+   "ranged": 2,
+   "health": 20,
+   "armour": 0,
+   "rarity": "rare",
+   "rarityRaw": 2,
+   "keyword": 0,
+   "cardShortId": 215,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 0,
+   "useOverDraw": 1,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 0,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "BL35",
+   "cardDescriptionTextReferenceId": "BL35",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/BL35",
+   "textKey": "Card_Description/BL35",
+   "officialDescEn": "Has [[flying]] during your turn. [[talent]]: $$61046837c330b48978b4af5201230b6e$$",
+   "officialDescZh": "在你的回合中拥有[[flying]]。[[talent]]: $$61046837c330b48978b4af5201230b6e$$",
+   "referencedBy": [
+    "decklists.json[BL_BOT_FTUE_EASY].heroId",
+    "prebuilt_decks_full.json[2/BL_BOT_FTUE_EASY].heroId"
+   ],
+   "truth": {
+    "id": "b3a0be3e80b938144ba9364714823062",
+    "name": "Haarken Worldclaimer",
+    "army": 50,
+    "manaCost": 2,
+    "melee": 2,
+    "range": 2,
+    "health": 20,
+    "armour": 0,
+    "cardType": 10,
+    "spellType": 0,
+    "rarity": 2,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 1,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "cardTraits": [
+     {
+      "name": "talent",
+      "_trait": 845,
+      "_traitValue": 0
+     }
+    ],
+    "abilities": [
+     {
+      "trigger": 46,
+      "logic": [
+       {
+        "chosenAbility": 100,
+        "summon": {
+         "unitsToSummon": [
+          "61046837c330b48978b4af5201230b6e"
+         ]
+        }
+       }
+      ]
+     }
+    ],
+    "activeAbility": {
+     "manaCost": 2,
+     "plasmaCost": 0,
+     "psychicCost": 0,
+     "targeted": 1,
+     "targetCriteria": {
+      "targetsAffected": 10,
+      "friendlyUnits": 1,
+      "enemyUnits": 1,
+      "includeHero": 1,
+      "includeMinions": 1
+     },
+     "logic": [
+      {
+       "chosenAbility": 10,
+       "furtherMultiplier": 1,
+       "targetCriteria": {
+        "targetsAffected": 30
+       },
+       "damage": {
+        "minDamage": 2,
+        "maxDamage": 2,
+        "damageType": 0,
+        "valueOptions": 0
+       }
+      }
+     ]
+    },
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    }
+   },
+   "engineRow": {
+    "id": "b3a0be3e80b938144ba9364714823062",
+    "name": "Haarken Worldclaimer",
+    "type": "hero",
+    "cost": 2,
+    "attack": 2,
+    "health": 20,
+    "ranged": 2,
+    "keywords": [
+     "Talent: Helspear Assault"
+    ],
+    "desc": "",
+    "faction": "BlackLegion",
+    "rarity": "rare",
+    "subtype": "Warlord",
+    "armour": 0,
+    "cardTraits": [
+     "Talent"
+    ],
+    "keyword": 0,
+    "spellType": 0,
+    "cardType": 10,
+    "specialAttackScoring": 0,
+    "enchantTrait": "",
+    "alternateArts": [],
+    "activeAbilityManaCost": 2,
+    "activeAbilityPsychicCost": 0,
+    "activeAbilityPlasmaCost": 0,
+    "activeAbilityTargeted": 1,
+    "whileInPlayAnim": 0,
+    "permanentBuffs": [],
+    "enchantment": [],
+    "inventoryOptions": 10,
+    "showInCollectionOptions": 0,
+    "initiative": 20,
+    "attackDamageType": 0,
+    "cardShortId": 215,
+    "useOverDraw": 1,
+    "cantBeRandomlyCreated": 0,
+    "expansionPack": 0,
+    "refNameId": "BL35",
+    "itemDescriptionKey": "",
+    "fullHeroSpriteReference": "UI_Deck_Warlord_Haarken Worldclaimer",
+    "eventSpriteName": "",
+    "targeted": 0,
+    "cardDescriptionTextReferenceId": "BL35",
+    "activeAbilityTextReferenceId": "",
+    "targetingTextReferenceId": "",
+    "choicesTargetsAffected": 0,
+    "choicesMaxTargets": 0,
+    "choicesSpecificCardIds": [],
+    "animTimes": [],
+    "cardTargetCriteriaSet": {
+     "playerTurn": -1,
+     "targetsAffected": 0,
+     "chosenArmy": 0,
+     "armyFilter": 0,
+     "keywordFilter": 0,
+     "traitsFilter": 0,
+     "maxTargets": 0,
+     "targetSelectMethod": 0,
+     "attackFilter": 0,
+     "attackFilterOption": 0,
+     "currentHealthFilter": 0,
+     "currentHealthFilterOption": 0,
+     "manaCostFilter": 0,
+     "manaCostFilterOption": 0,
+     "rarityFilter": 0,
+     "rarityFilterOption": 0,
+     "spellType": 0,
+     "friendlyUnits": 0,
+     "enemyUnits": 0,
+     "includeHero": 0,
+     "includeMinions": 0,
+     "includeSpells": 0,
+     "includeWhispers": 0,
+     "includeWeapons": 0,
+     "includeRemnants": 0,
+     "includeHeroParts": 0,
+     "includeSelf": 0,
+     "excludeNotSelf": 0,
+     "excludeSimilarCards": 0,
+     "excludeTargetted": 0,
+     "excludeFriendlyHero": 0,
+     "excludeEnemyHero": 0,
+     "excludeRace": 0,
+     "excludeTrait": 0,
+     "selectFromChooseResolution": 0,
+     "filterSpecificCards": [],
+     "excludeEnchantments": []
+    },
+    "abilityTriggers": [
+     46
+    ],
+    "chosenAbility": [
+     10,
+     100
+    ],
+    "abilityTargets": [
+     {
+      "trigger": 46,
+      "ta": [
+       0
+      ]
+     }
+    ],
+    "abilityMultipliers": [
+     {
+      "trigger": 46,
+      "fm": [
+       0
+      ]
+     }
+    ],
+    "activeAbilityLogic": [
+     {
+      "ab": -1,
+      "gate": 0,
+      "trigger": 400,
+      "needsLoading": 0,
+      "ta": [
+       30
+      ],
+      "fm": [
+       1
+      ],
+      "ca": [
+       10
+      ],
+      "pa": [
+       0
+      ],
+      "dmg": [
+       {
+        "min": 2,
+        "max": 2,
+        "opt": 0,
+        "type": 0
+       }
+      ]
+     }
+    ],
+    "activeAbilityTargets": [
+     {
+      "ab": -1,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 30,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityTargetCriteria": [
+     {
+      "ab": 0,
+      "trigger": 46,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 0,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityDamage": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "min": 0,
+      "max": 0,
+      "opt": 0,
+      "type": 0
+     }
+    ],
+    "abilityHeal": [],
+    "abilityMana": [],
+    "abilitySummon": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "cap": 0,
+      "mv": 0,
+      "all": 0,
+      "choose": 0,
+      "keep": 0,
+      "cem": 0,
+      "enemy": 0,
+      "ids": [
+       "61046837c330b48978b4af5201230b6e"
+      ]
+     }
+    ],
+    "abilityBuffs": [],
+    "abilityMutations": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "mut": 0
+     }
+    ],
+    "abilityEffectTexts": [],
+    "triggerAbilityIndices": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "trigger": 46,
+      "triggerValue": 0,
+      "ca": 100,
+      "pa": 0
+     }
+    ],
+    "abilityLevelCriteria": [],
+    "abilityActingCriteria": [],
+    "activeAbilityPickCriteria": [
+     {
+      "ab": -1,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 10,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 1,
+       "enemyUnits": 1,
+       "includeHero": 1,
+       "includeMinions": 1,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "hasNormalAbilityBoardCriteria": 0,
+    "goesSecond": "BL57",
+    "startingCardInHand": "",
+    "nameZh": "夺星者哈肯",
+    "descZh": ""
+   }
+  },
+  {
+   "id": "52520927841c93c4785d2690edb9fb1f",
+   "mName": "Goff_war_GrukkFace-Rippa_EASY",
+   "name": "Grukk Face-Rippa",
+   "nameZh": "格鲁克·脸撕者",
+   "officialNameEn": "Grukk Face-Rippa",
+   "officialNameZh": "格鲁克·脸撕者",
+   "category": "warlord_easy",
+   "faction": "Goff",
+   "cardArmy": 20,
+   "type": "hero",
+   "cardType": 10,
+   "spellType": 0,
+   "cost": 2,
+   "attack": 2,
+   "ranged": 2,
+   "health": 20,
+   "armour": 0,
+   "rarity": "rare",
+   "rarityRaw": 2,
+   "keyword": 0,
+   "cardShortId": 42,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 0,
+   "useOverDraw": 1,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 0,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "GOF29",
+   "cardDescriptionTextReferenceId": "GOF29",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/GOF29",
+   "textKey": "Card_Description/GOF29",
+   "officialDescEn": "Your troops with [[tide]] have <nobr>+1<link=melee><sprite name=Atlas_trait_icon_Melee></nobr>. [[talent]]: $$20d0f4451f16fc441836a02f99bf77da$$",
+   "officialDescZh": "拥有[[tide]]的己方军队<nobr>增加<link=melee><sprite name=Atlas_trait_icon_Melee></nobr>1点。[[talent]]: $$20d0f4451f16fc441836a02f99bf77da$$",
+   "referencedBy": [
+    "decklists.json[ORK_BOT_FTUE_EASY].heroId",
+    "prebuilt_decks_full.json[202/ORK_BOT_FTUE_EASY].heroId"
+   ],
+   "truth": {
+    "id": "52520927841c93c4785d2690edb9fb1f",
+    "name": "Grukk Face-Rippa",
+    "army": 20,
+    "manaCost": 2,
+    "melee": 2,
+    "range": 2,
+    "health": 20,
+    "armour": 0,
+    "cardType": 10,
+    "spellType": 0,
+    "rarity": 2,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 1,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "cardTraits": [
+     {
+      "name": "talent",
+      "_trait": 845,
+      "_traitValue": 0
+     }
+    ],
+    "abilities": [
+     {
+      "trigger": 46,
+      "logic": [
+       {
+        "chosenAbility": 100,
+        "summon": {
+         "unitsToSummon": [
+          "20d0f4451f16fc441836a02f99bf77da"
+         ]
+        }
+       }
+      ]
+     }
+    ],
+    "activeAbility": {
+     "manaCost": 2,
+     "plasmaCost": 0,
+     "psychicCost": 0,
+     "targetCriteria": {
+      "friendlyUnits": 1,
+      "enemyUnits": 1,
+      "includeHero": 1,
+      "includeMinions": 1
+     },
+     "logic": [
+      {
+       "chosenAbility": 10,
+       "furtherMultiplier": 1,
+       "targetCriteria": {
+        "targetsAffected": 10,
+        "enemyUnits": 1,
+        "includeHero": 1,
+        "includeMinions": 1
+       },
+       "damage": {
+        "minDamage": 1,
+        "maxDamage": 1,
+        "damageType": 0,
+        "valueOptions": 0
+       }
+      }
+     ]
+    },
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    }
+   },
+   "engineRow": {
+    "id": "52520927841c93c4785d2690edb9fb1f",
+    "name": "Grukk Face-Rippa",
+    "type": "hero",
+    "cost": 2,
+    "attack": 2,
+    "health": 20,
+    "ranged": 2,
+    "keywords": [
+     "Talent: Da Red Waaagh"
+    ],
+    "desc": "",
+    "faction": "Goff",
+    "rarity": "rare",
+    "subtype": "Warlord",
+    "armour": 0,
+    "cardTraits": [
+     "Talent"
+    ],
+    "keyword": 0,
+    "spellType": 0,
+    "cardType": 10,
+    "specialAttackScoring": 0,
+    "enchantTrait": "",
+    "alternateArts": [],
+    "activeAbilityManaCost": 2,
+    "activeAbilityPsychicCost": 0,
+    "activeAbilityPlasmaCost": 0,
+    "activeAbilityTargeted": 0,
+    "whileInPlayAnim": 0,
+    "permanentBuffs": [],
+    "enchantment": [],
+    "inventoryOptions": 10,
+    "showInCollectionOptions": 0,
+    "initiative": 20,
+    "attackDamageType": 0,
+    "cardShortId": 42,
+    "useOverDraw": 1,
+    "cantBeRandomlyCreated": 0,
+    "expansionPack": 0,
+    "refNameId": "GOF29",
+    "itemDescriptionKey": "",
+    "fullHeroSpriteReference": "UI_Deck_Warlord_Grukk Face-Rippa",
+    "eventSpriteName": "",
+    "targeted": 0,
+    "cardDescriptionTextReferenceId": "GOF29",
+    "activeAbilityTextReferenceId": "",
+    "targetingTextReferenceId": "",
+    "choicesTargetsAffected": 0,
+    "choicesMaxTargets": 0,
+    "choicesSpecificCardIds": [],
+    "animTimes": [],
+    "cardTargetCriteriaSet": {
+     "playerTurn": -1,
+     "targetsAffected": 0,
+     "chosenArmy": 0,
+     "armyFilter": 0,
+     "keywordFilter": 0,
+     "traitsFilter": 0,
+     "maxTargets": 0,
+     "targetSelectMethod": 0,
+     "attackFilter": 0,
+     "attackFilterOption": 0,
+     "currentHealthFilter": 0,
+     "currentHealthFilterOption": 0,
+     "manaCostFilter": 0,
+     "manaCostFilterOption": 0,
+     "rarityFilter": 0,
+     "rarityFilterOption": 0,
+     "spellType": 0,
+     "friendlyUnits": 0,
+     "enemyUnits": 0,
+     "includeHero": 0,
+     "includeMinions": 0,
+     "includeSpells": 0,
+     "includeWhispers": 0,
+     "includeWeapons": 0,
+     "includeRemnants": 0,
+     "includeHeroParts": 0,
+     "includeSelf": 0,
+     "excludeNotSelf": 0,
+     "excludeSimilarCards": 0,
+     "excludeTargetted": 0,
+     "excludeFriendlyHero": 0,
+     "excludeEnemyHero": 0,
+     "excludeRace": 0,
+     "excludeTrait": 0,
+     "selectFromChooseResolution": 0,
+     "filterSpecificCards": [],
+     "excludeEnchantments": []
+    },
+    "abilityTriggers": [
+     46
+    ],
+    "chosenAbility": [
+     10,
+     100
+    ],
+    "abilityTargets": [
+     {
+      "trigger": 46,
+      "ta": [
+       0
+      ]
+     }
+    ],
+    "abilityMultipliers": [
+     {
+      "trigger": 46,
+      "fm": [
+       0
+      ]
+     }
+    ],
+    "activeAbilityLogic": [
+     {
+      "ab": -1,
+      "gate": 0,
+      "trigger": 400,
+      "needsLoading": 0,
+      "ta": [
+       10
+      ],
+      "fm": [
+       1
+      ],
+      "ca": [
+       10
+      ],
+      "pa": [
+       0
+      ],
+      "dmg": [
+       {
+        "min": 1,
+        "max": 1,
+        "opt": 0,
+        "type": 0
+       }
+      ]
+     }
+    ],
+    "activeAbilityTargets": [
+     {
+      "ab": -1,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 10,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 1,
+       "includeHero": 1,
+       "includeMinions": 1,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityTargetCriteria": [
+     {
+      "ab": 0,
+      "trigger": 46,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 0,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityDamage": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "min": 0,
+      "max": 0,
+      "opt": 0,
+      "type": 0
+     }
+    ],
+    "abilityHeal": [],
+    "abilityMana": [],
+    "abilitySummon": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "cap": 0,
+      "mv": 0,
+      "all": 0,
+      "choose": 0,
+      "keep": 0,
+      "cem": 0,
+      "enemy": 0,
+      "ids": [
+       "20d0f4451f16fc441836a02f99bf77da"
+      ]
+     }
+    ],
+    "abilityBuffs": [],
+    "abilityMutations": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "mut": 0
+     }
+    ],
+    "abilityEffectTexts": [],
+    "triggerAbilityIndices": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "trigger": 46,
+      "triggerValue": 0,
+      "ca": 100,
+      "pa": 0
+     }
+    ],
+    "abilityLevelCriteria": [],
+    "abilityActingCriteria": [],
+    "activeAbilityPickCriteria": [],
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "hasNormalAbilityBoardCriteria": 0,
+    "goesSecond": "GOF49",
+    "startingCardInHand": "",
+    "nameZh": "格鲁克·脸撕者",
+    "descZh": ""
+   }
+  },
+  {
+   "id": "bd6baa4e586791244a25861a52dfab02",
+   "mName": "Leviathan_war_Tervigon_EASY",
+   "name": "Tervigon",
+   "nameZh": "母虫",
+   "officialNameEn": "Tervigon",
+   "officialNameZh": "母虫",
+   "category": "warlord_easy",
+   "faction": "Leviathan",
+   "cardArmy": 60,
+   "type": "hero",
+   "cardType": 10,
+   "spellType": 0,
+   "cost": 2,
+   "attack": 2,
+   "ranged": 2,
+   "health": 20,
+   "armour": 0,
+   "rarity": "rare",
+   "rarityRaw": 2,
+   "keyword": 0,
+   "cardShortId": 69,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 0,
+   "useOverDraw": 1,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 0,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "TL34",
+   "cardDescriptionTextReferenceId": "TL34",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/TL34",
+   "textKey": "Card_Description/TL34",
+   "officialDescEn": "[[talent]]: $$cbc9d98e39cc7fb4fa6f94c7e69bda18$$",
+   "officialDescZh": "[[talent]]：$$cbc9d98e39cc7fb4fa6f94c7e69bda18$$",
+   "referencedBy": [
+    "decklists.json[TL_BOT_FTUE_EASY].heroId",
+    "prebuilt_decks_full.json[103/TL_BOT_FTUE_EASY].heroId"
+   ],
+   "truth": {
+    "id": "bd6baa4e586791244a25861a52dfab02",
+    "name": "Tervigon",
+    "army": 60,
+    "manaCost": 2,
+    "melee": 2,
+    "range": 2,
+    "health": 20,
+    "armour": 0,
+    "cardType": 10,
+    "spellType": 0,
+    "rarity": 2,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 1,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "cardTraits": [
+     {
+      "name": "talent",
+      "_trait": 845,
+      "_traitValue": 0
+     }
+    ],
+    "abilities": [
+     {
+      "trigger": 46,
+      "logic": [
+       {
+        "chosenAbility": 100,
+        "summon": {
+         "unitsToSummon": [
+          "cbc9d98e39cc7fb4fa6f94c7e69bda18"
+         ]
+        }
+       }
+      ]
+     }
+    ],
+    "activeAbility": {
+     "manaCost": 2,
+     "plasmaCost": 0,
+     "psychicCost": 0,
+     "targeted": 1,
+     "targetCriteria": {
+      "targetsAffected": 10,
+      "friendlyUnits": 1,
+      "enemyUnits": 1,
+      "includeHero": 1,
+      "includeMinions": 1
+     },
+     "logic": [
+      {
+       "chosenAbility": 10,
+       "furtherMultiplier": 1,
+       "targetCriteria": {
+        "targetsAffected": 30
+       },
+       "damage": {
+        "minDamage": 2,
+        "maxDamage": 2,
+        "damageType": 0,
+        "valueOptions": 0
+       }
+      }
+     ]
+    },
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    }
+   },
+   "engineRow": {
+    "id": "bd6baa4e586791244a25861a52dfab02",
+    "name": "Tervigon",
+    "type": "hero",
+    "cost": 2,
+    "attack": 2,
+    "health": 20,
+    "ranged": 2,
+    "keywords": [
+     "Talent: Brood Progenitor"
+    ],
+    "desc": "",
+    "faction": "Leviathan",
+    "rarity": "rare",
+    "subtype": "Warlord",
+    "armour": 0,
+    "cardTraits": [
+     "Talent"
+    ],
+    "keyword": 0,
+    "spellType": 0,
+    "cardType": 10,
+    "specialAttackScoring": 0,
+    "enchantTrait": "",
+    "alternateArts": [],
+    "activeAbilityManaCost": 2,
+    "activeAbilityPsychicCost": 0,
+    "activeAbilityPlasmaCost": 0,
+    "activeAbilityTargeted": 1,
+    "whileInPlayAnim": 0,
+    "permanentBuffs": [],
+    "enchantment": [],
+    "inventoryOptions": 10,
+    "showInCollectionOptions": 0,
+    "initiative": 20,
+    "attackDamageType": 0,
+    "cardShortId": 69,
+    "useOverDraw": 1,
+    "cantBeRandomlyCreated": 0,
+    "expansionPack": 0,
+    "refNameId": "TL34",
+    "itemDescriptionKey": "",
+    "fullHeroSpriteReference": "UI_Deck_Warlord_Tervigon",
+    "eventSpriteName": "",
+    "targeted": 0,
+    "cardDescriptionTextReferenceId": "TL34",
+    "activeAbilityTextReferenceId": "",
+    "targetingTextReferenceId": "",
+    "choicesTargetsAffected": 0,
+    "choicesMaxTargets": 0,
+    "choicesSpecificCardIds": [],
+    "animTimes": [],
+    "cardTargetCriteriaSet": {
+     "playerTurn": -1,
+     "targetsAffected": 0,
+     "chosenArmy": 0,
+     "armyFilter": 0,
+     "keywordFilter": 0,
+     "traitsFilter": 0,
+     "maxTargets": 0,
+     "targetSelectMethod": 0,
+     "attackFilter": 0,
+     "attackFilterOption": 0,
+     "currentHealthFilter": 0,
+     "currentHealthFilterOption": 0,
+     "manaCostFilter": 0,
+     "manaCostFilterOption": 0,
+     "rarityFilter": 0,
+     "rarityFilterOption": 0,
+     "spellType": 0,
+     "friendlyUnits": 0,
+     "enemyUnits": 0,
+     "includeHero": 0,
+     "includeMinions": 0,
+     "includeSpells": 0,
+     "includeWhispers": 0,
+     "includeWeapons": 0,
+     "includeRemnants": 0,
+     "includeHeroParts": 0,
+     "includeSelf": 0,
+     "excludeNotSelf": 0,
+     "excludeSimilarCards": 0,
+     "excludeTargetted": 0,
+     "excludeFriendlyHero": 0,
+     "excludeEnemyHero": 0,
+     "excludeRace": 0,
+     "excludeTrait": 0,
+     "selectFromChooseResolution": 0,
+     "filterSpecificCards": [],
+     "excludeEnchantments": []
+    },
+    "abilityTriggers": [
+     46
+    ],
+    "chosenAbility": [
+     10,
+     100
+    ],
+    "abilityTargets": [
+     {
+      "trigger": 46,
+      "ta": [
+       0
+      ]
+     }
+    ],
+    "abilityMultipliers": [
+     {
+      "trigger": 46,
+      "fm": [
+       0
+      ]
+     }
+    ],
+    "activeAbilityLogic": [
+     {
+      "ab": -1,
+      "gate": 0,
+      "trigger": 400,
+      "needsLoading": 0,
+      "ta": [
+       30
+      ],
+      "fm": [
+       1
+      ],
+      "ca": [
+       10
+      ],
+      "pa": [
+       0
+      ],
+      "dmg": [
+       {
+        "min": 2,
+        "max": 2,
+        "opt": 0,
+        "type": 0
+       }
+      ]
+     }
+    ],
+    "activeAbilityTargets": [
+     {
+      "ab": -1,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 30,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityTargetCriteria": [
+     {
+      "ab": 0,
+      "trigger": 46,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 0,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityDamage": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "min": 0,
+      "max": 0,
+      "opt": 0,
+      "type": 0
+     }
+    ],
+    "abilityHeal": [],
+    "abilityMana": [],
+    "abilitySummon": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "cap": 0,
+      "mv": 0,
+      "all": 0,
+      "choose": 0,
+      "keep": 0,
+      "cem": 0,
+      "enemy": 0,
+      "ids": [
+       "cbc9d98e39cc7fb4fa6f94c7e69bda18"
+      ]
+     }
+    ],
+    "abilityBuffs": [],
+    "abilityMutations": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "mut": 0
+     }
+    ],
+    "abilityEffectTexts": [],
+    "triggerAbilityIndices": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "trigger": 46,
+      "triggerValue": 0,
+      "ca": 100,
+      "pa": 0
+     }
+    ],
+    "abilityLevelCriteria": [],
+    "abilityActingCriteria": [],
+    "activeAbilityPickCriteria": [
+     {
+      "ab": -1,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 10,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 1,
+       "enemyUnits": 1,
+       "includeHero": 1,
+       "includeMinions": 1,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "hasNormalAbilityBoardCriteria": 0,
+    "goesSecond": "TL54",
+    "startingCardInHand": "",
+    "nameZh": "母虫",
+    "descZh": ""
+   }
+  },
+  {
+   "id": "edb0fd16ad0760e47b4b37737f3e60bd",
+   "mName": "SaimHann_war_Medreyal Ghaelyn_EASY",
+   "name": "Medreyal Ghaelyn",
+   "nameZh": "梅德雷亚尔·盖兰",
+   "officialNameEn": "Medreyal Ghaelyn",
+   "officialNameZh": "梅德雷亚尔·盖兰",
+   "category": "warlord_easy",
+   "faction": "SaimHann",
+   "cardArmy": 30,
+   "type": "hero",
+   "cardType": 10,
+   "spellType": 0,
+   "cost": 2,
+   "attack": 2,
+   "ranged": 2,
+   "health": 20,
+   "armour": 0,
+   "rarity": "rare",
+   "rarityRaw": 2,
+   "keyword": 0,
+   "cardShortId": 208,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 0,
+   "useOverDraw": 1,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 0,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "ASH3",
+   "cardDescriptionTextReferenceId": "ASH3",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/ASH3",
+   "textKey": "Card_Description/ASH3",
+   "officialDescEn": "[[talent]]: $$9c3562ffa183ede41b1626d9c9dc1e2f$$",
+   "officialDescZh": "[[talent]]：$$9c3562ffa183ede41b1626d9c9dc1e2f$$",
+   "referencedBy": [
+    "decklists.json[ASH_BOT_FTUE_EASY].heroId",
+    "prebuilt_decks_full.json[94/ASH_BOT_FTUE_EASY].heroId"
+   ],
+   "truth": {
+    "id": "edb0fd16ad0760e47b4b37737f3e60bd",
+    "name": "Medreyal Ghaelyn",
+    "army": 30,
+    "manaCost": 2,
+    "melee": 2,
+    "range": 2,
+    "health": 20,
+    "armour": 0,
+    "cardType": 10,
+    "spellType": 0,
+    "rarity": 2,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 1,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "cardTraits": [
+     {
+      "name": "talent",
+      "_trait": 845,
+      "_traitValue": 0
+     }
+    ],
+    "abilities": [
+     {
+      "trigger": 46,
+      "logic": [
+       {
+        "chosenAbility": 100,
+        "summon": {
+         "unitsToSummon": [
+          "9c3562ffa183ede41b1626d9c9dc1e2f"
+         ]
+        }
+       }
+      ]
+     }
+    ],
+    "activeAbility": {
+     "manaCost": 2,
+     "plasmaCost": 0,
+     "psychicCost": 0,
+     "targeted": 1,
+     "targetCriteria": {
+      "targetsAffected": 10,
+      "friendlyUnits": 1,
+      "enemyUnits": 1,
+      "includeHero": 1,
+      "includeMinions": 1
+     },
+     "logic": [
+      {
+       "chosenAbility": 10,
+       "furtherMultiplier": 1,
+       "targetCriteria": {
+        "targetsAffected": 30
+       },
+       "damage": {
+        "minDamage": 2,
+        "maxDamage": 2,
+        "damageType": 0,
+        "valueOptions": 0
+       }
+      }
+     ]
+    },
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    }
+   },
+   "engineRow": {
+    "id": "edb0fd16ad0760e47b4b37737f3e60bd",
+    "name": "Medreyal Ghaelyn",
+    "type": "hero",
+    "cost": 2,
+    "attack": 2,
+    "health": 20,
+    "ranged": 2,
+    "keywords": [
+     "Talent"
+    ],
+    "desc": "",
+    "faction": "SaimHann",
+    "rarity": "rare",
+    "subtype": "Warlord",
+    "armour": 0,
+    "cardTraits": [
+     "Talent"
+    ],
+    "keyword": 0,
+    "spellType": 0,
+    "cardType": 10,
+    "specialAttackScoring": 0,
+    "enchantTrait": "",
+    "alternateArts": [],
+    "activeAbilityManaCost": 2,
+    "activeAbilityPsychicCost": 0,
+    "activeAbilityPlasmaCost": 0,
+    "activeAbilityTargeted": 1,
+    "whileInPlayAnim": 0,
+    "permanentBuffs": [],
+    "enchantment": [],
+    "inventoryOptions": 10,
+    "showInCollectionOptions": 0,
+    "initiative": 20,
+    "attackDamageType": 0,
+    "cardShortId": 208,
+    "useOverDraw": 1,
+    "cantBeRandomlyCreated": 0,
+    "expansionPack": 0,
+    "refNameId": "ASH3",
+    "itemDescriptionKey": "",
+    "fullHeroSpriteReference": "UI_Deck_Warlord_Medreyal Ghaelyn",
+    "eventSpriteName": "",
+    "targeted": 0,
+    "cardDescriptionTextReferenceId": "ASH3",
+    "activeAbilityTextReferenceId": "",
+    "targetingTextReferenceId": "",
+    "choicesTargetsAffected": 0,
+    "choicesMaxTargets": 0,
+    "choicesSpecificCardIds": [],
+    "animTimes": [],
+    "cardTargetCriteriaSet": {
+     "playerTurn": -1,
+     "targetsAffected": 0,
+     "chosenArmy": 0,
+     "armyFilter": 0,
+     "keywordFilter": 0,
+     "traitsFilter": 0,
+     "maxTargets": 0,
+     "targetSelectMethod": 0,
+     "attackFilter": 0,
+     "attackFilterOption": 0,
+     "currentHealthFilter": 0,
+     "currentHealthFilterOption": 0,
+     "manaCostFilter": 0,
+     "manaCostFilterOption": 0,
+     "rarityFilter": 0,
+     "rarityFilterOption": 0,
+     "spellType": 0,
+     "friendlyUnits": 0,
+     "enemyUnits": 0,
+     "includeHero": 0,
+     "includeMinions": 0,
+     "includeSpells": 0,
+     "includeWhispers": 0,
+     "includeWeapons": 0,
+     "includeRemnants": 0,
+     "includeHeroParts": 0,
+     "includeSelf": 0,
+     "excludeNotSelf": 0,
+     "excludeSimilarCards": 0,
+     "excludeTargetted": 0,
+     "excludeFriendlyHero": 0,
+     "excludeEnemyHero": 0,
+     "excludeRace": 0,
+     "excludeTrait": 0,
+     "selectFromChooseResolution": 0,
+     "filterSpecificCards": [],
+     "excludeEnchantments": []
+    },
+    "abilityTriggers": [
+     46
+    ],
+    "chosenAbility": [
+     10,
+     100
+    ],
+    "abilityTargets": [
+     {
+      "trigger": 46,
+      "ta": [
+       0
+      ]
+     }
+    ],
+    "abilityMultipliers": [
+     {
+      "trigger": 46,
+      "fm": [
+       0
+      ]
+     }
+    ],
+    "activeAbilityLogic": [
+     {
+      "ab": -1,
+      "gate": 0,
+      "trigger": 400,
+      "needsLoading": 0,
+      "ta": [
+       30
+      ],
+      "fm": [
+       1
+      ],
+      "ca": [
+       10
+      ],
+      "pa": [
+       0
+      ],
+      "dmg": [
+       {
+        "min": 2,
+        "max": 2,
+        "opt": 0,
+        "type": 0
+       }
+      ]
+     }
+    ],
+    "activeAbilityTargets": [
+     {
+      "ab": -1,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 30,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityTargetCriteria": [
+     {
+      "ab": 0,
+      "trigger": 46,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 0,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityDamage": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "min": 0,
+      "max": 0,
+      "opt": 0,
+      "type": 0
+     }
+    ],
+    "abilityHeal": [],
+    "abilityMana": [],
+    "abilitySummon": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "cap": 0,
+      "mv": 0,
+      "all": 0,
+      "choose": 0,
+      "keep": 0,
+      "cem": 0,
+      "enemy": 0,
+      "ids": [
+       "9c3562ffa183ede41b1626d9c9dc1e2f"
+      ]
+     }
+    ],
+    "abilityBuffs": [],
+    "abilityMutations": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "mut": 0
+     }
+    ],
+    "abilityEffectTexts": [],
+    "triggerAbilityIndices": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "trigger": 46,
+      "triggerValue": 0,
+      "ca": 100,
+      "pa": 0
+     }
+    ],
+    "abilityLevelCriteria": [],
+    "abilityActingCriteria": [],
+    "activeAbilityPickCriteria": [
+     {
+      "ab": -1,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 10,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 1,
+       "enemyUnits": 1,
+       "includeHero": 1,
+       "includeMinions": 1,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "hasNormalAbilityBoardCriteria": 0,
+    "goesSecond": "ASH57",
+    "startingCardInHand": "",
+    "nameZh": "梅德雷亚尔·盖兰",
+    "descZh": ""
+   }
+  },
+  {
+   "id": "cb29b9bcde7995948a3c373401e67e3c",
+   "mName": "Sautekh_war_Nemesor Zahndrekh_EASY",
+   "name": "Nemesor Zahndrekh",
+   "nameZh": "复仇之王赞德瑞克",
+   "officialNameEn": "Nemesor Zahndrekh",
+   "officialNameZh": "复仇之王赞德瑞克",
+   "category": "warlord_easy",
+   "faction": "Sautekh",
+   "cardArmy": 40,
+   "type": "hero",
+   "cardType": 10,
+   "spellType": 0,
+   "cost": 2,
+   "attack": 2,
+   "ranged": 2,
+   "health": 20,
+   "armour": 0,
+   "rarity": "rare",
+   "rarityRaw": 2,
+   "keyword": 0,
+   "cardShortId": 0,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 0,
+   "useOverDraw": 1,
+   "targeted": 0,
+   "whileInPlayAnim": 1,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "SAU36",
+   "cardDescriptionTextReferenceId": "SAU36",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/SAU36",
+   "textKey": "Card_Description/SAU36",
+   "officialDescEn": "Adjacent Remnants do not disappear at the end of your turn. [[talent]]: $$d8a14171b08b54144ba9dbf324b0a042$$",
+   "officialDescZh": "相邻的残余不会在你的回合结束时消失。[[talent]]：$$d8a14171b08b54144ba9dbf324b0a042$$",
+   "referencedBy": [
+    "decklists.json[SAU_BOT_FTUE_EASY].heroId",
+    "prebuilt_decks_full.json[15/SAU_BOT_FTUE_EASY].heroId"
+   ],
+   "truth": {
+    "id": "cb29b9bcde7995948a3c373401e67e3c",
+    "name": "Nemesor Zahndrekh",
+    "army": 40,
+    "manaCost": 2,
+    "melee": 2,
+    "range": 2,
+    "health": 20,
+    "armour": 0,
+    "cardType": 10,
+    "spellType": 0,
+    "rarity": 2,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 1,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "cardTraits": [
+     {
+      "name": "talent",
+      "_trait": 845,
+      "_traitValue": 0
+     }
+    ],
+    "abilities": [
+     {
+      "trigger": 46,
+      "logic": [
+       {
+        "chosenAbility": 100,
+        "summon": {
+         "unitsToSummon": [
+          "d8a14171b08b54144ba9dbf324b0a042"
+         ]
+        }
+       }
+      ]
+     }
+    ],
+    "activeAbility": {
+     "manaCost": 2,
+     "plasmaCost": 0,
+     "psychicCost": 0,
+     "targetCriteria": {
+      "friendlyUnits": 1,
+      "enemyUnits": 1,
+      "includeHero": 1,
+      "includeMinions": 1
+     },
+     "logic": [
+      {
+       "chosenAbility": 10,
+       "furtherMultiplier": 1,
+       "targetCriteria": {
+        "targetsAffected": 10,
+        "enemyUnits": 1,
+        "includeHero": 1,
+        "includeMinions": 1
+       },
+       "damage": {
+        "minDamage": 1,
+        "maxDamage": 1,
+        "damageType": 0,
+        "valueOptions": 0
+       }
+      }
+     ]
+    },
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    }
+   },
+   "engineRow": {
+    "id": "cb29b9bcde7995948a3c373401e67e3c",
+    "name": "Nemesor Zahndrekh",
+    "type": "hero",
+    "cost": 2,
+    "attack": 2,
+    "health": 20,
+    "ranged": 2,
+    "keywords": [
+     "Talent: Relentless March"
+    ],
+    "desc": "",
+    "faction": "Sautekh",
+    "rarity": "rare",
+    "subtype": "Warlord",
+    "armour": 0,
+    "cardTraits": [
+     "Talent"
+    ],
+    "keyword": 0,
+    "spellType": 0,
+    "cardType": 10,
+    "specialAttackScoring": 0,
+    "enchantTrait": "",
+    "alternateArts": [],
+    "activeAbilityManaCost": 2,
+    "activeAbilityPsychicCost": 0,
+    "activeAbilityPlasmaCost": 0,
+    "activeAbilityTargeted": 0,
+    "whileInPlayAnim": 1,
+    "permanentBuffs": [],
+    "enchantment": [],
+    "inventoryOptions": 10,
+    "showInCollectionOptions": 0,
+    "initiative": 20,
+    "attackDamageType": 0,
+    "cardShortId": 0,
+    "useOverDraw": 1,
+    "cantBeRandomlyCreated": 1,
+    "expansionPack": 0,
+    "refNameId": "SAU36",
+    "itemDescriptionKey": "",
+    "fullHeroSpriteReference": "UI_Deck_Warlord_Nemesor Zahndrekh",
+    "eventSpriteName": "",
+    "targeted": 0,
+    "cardDescriptionTextReferenceId": "SAU36",
+    "activeAbilityTextReferenceId": "",
+    "targetingTextReferenceId": "",
+    "choicesTargetsAffected": 0,
+    "choicesMaxTargets": 0,
+    "choicesSpecificCardIds": [],
+    "animTimes": [],
+    "cardTargetCriteriaSet": {
+     "playerTurn": -1,
+     "targetsAffected": 0,
+     "chosenArmy": 0,
+     "armyFilter": 0,
+     "keywordFilter": 0,
+     "traitsFilter": 0,
+     "maxTargets": 0,
+     "targetSelectMethod": 0,
+     "attackFilter": 0,
+     "attackFilterOption": 0,
+     "currentHealthFilter": 0,
+     "currentHealthFilterOption": 0,
+     "manaCostFilter": 0,
+     "manaCostFilterOption": 0,
+     "rarityFilter": 0,
+     "rarityFilterOption": 0,
+     "spellType": 0,
+     "friendlyUnits": 0,
+     "enemyUnits": 0,
+     "includeHero": 0,
+     "includeMinions": 0,
+     "includeSpells": 0,
+     "includeWhispers": 0,
+     "includeWeapons": 0,
+     "includeRemnants": 0,
+     "includeHeroParts": 0,
+     "includeSelf": 0,
+     "excludeNotSelf": 0,
+     "excludeSimilarCards": 0,
+     "excludeTargetted": 0,
+     "excludeFriendlyHero": 0,
+     "excludeEnemyHero": 0,
+     "excludeRace": 0,
+     "excludeTrait": 0,
+     "selectFromChooseResolution": 0,
+     "filterSpecificCards": [],
+     "excludeEnchantments": []
+    },
+    "abilityTriggers": [
+     46
+    ],
+    "chosenAbility": [
+     10,
+     100
+    ],
+    "abilityTargets": [
+     {
+      "trigger": 46,
+      "ta": [
+       0
+      ]
+     }
+    ],
+    "abilityMultipliers": [
+     {
+      "trigger": 46,
+      "fm": [
+       0
+      ]
+     }
+    ],
+    "activeAbilityLogic": [
+     {
+      "ab": -1,
+      "gate": 0,
+      "trigger": 400,
+      "needsLoading": 0,
+      "ta": [
+       10
+      ],
+      "fm": [
+       1
+      ],
+      "ca": [
+       10
+      ],
+      "pa": [
+       0
+      ],
+      "dmg": [
+       {
+        "min": 1,
+        "max": 1,
+        "opt": 0,
+        "type": 0
+       }
+      ]
+     }
+    ],
+    "activeAbilityTargets": [
+     {
+      "ab": -1,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 10,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 1,
+       "includeHero": 1,
+       "includeMinions": 1,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityTargetCriteria": [
+     {
+      "ab": 0,
+      "trigger": 46,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 0,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityDamage": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "min": 0,
+      "max": 0,
+      "opt": 0,
+      "type": 0
+     }
+    ],
+    "abilityHeal": [],
+    "abilityMana": [],
+    "abilitySummon": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "cap": 0,
+      "mv": 0,
+      "all": 0,
+      "choose": 0,
+      "keep": 0,
+      "cem": 0,
+      "enemy": 0,
+      "ids": [
+       "d8a14171b08b54144ba9dbf324b0a042"
+      ]
+     }
+    ],
+    "abilityBuffs": [],
+    "abilityMutations": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "mut": 0
+     }
+    ],
+    "abilityEffectTexts": [],
+    "triggerAbilityIndices": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "trigger": 46,
+      "triggerValue": 0,
+      "ca": 100,
+      "pa": 0
+     }
+    ],
+    "abilityLevelCriteria": [],
+    "abilityActingCriteria": [],
+    "activeAbilityPickCriteria": [],
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "hasNormalAbilityBoardCriteria": 0,
+    "goesSecond": "SAU59",
+    "startingCardInHand": "",
+    "nameZh": "复仇之王赞德瑞克",
+    "descZh": ""
+   }
+  },
+  {
+   "id": "b5eedae31b83f564baba23db311c9112",
+   "mName": "Ultramarines_war_Uriel Ventris_EASY",
+   "name": "Uriel Ventris",
+   "nameZh": "乌列尔·文特里斯",
+   "officialNameEn": "Uriel Ventris",
+   "officialNameZh": "乌列尔·文特里斯",
+   "category": "warlord_easy",
+   "faction": "Ultramarines",
+   "cardArmy": 10,
+   "type": "hero",
+   "cardType": 10,
+   "spellType": 0,
+   "cost": 2,
+   "attack": 2,
+   "ranged": 2,
+   "health": 20,
+   "armour": 0,
+   "rarity": "rare",
+   "rarityRaw": 2,
+   "keyword": 0,
+   "cardShortId": 9,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 0,
+   "useOverDraw": 1,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 0,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "UM47",
+   "cardDescriptionTextReferenceId": "UM47",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/UM47",
+   "textKey": "Card_Description/UM47",
+   "officialDescEn": "[[talent]]: $$9238c27730a0c424288d46ed0f4a742c$$",
+   "officialDescZh": "[[talent]]：$$9238c27730a0c424288d46ed0f4a742c$$",
+   "referencedBy": [
+    "decklists.json[UM_BOT_FTUE_EASY].heroId",
+    "prebuilt_decks_full.json[157/UM_BOT_FTUE_EASY].heroId"
+   ],
+   "truth": {
+    "id": "b5eedae31b83f564baba23db311c9112",
+    "name": "Uriel Ventris",
+    "army": 10,
+    "manaCost": 2,
+    "melee": 2,
+    "range": 2,
+    "health": 20,
+    "armour": 0,
+    "cardType": 10,
+    "spellType": 0,
+    "rarity": 2,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 1,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "cardTraits": [
+     {
+      "name": "talent",
+      "_trait": 845,
+      "_traitValue": 0
+     }
+    ],
+    "abilities": [
+     {
+      "trigger": 46,
+      "logic": [
+       {
+        "chosenAbility": 100,
+        "summon": {
+         "unitsToSummon": [
+          "9238c27730a0c424288d46ed0f4a742c"
+         ]
+        }
+       }
+      ]
+     }
+    ],
+    "activeAbility": {
+     "manaCost": 2,
+     "plasmaCost": 0,
+     "psychicCost": 0,
+     "targeted": 1,
+     "targetCriteria": {
+      "targetsAffected": 10,
+      "friendlyUnits": 1,
+      "enemyUnits": 1,
+      "includeHero": 1,
+      "includeMinions": 1
+     },
+     "logic": [
+      {
+       "chosenAbility": 10,
+       "furtherMultiplier": 1,
+       "targetCriteria": {
+        "targetsAffected": 30
+       },
+       "damage": {
+        "minDamage": 2,
+        "maxDamage": 2,
+        "damageType": 0,
+        "valueOptions": 0
+       }
+      }
+     ]
+    },
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    }
+   },
+   "engineRow": {
+    "id": "b5eedae31b83f564baba23db311c9112",
+    "name": "Uriel Ventris",
+    "type": "hero",
+    "cost": 2,
+    "attack": 2,
+    "health": 20,
+    "ranged": 2,
+    "keywords": [
+     "Talent"
+    ],
+    "desc": "",
+    "faction": "Ultramarines",
+    "rarity": "rare",
+    "subtype": "Warlord",
+    "armour": 0,
+    "cardTraits": [
+     "Talent"
+    ],
+    "keyword": 0,
+    "spellType": 0,
+    "cardType": 10,
+    "specialAttackScoring": 0,
+    "enchantTrait": "",
+    "alternateArts": [],
+    "activeAbilityManaCost": 2,
+    "activeAbilityPsychicCost": 0,
+    "activeAbilityPlasmaCost": 0,
+    "activeAbilityTargeted": 1,
+    "whileInPlayAnim": 0,
+    "permanentBuffs": [],
+    "enchantment": [],
+    "inventoryOptions": 10,
+    "showInCollectionOptions": 0,
+    "initiative": 20,
+    "attackDamageType": 0,
+    "cardShortId": 9,
+    "useOverDraw": 1,
+    "cantBeRandomlyCreated": 0,
+    "expansionPack": 0,
+    "refNameId": "UM47",
+    "itemDescriptionKey": "",
+    "fullHeroSpriteReference": "UI_Deck_Warlord_Uriel Ventris",
+    "eventSpriteName": "",
+    "targeted": 0,
+    "cardDescriptionTextReferenceId": "UM47",
+    "activeAbilityTextReferenceId": "",
+    "targetingTextReferenceId": "",
+    "choicesTargetsAffected": 0,
+    "choicesMaxTargets": 0,
+    "choicesSpecificCardIds": [],
+    "animTimes": [],
+    "cardTargetCriteriaSet": {
+     "playerTurn": -1,
+     "targetsAffected": 0,
+     "chosenArmy": 0,
+     "armyFilter": 0,
+     "keywordFilter": 0,
+     "traitsFilter": 0,
+     "maxTargets": 0,
+     "targetSelectMethod": 0,
+     "attackFilter": 0,
+     "attackFilterOption": 0,
+     "currentHealthFilter": 0,
+     "currentHealthFilterOption": 0,
+     "manaCostFilter": 0,
+     "manaCostFilterOption": 0,
+     "rarityFilter": 0,
+     "rarityFilterOption": 0,
+     "spellType": 0,
+     "friendlyUnits": 0,
+     "enemyUnits": 0,
+     "includeHero": 0,
+     "includeMinions": 0,
+     "includeSpells": 0,
+     "includeWhispers": 0,
+     "includeWeapons": 0,
+     "includeRemnants": 0,
+     "includeHeroParts": 0,
+     "includeSelf": 0,
+     "excludeNotSelf": 0,
+     "excludeSimilarCards": 0,
+     "excludeTargetted": 0,
+     "excludeFriendlyHero": 0,
+     "excludeEnemyHero": 0,
+     "excludeRace": 0,
+     "excludeTrait": 0,
+     "selectFromChooseResolution": 0,
+     "filterSpecificCards": [],
+     "excludeEnchantments": []
+    },
+    "abilityTriggers": [
+     46
+    ],
+    "chosenAbility": [
+     10,
+     100
+    ],
+    "abilityTargets": [
+     {
+      "trigger": 46,
+      "ta": [
+       0
+      ]
+     }
+    ],
+    "abilityMultipliers": [
+     {
+      "trigger": 46,
+      "fm": [
+       0
+      ]
+     }
+    ],
+    "activeAbilityLogic": [
+     {
+      "ab": -1,
+      "gate": 0,
+      "trigger": 400,
+      "needsLoading": 0,
+      "ta": [
+       30
+      ],
+      "fm": [
+       1
+      ],
+      "ca": [
+       10
+      ],
+      "pa": [
+       0
+      ],
+      "dmg": [
+       {
+        "min": 2,
+        "max": 2,
+        "opt": 0,
+        "type": 0
+       }
+      ]
+     }
+    ],
+    "activeAbilityTargets": [
+     {
+      "ab": -1,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 30,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityTargetCriteria": [
+     {
+      "ab": 0,
+      "trigger": 46,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 0,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityDamage": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "min": 0,
+      "max": 0,
+      "opt": 0,
+      "type": 0
+     }
+    ],
+    "abilityHeal": [],
+    "abilityMana": [],
+    "abilitySummon": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "cap": 0,
+      "mv": 0,
+      "all": 0,
+      "choose": 0,
+      "keep": 0,
+      "cem": 0,
+      "enemy": 0,
+      "ids": [
+       "9238c27730a0c424288d46ed0f4a742c"
+      ]
+     }
+    ],
+    "abilityBuffs": [],
+    "abilityMutations": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "mut": 0
+     }
+    ],
+    "abilityEffectTexts": [],
+    "triggerAbilityIndices": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "trigger": 46,
+      "triggerValue": 0,
+      "ca": 100,
+      "pa": 0
+     }
+    ],
+    "abilityLevelCriteria": [],
+    "abilityActingCriteria": [],
+    "activeAbilityPickCriteria": [
+     {
+      "ab": -1,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 10,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 1,
+       "enemyUnits": 1,
+       "includeHero": 1,
+       "includeMinions": 1,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "hasNormalAbilityBoardCriteria": 0,
+    "goesSecond": "UM53",
+    "startingCardInHand": "",
+    "nameZh": "乌列尔·文特里斯",
+    "descZh": ""
+   }
+  },
+  {
+   "id": "ef547f829b6491f45a8ad371f492278e",
+   "mName": "Sautekh_war_Nemesor Zahndrekh_tutorial",
+   "name": "Nemesor Zahndrekh",
+   "nameZh": "复仇之王赞德瑞克",
+   "officialNameEn": "Nemesor Zahndrekh",
+   "officialNameZh": "复仇之王赞德瑞克",
+   "category": "warlord_tutorial",
+   "faction": "Sautekh",
+   "cardArmy": 40,
+   "type": "hero",
+   "cardType": 10,
+   "spellType": 0,
+   "cost": 2,
+   "attack": 2,
+   "ranged": 2,
+   "health": 25,
+   "armour": 0,
+   "rarity": "rare",
+   "rarityRaw": 2,
+   "keyword": 0,
+   "cardShortId": 154,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 0,
+   "useOverDraw": 1,
+   "targeted": 0,
+   "whileInPlayAnim": 1,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "SAU36",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/SAU36",
+   "textKey": "Card_Description/ef547f829b6491f45a8ad371f492278e",
+   "officialDescEn": "[[talent]]: $$d8a14171b08b54144ba9dbf324b0a042$$",
+   "officialDescZh": "[[talent]]：$$d8a14171b08b54144ba9dbf324b0a042$$",
+   "referencedBy": [
+    "decklists.json[NecronsTutorial].heroId",
+    "prebuilt_decks_full.json[230/NecronsTutorial].heroId"
+   ],
+   "truth": {
+    "id": "ef547f829b6491f45a8ad371f492278e",
+    "name": "Nemesor Zahndrekh",
+    "army": 40,
+    "manaCost": 2,
+    "melee": 2,
+    "range": 2,
+    "health": 25,
+    "armour": 0,
+    "cardType": 10,
+    "spellType": 0,
+    "rarity": 2,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 1,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "cardTraits": [
+     {
+      "name": "talent",
+      "_trait": 845,
+      "_traitValue": 0
+     }
+    ],
+    "abilities": [
+     {
+      "trigger": 46,
+      "logic": [
+       {
+        "chosenAbility": 100,
+        "summon": {
+         "unitsToSummon": [
+          "d8a14171b08b54144ba9dbf324b0a042"
+         ]
+        }
+       }
+      ]
+     }
+    ],
+    "activeAbility": {
+     "manaCost": 2,
+     "plasmaCost": 0,
+     "psychicCost": 0,
+     "targetCriteria": {
+      "friendlyUnits": 1,
+      "enemyUnits": 1,
+      "includeHero": 1,
+      "includeMinions": 1
+     },
+     "logic": [
+      {
+       "chosenAbility": 10,
+       "furtherMultiplier": 1,
+       "targetCriteria": {
+        "targetsAffected": 10,
+        "enemyUnits": 1,
+        "includeHero": 1,
+        "includeMinions": 1
+       },
+       "damage": {
+        "minDamage": 1,
+        "maxDamage": 1,
+        "damageType": 0,
+        "valueOptions": 0
+       }
+      }
+     ]
+    },
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    }
+   },
+   "engineRow": {
+    "id": "ef547f829b6491f45a8ad371f492278e",
+    "name": "Nemesor Zahndrekh",
+    "type": "hero",
+    "cost": 2,
+    "attack": 2,
+    "health": 25,
+    "ranged": 2,
+    "keywords": [
+     "Talent: Relentless March"
+    ],
+    "desc": "",
+    "faction": "Sautekh",
+    "rarity": "rare",
+    "subtype": "Warlord",
+    "armour": 0,
+    "cardTraits": [
+     "Talent"
+    ],
+    "keyword": 0,
+    "spellType": 0,
+    "cardType": 10,
+    "specialAttackScoring": 0,
+    "enchantTrait": "",
+    "alternateArts": [],
+    "activeAbilityManaCost": 2,
+    "activeAbilityPsychicCost": 0,
+    "activeAbilityPlasmaCost": 0,
+    "activeAbilityTargeted": 0,
+    "whileInPlayAnim": 1,
+    "permanentBuffs": [],
+    "enchantment": [],
+    "inventoryOptions": 10,
+    "showInCollectionOptions": 0,
+    "initiative": 20,
+    "attackDamageType": 0,
+    "cardShortId": 154,
+    "useOverDraw": 1,
+    "cantBeRandomlyCreated": 1,
+    "expansionPack": 0,
+    "refNameId": "SAU36",
+    "itemDescriptionKey": "",
+    "fullHeroSpriteReference": "UI_Deck_Warlord_Nemesor Zahndrekh",
+    "eventSpriteName": "",
+    "targeted": 0,
+    "cardDescriptionTextReferenceId": "",
+    "activeAbilityTextReferenceId": "",
+    "targetingTextReferenceId": "",
+    "choicesTargetsAffected": 0,
+    "choicesMaxTargets": 0,
+    "choicesSpecificCardIds": [],
+    "animTimes": [],
+    "cardTargetCriteriaSet": {
+     "playerTurn": -1,
+     "targetsAffected": 0,
+     "chosenArmy": 0,
+     "armyFilter": 0,
+     "keywordFilter": 0,
+     "traitsFilter": 0,
+     "maxTargets": 0,
+     "targetSelectMethod": 0,
+     "attackFilter": 0,
+     "attackFilterOption": 0,
+     "currentHealthFilter": 0,
+     "currentHealthFilterOption": 0,
+     "manaCostFilter": 0,
+     "manaCostFilterOption": 0,
+     "rarityFilter": 0,
+     "rarityFilterOption": 0,
+     "spellType": 0,
+     "friendlyUnits": 0,
+     "enemyUnits": 0,
+     "includeHero": 0,
+     "includeMinions": 0,
+     "includeSpells": 0,
+     "includeWhispers": 0,
+     "includeWeapons": 0,
+     "includeRemnants": 0,
+     "includeHeroParts": 0,
+     "includeSelf": 0,
+     "excludeNotSelf": 0,
+     "excludeSimilarCards": 0,
+     "excludeTargetted": 0,
+     "excludeFriendlyHero": 0,
+     "excludeEnemyHero": 0,
+     "excludeRace": 0,
+     "excludeTrait": 0,
+     "selectFromChooseResolution": 0,
+     "filterSpecificCards": [],
+     "excludeEnchantments": []
+    },
+    "abilityTriggers": [
+     46
+    ],
+    "chosenAbility": [
+     10,
+     100
+    ],
+    "abilityTargets": [
+     {
+      "trigger": 46,
+      "ta": [
+       0
+      ]
+     }
+    ],
+    "abilityMultipliers": [
+     {
+      "trigger": 46,
+      "fm": [
+       0
+      ]
+     }
+    ],
+    "activeAbilityLogic": [
+     {
+      "ab": -1,
+      "gate": 0,
+      "trigger": 400,
+      "needsLoading": 0,
+      "ta": [
+       10
+      ],
+      "fm": [
+       1
+      ],
+      "ca": [
+       10
+      ],
+      "pa": [
+       0
+      ],
+      "dmg": [
+       {
+        "min": 1,
+        "max": 1,
+        "opt": 0,
+        "type": 0
+       }
+      ]
+     }
+    ],
+    "activeAbilityTargets": [
+     {
+      "ab": -1,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 10,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 1,
+       "includeHero": 1,
+       "includeMinions": 1,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityTargetCriteria": [
+     {
+      "ab": 0,
+      "trigger": 46,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 0,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityDamage": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "min": 0,
+      "max": 0,
+      "opt": 0,
+      "type": 0
+     }
+    ],
+    "abilityHeal": [],
+    "abilityMana": [],
+    "abilitySummon": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "cap": 0,
+      "mv": 0,
+      "all": 0,
+      "choose": 0,
+      "keep": 0,
+      "cem": 0,
+      "enemy": 0,
+      "ids": [
+       "d8a14171b08b54144ba9dbf324b0a042"
+      ]
+     }
+    ],
+    "abilityBuffs": [],
+    "abilityMutations": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "mut": 0
+     }
+    ],
+    "abilityEffectTexts": [],
+    "triggerAbilityIndices": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "trigger": 46,
+      "triggerValue": 0,
+      "ca": 100,
+      "pa": 0
+     }
+    ],
+    "abilityLevelCriteria": [],
+    "abilityActingCriteria": [],
+    "activeAbilityPickCriteria": [],
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "hasNormalAbilityBoardCriteria": 0,
+    "descZh": "",
+    "goesSecond": "SAU59",
+    "startingCardInHand": "",
+    "nameZh": "复仇之王赞德瑞克"
+   }
+  },
+  {
+   "id": "77a7253295da8234f8c04de2ad5e2d59",
+   "mName": "2 Goff-Makari the Grot_tutorial",
+   "name": "Makari the Grot",
+   "nameZh": "玛卡里地精",
+   "officialNameEn": "Makari the Grot",
+   "officialNameZh": "玛卡里地精",
+   "category": "tutorial_deck_card",
+   "faction": "Goff",
+   "cardArmy": 20,
+   "type": "unit",
+   "cardType": 0,
+   "spellType": 0,
+   "cost": 1,
+   "attack": 1,
+   "ranged": 1,
+   "health": 2,
+   "armour": 0,
+   "rarity": "legendary",
+   "rarityRaw": 4,
+   "keyword": 5,
+   "cardShortId": 3,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 1,
+   "targeted": 0,
+   "whileInPlayAnim": 1,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "GOF2",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/GOF2",
+   "textKey": "Card_Description/77a7253295da8234f8c04de2ad5e2d59",
+   "officialDescEn": "Adjacent units have ((Melee_attack_icon_x,+1)). [[backlash]]: ((Return_to_your_hand))",
+   "officialDescZh": "相邻单位获得 ((Melee_attack_icon_x,+1))。[[backlash]]：((Return_to_your_hand))",
+   "referencedBy": [
+    "decklists.json[OrksTutorial].cardIds[0]",
+    "prebuilt_decks_full.json[5/OrksTutorial].cardLibraryIds[0]"
+   ],
+   "truth": {
+    "id": "77a7253295da8234f8c04de2ad5e2d59",
+    "name": "Makari the Grot",
+    "army": 20,
+    "manaCost": 1,
+    "melee": 1,
+    "range": 1,
+    "health": 2,
+    "armour": 0,
+    "cardType": 0,
+    "spellType": 0,
+    "rarity": 4,
+    "keyword": 5,
+    "initiative": 20,
+    "useOverDraw": 1,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "cardTraits": [
+     {
+      "name": "backlash",
+      "_trait": 120,
+      "_traitValue": 0
+     }
+    ],
+    "abilities": [
+     {
+      "trigger": 240,
+      "logic": [
+       {
+        "chosenAbility": 30,
+        "targetCriteria": {
+         "targetsAffected": 100,
+         "friendlyUnits": 1,
+         "includeHero": 1,
+         "includeMinions": 1
+        },
+        "buff": {
+         "buffType": 1,
+         "meleeAttackChange": 1
+        },
+        "handBuff": {
+         "cardEffect": {
+          "untilEndOfTurn": 1,
+          "buffType": 2,
+          "costChange": 2
+         }
+        }
+       }
+      ]
+     },
+     {
+      "trigger": 80,
+      "logic": [
+       {
+        "chosenAbility": 140,
+        "targetCriteria": {
+         "targetsAffected": 20,
+         "friendlyUnits": 1,
+         "includeHero": 1,
+         "includeMinions": 1
+        },
+        "buff": {
+         "buffType": 1,
+         "meleeAttackChange": 1,
+         "rangeAttackChange": 1
+        }
+       }
+      ]
+     }
+    ],
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    }
+   },
+   "engineRow": {
+    "id": "77a7253295da8234f8c04de2ad5e2d59",
+    "name": "Makari the Grot",
+    "type": "unit",
+    "cost": 1,
+    "attack": 1,
+    "health": 2,
+    "ranged": 1,
+    "keywords": [
+     "Backlash"
+    ],
+    "desc": "",
+    "faction": "Goff",
+    "rarity": "legendary",
+    "subtype": "Infantry",
+    "armour": 0,
+    "cardTraits": [
+     "Backlash"
+    ],
+    "keyword": 5,
+    "spellType": 0,
+    "cardType": 0,
+    "specialAttackScoring": 0,
+    "enchantTrait": "",
+    "alternateArts": [],
+    "activeAbilityManaCost": 0,
+    "activeAbilityPsychicCost": 0,
+    "activeAbilityPlasmaCost": 0,
+    "activeAbilityTargeted": 0,
+    "whileInPlayAnim": 1,
+    "permanentBuffs": [],
+    "enchantment": [],
+    "inventoryOptions": 10,
+    "showInCollectionOptions": 0,
+    "initiative": 20,
+    "attackDamageType": 4,
+    "cardShortId": 3,
+    "useOverDraw": 1,
+    "cantBeRandomlyCreated": 1,
+    "expansionPack": 0,
+    "refNameId": "GOF2",
+    "itemDescriptionKey": "",
+    "fullHeroSpriteReference": "",
+    "eventSpriteName": "",
+    "targeted": 0,
+    "cardDescriptionTextReferenceId": "",
+    "activeAbilityTextReferenceId": "",
+    "targetingTextReferenceId": "",
+    "choicesTargetsAffected": 0,
+    "choicesMaxTargets": 0,
+    "choicesSpecificCardIds": [],
+    "animTimes": [
+     {
+      "a": "Wait_1,5s",
+      "n": "",
+      "tg": 80,
+      "tn": "ThisUnitDeath",
+      "rc": 0,
+      "o": "1.0.0",
+      "d": 0.0,
+      "sd": 0.0,
+      "s": 0.0,
+      "m": 1.5,
+      "e": 0.0,
+      "u": 1.5,
+      "t": 0.0
+     }
+    ],
+    "cardTargetCriteriaSet": {
+     "playerTurn": -1,
+     "targetsAffected": 0,
+     "chosenArmy": 0,
+     "armyFilter": 0,
+     "keywordFilter": 0,
+     "traitsFilter": 0,
+     "maxTargets": 0,
+     "targetSelectMethod": 0,
+     "attackFilter": 0,
+     "attackFilterOption": 0,
+     "currentHealthFilter": 0,
+     "currentHealthFilterOption": 0,
+     "manaCostFilter": 0,
+     "manaCostFilterOption": 0,
+     "rarityFilter": 0,
+     "rarityFilterOption": 0,
+     "spellType": 0,
+     "friendlyUnits": 0,
+     "enemyUnits": 0,
+     "includeHero": 0,
+     "includeMinions": 0,
+     "includeSpells": 0,
+     "includeWhispers": 0,
+     "includeWeapons": 0,
+     "includeRemnants": 0,
+     "includeHeroParts": 0,
+     "includeSelf": 0,
+     "excludeNotSelf": 0,
+     "excludeSimilarCards": 0,
+     "excludeTargetted": 0,
+     "excludeFriendlyHero": 0,
+     "excludeEnemyHero": 0,
+     "excludeRace": 0,
+     "excludeTrait": 0,
+     "selectFromChooseResolution": 0,
+     "filterSpecificCards": [],
+     "excludeEnchantments": []
+    },
+    "abilityTriggers": [
+     80,
+     240
+    ],
+    "chosenAbility": [
+     30,
+     140
+    ],
+    "abilityTargets": [
+     {
+      "trigger": 240,
+      "ta": [
+       100
+      ]
+     },
+     {
+      "trigger": 80,
+      "ta": [
+       20
+      ]
+     }
+    ],
+    "abilityMultipliers": [
+     {
+      "trigger": 240,
+      "fm": [
+       0
+      ]
+     },
+     {
+      "trigger": 80,
+      "fm": [
+       0
+      ]
+     }
+    ],
+    "activeAbilityLogic": [],
+    "activeAbilityTargets": [],
+    "abilityTargetCriteria": [
+     {
+      "ab": 0,
+      "trigger": 240,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 100,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 1,
+       "enemyUnits": 0,
+       "includeHero": 1,
+       "includeMinions": 1,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     },
+     {
+      "ab": 1,
+      "trigger": 80,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 20,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 1,
+       "enemyUnits": 0,
+       "includeHero": 1,
+       "includeMinions": 1,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityDamage": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "min": 0,
+      "max": 0,
+      "opt": 0,
+      "type": 0
+     },
+     {
+      "ab": 1,
+      "lg": 0,
+      "min": 0,
+      "max": 0,
+      "opt": 0,
+      "type": 0
+     }
+    ],
+    "abilityHeal": [],
+    "abilityMana": [],
+    "abilitySummon": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "cap": 0,
+      "mv": 0,
+      "all": 0,
+      "choose": 0,
+      "keep": 0,
+      "cem": 0,
+      "enemy": 0,
+      "ids": []
+     },
+     {
+      "ab": 1,
+      "lg": 0,
+      "cap": 0,
+      "mv": 0,
+      "all": 0,
+      "choose": 0,
+      "keep": 0,
+      "cem": 0,
+      "enemy": 0,
+      "ids": []
+     }
+    ],
+    "abilityBuffs": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "at": "buffEffect",
+      "buffType": 1,
+      "trait": 0,
+      "traitValue": 0,
+      "newRace": 0,
+      "meleeAttackChange": 1,
+      "meleeAttackValueOptions": 0,
+      "rangeAttackChange": 0,
+      "rangeAttackValueOptions": 0,
+      "armourChange": 0,
+      "armourValueOptions": 0,
+      "healthChange": 0,
+      "healthValueOptions": 0,
+      "costChange": 0,
+      "costValueOptions": 0,
+      "randomValueChange": 0,
+      "permanentBuff": 0,
+      "doNotStack": 0,
+      "markOfChaosType": 0,
+      "daemonHostType": 0,
+      "mutationType": 0,
+      "extrinsic": 0,
+      "extrinsicVariable": 0,
+      "untilEndOfTurn": 0,
+      "untilPlayerTurnStart": 0,
+      "untilEnemyTurnStart": 0,
+      "untilFollowingPlayerTurnStart": 0,
+      "untilNextAttack": 0
+     },
+     {
+      "ab": 0,
+      "lg": 0,
+      "at": "handBuff",
+      "buffType": 2,
+      "trait": 0,
+      "traitValue": 0,
+      "newRace": 0,
+      "meleeAttackChange": 0,
+      "meleeAttackValueOptions": 0,
+      "rangeAttackChange": 0,
+      "rangeAttackValueOptions": 0,
+      "armourChange": 0,
+      "armourValueOptions": 0,
+      "healthChange": 0,
+      "healthValueOptions": 0,
+      "costChange": 2,
+      "costValueOptions": 0,
+      "randomValueChange": 0,
+      "permanentBuff": 0,
+      "doNotStack": 0,
+      "markOfChaosType": 0,
+      "daemonHostType": 0,
+      "mutationType": 0,
+      "extrinsic": 0,
+      "extrinsicVariable": 0,
+      "untilEndOfTurn": 1,
+      "untilPlayerTurnStart": 0,
+      "untilEnemyTurnStart": 0,
+      "untilFollowingPlayerTurnStart": 0,
+      "untilNextAttack": 0,
+      "pa": 0,
+      "limitedUses": 0,
+      "numberOfUses": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 0,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     },
+     {
+      "ab": 1,
+      "lg": 0,
+      "at": "buffEffect",
+      "buffType": 1,
+      "trait": 0,
+      "traitValue": 0,
+      "newRace": 0,
+      "meleeAttackChange": 1,
+      "meleeAttackValueOptions": 0,
+      "rangeAttackChange": 1,
+      "rangeAttackValueOptions": 0,
+      "armourChange": 0,
+      "armourValueOptions": 0,
+      "healthChange": 0,
+      "healthValueOptions": 0,
+      "costChange": 0,
+      "costValueOptions": 0,
+      "randomValueChange": 0,
+      "permanentBuff": 0,
+      "doNotStack": 0,
+      "markOfChaosType": 0,
+      "daemonHostType": 0,
+      "mutationType": 0,
+      "extrinsic": 0,
+      "extrinsicVariable": 0,
+      "untilEndOfTurn": 0,
+      "untilPlayerTurnStart": 0,
+      "untilEnemyTurnStart": 0,
+      "untilFollowingPlayerTurnStart": 0,
+      "untilNextAttack": 0
+     }
+    ],
+    "abilityMutations": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "mut": 0
+     },
+     {
+      "ab": 1,
+      "lg": 0,
+      "mut": 0
+     }
+    ],
+    "abilityEffectTexts": [],
+    "triggerAbilityIndices": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "trigger": 240,
+      "triggerValue": 0,
+      "ca": 30,
+      "pa": 0
+     },
+     {
+      "ab": 1,
+      "lg": 0,
+      "trigger": 80,
+      "triggerValue": 0,
+      "ca": 140,
+      "pa": 0
+     }
+    ],
+    "abilityLevelCriteria": [],
+    "abilityActingCriteria": [],
+    "activeAbilityPickCriteria": [],
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "hasNormalAbilityBoardCriteria": 0,
+    "descZh": "",
+    "startingCardInHand": "",
+    "nameZh": "玛卡里地精"
+   }
+  },
+  {
+   "id": "f70efd9867a9cf3458b722aeaf2982bc",
+   "mName": "Z-NC BlackLegion-Unhallowed Gifts_Tutorial_Khorne",
+   "name": "Unhallowed Gifts",
+   "nameZh": "邪恶的礼物",
+   "officialNameEn": "Unhallowed Gifts",
+   "officialNameZh": "邪恶的礼物",
+   "category": "tutorial_deck_card",
+   "faction": "BlackLegion",
+   "cardArmy": 50,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 0,
+   "cost": 2,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "common",
+   "rarityRaw": 1,
+   "keyword": 0,
+   "cardShortId": 0,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 1,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "141c5ed661a9e42bd9a793f0d2a1c682",
+   "cardDescriptionTextReferenceId": "141c5ed661a9e42bd9a793f0d2a1c682",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/141c5ed661a9e42bd9a793f0d2a1c682",
+   "textKey": "Card_Description/141c5ed661a9e42bd9a793f0d2a1c682",
+   "officialDescEn": "[[ephemeral]]. ((Give_a_mark_of_chaos_to_friendly_troop))",
+   "officialDescZh": "[[ephemeral]]。((Give_a_mark_of_chaos_to_friendly_troop))",
+   "referencedBy": [
+    "decklists.json[BlackLegionDeckTutorial].cardIds[2]",
+    "prebuilt_decks_full.json[44/BlackLegionDeckTutorial].cardLibraryIds[2]"
+   ],
+   "truth": {
+    "id": "f70efd9867a9cf3458b722aeaf2982bc",
+    "name": "Unhallowed Gifts",
+    "army": 50,
+    "manaCost": 2,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 0,
+    "rarity": 1,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 1,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 1,
+    "cardTraits": [
+     {
+      "name": "ephemeral",
+      "_trait": 5,
+      "_traitValue": 0
+     }
+    ],
+    "abilities": [
+     {
+      "trigger": 0,
+      "logic": [
+       {
+        "chosenAbility": 30,
+        "playersAffected": 10,
+        "targetCriteria": {
+         "targetsAffected": 30,
+         "maxTargets": 1
+        },
+        "damage": {
+         "minDamage": 2,
+         "maxDamage": 4,
+         "damageType": 5,
+         "valueOptions": 0
+        },
+        "buff": {
+         "buffType": 8,
+         "markOfChaosType": 10
+        }
+       }
+      ]
+     }
+    ],
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": -1.0,
+      "multiplyByEnemy": 1.0,
+      "scoringOption": 3,
+      "targetCriteria": {
+       "targetsAffected": 30
+      },
+      "damage": {
+       "minDamage": 3,
+       "maxDamage": 3,
+       "damageType": 0,
+       "valueOptions": 0
+      }
+     }
+    ]
+   },
+   "engineRow": {
+    "id": "f70efd9867a9cf3458b722aeaf2982bc",
+    "name": "Unhallowed Gifts",
+    "type": "tactic",
+    "cost": 2,
+    "attack": 0,
+    "health": 0,
+    "ranged": 0,
+    "keywords": [
+     "Ephemeral"
+    ],
+    "desc": "",
+    "faction": "BlackLegion",
+    "rarity": "common",
+    "subtype": "Psychic Power",
+    "armour": 0,
+    "cardTraits": [
+     "Ephemeral"
+    ],
+    "keyword": 0,
+    "spellType": 0,
+    "cardType": 20,
+    "specialAttackScoring": 0,
+    "enchantTrait": "",
+    "alternateArts": [],
+    "activeAbilityManaCost": 0,
+    "activeAbilityPsychicCost": 0,
+    "activeAbilityPlasmaCost": 0,
+    "activeAbilityTargeted": 0,
+    "whileInPlayAnim": 0,
+    "permanentBuffs": [],
+    "enchantment": [],
+    "inventoryOptions": 10,
+    "showInCollectionOptions": 0,
+    "initiative": 20,
+    "attackDamageType": 4,
+    "cardShortId": 0,
+    "useOverDraw": 0,
+    "cantBeRandomlyCreated": 1,
+    "expansionPack": 0,
+    "refNameId": "141c5ed661a9e42bd9a793f0d2a1c682",
+    "itemDescriptionKey": "",
+    "fullHeroSpriteReference": "",
+    "eventSpriteName": "",
+    "targeted": 1,
+    "cardDescriptionTextReferenceId": "141c5ed661a9e42bd9a793f0d2a1c682",
+    "activeAbilityTextReferenceId": "",
+    "targetingTextReferenceId": "",
+    "choicesTargetsAffected": 0,
+    "choicesMaxTargets": 0,
+    "choicesSpecificCardIds": [],
+    "animTimes": [
+     {
+      "a": "Abaddon_TalentWarmaster",
+      "n": "Talent_Warmaster",
+      "tg": 0,
+      "tn": "ThisCardPlayed",
+      "rc": 0,
+      "o": "0.0.0",
+      "d": 0.0,
+      "sd": 0.0,
+      "s": 0.0,
+      "m": 1.0,
+      "e": 0.0,
+      "u": 1.0,
+      "t": 0.0
+     }
+    ],
+    "cardTargetCriteriaSet": {
+     "playerTurn": -1,
+     "targetsAffected": 10,
+     "chosenArmy": 0,
+     "armyFilter": 0,
+     "keywordFilter": 0,
+     "traitsFilter": 0,
+     "maxTargets": 0,
+     "targetSelectMethod": 0,
+     "attackFilter": 0,
+     "attackFilterOption": 0,
+     "currentHealthFilter": 0,
+     "currentHealthFilterOption": 0,
+     "manaCostFilter": 0,
+     "manaCostFilterOption": 0,
+     "rarityFilter": 0,
+     "rarityFilterOption": 0,
+     "spellType": 0,
+     "friendlyUnits": 1,
+     "enemyUnits": 0,
+     "includeHero": 0,
+     "includeMinions": 1,
+     "includeSpells": 0,
+     "includeWhispers": 0,
+     "includeWeapons": 0,
+     "includeRemnants": 0,
+     "includeHeroParts": 0,
+     "includeSelf": 0,
+     "excludeNotSelf": 0,
+     "excludeSimilarCards": 0,
+     "excludeTargetted": 0,
+     "excludeFriendlyHero": 0,
+     "excludeEnemyHero": 0,
+     "excludeRace": 0,
+     "excludeTrait": 0,
+     "selectFromChooseResolution": 0,
+     "filterSpecificCards": [],
+     "excludeEnchantments": []
+    },
+    "abilityTriggers": [
+     0
+    ],
+    "chosenAbility": [
+     30
+    ],
+    "abilityTargets": [
+     {
+      "trigger": 0,
+      "ta": [
+       30
+      ]
+     }
+    ],
+    "abilityMultipliers": [
+     {
+      "trigger": 0,
+      "fm": [
+       0
+      ]
+     }
+    ],
+    "activeAbilityLogic": [],
+    "activeAbilityTargets": [],
+    "abilityTargetCriteria": [
+     {
+      "ab": 0,
+      "trigger": 0,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 30,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 1,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityDamage": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "min": 2,
+      "max": 4,
+      "opt": 0,
+      "type": 5
+     }
+    ],
+    "abilityHeal": [],
+    "abilityMana": [],
+    "abilitySummon": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "cap": 0,
+      "mv": 0,
+      "all": 0,
+      "choose": 0,
+      "keep": 0,
+      "cem": 0,
+      "enemy": 0,
+      "ids": []
+     }
+    ],
+    "abilityBuffs": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "at": "buffEffect",
+      "buffType": 8,
+      "trait": 0,
+      "traitValue": 0,
+      "newRace": 0,
+      "meleeAttackChange": 0,
+      "meleeAttackValueOptions": 0,
+      "rangeAttackChange": 0,
+      "rangeAttackValueOptions": 0,
+      "armourChange": 0,
+      "armourValueOptions": 0,
+      "healthChange": 0,
+      "healthValueOptions": 0,
+      "costChange": 0,
+      "costValueOptions": 0,
+      "randomValueChange": 0,
+      "permanentBuff": 0,
+      "doNotStack": 0,
+      "markOfChaosType": 10,
+      "daemonHostType": 0,
+      "mutationType": 0,
+      "extrinsic": 0,
+      "extrinsicVariable": 0,
+      "untilEndOfTurn": 0,
+      "untilPlayerTurnStart": 0,
+      "untilEnemyTurnStart": 0,
+      "untilFollowingPlayerTurnStart": 0,
+      "untilNextAttack": 0
+     }
+    ],
+    "abilityMutations": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "mut": 0
+     }
+    ],
+    "abilityEffectTexts": [],
+    "triggerAbilityIndices": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "trigger": 0,
+      "triggerValue": 0,
+      "ca": 30,
+      "pa": 10
+     }
+    ],
+    "abilityLevelCriteria": [],
+    "abilityActingCriteria": [],
+    "activeAbilityPickCriteria": [],
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "hasNormalAbilityBoardCriteria": 0,
+    "startingCardInHand": "",
+    "nameZh": "邪恶的礼物",
+    "descZh": ""
+   }
+  },
+  {
+   "id": "66486b3f61682ab42ba2ce0fa921002f",
+   "mName": "2 AstraMilitarum-Tempestus Scion_withVanguard",
+   "name": "Tempestus Scion",
+   "nameZh": "暴风裔兵",
+   "officialNameEn": "Tempestus Scion",
+   "officialNameZh": "暴风裔兵",
+   "category": "unit_summon_variant",
+   "faction": "AstraMilitarum",
+   "cardArmy": 100,
+   "type": "unit",
+   "cardType": 0,
+   "spellType": 0,
+   "cost": 2,
+   "attack": 2,
+   "ranged": 2,
+   "health": 3,
+   "armour": 0,
+   "rarity": "rare",
+   "rarityRaw": 2,
+   "keyword": 5,
+   "cardShortId": 0,
+   "expansionPack": 60,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 1,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 1,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 0,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "AM68",
+   "cardDescriptionTextReferenceId": "AM68",
+   "activeAbilityTextReferenceId": "AM68",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/AM68",
+   "textKey": "Card_Description/AM68",
+   "officialDescEn": "[[camouflage]]. [[duty]]: Deal 2 damage to an enemy. If it is a troop, [[stun]] it",
+   "officialDescZh": "[[camouflage]]。[[duty]]：对一个敌人造成2点伤害。如果它是一支军队，使其[[stun]]",
+   "referencedBy": [
+    "cards_raw.json:AM76(T3 AstraMilitarum-Armoured Lightning):cardAbilities[0].abilityLogic[0].summonCriteria.unitsToSummon[0]",
+    "cards_raw.json:AM76(T3 AstraMilitarum-Armoured Lightning):cardAbilities[1].abilityLogic[0].summonCriteria.unitsToSummon[0]",
+    "cards_raw.json:AM76(T3 AstraMilitarum-Armoured Lightning):cardAbilities[1].abilityLogic[1].summonCriteria.unitsToSummon[0]",
+    "cards_raw.json:AM76(T3 AstraMilitarum-Armoured Lightning):cardAbilities[1].abilityLogic[2].summonCriteria.unitsToSummon[0]"
+   ],
+   "truth": {
+    "id": "66486b3f61682ab42ba2ce0fa921002f",
+    "name": "Tempestus Scion",
+    "army": 100,
+    "manaCost": 2,
+    "melee": 2,
+    "range": 2,
+    "health": 3,
+    "armour": 0,
+    "cardType": 0,
+    "spellType": 0,
+    "rarity": 2,
+    "keyword": 5,
+    "initiative": 20,
+    "useOverDraw": 1,
+    "targeted": 0,
+    "hasActiveAbility": 1,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "cardTraits": [
+     {
+      "name": "camouflage",
+      "_trait": 985,
+      "_traitValue": 0
+     },
+     {
+      "name": "duty",
+      "_trait": 1220,
+      "_traitValue": 0
+     },
+     {
+      "name": "vanguard",
+      "_trait": 980,
+      "_traitValue": 0
+     }
+    ],
+    "activeAbility": {
+     "manaCost": 0,
+     "plasmaCost": 0,
+     "psychicCost": 0,
+     "targeted": 1,
+     "targetCriteria": {
+      "targetsAffected": 10,
+      "enemyUnits": 1,
+      "includeHero": 1,
+      "includeMinions": 1,
+      "includeRemnants": 1
+     },
+     "logic": [
+      {
+       "chosenAbility": 10,
+       "targetCriteria": {
+        "targetsAffected": 30
+       },
+       "damage": {
+        "minDamage": 2,
+        "maxDamage": 2,
+        "damageType": 0,
+        "valueOptions": 0
+       }
+      },
+      {
+       "chosenAbility": 130,
+       "targetCriteria": {
+        "targetsAffected": 90,
+        "enemyUnits": 1,
+        "includeMinions": 1
+       },
+       "damage": {
+        "minDamage": 2,
+        "maxDamage": 2,
+        "damageType": 0,
+        "valueOptions": 0
+       }
+      }
+     ]
+    },
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    }
+   },
+   "engineRow": {
+    "id": "66486b3f61682ab42ba2ce0fa921002f",
+    "name": "Tempestus Scion",
+    "type": "unit",
+    "cost": 2,
+    "attack": 2,
+    "health": 3,
+    "ranged": 2,
+    "keywords": [
+     "Camouflage",
+     "Duty",
+     "Vanguard"
+    ],
+    "desc": "",
+    "faction": "AstraMilitarum",
+    "rarity": "rare",
+    "subtype": "Infantry",
+    "armour": 0,
+    "cardTraits": [
+     "Camouflage",
+     "Duty",
+     "Vanguard"
+    ],
+    "keyword": 5,
+    "spellType": 0,
+    "cardType": 0,
+    "specialAttackScoring": 0,
+    "enchantTrait": "",
+    "alternateArts": [],
+    "activeAbilityManaCost": 0,
+    "activeAbilityPsychicCost": 0,
+    "activeAbilityPlasmaCost": 0,
+    "activeAbilityTargeted": 1,
+    "whileInPlayAnim": 0,
+    "permanentBuffs": [],
+    "enchantment": [],
+    "inventoryOptions": 10,
+    "showInCollectionOptions": 0,
+    "initiative": 20,
+    "attackDamageType": 4,
+    "cardShortId": 0,
+    "useOverDraw": 1,
+    "cantBeRandomlyCreated": 0,
+    "expansionPack": 60,
+    "refNameId": "AM68",
+    "itemDescriptionKey": "",
+    "fullHeroSpriteReference": "",
+    "eventSpriteName": "",
+    "targeted": 0,
+    "cardDescriptionTextReferenceId": "AM68",
+    "activeAbilityTextReferenceId": "AM68",
+    "targetingTextReferenceId": "",
+    "choicesTargetsAffected": 0,
+    "choicesMaxTargets": 0,
+    "choicesSpecificCardIds": [],
+    "animTimes": [
+     {
+      "a": "Atk_BulletImpact_Lasrifle_Hotshot_2shots",
+      "n": "Lasrifle_Hotshot_2shots",
+      "tg": -1,
+      "tn": "",
+      "rc": 0,
+      "o": "-.0.0",
+      "d": 0.0,
+      "sd": 0.0,
+      "s": 0.6,
+      "m": 0.0,
+      "e": 0.0,
+      "u": 0.6,
+      "t": 0.0
+     }
+    ],
+    "cardTargetCriteriaSet": {
+     "playerTurn": -1,
+     "targetsAffected": 0,
+     "chosenArmy": 0,
+     "armyFilter": 0,
+     "keywordFilter": 0,
+     "traitsFilter": 0,
+     "maxTargets": 0,
+     "targetSelectMethod": 0,
+     "attackFilter": 0,
+     "attackFilterOption": 0,
+     "currentHealthFilter": 0,
+     "currentHealthFilterOption": 0,
+     "manaCostFilter": 0,
+     "manaCostFilterOption": 0,
+     "rarityFilter": 0,
+     "rarityFilterOption": 0,
+     "spellType": 0,
+     "friendlyUnits": 0,
+     "enemyUnits": 0,
+     "includeHero": 0,
+     "includeMinions": 0,
+     "includeSpells": 0,
+     "includeWhispers": 0,
+     "includeWeapons": 0,
+     "includeRemnants": 0,
+     "includeHeroParts": 0,
+     "includeSelf": 0,
+     "excludeNotSelf": 0,
+     "excludeSimilarCards": 0,
+     "excludeTargetted": 0,
+     "excludeFriendlyHero": 0,
+     "excludeEnemyHero": 0,
+     "excludeRace": 0,
+     "excludeTrait": 0,
+     "selectFromChooseResolution": 0,
+     "filterSpecificCards": [],
+     "excludeEnchantments": []
+    },
+    "abilityTriggers": [],
+    "chosenAbility": [
+     10,
+     130
+    ],
+    "abilityTargets": [],
+    "abilityMultipliers": [],
+    "activeAbilityLogic": [
+     {
+      "ab": -1,
+      "gate": 1,
+      "trigger": 400,
+      "needsLoading": 0,
+      "ta": [
+       30,
+       90
+      ],
+      "fm": [
+       0,
+       0
+      ],
+      "ca": [
+       10,
+       130
+      ],
+      "pa": [
+       0,
+       0
+      ],
+      "dmg": [
+       {
+        "min": 2,
+        "max": 2,
+        "opt": 0,
+        "type": 0
+       },
+       {
+        "min": 2,
+        "max": 2,
+        "opt": 0,
+        "type": 0
+       }
+      ]
+     }
+    ],
+    "activeAbilityTargets": [
+     {
+      "ab": -1,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 30,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     },
+     {
+      "ab": -1,
+      "lg": 1,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 90,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 1,
+       "includeHero": 0,
+       "includeMinions": 1,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityTargetCriteria": [],
+    "abilityDamage": [],
+    "abilityHeal": [],
+    "abilityMana": [],
+    "abilitySummon": [],
+    "abilityBuffs": [],
+    "abilityMutations": [],
+    "abilityEffectTexts": [],
+    "triggerAbilityIndices": [],
+    "abilityLevelCriteria": [],
+    "abilityActingCriteria": [],
+    "activeAbilityPickCriteria": [
+     {
+      "ab": -1,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 10,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 1,
+       "includeHero": 1,
+       "includeMinions": 1,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 1,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "hasActiveAbility": 1,
+    "hasAlternativeAbility": 0,
+    "hasNormalAbilityBoardCriteria": 0,
+    "startingCardInHand": "",
+    "nameZh": "暴风裔兵",
+    "descZh": ""
+   }
+  },
+  {
+   "id": "2c2866efa62a21a49bbd4691eff428ec",
+   "mName": "T10 SpaceWolves-The Fang_enchanatment2_card",
+   "name": "The Fang",
+   "nameZh": "獠牙",
+   "officialNameEn": "The Fang",
+   "officialNameZh": "獠牙",
+   "category": "summoned_tactic_variant",
+   "faction": "SpaceWolves",
+   "cardArmy": 130,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 0,
+   "cost": 0,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "rare",
+   "rarityRaw": 2,
+   "keyword": 0,
+   "cardShortId": 0,
+   "expansionPack": 5,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 1,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 0,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "SW48",
+   "cardDescriptionTextReferenceId": "c988c599275dcdb449a5d5a46af0d27b",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/SW48",
+   "textKey": "Card_Description/c988c599275dcdb449a5d5a46af0d27b",
+   "officialDescEn": "((Heal_x_to_a_friendly_unit,4))",
+   "officialDescZh": "((Heal_x_to_a_friendly_unit,4))",
+   "referencedBy": [
+    "cards_raw.json:c988c599275dcdb449a5d5a46af0d27b(T10 SpaceWolves-The Fang_enchanatment2):cardAbilities[0].abilityLogic[0].summonCriteria.unitsToSummon[0]"
+   ],
+   "truth": {
+    "id": "2c2866efa62a21a49bbd4691eff428ec",
+    "name": "The Fang",
+    "army": 130,
+    "manaCost": 0,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 0,
+    "rarity": 2,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 1,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 1,
+    "cardTraits": [
+     {
+      "name": "ephemeral",
+      "_trait": 5,
+      "_traitValue": 0
+     }
+    ],
+    "abilities": [
+     {
+      "trigger": 0,
+      "logic": [
+       {
+        "chosenAbility": 20,
+        "targetCriteria": {
+         "targetsAffected": 30,
+         "friendlyUnits": 1,
+         "includeHero": 1,
+         "includeMinions": 1,
+         "conditionsFilter": 40,
+         "maxTargets": 1
+        },
+        "heal": {
+         "minValue": 4,
+         "maxValue": 4,
+         "valueOptions": 0
+        }
+       }
+      ]
+     }
+    ],
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 4,
+      "targetCriteria": {
+       "targetsAffected": 30
+      },
+      "heal": {
+       "minValue": 4,
+       "maxValue": 4,
+       "valueOptions": 0
+      }
+     }
+    ]
+   },
+   "engineRow": {
+    "id": "2c2866efa62a21a49bbd4691eff428ec",
+    "name": "The Fang",
+    "type": "tactic",
+    "cost": 0,
+    "attack": 0,
+    "health": 0,
+    "ranged": 0,
+    "keywords": [
+     "Ephemeral"
+    ],
+    "desc": "",
+    "faction": "SpaceWolves",
+    "rarity": "rare",
+    "subtype": "Spell",
+    "armour": 0,
+    "cardTraits": [
+     "Ephemeral"
+    ],
+    "keyword": 0,
+    "spellType": 0,
+    "cardType": 20,
+    "specialAttackScoring": 0,
+    "enchantTrait": "",
+    "alternateArts": [],
+    "activeAbilityManaCost": 0,
+    "activeAbilityPsychicCost": 0,
+    "activeAbilityPlasmaCost": 0,
+    "activeAbilityTargeted": 0,
+    "whileInPlayAnim": 0,
+    "permanentBuffs": [],
+    "enchantment": [],
+    "inventoryOptions": 10,
+    "showInCollectionOptions": 0,
+    "initiative": 20,
+    "attackDamageType": 4,
+    "cardShortId": 0,
+    "useOverDraw": 0,
+    "cantBeRandomlyCreated": 0,
+    "expansionPack": 5,
+    "refNameId": "SW48",
+    "itemDescriptionKey": "",
+    "fullHeroSpriteReference": "",
+    "eventSpriteName": "",
+    "targeted": 1,
+    "cardDescriptionTextReferenceId": "c988c599275dcdb449a5d5a46af0d27b",
+    "activeAbilityTextReferenceId": "",
+    "targetingTextReferenceId": "",
+    "choicesTargetsAffected": 0,
+    "choicesMaxTargets": 0,
+    "choicesSpecificCardIds": [],
+    "animTimes": [],
+    "unitConditions": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "role": "target",
+      "cond": 40,
+      "name": "damaged",
+      "ex": 0
+     }
+    ],
+    "cardTargetCriteriaSet": {
+     "playerTurn": -1,
+     "targetsAffected": 10,
+     "chosenArmy": 0,
+     "armyFilter": 0,
+     "keywordFilter": 0,
+     "traitsFilter": 0,
+     "maxTargets": 0,
+     "targetSelectMethod": 0,
+     "attackFilter": 0,
+     "attackFilterOption": 0,
+     "currentHealthFilter": 0,
+     "currentHealthFilterOption": 0,
+     "manaCostFilter": 0,
+     "manaCostFilterOption": 0,
+     "rarityFilter": 0,
+     "rarityFilterOption": 0,
+     "spellType": 0,
+     "friendlyUnits": 1,
+     "enemyUnits": 0,
+     "includeHero": 1,
+     "includeMinions": 1,
+     "includeSpells": 0,
+     "includeWhispers": 0,
+     "includeWeapons": 0,
+     "includeRemnants": 0,
+     "includeHeroParts": 0,
+     "includeSelf": 0,
+     "excludeNotSelf": 0,
+     "excludeSimilarCards": 0,
+     "excludeTargetted": 0,
+     "excludeFriendlyHero": 0,
+     "excludeEnemyHero": 0,
+     "excludeRace": 0,
+     "excludeTrait": 0,
+     "selectFromChooseResolution": 0,
+     "filterSpecificCards": [],
+     "excludeEnchantments": []
+    },
+    "abilityTriggers": [
+     0
+    ],
+    "chosenAbility": [
+     20
+    ],
+    "abilityTargets": [
+     {
+      "trigger": 0,
+      "ta": [
+       30
+      ]
+     }
+    ],
+    "abilityMultipliers": [
+     {
+      "trigger": 0,
+      "fm": [
+       0
+      ]
+     }
+    ],
+    "activeAbilityLogic": [],
+    "activeAbilityTargets": [],
+    "abilityTargetCriteria": [
+     {
+      "ab": 0,
+      "trigger": 0,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 30,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 1,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 1,
+       "enemyUnits": 0,
+       "includeHero": 1,
+       "includeMinions": 1,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityDamage": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "min": 0,
+      "max": 0,
+      "opt": 0,
+      "type": 0
+     }
+    ],
+    "abilityHeal": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "ca": 20,
+      "min": 4,
+      "max": 4,
+      "opt": 0
+     }
+    ],
+    "abilityMana": [],
+    "abilitySummon": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "cap": 0,
+      "mv": 0,
+      "all": 0,
+      "choose": 0,
+      "keep": 0,
+      "cem": 0,
+      "enemy": 0,
+      "ids": []
+     }
+    ],
+    "abilityBuffs": [],
+    "abilityMutations": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "mut": 0
+     }
+    ],
+    "abilityEffectTexts": [],
+    "triggerAbilityIndices": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "trigger": 0,
+      "triggerValue": 0,
+      "ca": 20,
+      "pa": 0
+     }
+    ],
+    "abilityLevelCriteria": [],
+    "abilityActingCriteria": [],
+    "activeAbilityPickCriteria": [],
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "hasNormalAbilityBoardCriteria": 0,
+    "startingCardInHand": "",
+    "nameZh": "獠牙",
+    "descZh": ""
+   }
+  },
+  {
+   "id": "f3df0cfc57695654cb31a72b65470522",
+   "mName": "T1 BlackLegion-Abaddons Chosen_startinghand",
+   "name": "Abaddon's Chosen",
+   "nameZh": "阿巴顿的选民",
+   "officialNameEn": "Abaddon's Chosen",
+   "officialNameZh": "阿巴顿的选民",
+   "category": "startinghand_named_unreferenced",
+   "faction": "BlackLegion",
+   "cardArmy": 50,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 0,
+   "cost": 1,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "common",
+   "rarityRaw": 1,
+   "keyword": 0,
+   "cardShortId": 187,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "BL37",
+   "cardDescriptionTextReferenceId": "BL37",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/BL37",
+   "textKey": "Card_Description/BL37",
+   "officialDescEn": "((Give_a_mark_of_chaos_to_friendly_troop))",
+   "officialDescZh": "((Give_a_mark_of_chaos_to_friendly_troop))",
+   "referencedBy": [],
+   "truth": {
+    "id": "f3df0cfc57695654cb31a72b65470522",
+    "name": "Abaddon's Chosen",
+    "army": 50,
+    "manaCost": 1,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 0,
+    "rarity": 1,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "abilities": [
+     {
+      "trigger": 30,
+      "abilityContext": 10,
+      "priority": 2,
+      "logic": [
+       {
+        "chosenAbility": 160,
+        "playersAffected": 10,
+        "targetCriteria": {
+         "targetsAffected": 20
+        },
+        "summon": {
+         "unitsToSummon": [
+          "BL37"
+         ]
+        }
+       },
+       {
+        "chosenAbility": 100,
+        "playersAffected": 10,
+        "summon": {
+         "unitsToSummon": [
+          "BL37"
+         ]
+        }
+       }
+      ]
+     }
+    ],
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 2,
+      "targetCriteria": {
+       "targetsAffected": 30
+      }
+     }
+    ]
+   },
+   "engineRow": {
+    "id": "f3df0cfc57695654cb31a72b65470522",
+    "name": "Abaddon's Chosen",
+    "type": "tactic",
+    "cost": 1,
+    "attack": 0,
+    "health": 0,
+    "ranged": 0,
+    "keywords": [],
+    "desc": "",
+    "faction": "BlackLegion",
+    "rarity": "common",
+    "subtype": "Spell",
+    "armour": 0,
+    "cardTraits": [],
+    "keyword": 0,
+    "spellType": 0,
+    "cardType": 20,
+    "specialAttackScoring": 0,
+    "enchantTrait": "",
+    "alternateArts": [],
+    "activeAbilityManaCost": 0,
+    "activeAbilityPsychicCost": 0,
+    "activeAbilityPlasmaCost": 0,
+    "activeAbilityTargeted": 0,
+    "whileInPlayAnim": 0,
+    "permanentBuffs": [],
+    "enchantment": [],
+    "inventoryOptions": 10,
+    "showInCollectionOptions": 0,
+    "initiative": 20,
+    "attackDamageType": 4,
+    "cardShortId": 187,
+    "useOverDraw": 0,
+    "cantBeRandomlyCreated": 1,
+    "expansionPack": 0,
+    "refNameId": "BL37",
+    "itemDescriptionKey": "",
+    "fullHeroSpriteReference": "",
+    "eventSpriteName": "",
+    "targeted": 0,
+    "cardDescriptionTextReferenceId": "BL37",
+    "activeAbilityTextReferenceId": "",
+    "targetingTextReferenceId": "",
+    "choicesTargetsAffected": 0,
+    "choicesMaxTargets": 4,
+    "choicesSpecificCardIds": [
+     "9a2cadc64c80a6b42912441105bb1cee",
+     "1dfc9bc738bfc4f4d93d48f165aee510",
+     "b8e81b2fe85cda747a68c4d6326b669c",
+     "4a48457c24877f345be2e96f867c1e94"
+    ],
+    "animTimes": [],
+    "abilityTriggerPriority": [
+     {
+      "trigger": 30,
+      "name": "TurnStart",
+      "priority": 2
+     }
+    ],
+    "abilityContext": [
+     {
+      "trigger": 30,
+      "name": "TurnStart",
+      "context": 10
+     }
+    ],
+    "cardTargetCriteriaSet": {
+     "playerTurn": -1,
+     "targetsAffected": 10,
+     "chosenArmy": 0,
+     "armyFilter": 0,
+     "keywordFilter": 0,
+     "traitsFilter": 0,
+     "maxTargets": 0,
+     "targetSelectMethod": 0,
+     "attackFilter": 0,
+     "attackFilterOption": 0,
+     "currentHealthFilter": 0,
+     "currentHealthFilterOption": 0,
+     "manaCostFilter": 0,
+     "manaCostFilterOption": 0,
+     "rarityFilter": 0,
+     "rarityFilterOption": 0,
+     "spellType": 0,
+     "friendlyUnits": 1,
+     "enemyUnits": 0,
+     "includeHero": 0,
+     "includeMinions": 1,
+     "includeSpells": 0,
+     "includeWhispers": 0,
+     "includeWeapons": 0,
+     "includeRemnants": 0,
+     "includeHeroParts": 0,
+     "includeSelf": 0,
+     "excludeNotSelf": 0,
+     "excludeSimilarCards": 0,
+     "excludeTargetted": 0,
+     "excludeFriendlyHero": 0,
+     "excludeEnemyHero": 0,
+     "excludeRace": 0,
+     "excludeTrait": 0,
+     "selectFromChooseResolution": 0,
+     "filterSpecificCards": [],
+     "excludeEnchantments": []
+    },
+    "abilityTriggers": [
+     30
+    ],
+    "chosenAbility": [
+     100,
+     160
+    ],
+    "abilityTargets": [
+     {
+      "trigger": 30,
+      "ta": [
+       20,
+       0
+      ]
+     }
+    ],
+    "abilityMultipliers": [
+     {
+      "trigger": 30,
+      "fm": [
+       0,
+       0
+      ]
+     }
+    ],
+    "activeAbilityLogic": [],
+    "activeAbilityTargets": [],
+    "abilityTargetCriteria": [
+     {
+      "ab": 0,
+      "trigger": 30,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 20,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     },
+     {
+      "ab": 0,
+      "trigger": 30,
+      "lg": 1,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 0,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityDamage": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "min": 0,
+      "max": 0,
+      "opt": 0,
+      "type": 0
+     },
+     {
+      "ab": 0,
+      "lg": 1,
+      "min": 0,
+      "max": 0,
+      "opt": 0,
+      "type": 0
+     }
+    ],
+    "abilityHeal": [],
+    "abilityMana": [],
+    "abilitySummon": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "cap": 0,
+      "mv": 0,
+      "all": 0,
+      "choose": 0,
+      "keep": 0,
+      "cem": 0,
+      "enemy": 0,
+      "ids": [
+       "BL37"
+      ]
+     },
+     {
+      "ab": 0,
+      "lg": 1,
+      "cap": 0,
+      "mv": 0,
+      "all": 0,
+      "choose": 0,
+      "keep": 0,
+      "cem": 0,
+      "enemy": 0,
+      "ids": [
+       "BL37"
+      ]
+     }
+    ],
+    "abilityBuffs": [],
+    "abilityMutations": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "mut": 0
+     },
+     {
+      "ab": 0,
+      "lg": 1,
+      "mut": 0
+     }
+    ],
+    "abilityEffectTexts": [],
+    "triggerAbilityIndices": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "trigger": 30,
+      "triggerValue": 0,
+      "ca": 160,
+      "pa": 10
+     },
+     {
+      "ab": 0,
+      "lg": 1,
+      "trigger": 30,
+      "triggerValue": 0,
+      "ca": 100,
+      "pa": 10
+     }
+    ],
+    "abilityLevelCriteria": [],
+    "abilityActingCriteria": [],
+    "activeAbilityPickCriteria": [],
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "hasNormalAbilityBoardCriteria": 0,
+    "startingCardInHand": "",
+    "nameZh": "阿巴顿的选民",
+    "descZh": ""
+   }
+  },
+  {
+   "id": "8f0302f1603cc954392d90d5dabd22d5",
+   "mName": "Z-NC SpaceWolves-Tyrnak and Fenrir_startinghand",
+   "name": "Tyrnak and Fenrir",
+   "nameZh": "泰尔纳克与芬里尔",
+   "officialNameEn": "Tyrnak and Fenrir",
+   "officialNameZh": "泰尔纳克与芬里尔",
+   "category": "startinghand_named_unreferenced",
+   "faction": "SpaceWolves",
+   "cardArmy": 130,
+   "type": "unit",
+   "cardType": 0,
+   "spellType": 0,
+   "cost": 10,
+   "attack": 4,
+   "ranged": 0,
+   "health": 9,
+   "armour": 0,
+   "rarity": "legendary",
+   "rarityRaw": 4,
+   "keyword": 35,
+   "cardShortId": 0,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 1,
+   "targeted": 0,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "6e4f9040e8cc59641a32f29e33ea4cbc",
+   "cardDescriptionTextReferenceId": "6e4f9040e8cc59641a32f29e33ea4cbc",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/6e4f9040e8cc59641a32f29e33ea4cbc",
+   "textKey": "Card_Description/6e4f9040e8cc59641a32f29e33ea4cbc",
+   "officialDescEn": "[[camouflage]]. [[bloodThirst]]. [[strike]]: ((Heal_x,3))",
+   "officialDescZh": "[[camouflage]]. [[bloodThirst]]. [[strike]]: ((Heal_x,3))",
+   "referencedBy": [],
+   "truth": {
+    "id": "8f0302f1603cc954392d90d5dabd22d5",
+    "name": "Tyrnak and Fenrir",
+    "army": 130,
+    "manaCost": 10,
+    "melee": 4,
+    "range": 0,
+    "health": 9,
+    "armour": 0,
+    "cardType": 0,
+    "spellType": 0,
+    "rarity": 4,
+    "keyword": 35,
+    "initiative": 20,
+    "useOverDraw": 1,
+    "targeted": 0,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "cardTraits": [
+     {
+      "name": "bloodThirst",
+      "_trait": 220,
+      "_traitValue": 0
+     },
+     {
+      "name": "strike",
+      "_trait": 1110,
+      "_traitValue": 0
+     },
+     {
+      "name": "camouflage",
+      "_trait": 985,
+      "_traitValue": 0
+     }
+    ],
+    "abilities": [
+     {
+      "trigger": 580,
+      "logic": [
+       {
+        "chosenAbility": 20,
+        "targetCriteria": {
+         "targetsAffected": 20
+        },
+        "heal": {
+         "minValue": 3,
+         "maxValue": 3,
+         "valueOptions": 0
+        }
+       }
+      ]
+     }
+    ],
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByEnemy": 1.0,
+      "scoringOption": 3,
+      "targetCriteria": {
+       "targetsAffected": 30
+      },
+      "damage": {
+       "minDamage": 1,
+       "maxDamage": 3,
+       "damageType": 0,
+       "valueOptions": 0
+      }
+     }
+    ],
+    "nonTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 1,
+      "targetCriteria": {
+       "targetsAffected": 10,
+       "friendlyUnits": 1,
+       "includeMinions": 1
+      }
+     }
+    ]
+   },
+   "engineRow": {
+    "id": "8f0302f1603cc954392d90d5dabd22d5",
+    "name": "Tyrnak and Fenrir",
+    "type": "unit",
+    "cost": 10,
+    "attack": 4,
+    "health": 9,
+    "ranged": 0,
+    "keywords": [
+     "Blood Thirst",
+     "Strike",
+     "Camouflage"
+    ],
+    "desc": "",
+    "faction": "SpaceWolves",
+    "rarity": "legendary",
+    "subtype": "Beast",
+    "armour": 0,
+    "cardTraits": [
+     "Blood Thirst",
+     "Strike",
+     "Camouflage"
+    ],
+    "keyword": 35,
+    "spellType": 0,
+    "cardType": 0,
+    "specialAttackScoring": 0,
+    "enchantTrait": "",
+    "alternateArts": [],
+    "activeAbilityManaCost": 0,
+    "activeAbilityPsychicCost": 0,
+    "activeAbilityPlasmaCost": 0,
+    "activeAbilityTargeted": 0,
+    "whileInPlayAnim": 0,
+    "permanentBuffs": [],
+    "enchantment": [],
+    "inventoryOptions": 10,
+    "showInCollectionOptions": 0,
+    "initiative": 20,
+    "attackDamageType": 4,
+    "cardShortId": 0,
+    "useOverDraw": 1,
+    "cantBeRandomlyCreated": 1,
+    "expansionPack": 0,
+    "refNameId": "6e4f9040e8cc59641a32f29e33ea4cbc",
+    "itemDescriptionKey": "",
+    "fullHeroSpriteReference": "",
+    "eventSpriteName": "",
+    "targeted": 0,
+    "cardDescriptionTextReferenceId": "6e4f9040e8cc59641a32f29e33ea4cbc",
+    "activeAbilityTextReferenceId": "",
+    "targetingTextReferenceId": "",
+    "choicesTargetsAffected": 0,
+    "choicesMaxTargets": 0,
+    "choicesSpecificCardIds": [],
+    "animTimes": [],
+    "cardTargetCriteriaSet": {
+     "playerTurn": -1,
+     "targetsAffected": 10,
+     "chosenArmy": 0,
+     "armyFilter": 0,
+     "keywordFilter": 0,
+     "traitsFilter": 0,
+     "maxTargets": 0,
+     "targetSelectMethod": 0,
+     "attackFilter": 0,
+     "attackFilterOption": 0,
+     "currentHealthFilter": 0,
+     "currentHealthFilterOption": 0,
+     "manaCostFilter": 0,
+     "manaCostFilterOption": 0,
+     "rarityFilter": 0,
+     "rarityFilterOption": 0,
+     "spellType": 0,
+     "friendlyUnits": 1,
+     "enemyUnits": 1,
+     "includeHero": 1,
+     "includeMinions": 1,
+     "includeSpells": 0,
+     "includeWhispers": 0,
+     "includeWeapons": 0,
+     "includeRemnants": 1,
+     "includeHeroParts": 0,
+     "includeSelf": 0,
+     "excludeNotSelf": 0,
+     "excludeSimilarCards": 0,
+     "excludeTargetted": 0,
+     "excludeFriendlyHero": 0,
+     "excludeEnemyHero": 0,
+     "excludeRace": 0,
+     "excludeTrait": 0,
+     "selectFromChooseResolution": 0,
+     "filterSpecificCards": [],
+     "excludeEnchantments": []
+    },
+    "abilityTriggers": [
+     580
+    ],
+    "chosenAbility": [
+     20
+    ],
+    "abilityTargets": [
+     {
+      "trigger": 580,
+      "ta": [
+       20
+      ]
+     }
+    ],
+    "abilityMultipliers": [
+     {
+      "trigger": 580,
+      "fm": [
+       0
+      ]
+     }
+    ],
+    "activeAbilityLogic": [],
+    "activeAbilityTargets": [],
+    "abilityTargetCriteria": [
+     {
+      "ab": 0,
+      "trigger": 580,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 20,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityDamage": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "min": 0,
+      "max": 0,
+      "opt": 0,
+      "type": 0
+     }
+    ],
+    "abilityHeal": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "ca": 20,
+      "min": 3,
+      "max": 3,
+      "opt": 0
+     }
+    ],
+    "abilityMana": [],
+    "abilitySummon": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "cap": 0,
+      "mv": 0,
+      "all": 0,
+      "choose": 0,
+      "keep": 0,
+      "cem": 0,
+      "enemy": 0,
+      "ids": []
+     }
+    ],
+    "abilityBuffs": [],
+    "abilityMutations": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "mut": 0
+     }
+    ],
+    "abilityEffectTexts": [],
+    "triggerAbilityIndices": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "trigger": 580,
+      "triggerValue": 0,
+      "ca": 20,
+      "pa": 0
+     }
+    ],
+    "abilityLevelCriteria": [],
+    "abilityActingCriteria": [],
+    "activeAbilityPickCriteria": [],
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "hasNormalAbilityBoardCriteria": 0,
+    "startingCardInHand": "",
+    "nameZh": "泰尔纳克与芬里尔",
+    "descZh": ""
+   }
+  },
+  {
+   "id": "SAU48",
+   "mName": "REMOVED_T11 Sautekh-Disintegration Capacitors",
+   "name": "Disintegration Capacitors",
+   "nameZh": "解构电容器",
+   "officialNameEn": "Disintegration Capacitors",
+   "officialNameZh": "解构电容器",
+   "category": "removed_unreferenced",
+   "faction": "Sautekh",
+   "cardArmy": 40,
+   "type": "tactic",
+   "cardType": 20,
+   "spellType": 0,
+   "cost": 4,
+   "attack": 0,
+   "ranged": 0,
+   "health": 0,
+   "armour": 0,
+   "rarity": "common",
+   "rarityRaw": 1,
+   "keyword": 0,
+   "cardShortId": 145,
+   "expansionPack": 0,
+   "initiative": 20,
+   "attackDamageType": 4,
+   "useOverDraw": 0,
+   "targeted": 1,
+   "whileInPlayAnim": 0,
+   "hasActiveAbility": 0,
+   "hasAlternativeAbility": 0,
+   "autoAssign": 0,
+   "cantBeRandomlyCreated": 1,
+   "inventoryOptions": 10,
+   "showInCollectionOptions": 0,
+   "refNameId": "",
+   "cardDescriptionTextReferenceId": "",
+   "activeAbilityTextReferenceId": "",
+   "targetingTextReferenceId": "",
+   "officialNameKey": "Card_Name/SAU48",
+   "textKey": "Card_Description/SAU48",
+   "officialDescEn": "Give +5 Ranged Attack to a friendly troop",
+   "officialDescZh": "向一支友方军队赋予+5远程攻击",
+   "referencedBy": [],
+   "truth": {
+    "id": "SAU48",
+    "name": "Disintegration Capacitors",
+    "army": 40,
+    "manaCost": 4,
+    "melee": 0,
+    "range": 0,
+    "health": 0,
+    "armour": 0,
+    "cardType": 20,
+    "spellType": 0,
+    "rarity": 1,
+    "keyword": 0,
+    "initiative": 20,
+    "useOverDraw": 0,
+    "targeted": 1,
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "maxTargets": 0,
+    "abilities": [
+     {
+      "trigger": 0,
+      "logic": [
+       {
+        "chosenAbility": 30,
+        "targetCriteria": {
+         "targetsAffected": 30
+        },
+        "buff": {
+         "buffType": 1,
+         "rangeAttackChange": 5
+        }
+       }
+      ]
+     }
+    ],
+    "attackScoringCriteria": {
+     "multiplyByFriend": 1.0,
+     "multiplyByEnemy": -1.0,
+     "damage": {
+      "minDamage": 1,
+      "maxDamage": 1,
+      "damageType": 0,
+      "valueOptions": 0
+     },
+     "heal": {
+      "minValue": 1,
+      "maxValue": 1,
+      "valueOptions": 0
+     },
+     "buff": {
+      "triggerEnchantAnim": 1
+     },
+     "handEffect": {
+      "cardEffect": {
+       "triggerEnchantAnim": 1
+      }
+     }
+    },
+    "cardTargetScoringCriteria": [
+     {
+      "multiplyByFriend": 1.0,
+      "scoringOption": 5,
+      "targetCriteria": {
+       "targetsAffected": 30
+      },
+      "buff": {
+       "buffType": 1,
+       "rangeAttackChange": 5
+      }
+     }
+    ]
+   },
+   "engineRow": {
+    "id": "SAU48",
+    "name": "Disintegration Capacitors",
+    "type": "tactic",
+    "cost": 4,
+    "attack": 0,
+    "health": 0,
+    "ranged": 0,
+    "keywords": [],
+    "desc": "",
+    "faction": "Sautekh",
+    "rarity": "common",
+    "subtype": "",
+    "armour": 0,
+    "cardTraits": [],
+    "keyword": 0,
+    "spellType": 0,
+    "cardType": 20,
+    "specialAttackScoring": 0,
+    "enchantTrait": "",
+    "alternateArts": [],
+    "activeAbilityManaCost": 0,
+    "activeAbilityPsychicCost": 0,
+    "activeAbilityPlasmaCost": 0,
+    "activeAbilityTargeted": 0,
+    "whileInPlayAnim": 0,
+    "permanentBuffs": [],
+    "enchantment": [],
+    "inventoryOptions": 10,
+    "showInCollectionOptions": 0,
+    "initiative": 20,
+    "attackDamageType": 4,
+    "cardShortId": 145,
+    "useOverDraw": 0,
+    "cantBeRandomlyCreated": 1,
+    "expansionPack": 0,
+    "refNameId": "",
+    "itemDescriptionKey": "",
+    "fullHeroSpriteReference": "",
+    "eventSpriteName": "",
+    "targeted": 1,
+    "cardDescriptionTextReferenceId": "",
+    "activeAbilityTextReferenceId": "",
+    "targetingTextReferenceId": "",
+    "choicesTargetsAffected": 0,
+    "choicesMaxTargets": 0,
+    "choicesSpecificCardIds": [],
+    "animTimes": [
+     {
+      "a": "Buff_Purple_target",
+      "n": "Buff_Purple",
+      "tg": 0,
+      "tn": "ThisCardPlayed",
+      "rc": 0,
+      "o": "0.0.0",
+      "d": 0.0,
+      "sd": 0.0,
+      "s": 0.0,
+      "m": 1.0,
+      "e": 0.0,
+      "u": 1.0,
+      "t": 0.0
+     },
+     {
+      "a": "Damage_Protocol_target",
+      "n": "Sau_DamageProtocol",
+      "tg": 0,
+      "tn": "ThisCardPlayed",
+      "rc": 0,
+      "o": "0.0.1",
+      "d": 0.0,
+      "sd": 0.0,
+      "s": 0.0,
+      "m": 0.5,
+      "e": 0.0,
+      "u": 0.5,
+      "t": 1.0
+     }
+    ],
+    "cardTargetCriteriaSet": {
+     "playerTurn": -1,
+     "targetsAffected": 10,
+     "chosenArmy": 0,
+     "armyFilter": 0,
+     "keywordFilter": 0,
+     "traitsFilter": 0,
+     "maxTargets": 0,
+     "targetSelectMethod": 0,
+     "attackFilter": 0,
+     "attackFilterOption": 0,
+     "currentHealthFilter": 0,
+     "currentHealthFilterOption": 0,
+     "manaCostFilter": 0,
+     "manaCostFilterOption": 0,
+     "rarityFilter": 0,
+     "rarityFilterOption": 0,
+     "spellType": 0,
+     "friendlyUnits": 1,
+     "enemyUnits": 0,
+     "includeHero": 0,
+     "includeMinions": 1,
+     "includeSpells": 0,
+     "includeWhispers": 0,
+     "includeWeapons": 0,
+     "includeRemnants": 0,
+     "includeHeroParts": 0,
+     "includeSelf": 0,
+     "excludeNotSelf": 0,
+     "excludeSimilarCards": 0,
+     "excludeTargetted": 0,
+     "excludeFriendlyHero": 0,
+     "excludeEnemyHero": 0,
+     "excludeRace": 0,
+     "excludeTrait": 0,
+     "selectFromChooseResolution": 0,
+     "filterSpecificCards": [],
+     "excludeEnchantments": []
+    },
+    "abilityTriggers": [
+     0
+    ],
+    "chosenAbility": [
+     30
+    ],
+    "abilityTargets": [
+     {
+      "trigger": 0,
+      "ta": [
+       30
+      ]
+     }
+    ],
+    "abilityMultipliers": [
+     {
+      "trigger": 0,
+      "fm": [
+       0
+      ]
+     }
+    ],
+    "activeAbilityLogic": [],
+    "activeAbilityTargets": [],
+    "abilityTargetCriteria": [
+     {
+      "ab": 0,
+      "trigger": 0,
+      "lg": 0,
+      "criteria": {
+       "playerTurn": -1,
+       "targetsAffected": 30,
+       "chosenArmy": 0,
+       "armyFilter": 0,
+       "keywordFilter": 0,
+       "traitsFilter": 0,
+       "maxTargets": 0,
+       "targetSelectMethod": 0,
+       "attackFilter": 0,
+       "attackFilterOption": 0,
+       "currentHealthFilter": 0,
+       "currentHealthFilterOption": 0,
+       "manaCostFilter": 0,
+       "manaCostFilterOption": 0,
+       "rarityFilter": 0,
+       "rarityFilterOption": 0,
+       "spellType": 0,
+       "friendlyUnits": 0,
+       "enemyUnits": 0,
+       "includeHero": 0,
+       "includeMinions": 0,
+       "includeSpells": 0,
+       "includeWhispers": 0,
+       "includeWeapons": 0,
+       "includeRemnants": 0,
+       "includeHeroParts": 0,
+       "includeSelf": 0,
+       "excludeNotSelf": 0,
+       "excludeSimilarCards": 0,
+       "excludeTargetted": 0,
+       "excludeFriendlyHero": 0,
+       "excludeEnemyHero": 0,
+       "excludeRace": 0,
+       "excludeTrait": 0,
+       "selectFromChooseResolution": 0,
+       "filterSpecificCards": [],
+       "excludeEnchantments": []
+      }
+     }
+    ],
+    "abilityDamage": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "min": 0,
+      "max": 0,
+      "opt": 0,
+      "type": 0
+     }
+    ],
+    "abilityHeal": [],
+    "abilityMana": [],
+    "abilitySummon": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "cap": 0,
+      "mv": 0,
+      "all": 0,
+      "choose": 0,
+      "keep": 0,
+      "cem": 0,
+      "enemy": 0,
+      "ids": []
+     }
+    ],
+    "abilityBuffs": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "at": "buffEffect",
+      "buffType": 1,
+      "trait": 0,
+      "traitValue": 0,
+      "newRace": 0,
+      "meleeAttackChange": 0,
+      "meleeAttackValueOptions": 0,
+      "rangeAttackChange": 5,
+      "rangeAttackValueOptions": 0,
+      "armourChange": 0,
+      "armourValueOptions": 0,
+      "healthChange": 0,
+      "healthValueOptions": 0,
+      "costChange": 0,
+      "costValueOptions": 0,
+      "randomValueChange": 0,
+      "permanentBuff": 0,
+      "doNotStack": 0,
+      "markOfChaosType": 0,
+      "daemonHostType": 0,
+      "mutationType": 0,
+      "extrinsic": 0,
+      "extrinsicVariable": 0,
+      "untilEndOfTurn": 0,
+      "untilPlayerTurnStart": 0,
+      "untilEnemyTurnStart": 0,
+      "untilFollowingPlayerTurnStart": 0,
+      "untilNextAttack": 0
+     }
+    ],
+    "abilityMutations": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "mut": 0
+     }
+    ],
+    "abilityEffectTexts": [],
+    "triggerAbilityIndices": [
+     {
+      "ab": 0,
+      "lg": 0,
+      "trigger": 0,
+      "triggerValue": 0,
+      "ca": 30,
+      "pa": 0
+     }
+    ],
+    "abilityLevelCriteria": [],
+    "abilityActingCriteria": [],
+    "activeAbilityPickCriteria": [],
+    "hasActiveAbility": 0,
+    "hasAlternativeAbility": 0,
+    "hasNormalAbilityBoardCriteria": 0,
+    "nameZh": "解构电容器",
+    "descZh": "",
+    "startingCardInHand": ""
+   }
+  }
+ ]
+}

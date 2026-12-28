@@ -1104,7 +1104,7 @@ namespace RuleEngine
         static List<CardDef> _cache;
 
         /// <summary>🆕 2026-10-18（T09）：丢掉缓存 —— 编辑器里改完卡表、或自检要重读时用。</summary>
-        public static void InvalidateCache() { _cache = null; InvalidateEnchantmentGrants(); InvalidateOffensiveEnvCards(); _tutorialVariants = null; _tutorialVariantById = null; _tutorialVariantArt = null; }   // 🆕 B93/E16：第三张表（进攻卡）一并丢 —— 同一句里挤着写是故意的（加行会让下游 A 行账落点整体漂移）；🆕 B143-W6：第四张表（教程变体）一并丢
+        public static void InvalidateCache() { _cache = null; InvalidateEnchantmentGrants(); InvalidateOffensiveEnvCards(); _tutorialVariants = null; _tutorialVariantById = null; _tutorialVariantArt = null; InvalidateHiddenCardVariants(); }   // 🆕 B93/E16：第三张表（进攻卡）一并丢 —— 同一句里挤着写是故意的（加行会让下游 A 行账落点整体漂移）；🆕 B143-W6：第四张表（教程变体）一并丢
 
         /// <summary>从 Resources 读卡表。取不到返回空表（不抛异常 —— 让调用方能自己决定怎么报）。
         /// 🔴 **2026-10-18（T09）起有进程级缓存**（见 `_cache` 的说明）；读不到的那一路**不缓存**，
@@ -1119,7 +1119,7 @@ namespace RuleEngine
                              + "跑一下：\"D:/2/Warpforge_tools/py312/python.exe\" d:/4/Unity/工具/gen_cards_engine.py --write");
                 return new List<CardDef>();
             }
-            _cache = Parse(asset.text); EnsureEnchantmentGrantsFrom(asset.text);   // 🆕 v38（B90/B3）：顺手把 `enchantment` 列建成反查表（⛔ 不新增一次解析：复用这一份文本）
+            _cache = Parse(asset.text); EnsureEnchantmentGrantsFrom(asset.text); CardAbilitiesTruth.WarmUp();   // 🆕 v38（B90/B3）：顺手把 `enchantment` 列建成反查表（⛔ 不新增一次解析：复用这一份文本）；会话462：启动时缓存结构化真值旁表
             return new List<CardDef>(_cache);       // 浅拷贝（见 `_cache` 的说明）
         }
 
@@ -3432,6 +3432,17 @@ namespace RuleEngine
             return null;
         }
 
+        /// <summary>玩家可见的**官方**卡池唯一判定（会话462）。
+        /// <list type="bullet">
+        /// <item>`!SelfDesigned`：引擎仍保留 13 张自设 `TRANSFORM_*` 供自设玩法；它们不是原版卡，不进收藏/自动组牌/成就计数/开包/选秀。</item>
+        /// <item>`ShowInCollectionOptions != Hide(0)`：与 `DeckEditorState.PassesShowInCollection` 的原版显示闸一致；`-1`（未知/合成夹具）不隐藏，`OnlyIfOwned(10)` 当前全池为 0 张。</item>
+        /// </list>
+        /// 只读数据库的原始池不删行；各玩家可见池与计数必须共用这一处，⛔ 不在调用点各写一套 `TRANSFORM_` 前缀或标志判断。</summary>
+        public static bool IsOfficialVisible(CardDef c)
+        {
+            return c != null && !c.SelfDesigned && c.ShowInCollectionOptions != 0;
+        }
+
         /// <summary>`id → CardDef`（要反复按 id 找时先建一次，别在循环里 `FindById`）。</summary>
         public static Dictionary<string, CardDef> IdIndex(IEnumerable<CardDef> pool)
         {
@@ -5572,7 +5583,7 @@ namespace RuleEngine
         /// <summary>`BattleDriver.ArtKey` 的单行落点：变体 → 借用图 id；其余 → 原口径（池卡 = id、自造卡 = 名）。</summary>
         public static string ArtKeyOr(string id, string fallback)
         {
-            var art = TutorialVariantArtId(id);
+            var art = TutorialVariantArtId(id) ?? HiddenVariantArtId(id);
             return string.IsNullOrEmpty(art) ? fallback : art;
         }
 
@@ -5580,8 +5591,8 @@ namespace RuleEngine
         /// （唯一落点 = `BattleDriver.BuildTutorialDeck` 那一个 `lookup`）。</summary>
         public static Func<string, CardDef> WithTutorialVariants(Func<string, CardDef> poolLookup)
         {
-            var variant = TutorialVariantLookup();
-            return key => variant(key) ?? (poolLookup != null ? poolLookup(key) : null);
+            var variant = TutorialVariantLookup(); var hidden = HiddenCardVariantLookup();   // 会话462：教程牌组里两类原版变体都先查——(tutorial) 全行变体表 + 残差隐藏旁表（ef54/77a7/f70）
+            return key => variant(key) ?? hidden(key) ?? (poolLookup != null ? poolLookup(key) : null);
         }
 
         /// <summary>🔴 2026-11-06（`B150_修_附魔授予`）：一条 `enchantment` 行（`ab`/`lg`）对应的

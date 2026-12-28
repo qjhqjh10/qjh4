@@ -12885,8 +12885,9 @@ namespace RuleEngine
             //   ⚠️ **哪些关键词能这么判 = 数据说了算**（整族都是 `Play(0)` 的才判；混着
             //   `InPlayOrDying(40)` / `InCemetery||InPlay(50)` 的一律不判）—— 逐族分布与判据
             //   全写在 `ActorMustBeInPlayForTrigger` 的 doc 里（⛔ 别在这儿另写一份名单）。
+            bool structuredPilotOwned = only == null && opsOverride == null && u != null && u.Card != null && StructuredPilotOwnsKeyword(u.Card, keyword); // 会话462白名单卡×rally；测试覆盖ops时不接管
             System.Action body = () => FireTriggerDeferred(ctx, u, keyword, owner, slot, chosen, subject,
-                                                           only, opsGated, spec, ench, listenerSnap, ignoreRandomTrigger);
+                                                           only, opsGated, spec, ench, listenerSnap, ignoreRandomTrigger, structuredPilotOwned);
             if (deferSignal)
             {
                 // 🆕 2026-10-22（`W63` #3）：信号**与队列体同层**（先发信号、再结算）——
@@ -12951,7 +12952,7 @@ namespace RuleEngine
         static void FireTriggerDeferred(BattleContext ctx, UnitState u, string keyword,
                                         int owner, int slot, UnitState chosen, UnitState subject,
                                         ActiveEnchantment only, IReadOnlyList<EffectOp> ops, EffectSpec spec,
-                                        List<ActiveEnchantment> ench, List<BoardListener> listenerSnap, bool ignoreRandomTrigger = false)
+                                        List<ActiveEnchantment> ench, List<BoardListener> listenerSnap, bool ignoreRandomTrigger = false, bool structuredPilotOwned = false)
         {
             // 🆕 2026-10-21（引擎线 `T03·b`）：**`skipCardDraw` 手牌效果**先挂上（原版
             //   `AbilityLogic__PlayAbility.c:1412` 的 `AddHandEffect` 是这条 ability 自己的动作）。
@@ -12967,7 +12968,7 @@ namespace RuleEngine
             ctx.EffectChain++; bool _prevExt = ctx.ResolvingExtrinsic; if (string.Equals(keyword, "whileinplay", System.StringComparison.OrdinalIgnoreCase) || string.Equals(keyword, "whileinplayvariable", System.StringComparison.OrdinalIgnoreCase)) ctx.ResolvingExtrinsic = true;   // 🔴 2026-11-05（B143-W1 · B141-DOGIVE-PRODUCER）：**while-in-play 那一段结算整体算 extrinsic**（原版 `CardEffect.extrinsic(+0x30)`，判据 `AbilityLogic__PlayAbility.c:1197-1200`；`UpdateWhileInPlay` 每次「先摘再重加」的正是这批记录）⇒ 在这一层包住按关键词触发的 `ResolveOps` / `ResolveEffect`，让 `RecordGrant` / `AddStatMod` / `AddTempBuff` 拿到的 `extrinsic` 位与原版一致（既有唯一写点 = `RuleCore.ResolveHandBuffOps`）。⚠️ 只对 `whileinplay` / `whileinplayvariable` 两族置真，比较用 `OrdinalIgnoreCase`（`keyword` 由 `FireTriggerAt` 透传、大小写不保证）。⚠️ 今天**零可观测**（`_triggerOps` 没有这两族键 + 两条映射还没有生产点）⇒ `play check` 指纹必须逐字节不变。⛔ **别顺带建 `_triggerOps["whileinplay"]` 供给** —— 池内 49 卡 / 53 行 logic 里 **45 行是纯 `buff`**，再造一份会与 Aura 层**双倍加成且零报错**（反证 → `判据/B143_奖励背包与待裁四项.md` §裁定 2）。保存必须在 `EffectChain++` **之后立刻**做（嵌套时基线才是外层的值）
             try
             {
-                if (ops != null) ResolveOps(ctx, owner, u, RandomAbilityChoiceOps(ctx, u, ops, only, keyword, ignoreRandomTrigger), keyword.ToUpperInvariant(),
+                if (structuredPilotOwned) ExecuteStructuredPilotKeyword(ctx, u, keyword, chosen); else if (ops != null) ResolveOps(ctx, owner, u, RandomAbilityChoiceOps(ctx, u, ops, only, keyword, ignoreRandomTrigger), keyword.ToUpperInvariant(),
                                              chosen: chosen);
                 else if (spec != null) ResolveEffect(ctx, owner, u, spec, chosen);
             }

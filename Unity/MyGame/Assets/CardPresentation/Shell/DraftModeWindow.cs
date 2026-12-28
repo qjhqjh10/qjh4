@@ -3567,12 +3567,8 @@ namespace CardPresentation
         }
 
         // ============================================================ 抽将 / 抽包 / 查表
-        static List<CardDef> _cardPool;
-        static List<CardDef> CardPool()
-        {
-            if (_cardPool == null) _cardPool = CardDatabase.Load();
-            return _cardPool;
-        }
+        // 会话462：与 `DraftPacks` 共用同一份官方可见卡池缓存（单一 `IsOfficialVisible` 判定，不再各载一份全池）。
+        static IList<CardDef> CardPool() { return DraftPacks.CardPool(); }
 
         /// <summary>本局的候选择将 —— **按 seed 确定性抽**（✅ **2026-10-28 起已接回原版那一族**：原版 `GetRandomWarlords()` = `RandomSeedProvider.InitSeed(seedID, SeedOptions.Fixed, deckHero)` 一次 + 反复 `GetRandom(seedID, 0, 候选数)` 并从池里移除已选 ⇒ **一条顺序流**，判据 = `Everguild.LiveOps/DraftEventBase.cs:2353-2932` 那三处调用点 ＋ 本仓 `Shell/RandomSeedProvider.cs`（逐句复刻，头注写死了那三行）。）
         /// 🔴 **原来用的是逐位独立种子 `System.Random(seed*83492791 ^ i*19349663 ^ 0x5F3A1)`**，与「顺序流」形状不同 ⇒ §18·0 换成原版机制。⚠️ 这不违反红线「只用 `System.Random`」：那条管的是 `RuleEngine` 对局结算，本类是 Shell 侧，且 `RandomSeedProvider` 每次都**存/还全局 `Random.state`**（见该文件头）。

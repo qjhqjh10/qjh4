@@ -152,10 +152,11 @@ public static partial class RuleEngineTest
     }
 
     // ==================================================================================================
-    //  ③ `Ach_24`（收集牌 · 全解锁口径）：进度 == 卡表 `count` 的**现读值**，且幂等
+    //  ③ `Ach_24`（收集牌 · 全解锁口径）：进度 == 官方可见卡池张数的**现读值**，且幂等
     //
-    //  ★ 灭自证：期望值从 `cards_engine.json` **自己读一遍**（⛔ 不从 `CardDatabase.Load()` 反算 ——
-    //    那会和被测实现同源）；写死 1127 也不行（卡池会变）。
+    //  ★ 灭自证：期望值从 `cards_engine.json` **原始解析结果逐张独立数**（⛔ 不调被测的 `IsOfficialVisible`
+    //    / `RecordCardPoolCollectedOnce` 反算，也不写死 1005 —— 卡池会变）。
+    //    会话462 起基数不再是 `count` 全池：官方可见 = `!SelfDesigned && show != Hide(0)`。
     // ==================================================================================================
     static void X18T3CardPoolCollected()
     {
@@ -164,25 +165,39 @@ public static partial class RuleEngineTest
         {
             string p = Path.Combine(Application.dataPath, "RuleEngine/Resources/cards_engine.json");
             string json = File.ReadAllText(p);
-            var m = Regex.Match(json, "\"count\"\\s*:\\s*(\\d+)");
-            if (m.Success) assetCount = int.Parse(m.Groups[1].Value);
+            var cards = CardDatabase.Parse(json);
+            assetCount = 0;
+            for (int i = 0; i < cards.Count; i++)
+            {
+                var c = cards[i];
+                if (c != null && !c.SelfDesigned && c.ShowInCollectionOptions != 0) assetCount++;
+            }
         }
         catch (Exception e)
         {
-            Debug.LogWarning("[X18] 读 `cards_engine.json` 的 `count` 失败：" + e.Message);
+            Debug.LogWarning("[X18] 从 `cards_engine.json` 原文独立数官方可见卡失败：" + e.Message);
         }
-        CheckTrue(assetCount > 0, "X18-3a（前提）从卡表原文读到了 `count`（现读 " + assetCount + "）");
+        CheckTrue(assetCount > 0, "X18-3a（前提）从卡表原文独立数到官方可见卡（现读 " + assetCount + "；须排除 13 自设与 show=0）");
         if (assetCount <= 0) return;
 
         int delta = ProfileData.RecordCardPoolCollectedOnce();
         Check(ProfileData.AchievementValue(ProfileData.IdAchCardPool), assetCount,
-              "X18-3b ★ `Ach_24` 进度 == 卡表 `count` 的现读值（全解锁口径；⛔ 不写死张数）");
-        Check(delta, assetCount, "X18-3c ★ 首次记 ⇒ 差值 == 卡池张数（" + assetCount + "）");
+              "X18-3b ★ `Ach_24` 进度 == 官方可见卡池张数（全解锁口径；⛔ 不写死张数，也不含自设/隐藏）");
+        Check(delta, assetCount, "X18-3c ★ 首次记 ⇒ 差值 == 官方可见卡池张数（" + assetCount + "）");
 
         int delta2 = ProfileData.RecordCardPoolCollectedOnce();
         Check(delta2, 0, "X18-3d ★ 幂等：再调一次 ⇒ 差值 0");
         Check(ProfileData.AchievementValue(ProfileData.IdAchCardPool), assetCount,
-              "X18-3e ★ …进度**仍是**卡池张数（灭自证：若写成 `AddAchievementValue` ⇒ 第二次会翻倍）");
+              "X18-3e ★ …进度**仍是**官方可见卡池张数（灭自证：若写成 `AddAchievementValue` ⇒ 第二次会翻倍）");
+
+        // 会话462：旧版本把全池 1,142（含自设/隐藏）灌进过 Ach_24；高于官方可见基数的旧虚增值必须回落到 n，且保持幂等。
+        ProfileData.SetAchievementValue(ProfileData.IdAchCardPool, assetCount + 137);
+        int deltaLegacy = ProfileData.RecordCardPoolCollectedOnce();
+        Check(ProfileData.AchievementValue(ProfileData.IdAchCardPool), assetCount,
+              "X18-3f ★ 旧档虚高的 `Ach_24` 回落到官方可见卡池张数（不是只涨不落地停在旧全池值）");
+        Check(deltaLegacy, 0, "X18-3g 回落不是新增播种（Δ=0），再调一次仍为 0");
+        Check(ProfileData.AchievementValue(ProfileData.IdAchCardPool), assetCount,
+              "X18-3h 回落后再调不变（幂等）");
     }
 
     // ==================================================================================================

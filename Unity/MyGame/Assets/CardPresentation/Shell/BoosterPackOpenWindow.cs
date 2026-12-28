@@ -243,6 +243,11 @@ namespace CardPresentation
         //   · 既有自检/旧样例的 `AddComponent→Show(page,index)` 与无库存的 `Show` 仍走原行为（`_strictOwnedOnly=false`），不影响 B109_E2/B102PACK/B117 等。
         bool _awaitingInitialShow;
         bool _strictOwnedOnly;
+        // 🆕 会话462 · 原版开包原生宿主最小 PoC（默认关）：只有 env `WF_BOOSTER_NATIVE_POC=1` 且宿主成功建立才为 true。
+        // 为 true 时现役窗只保留业务 facade（选卡/真实库存/账/成就/Close/回商店），旧自建节点不建、旧 Update 不跑。
+        bool _nativePocActive;
+        /// <summary>只读诊断：本窗当前由原生开包 PoC 宿主呈现（实验）。默认 false。</summary>
+        public bool NativePocActive { get { return _nativePocActive; } }
         // 🆕 会话453（N-05 · 🔶 自设计）：旧版已购容器专用严格入口直接注入的货架条 + 显式种子。
         //   只给 `ShowOwnedLegacyContainer` 用；普通 `Show` / `ShowOwnedContainer` 一进来就清空 ⇒ 既有路径逐位不变。
         bool _hasOwnedOfferOverride;
@@ -635,6 +640,15 @@ namespace CardPresentation
                 float now = Now();
                 ProtectionDelay = BoosterPackAnim.StepProtection(now - _protLastOpen, ref _protDelayState, ref _protCount);
                 _protLastOpen = now;
+            }
+
+            // 🆕 会话462 · 原版开包原生宿主最小 PoC（实验，默认关）：选好真实五张卡/防连开计时之后、任何旧呈现节点之前分叉。
+            // 开关关 ⇒ 本 if 不成立，下面旧实现逐字未改；宿主失败/非 Player ⇒ 出声并继续旧实现；成功后旧 Update 整体不跑。
+            _nativePocActive = false;
+            if (BoosterNativePocRuntime.Enabled)
+            {
+                if (BoosterNativePocRuntime.TryInstall(this)) { _nativePocActive = true; return; }
+                Debug.LogWarning("[BoosterPack] 原生开包 PoC 启用但宿主建立失败 ⇒ 回退旧自建开包实现（开关 WF_BOOSTER_NATIVE_POC=0 可静默走旧路）");
             }
 
             // ✅ **2026-10-29（`B98_A5` · 账 `锻造:23`）：拆包那一声【已回到原版的位置】。**
@@ -1358,7 +1372,7 @@ namespace CardPresentation
         /// ⚠️ **改这一条之前先读文件头那一格**（含「层别删」那条）。</summary>
         public static bool ReadyForLevelUp(CardDef c)
         {
-            return c != null && CardProgress.CanUpgrade(c.Id, c.Rarity);
+            return c != null && CardProgress.CanUpgrade(c.Id, c.Rarity, c.Type);
         }
 
         /// <summary>`BasicCardUI.ToggleNewCardBadge(GetOwnedCount(card) == 1)` —— 这是你**第一张**。
@@ -1458,7 +1472,12 @@ namespace CardPresentation
 
         /// <summary>三条时钟各走各的（⛔ 别合并）：`AddTime` = `timeToShowHelpText` 的累加器、
         /// `Tick` = `Tap to close` 的闪烁、`Advance` = 开包/翻牌/抖动。</summary>
-        void Update() { if (_nebulaRtCam != null && _nebulaRT != null) { try { _nebulaRtCam.Render(); } catch { } } AddTime(Time.deltaTime); Tick(Time.deltaTime); Advance(Time.deltaTime); }
+        void Update()
+        {
+            if (_nativePocActive) return;   // 会话462：原生 PoC 宿主自走原版 AnimationEvent/计时；旧自建时钟（含兜底日志）整条不跑。默认 false 时等价于原单行。
+            if (_nebulaRtCam != null && _nebulaRT != null) { try { _nebulaRtCam.Render(); } catch { } }
+            AddTime(Time.deltaTime); Tick(Time.deltaTime); Advance(Time.deltaTime);
+        }
 
         // ============================================================ 数据：这一包是哪 5 张
 
@@ -1590,26 +1609,31 @@ namespace CardPresentation
         /// 阵营池不够 5 张 / 没有 rare+ 时**出声**并退让，不静默。</summary>
         public static CardDef[] RollPack(string army, int seed)
         {
-            var pool = CardDatabase.Load();
+            // 会话462：这是旧的自拟兜底随机（真实商店/开包走 `BoosterTables` 原版权重，那条表本身已干净且不改概率）。
+            // 兜底池也只收玩家可见的官方卡：`IsOfficialVisible` 同时剔掉 13 张自设 `TRANSFORM_*`（它们 `cbrc=0`，
+            // 旧池确实可能抽中）与 `show=0` 隐藏行；保留原版 `cantBeRandomlyCreated==0` 判据。
+            var raw = CardDatabase.Load();
+            var pool = new List<CardDef>(raw.Count);
+            for (int i = 0; i < raw.Count; i++) if (CardDatabase.IsOfficialVisible(raw[i])) pool.Add(raw[i]);
             var list = string.IsNullOrEmpty(army) ? pool : CardDatabase.OfFaction(pool, army);
             if (list == null || list.Count == 0)
             {
-                Debug.LogWarning("[BoosterPack] ⚠️ 阵营 `" + army + "` 在卡池里一张都没有 ⇒ 退回全卡池");
+                Debug.LogWarning("[BoosterPack] ⚠️ 阵营 `" + army + "` 在官方可见卡池里一张都没有 ⇒ 退回官方可见全池");
                 list = pool;
             }
             // 🔴 **2026-10-28（B93_Q8）：原版卡包池的判据 = `cantBeRandomlyCreated == 0`** —— 见
             //   `资料/完全复刻/判据/B93_Q8_开包过滤判定.md`。硬证据：原版 drop table 的 **329 条白名单**里
             //   `show=0` / `inv=10 / 5` / `cbrc=1` 一条都没有；而 4 个本地有掉落表的阵营，卡池 − 白名单
             //   **逐张 == 卡池里 `cbrc=1` 的那批**（22/18/12/10）。
-            //   ⚠️ **别改成按 `showInCollectionOptions` / `inventoryOptions` 筛**：那会漏掉 39 张 `show=5` 的战场环境卡
-            //   （`defence` · `inv=5` · `cbrc=1`），它们在原版 4 个阵营的白名单里同样 0 命中。
+            //   ⚠️ 官方可见池仍保留 `show=5` 的战场环境卡（`defence`·`inv=5`），再由下一条 `cbrc=1` 排除；
+            //   不按 `inventoryOptions` 筛（否则会把 `show=5` 的合法卡整类误删）。
             {
                 var filtered = new List<CardDef>(list.Count);
                 for (int i = 0; i < list.Count; i++)
                     if (list[i] != null && !list[i].CantBeRandomlyCreated) filtered.Add(list[i]);
                 if (filtered.Count == 0)
                     Debug.LogWarning("[BoosterPack] ⚠️ 阵营 `" + army + "` 剔掉 `cantBeRandomlyCreated` 之后一张不剩 ⇒ "
-                                     + "本包退回未过滤（会开出原版不会出的卡，如实出声）");
+                                     + "退回本阵营官方可见池（仍不含自设/隐藏卡；会开出原版不会出的卡，如实出声）");
                 else list = filtered;
             }
             var rare = new List<CardDef>();

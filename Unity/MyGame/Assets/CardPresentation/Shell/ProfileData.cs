@@ -781,25 +781,32 @@ namespace CardPresentation
         }
 
         /// <summary>🆕 **2026-10-25（执行代理 `X18`）**：`Ach_24`（`RewardCollected`：**收集不同的牌**）
-        /// —— 把进度**抬到至少「引擎卡池张数」**，只写一次（幂等）。
-        ///
+        /// —— 把进度对齐到「官方可见卡池张数」（新档一次抬到 n；旧档高于 n 的人工虚增值回落到 n；幂等）。
+        /// <para>🆕 **会话462**：基数从「引擎全池 `Load().Count`」改为逐张过 <see cref="RuleEngine.CardDatabase.IsOfficialVisible"/>。
+        /// 引擎池 1,142 = 官方 1,129（其中 `show=0` 隐藏 124）+ 自设 `TRANSFORM_*` 13；成就只算玩家可见的官方/可获得卡
+        /// （现读 1,005），不再拿自设/隐藏行灌水。阈值 60/120/180/270/348 五档仍全达到；⛔ 不写死 1005。</para>
         /// <para>🔴 **口径 = 我们挑的「全解锁」，不是原版口径**（判据 §五最后一段）：
         /// 原版这条在**领卡牌奖励**时按卡去重累加（`RewardCollected__OnTrigger.c` 的
         /// `ignoreDuplicates=1` + `checkAlreadyCollected=1`）；本项目「卡池全解锁」⇒ **没有领取动作**
         /// ⇒ 本地零信号。用户 2026-09-17 定的边界②（卡池全解锁）与 2026-10-25 的「补计数器」一起
         /// 逼出这个折中：**首次加载档案时把卡池张数记一次**。</para>
-        /// <para>🔴 **取哪个数**：「**引擎卡池**」= `CardDatabase.Load()` 的张数（2026-10-25 现读 1127）
-        /// —— 与**收藏窗能看到的张数同一口径**；⛔ **不写死 1127**（卡池会变，写死 = 悄悄错），
-        /// ⛔ 也不取 `cards_truth.json` 的 1351（含 token / 未实装，收藏窗看不到）。
+        /// <para>🔴 **取哪个数**：逐张过 `CardDatabase.IsOfficialVisible` 现算（旧实现取 `Load().Count` 全池，含
+        /// 13 张自设 + 124 张官方隐藏，不是收藏窗能看到的集合）；⛔ **不写死张数**，
+        /// ⛔ 也不取 `cards_truth.json` 的 1351（含 222 张未进引擎的隐藏 SO，收藏窗看不到）。
         /// 原版五档阈值 60·120·180·270·348 ⇒ 这个数一开局就把 5 档全打满（如实标）。</para>
         /// <para>**为什么用 `SetAchievementValueAtLeast` 而不是累加**：这条的语义是「**一共收集了多少种**」，
-        /// 是个**状态量**（原版档案的 `highestValue`）⇒ 同一个玩家每次启动不能越加越多。</para>
+        /// 是个**状态量**（原版档案的 `highestValue`）⇒ 同一个玩家每次启动不能越加越多。</para></summary>
         /// <returns>这次改变的差值（0 = 已经记过 / 卡池读不到）。</returns>
         public static int RecordCardPoolCollectedOnce()
         {
             EnsureSave();
             int n;
-            try { n = RuleEngine.CardDatabase.Load().Count; }
+            try
+            {
+                var pool = RuleEngine.CardDatabase.Load();
+                n = 0;
+                if (pool != null) for (int i = 0; i < pool.Count; i++) if (RuleEngine.CardDatabase.IsOfficialVisible(pool[i])) n++;
+            }
             catch (Exception e)
             {
                 Debug.LogWarning("[Profile] `Ach_24` 取卡池张数失败：" + e.Message + " ⇒ 这一项没写");
@@ -812,8 +819,18 @@ namespace CardPresentation
             }
             int cur;
             if (!_achProgress.TryGetValue(IdAchCardPool, out cur)) cur = 0;
-            if (cur >= n) return 0;
-            // 走 `SetAchievementValueAtLeast` 的同一条语义（只涨不落）—— ⛔ 别在这里再写一份「取 max」。
+            // 会话462：旧版本把全池 1,142 直接播进过 `Ach_24`（含 13 自设 + 124 隐藏）。唯一卡收集进度不可能超过
+            //   当前官方可见卡数 ⇒ 旧档里高于 n 的人工虚增值只此一处回落到 n（同时回落 highest，静默不弹 Toast）。
+            if (cur > n)
+            {
+                _achProgress[IdAchCardPool] = n;
+                int high;
+                if (_achHighest != null && _achHighest.TryGetValue(IdAchCardPool, out high) && high > n) _achHighest[IdAchCardPool] = n;
+                SaveIfAuto();
+                return 0;
+            }
+            if (cur == n) return 0;
+            // 新档/低于 n 仍走 `SetAchievementValueAtLeast` 同一条语义（只涨）；仅上面“旧自设虚增值 > n”被回落。
             // 🆕 会话450：本处是**启动/首次加载的全解锁播种**（`EnsureSave` 装载期调；卡池张数一步跨满 5 档）——
             //   不是玩家真实进度上报 ⇒ 走静默核心口 `notify=false`：值照写、⛔ 不弹跨档 Toast（否则新档一启动就误弹 5 条）。
             SetAchievementValueAtLeastCore(IdAchCardPool, n, false);

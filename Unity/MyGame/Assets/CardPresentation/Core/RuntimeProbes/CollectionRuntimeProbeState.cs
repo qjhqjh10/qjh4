@@ -628,7 +628,7 @@ namespace CardPresentation
             try
             {
                 CardDef card = null; try { card = d.Card; } catch { }
-                string id = card != null ? card.Id : null; string rarity = card != null ? card.Rarity : null;
+                string id = card != null ? card.Id : null; string rarity = card != null ? card.Rarity : null; string cardType = card != null ? card.Type : null;
                 var slots = new List<object>();
                 int sc = G(() => d.SlotCount, 0);
                 for (int i = 0; i < sc; i++)
@@ -644,7 +644,7 @@ namespace CardPresentation
                     "alt_style_index", G(() => d.AltStyleIndex, -1), "alt_style_count", G(() => d.AltStyleCount, -1),
                     "owned", id != null && rarity != null ? G(() => CardProgress.Owned(id, rarity), -1) : -1,
                     "level", id != null ? G(() => CardProgress.Level(id), -1) : -1,
-                    "can_upgrade", id != null && rarity != null ? G(() => CardProgress.CanUpgrade(id, rarity), false) : false,
+                    "can_upgrade", id != null && rarity != null ? G(() => CardProgress.CanUpgrade(id, rarity, cardType), false) : false,
                     "craft_confirm_open", G(() => d.CraftConfirmPopup != null, false), "upgrade_anim_locked", G(() => d.UpgradeAnimLocked, false),
                     "level_up_effect_present", G(() => d.LevelUpEffect != null, false),
                     "voice_last_file", G(() => d.LastVoiceFile, null));

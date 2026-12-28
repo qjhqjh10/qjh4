@@ -5,8 +5,9 @@
 //    ⛔ 不是官方行为、不是官方协议；不替代现有本地离线模拟。
 //
 // 口径：
-//   · **默认关闭**（WF_REPLICA_SOCIAL_CLOUD 未设/非 1|on|true）：`Bootstrap` 立刻 return —— 不建 GameObject、不起线程、不发网络、
-//     不碰 PlayerPrefs；所有 API 调用同步回失败 code="disabled"，现有离线社交（SocialOfflineStore / SocialData…）逐字不变。
+//   · 🆕 会话462：真实 Player **默认启用**（内置 SocialCloudDefaults 基址）；显式 WF_REPLICA_SOCIAL_CLOUD=0 回退旧「默认关闭」：
+//     `Bootstrap` 立刻 return —— 不建 GameObject、不起线程、不发网络、不碰 PlayerPrefs；所有 API 同步回 disabled。Editor 单测 Parse/InstallForTest 仍默认关。
+//   · 账号登录成功后令牌交 SocialCloudTokenStore（Windows DPAPI）加密保管，供进程重启恢复；原始令牌仍只在内存/请求头出现、永不进日志。
 //   · 启用时：`[RuntimeInitializeOnLoadMethod(AfterSceneLoad)]` 建一个 `DontDestroyOnLoad` 的泵（本类实例）；**不自动登录**，直到界面/调用方显式
 //     调 Register / Login / CloudGuest。启用后所有状态变更都在主线程（Update 或主线程 API 调用内）。
 //   · 在线（OnlineRegistered / OnlineCloudGuest）时每 `HeartbeatMs` 发一次 `presence.beat`（profile 取 ProfileData 的公开显示项：名字/头像 id/头衔 id/边框 id）；
@@ -125,10 +126,12 @@ namespace CardPresentation
             {
                 if (_injected) return;
                 EnsureConfigLoaded();
-                if (_config == null || !_config.Enabled) return;   // 🔴 默认关：到此为止 —— 零 GameObject / 零线程 / 零网络 / 零 PlayerPrefs
+                if (_config == null || !_config.Enabled) return;   // 🔴 显式关/配置非法：到此为止 —— 零 GameObject / 零线程 / 零网络 / 零 PlayerPrefs
                 EnsurePump();
                 Debug.Log(LogPrefix + "enabled endpoint=" + _config.DescribeEndpointForLog() + " timeoutMs=" + _config.TimeoutMs
                           + " heartbeatMs=" + _config.HeartbeatMs + " (own-cloud Stage0 core; waits for explicit Register/Login/CloudGuest)");
+                // 🆕 会话462：若产品身份是已登录账号且本机有 DPAPI 会话快照 ⇒ 恢复云在线并后台 account.refresh（不再让玩家输密码）。
+                try { AccountSessionController.TryRestoreCloudSessionOnBoot(); } catch (Exception eR) { Debug.LogWarning(LogPrefix + "restore session hook failed: " + eR.GetType().Name); }
             }
             catch (Exception e)
             {
@@ -233,6 +236,43 @@ namespace CardPresentation
         public static void WhoAmI(Action<SocialCloudResult> callback)
         {
             StartSessionOp(SocialCloudOps.SessionWhoAmI, false, callback);
+        }
+
+        /// <summary>🆕 会话462：仅供 AccountSessionController 在进程内取当前在线会话，交 SocialCloudTokenStore 用 DPAPI 加密。
+        /// ⛔ 返回值含原始令牌，调用方不得写日志/探针/明文档；非在线/无令牌返回 false。</summary>
+        public static bool ExportSessionForVault(out string token, out string pid, out string name, out string expiresAt)
+        {
+            token = ""; pid = ""; name = ""; expiresAt = "";
+            try
+            {
+                EnsureConfigLoaded();
+                var s = _session;
+                if (_config == null || !_config.Enabled || s == null || !s.IsOnline || !s.HasToken) return false;
+                if (s.IsGuest || s.Mode != SocialCloudMode.OnlineRegistered) return false;
+                token = s.Token ?? ""; pid = s.Pid ?? ""; name = s.Name ?? ""; expiresAt = s.ExpiresAt ?? "";
+                return !string.IsNullOrEmpty(token);
+            }
+            catch { return false; }
+        }
+
+        /// <summary>🆕 会话462：启动时用 DPAPI 解出的快照恢复内存会话（仍须随后调用 Refresh 换新令牌校验）。</summary>
+        public static bool RestoreSessionFromVault(string token, string pid, string name, string expiresAt)
+        {
+            try
+            {
+                SocialCloudResult fail;
+                if (!EnsureReady(out fail)) return false;
+                if (string.IsNullOrEmpty(token) || string.IsNullOrEmpty(pid)) return false;
+                var s = _session;
+                if (s.Mode == SocialCloudMode.Connecting) return false;
+                s.RestorePersisted(token, pid, name, expiresAt);
+                _beatInFlight = false;
+                _epoch++;
+                _nextBeatAt = _clock + (_config.HeartbeatMs / 1000f);
+                Debug.Log(LogPrefix + "restore: persisted -> " + SocialCloudModes.ToWire(s.Mode) + " pid=" + pid + "（令牌不出日志）");
+                return s.IsOnline;
+            }
+            catch (Exception e) { Debug.LogWarning(LogPrefix + "restore failed: " + e.GetType().Name); return false; }
         }
 
         /// <summary>登出（同步、无回调）：尽力发一发 `presence.offline`（不等待/不重试），随后立刻清空内存令牌与身份回 OfflineGuest。
@@ -517,6 +557,22 @@ namespace CardPresentation
                     LogTransition(op + " pending", before);
                     string err = string.IsNullOrEmpty(r.error) ? "account pending approval" : r.error;
                     Deliver(callback, ResultFromSession(false, SocialCloudCodes.Pending, err, status, true, ""));
+                    return;
+                }
+                // 🆕 会话462（照原版离线 PC）：注册被自动批准（active）只是注册成功，**不自动登录、不安装会话**。
+                // 原版提示玩家自己点「切换账户」用新账号登录；这里留 Success=true 给 UI 提示成功，State="active" 便于区分。
+                if (!guestOp && op == SocialCloudOps.AccountRegister)
+                {
+                    s.CompleteRegisterOnly(r, status);
+                    _beatInFlight = false;
+                    _epoch++;                     // 使任何旧世代心跳/回调失效；无令牌、不心跳
+                    Debug.Log(LogPrefix + "account.register active(register-only)：未登录、未安装会话，等待玩家自行登录 pid=" + (r.pid ?? ""));
+                    var rr = ResultFromSession(true, "", "", status, false, "");
+                    rr.State = "active";
+                    rr.Pid = r.pid ?? "";
+                    rr.Name = r.name ?? "";
+                    rr.IsGuest = false;
+                    Deliver(callback, rr);
                     return;
                 }
                 if (string.IsNullOrEmpty(r.sess))

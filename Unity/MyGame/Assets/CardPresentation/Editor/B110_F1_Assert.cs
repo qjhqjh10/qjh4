@@ -219,8 +219,10 @@ public static class B110_F1_Assert
             // 盘上摆一份「玩家真档」：等级 UM2=3 / 拥有数 B110F1_OWNED=7 / 通配符 epic=42
             // ⚠️ 拥有数用 `B110F1_OWNED`（**故意的**）：`Owned()` 先查卡背包、查不到才看 `_owned`
             //    —— 用 `UM2` 会被 A–D 组加进背包的数量盖住，那就测不到「整份清空」了。
+            // 会话462：本组验「SetLevel 先读档」，夹具是**已迁移的新格式档**（带 stockBaseline=1）；旧格式缺标记会被一次性重置，
+            // 那是另一条用户口径（见 OwnedResetMigration_Assert），不能用这里的持久化 7 去混测。
             System.IO.File.WriteAllText(tmp,
-                "{\"version\":1,\"levels\":[{\"id\":\"" + Id + "\",\"v\":3}]," +
+                "{\"version\":1,\"stockBaseline\":1,\"levels\":[{\"id\":\"" + Id + "\",\"v\":3}]," +
                 "\"owned\":[{\"id\":\"B110F1_OWNED\",\"v\":7}]," +
                 "\"wildcards\":[{\"id\":\"epic\",\"v\":42}]}");
 
@@ -240,7 +242,7 @@ public static class B110_F1_Assert
 
             C(CardProgress.Owned("B110F1_OWNED", "common"), 7,
               "E3 ★ 盘上的**拥有数 7 也没被清掉**（同一次 `Save()` 会连 `_owned` 一起写回）"
-            + "｜🧨 同上 ⇒ 读到「给足」口径的缺省值（≥10）⇒ 红");
+            + "｜🧨 同上 ⇒ 清空后只剩新格式/真实库存缺省值 2（⛔ 不再给足 x11/x10）⇒ 读到 2 而非7 ⇒ 红");
 
             C(CardProgress.Wildcards("epic"), 42,
               "E4 ★ 盘上的**通配符 42 也没被清掉**"

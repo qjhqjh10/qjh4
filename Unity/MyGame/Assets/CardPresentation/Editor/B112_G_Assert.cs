@@ -2,22 +2,21 @@
 //
 // ============================ 它盯的是什么 ============================
 //  `B-14` 只堵住**未来**的坏写入（`CardInventory.Add` 先播种）；**已经写坏的盘上档不会自愈** ——
-//  `InventoryStore.Load` 的 `RestoreAmounts` 会把 `cards.json` 里那个 `1` 原样灌回背包。
+//  `InventoryStore.Load` 的 `RestoreAmounts` 会把 `cards.json` 里那个坏值 `0` 原样灌回背包。
 //  本件的被测物 = `Inventories.MigrateBadCardAmounts(...)`（`Shell/InventoryPartial_B112G.cs`），
 //  它挂在 `InventoryStore.Load` 的 `inv.RestoreAmounts(am);` **之后**、只对 `CardInventory` 生效。
 //
 // ============================ 判据（原版侧 / 我们的口径）============================
-//  「这张卡应当有多少张」**只有一个口径**：`Inventories.SeedCardsAllUnlocked(pool, c => CardProgress.Owned(c.Id, c.Rarity))`
-//  （= `Shell/CollectionWindow.cs:903` 逐字那一句）。全解锁口径下基准量 = `DeckCap(rarity) + 9` ⇒ **恒 ≥ 10**，
-//  而且本工程没有任何扣卡路径（升级只做「够不够」检查、不真扣）⇒ **合法值不可能落到 1**。
+//  「这张卡应当有多少张」的兜底口径：`CardProgress.Owned` = `OriginalCopiesPerCard` = **2**（会话462 原版真实库存口径）。
+//  ⛔ 不再是旧自设「给足 DeckCap+9 ≥10」；合法持有 1 张（卖过多余副本）不修复，只有确定不可能的 0 才当坏值。
 //
 // ============================ 🔴 灭自证（每条怎么才能红）============================
-//  · **A2/A3（迁移的真正判别力）**：手上先造出一份**确实含 `amount:1` 的盘上档**（A1 先断前提「文件里真的是 1」），
+//  · **A2/A3（迁移的真正判别力）**：手上先造出一份**确实含 `amount:0` 的盘上档**（A1 先断前提「文件里真的是 0」），
 //    再走一次**生产入口** `InventoryStore.Load`。
 //      🧨 把 `Inventory.cs` 里 `if (inv is CardInventory) Inventories.MigrateBadCardAmounts(am);` 删掉
-//         ⇒ `RestoreAmounts` 把 1 灌回来、没有任何东西把它改掉 ⇒ A2 红（值停在 1）。
-//      🧨 把迁移写成「补到 n」（`n = CardProgress.Owned`）= 补了等于没补 ⇒ A2 照样红。
-//  · **D0（跑得起来的灭自证）**：**绕过 `Load`、直接 `RestoreAmounts` 一份含 1 的表** ⇒ 条目**仍是 1**
+//         ⇒ `RestoreAmounts` 把 0 灌回来、没有任何东西把它改掉 ⇒ A2 红（值停在 0）。
+//      🧨 把迁移写成「补到 n」（`n = CardProgress.Owned` 仍读到旧缓存 0）= 补了等于没补 ⇒ A2 照样红。
+//  · **D0（跑得起来的灭自证）**：**绕过 `Load`、直接 `RestoreAmounts` 一份含 0 的表** ⇒ 条目**仍是 0**
 //    ⇒ 证明「修好」不是别的路径顺手做的，就是迁移那一步。
 //  · **B5（防「顺手改坏」）**：一份本来就正确的档，`Load` 之后**文件逐字节不变**
 //      🧨 改成「每次 Load 都无条件 `Save` 一遍」⇒ B5 红（`JsonUtility` 重排 + 字典序都可能变）。
@@ -40,7 +39,7 @@ using System.Reflection;
 using UnityEngine;
 using CardPresentation;
 
-/// <summary>执行代理 `B112_G`：`B-84` 一次性迁移 —— 盘上「数量 1」的卡条目按唯一播种口径重算（幂等 · 可回滚 · 正确档一字节不动）。</summary>
+/// <summary>执行代理 `B112_G`：`B-84` 历史迁移（会话462 新口径）—— 盘上「数量 0」的坏条目按原版真实库存基线 2 重算（幂等 · 可回滚 · 正确档一字节不动）。</summary>
 public static class B112_G_Assert
 {
     static readonly CheckSink _sink = new CheckSink("[B112G] ") { Near = MenuNearStyle.Compact3 };
@@ -66,7 +65,7 @@ public static class B112_G_Assert
     // ============================================================ 入口
     public static void Run()
     {
-        MenuCheck.Section(_sink, "B112_G · `B-84` 一次性迁移：盘上「数量 1」的卡条目按**唯一播种口径**重算（幂等 · 可回滚 · 正确档一字节不动）");
+        MenuCheck.Section(_sink, "B112_G · 会话462：盘上数量 0 的坏条目回到真实库存基准 2（幂等 · 可回滚 · 正确档一字节不动）");
 
         var bag = Inventories.Cards;
         Tr(bag != null, "0 **前提**：`Inventories.Cards` 在（拥有数的正本）");
@@ -112,11 +111,11 @@ public static class B112_G_Assert
         {
             Directory.CreateDirectory(root);
             SaveCenter.OverrideRoot = null;                 // 中央档那一份不进自检（只验旧档；生产两遍同形）
-            if (F_Owned != null && ownedObj is Dictionary<string, int>) ((Dictionary<string, int>)ownedObj).Clear();   // 清掉旧的 `_owned` 缓存 ⇒ `Owned` 只走「给足」公式
+            if (F_Owned != null && ownedObj is Dictionary<string, int>) ((Dictionary<string, int>)ownedObj).Clear();   // 清掉旧的 `_owned` 缓存 ⇒ `Owned` 只走「真实库存 2 张」兜底
             if (F_Loaded != null) F_Loaded.SetValue(null, true);      // 跳过 `WarpforgeCardLevels.json` 读盘
             if (F_Persist != null) F_Persist.SetValue(null, false);   // `CardProgress.Save()` 变空操作（⛔ 不碰玩家真档）
 
-            // 背包先归到「干净的全解锁态」（没有任何数量 = 1 的条目）
+            // 背包先归到「干净的真实库存态」（每卡 2 张，没有任何数量 = 0 的坏条目）
             bag.ClearForTest();
             Inventories.SeedCardsAllUnlocked(pool, c => CardProgress.Owned(c.Id, c.Rarity));
 
@@ -156,6 +155,9 @@ public static class B112_G_Assert
         }
 
         Debug.Log(_sink.P + "B112_G 合计：" + _sink.Pass + " 通过 / " + _sink.Fail + " 失败");
+        // 会话462：旧库存档一次性版本化重置（用户拍板「重置旧档库存」）——独立临时根+静态快照还原；同宿主挂载便于 Editor 批处理执行。
+        try { OwnedResetMigration_Assert.Run(); }
+        catch (Exception e) { Tr(false, "OwnedResetMigration_Assert 抛异常：" + e.GetType().Name + "：" + e.Message); }
     }
 
     static RuleEngine.CardDef[] Pool() { return RuleEngine.CardDatabase.Load().ToArray(); }
@@ -169,15 +171,15 @@ public static class B112_G_Assert
     // ============================================================ A · 坏档被修好
     static void SectionA_RepairsBadSave(CardInventory bag, RuleEngine.CardDef def, RuleEngine.CardDef ruler, string dir)
     {
-        MenuCheck.Section(_sink, "A · 盘上「数量 = 1」的条目 ⇒ 走生产入口 `InventoryStore.Load` 之后**不再是 1**");
+        MenuCheck.Section(_sink, "A · 盘上「数量 = 0」的坏条目 ⇒ 走生产入口 `InventoryStore.Load` 之后回到真实库存基准 2");
 
-        Tr(NoSentinelInBag(bag), "A0 **前提**：干净态下背包里**没有任何**数量 = 1 的条目（否则 A2「!= 1」会自证）");
+        Tr(NoSentinelInBag(bag), "A0 **前提**：干净态下背包里**没有任何**数量 = 0 的条目（否则 A2「!= 0」会自证）");
 
         Directory.CreateDirectory(dir);
         InventoryStore.OverrideDir = dir;
         InventoryStore.Delete(InvName);
 
-        // ① 造坏档：把被测卡设成 1，写盘；再**从文件里读回来**确认「盘上真的是 1」（不是只有内存是 1）
+        // ① 造坏档：把被测卡设成 0（真实库存模型下正常加减到不了 0），写盘并回读确认
         var info = bag.Get(def);
         Tr(info != null, "A1a **前提**：背包里有 `" + Id + "` 的条目（播种给的）");
         if (info == null) return;
@@ -186,9 +188,9 @@ public static class B112_G_Assert
 
         string path = InventoryStore.StorePath(InvName);
         string text0 = File.Exists(path) ? File.ReadAllText(path) : null;
-        // ⚠️ 必须连**逗号**一起比：`"amount":1` 是 `"amount":10` 的前缀，单比前缀会在「本来就是 10」时假绿
-        Tr(text0 != null && text0.Contains("{\"k\":\"" + Id + "\",\"amount\":1,"),
-           "A1 **前提**：盘上那份 `" + InvName + ".json` 里 `" + Id + "` 的 `amount` **确实是 1**（坏档造出来了）");
+        // ⚠️ 必须带两侧 JSON 分隔符一起比，防前缀误命中
+        Tr(text0 != null && text0.Contains("{\"k\":\"" + Id + "\",\"amount\":0,"),
+           "A1 **前提**：盘上那份 `" + InvName + ".json` 里 `" + Id + "` 的 `amount` **确实是 0**（坏档造出来了）");
 
         // ② 走**生产入口**（不是直接调迁移 —— 那才是玩家真会走的路径）
         Inventories.ResetCardAmountMigrationForTest();
@@ -197,11 +199,11 @@ public static class B112_G_Assert
 
         var after = bag.Get(def);
         int now = after != null ? after.Amount : -1;
-        Tr(now != 1, "A2 ★★ **迁移后不再是 1**（实得 " + now + "）"
+        Tr(now > 0, "A2 ★★ **迁移后不再为 0**（实得 " + now + "）"
                     + "｜🧨 删掉 `Inventory.cs` 里 `if (inv is CardInventory) Inventories.MigrateBadCardAmounts(am);`"
-                    + " ⇒ `RestoreAmounts` 把 1 灌回来、没人改它 ⇒ 红");
-        C(now, RulerAmount(bag, ruler), "A3 ★★ 修好的值 = **同稀有度对照卡的量**（= 唯一播种口径给的基准量，" + now + " vs " + RulerAmount(bag, ruler) + "）"
-            + "｜🧨 改成「补到 n」（`n = Owned` = 那个 1）⇒ 值停在 1 ⇒ 红");
+                    + " ⇒ `RestoreAmounts` 把 0 灌回来、没人改它 ⇒ 红");
+        C(now, RulerAmount(bag, ruler), "A3 ★★ 修好的值 = **同稀有度对照卡的真实库存基准量**（" + now + " vs " + RulerAmount(bag, ruler) + "，应为 2）"
+            + "｜🧨 改成「补到 n」（`n = Owned` 仍读旧缓存 0）⇒ 值停在 0 ⇒ 红");
 
         var baks = Directory.GetFiles(dir, "*" + Inventories.MigrationBackupSuffix + "*");
         Tr(baks.Length >= 1, "A4 **可回滚**：迁移前留下了备份（" + baks.Length + " 份："
@@ -220,7 +222,7 @@ public static class B112_G_Assert
     {
         MenuCheck.Section(_sink, "B · 本来就正确的档 ⇒ `Load` 之后**逐字节相同**（防「顺手改坏」）");
 
-        Tr(NoSentinelInBag(bag), "B0 **前提**：这份档里没有任何数量 = 1 的条目（= 「本来就正确」的定义）");
+        Tr(NoSentinelInBag(bag), "B0 **前提**：这份档里没有任何数量 = 0 的条目（= 「本来就正确」的定义）");
 
         Directory.CreateDirectory(dir);
         InventoryStore.OverrideDir = dir;
@@ -278,7 +280,7 @@ public static class B112_G_Assert
         Inventories.ResetCardAmountMigrationForTest();
         InventoryStore.Load(InvName, bag);
         int once = bag.Get(def) != null ? bag.Get(def).Amount : -1;
-        Tr(once != 1, "C1 第一遍修好了（" + once + "）");
+        Tr(once > 0, "C1 第一遍修好了（0 → " + once + "）");
         byte[] bytes1 = File.ReadAllBytes(path);
         int baks1 = Directory.GetFiles(dir, "*" + Inventories.MigrationBackupSuffix + "*").Length;
 
@@ -316,8 +318,8 @@ public static class B112_G_Assert
         // ① 只走 `RestoreAmounts`（Load 里的另一半）⇒ 1 原样留下
         info.SetAmount(5);
         bag.RestoreAmounts(disk);
-        C(bag.Get(def) != null ? bag.Get(def).Amount : -1, 1,
-          "D1 ★★ 只调 `RestoreAmounts` ⇒ **仍是 1**（= 「修好」不可能来自这一步）"
+        C(bag.Get(def) != null ? bag.Get(def).Amount : -1, 0,
+          "D1 ★★ 只调 `RestoreAmounts` ⇒ **仍是 0**（= 「修好」不可能来自这一步）"
           + "｜🧨 若有人把迁移的逻辑挪进 `RestoreAmounts`，这条会变绿并**在别处（快照还原）**炸 —— 提醒作用");
 
         // ② 再调一次迁移 ⇒ 变成基准量
@@ -325,7 +327,7 @@ public static class B112_G_Assert
         bool changed = Inventories.MigrateBadCardAmounts(disk);
         Tr(changed, "D2 ★★ `MigrateBadCardAmounts` 真的改了盘（回 true）");
         int fixedNow = bag.Get(def) != null ? bag.Get(def).Amount : -1;
-        Tr(fixedNow > 1, "D3 ★★ 调过迁移之后 **> 1**（实得 " + fixedNow + "）");
+        Tr(fixedNow > 0, "D3 ★★ 调过迁移之后 **回到真实库存 > 0**（实得 " + fixedNow + "，应为 2）");
         C(fixedNow, RulerAmount(bag, ruler), "D4 值 = 同稀有度对照卡的基准量（" + fixedNow + " vs " + RulerAmount(bag, ruler) + "）");
 
         // ③ 再调一次（幂等位已清，但盘上已没有 1）⇒ 不改、不写
@@ -345,7 +347,7 @@ public static class B112_G_Assert
         return it != null ? it.Amount : -1;
     }
 
-    /// <summary>背包里有没有「数量 = 1」的条目（照 `BadCardAmountSentinel`）。</summary>
+    /// <summary>背包里有没有「数量 = 0」的坏条目（照 `BadCardAmountSentinel`）。</summary>
     static bool NoSentinelInBag(CardInventory bag)
     {
         foreach (var it in bag.GetItems())

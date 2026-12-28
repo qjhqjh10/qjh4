@@ -81,7 +81,7 @@ ALLOW = {
     "ForcedAttackRefundMap.cs": "partial 装载半边（Resources.Load）；探针的 LoadPool 自己灌",
     "OffensiveCardMap.cs":      "partial 装载半边（Resources.Load）",
     "RelatedCardMap.cs":        "partial 装载半边（Resources.Load）",
-    "TalentCardMap.cs":         "partial 装载半边（Resources.Load）",
+    # TalentCardMap.cs：会话462 起 `CardDatabasePartial_HiddenVariants` 需要其纯静态 RegisterHiddenEntries，已纳入编译。
     "TutorialDatabase.cs":      "partial 装载半边（Resources.Load）",
 }
 

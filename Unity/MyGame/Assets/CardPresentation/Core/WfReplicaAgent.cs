@@ -3,6 +3,10 @@
 //   设计：Player 启动即监听 127.0.0.1:8770（WF_D4_AGENT=0 可关；WF_D4_AGENT_PORT 可改；编辑器不启用）。
 //   HTTP/JSON POST {"op":"...","args":{...}}。只读；唯一写盘是显式 booster.rec.start 的 JSONL 录制。
 //   配套 CLI：Unity/工具/wf_d4_agent.py。
+//   会话462 第二阶段（向后兼容，只追加键不删旧键）：ui.tree 节点新增 screenRect / interactable(+interactableInfo) /
+//   raycastTarget / raycastSource / hittable / font / alpha；gr 增 enabled/alpha/raycastTarget/matBase/shader/queue/kw；
+//   cr 增 effectiveAlpha；cg 增 enabled/interactable/blocksRaycasts/ignoreParentGroups；mr/mat 增 matBase/baseName。
+//   全部只读自源码确认的公开成员；读不到的键不发（不伪造）。配套对拍：Unity/工具/wf_pair_diff.py。
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -12,6 +16,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -252,15 +257,234 @@ namespace CardPresentation
                 TMPText(c, ref text);
             }
             sb.Append(']'); if (text != null) sb.Append(",\"text\":").Append(Q(text.Length > 120 ? text.Substring(0, 120) : text));
-            var gr = t.GetComponent<Graphic>(); if (gr != null) { sb.Append(",\"gr\":{\"en\":").Append(gr.enabled ? "true" : "false").Append(",\"color\":").Append(Col(gr.color)); var im = gr as Image; if (im != null) sb.Append(",\"sprite\":").Append(Q(im.sprite != null ? im.sprite.name : "<null>")); sb.Append(",\"mat\":").Append(Q(gr.material != null ? gr.material.name : "<null>")).Append('}'); }
-            var cr = t.GetComponent<CanvasRenderer>(); if (cr != null) { sb.Append(",\"cr\":{\"a\":").Append(N(cr.GetAlpha())).Append(",\"ia\":").Append(N(cr.GetInheritedAlpha())).Append(",\"color\":").Append(Col(cr.GetColor())).Append('}'); }
-            var cg = t.GetComponent<CanvasGroup>(); if (cg != null) sb.Append(",\"cg\":{\"a\":").Append(N(cg.alpha)).Append('}');
+            // ── 🆕 会话462：旧键 en/color/sprite/mat 原样保留；只追加真实可读到的规范化键 ──
+            var gr = t.GetComponent<Graphic>();
+            if (gr != null)
+            {
+                sb.Append(",\"gr\":{\"en\":").Append(gr.enabled ? "true" : "false").Append(",\"enabled\":").Append(gr.enabled ? "true" : "false");
+                sb.Append(",\"color\":").Append(Col(gr.color)).Append(",\"alpha\":").Append(N(gr.color.a)).Append(",\"raycastTarget\":").Append(gr.raycastTarget ? "true" : "false");
+                var im = gr as Image; if (im != null) sb.Append(",\"sprite\":").Append(Q(im.sprite != null ? im.sprite.name : "<null>"));
+                Material gm = null; try { gm = gr.material; } catch { }
+                string gmName = gm != null ? (gm.name ?? "") : "<null>";
+                string gmShader = gm != null && gm.shader != null ? gm.shader.name : "<null>";
+                sb.Append(",\"mat\":").Append(Q(gmName)).Append(",\"matBase\":").Append(Q(MatBaseName(gmName))).Append(",\"shader\":").Append(Q(gmShader));
+                if (gm != null)
+                {
+                    try { sb.Append(",\"queue\":").Append(gm.renderQueue); } catch { }
+                    try { sb.Append(",\"kw\":").Append(Q(string.Join(",", gm.shaderKeywords ?? new string[0]))); } catch { }
+                }
+                sb.Append('}');
+            }
+            float crA = float.NaN, crIa = float.NaN;
+            var cr = t.GetComponent<CanvasRenderer>();
+            if (cr != null)
+            {
+                crA = cr.GetAlpha(); crIa = cr.GetInheritedAlpha();
+                sb.Append(",\"cr\":{\"a\":").Append(N(crA)).Append(",\"ia\":").Append(N(crIa)).Append(",\"effectiveAlpha\":").Append(N(crA * crIa)).Append(",\"color\":").Append(Col(cr.GetColor())).Append('}');
+            }
+            var cg = t.GetComponent<CanvasGroup>();
+            float cgA = float.NaN;
+            if (cg != null)
+            {
+                cgA = cg.alpha;
+                sb.Append(",\"cg\":{\"a\":").Append(N(cgA)).Append(",\"enabled\":").Append(cg.enabled ? "true" : "false").Append(",\"interactable\":").Append(cg.interactable ? "true" : "false").Append(",\"blocksRaycasts\":").Append(cg.blocksRaycasts ? "true" : "false").Append(",\"ignoreParentGroups\":").Append(cg.ignoreParentGroups ? "true" : "false").Append('}');
+            }
+            // 节点级有效 alpha（派生，非新读数）：CanvasRenderer.GetAlpha() × GetInheritedAlpha()（Unity 文档：后者=所有父 CanvasGroup alpha 的最终乘积）；只有 CanvasGroup 的节点退回 cg.alpha。
+            float effAlpha; bool hasEffAlpha = false;
+            if (cr != null) { effAlpha = crA * crIa; hasEffAlpha = Finite(crA) && Finite(crIa) && Finite(effAlpha); }
+            else if (cg != null) { effAlpha = cgA; hasEffAlpha = Finite(effAlpha); }
+            else effAlpha = 0f;
+            if (hasEffAlpha) sb.Append(",\"alpha\":").Append(N(effAlpha));
             var mr = t.GetComponent<MeshRenderer>(); if (mr != null) sb.Append(",\"mr\":").Append(RendererJson(mr));
             var sr = t.GetComponent<SpriteRenderer>(); if (sr != null) sb.Append(",\"sr\":{\"en\":").Append(sr.enabled ? "true" : "false").Append(",\"sprite\":").Append(Q(sr.sprite != null ? sr.sprite.name : "<null>")).Append(",\"color\":").Append(Col(sr.color)).Append('}');
             var ps = t.GetComponent<ParticleSystem>(); if (ps != null) sb.Append(",\"ps\":").Append(PsJson(ps));
             var an = t.GetComponent<Animation>(); if (an != null) sb.Append(",\"anim\":").Append(AnimJson(an));
             var au = t.GetComponent<AudioSource>(); if (au != null) sb.Append(",\"src\":").Append(AudioJson(au));
+            // ── 🆕 会话462：RectTransform 屏幕矩形（照原版 RectOf 语义：四角 TransformPoint→WorldToScreenPoint→左上原点 px；非 RectTransform 不发，不拿 Renderer.bounds 估）──
+            if (rt != null) { string srj = ScreenRectJson(rt); if (srj != null) sb.Append(",\"screenRect\":").Append(srj); }
+            // ── 🆕 会话462：TMP_Text / Label 字体明细（读不到的键不发）──
+            string fontJson = null; try { fontJson = FontJson(t); } catch { }
+            if (fontJson != null) sb.Append(",\"font\":").Append(fontJson);
+            // ── 🆕 会话462：interactable（Selectable / WindowButton 真实可交互态）、raycastTarget/hittable ──
+            try { AppendInteraction(sb, t, gr); } catch { }
             sb.Append('}'); return sb.ToString();
+        }
+
+        static bool Finite(float v) { return !float.IsNaN(v) && !float.IsInfinity(v); }
+
+        /// <summary>材质实例名归一：与 ShellRuntimeProbe.StripInstance 同口径，去掉 Unity 的 " (Instance)" 后缀；'&lt;null&gt;' 保留为无材质标记。</summary>
+        static string MatBaseName(string n)
+        {
+            if (string.IsNullOrEmpty(n)) return n ?? "";
+            const string tag = " (Instance)";
+            while (n.Length > tag.Length && n.EndsWith(tag, StringComparison.Ordinal)) n = n.Substring(0, n.Length - tag.Length);
+            return n;
+        }
+
+        /// <summary>屏幕矩形 [x,y,w,h]：只对 RectTransform；相机取最近祖先 Canvas.worldCamera（Overlay=null 正确），无 Canvas 回退 Camera.main —— 与原版 ResolveCamera/RectOf 同源语义。失败返回 null（调用方不发键）。</summary>
+        static string ScreenRectJson(RectTransform rt)
+        {
+            try
+            {
+                Rect r = rt.rect;
+                if (!Finite(r.xMin) || !Finite(r.yMin) || !Finite(r.xMax) || !Finite(r.yMax)) return null;
+                Camera cam = null;
+                try { var canvas = rt.GetComponentInParent<Canvas>(true); if (canvas != null) cam = canvas.worldCamera; else cam = Camera.main; } catch { try { cam = Camera.main; } catch { } }
+                Vector3 w0 = rt.TransformPoint(new Vector3(r.xMin, r.yMin, 0f));
+                Vector3 w1 = rt.TransformPoint(new Vector3(r.xMin, r.yMax, 0f));
+                Vector3 w2 = rt.TransformPoint(new Vector3(r.xMax, r.yMax, 0f));
+                Vector3 w3 = rt.TransformPoint(new Vector3(r.xMax, r.yMin, 0f));
+                Vector2 s0 = RectTransformUtility.WorldToScreenPoint(cam, w0);
+                Vector2 s1 = RectTransformUtility.WorldToScreenPoint(cam, w1);
+                Vector2 s2 = RectTransformUtility.WorldToScreenPoint(cam, w2);
+                Vector2 s3 = RectTransformUtility.WorldToScreenPoint(cam, w3);
+                if (!Finite(s0.x) || !Finite(s0.y) || !Finite(s1.x) || !Finite(s1.y) || !Finite(s2.x) || !Finite(s2.y) || !Finite(s3.x) || !Finite(s3.y)) return null;
+                float minX = Mathf.Min(Mathf.Min(s0.x, s1.x), Mathf.Min(s2.x, s3.x));
+                float maxX = Mathf.Max(Mathf.Max(s0.x, s1.x), Mathf.Max(s2.x, s3.x));
+                float minY = Mathf.Min(Mathf.Min(s0.y, s1.y), Mathf.Min(s2.y, s3.y));
+                float maxY = Mathf.Max(Mathf.Max(s0.y, s1.y), Mathf.Max(s2.y, s3.y));
+                float top = Screen.height - maxY;
+                float w = maxX - minX, h = maxY - minY;
+                if (!Finite(top) || !Finite(w) || !Finite(h)) return null;
+                return "[" + N(minX) + "," + N(top) + "," + N(w) + "," + N(h) + "]";
+            }
+            catch { return null; }
+        }
+
+        static void KV(StringBuilder sb, ref bool first, string k, string rawJson)
+        {
+            if (!first) sb.Append(',');
+            first = false;
+            sb.Append(Q(k)).Append(':').Append(rawJson);
+        }
+
+        /// <summary>🆕 会话462：TMP_Text（世界/UGUI）或 Label（TMP 后端/点阵后端）的字体明细。只读公开属性；点阵 Label 没有字号/对齐/fontStyle 就不发这些键（只发 backend/scale/color）。</summary>
+        static string FontJson(Transform t)
+        {
+            TMP_Text tmp = null; try { tmp = t.GetComponent<TMP_Text>(); } catch { }
+            if (tmp != null) return TmpFontJson(tmp);
+            Label lab = null; try { lab = t.GetComponent<Label>(); } catch { }
+            if (lab != null) return LabelFontJson(lab);
+            return null;
+        }
+
+        static string TmpFontJson(TMP_Text tmp)
+        {
+            var sb = new StringBuilder(256); sb.Append('{'); bool first = true;
+            try { bool ugui = tmp is TextMeshProUGUI; KV(sb, ref first, "backend", Q(ugui ? "TMP_UGUI" : "TMP")); } catch { }
+            try { KV(sb, ref first, "component", Q(tmp.GetType().Name)); } catch { }
+            try { KV(sb, ref first, "enabled", tmp.enabled ? "true" : "false"); } catch { }
+            try { var fa = tmp.font; if (fa != null) KV(sb, ref first, "fontAsset", Q(fa.name)); } catch { }
+            try { float v = tmp.fontSize; if (Finite(v)) KV(sb, ref first, "fontSize", N(v)); } catch { }
+            try { float v = tmp.fontSizeMin; if (Finite(v)) KV(sb, ref first, "fontSizeMin", N(v)); } catch { }
+            try { float v = tmp.fontSizeMax; if (Finite(v)) KV(sb, ref first, "fontSizeMax", N(v)); } catch { }
+            try { KV(sb, ref first, "enableAutoSizing", tmp.enableAutoSizing ? "true" : "false"); } catch { }
+            try { KV(sb, ref first, "color", Col(tmp.color)); } catch { }
+            try { var al = tmp.alignment; KV(sb, ref first, "alignment", Q(al.ToString())); KV(sb, ref first, "alignmentInt", ((int)al).ToString(Inv)); } catch { }
+            try { var fs = tmp.fontStyle; KV(sb, ref first, "fontStyle", Q(fs.ToString())); KV(sb, ref first, "fontStyleInt", ((int)fs).ToString(Inv)); } catch { }
+            sb.Append('}'); return sb.ToString();
+        }
+
+        static string LabelFontJson(Label lab)
+        {
+            var sb = new StringBuilder(256); sb.Append('{'); bool first = true;
+            try { KV(sb, ref first, "component", Q("Label")); } catch { }
+            try { KV(sb, ref first, "enabled", lab.enabled ? "true" : "false"); } catch { }
+            try { KV(sb, ref first, "color", Col(lab.color)); } catch { }
+            bool hasTmp = false; try { hasTmp = lab.CanRenderChinese; } catch { }
+            try { KV(sb, ref first, "backend", Q(hasTmp ? (lab.IsUgui ? "TMP_UGUI" : "TMP") : "Dot")); } catch { }
+            if (!hasTmp)
+            {
+                // 点阵后端：只有整数档 scale + 烘进贴图的 color；没有 TMP 的 fontSize/min/max/alignment/fontStyle —— 一个都不发。
+                try { KV(sb, ref first, "scale", lab.scale.ToString(Inv)); } catch { }
+                sb.Append('}'); return sb.ToString();
+            }
+            try { float v = lab.FontSize; if (Finite(v)) KV(sb, ref first, "fontSize", N(v)); } catch { }
+            try { float v = lab.FontSizeMin; if (Finite(v)) KV(sb, ref first, "fontSizeMin", N(v)); } catch { }
+            try { float v = lab.FontSizeMax; if (Finite(v)) KV(sb, ref first, "fontSizeMax", N(v)); } catch { }
+            try { KV(sb, ref first, "enableAutoSizing", lab.AutoSizing ? "true" : "false"); } catch { }
+            try { var fs = lab.FontStyleNow; KV(sb, ref first, "fontStyle", Q(fs.ToString())); KV(sb, ref first, "fontStyleInt", ((int)fs).ToString(Inv)); } catch { }
+            try { int ai = lab.AlignmentForTest; if (ai >= 0) { KV(sb, ref first, "alignment", Q(((TextAlignmentOptions)ai).ToString())); KV(sb, ref first, "alignmentInt", ai.ToString(Inv)); } } catch { }
+            sb.Append('}'); return sb.ToString();
+        }
+
+        /// <summary>CanvasGroup.blocksRaycasts 祖先链（标准 UGUI 射线规则；ignoreParentGroups 处截断向上）。</summary>
+        static bool CanvasGroupsAllowRaycasts(Transform t)
+        {
+            try
+            {
+                for (Transform cur = t; cur != null; cur = cur.parent)
+                {
+                    var cg = cur.GetComponent<CanvasGroup>();
+                    if (cg == null || !cg.enabled) continue;
+                    if (!cg.blocksRaycasts) return false;
+                    if (cg.ignoreParentGroups) break;
+                }
+                return true;
+            }
+            catch { return true; }
+        }
+
+        /// <summary>🆕 会话462：真实可交互/可命中态。只读源码确认的成员：
+        ///  · WindowButton：Interactable(get) / isActiveAndEnabled / SoftDisabled(get，仅变灰仍可点) / absorbOnly / 子级 active ImageQuad（PointerLayer.HitQuad 要求）/
+        ///    最近 GameWindow.CurrentState == Background 时 PointerReachable=false / PointerLayer.InputBlocked / InputEnabled（HitButton 首句双闸）。
+        ///    effective = activeEnabled &amp;&amp; Interactable &amp;&amp; !absorbOnly &amp;&amp; hasHitQuad &amp;&amp; !windowBackground &amp;&amp; !InputBlocked &amp;&amp; InputEnabled。
+        ///    （allowClickWhenAlreadySelected/isOn 的「已选中 toggle 不再响应」属动作语义，不并入 interactable，也不调用未知委托。）
+        ///  · Selectable（UGUI Button/Toggle/… 基类）：effective = IsActive() &amp;&amp; IsInteractable()；后者已含 raw m_Interactable 与 CanvasGroup 交互传播 m_GroupsAllowInteraction。
+        ///  · raycastTarget：UGUI Graphic 发原始 gr.raycastTarget（节点级同值）；D4 自绘 WindowButton 无 Graphic，节点级 raycastTarget 给 PointerLayer 可命中态
+        ///    （不含 Interactable 判定：不可交互的钮仍可成为命中候选，只是 Click 早退）。hittable = UGUI 有效（raycastTarget&amp;&amp;active&amp;&amp;enabled&amp;&amp;CanvasGroupsAllowRaycasts）或 WindowButton 可命中。
+        ///  不伪造：节点既无 Selectable/WindowButton 就不发 interactable；既无 Graphic 又无 WindowButton 就不发 raycastTarget/hittable。</summary>
+        static void AppendInteraction(StringBuilder sb, Transform t, Graphic gr)
+        {
+            WindowButton wb = null; try { wb = t.GetComponent<WindowButton>(); } catch { }
+            Selectable sel = null; try { sel = t.GetComponent<Selectable>(); } catch { }
+            if (wb != null)
+            {
+                bool raw = false, activeEnabled = false, absorb = false, soft = false, hasQuad = false;
+                try { raw = wb.Interactable; } catch { }
+                try { activeEnabled = wb.isActiveAndEnabled; } catch { }
+                try { absorb = wb.absorbOnly; } catch { }
+                try { soft = wb.SoftDisabled; } catch { }
+                try { var q = wb.GetComponentInChildren<ImageQuad>(); hasQuad = q != null && q.gameObject.activeInHierarchy; } catch { }
+                GameWindow win = null; try { win = wb.GetComponentInParent<GameWindow>(true); } catch { }
+                bool winBg = false; string winState = null;
+                try { if (win != null) { winState = win.CurrentState.ToString(); winBg = win.CurrentState == WindowState.Background; } } catch { }
+                bool inputBlocked = false, inputEnabled = true;
+                try { inputBlocked = PointerLayer.InputBlocked; } catch { }
+                try { inputEnabled = PointerLayer.InputEnabled; } catch { }
+                string reason = !activeEnabled ? "inactive_or_disabled" : !raw ? "interactable_false" : absorb ? "absorb_only" : !hasQuad ? "no_active_hit_quad" : winBg ? "window_background" : inputBlocked ? "pointer_input_blocked" : !inputEnabled ? "input_layer_disabled" : "ok";
+                bool hit = activeEnabled && hasQuad && !winBg && !inputBlocked && inputEnabled;
+                bool eff = hit && raw && !absorb;
+                sb.Append(",\"interactable\":").Append(eff ? "true" : "false");
+                sb.Append(",\"interactableInfo\":{\"kind\":\"WindowButton\",\"rawInteractable\":").Append(raw ? "true" : "false")
+                  .Append(",\"activeEnabled\":").Append(activeEnabled ? "true" : "false").Append(",\"softDisabled\":").Append(soft ? "true" : "false")
+                  .Append(",\"absorbOnly\":").Append(absorb ? "true" : "false").Append(",\"hasHitQuad\":").Append(hasQuad ? "true" : "false")
+                  .Append(",\"windowBlocked\":").Append(winBg ? "true" : "false");
+                if (winState != null) sb.Append(",\"windowState\":").Append(Q(winState));
+                sb.Append(",\"inputBlocked\":").Append(inputBlocked ? "true" : "false").Append(",\"inputEnabled\":").Append(inputEnabled ? "true" : "false")
+                  .Append(",\"hitCandidate\":").Append(hit ? "true" : "false").Append(",\"effective\":").Append(eff ? "true" : "false").Append(",\"reason\":").Append(Q(reason)).Append('}');
+                sb.Append(",\"raycastTarget\":").Append(hit ? "true" : "false").Append(",\"raycastSource\":\"WindowButton.ImageQuad\",\"hittable\":").Append(hit ? "true" : "false");
+                return;
+            }
+            if (sel != null)
+            {
+                bool raw = false, active = false, inter = false;
+                try { raw = sel.interactable; } catch { }
+                try { active = sel.IsActive(); } catch { try { active = sel.isActiveAndEnabled; } catch { } }
+                try { inter = sel.IsInteractable(); } catch { inter = raw; }
+                bool eff = active && inter;
+                string reason = !active ? "inactive_or_disabled" : !raw ? "interactable_false" : !inter ? "canvas_group_blocks_interaction" : "ok";
+                sb.Append(",\"interactable\":").Append(eff ? "true" : "false");
+                sb.Append(",\"interactableInfo\":{\"kind\":\"Selectable\",\"component\":").Append(Q(sel.GetType().Name)).Append(",\"rawInteractable\":").Append(raw ? "true" : "false")
+                  .Append(",\"activeEnabled\":").Append(active ? "true" : "false").Append(",\"isInteractable\":").Append(inter ? "true" : "false").Append(",\"effective\":").Append(eff ? "true" : "false").Append(",\"reason\":").Append(Q(reason)).Append('}');
+            }
+            if (gr != null)
+            {
+                bool rawRay = false, activeEnabled = false; try { rawRay = gr.raycastTarget; activeEnabled = gr.isActiveAndEnabled; } catch { }
+                bool groups = CanvasGroupsAllowRaycasts(t);
+                bool hit = rawRay && activeEnabled && groups;
+                sb.Append(",\"raycastTarget\":").Append(rawRay ? "true" : "false").Append(",\"raycastSource\":\"Graphic\",\"hittable\":").Append(hit ? "true" : "false");
+            }
         }
 
         static void TMPText(Component c, ref string text)
@@ -271,7 +495,7 @@ namespace CardPresentation
         string RendererJson(Renderer r)
         {
             var sb = new StringBuilder(); sb.Append("{\"en\":").Append(r.enabled ? "true" : "false").Append(",\"active\":").Append(r.gameObject.activeInHierarchy ? "true" : "false").Append(",\"sort\":").Append(r.sortingOrder);
-            var m = r.sharedMaterial; if (m != null) sb.Append(",\"mat\":").Append(Q(m.name)).Append(",\"shader\":").Append(Q(m.shader != null ? m.shader.name : "<null>")).Append(",\"queue\":").Append(m.renderQueue);
+            var m = r.sharedMaterial; if (m != null) sb.Append(",\"mat\":").Append(Q(m.name)).Append(",\"matBase\":").Append(Q(MatBaseName(m.name))).Append(",\"shader\":").Append(Q(m.shader != null ? m.shader.name : "<null>")).Append(",\"queue\":").Append(m.renderQueue);
             try { sb.Append(",\"visible\":").Append(r.isVisible ? "true" : "false"); } catch { }
             try { sb.Append(",\"bounds\":{\"c\":").Append(V3(r.bounds.center)).Append(",\"s\":").Append(V3(r.bounds.size)).Append('}'); } catch { }
             var mf = r.GetComponent<MeshFilter>(); if (mf != null && mf.sharedMesh != null) sb.Append(",\"mesh\":").Append(Q(mf.sharedMesh.name)).Append(",\"verts\":").Append(mf.sharedMesh.vertexCount);
@@ -280,7 +504,7 @@ namespace CardPresentation
         }
         string MatJson(Material m)
         {
-            var sb = new StringBuilder(); sb.Append("{\"name\":").Append(Q(m.name)).Append(",\"shader\":").Append(Q(m.shader != null ? m.shader.name : "<null>")).Append(",\"queue\":").Append(m.renderQueue);
+            var sb = new StringBuilder(); sb.Append("{\"name\":").Append(Q(m.name)).Append(",\"baseName\":").Append(Q(MatBaseName(m.name))).Append(",\"shader\":").Append(Q(m.shader != null ? m.shader.name : "<null>")).Append(",\"queue\":").Append(m.renderQueue);
             try { sb.Append(",\"kw\":").Append(Q(string.Join(",", m.shaderKeywords ?? new string[0]))); } catch { }
             sb.Append(",\"props\":{");
             string[] floats = { "_ExplodeRange", "_InflateDistance", "_MatCapIntensity", "_Intensity_Multiplier", "_StarsIntensity", "_StarScale", "_Stars_Movement", "_Stars_Quantity", "_Stars_Twirl", "_Twirl_Force_UV_1", "_Twirl_Force_UV_2", "_Twirl_Force_UV_3", "_Distort_Scale", "_Distort_Strength", "_AlphaClip", "_Cutoff", "_Smoothness", "_Glossiness", "_Cull", "_ZWrite", "_Surface", "_SrcBlend", "_DstBlend", "_FaceDilate", "_OutlineWidth", "_GradientScale", "_ScaleRatioA", "_Outline" };

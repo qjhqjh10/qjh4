@@ -1763,16 +1763,28 @@ namespace RuleEngine
                     if (!byId.ContainsKey(c.Id)) byId[c.Id] = c;
                 }
             var missing = new List<string>(4);
+            int hiddenUsed = 0;
             for (int i = 0; i < ids.Length; i++)
             {
                 var id = ids[i];
                 CardDef hit;
-                if (!string.IsNullOrEmpty(id) && byId.TryGetValue(id, out hit)) list.Add(hit);
-                else { outside++; if (missing.Count < 8) missing.Add(string.IsNullOrEmpty(id) ? "null" : id); }
+                if (!string.IsNullOrEmpty(id) && byId.TryGetValue(id, out hit)) { list.Add(hit); continue; }
+                // 会话462：`unitsToSummon` 是原版 PPtr 显式点名。被点名的隐藏 SO（如 AM76→66486 withVanguard）
+                // 不在主可玩池 1,142 里 ⇒ 主池未命中时只问「隐藏旁表的显式 id 查询」（不扫、不随机、不进 RawCardPool）。
+                if (!string.IsNullOrEmpty(id) && (hit = CardDef.FindHiddenVariantById(id)) != null)
+                {
+                    list.Add(hit); hiddenUsed++;
+                    ctx.Log($"{by}：`ca {caName}` 的 `unitsToSummon` id `{id}` 主池未命中 ⇒ 隐藏旁表命中「{hit.Name}」"
+                          + "（has(vanguard)=" + (hit.Has("vanguard") ? "true" : "false") + "）");
+                    continue;
+                }
+                outside++; if (missing.Count < 8) missing.Add(string.IsNullOrEmpty(id) ? "null" : id);
             }
+            if (hiddenUsed > 0)
+                ctx.Log($"{by}：`unitsToSummon` 显式点名隐藏变体 **{hiddenUsed}** 行次（来源 = `hidden_card_variants.json`，仍不进主池）");
             if (outside > 0)
                 ctx.Log($"{by}：`ca {caName}` 的 `unitsToSummon` 有 **{outside} 个 id 查不到卡**"
-                      + "（查表源 = 全卡池 `CardDef.RawCardPool`）"
+                      + "（查表源 = 全卡池 `CardDef.RawCardPool` + 已登记的隐藏变体显式 id 表）"
                       + " ⇒ 照原版「拿不到就是拿不到」如实跳过：" + string.Join("、", missing.ToArray())
                       + (outside > missing.Count ? " …" : ""));
             return list;

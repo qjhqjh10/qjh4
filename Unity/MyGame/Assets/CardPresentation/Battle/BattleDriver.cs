@@ -13145,7 +13145,11 @@ namespace CardPresentation
                 //   ⚠️ 装的是**副本**（`FromDeck` 会原地迁旧 id；库/存档那份一个字节都不能动）。
                 //   ⚠️ `Validate` 这里**只为日志**跑：原版没有这一步，它不改变这一局用哪副牌。
                 var playable = saved.Clone();
-                var lookup = CardDatabase.DeckLookup(pool, faction);
+                // 会话462：原版牌组可**显式点名**隐藏变体（如 6 副 FTUE EASY 的 heroId→20血 EASY 督军）。
+                // 只把这位督军自己的隐藏 CardDef 追加到本局解析副本：不改主池、不改收藏/自动组牌；普通玩家卡组
+                // 的 WarlordId 是主池 id ⇒ WithExplicitHiddenVariants 原样返回同一组成员，零行为变化。
+                var resolvePool = CardDatabase.WithExplicitHiddenVariants(pool, playable.WarlordId);
+                var lookup = CardDatabase.DeckLookup(resolvePool, faction);
                 var err = DeckRules.Validate(playable, lookup, playable.IsSkirmish);
                 if (err != DeckError.None)
                     Debug.LogWarning($"[Battle] {who}的卡组「{saved.Name}」按构筑校验不合法"
@@ -13154,7 +13158,7 @@ namespace CardPresentation
                 var skipped = new List<string>();
                 // `rng` 只喂「卡组没带防御卡时随机补一张」那一处（原版 `AddGoesSecondCardToDeck` 的兜底）；
                 // 用**这一方的种子**（调用方传的 `seed+1`/`seed+2`）⇒ 两边不会补到同一张，且对局可复现。
-                var list = DeckBuilder.FromDeck(pool, playable, skipped, faction, new System.Random(seed));
+                var list = DeckBuilder.FromDeck(resolvePool, playable, skipped, faction, new System.Random(seed));
                 // 🆕 2026-09-26：卡组**没带**防御卡时 `FromDeck` 会补一张（照原版兜底）——
                 //   在这里把它捞出来，用于**对玩家说清楚**（手里多的那张哪来的）。
                 //   卡组带了就保持 null，提示行不加那句。

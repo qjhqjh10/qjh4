@@ -861,19 +861,19 @@ public static class MainMenuScene
         //      （`WindowButton` 只由 `MenuDraw.Hit` 建 ⇒ 数量就是「有几颗能点」）；
         //   ④ 指针实测：`Shop` 图标中心 / 事件钮图标中心 ⇒ `ButtonAt` 谁都取不到（**另配一颗正对照**：
         //      `Collection` 图标中心**必须**取得到它自己 —— 否则「取到 null」也可能是指针这条路本身坏了）。
-        Section("★ 2026-12-27 用户新口径：奖励（REWARDS）导航钮隐藏（Rewards 区块不做）；余下 玩/收藏/商店/社交 四颗照常显示，自建第 6 颗 Event 仍隐藏");
+        Section("★ 2026-12-28 用户新口径「奖励不再隐藏」：原版五颗 玩/收藏/商店/奖励/社交 全部显示可点（Rewards 恢复显示）；仅自建第 6 颗 Event 仍隐藏");
         {
             var navBar = FindChild(nav, "Buttons Container");
             CheckTrue(navBar != null, "（前提）`Buttons Container` 在场");
             var shownNav = new[] { "Main Menu Navigation Button - Home", "Main Menu Navigation Button - Collection",
-                                   "Main Menu Navigation Button - Shop",
+                                   "Main Menu Navigation Button - Shop", "Main Menu Navigation Button - Rewards",
                                    "Main Menu Navigation Button - Social" };
-            var hiddenNav = new[] { "Main Menu Navigation Button - Rewards", "Event Navigation Button" };
+            var hiddenNav = new[] { "Event Navigation Button" };
             for (int i = 0; i < shownNav.Length; i++)
             {
                 var nS = menu.Find(shownNav[i]);
                 CheckTrue(nS != null && nS.gameObject.activeSelf,
-                          $"★ 显示着的导航钮 `{shownNav[i]}` **`activeSelf` = true**（2026-12-27 口径：玩/收藏/商店/社交 四颗照常）");
+                          $"★ 显示着的导航钮 `{shownNav[i]}` **`activeSelf` = true**（2026-12-28 口径：玩/收藏/商店/奖励/社交 五颗恢复显示）");
             }
             for (int i = 0; i < hiddenNav.Length; i++)
             {
@@ -892,8 +892,8 @@ public static class MainMenuScene
             }
 
             var navWbs = navBar != null ? navBar.GetComponentsInChildren<WindowButton>(true) : new WindowButton[0];
-            Check(navWbs.Length, 4,
-                  "★ `Buttons Container` 子树里**恰好 4 颗 `WindowButton`**（= 当前显示的 玩/收藏/商店/社交；隐藏的 Rewards 与自建 Event 都不建命中）"
+            Check(navWbs.Length, 5,
+                  "★ `Buttons Container` 子树里**恰好 5 颗 `WindowButton`**（= 当前显示的 玩/收藏/商店/奖励/社交；仅自建 Event 不建命中）"
                 + " —— `WindowButton` 只由 `MenuDraw.Hit` 建 ⇒ 这个数就是「有几颗能点」");
 
             // ④ 指针实测（正对照 + 两个反例，三条一起看才有鉴别力）
@@ -920,10 +920,10 @@ public static class MainMenuScene
                 var cRewards = MenuCheck.PointerFramePxFromDesign(new Vector2(82.8f, 675.1f), frame);    // Rewards 图标中心
                 var wbRewards = NavHitButton(menu, "Rewards");
                 var gotRewards = navPl.ButtonAt(cRewards.x, cRewards.y);
-                CheckTrue(wbRewards == null && gotRewards == null,
-                          "★ 指针落在 **`Rewards` 图标中心**（设计 82.8, 675.1）⇒ **谁都点不到**（2026-12-27 用户口径：奖励界面隐藏 ⇒ Rewards 节点 inactive + 不建命中区 ⇒ 没有 `WindowButton`；"
+                CheckTrue(wbRewards != null && gotRewards == wbRewards,
+                          "★ 指针落在 **`Rewards` 图标中心**（设计 82.8, 675.1）⇒ 命中**恢复显示后的 `Rewards` 自己那颗 `WindowButton`**（2026-12-28 用户口径「奖励不再隐藏」；"
                         + "实得 `" + (gotRewards != null ? gotRewards.name : "<null>") + "`，`NavHitButton(Rewards)` = " + (wbRewards != null ? "非 null" : "null") + "）"
-                        + " —— 🧨 若 Rewards 又变成可见/可命中（隐藏失效）⇒ 本条红");
+                        + " —— 🧨 若 Rewards 又变成不可见/不建命中（`RewardsHidden` 被翻回 true）⇒ 本条红");
                 var cSocial = MenuCheck.PointerFramePxFromDesign(new Vector2(82.8f, 828.4f), frame);     // Social 图标中心
                 var wbSocial = NavHitButton(menu, "Social");
                 var gotSocial = navPl.ButtonAt(cSocial.x, cSocial.y);
@@ -937,21 +937,21 @@ public static class MainMenuScene
                         + $"（实得 `{(gotEvent != null ? gotEvent.name : "<null>")}`）");
             }
 
-            // 开关与判据口本身也钉一下（2026-12-27 新口径：只隐奖励一颗；旧两颗口径存档支 OnlyPlayAndCollection 保持 false）
+            // 开关与判据口本身也钉一下（2026-12-28 新口径「奖励不再隐藏」：原版五颗全显示；旧两颗口径存档支 OnlyPlayAndCollection 保持 false）
             CheckTrue(!MainMenuRuntime.OnlyPlayAndCollection,
                       "★ 开关 `MainMenuRuntime.OnlyPlayAndCollection` = **false**（2026-10-24 旧两颗口径存档支保持关闭；不许把其它颗一起隐藏）");
-            CheckTrue(MainMenuRuntime.RewardsHidden,
-                      "★ 开关 `MainMenuRuntime.RewardsHidden` = **true**（2026-12-27 用户口径：奖励界面隐藏、Rewards 区块不做；恢复 = 改回 false）");
+            CheckTrue(!MainMenuRuntime.RewardsHidden,
+                      "★ 开关 `MainMenuRuntime.RewardsHidden` = **false**（2026-12-28 用户口径「奖励不再隐藏」：奖励恢复显示；Rewards 回到要做/要验收范围）");
             CheckTrue(MainMenuRuntime.NavItemShown(0) && MainMenuRuntime.NavItemShown(1)
-                   && MainMenuRuntime.NavItemShown(2) && !MainMenuRuntime.NavItemShown(3)
+                   && MainMenuRuntime.NavItemShown(2) && MainMenuRuntime.NavItemShown(3)
                    && MainMenuRuntime.NavItemShown(4) && !MainMenuRuntime.NavItemShown(5),
-                      "★ `NavItemShown` 逐颗 = **显示·显示·显示·隐藏·显示·隐藏** —— 玩/收藏/商店/社交 四颗照常；仅奖励（2026-12-27）与自建 Event 隐藏");
+                      "★ `NavItemShown` 逐颗 = **显示·显示·显示·显示·显示·隐藏** —— 原版五颗 玩/收藏/商店/奖励/社交 全显示；仅自建 Event 隐藏");
             {
-                // 逐颗独立断（期望值写死字面量，⛔ 不读实现）：只有 idx 3 因奖励隐藏而变，其余颗语义不变。
-                var wantNavShown = new[] { true, true, true, false, true, false };
+                // 逐颗独立断（期望值写死字面量，⛔ 不读实现）：2026-12-28 起 0..4 五颗全显示；5=自建 Event 仍隐藏。
+                var wantNavShown = new[] { true, true, true, true, true, false };
                 for (int wi = 0; wi < wantNavShown.Length; wi++)
                     Check(MainMenuRuntime.NavItemShown(wi), wantNavShown[wi],
-                          $"★ `NavItemShown({wi})` = **{wantNavShown[wi]}**（2026-12-27 口径逐颗：0玩/1收藏/2商店/4社交 显示；3奖励隐藏；5自建 Event 隐藏）");
+                          $"★ `NavItemShown({wi})` = **{wantNavShown[wi]}**（2026-12-28 口径逐颗：0玩/1收藏/2商店/3奖励/4社交 显示；5自建 Event 隐藏）");
             }
         }
 
@@ -1134,7 +1134,7 @@ public static class MainMenuScene
                         + $" = {d * 108f:F2}px；原版字是红点的子件、ap(0,−0.94) ⇒ 两者本就同心）");
                 if (d <= 0.01f && oneI.parent == navI) okBadges++;
             }
-            Check(seenBadges, badgeNav.Length, "（前提）五颗导航的红点节点都建出来了（含隐藏的那三颗）");
+            Check(seenBadges, badgeNav.Length, "（前提）五颗导航的红点节点都建出来了（不管当前显隐；2026-12-28 起生产五颗全显）");
             Check(okBadges, badgeNav.Length, "★ 五颗导航的计数行**全部**满足「父级=导航钮 + 与红点同心」"
                                            + "（改回子件不改坐标 / 改矩形 ⇒ 这里必红）");
         }
@@ -1350,14 +1350,14 @@ public static class MainMenuScene
                 }
                 else
                 {
-                    // 🔴 **就地改写期望值**：这一版 `NavItemShown(i)==false` 的颗（2026-12-27 起 = 奖励 idx3 按 `RewardsHidden`
-                    //   ＋ 自建 Event idx5；旧两颗口径存档支见 `OnlyPlayAndCollection`）⇒ `SetNavToggle` 对它们是**有意不动灯**。
+                    // 🔴 **就地改写期望值**：这一版 `NavItemShown(i)==false` 的颗（2026-12-28 起生产只 = 自建 Event idx5；
+                    //   旧两颗口径存档支见 `OnlyPlayAndCollection`）⇒ `SetNavToggle` 对它们是**有意不动灯**。
                     //   这不是「弱化断言」，是**换了一个期望值**：
                     //   灯必须**原地不动**，且六颗里仍然**恰好一颗**亮（⛔ 不许把灯挪到一棵 `SetActive(false)`
                     //   的子树里 —— 那样可见那颗的高亮会被撤掉、左栏变成一颗都不亮）。
                     Check(menu.SelectedNav, navBeforeI,
                           $"★ `SetNavToggle({(MainMenuRuntime.NavigationPanelToggleType)i})`"
-                        + $"（= `{navOrder2[i]}`，**当前口径隐藏** `NavItemShown=false`：奖励按 2026-12-27 `RewardsHidden`、Event 自建恒隐）⇒ **灯原地不动**"
+                        + $"（= `{navOrder2[i]}`，**当前口径隐藏** `NavItemShown=false`：自建 Event 恒隐；2026-12-28 起奖励已恢复显示，Rewards 走上面的点亮分支）⇒ **灯原地不动**"
                         + "（🧨 把 `SelectNav` 里那条 `NavItemShown` 早退删掉 ⇒ 本条红）");
                     Check(litI, 1,
                           $"…六颗里仍然**恰好一颗**亮着（实测 {litI} 颗）—— 隐藏那颗不许把灯带走");
@@ -2446,9 +2446,9 @@ public static class MainMenuScene
                 //   ⇒ Home：x 4.6..160.9 / y 顶+3.0..顶+157.7 = **156.3 × 154.7**；
                 //     其余四颗：x 9.3..156.2 / y 顶+1.7..顶+157.7 = **146.9 × 156.0**。
                 //   判据（逐字段实读 + 为什么必须改）→ `资料/普查产出_1022/W62_缺陷诊断.md` §D2。
-                // 🔴 **2026-12-27（用户口径）**：`Rewards`（idx 3）**隐藏**（`RewardsHidden`；节点照建、`SetActive(false)`、命中区不建）；
-                //   其余显示着的四颗（Home/Collection/Shop/Social）仍按原版可射线件的并集量 `Hit`。
-                //   ⚠️ 隐藏的颗走 else 分支：`Hit` 这一条**必须改成反向断言**（「没有命中区」= 点不到），⛔ 不是删掉。
+                // 🔴 **2026-12-28（用户口径「奖励不再隐藏」）**：`RewardsHidden = false` ⇒ `Rewards`（idx 3）与其余原版四颗（Home/Collection/Shop/Social）
+                //   都按原版可射线件的并集量 `Hit`（生产五颗全显）；2026-12-27 会话455 曾临时隐藏 Rewards，已被本口径覆盖。
+                //   ⚠️ 若有颗按当前口径隐藏（例如 Alliances 关掉时的 Social），走 else 分支：`Hit` 这一条**必须写成反向断言**（「没有命中区」= 点不到），⛔ 不是删掉。
                 if (MainMenuRuntime.NavItemShown(i))
                 {
                     mbox(FindChild(nb, "Hit"), $"导航钮 `{navNames[i]}` 的命中区 `Hit`",
@@ -2461,8 +2461,8 @@ public static class MainMenuScene
                 else
                 {
                     CheckTrue(FindChild(nb, "Hit") == null,
-                              $"★ 导航钮 `{navNames[i]}` **已按当前用户口径隐藏 ⇒ 没有命中区**"
-                            + "（2026-12-27 起 Rewards 因 `RewardsHidden` 隐藏；节点照建、`SetActive(false)`；命中区不建 ⇒ 真鼠标点不到）"
+                              $"★ 导航钮 `{navNames[i]}` **已按当前口径隐藏 ⇒ 没有命中区**"
+                            + "（`NavItemShown(i)==false` 的颗：节点照建、`SetActive(false)`；命中区不建 ⇒ 真鼠标点不到；2026-12-28 起 Rewards 已恢复显示，不再走本支）"
                             + " —— 🧨 改回「建完命中区再 SetActive(false)」⇒ 本条红（那就是「看不见却点得到」）");
                 }
             }
@@ -2523,8 +2523,10 @@ public static class MainMenuScene
             //     ① 命中区 = 原版可射线件的并集（两颗都还是那条并集算式，`MenuDraw.Union`）；
             //     ② 重叠带里点一下 ⇒ **后兄弟赢**（`Collection` 是 `Buttons Container` 的后兄弟，
             //        与当年 `Rewards` 是 `Shop` 的后兄弟同一个结构）；
-            //     ③ 真机那一击的原点（画布 73.5, 615.0，原来压在 `Rewards` 的图标区里）改成**反向断言**：
-            //        那两颗隐藏了 ⇒ **谁也点不到**（这条正是「不显示也点不到」在真机坐标上的落点）。
+            //     ③ 真机那一击的原点（画布 73.5, 615.0，压在 `Rewards` 的图标区里）：
+            //        2026-10-24 曾把两颗隐藏 ⇒ 谁也点不到；2026-12-26 恢复五颗 ⇒ 改回命中 Rewards；
+            //        2026-12-27 会话455 临时隐奖励 ⇒ 一度翻成反向；🆕 2026-12-28 用户口径「奖励不再隐藏」⇒ **恢复为正向断言**：
+            //        这一点命中的就是 Rewards 自己的 `WindowButton`（见下面 ③）。
             //   🧨 判别力没变：① 命中区改回 `164 × (y2−y1)` ⇒ 重叠变 **16.35px**、①那条红；
             //     ② `PointerLayer.HitButton` 去掉 `IsAboveInHierarchy` 那一支 ⇒ ②那条落到**前兄弟 `Home`**。
             var d2Names = new[] { "Home", "Collection" };          // 按兄弟序：Collection 在后
@@ -2578,19 +2580,19 @@ public static class MainMenuScene
                             + "改回「先收集者赢」⇒ 这一点会落到前兄弟 `Home`");
                 }
                 // ---- ③ 真机那一击的原点（2026-10-22 W62-D2 的现场）----
-                // 🔴 2026-12-27（会话455 · 用户口径）：奖励（REWARDS）界面隐藏（`RewardsHidden = true`）⇒ Rewards 钮节点照建但无命中区。
-                //   画布 (73.5, 615.0) 落在**奖励图标区**；它同时也在 Shop 命中区下沿（设计 607.8）之下 ⇒ 反例成立：**谁也点不到**。
-                //   （2026-12-26 会话440 曾按「恢复五颗」把它改成期望命中 Rewards；本轮新口径覆盖，改回反向断言。）
-                //   🧨 若 Rewards 仍建命中区/仍有 WindowButton（隐藏失效）⇒ gotReal 非 null ⇒ 本条红。
+                // 🔴 2026-12-28（会话462 · 用户口径「奖励不再隐藏」）：`RewardsHidden = false` ⇒ Rewards 钮恢复 active + 命中区（`WindowButton`）。
+                //   画布 (73.5, 615.0) 落在**奖励图标区**（Rewards `Hit` 设计矩形 9.3..156.2 × 605.1..760.7 之内，且在 Shop 命中区下沿 607.8 之下）。
+                //   （2026-10-24 隐藏两颗时、以及 2026-12-27 会话455 临时隐奖励时曾断「谁也点不到」；2026-12-26 恢复五颗时曾断「命中 Rewards」，本轮新口径恢复这条正向期望。）
+                //   🧨 若 Rewards 又被隐藏（`RewardsHidden = true` / 不建命中区）⇒ wantRewards 为 null 或 gotReal 落到别处 ⇒ 本条红。
                 {
                     var pReal = MenuCheck.PointerFramePxFromDesign(new Vector2(73.5f, 615f), d2Btn[1].transform);
                     var gotReal = PointerLayer.Instance.ButtonAt(pReal.x, pReal.y);
                     var wantRewards = NavHitButton(menu, "Rewards");
-                    CheckTrue(wantRewards == null && gotReal == null,
-                              "★ ③ 真机那一击的画布点（**73.5, 615.0** —— 落在奖励图标区）⇒ **谁都点不到**（2026-12-27 用户口径：奖励界面隐藏 ⇒ Rewards 钮无命中区、无 `WindowButton`）"
+                    CheckTrue(wantRewards != null && gotReal == wantRewards,
+                              "★ ③ 真机那一击的画布点（**73.5, 615.0** —— 落在奖励图标区）⇒ 命中 **`Rewards` 自己那颗 `WindowButton`**（2026-12-28 用户口径「奖励不再隐藏」：Rewards 恢复显示、照常建命中区）"
                             + $"（`ButtonAt` 实得 `{(gotReal != null ? gotReal.name : "<null>")}`"
                             + (gotReal != null && gotReal.transform.parent != null ? " @ " + gotReal.transform.parent.name : "") + "`；`NavHitButton(Rewards)` = " + (wantRewards != null ? "非 null" : "null") + "）"
-                            + " —— 旧「命中区 = 整钮高」的缺陷下这一点会错落到 `Shop`；2026-12-26 的正向期望已按 2026-12-27 新口径翻转");
+                            + " —— 这正是「Rewards 可点、且它不是 Shop」的落点：命中区若退回整钮高，这一点会错落到 `Shop`；若还藏着，则谁都点不到");
                 }
             }
         }

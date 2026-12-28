@@ -4574,10 +4574,34 @@ public static class DeckScene
             // 两个开关点了真的改状态。🆕 2026-12-27（会话452 续）迁移：`Upgradable only` 不再是「单机没有升级系统 ⇒ 恒空」——
             //   升级系统已在 `CardDetailPopup` + `CardProgress` 落地；`DeckRuntime.NewState()` 已把 `UpgradeAwareFilter` 置 true ⇒
             //   这里按原版 `UpgradableCardFilter → CheckForCardUpgrade` 同口径（`CardProgress.CanUpgrade`）真筛。旧期望「0」随真实行为迁移（不放宽：仍逐张对期望集合）。
-            int visBefore = state.VisibleCards().Count;
+            // 🔴 会话462：新档真实库存 = 2 张/卡，普通卡 spares=0、传奇/督军仅 1 张 spares（<2）⇒ 初始没有可升级卡。
+            //   本组专测 Upgradable 真筛，故显式用生产 AddOwned 给一张可见、未满级卡补到「分卡型卡组上限 + 升满所需副本」；
+            //   断言后按增量退回，保持后续用例的库存快照不变（⛔ 不把「至少一张可升」前提放宽成恒真）。
+            var upPoolBefore = state.VisibleCards();
+            int visBefore = upPoolBefore.Count;
+            RuleEngine.CardDef upSeed = null;
+            for (int ui = 0; ui < upPoolBefore.Count; ui++)
+            {
+                var cand = upPoolBefore[ui];
+                if (cand != null && CardProgress.Level(cand.Id) < CardProgress.MaxLevel) { upSeed = cand; break; }
+            }
+            CheckTrue(upSeed != null, "（夹具）可见池里找得到一张未满级的卡以显式补足多余副本");
+            int upSeedWas = 0, upSeedAdded = 0;
+            if (upSeed != null)
+            {
+                upSeedWas = CardProgress.Owned(upSeed.Id, upSeed.Rarity);
+                int upSeedCap = CardProgress.DeckCap(upSeed.Rarity, upSeed.Type);
+                int upSeedEnough = upSeedCap + (CardProgress.NeedCopies[CardProgress.MaxLevel] - CardProgress.NeedCopies[1]);
+                if (upSeedWas < upSeedEnough)
+                {
+                    upSeedAdded = upSeedEnough - upSeedWas;
+                    bool upSeedGranted = CardProgress.AddOwned(upSeed.Id, upSeed.Rarity, upSeedAdded);
+                    CheckTrue(upSeedGranted, "（夹具）显式补 " + upSeedAdded + " 张给 `" + upSeed.Id + "`：" + upSeedWas + " → " + upSeedEnough + "（分卡型上限 " + upSeedCap + "）");
+                }
+            }
             var upExpect = new List<string>();
-            foreach (var uc in state.VisibleCards()) if (CardProgress.CanUpgrade(uc.Id, uc.Rarity)) upExpect.Add(uc.Id);
-            CheckTrue(upExpect.Count > 0, $"（前提）卡池里至少有一张按 `CardProgress.CanUpgrade` 可升级的卡（实得 {upExpect.Count} / {visBefore}）—— ⛔ 不为 0 才能区分「真筛」与「整表塌掉」");
+            foreach (var uc in state.VisibleCards()) if (CardProgress.CanUpgrade(uc.Id, uc.Rarity, uc.Type)) upExpect.Add(uc.Id);
+            CheckTrue(upExpect.Count > 0, $"（前提）卡池里至少有一张按 `CardProgress.CanUpgrade(id,rarity,type)` 可升级的卡（显式补足后实得 {upExpect.Count} / {visBefore}）—— ⛔ 不为 0 才能区分「真筛」与「整表塌掉」");
             _rt.UiFilterRow("$upgradable");
             Check(state.Filter.Upgradable, true, "点 `Upgradable` ⇒ 开关打开");
             var upGot = state.VisibleCards();
@@ -4589,6 +4613,12 @@ public static class DeckScene
             CheckTrue(upGotIds.Count == upGot.Count, "结果无重复卡 id");
             _rt.UiFilterRow("$upgradable");
             Check(state.VisibleCards().Count, visBefore, "再点一下 ⇒ 回到原来的张数");
+            if (upSeed != null && upSeedAdded > 0)
+            {
+                bool upSeedRestored = CardProgress.AddOwned(upSeed.Id, upSeed.Rarity, -upSeedAdded);
+                CheckTrue(upSeedRestored && CardProgress.Owned(upSeed.Id, upSeed.Rarity) == upSeedWas,
+                          "（夹具收尾）退回显式补的 " + upSeedAdded + " 张：`" + upSeed.Id + "` 拥有数还原为 " + upSeedWas);
+            }
 
             // 筛选动作（走的是和鼠标同一条路）
             _rt.UiFilterRow("$rar:legendary");

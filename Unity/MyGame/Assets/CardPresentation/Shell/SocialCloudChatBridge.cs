@@ -982,6 +982,7 @@ namespace CardPresentation
         /// <summary>🔶 会话454 · 发送派发的核心（同一份逻辑；不依赖窗口实例，自检/诊断可直接调）。</summary>
         public static bool TryBeginSendOnChannel(string channel, string text, SocialData.ChatMessage localTemplate)
         {
+            if (!AccountGuestPolicy.ChatAllowed) return false;   // 🆕 会话462：游客不发云消息（ChatSend.Send 外层已拒；自检/直调兜底）
             if (localTemplate == null) return false;
             string ch = CanonicalChannel(channel);
             if (ch == null) return false;                                     // 未知频道 ⇒ 不归云

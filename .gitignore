@@ -300,3 +300,7 @@ Unity/MyGame/Assets/_tmp_b204/
 
 # 2026-11-10: 随包依赖（imageio-ffmpeg / tccli），不入库
 Unity/工具/_vendor/
+
+# 2026-12-28 会话462：D4自有云默认端点（含访问令牌）只留本机，禁止入库
+Unity/MyGame/Assets/CardPresentation/Shell/SocialCloudDefaults.g.cs
+Unity/MyGame/Assets/CardPresentation/Shell/SocialCloudDefaults.g.cs.meta

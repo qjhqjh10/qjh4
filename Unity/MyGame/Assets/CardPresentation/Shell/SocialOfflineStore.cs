@@ -57,16 +57,30 @@ namespace CardPresentation
 
         static bool SeedsEnabledByEnvironment()
         {
+            // 🆕 会话462（用户口径 · 原版离线无合成好友/聊天种子）：**生产默认不再播种**。
+            //   只有显式 WF_REPLICA_SOCIAL_SEEDS=1/true/on/yes 才开（对照/旧自检用）；Editor 自检的 ResetForTest 另以 _seedForceForTest 保旧用例。
             string raw;
-            try { raw = Environment.GetEnvironmentVariable(SeedEnvVar); } catch (Exception) { return true; }
-            if (string.IsNullOrEmpty(raw)) return true;
+            try { raw = Environment.GetEnvironmentVariable(SeedEnvVar); } catch (Exception) { return false; }
+            if (string.IsNullOrWhiteSpace(raw)) return false;
             string v = raw.Trim().ToLowerInvariant();
-            return !(v == "0" || v == "false" || v == "off" || v == "no");
+            return v == "1" || v == "true" || v == "on" || v == "yes";
         }
 
-        /// <summary>此刻新档是否允许自动播合成样例 = `_seedEnabled`（`BeginTestIsolation` 会关）且环境变量 <see cref="SeedEnvVar"/> 未关。
-        /// 动态读 env（不缓存）⇒ 同一进程里改 env 后 `ResetForTest()`/`ReloadForTest()` 立刻生效。联盟载入也读这一格。</summary>
-        public static bool SampleSeedsEnabled { get { return _seedEnabled && SeedsEnabledByEnvironment(); } }
+        static bool _seedForceForTest;   // 🆕 会话462：仅 ResetForTest 置 true（旧自检要样例）；生产/新档默认 false 不播种
+
+        /// <summary>此刻新档是否允许自动播合成样例：生产默认**关**（会话462）；只有显式 env 开，或 Editor 自检 ResetForTest + env 未显式关。
+        /// 旧的「未设=默认开」已废止 —— 游客聊天入口改为隐藏，不再靠合成消息证明可点；账号档更不应带假好友/假消息。联盟演示种子同读此格。</summary>
+        public static bool SampleSeedsEnabled
+        {
+            get
+            {
+                string raw = null; try { raw = Environment.GetEnvironmentVariable(SeedEnvVar); } catch { }
+                bool explicitOff = !string.IsNullOrWhiteSpace(raw) && !SeedsEnabledByEnvironment();
+                if (explicitOff) return false;
+                if (SeedsEnabledByEnvironment()) return true;
+                return _seedEnabled && _seedForceForTest;
+            }
+        }
 
         // ============================================================ 可序列化 DTO（JsonUtility）
         [Serializable]
@@ -128,7 +142,7 @@ namespace CardPresentation
 
         // ============================================================ 状态
         static bool _loaded;
-        static bool _seedEnabled = true;
+        static bool _seedEnabled = false;
         static bool _muteGlobal, _muteAlliance;
         static bool _lastSaveOk = true;
         static string _lastSaveError;
@@ -204,6 +218,7 @@ namespace CardPresentation
             SocialCloudFriendsBridge.ResetForTest();   // 🔶 会话453：撤掉自有云好友叠加（默认关时是空操作），旧宿主只隔离本地离线表
             _loaded = true;
             _seedEnabled = false;
+            _seedForceForTest = false;
             _muteGlobal = false; _muteAlliance = false;
             OfflineFriends.Clear();
             SocialData.ChatMessages.Clear();
@@ -220,6 +235,7 @@ namespace CardPresentation
             SocialCloudFriendsBridge.ResetForTest();   // 🔶 会话453：撤掉自有云好友叠加（默认关时是空操作）
             _loaded = false;
             _seedEnabled = true;
+            _seedForceForTest = true;   // 🆕 会话462：仅自检复位后为旧用例重新允许播种（生产从不调 ResetForTest）
             _muteGlobal = false; _muteAlliance = false;
             _lastSaveOk = true; _lastSaveError = null;
             OfflineFriends.Clear();

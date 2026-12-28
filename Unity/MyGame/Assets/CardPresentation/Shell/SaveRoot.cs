@@ -55,7 +55,46 @@ namespace CardPresentation
         {
             get
             {
-                if (!string.IsNullOrEmpty(IsolationRoot)) return IsolationRoot;   // 会话447：显式隔离根优先（env 未设 ⇒ null，下面逐字同旧）
+                // 🆕 会话462：产品身份两档（guest / acct-<pid>）。只在**真实 Player**（非 Editor；或自检显式 ForceProfilesForTest）启用：
+                //   本进程第一次要路径时按 <BaseRoot>/WarpforgeAccount/identity.json 选定 <BaseRoot>/profiles/<activeKey>，
+                //   之后整个进程不再改根（切身份由 AccountSessionController 写身份 + 受控重启，新进程重新选根）。
+                //   Editor 自检宿主（Application.isEditor）默认仍走旧语义，既有断言不受影响；新断言用 ForceProfilesForTest + RootOverrideForTest 临时根验证。
+                if (ProfileModeActive)
+                {
+                    // 本进程只绑一次根（之后不再读 identity/不再改路径）；切身份必须重启新进程重新绑定。
+                    if (_profileRootBound != null) return _profileRootBound;
+                    _profileRootBound = AccountIdentityStore.EnsureBoot(BaseRoot);
+                    return _profileRootBound;
+                }
+                return BaseRoot;
+            }
+        }
+
+        /// <summary>🆕 会话462：本进程是否处于「产品两档根」模式（真实 Player 恒真；Editor 自检仅显式 Force）。SaveCenter 等需要据此决定是否走 profiles 根，⛔ 不要在别处重复 !Application.isEditor 判断。</summary>
+        public static bool ProfileModeActive
+        {
+            get
+            {
+                try { return ProductProfilesForTest || !Application.isEditor; }
+                catch { return ProductProfilesForTest; }
+            }
+        }
+
+        static string _profileRootBound;   // 🆕 会话462：本进程绑定的 profiles/<key> 根（null = 尚未绑 / Editor 非产品模式）
+        /// <summary>🆕 会话462 自检专用：清掉本进程根绑定（仅 Editor 临时根测试；真实 Player 绝不调用）。</summary>
+        public static void ResetProfileBindingForTest() { _profileRootBound = null; }
+
+        /// <summary>🆕 会话462 · 自检专用：强制启用产品两档根解析（Editor 宿主里配合 AccountIdentityStore.RootOverrideForTest/WF_REPLICA_SAVE_ROOT 临时根）。用完还原 false。</summary>
+        public static bool ProductProfilesForTest;
+
+        /// <summary>🆕 会话462 · 存档基根（未套 profiles/&lt;key&gt;）。解析顺序与会话447 前逐字相同：隔离根 → Override → C:\warpforgesave → 用户目录回落。</summary>
+        public static string BaseRoot
+        {
+            get
+            {
+                // 🆕 会话462：自检临时基根优先（只给 Editor 断言；真实 Player/RootOverride=null 时逐字走下面原解析）。
+                if (!string.IsNullOrEmpty(AccountIdentityStore.RootOverrideForTest)) return AccountIdentityStore.RootOverrideForTest;
+                if (!string.IsNullOrEmpty(IsolationRoot)) return IsolationRoot;
                 if (!string.IsNullOrEmpty(Override)) return Override;
                 if (_resolved == null) Resolve();
                 return _resolved ?? PrimaryRoot;
@@ -67,10 +106,8 @@ namespace CardPresentation
         /// <para>返回 `false` = 首选与回落**都不可写**（已 `LogError`）。</para></summary>
         public static bool Ensure()
         {
-            string root;
-            if (!string.IsNullOrEmpty(IsolationRoot)) { if (_resolved == null) Resolve(); root = _resolved; }   // 会话447：隔离根优先（env 未设 ⇒ 走原来两档，逐字同旧）
-            else if (!string.IsNullOrEmpty(Override)) root = Override;
-            else { if (_resolved == null) Resolve(); root = _resolved; }
+            // 会话462：root 统一取 Path（生产 Player 会在此第一次选身份根并建 profiles/<key>；隔离/Override 仍是 BaseRoot 的输入）。
+            string root = Path;
 
             if (string.IsNullOrEmpty(root))
             {

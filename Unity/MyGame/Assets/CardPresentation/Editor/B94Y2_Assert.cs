@@ -236,16 +236,16 @@ public static class B94Y2_Assert
         MenuCheck.Section(_sink, "Y4 `MainMenuRuntime.NavItemShown(4)`（SOCIAL 导航钮）← `Alliances`");
 
         // 行为面：2026-12-26 会话438 用户新口径后 `OnlyPlayAndCollection = false` ⇒ 0/1/2/4 显示；
-        //   🆕 2026-12-27 会话455 用户口径：奖励（REWARDS，idx 3）界面隐藏 ⇒ `NavItemShown(3) == false`（`RewardsHidden = true`），
-        //   其余 0/1/2/4 照常显示；idx5 = 本仓自建 Event 入口仍隐藏。
+        //   🆕 2026-12-28 会话462 用户新口径「奖励不再隐藏」⇒ `RewardsHidden = false` ⇒ `NavItemShown(3) == true`，
+        //   原版五颗 0/1/2/3/4 全部显示（4=Social 受 Alliances 门控）；idx5 = 本仓自建 Event 入口仍隐藏。
         //   `Alliances` 门对 idx4 真正生效（默认未登记 ⇒ true；自检覆写 false ⇒ 隐藏）。
-        C(MainMenuRuntime.OnlyPlayAndCollection, false, "Y4a 前提：旧两颗口径存档支关闭 OnlyPlayAndCollection=false（2026-12-26 恢复五颗；现由 RewardsHidden 单独隐奖励）");
-        C(MainMenuRuntime.RewardsHidden, true, "Y4a2 前提：2026-12-27 用户口径 RewardsHidden=true（奖励界面隐藏、Rewards 区块不做；恢复 = 改回 false）");
+        C(MainMenuRuntime.OnlyPlayAndCollection, false, "Y4a 前提：旧两颗口径存档支关闭 OnlyPlayAndCollection=false（2026-12-26 恢复五颗；RewardsHidden=false 奖励已恢复）");
+        C(MainMenuRuntime.RewardsHidden, false, "Y4a2 前提：2026-12-28 用户口径「奖励不再隐藏」⇒ RewardsHidden=false（奖励恢复显示；Rewards 回到要做/要验收范围）");
         C(MainMenuRuntime.NavItemShown(0), true, "Y4b 前提：idx 0（玩）显示");
         C(MainMenuRuntime.NavItemShown(1) && MainMenuRuntime.NavItemShown(2), true,
           "Y4c 前提：idx 1/2（收藏/商店）显示");
-        C(MainMenuRuntime.NavItemShown(3), false,
-          "Y4c2 ★ 2026-12-27 用户口径：idx 3（奖励 REWARDS）隐藏（NavItemShown(3)==false；只隐这一颗，不动其它颗）");
+        C(MainMenuRuntime.NavItemShown(3), true,
+          "Y4c2 ★ 2026-12-28 用户口径「奖励不再隐藏」：idx 3（奖励 REWARDS）恢复显示（NavItemShown(3)==true）");
         C(MainMenuRuntime.NavItemShown(-1), false, "Y4d 前提：越界 -1 ⇒ false");
         C(MainMenuRuntime.NavItemShown(6), false, "Y4e 前提：越界 6 ⇒ false");
         C(MainMenuRuntime.NavItemShown(5), false, "Y4f 前提：idx 5（自建 Event 入口）仍隐藏");
@@ -255,7 +255,7 @@ public static class B94Y2_Assert
         try
         {
             C(MainMenuRuntime.NavItemShown(4), false, "Y4h ★ Alliances 关 ⇒ idx4（社交）隐藏（原版 FeatureChecker 门控真生效）");
-            C(MainMenuRuntime.NavItemShown(3), false, "Y4i ★ 关 Alliances 时奖励仍按 2026-12-27 口径隐藏（不受 Alliances 门影响）");
+            C(MainMenuRuntime.NavItemShown(3), true, "Y4i ★ 关 Alliances 时奖励仍照常显示（RewardsHidden=false，不受 Alliances 门影响）");
             C(MainMenuRuntime.NavItemShown(0) && MainMenuRuntime.NavItemShown(1) && MainMenuRuntime.NavItemShown(2), true,
               "Y4i2 ★ 关 Alliances 只隐社交；玩/收藏/商店 仍显示（Alliances 门不误伤别的颗）");
         }

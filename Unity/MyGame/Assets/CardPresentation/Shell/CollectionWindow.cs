@@ -927,13 +927,12 @@ namespace CardPresentation
                     // 🆕 **2026-10-25（`C` 域）**：把卡按「全解锁」口径**播种**进背包框架层
                     //   （每张卡数量 = 能带几张 = `DeckRules.CopyLimit`）—— 卡池一建就播，之后
                     //   `CardsCounterText` 的「已拥有」读数就走 `Inventories.Cards`（幂等，重复调无害）。
-                    // 🔴 **2026-10-25（迁移第一步）**：播种口径 = **`CardProgress.Owned`**（「给足」口径），
-                    //   不是默认的 `CopyLimit` —— 为的是让背包里的拥有数与旧的 `CardProgress` **逐值相等**，
-                    //   先把「两套并存」的读口对齐（断言在 `Editor/CollectionScene.cs`），下一步再删旧写口。
-                    // 🔴 **2026-10-26（C1）就地订正（铁律 5）**：顺序是**先播种、再读盘**（原来写反了）。`InventoryStore.Load` →
-                    //   `RestoreAmounts` 的契约是「**已在的改、不在的跳过**」⇒ 冷启动背包是空的、一条也读不进来 ⇒ 拥有数（合成/升级加的）**重启清零**；`SeedCardsAllUnlocked` 幂等（只补缺条目）⇒ 先播种不会盖掉盘上的值。🔴 **2026-11-01（B-141）补：读盘之后还有一步** —— `Shell/Inventory.cs:483` 的 `inv.RestoreAmounts(am); if (inv is CardInventory) Inventories.MigrateBadCardAmounts(am);`（把盘上被写成「数量 1」的坏行**一次性抬回基准量**；迁移体与判据见 `Shell/InventoryPartial_B112G.cs`）⇒ 「播种 → Load」不是全部。
+                    // 🆕 会话462（用户裁定「按原版真实库存 2/2」）：每张卡初始真实库存 = `OriginalCopiesPerCard`（2 张），
+                    //   ⛔ 不再用旧的自设「给足」`Owned`（DeckCap+9 → x11/x10），也不按构筑上限截断传奇/督军的 2 张库存。
+                    //   实有库存正本仍是 `Inventories.Cards`；之后开包/合成 +1、出售只减多余副本均照常。
+                    // 顺序仍是先播种、再读盘：`RestoreAmounts` 只覆盖盘上已有 id（来自旧自设播种的存档见报告待迁移口径）。
                     Inventories.SeedCardsAllUnlocked(_cardsState.Pool,
-                        c => CardProgress.Owned(c.Id, c.Rarity));
+                        c => CardProgress.OriginalCopiesPerCard);
                     InventoryStore.Load(CardProgress.InventoryName, Inventories.Cards);
                 }
                 return _cardsState;
@@ -6741,7 +6740,7 @@ namespace CardPresentation
         void BuildCardsUpgradeHighlight(Transform parent, int i, PxRect cardR, CardDef def)
         {
             if (def == null || parent == null) return;
-            if (!CardProgress.CanUpgrade(def.Id, def.Rarity)) return;
+            if (!CardProgress.CanUpgrade(def.Id, def.Rarity, def.Type)) return;
             if (Art(UpgradeReadyMaskArt) == null)
             {
                 if (!_upgradeMaskWarned)

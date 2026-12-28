@@ -634,7 +634,7 @@ namespace CardPresentation
                 //   · `Upgradable`：🔴 **2026-12-27（会话452）就地订正** —— 原写「没有升级系统 ⇒ 恒空」，已过期。
                 //     升级系统在 `CardDetailPopup` + `CardProgress` 里早已落地。现在按 `UpgradeAwareFilter` 分档：
                 //     开了 ⇒ 照原版 `UpgradableCardFilter` 逐张判 `CardProgress.CanUpgrade`；没开 ⇒ 保持旧行为（卡组编辑窗那一档）。
-                if (f.Upgradable && !(UpgradeAwareFilter && CardProgress.CanUpgrade(c.Id, c.Rarity))) continue;
+                if (f.Upgradable && !(UpgradeAwareFilter && CardProgress.CanUpgrade(c.Id, c.Rarity, c.Type))) continue;
                 // 🆕 2026-10-25（多选筛选 · 费用）：整段收进 `DeckFilter.CostOk`（**集合优先、区间兜底**）
                 if (!f.CostOk(c.Cost)) continue;
                 outList.Add(c);
@@ -777,7 +777,7 @@ namespace CardPresentation
         {
             // 🔶 自己设计（非原版）：`c.SelfDesigned` = 引擎/数据库里保留的自设扩展（13 张 `TRANSFORM_*` 变身战术卡）。
             //   原版卡表没有它们 ⇒ 官方收藏「张牌」与卡组编辑卡池一律不显示；数据行不删（引擎仍可自设玩法用）。
-            return c != null && c.ShowInCollectionOptions != 0 && !c.SelfDesigned;       // `Hide(0)` ∧ 非自设扩展
+            return CardDatabase.IsOfficialVisible(c);       // 唯一判定（会话462）：官方可见 = 非自设扩展 ∧ `Show != Hide(0)`
         }
 
         /// <summary>🆕 **2026-10-23（`W64·B-12`）**：原版分支③的那一跳 —— **卡组编辑卡池列不列

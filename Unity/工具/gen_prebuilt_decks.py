@@ -241,6 +241,43 @@ def _load_tutorial_variants():
 
 TUTORIAL_VARIANT_IDS, TUTORIAL_VARIANT_NAMES = _load_tutorial_variants()
 
+# 🆕 会话462 · 行为级接线：**隐藏 SO 残差旁表**（`工具/gen_hidden_card_variants.py` 生成）。
+#   原版牌组直接点名的池外变体不只在 `(tutorial)` 全行表里：教程还有
+#     ef547f… `_tutorial` 督军、77a725… `Makari_tutorial`、f70efd… `Unhallowed Gifts_Tutorial_Khorne`；
+#   以及 6 副 `*_BOT_FTUE_EASY` 的 `heroId` = `_EASY` 督军（20 血；不是池内 25/30 血普通督军）。
+#   原版引用（decklists.json / prebuilt_decks_full.json）本来就是这些 id ⇒ 生成期原样保留，
+#   运行时由 `CardDatabase.WithTutorialVariants`（hidden 表）与 `BattleDriver.ResolveDeck` 的显式 hero 追加来解析。
+#   ⚠️ 表不存在 ⇒ 出声并退回旧行为（教程/机器人会并回同名池卡；⛔ 不静默）。
+HIDDEN_VARIANTS = "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/hidden_card_variants.json"
+
+
+def _load_hidden_variants():
+    if not os.path.exists(HIDDEN_VARIANTS):
+        print("⚠️ 找不到隐藏变体旁表 %s —— 原版点名的 EASY/教程隐藏变体会退回同名池卡。"
+              "先跑 `python -I -X utf8 工具/gen_hidden_card_variants.py --write`。" % HIDDEN_VARIANTS)
+        return set(), {}
+    hdoc = json.load(open(HIDDEN_VARIANTS, encoding="utf-8"))
+    ids, names = set(), {}
+    for c in hdoc.get("cards") or []:
+        cid = (c or {}).get("id")
+        if cid:
+            ids.add(cid)
+            names[cid] = c.get("name") or cid
+    return ids, names
+
+
+HIDDEN_VARIANT_IDS, HIDDEN_VARIANT_NAMES = _load_hidden_variants()
+for _cid, _nm in HIDDEN_VARIANT_NAMES.items():
+    TUTORIAL_VARIANT_NAMES.setdefault(_cid, _nm)       # got/over2 的显示名查表兼容隐藏 id
+# 🔴 会话462 行为级接线边界（如实）：
+#   · 督军（6 副 EASY + NecronsTutorial 的 ef547f…）由 `hero_match` 直接保留隐藏 id ⇒ 已接线。
+#   · 两张教程牌组里的隐藏卡（77a725… Makari_tutorial / f70efd… Unhallowed_Gifts_Tutorial_Khorne）**暂不**在这里
+#     原样保留，仍走旧映射回同名池卡（GOF2 / 141c5…）：D4 的普通卡结算主路仍是旧 OCR 文本 `Desc`，隐藏 SO 没有该行且
+#     `ca30/140` 等普通卡结构化执行器未接通；直接换成隐藏 id 会让教程里的 Makari/Unhallowed Gifts 失去可执行效果
+#     （合法玩家行为回归风险）。它们的结构化 engineRow 已在 hidden_card_variants.json 备好，待普通卡结构化执行补齐后再切。
+#     ⇒ TUTORIAL_VARIANT_IDS 不再并入 HIDDEN_VARIANT_IDS；`match()` 对这两个 id 回落旧池卡映射。
+
+
 # 🔴 **哪副是玩家、哪副是敌方** —— 判据是**关卡 SO 自己那两个 PPtr**，不是猜的。
 #    `bundle_tutorialso_assets_all/MonoBehaviour/Warpforge_TutorialStage{1..6}.json` 里
 #    `playerDeck` / `aiDeck` 两个引用都写着 `{m_FileID: 2, m_PathID: <pid>}`（`m_FileID: 2` = 该 SO 自己
@@ -458,6 +495,10 @@ def build_matcher(pool, mapping, true_to_pool=None):
            池里是 `Erika Luminas`；`ASH76` 表写 `ASH_Jain Zar`、池里是 `Lhykhis` …）
            ⇒ 名字表只能当**第二判据**，别倒过来。"""
         # 🆕 2026-11-05（`B143-W6`）：教程督军也可能是变体（`Uriel Ventris (tutorial)` / `Marneus Calgar (tutorial)` 等）
+        # 🆕 会话462：先认隐藏旁表里的原版变体 id（EASY 6 副 / NecronsTutorial 的 `_tutorial` 督军）——
+        #   原版 heroId 就是它们；⛔ 不按名字换成池内普通督军。
+        if hid in HIDDEN_VARIANT_IDS:
+            return hid, "原版隐藏变体（hidden_card_variants）"
         if hid in TUTORIAL_VARIANT_IDS:
             return hid, "教程变体（`(tutorial)` SO）"
         hit = id_direct(by_id, hid, want_type="hero", true_to_pool=true_to_pool)

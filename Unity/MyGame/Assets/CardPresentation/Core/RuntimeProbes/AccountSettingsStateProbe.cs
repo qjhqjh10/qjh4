@@ -455,9 +455,21 @@ namespace CardPresentation
                 var ac = new Jo();
                 Type at = typeof(SettingsWindow.AccountState);
                 object loaded = StaticField(at, "_loaded"), reg = StaticField(at, "_registered"), email = StaticField(at, "_email"), id = StaticField(at, "_id");
+                object cloudOn = StaticField(at, "_cloudOnline"), cloudName = StaticField(at, "_cloudName"), cloudPid = StaticField(at, "_cloudPid");
                 if (!HasField(at, "_registered")) unavailable.S("account.registered", "SettingsWindow.AccountState._registered field not found");
+                // 🆕 会话462：账号/离线游客产品两态只读快照（不含令牌/密码）。productLoggedIn 来自落盘 identity，cloudOnline 是瞬态云会话。
+                bool prodOn = false, prodLogged = false; string prodKey = "", prodPid = "", prodName = "", profDir = "", hint = "", lastAct = "", lastBoot = "", restartLast = "";
+                try { prodOn = AccountGuestPolicy.Active; } catch { }
+                try { prodLogged = AccountIdentityStore.IsLoggedIn; prodKey = AccountIdentityStore.ActiveKey ?? ""; prodPid = AccountIdentityStore.AccountPid ?? ""; prodName = AccountIdentityStore.AccountName ?? ""; } catch { }
+                try { profDir = AccountSessionController.ActiveProfileDir ?? ""; } catch { }
+                try { hint = AccountGuestPolicy.ConnectionHint ?? ""; } catch { }
+                try { lastAct = AccountSessionController.LastAction ?? ""; lastBoot = AccountSessionController.LastBootRestore ?? ""; restartLast = AccountRestart.LastOutcome ?? ""; } catch { }
                 ac.B("stateLoaded", loaded as bool? ?? false).B("registered", reg as bool? ?? false)
-                  .S("email", email as string ?? "").S("playerId", id as string ?? "");
+                  .S("email", email as string ?? "").S("playerId", id as string ?? "")
+                  .B("cloudOnline", cloudOn as bool? ?? false).S("cloudName", cloudName as string ?? "").S("cloudPid", cloudPid as string ?? "")
+                  .B("productProfilesActive", prodOn).B("productLoggedIn", prodLogged).S("activeProfileKey", prodKey)
+                  .S("accountPid", prodPid).S("accountName", prodName).S("profileDir", profDir).S("connectionHint", hint)
+                  .S("lastSessionAction", lastAct).S("lastBootRestore", lastBoot).S("lastRestartOutcome", restartLast);
                 st.Raw("account", ac.End());
             }
             catch (Exception e) { unavailable.S("account", e.GetType().Name + ": " + e.Message); }

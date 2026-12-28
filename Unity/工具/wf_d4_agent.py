@@ -62,6 +62,53 @@ def flag(argv, name):
     return False
 
 
+def _bstr(v):
+    return "true" if v is True else ("false" if v is False else str(v))
+
+
+def fmt_tree_node(n):
+    """ui.tree 单节点 → 一行人类可读摘要（会话462：追加 screenRect/interactable/raycast/font/cg/alpha 关键项；旧字段保持原顺序）。"""
+    bits = [("A " if n.get("active") else "i "), n.get("path", "")[-110:]]
+    if "text" in n: bits.append("text=" + repr(n["text"])[:32])
+    if "gr" in n:
+        g = n["gr"]
+        bits.append("color=" + g.get("color", "") + " sprite=" + str(g.get("sprite")))
+        if "raycastTarget" in g: bits.append("gr.raycast=%s" % _bstr(g["raycastTarget"]))
+        if g.get("shader"): bits.append("shader=" + str(g["shader"]))
+    if "alpha" in n: bits.append("alpha=" + str(n["alpha"]))
+    if "screenRect" in n: bits.append("screenRect=" + json.dumps(n["screenRect"], ensure_ascii=False, separators=(",", ":")))
+    if "interactable" in n:
+        s = "interactable=" + _bstr(n["interactable"])
+        info = n.get("interactableInfo")
+        if isinstance(info, dict):
+            s += "(%s" % (info.get("kind") or "?")
+            if info.get("reason") and info.get("reason") != "ok": s += " reason=" + str(info["reason"])
+            s += ")"
+        bits.append(s)
+    if "raycastTarget" in n or "hittable" in n:
+        bits.append("raycast=%s hit=%s" % (_bstr(n.get("raycastTarget")), _bstr(n.get("hittable"))))
+    if "mr" in n: bits.append("MR en=%s mat=%s mesh=%s visible=%s" % (n["mr"].get("en"), n["mr"].get("mat"), n["mr"].get("mesh"), n["mr"].get("visible")))
+    if "ps" in n: bits.append("PS play=%s count=%s time=%s" % (n["ps"].get("playing"), n["ps"].get("count"), n["ps"].get("time")))
+    if "cg" in n:
+        g = n["cg"]
+        bits.append("cg a=%s" % g.get("a"))
+        if "interactable" in g: bits.append("cg.interactable=%s" % _bstr(g["interactable"]))
+        if "blocksRaycasts" in g: bits.append("cg.blocks=%s" % _bstr(g["blocksRaycasts"]))
+    f = n.get("font")
+    if isinstance(f, dict):
+        s = "font=%s/%s" % (f.get("component", "?"), f.get("backend", "?"))
+        if "fontSize" in f:
+            s += " fontSize=%s" % f["fontSize"]
+            if "fontSizeMin" in f and "fontSizeMax" in f: s += "[%s..%s]" % (f["fontSizeMin"], f["fontSizeMax"])
+            if "enableAutoSizing" in f: s += " auto=%s" % _bstr(f["enableAutoSizing"])
+        if "scale" in f: s += " scale=%s" % f["scale"]
+        if "fontStyle" in f: s += " style=%s" % f["fontStyle"]
+        if "alignment" in f: s += " align=%s" % f["alignment"]
+        if "color" in f: s += " color=" + str(f["color"])
+        bits.append(s)
+    return " ".join(bits)
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__); return 0
@@ -81,12 +128,7 @@ def main():
         if not r.get("ok"):
             print(json.dumps(r, ensure_ascii=False)); return 1
         for n in r["nodes"]:
-            bits = [("A " if n.get("active") else "i "), n["path"][-110:]]
-            if "text" in n: bits.append("text=" + repr(n["text"])[:32])
-            if "gr" in n: bits.append("color=" + n["gr"].get("color", "") + " sprite=" + str(n["gr"].get("sprite")))
-            if "mr" in n: bits.append("MR en=%s mat=%s mesh=%s visible=%s" % (n["mr"].get("en"), n["mr"].get("mat"), n["mr"].get("mesh"), n["mr"].get("visible")))
-            if "ps" in n: bits.append("PS play=%s count=%s time=%s" % (n["ps"].get("playing"), n["ps"].get("count"), n["ps"].get("time")))
-            print(" ".join(bits))
+            print(fmt_tree_node(n))
         print("-- nodes=%d" % r.get("count", 0)); return 0
     if cmd == "roots":
         filt = a[0] if a else "Booster"

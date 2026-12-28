@@ -82,7 +82,11 @@ namespace CardPresentation
         {
             get
             {
-                if (SaveRoot.IsIsolationActive) return Path.Combine(SaveRoot.IsolationRoot, RootDirName);   // 会话447：隔离根优先（env 未设 ⇒ false，下面两档逐字同旧）
+                // 🆕 会话462（修正）：显式隔离（WF_REPLICA_SAVE_ROOT）在**真实 Player/强制两档自检**下必须继续吃 SaveRoot.Path
+                //   的 per-profile 根 = <隔离根>/profiles/<activeKey>/WarpforgeSave；否则账号/游客的中央档会共用 <隔离根>/WarpforgeSave 串档。
+                //   Editor 旧宿主（ProfileModeActive=false）保持会话447 原文：<隔离根>/WarpforgeSave。
+                if (SaveRoot.IsIsolationActive && !SaveRoot.ProfileModeActive) return Path.Combine(SaveRoot.IsolationRoot, RootDirName);   // 会话447旧语义（Editor旧宿主）
+                if (SaveRoot.IsIsolationActive && SaveRoot.ProfileModeActive) return Path.Combine(SaveRoot.Path, RootDirName);             // 会话462：隔离根内的当前身份档
                 return string.IsNullOrEmpty(OverrideRoot)
                      ? Path.Combine(SaveRoot.Path, RootDirName)   // 🆕 2026-11-03 B128：根 = `SaveRoot.Path`（`C:\warpforgesave`），不再是 `persistentDataPath`
                      : OverrideRoot;

@@ -712,7 +712,9 @@ namespace CardPresentation
             ShowItem("Opt:Share On Chat", st == 0 && mine);
             ShowItem("Opt:Delete", st == 0 && mine);
             ShowItem("Opt:Duplicate", st == 0 && mine);
-            ShowItem("Btn:Practice Deck", mine && (st == 0 || st == 2));          // 原版 :105-112
+            ShowItem("Btn:Practice Deck", PracticeDeckShown());                   // 原版 :105-112（唯一判据 = PracticeDeckShown）
+            // 🔶 自己设计（非原版）：可见性跟 `practiceButton` 一致（离线版克隆体 `SetActive(pgo.activeSelf)`；房间语境见 `DefaultDeckShown`）。
+            ShowItem("Btn:Default Deck", DefaultDeckShown());
             ShowItem("Opt:Switch Deck Info", true);                               // 原版没看到 SetActive ⇒ 常显
             // 🆕 **2026-10-18（第四轮 P1）**：藏/露变了 ⇒ 底部那一行要**重新右对齐**（布局组只排 active 子件）。
             LayoutButtonRow(); RefreshEditDeckLabel();
@@ -720,7 +722,7 @@ namespace CardPresentation
             // 出声（别静默）：这一窗现在是哪一态、藏了哪几颗、以及判据里**我们做不到**的那两处
             var hidden = new List<string>();
             string[] all = { "Btn:Edit Deck", "Btn:Select Deck", "Opt:Share", "Opt:Share On Chat",
-                             "Opt:Delete", "Opt:Duplicate", "Btn:Practice Deck", "Opt:Switch Deck Info" };
+                             "Opt:Delete", "Opt:Duplicate", "Btn:Practice Deck", "Btn:Default Deck", "Opt:Switch Deck Info" };
             foreach (var k in all) if (!IsItemShown(k)) hidden.Add(k.Substring(k.IndexOf(':') + 1));
             Debug.Log("[DeckInfo] state = " + State + "（" + st + "）· 藏起来的有："
                       + (hidden.Count == 0 ? "（一颗都不藏）" : string.Join(" / ", hidden.ToArray()))
@@ -751,29 +753,31 @@ namespace CardPresentation
         public void LayoutButtonRow()
         {
             if (_btnBasePos.Count == 0) return;          // 还没建（或已重建）⇒ 无事可做
-            bool mine = IsPlayerDeck;
-            int st = (int)State;
-            string[] order = { "Btn:Practice Deck", "Btn:Edit Deck", "Btn:Select Deck" };
-            // ⚠️ 可见判据**逐字照抄 `ApplyStateVisibility`**（同一份规则）—— 🔴 **2026-10-21**：
-            //    `Edit Deck` 那一档改调 `EditDeckShown()`（两处各写一份 = 迟早不一致，CLAUDE.md §三）。
+            // 🔶 自己设计（非原版）：「默认卡组」照离线版把克隆体插在 `Practice Deck` 的**后一位**（siblingIndex = practice+1）
+            //    ⇒ 四格树序 = Practice → Default → Edit → Select。原版那个 HorizontalLayoutGroup 会把它当第四个 active 子件
+            //    一起右对齐；这里同效：`right` 仍是原版容器右缘 1770.70，格子数按可见集合算。
+            string[] order = { "Btn:Practice Deck", "Btn:Default Deck", "Btn:Edit Deck", "Btn:Select Deck" };
+            // ⚠️ 可见判据**与 `ApplyStateVisibility` 同源**（Practice/Default 走同一个 `PracticeDeckShown()`）——
+            //    🔴 **2026-10-21**：`Edit Deck` 那一档调 `EditDeckShown()`（两处各写一份 = 迟早不一致，CLAUDE.md §三）。
             var shown = new List<string>();
             for (int i = 0; i < order.Length; i++)
             {
                 string k = order[i];
-                bool on = k == "Btn:Practice Deck" ? (mine && (st == 0 || st == 2))
+                bool on = k == "Btn:Practice Deck" ? PracticeDeckShown()
+                        : k == "Btn:Default Deck" ? DefaultDeckShown()
                         : k == "Btn:Edit Deck" ? EditDeckShown()
                         : SelectButtonProvided;
                 if (on && _parts.ContainsKey(k)) shown.Add(k);
             }
 
-            const float contentW = 3f * BtnW + 2f * BtnGap;     // 1045.5（三条全露时的内容宽）
-            float right = BtnL + contentW;                      // 1770.70
+            const float contentW = 3f * BtnW + 2f * BtnGap;     // 1045.5（原版三颗满排 725.20…1770.70 的内容宽）
+            float right = BtnL + contentW;                      // 1770.70（四颗时右缘不变：全露从 RowBaseX=364.70 起）
             float x1Min = float.MaxValue, x2Max = float.MinValue;
             for (int j = 0; j < shown.Count; j++)
             {
                 string k = shown[j];
-                int slot = System.Array.IndexOf(order, k);      // 原三格里的下标（基线就是它）
-                float baseX1 = BtnL + slot * (BtnW + BtnGap);
+                int slot = System.Array.IndexOf(order, k);      // 四格里的下标（基线 = RowBaseX + slot×步进，基线就是它）
+                float baseX1 = RowBaseX + slot * (BtnW + BtnGap);
                 float newX1 = right - (shown.Count - j) * BtnW - (shown.Count - 1 - j) * BtnGap;
                 MoveButton(k, newX1 - baseX1);
                 if (newX1 < x1Min) x1Min = newX1;
@@ -786,8 +790,9 @@ namespace CardPresentation
             if (shown.Count > 0)
                 Debug.Log("[DeckInfo] `Buttons` 行：可见 " + shown.Count + " 颗（" + string.Join(" / ", shown.ToArray())
                           + "）⇒ 右对齐后 **" + x1Min.ToString("F2") + " … " + x2Max.ToString("F2")
-                          + "**（设计 px · 原版容器右缘 1770.70；三条全露 = 725.20…1770.70，"
-                          + "两颗 = 1085.70…1770.70 —— 判据 = 原版 HLG `spacing 36 / MiddleRight` + uGUI 只排 active 子件）");
+                          + "**（设计 px · 原版容器右缘 1770.70；🔶 四格 Practice/Default/Edit/Select："
+                          + "四颗全露 = 364.70…1770.70，三条（练习+默认+编辑）= 725.20…1770.70，两颗 = 1085.70…1770.70 —— "
+                          + "判据 = 原版 HLG `spacing 36 / MiddleRight` + uGUI 只排 active 子件）");
         }
 
         /// <summary>把一颗钮的组成节点（底 / 字 / 命中区）整体平移 `dxPx` 设计像素（从基线算，非增量）。</summary>
@@ -1045,8 +1050,8 @@ namespace CardPresentation
         /// 见 `MenuDraw.Hit` 的判据段）⇒ 两者一旦量出不一致，本行会**当场点名**（那才是「看着在钮上、点不动」）。</para></summary>
         void LogHitGeometry()
         {
-            string[] keys = { "Btn:Practice Deck", "Btn:Edit Deck", "Btn:Select Deck" };
-            string[] names = { "练习", "编辑", "选择" };
+            string[] keys = { "Btn:Practice Deck", "Btn:Default Deck", "Btn:Edit Deck", "Btn:Select Deck" };
+            string[] names = { "练习", "默认卡组", "编辑", "选择" };
             var sb = new System.Text.StringBuilder("[DeckInfo] 按钮命中区：");
             int hitQ = int.MinValue;
             bool anyHit = false, mismatch = false;
@@ -1498,11 +1503,14 @@ namespace CardPresentation
             BuildDeckInfoDrawer(root);
 
             // 6) `Buttons`：右对齐到 1770.70、spacing 36 ⇒ 最左一格 = 1770.70 − (3×324.5 + 2×36)
+            // 🔶 自己设计（非原版）：「默认卡组」（复刻离线版 `OnlineGameProbe.Post_DeckInfoControlsInitialize`：克隆 practiceButton
+            //    成 `DefaultDeckButton`、插在它后一位）。D4 是自绘按钮 ⇒ 照同排 `Practice Deck` 的同一套底图/字号/框/命中新建一颗，
+            //    树序 = Practice → Default → Edit → Select；四格基线自 RowBaseX(364.70) 起，`LayoutButtonRow` 按可见集合右对齐。
             {
                 var holder = new GameObject("Buttons");
                 holder.transform.SetParent(root, false);
-                holder.transform.localPosition = Local3(root, BtnL, BtnT, BtnL + 3f * BtnW + 2f * BtnGap, BtnT + BtnH);
-                string[] btns = { "Practice Deck", "Edit Deck", "Select Deck" };
+                holder.transform.localPosition = Local3(root, RowBaseX, BtnT, RowBaseX + 4f * BtnW + 3f * BtnGap, BtnT + BtnH);
+                string[] btns = { "Practice Deck", "Default Deck", "Edit Deck", "Select Deck" };
                 // 🔴 **2026-10-18（P1 · 报告第 3 条）：三颗文案【走词条】，别写死英文。**
                 //   判据 = 原版 prefab 那三颗 `Button Text` 的 `Localize.mTerm`（2026-10-18 现核）：
                 //     `Practice Deck` → **`MenuDeck/HUD/Practice`**
@@ -1511,7 +1519,9 @@ namespace CardPresentation
                 //   键在中英两档表里都有（`Resources/official_loc_13lang.json` 现查三条全在）⇒ 中文档出中文、英文档出英文。
                 //   ⚠️ `btns[]` 那三个串**不是文案**、是**内部键**（`Track("Btn:"+key)` / `OnButton(key)` 认它）
                 //   —— ⛔ 别把 `btns[]` 换成译文，那会把显隐表与动作分派一起打断。
-                string[] btnTerms = { "MenuDeck/HUD/Practice", TermEditDeckKey, "MenuDeck/MenuButtons/Select" };
+                // 🔶 `Default Deck` 是自设计那颗：官方词条表里没有它，文案固定字面量 `DefaultDeckLabel`（「默认卡组」）；
+                //    其余三颗照旧走词条（`btnTerms[1]` 那颗占位 null 永不参与 `Loc.T`）。
+                string[] btnTerms = { "MenuDeck/HUD/Practice", null, TermEditDeckKey, "MenuDeck/MenuButtons/Select" };
                 for (int i = 0; i < btns.Length; i++)
                 {
                     // ⚠️ **坐标一律是「页面绝对 px」、basis 给【实际父节点】** ——
@@ -1523,7 +1533,7 @@ namespace CardPresentation
                     //    🔴 2026-09-23 两种错法都踩过：① 「容器内坐标 + basis」→ 飞走；
                     //      ② 「绝对坐标 + basis=root 而 parent 是容器」→ 叠一层容器偏移
                     //      （按钮量出来 1175.40，期望 887.45，差的就是容器中心 287.95）。
-                    float x1 = BtnL + i * (BtnW + BtnGap);
+                    float x1 = RowBaseX + i * (BtnW + BtnGap);
                     var r = new PxRect(x1, BtnT, x1 + BtnW, BtnT + BtnH);
                     // ⚠️ `UI_Button_Mulligan` **不是九宫格图** —— 实读 `Sprite/UI_Button_Mulligan.json`：
                     //    **`m_Border = None`**，图 410×124。原版标 `type=Sliced` 但**没有 border 就等于拉伸**
@@ -1542,7 +1552,11 @@ namespace CardPresentation
                     //   **保留 `SelectButtonText` 覆盖口**（原版就是用调用方那颗钮的文本盖掉预制体文本）——
                     //   只有「没给覆盖串」时才落到词条（改前是落到**空串**，那会印出一颗没有字的钮）。
                     string labelText;
-                    if (btns[i] == "Select Deck" && SelectButtonProvided && !string.IsNullOrEmpty(SelectButtonText))
+                    // 🔶 自己设计（非原版）：「默认卡组」固定中文（原版离线版 `SetTextDeep(clone, "默认卡组")` + 关掉克隆体的 I2 Localize）。
+                    //    D4 没有 I2 Localize；`Txt` 的 `Label` 见汉字会自动翻回 CJK 面（`ActualFace`）⇒ 底下仍传和其它三颗同档的实参。
+                    if (btns[i] == "Default Deck")
+                        labelText = DefaultDeckLabel;
+                    else if (btns[i] == "Select Deck" && SelectButtonProvided && !string.IsNullOrEmpty(SelectButtonText))
                         labelText = SelectButtonText;
                     else
                         labelText = (btns[i] == "Edit Deck" && State == DeckInfoState.Import) ? Loc.T(TermImportDeckKey) : Loc.T(btnTerms[i]);
@@ -2267,6 +2281,13 @@ namespace CardPresentation
                 SelectPracticeOpponentDeck();
                 return;
             }
+            if (key == "Default Deck")
+            {
+                // 🔶 自己设计（非原版）：原版离线版 `OnDefaultDeckButton` → `SetOnlineDefaultDeck(_lastDeckInfoContext.Deck, "deckInfo")`
+                //    ⇒ 这里 = 把本窗 `CurDeck`（= `context.Deck`）存为该模式的默认卡组（实现在类尾 `OnDefaultDeckButton`）。
+                OnDefaultDeckButton();
+                return;
+            }
             NotBuilt("`" + key + "` —— 见 `Shell/DeckInfoPopup.cs` 文件头「没建的」");
         }
 
@@ -2713,6 +2734,13 @@ namespace CardPresentation
         /// `Close()` 是**同一件事的两次**）⇒ 这里**不再**自己 `Close()`。</para><para>⑤ **开聊天窗**（`out_cpp2il_dev_ilspy/DeckInfoPopup.cs:1166-1180` · `decomp_full/DeckInfoPopup___ShareDeckOnChat_g__HandleShare_30_0.c`）：`WindowsManager.Instance.OpenWindow<ChatPanel>(new ChatPanelContext(channelType))`，落点 = 点的那颗钮的频道（群组 ⇒ `Alliance` / 全局 ⇒ `Global`）。我们同样做（方法体末句），工厂里给 `StartingChannel`。</para></summary>
         void ShareDeckToChat(ChatRoom room)
         {
+            // 🆕 会话462（用户口径）：离线游客不可使用任何聊天入口 —— 「分享到聊天」的面板两颗钮直接拒绝、不打开 ChatPanel。
+            //   ⚠️ 不动本文件里另一代理新增的「默认卡组」按钮/DeckDefaultStore；只在聊天分享回调最前加此闸。账号态仍走原逻辑。
+            if (!AccountGuestPolicy.ChatAllowed)
+            {
+                Debug.Log("[DeckInfo][AccountGate] 离线游客：分享到聊天被拒（登录账号后可用；分享/导出卡组代码不受影响）");
+                return;
+            }
             // ① 原版第一跳（TOCTOU 守卫）：这一下**照旧直接 return**（原版就这一句、不打任何字），
             //    我们补一行日志 —— 本仓这一格走显式状态口、出厂 `false` ⇒ 正常**走不到**。
             if (IsBannedFromChat(room))
@@ -3125,6 +3153,118 @@ namespace CardPresentation
                 }
                 return "";
             }
+        }
+
+        // ============================================================ 🔶 自己设计（非原版）· 追加在类尾（上面的行号不漂）
+        //  「默认卡组」按钮 —— 复刻原版离线版的自设计（规格真源 = `E:/warpforge/05_工具/mod/WfOfflineProbe/Probes/OnlineGameProbe.cs`）：
+        //    · `Post_DeckInfoControlsInitialize`（约 :15259）：postfix `DeckInfoControls.Initialize`，克隆 `practiceButton` 成
+        //      `DefaultDeckButton`，`SetSiblingIndex(practice + 1)`，文案「默认卡组」，关掉克隆体的 I2 Localize，可见性 = `practiceButton.activeSelf`。
+        //    · `OnDefaultDeckButton`（约 :15350）：`context.Deck` ⇒ `SetOnlineDefaultDeck(deck, "deckInfo")`（约 :14595）
+        //      ⇒ `_roomDeck = deck; SaveDefaultDeck(DefaultDeckModeFor(deck), id, name); ApplyDeckToRoomMatch(deck);
+        //         UpdateRoomDeckLabel(); UpdateRoomHeroImages();` + 日志（ProbeLog.Msg 只进日志，**无成功弹窗、不自动关窗**）。
+        //    · 存储层 `SaveDefaultDeck/LoadDefaultDeckTable/LoadDefaultDeckId/DefaultDeckModeFor`（约 :14792+）→ D4 版 =
+        //      `Shell/DeckDefaultStore.cs`（走 `SaveCenter`/`SaveRoot`，按模式分表、owner 过滤、旧文本格式迁移）。
+        //
+        //  D4 落点（本窗是自绘的，没有原版 prefab 可克隆）：
+        //    · `Build()` 第 6) 段 → `Buttons` 行树序 **Practice → Default → Edit → Select**（= 离线版插在 practice 后一位）；
+        //      底 `UI_Button_Mulligan`、字 `Txt(字号 40 · auto 10/40/12 · 框 294.41×76.70 · Capline · LatinCardBody→汉字自动翻 CJK)`、
+        //      命中 `WindowButton`（`clickCue = PositiveCue` · `Bg Default Deck` 目标）—— 与 `Practice Deck` 逐项同类。
+        //      节点名沿用本窗约定：`Buttons/Btn_Default Deck`（命中，透明 quad `Hit`，QDIHit）、`Bg Default Deck`（QDIRow）、
+        //      `Text Default Deck`（QDIText）。（离线版节点名 = `DefaultDeckButton`；D4 自检口 = `pop.Btn("Default Deck")`。）
+        //    · 显隐：`ApplyStateVisibility` 里 `ShowItem("Btn:Default Deck", DefaultDeckShown())`，`DefaultDeckShown() == PracticeDeckShown()`
+        //      = `IsPlayerDeck && (State == Edit(0) || State == View(2))` —— 即「跟着 practiceButton」在本窗的唯一判据。
+        //      ⇒ 收藏/活动窗里自己的卡组（state 0）、练习窗里自己的卡组（state 2）露；预组（IsPlayerDeck=false）、
+        //        选卡组弹窗（state 3）、聊天分享（state 1）、导入态（state 1）都藏（与 practiceButton 同进退）。
+        //      ⚠️ 边界（如实记）：离线版 PC 在它自带的**房间选卡组**语境（`_roomDeckPickActive`，120 s 内）会额外把 practice 藏掉、
+        //        但 Default 克隆体照样露（它的 `show` 在藏 practice 之前就已取好）；安卓另有「SelectButton 非空就不加」。
+        //        D4 没有那层自带房间 UI，生产里 state 3 时 practice 本来就藏 ⇒ 本按钮也藏；没有对 SelectButton 特判（按 PC 规格真源）。
+        //       将来若把本窗用于房间语境，请在那层把「藏 practice、留默认」显式接上（本类当前没有该上下文标志）。
+
+        /// <summary>`Buttons` 行四格基线的第 0 格左缘（设计 px）：364.70 = 725.20 − (324.5 + 36)。
+        /// <para>离线版把 `DefaultDeckButton` 插在 `Practice Deck` 后面 ⇒ 四格 = Practice 0 · Default 1 · Edit 2 · Select 3；
+        /// 原版三格基线（Practice 725.20 / Edit 1085.70 / Select 1446.20）整体各占新表的 1/2/3 格 ⇒ 隐藏复位位不动。</para></summary>
+        public const float RowBaseX = BtnL - (BtnW + BtnGap);
+
+        /// <summary>🔶 自己设计（非原版）· 按钮文案（原版离线版 `SetTextDeep(clone, "默认卡组")` + 关 I2 Localize；固定中文，不走官方词条）。</summary>
+        public const string DefaultDeckLabel = "默认卡组";
+
+        /// <summary>`Practice Deck` 的可见判据（原版 `isPlayerDeck && state ∈ {0,2}`）—— **唯一一份**，
+        /// `ApplyStateVisibility` 与 `LayoutButtonRow` 都调它（以前两处各写一遍同一表达式）。</summary>
+        bool PracticeDeckShown() { return IsPlayerDeck && ((int)State == 0 || (int)State == 2); }
+
+        /// <summary>🔶 自己设计（非原版）·「默认卡组」可见判据 = 跟 `practiceButton` 一致
+        /// （离线版 `Post_DeckInfoControlsInitialize`：`show = pgo.activeSelf; clone.SetActive(show)`）。
+        /// D4 没有离线版的自带房间语境（那种语境下 practice 被额外藏掉、默认仍露）⇒ 这里就是 `PracticeDeckShown()`。</summary>
+        bool DefaultDeckShown() { return PracticeDeckShown(); }
+
+        /// <summary>最近一次点「默认卡组」是否存成功（自检/诊断用）。</summary>
+        public bool LastDefaultDeckSaveOk { get; private set; }
+        /// <summary>最近一次点「默认卡组」失败的原因（成功时为空串）。</summary>
+        public string LastDefaultDeckSaveError { get; private set; } = "";
+        /// <summary>最近一次点「默认卡组」存给了哪个模式（PlayModes 整数；没点过/失败 = −1）。</summary>
+        public int LastDefaultDeckSaveMode { get; private set; } = -1;
+        /// <summary>最近一次点「默认卡组」存下的卡组 id（没点过/失败 = 空串）。</summary>
+        public string LastDefaultDeckSaveId { get; private set; } = "";
+
+        /// <summary>「默认卡组」那颗钮**现在印的字**（自检用；`Build()` 之前 / 图取不到 ⇒ 空串）。</summary>
+        public string DefaultDeckLabelTextForTest
+        {
+            get
+            {
+                List<GameObject> parts;
+                if (!_parts.TryGetValue("Btn:Default Deck", out parts)) return "";
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    if (parts[i] == null) continue;
+                    var lb = parts[i].GetComponent<Label>();
+                    if (lb != null) return lb.Text ?? "";
+                }
+                return "";
+            }
+        }
+
+        /// <summary>
+        /// 🔶 自己设计（非原版）· 点「默认卡组」：= 离线版 `OnDefaultDeckButton` → `SetOnlineDefaultDeck(context.Deck, "deckInfo")`。
+        /// <para>做的事（PC 规格真源逐条对照）：① 取本窗卡组 `CurDeck`（= `context.Deck`）；② `DeckDefaultStore.SetDefault`
+        /// 按 `DefaultDeckModeFor` 的规则（不在房间 ⇒ 卡组自己的 `GameMode`，负数/缺失 ⇒ 经典 0）写该模式的默认
+        /// （id + name + mode + owner；旧表其它模式保留；owner 不符的旧表整张被替换）；③ 记日志。</para>
+        /// <para>**不做**的：不弹成功提示、不关窗、不改 `CollectionData` 的“当前卡组”选中、不写原版事件 `defaultDeckId`
+        /// （那些离线版 PC 的 `OnDefaultDeckButton/SetOnlineDefaultDeck` 也没做；它们只更新 mod 自带房间的 `_roomDeck`/标签/立绘
+        /// 并给本局重发卡组——D4 没有那套房间 UI，故此处不涉及；以后房间层可订阅 `DeckDefaultStore.Changed` 或调 `TryResolve`）。</para>
+        /// <para>写盘失败 / 取不到卡组：`LastDefaultDeckSaveError` 记原因 + `Debug.LogWarning` + 本窗既有红横幅 `MessageToast.ShowError`
+        /// （🔶 D4 的出口：本仓红线「不许静默失败」；离线版 PC 只写日志）。</para>
+        /// </summary>
+        void OnDefaultDeckButton()
+        {
+            LastDefaultDeckSaveOk = false;
+            LastDefaultDeckSaveError = "";
+            LastDefaultDeckSaveMode = -1;
+            LastDefaultDeckSaveId = "";
+            var deck = CurDeck;
+            if (deck == null)
+            {
+                LastDefaultDeckSaveError = "没有可保存的卡组（context.Deck = null）";
+                Debug.LogWarning("[DeckInfo] 🔶「默认卡组」：" + LastDefaultDeckSaveError + " ⇒ 不写盘（离线版同款日志：没拿到卡组）");
+                MessageToast.ShowError(("保存默认卡组失败：" + LastDefaultDeckSaveError).Replace("**", ""), false);
+                return;
+            }
+            int mode = DeckDefaultStore.ModeForDeck(deck);
+            string why;
+            bool ok = DeckDefaultStore.SetDefault(deck, out why);
+            if (!ok)
+            {
+                LastDefaultDeckSaveError = string.IsNullOrEmpty(why) ? "未知原因" : why;
+                Debug.LogWarning("[DeckInfo] 🔶「默认卡组」没存上：" + LastDefaultDeckSaveError
+                                 + "（卡组「" + (deck.Name ?? "") + "」· 模式 " + mode + "）");
+                MessageToast.ShowError(("保存默认卡组失败：" + LastDefaultDeckSaveError).Replace("**", ""), false);
+                return;
+            }
+            LastDefaultDeckSaveOk = true;
+            LastDefaultDeckSaveMode = mode;
+            LastDefaultDeckSaveId = deck.DeckId ?? "";
+            Debug.Log("[DeckInfo] 🔶「默认卡组」：「" + (deck.Name ?? "") + "」已设为模式 " + mode + " 的默认卡组（id="
+                      + LastDefaultDeckSaveId + " · owner=" + DeckDefaultStore.CurrentOwner + " · `" + DeckDefaultStore.StoragePath + "`）"
+                      + "；本窗不关、不弹成功提示（照离线版 PC 的 OnDefaultDeckButton / SetOnlineDefaultDeck）");
         }
     }
 }

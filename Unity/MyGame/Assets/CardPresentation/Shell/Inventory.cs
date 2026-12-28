@@ -405,11 +405,13 @@ namespace CardPresentation
         }
 
         [Serializable] public class RowDto { public string k; public int amount; public int extra; public bool hasExtra; }
-        [Serializable] public class StoreDto { public int version = 1; public RowDto[] rows; }
+        /// <summary>`stockBaseline`：仅卡牌背包 `cards` 使用（会话462 库存基线版本）；旧档缺键/0 = 旧自设给足库存，
+        /// 新码写 <see cref="CardProgress.StockBaselineVersion"/> = 1。其它背包保持 0，不参与库存重置。</summary>
+        [Serializable] public class StoreDto { public int version = 1; public int stockBaseline = 0; public RowDto[] rows; }
 
         /// <summary>落盘。`extras`（可选）= 调用方自己的附加整数（例：商店的**限购剩余**）——
         /// 原版那一位在 store 的 `TSave` 里，我们暂时寄存在同一份文件里（⛔ 不是 `ItemInfo` 的字段）。</summary>
-        public static bool Save<T>(string name, Inventory<T> inv, IReadOnlyDictionary<string, int> extras = null) where T : class
+        public static bool Save<T>(string name, Inventory<T> inv, IReadOnlyDictionary<string, int> extras = null, bool forceLegacyMirror = false) where T : class
         {
             LastStoreError = null;
             if (inv == null || string.IsNullOrEmpty(name)) return false;
@@ -426,7 +428,7 @@ namespace CardPresentation
                 }
                 System.IO.Directory.CreateDirectory(Dir);
                 string p = StorePath(name);
-                string json = UnityEngine.JsonUtility.ToJson(new StoreDto { rows = rows.ToArray() });
+                string json = UnityEngine.JsonUtility.ToJson(new StoreDto { rows = rows.ToArray(), stockBaseline = name == CardProgress.InventoryName ? CardProgress.StockBaselineVersion : 0 });
                 // 🆕 2026-10-25（执行代理 R4 · 存档 Step 4「双写期」）：**不再自己写盘** —— 走
                 // `SaveCenter.SaveThroughLegacy`（中央档 + 旧档各写一份，旧档**不带 `_v`**）。
                 // · 落盘关着（批处理 / 自检没注入任何目录）⇒ 上面 `if (!StoreOn) return false;` 已经挡住了；
@@ -440,6 +442,18 @@ namespace CardPresentation
                     LastStoreError = werr;
                     UnityEngine.Debug.LogWarning("[Inventory] 背包 `" + name + "` **没能落盘**（" + p + "）：" + werr);
                     return false;
+                }
+                // 会话462：卡牌旧档一次性规范化时，SaveCenter.LegacyMirrorOn 默认为 false，正常 Save 只更新中央档；
+                // 迁移必须把已备份的 legacy `cards.json` 也原子写成带 stockBaseline=1 的全2 rows（仅此次强制 MirrorNow；后续合法 Save 照旧）。
+                if (forceLegacyMirror && StoreOn)
+                {
+                    string mkey = SaveKeys.OursInventoryPrefix + name;
+                    if (!SaveCenter.MirrorNow(mkey, json))
+                    {
+                        LastStoreError = SaveCenter.LastMirrorError ?? "强制规范化旧背包档失败";
+                        UnityEngine.Debug.LogError("[OwnedReset] 规范化 `" + name + "` 已写中央档，但强制双写旧档 `" + p + "` 失败：" + LastStoreError);
+                        return false;
+                    }
                 }
                 LastStorePath = p;
                 return true;
@@ -480,6 +494,44 @@ namespace CardPresentation
                         am[r.k] = r.amount;
                         if (r.hasExtra) extras[r.k] = r.extra;
                     }
+                // ============ 会话462：旧 `cards.json` 库存一次性重置（用户拍板「重置旧档库存」）============
+                // 旧档缺 `stockBaseline`（0）= 旧自设给足写下的 x11/x10（或曾在其上加减的值，一律按用户裁定视为待重置）。
+                // 先原样备份旧档（旧档 + 存在且会被双写的中央档），再把背包里整池卡重置为真实库存基线 2，立即写回带标记的新档；
+                // 不碰等级/卡组/成就/其它背包。带 `stockBaseline=1` 的新档走正常 Restore，合法 3/1 等增量永不再被重置。
+                if (inv is CardInventory && name == CardProgress.InventoryName && dto.stockBaseline < CardProgress.StockBaselineVersion)
+                {
+                    bool backed = true; string bak; var backups = new List<string>();
+                    if (!Inventories.BackupFileForOwnedReset(p, out bak)) backed = false;
+                    if (!string.IsNullOrEmpty(bak)) backups.Add(bak);
+                    if (SaveCenter.StoreOn)
+                    {
+                        string centralInv = null;
+                        try { centralInv = SaveCenter.PathOf(SaveKeys.OursInventoryPrefix + name); }
+                        catch (Exception ex) { UnityEngine.Debug.LogError("[OwnedReset] 算不出中央卡牌背包档路径：" + ex.Message); backed = false; }
+                        if (!string.IsNullOrEmpty(centralInv) && !string.Equals(centralInv, p, StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (!Inventories.BackupFileForOwnedReset(centralInv, out bak)) backed = false;
+                            if (!string.IsNullOrEmpty(bak)) backups.Add(bak);
+                        }
+                    }
+                    if (!backed)
+                    {
+                        UnityEngine.Debug.LogError("[OwnedReset] 旧 `" + p + "` 备份失败 ⇒ 本次不重置背包（保留旧值，下次启动重试）");
+                        inv.RestoreAmounts(am);
+                        return extras;
+                    }
+                    var reset = new Dictionary<string, int>();
+                    foreach (var kv in inv.SnapshotAmounts()) reset[kv.Key] = CardProgress.OriginalCopiesPerCard;
+                    if (reset.Count > 0)
+                    {
+                        inv.RestoreAmounts(reset);
+                        bool saved = Save(name, inv, null, true);   // 旧库存档首次规范化：连 legacy cards.json 一起原子写为新格式
+                        if (saved) UnityEngine.Debug.Log("[OwnedReset] 旧 `" + p + "`（stockBaseline=" + dto.stockBaseline + "，旧行 " + am.Count + "）⇒ 已把 " + reset.Count + " 张卡重置为真实库存基线 " + CardProgress.OriginalCopiesPerCard + " 并写回 stockBaseline=" + CardProgress.StockBaselineVersion + "；备份：" + (backups.Count > 0 ? string.Join(" ; ", backups.ToArray()) : "<原文件不存在>"));
+                        else UnityEngine.Debug.LogError("[OwnedReset] 旧 `" + p + "` 内存已重置为 " + CardProgress.OriginalCopiesPerCard + "，但带新标记的规范档写回失败 ⇒ 下次启动会重新备份/重试（原备份仍在：" + string.Join(" ; ", backups.ToArray()) + "）");
+                    }
+                    else UnityEngine.Debug.LogWarning("[OwnedReset] 旧 `" + p + "` 是待重置档，但卡背包尚未播种（0 条）⇒ 本次不写盘/不标新版本，保留旧档待下次加载：" + string.Join(" ; ", backups.ToArray()));
+                    return extras;
+                }
                 inv.RestoreAmounts(am); if (inv is CardInventory) Inventories.MigrateBadCardAmounts(am);   // 🔴 2026-11-01（`B112_G` · `B-84`）：盘上被写成「数量 1」的卡条目**一次性迁移**（幂等 + 先备份 + 只动坏的那几条；判据与设计见 `Shell/InventoryPartial_B112G.cs` 文件头）。挂在「读盘之后、任何消费者之前」这一拍：`CollectionWindow.CardsState`（`:903`）就是「播种 → `Load` → 交出去」⇒ 消费者拿到的已经是修好的值。⚠️ 只有 `CardInventory` 走（商店 / 异画 / 万能卡那几份背包不受影响）
                 return extras;
             }

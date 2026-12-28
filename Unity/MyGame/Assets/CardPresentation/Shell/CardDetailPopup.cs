@@ -101,6 +101,9 @@ namespace CardPresentation
     public class CardProgressSave
     {
         public int version = 1;
+        /// <summary>🔶 会话462 卡牌库存基线版本（用户拍板「重置旧档库存」）：旧档缺键/0 = 旧自设给足；新码写 1。
+        /// 只在整份 `WarpforgeCardLevels.json` / 中央 `_ours_CardProgress` 的 `_owned` 上触发一次重置；等级/通配符保留。</summary>
+        public int stockBaseline = 0;
         public List<CardProgressEntry> levels = new List<CardProgressEntry>();
         public List<CardProgressEntry> owned = new List<CardProgressEntry>();
         public List<CardProgressEntry> wildcards = new List<CardProgressEntry>();
@@ -109,7 +112,19 @@ namespace CardPresentation
     /// <summary>单机口径的卡牌进度（拥有数 / 等级）。**升级表数值是我们编的**，见文件头。</summary>
     public static partial class CardProgress
     {
-        /// <summary>升到第 i 级**累计**要几张副本（下标 = 等级）。`MaxLevel = 4`。</summary>
+        /// <summary>🔶 会话462按用户裁定「按原版真实库存 2/2」改回真实库存口径：每张卡初始实际持有 **2** 张。
+        /// 判据 = 原版库存模型 `RemainingUses`（离线原版 `tools/add_inventory.py` 逐卡写 `remainingUses = copies`，缺省 2）；
+        /// ⛔ 不再用旧的「给足」虚增 `DeckCap + 9`（x11/x10），也不按 `DeckCap` 截真实库存：
+        /// 传奇/督军真实库存同为 2 张，只是**卡组上限**另由 `DeckCap(rarity, type)` 算 1（展示才取 min）。
+        /// 开包/合成在真实库存上 +1，出售只动真实多余副本。</summary>
+        public const int OriginalCopiesPerCard = 2;
+
+        /// <summary>卡牌库存基线版本（写进 `CardProgressSave.stockBaseline` 与 `InventoryStore.StoreDto.stockBaseline`）。
+        /// `0`/缺键 = 会话457 之前的旧「给足」库存；`1` = 已按真实库存基线重置（或新码新建）。
+        /// 旧档在读取时先备份原文件再归类为一次性重置；带此标记的新档永不自动重置（合法 3/1 等增量保留）。</summary>
+        public const int StockBaselineVersion = 1;
+
+        /// <summary>升到第 i 级**累计**要几张副本（下标 = 等级）。`MaxLevel = 4`。🔶 此表仍是工程自拟，非原版真值。</summary>
         public static readonly int[] NeedCopies = { 0, 0, 2, 5, 9 };
         /// <summary>升到第 i 级要多少金币（**我们编的，不是原版**）。</summary>
         public static readonly int[] NeedGold = { 0, 0, 500, 1000, 2000 };
@@ -162,6 +177,7 @@ namespace CardPresentation
 
         static bool _loaded;        // 懒加载过没有（无论读盘成功与否）
         static bool _persist = true; // 自检里置 false（见上面那一段）
+        static bool _stockResetBackupFailed;   // 旧库存档备份失败 ⇒ 本进程拒绝把未迁移值盖写/冒标新版本；下次启动重试
 
         static string SavePath
         {
@@ -178,6 +194,7 @@ namespace CardPresentation
         {
             if (_loaded) return;
             _loaded = true;
+            _stockResetBackupFailed = false;
             if (!_persist) return;
             try
             {
@@ -185,17 +202,56 @@ namespace CardPresentation
                 if (text == null) return;   // 第一次跑：没有存档 = 出厂态，不吵
                 var d = JsonUtility.FromJson<CardProgressSave>(text);
                 if (d == null) return;
+                // ============ 会话462：旧库存档一次性重置（用户拍板「重置旧档库存」）============
+                // 判据 = 文件里没有新基线版本标记（缺键/0）。旧档的 `_owned` 是旧自设给足 x11/x10（或曾合法 +1 后的更大值）；
+                // 用户定一律视为不可区分、重置回真实库存基线2。先原样备份会被改写的文件，备份失败则不重置/拒写。
+                bool legacyStock = d.stockBaseline < StockBaselineVersion;
+                var backups = new List<string>();
+                if (legacyStock)
+                {
+                    bool backed = true; string bak;
+                    if (!Inventories.BackupFileForOwnedReset(path, out bak)) backed = false;
+                    if (!string.IsNullOrEmpty(bak)) backups.Add(bak);
+                    if (SaveCenter.StoreOn)
+                    {
+                        string centralPath = null;
+                        try { centralPath = SaveCenter.PathOf(SaveKeys.OursCardProgress); }
+                        catch (System.Exception ex) { Debug.LogError("[OwnedReset] 算不出中央卡牌进度档路径：" + ex.Message); backed = false; }
+                        if (!string.IsNullOrEmpty(centralPath) && !string.Equals(centralPath, path, System.StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (!Inventories.BackupFileForOwnedReset(centralPath, out bak)) backed = false;
+                            if (!string.IsNullOrEmpty(bak)) backups.Add(bak);
+                        }
+                    }
+                    if (!backed)
+                    {
+                        _stockResetBackupFailed = true;
+                        Debug.LogError("[OwnedReset] 卡牌进度旧档备份失败 ⇒ 本次不重置 `_owned`、不写新版本标记（保留原值，下次启动重试）：" + path);
+                    }
+                    else
+                    {
+                        Debug.Log("[OwnedReset] 发现旧库存档 `" + path + "`（stockBaseline=" + d.stockBaseline + "，旧 `_owned` " + (d.owned != null ? d.owned.Count : 0)
+                                + " 条）⇒ 旧给足值一律重置为真实库存基线 " + OriginalCopiesPerCard + " 张；等级/通配符保留；原文件备份："
+                                + (backups.Count > 0 ? string.Join(" ; ", backups.ToArray()) : "<原文件不存在>"));
+                    }
+                }
+                bool resetOwned = legacyStock && !_stockResetBackupFailed;
                 if (d.levels != null) foreach (var e in d.levels) if (e != null && !string.IsNullOrEmpty(e.id)) _lvl[e.id] = e.v;
-                if (d.owned != null) foreach (var e in d.owned) if (e != null && !string.IsNullOrEmpty(e.id)) _owned[e.id] = e.v;
+                if (d.owned != null) foreach (var e in d.owned) if (e != null && !string.IsNullOrEmpty(e.id)) _owned[e.id] = resetOwned ? OriginalCopiesPerCard : e.v;
                 if (d.wildcards != null) foreach (var e in d.wildcards) if (e != null && !string.IsNullOrEmpty(e.id)) _wild[e.id] = e.v;
                 Debug.Log("[CardProgress] 读档成功：" + path + "（等级 " + _lvl.Count + " 条 · 拥有数 " + _owned.Count
-                        + " 条 · 通配符 " + _wild.Count + " 条）");
+                        + " 条 · 通配符 " + _wild.Count + " 条 · stockBaseline=" + d.stockBaseline + "）");
+                if (resetOwned)
+                {
+                    // 立即写回规范档（带 stockBaseline=1，保留 levels/wildcards，只把 owned 重置为2）⇒ 再次启动直接走新档分支，幂等。
+                    if (!Save(mirrorLegacyOnce: true)) Debug.LogError("[OwnedReset] `_owned` 已在内存重置为 " + OriginalCopiesPerCard + "，但规范化存档写回失败 ⇒ 本次运行用重置值，下次启动会重新备份/重试（原备份仍在）");
+                }
             }
             catch (System.Exception ex)
             {
                 // 文件坏了 / 权限不够 ⇒ **不崩**，按缺省走，并且出声（不静默）
                 Debug.LogWarning("[CardProgress] 等级存档读不出（" + SavePath + "）：" + ex.Message
-                               + " ⇒ 按缺省（等级 1 / 拥有数给足 / 通配符 " + WildcardsPerRarity + "）继续");
+                               + " ⇒ 按缺省（等级 1 / 真实库存基线 " + OriginalCopiesPerCard + " 张 / 通配符 " + WildcardsPerRarity + "）继续");
             }
         }
 
@@ -203,16 +259,34 @@ namespace CardPresentation
         /// ⇒ 所有调用方都以为写成功了）。
         /// <returns>`true` = 写下去了 **或** 本进程按设计不落盘（`_persist == false`，自检档）；
         /// `false` = **真的写失败**（已 `LogError` 出声，调用方据此撤销内存改动 / 不报成功）。</returns></summary>
-        static bool Save()
+        static bool Save(bool mirrorLegacyOnce = false)
         {
             if (!_persist) return true;       // 自检档 = 设计上的空操作，⛔ 不是失败
+            if (_stockResetBackupFailed)
+            {
+                Debug.LogError("[OwnedReset] 旧卡牌进度档备份失败、旧 `_owned` 尚未重置 ⇒ 本进程拒绝写 CardProgress（避免把旧给足值冒标成新基线）：" + SavePath);
+                return false;
+            }
             try
             {
-                var d = new CardProgressSave();
+                // 会话462：新码任何一次写盘都带新基线版本标记；读到旧档时已先备份+重置，之后合法开包/合成/出售的 3/1 永不再被重置。
+                var d = new CardProgressSave { stockBaseline = StockBaselineVersion };
                 foreach (var kv in _lvl) d.levels.Add(new CardProgressEntry { id = kv.Key, v = kv.Value });
                 foreach (var kv in _owned) d.owned.Add(new CardProgressEntry { id = kv.Key, v = kv.Value });
                 foreach (var kv in _wild) d.wildcards.Add(new CardProgressEntry { id = kv.Key, v = kv.Value });
-                string werr; if (!SaveCenter.SaveThroughLegacy(SaveKeys.OursCardProgress, SavePath, JsonUtility.ToJson(d, true), out werr)) { Debug.LogError("[CardProgress] 等级存档**写不出**（" + SavePath + "）：" + werr + " ⇒ 本次改动只在内存里（关掉游戏会丢）"); return false; }   // 🆕 2026-11-02（B117_F4）：中央档 + 双写旧档（`SaveCenter.StoreOn` 关着 ⇒ 只写旧档，与切换前同形）
+                string payload = JsonUtility.ToJson(d, true);
+                string werr; if (!SaveCenter.SaveThroughLegacy(SaveKeys.OursCardProgress, SavePath, payload, out werr)) { Debug.LogError("[CardProgress] 等级存档**写不出**（" + SavePath + "）：" + werr + " ⇒ 本次改动只在内存里（关掉游戏会丢）"); return false; }   // 🆕 2026-11-02（B117_F4）：中央档 + 双写旧档（`SaveCenter.StoreOn` 关着 ⇒ 只写旧档，与切换前同形）
+                // 会话462：SaveCenter.LegacyMirrorOn 默认 false 时正常写盘只写中央档。旧库存档一次性规范化必须**连 legacy 原文件也落成带 marker 的新形状**
+                // （它已被备份；否则中央档丢失时会退回无标记旧值，旧客户端/外部检查也仍看到 x11/x10）。仅这次迁移强制 MirrorNow；之后普通保存照旧。
+                if (mirrorLegacyOnce && SaveCenter.StoreOn)
+                {
+                    string mkey = SaveKeys.OursCardProgress;
+                    if (!SaveCenter.MirrorNow(mkey, payload))
+                    {
+                        Debug.LogError("[OwnedReset] 规范化卡牌进度已写中央档，但强制双写旧档失败（" + SavePath + "）：" + (SaveCenter.LastMirrorError ?? "未知") + " ⇒ 下次加载优先读中央档，旧档旧值仅留作备份");
+                        return false;
+                    }
+                }
                 return true;
             }
             catch (System.Exception ex)
@@ -223,29 +297,23 @@ namespace CardPresentation
             }
         }
 
-        /// <summary>拥有数。**口径「给足」**（用户 2026-09-22 裁决）：够 `卡组上限 + 升满所需`。
-        /// <para>🔴 **2026-10-17（A894）卡型那一档的残留（如实标注，别当成已做）**：本函数**吃不到
-        /// `CardDef.Type`**（缓存 `_owned` 按 id 存、`AddOwned` 那一路也没有卡型），所以这里的「卡组上限」
-        /// 走的是**不带卡型**那一档 ⇒ **对 28 张非传说督军，`Owned` 会比「按督军档」多 1**（11 而不是 10）。
-        /// 要真收口得让 `Owned/AddOwned/Spares/CanUpgrade` 这一族都带上卡型（= 要么改签名、
-        /// 要么按 id 反查 `CardDef`）—— **不在 A894 白名单里，已记进
-        /// `资料/普查产出_1017/W_B31_徽记与上限.md`**。⚠️ 但**印在卡面/卡片详情窗上的那个数
-        /// （`min(拥有, 卡组上限)`）是对的** —— 它的**上限**那一项已经走 `DeckCap(rarity, type)`。</para></summary>
+        /// <summary>卡牌真实拥有数（会话462 起按原版真实库存口径）。正本 = 背包 `Inventories.Cards`；未播种条目回退
+        /// <see cref="OriginalCopiesPerCard"/>（2 张），⛔ 不再按「卡组上限 + 升满所需」虚增（旧 x11/x10）。
+        /// 本函数只读**原始库存**，不按构筑上限截断：传奇/督军也拥有 2 张、是否可带上场由 `DeckCap(rarity, type)` 另算。
+        /// 旧 `_owned` 缓存只作未落背包的兼容读取；新档/未缓存条目一律回真实库存基线。</summary>
         /// <summary>卡牌背包的存档名（`WarpforgeInventory/cards.json`）。</summary>
         public const string InventoryName = "cards";
 
         public static int Owned(string id, string rarity)
         {
             EnsureLoaded();
-            // 🔴 **2026-10-25（迁移第二步）：拥有数的正本 = 背包 `Inventories.Cards`**（框架层 `Shell/Inventory.cs`）。
-            //   ⚠️ **过渡期兜底**：卡不在背包里（不在卡池 / 还没播种）时，仍走旧的「给足」口径并记进 `_owned`
-            //   —— 这样「卡池外的 id」也答得出数；等 `LoadableRef` 那一层齐了再把 `_owned` 删掉。
+            // 拥有数的正本 = 背包 `Inventories.Cards`（`CardProgress.AddOwned` 同步写它）。
             var info = Inventories.Cards.Get(id);
             if (info != null) return info.Amount;
             int v;
-            if (_owned.TryGetValue(id, out v)) return v;
-            v = DeckCap(rarity) + (NeedCopies[MaxLevel] - NeedCopies[1]);
-            _owned[id] = v;
+            if (id != null && _owned.TryGetValue(id, out v)) return v;
+            v = OriginalCopiesPerCard;
+            if (id != null) _owned[id] = v;
             return v;
         }
         /// <returns>🆕 **2026-10-31（`B104_P3`）**：拥有数是不是**真的写进了盘** —— `false` 只在
@@ -254,13 +322,9 @@ namespace CardPresentation
         public static bool AddOwned(string id, string rarity, int n)
         {
             // 🔴 **2026-10-25（迁移第二步）**：写口也走背包（正本）。
-            //   ⚠️ **前提（⛔ 别改）**：收藏的**播种口径必须仍是 `CardProgress.Owned`**
-            //   （`CollectionWindow.CardsState` 里那句 `SeedCardsAllUnlocked(pool, c => CardProgress.Owned(...))`）——
-            //   只有那样，「背包里的拥有数」才与旧的 `CardProgress` **逐值相等**，
-            //   下面这三处按**具体数值**比较的地方才不会变语义：
-            //     · `CardDetailPopup.cs` 的 `Owned(...) == 1`（传奇重复购买确认）
-            //     · `Owned(...) <= 0` / `Owned(...) > 0`（拥有 / 未拥有两分叉）
-            //   谁把播种口径改掉，就必须回来重核这三处。
+            //   🆕 会话462：播种口径改为原版真实库存 `OriginalCopiesPerCard`（每张 2 张，`CollectionWindow.CardsState`）。
+            //   `AddOwned(+1)` = 开包/合成真实入库；`AddOwned(-n)` = 出售多余副本。数值仍按原始持有量比较：
+            //   未播种条目 `Owned` 回 2，拥有/未拥有只看 >0，不再默认 11/10 张。
             var info = Inventories.Cards.Get(id);
             // 🆕 会话447（SHELL-SHOP-001 开包发卡）：卡在背包里时**同时**把新数量写进 `_owned` —— 否则 `Save()` 写出的 `WarpforgeCardLevels.json`
             //   里这一张还是旧数（重启后全靠 `cards.json` 的 Load 兜底）；两份落盘一致才扛得住「重开保持」。
@@ -334,17 +398,20 @@ namespace CardPresentation
         /// ⇒ **删掉**，而不是留一份「旧口径 + 不看返回值」的实现等人误用（同文件 `Wildcards(string)` 的 doc 也写着
         /// 「⛔ 新代码别再用这一支」）。要扣通配符一律走两维重载 <see cref="TrySpendWildcard(string,string)"/>。</summary>
 
-        /// <summary>多余副本数 = 拥有 − min(拥有, 卡组上限)（**原版 `CardCounterDisplay.Initialize` 的判据**）。</summary>
-        public static int Spares(string id, string rarity)
+        /// <summary>多余副本数 = 原始拥有 − min(原始拥有, 卡组上限)（**原版 `CardCounterDisplay.Initialize` 的判据**：
+        /// `GetMaxCopiesInDeck(card.rarity, card.cardType)`，督军/传奇上限 1、其他 2）。
+        /// 会话462：优先传 `type`（`CardDef.Type`）—— 真实库存 2 张时非传说督军 2−min(2,1)=1 张多余副本，不再按稀有度误当成 0。
+        /// `type == null` 仅保留给拿不到卡型的旧调用；收藏/详情/升级/出售等有卡型的路径必须传。</summary>
+        public static int Spares(string id, string rarity, string type = null)
         {
-            int o = Owned(id, rarity), cap = DeckCap(rarity);
+            int o = Owned(id, rarity), cap = DeckCap(rarity, type);
             return o - Mathf.Min(o, cap);
         }
-        /// <summary>升到下一级够不够（**只吃多余副本**，同原版）。</summary>
-        public static bool CanUpgrade(string id, string rarity)
+        /// <summary>升到下一级够不够（**只吃按正确卡型算出的多余副本**；升级消耗表仍为工程自拟，见 `NeedCopies`）。</summary>
+        public static bool CanUpgrade(string id, string rarity, string type = null)
         {
             int l = Level(id);
-            return l < MaxLevel && Spares(id, rarity) >= NeedCopies[l + 1];
+            return l < MaxLevel && Spares(id, rarity, type) >= NeedCopies[l + 1];
         }
 
         /// <summary>自检用：清空内存态，**并且从此不读盘、不落盘**（见上面「存档」那一段 ——
@@ -353,6 +420,7 @@ namespace CardPresentation
         public static void ResetForTest()
         {
             _owned.Clear(); _lvl.Clear(); _wild.Clear();
+            _stockResetBackupFailed = false;
             _persist = false;      // 本进程后续所有 `Save()` 变成空操作
             _loaded = true;        // 跳过 `EnsureLoaded()` 的读盘
         }
@@ -362,6 +430,7 @@ namespace CardPresentation
         public static void ReloadFromDiskForTest()
         {
             _owned.Clear(); _lvl.Clear(); _wild.Clear();
+            _stockResetBackupFailed = false;
             _loaded = false;
         }
 
@@ -2090,7 +2159,7 @@ namespace CardPresentation
             //   `singleCounterContent.SetActive(0)` + `duplicateCounterContent.SetActive(1)`（0x38 / 0x20）；
             //   `spares == 0` ⇒ **反过来**，并且**只填 `singleCardCounter`**（0x40，`SetSingleCounter` 同一个写法）。
             //   ⇒ 框、字号、auto 区间、结构**各是各的**（见 `CcSg*` 那一族常量）。
-            bool dup = CardProgress.Spares(Card.Id, Card.Rarity) > 0;
+            bool dup = CardProgress.Spares(Card.Id, Card.Rarity, Card.Type) > 0;
             var rBox = dup ? new PxRect(CcBgL, CcBgT, CcBgR, CcBgB)      // `Duplicate Counter` 240×70.586
                            : new PxRect(CcSgL, CcSgT, CcSgR, CcSgB);     // `Single Counter`    170×50
             var box = MenuDraw.Node(c, dup ? "Duplicate Counter" : "Single Counter", rBox);
@@ -2693,10 +2762,10 @@ namespace CardPresentation
                 Debug.Log("[CardDetail] 已经满级（" + CardProgress.MaxLevel + " 级）⇒ 升不了");
                 return false;
             }
-            if (!CardProgress.CanUpgrade(Card.Id, Card.Rarity))
+            if (!CardProgress.CanUpgrade(Card.Id, Card.Rarity, Card.Type))
             {
                 Debug.Log("[CardDetail] 副本不够 ⇒ 升不了（多余副本 "
-                          + CardProgress.Spares(Card.Id, Card.Rarity) + " < 需要 "
+                          + CardProgress.Spares(Card.Id, Card.Rarity, Card.Type) + " < 需要 "
                           + CardProgress.NeedCopies[before + 1] + "）");
                 return false;
             }
@@ -3569,7 +3638,8 @@ namespace CardPresentation
                 string id = kv.Key;
                 if (string.IsNullOrEmpty(id)) continue;
                 string rarity = RarityOf(pool, id);
-                int spares = CardProgress.Spares(id, rarity);
+                var sellDef = CardDatabase.FindById(pool, id);
+                int spares = CardProgress.Spares(id, rarity, sellDef != null ? sellDef.Type : null);   // 会话462：多余副本按真实库存 − 正确卡型上限
                 int want = kv.Value <= 0 ? spares : System.Math.Min(kv.Value, spares);
                 if (want <= 0) continue;
                 CardProgress.AddOwned(id, rarity, -want);       // 真扣副本

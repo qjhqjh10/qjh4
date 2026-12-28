@@ -6,7 +6,7 @@
 //    领到一张卡时，那张卡会永远停在 `x1`。修法 = `CardInventory.Add` 之前先播种
 //    （`Shell/Inventory.cs` 的 `Inventories.EnsureCardsSeededForCardAdd()`，追加在文件末尾的 partial 里）。
 //  B 组（`B-29`）：「新卡角标 `GetOwnedCount < 2`」不是恒真、也不是恒假 —— 它读的是**真实拥有数**；
-//    在全解锁口径下（≥10）恒灭，唯一的例外正好是 A 组那个 `x1`。
+//    会话462：新真实库存基线 = 2 ⇒ 出厂即灭；本组仍手工摆 0/1 证明 0、1 都亮，2 及以上灭（非恒真/非恒假）。
 //  C 组（`B-16`）：`CardProgress.SetLevel` 原来**丢掉** `Save()` 的返回值 ⇒ 写盘失败也当成功（关游戏就丢）。
 //    现在回 `bool` 且失败时**撤回内存**，两个调用点（`DoUpgrade` / `DoDowngrade`）据此不报成功。
 //
@@ -91,8 +91,8 @@ public static class B111_S2_Assert
         Tr(def != null, "A0b **前提**：卡池认得 `" + Id + "`（`CollectionData.Card` —— 与 `ItemDrawer.Spec` 同一个取卡口）");
         if (bag == null || def == null) return;
 
-        // 尺子：另一张**同稀有度**的卡。播种给它的基准量与给被测卡的那一份同源
-        // （`CardProgress.Owned` = `DeckCap(rarity) + (NeedCopies[MaxLevel] - NeedCopies[1])`，只按稀有度走）。
+        // 尺子：另一张**同稀有度**的卡。会话462：播种给它的基准量 = 原版真实库存 `OriginalCopiesPerCard` = 2。
+        // Add 一张之后被测卡 = 2+1 = 3，基准量仍 2 ⇒ A4 的「基准 + 1」判别式保留。
         RuleEngine.CardDef ruler = null;
         foreach (var c in CollectionWindow.CardsState.Pool)
         {
@@ -175,7 +175,7 @@ public static class B111_S2_Assert
 
             info.SetAmount(1);
             Tr(RewardWindow.NewCardBadgeOn(Id),
-               "B2 ★ 拥有数 **1** ⇒ 角标**亮**（= `B-14` 那个 x1 —— 全解锁口径下唯一的例外）"
+               "B2 ★ 拥有数 **1** ⇒ 角标**亮**（手工摆1；新档出库为2，不靠给足口径）"
              + "｜🧨 把判据改成 `== 0` ⇒ 红");
 
             info.SetAmount(2);
@@ -184,8 +184,8 @@ public static class B111_S2_Assert
 
             info.SetAmount(10);
             Tr(!RewardWindow.NewCardBadgeOn(Id),
-               "B4 ★ 全解锁口径（≥10）⇒ 角标**恒灭** —— 这就是账里那句「恒**真**」的**实为恒假**"
-             + "｜🧨 判据恒 `true` ⇒ 红（`B-14` 修好之后 x1 例外也消失，本组是唯一能证明「它不是写死的」的地方）");
+               "B4 ★ 拥有数高值（10，模拟开包/合成累积）⇒ 角标仍**灭**（阈值只看 <2，不是被给足口径写死）"
+             + "｜🧨 判据恒 `true` ⇒ 红；新档真实基线 2 也落在灭这一侧，但本组仍靠 0/1/2 三态证明它既非恒真也非恒假");
         }
         finally { info.SetAmount(keep); }
     }

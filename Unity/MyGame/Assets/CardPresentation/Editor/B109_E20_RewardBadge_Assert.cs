@@ -100,7 +100,7 @@ public static class B109E20_Assert
 
         var snap = inv.SnapshotAmounts();                 // 背包里**所有**条目的数量（`finally` 复原）
         bool hadEntry = inv.Get(def.Id) != null;
-        int before = CardProgress.Owned(def.Id, def.Rarity);   // 摆之前的口径值（没条目时 = 「给足」兜底）
+        int before = CardProgress.Owned(def.Id, def.Rarity);   // 摆之前的口径值（没条目时 = 原版真实库存兜底 2；本组随后手工摆 0/1/2/3 验角标）
         try
         {
             // ---- 0 件（`< 2` 与 `== 1` 的**唯一区分点**：卡包那条口径在这里答「不是新卡」）----

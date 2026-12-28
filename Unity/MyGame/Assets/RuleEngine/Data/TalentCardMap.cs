@@ -41,6 +41,23 @@ namespace RuleEngine
         /// 往那张表里写了合成夹具的条目。两边键不会撞（夹具 id 形如 `FixtureTalentHost`），
         /// 所以「后写的赢」＝**真值优先**。⚠️ `_map == null` 那一支（载不到）**不做**：留 null
         /// 让上级照旧退回老路。</summary>
+        /// <summary>会话462 · 只追加隐藏督军（EASY/教程变体）的 `trigger46→ca100` 天赋候选。
+        /// <para>原版 `Resources/talent_cards.json` 由 `gen_talent_cards.py` 按**可玩池 id** 生成（96 条），
+        /// 不含池外隐藏督军；隐藏旁表 `hidden_card_variants.json` 的 `engineRow.abilitySummon.ids` 与它同源
+        /// （同一份 `cards_raw` 的 `trigger==46` PPtr）。这里**合并**进 `<see cref="_map"/>`：主表已有键照旧，
+        /// 只补隐藏 id；候选仍是主池里的天赋战术卡（不新增任何池卡）。⛔ 不改 `talent_cards.json` 分母 96。</para></summary>
+        public static void RegisterHiddenEntries(IEnumerable<KeyValuePair<string, string[]>> entries)
+        {
+            if (entries == null) return;
+            LoadFromUnity();
+            if (_map == null) _map = new Dictionary<string, string[]>(StringComparer.Ordinal);
+            foreach (var kv in entries)
+            {
+                if (string.IsNullOrEmpty(kv.Key) || kv.Value == null || kv.Value.Length == 0) continue;
+                _map[kv.Key] = kv.Value;
+            }
+        }
+
         static partial void LoadFromUnity()
         {
             if (_tried) return;

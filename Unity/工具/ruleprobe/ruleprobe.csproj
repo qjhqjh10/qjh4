@@ -152,6 +152,10 @@
     <Compile Include="EnchantProbe.cs" />
     <!-- 被测对象：相对路径（原来写死 D:/4/... 绝对路径 ⇒ 换机器/换盘就编不过）。
          🔴 从 工具/ruleprobe/ 上去两级才是 Unity/ ⇒ ../../MyGame/... -->
+    <Compile Include="../../MyGame/Assets/RuleEngine/Data/CardAbilitiesTruth.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Data/CardDatabasePartial_HiddenVariants.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Data/TalentCardMap.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Data/SimpleAIPartial_B120W8.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Core/*.cs" />
   </ItemGroup>
   <!-- 🔴 不要加 <DefineConstants>UNITY_5_3_OR_NEWER</DefineConstants>。

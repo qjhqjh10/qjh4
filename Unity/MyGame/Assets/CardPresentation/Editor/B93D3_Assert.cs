@@ -212,27 +212,27 @@ public static class B93D3Assert
            "账 546 灭自证：PLAY/Home 那颗 **没有** `EventNavBadge`（原版那 5 颗导航钮的定义是烘死的，⛔ 不是「全部加一条」）");
 
         // ---------- 🆕 会话453 · N-07d：本地可领活动奖励回落角标的设计宿主 = REWARDS 导航钮（左竖第 4 颗，idx=3），不再挂恒隐的 EVENT 钮（idx=5）----------
-        // 🆕 2026-12-27（会话455 · 用户口径）：奖励（Rewards）界面隐藏（`MainMenuRuntime.RewardsHidden = true`）⇒ REWARDS 导航钮不可见/不可点，
-        //   挂它上面的回落角标自然**无处可见**（不再要求「可见」；定义/provider 接线保留，恢复 = RewardsHidden 改回 false）。
-        Ok(!MainMenuRuntime.NavItemShown(MainMenuRuntime.RewardsNavIndex),
-           "N-07d（2026-12-27 口径）：REWARDS 导航钮（左竖第 4 颗 · idx 3）当前**隐藏**（NavItemShown(3) == false）⇒ 挂它上面的回落角标不显示（奖励界面隐藏、Rewards 区块不做）");
+        // 🆕 2026-12-28（会话462 · 用户口径「奖励不再隐藏」）：`MainMenuRuntime.RewardsHidden = false` ⇒ REWARDS 导航钮恢复可见/可点（`NavItemShown(3) == true`），
+        //   挂它上面的回落角标随钮照常显示（2026-12-27 会话455 曾临时隐藏；定义/provider 接线一直保留）。
+        Ok(MainMenuRuntime.NavItemShown(MainMenuRuntime.RewardsNavIndex),
+           "N-07d（2026-12-28 口径）：REWARDS 导航钮（左竖第 4 颗 · idx 3）已**恢复显示**（NavItemShown(3) == true）⇒ 挂它上面的回落角标照常显示、可点（奖励不再隐藏）");
         Eq(MainMenuRuntime.RewardsNavIndex, 3, "N-07d：回落宿主下标 = 3（0-based；= NavButton(holder, 3, \"Rewards\", …)）");
         Ok(!MainMenuRuntime.NavItemShown(5),
            "N-07d 前提：EVENT 导航钮（idx 5）仍恒隐藏（NavItemShown(5) == false；⛔ 没把它放出来）");
         Ok(MainMenuRuntime.NavBadgeHasLocalEventRewardForTest(MainMenuRuntime.RewardsNavIndex) && MainMenuRuntime.RewardsNavHasLocalEventRewardForTest(),
-           "N-07d ★ REWARDS 钮（隐藏中）的红点定义仍保留 `LocalEventRewardBadge`（本地可领未领活动奖励档回落，🔶 自设计；隐藏不是删逻辑，恢复 RewardsHidden=false 即回来）");
+           "N-07d ★ 已恢复显示的 REWARDS 钮红点定义里有 `LocalEventRewardBadge`（本地可领未领活动奖励档回落，🔶 自设计；RewardsHidden=false ⇒ 随钮照常生效）");
         Ok(!MainMenuRuntime.NavBadgeHasLocalEventRewardForTest(5),
            "N-07d 灭自证：恒隐的 EVENT 钮（idx 5）**不再**挂 `LocalEventRewardBadge`（N-07b 的旧接线已移走，它不是回落宿主）");
         Ok(!MainMenuRuntime.NavBadgeHasLocalEventRewardForTest(0) && !MainMenuRuntime.NavBadgeHasLocalEventRewardForTest(1)
            && !MainMenuRuntime.NavBadgeHasLocalEventRewardForTest(2) && !MainMenuRuntime.NavBadgeHasLocalEventRewardForTest(4),
-           "N-07d 灭自证：PLAY（idx 0）/ COLLECTION（idx 1）/ SHOP（idx 2）/ SOCIAL（idx 4）**都没有** `LocalEventRewardBadge`（⛔ 不是「全部加一条」；奖励隐藏后不会串亮其它钮）");
+           "N-07d 灭自证：PLAY（idx 0）/ COLLECTION（idx 1）/ SHOP（idx 2）/ SOCIAL（idx 4）**都没有** `LocalEventRewardBadge`（⛔ 不是「全部加一条」；奖励恢复显示后也只挂 REWARDS 钮，不串亮其它钮）");
         Ok(MainMenuRuntime.LocalEventRewardBadgeProviderRegisteredForTest,
-           "N-07d：`LocalEventRewardBadgeProvider` 已登记进 `UiBadgeNotificationManager`（走 REWARDS 钮的 `NavBadgeDefs(3)` → `BadgeWiring.Attach` 路径，幂等；不靠隐藏的 EVENT 钮；奖励钮隐藏时只登记、角标不显示）");
+           "N-07d：`LocalEventRewardBadgeProvider` 已登记进 `UiBadgeNotificationManager`（走 REWARDS 钮的 `NavBadgeDefs(3)` → `BadgeWiring.Attach` 路径，幂等；不靠隐藏的 EVENT 钮；奖励钮恢复显示后角标随钮照常显示）");
         var rewardsNavDefs = MainMenuRuntime.NavBadgeDefsForTest(MainMenuRuntime.RewardsNavIndex);
         Ok(rewardsNavDefs.Count == 2
            && rewardsNavDefs[0] != null && rewardsNavDefs[0].notificationType == typeof(RewardsBadge) && rewardsNavDefs[0].useFilter
            && rewardsNavDefs[1] != null && rewardsNavDefs[1].notificationType == typeof(LocalEventRewardBadge),
-           "N-07d：REWARDS 钮红点定义 = 原有 `RewardsBadge`（useFilter，聚合 Missions/Campaign/Forge）**保留在第 1 条** + 末尾追加 `LocalEventRewardBadge` 1 条 ⇒ `GetCount` 逐条求和 = 既有可领数 + 本地可领档数（本地 0 档贡献 0，不顶掉既有红点；该钮隐藏期间整颗不渲染、定义保留供恢复）");
+           "N-07d：REWARDS 钮红点定义 = 原有 `RewardsBadge`（useFilter，聚合 Missions/Campaign/Forge）**保留在第 1 条** + 末尾追加 `LocalEventRewardBadge` 1 条 ⇒ `GetCount` 逐条求和 = 既有可领数 + 本地可领档数（本地 0 档贡献 0，不顶掉既有红点；该钮已恢复显示，两条定义照常生效）");
         Ok(!typeof(RewardsBadge).IsAssignableFrom(typeof(LocalEventRewardBadge)),
            "N-07d 灭自证：`LocalEventRewardBadge` **不是** `RewardsBadge` 派生 ⇒ 只被 REWARDS 钮的独立定义计数，不串进 Missions/Campaign/Forge 页签的 `RewardsBadge` 过滤定义");
 

@@ -169,8 +169,13 @@ public class BoosterPackVisualItem : MonoBehaviour
     /// <summary>原版 `StartCardAnimationEvent()`（`bundle` 里那条 2 s clip 在 **t=2.0** 打的 AnimationEvent）。
     /// 体 = 转发给宿主窗（`BoosterPackVisualItem__StartCardAnimationEvent.c`：`window.BoosterPackOpen()`）。
     /// ⛔ 这里**不写第二份**动画逻辑 —— 实现在 <see cref="BoosterPackOpenWindow.StartOpenAnimations"/>。</summary>
+    // 会话462：原生开包 PoC 专用转调钩。非空时 StartCardAnimationEvent 只调用它；旧自建窗/默认路径为 null，行为逐字不变。
+    [System.NonSerialized] public System.Action nativeStartHook;
+
     public void StartCardAnimationEvent()
     {
+        // 会话462 · 原生开包 PoC 实验：由 BoosterNativePocHost 设 nativeStartHook，把原版 clip t=2.0 的事件转到原生宿主。
+        if (nativeStartHook != null) { nativeStartHook(); return; }
         if (boosterPackOpenWindow == null)
         {
             Debug.LogWarning("[BoosterPack] `StartCardAnimationEvent` 打进来时 `boosterPackOpenWindow` 是 null"

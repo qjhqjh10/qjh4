@@ -454,11 +454,16 @@ namespace CardPresentation
         /// `RuleEngine/Data/CardDatabase.cs:1049-1071` 的注释）⇒ 别在逐包逐卡的循环里直接调它。</summary>
         static List<CardDef> _cardPool;
 
-        /// <summary>本类查卡用的卡池（= `CardDatabase.Load()`，进程级缓存）。读不到 = 空表
-        /// （那一路已经由 `CardDatabase.Load` **出声**，⛔ 这里不再静默兜底）。</summary>
+        /// <summary>本类查卡/验包用的**官方可见**卡池（`CardDatabase.IsOfficialVisible`，进程级缓存）。
+        /// 会话462：排除自设 `TRANSFORM_*` 与 `show=0` 隐藏行；`draft_packs.json` 的官方可见 id 全部保留，
+        /// 因此 `ResolvedCardCount`/有效性/抽包顺序不变。读不到 = 空表（`CardDatabase.Load` 自己出声）。</summary>
         public static IList<CardDef> CardPool()
         {
-            if (_cardPool == null) _cardPool = CardDatabase.Load();
+            if (_cardPool == null)
+            {
+                _cardPool = CardDatabase.Load();
+                _cardPool.RemoveAll(c => !CardDatabase.IsOfficialVisible(c));
+            }
             return _cardPool;
         }
 

@@ -78,7 +78,9 @@ public static class B117_F4_Assert
 
     static string CardProbePayload(int v)
     {
-        return "{\"version\":1,\"levels\":[{\"id\":\"UM82\",\"v\":" + v + "}],\"owned\":[],\"wildcards\":[]}";
+        // 会话462：这是中央优先/回退读口的夹具，必须是**已迁移的新格式**（带 stockBaseline=1）；
+        // 缺标记的旧格式会被一次性库存重置并按规则双写，不再是中性的哨兵 payload（旧格式重置另由 OwnedResetMigration_Assert 覆盖）。
+        return "{\"version\":1,\"stockBaseline\":1,\"levels\":[{\"id\":\"UM82\",\"v\":" + v + "}],\"owned\":[],\"wildcards\":[]}";
     }
 
     static string DraftProbePayload(int won)

@@ -2657,7 +2657,7 @@ public static class CollectionScene
                 if (pop != null)
                 {
                     var pr = pop.transform;
-                    CheckHoverSwap(pop.transform, "Deck info Popup");   // 🆕 A17：三颗钮 + 关闭钮的圆底
+                    CheckHoverSwap(pop.transform, "Deck info Popup");   // 🆕 A17：原版三颗大钮 + 关闭钮的圆底；🔶 会话462 起多了自设计的「默认卡组」大钮（同一套 Bind，也受本审计）
                     Check(pop.type, WindowType.Popup, "`type` = **1 Popup**（原文）");
                     Check(pop.placement, WindowsPlacement.Popup, "`windowsPlacement` = **15 Popup**");
                     Check(pop.closeOnEsc, true, "`closeOnESC` = **1**（⚠️ 提示窗是 0）");
@@ -2684,8 +2684,13 @@ public static class CollectionScene
                               wlc != null ? CardText.Name(wlc) : Loc.T("MenuDeck/Error/NoWarlord"),
                               "`Warlord Name` = 该卡组的督军名（**本地化卡名** = `CardText.Name(CardDef)`）"
                             + "（空战将位那一支随语档 = `Loc.T(\"MenuDeck/Error/NoWarlord\")`）");
-                    CheckTrue(pop.Btn("Practice Deck") != null && pop.Btn("Edit Deck") != null
-                              && pop.Btn("Select Deck") != null, "`Buttons` 三个钮**都建了**（在不在 ≠ 露不露，见下）");
+                    CheckTrue(pop.Btn("Practice Deck") != null && pop.Btn("Default Deck") != null
+                              && pop.Btn("Edit Deck") != null && pop.Btn("Select Deck") != null,
+                              "`Buttons` 四个钮**都建了**（原版练习 / 编辑 / 选择 + 🔶 自己设计（非原版）的默认卡组；在不在 ≠ 露不露，见下）");
+                    CheckText(TextOf(FindChild(FindChild(pr, "Buttons"), "Text Default Deck")), "默认卡组",
+                              "🔶 `Text Default Deck` 文案 = **默认卡组**（固定中文；离线版 `SetTextDeep(clone, \"默认卡组\")` + 关 I2 Localize；不走官方词条）");
+                    CheckText(pop.DefaultDeckLabelTextForTest, "默认卡组",
+                              "🔶 `DefaultDeckLabelTextForTest` 读到的也是 **默认卡组**（`_parts[\"Btn:Default Deck\"]` 里那颗 Label）");
                     // 🆕 2026-10-05（A65② / A82）：`Edit Deck` 那颗的**变灰**落到哪一层。
                     // 判据：原版 `DeckInfoControls__Initialize.c:79-83` 无条件调
                     //   `EverguildButton__SoftDisable(editButton, !CanImportDeck(popup, context.Deck))`，
@@ -2727,7 +2732,8 @@ public static class CollectionScene
                             CheckTrue(false, "红底 `UI_Deck_Information_Back` 的 quad 没建出来 ⇒ 这条队列不变量判不了");
                         else
                         {
-                            string[] qkeys = { "Btn:Practice Deck", "Btn:Edit Deck", "Btn:Select Deck",
+                            // 🔶 会话462：`Btn:Default Deck`（自设计，底 `Bg Default Deck` QDIRow + 命中 `Hit` QDIHit）也走同一审计。
+                            string[] qkeys = { "Btn:Practice Deck", "Btn:Default Deck", "Btn:Edit Deck", "Btn:Select Deck",
                                                "Opt:Switch Deck Info", "Opt:Duplicate", "Opt:Share",
                                                "Opt:Share On Chat", "Opt:Delete" };
                             int nq = 0, badq = 0;
@@ -2763,7 +2769,7 @@ public static class CollectionScene
                                     }
                                 }
                             }
-                            CheckTrue(nq >= 8, $"量到了 8 颗钮的 quad 共 **{nq}** 张（`target` + 命中区，至少各一张）");
+                            CheckTrue(nq >= 9, $"量到了 9 颗钮（原版 8 颗 + 🔶 自设计默认卡组 1 颗）的 quad 共 **{nq}** 张（`target` + 命中区，至少各一张）");
                             // 🔴 **这条断言红的准确路径**（说清楚，别写成半真不假的）：
                             //    A85 之后**有两道**同时在保这个不变量 —— ① `ImageQuad.SetMaterial` 保留旧队列（通用）
                             //    ② 本窗 `ReassertButtonQueues()` 在状态翻转后钉回绝对值。**两道都去掉**才红
@@ -2771,38 +2777,81 @@ public static class CollectionScene
                             //    ⚠️ 只去掉其中一道仍然绿 —— 这不是「断言没用」，而是**两道保险**，
                             //    所以别把「删一处它不红」当成断言失灵（要证它带电，就把两处一起去掉）。
                             CheckTrue(badq == 0,
-                                      $"8 颗钮的**每一张** quad 都画在红底之上（核了 {nq} 张，红底队列 = {plateQ.RenderQueue}）"
+                                      $"9 颗钮的**每一张** quad 都画在红底之上（核了 {nq} 张，红底队列 = {plateQ.RenderQueue}）"
                                       + "：⛔ 换灰材质（`Everguild/UI/Greyscale` 自带 3000）不许把显式队列抹掉 —— "
                                       + "（把 `ImageQuad.SetMaterial` 的 `if (q >= 0) m.renderQueue = q;` **与**本窗的"
                                       + " `ReassertButtonQueues()` 两道**一起**去掉，这一条就红）：" + badqList);
                         }
                     }
-                    // 🆕 2026-10-04（A31）：**这三颗按 state 显隐** —— 收藏窗这条 = 原版 `DeckCollectionTab.OnItemSelected`
-                    //   = **state 0**（判据 → `Shell/DeckInfoPopup.cs` 文件头那张表）。state 0 下：
+                    // 🆕 2026-10-04（A31）：原版这三颗按 state 显隐 —— 收藏窗这条 = 原版 `DeckCollectionTab.OnItemSelected`
+                    //   = **state 0**（判据 → `Shell/DeckInfoPopup.cs` 文件头那张表）。state 0 下原版三颗：
                     //   `Edit Deck` 露（`state < 2`）· `Practice Deck` 露（`isPlayerDeck && state ∈ {0,2}`）·
                     //   `Select Deck` **不露** —— 原版判据是 `context.SelectButton != null`，而**6 个调用点全传 null**
                     //   （逐处实读 `DeckInfoContext__ctor` 的第 3 个实参）⇒ 本 build 里这颗钮从不出现。
+                    // 🔶 2026-12-28（会话462）：「默认卡组」是**自己设计（非原版）**的第四颗大钮 —— 复刻原版离线版
+                    //   `OnlineGameProbe.Post_DeckInfoControlsInitialize`（克隆 practiceButton 成 `DefaultDeckButton`、插在 practice 后一位）。
+                    //   它的显隐判据 = 跟 `practiceButton` 一致（离线版 `show = pgo.activeSelf; clone.SetActive(show)`）⇒ state 0 自有卡组**露**。
                     CheckTrue(pop.IsItemShown("Btn:Edit Deck"), "state 0 ⇒ `Edit Deck` **露着**（原版 `state < 2`）");
                     CheckTrue(pop.IsItemShown("Btn:Practice Deck"), "state 0 ⇒ `Practice Deck` **露着**（`isPlayerDeck && state∈{0,2}`）");
+                    CheckTrue(pop.IsItemShown("Btn:Default Deck"),
+                              "🔶 state 0 自有卡组 ⇒ `Default Deck` **露着**（显隐跟 practice：`isPlayerDeck && state∈{0,2}`）");
                     CheckTrue(!pop.IsItemShown("Btn:Select Deck"),
                               "state 0 ⇒ `Select Deck` **不露**（原版 `context.SelectButton != null`，而 6 个调用点全传 null）");
                     var pb = pop.Btn("Practice Deck");
-                    // 🔴 **2026-10-18（第四轮 P1）就地订正（铁律 5）**：期望值 `887.45`（= 三格全露时的中间那格）
-                    //   —— **不成立**。原版那三颗在一个 `HorizontalLayoutGroup(spacing 36 · MiddleRight)` 里，
-                    //   而 uGUI **只排 active 子件**；本夹具是 `state 0` 且 `SelectButtonProvided = false`
-                    //   ⇒ `Select Deck` 藏 ⇒ **只剩两颗，整体右移**：容器内容盒 `669.3..1770.7`（宽 1101.4），
-                    //   内容宽 `2×324.5 + 36 = 685` ⇒ 起点 = `669.3 + (1101.4−685) = 1085.70`
-                    //   ⇒ `Practice Deck` 中心 = `1085.70 + 162.25 = **1247.95**`（真机参照图：练习从 0.57 屏宽起）。
-                    //   实现 = `Shell/DeckInfoPopup.LayoutButtonRow()`（按可见集合重排，判据写在那个方法上）。
-                    CheckNear(pb != null ? MenuCheck.DesignPx(pb).x : -1f, 1247.95f, 1f,
-                              "`Practice Deck` 中心 x = **1247.95**（`Select Deck` 藏着 ⇒ 布局组只排两颗 ⇒ "
-                            + "右对齐到 1770.70：1085.70…1410.20）");
+                    var db = pop.Btn("Default Deck");
+                    var eb = pop.Btn("Edit Deck");
+                    // 🔴 **2026-12-28（会话462）就地改期望（铁律 5）**：本夹具是 `state 0`、自有卡组、`SelectButtonProvided = false`
+                    //   ⇒ 可见的 active 大钮从「练习 + 编辑」两颗变成「**练习 + 🔶 默认卡组 + 编辑**」三颗
+                    //   （`Shell/DeckInfoPopup.cs` 的 `Build()` 四格树序 Practice → Default → Edit → Select + `LayoutButtonRow()`）。
+                    //   uGUI HLG 只排 active 子件 ⇒ 三颗一起向右贴到 1770.70：内容宽 `3×324.5 + 2×36 = 1045.5`
+                    //   ⇒ 起点 = `1770.70 − 1045.5 = **725.20**` ⇒
+                    //     练习 725.20..1049.70（中心 **887.45**）
+                    //     默认卡组 1085.70..1410.20（中心 **1247.95**）
+                    //     编辑卡组 1446.20..1770.70（中心 1608.45 —— 保持改前所在的最右格）
+                    //   ⚠️ 旧期望「`Practice Deck` 中心 = 1247.95」是**改前只有练习+编辑两颗**（练习占最左格）的数；
+                    //      加了插在练习后一位的自设计默认钮后，**1247.95 现在是 `Default Deck` 的中心**，练习左移一格到 887.45。
+                    //   ⛔ 别把期望改回 1247.95 给 Practice（那会把「默认卡组没进布局/没显示」的旧行为当绿）。
+                    CheckNear(pb != null ? MenuCheck.DesignPx(pb).x : -1f, 887.45f, 1f,
+                              "`Practice Deck` 中心 x = **887.45**（state 0 自有卡组可见三颗：练习/默认卡组/编辑 ⇒ "
+                            + "右对齐到 1770.70：练习 725.20…1049.70）");
+                    CheckNear(db != null ? MenuCheck.DesignPx(db).x : -1f, 1247.95f, 1f,
+                              "🔶 `Default Deck`（自己设计（非原版）· 默认卡组）中心 x = **1247.95**"
+                            + "（插在练习后一位 ⇒ 三颗可见时占中间格 1085.70…1410.20）");
+                    CheckNear(eb != null ? MenuCheck.DesignPx(eb).x : -1f, 1608.45f, 1f,
+                              "`Edit Deck` 中心 x = **1608.45**（保持原最右格 1446.20…1770.70；改前改后同值）");
+                    // 🔶 命中/绘制一致性（自己设计那颗）：命中根挂 WindowButton、有透明 `Hit` quad、target=可见底 `Bg Default Deck`、
+                    //    命中框 = 它在 state0 三颗可见时实际所在的那一格 1085.70…1410.20 × 885.81…965.91，且与可见底同一块。
+                    {
+                        var defWb = db != null ? db.GetComponent<WindowButton>() : null;
+                        var defBgNode = FindChild(FindChild(pr, "Buttons"), "Bg Default Deck");
+                        var defBgQ = defBgNode != null ? defBgNode.GetComponent<ImageQuad>() : null;
+                        ImageQuad defHitQ = null;
+                        if (db != null)
+                            foreach (var q in db.GetComponentsInChildren<ImageQuad>(true))
+                                if (q != null && q.name == "Hit") { defHitQ = q; break; }
+                        CheckTrue(defWb != null && defWb.onClick != null && defBgQ != null && ReferenceEquals(defWb.target, defBgQ),
+                                  "🔶 `Default Deck` 命中根挂 `WindowButton`（onClick 非空 · target = 可见底 `Bg Default Deck`）");
+                        CheckTrue(defHitQ != null,
+                                  "🔶 `Default Deck` 有透明命中 quad `Hit`（`PointerLayer` 只认 `ImageQuad`）");
+                        float dhx1 = 0f, dhy1 = 0f, dhx2 = 0f, dhy2 = 0f, dbx1 = 0f, dby1 = 0f, dbx2 = 0f, dby2 = 0f;
+                        bool okDh = defHitQ != null && MenuDraw.QuadRectPx(defHitQ, out dhx1, out dhy1, out dhx2, out dhy2);
+                        bool okDb = defBgQ != null && MenuDraw.QuadRectPx(defBgQ, out dbx1, out dby1, out dbx2, out dby2);
+                        CheckTrue(okDh
+                                  && Mathf.Abs(dhx1 - 1085.70f) <= 0.6f && Mathf.Abs(dhx2 - 1410.20f) <= 0.6f
+                                  && Mathf.Abs(dhy1 - 885.81f) <= 0.6f && Mathf.Abs(dhy2 - 965.91f) <= 0.6f,
+                                  "🔶 `Default Deck` 命中框 = state0 三颗可见时中间那一格 **1085.70…1410.20 × 885.81…965.91**（设计 px）"
+                                + (okDh ? $"（现读 {dhx1:F2}…{dhx2:F2} × {dhy1:F2}…{dhy2:F2}）" : "（命中 quad 量不到）"));
+                        CheckTrue(okDh && okDb
+                                  && Mathf.Abs(dbx1 - dhx1) <= 0.5f && Mathf.Abs(dbx2 - dhx2) <= 0.5f
+                                  && Mathf.Abs(dby1 - dhy1) <= 0.5f && Mathf.Abs(dby2 - dhy2) <= 0.5f,
+                                  "🔶 `Default Deck` 可见底 `Bg Default Deck` 与命中区**同一块**（四边差 ≤0.5px ⇒ 看着在钮上就点得到）");
+                    }
                     var sb = pop.Btn("Select Deck");
                     // ⚠️ 量的是**关着的**那颗（`Transform.Find` 找得到关着的节点）—— `LayoutButtonRow()` 把
-                    //    **藏起来的复位到基线**（原三格里的第三格）⇒ 它停在 `1446.20…1770.70`、中心仍是 1608.45。
+                    //    **藏起来的复位到基线**（四格里的最后一格；与改前原三格的第三格同位）⇒ 它停在 `1446.20…1770.70`、中心仍是 1608.45。
                     //    🔴 别把这个数当成「布局排出来的」：它是**基线**，不看它在画面上有没有出现。
                     CheckNear(sb != null ? MenuCheck.DesignPx(sb).x : -1f, 1608.45f, 1f,
-                              "`Select Deck`（藏着）复位在**基线** = 三格里的第三格 ⇒ 中心 x = **1608.45**");
+                              "`Select Deck`（藏着）复位在**基线** = 四格里的最后一格（1446.20…1770.70）⇒ 中心 x = **1608.45**");
                     CheckTrue(pop.Opt("Delete") != null && pop.Opt("Switch Deck Info") != null
                               && pop.Opt("Share") != null && pop.Opt("Share On Chat") != null
                               && pop.Opt("Duplicate") != null, "`Deck Options` 五个圆钮都在");
@@ -4447,6 +4496,8 @@ public static class CollectionScene
                           "state 2 ⇒ **四颗同一条**（`Share` / `Share On Chat` / `Delete` / `Duplicate`）全藏");
                 CheckTrue(v2.IsItemShown("Btn:Practice Deck"),
                           "state 2 ⇒ `Practice Deck` **仍露**（原版 `isPlayerDeck && state ∈ {0,2}`）");
+                CheckTrue(v2.IsItemShown("Btn:Default Deck"),
+                          "🔶 state 2 自有卡组 ⇒ `Default Deck` **仍露**（显隐跟 practice 一致：`isPlayerDeck && state ∈ {0,2}`）");
                 CheckTrue(v2.IsItemShown("Opt:Switch Deck Info"), "`Switch Deck Info` **常显**（原版那件没看到 SetActive）");
                 CheckTrue(v2.Btn("Edit Deck") != null && v2.Opt("Delete") != null,
                           "…藏起来的那几颗**节点还在**（是 `SetActive(false)`，不是没建 —— 位置/命中区都还按原版摆着）");
@@ -4463,6 +4514,8 @@ public static class CollectionScene
                 mi0.OpenWindow(v3);
                 CheckTrue(v3.IsItemShown("Btn:Select Deck"),
                           "给了 `SelectButton` ⇒ `Select Deck` **露**（原版 `context.SelectButton != null`）");
+                CheckTrue(v3.IsItemShown("Btn:Default Deck"),
+                          "🔶 state 0 自有卡组即便给了 `SelectButton` ⇒ `Default Deck` 仍露（跟 practice；PC 离线版规格不对 SelectButton 特判 —— 安卓 JS 才特判）");
                 CheckTrue(!v2.IsItemShown("Btn:Select Deck"),
                           "…而没给的那一扇**不露**（两条一起才是判据；只断一条分不出「恒露」和「按判据露」）");
                 // ④ 🔴 **`isPlayerDeck` 那一半**（2026-10-04 补，X3 审查的 **R6**）：原版四颗圆钮与
@@ -4479,6 +4532,8 @@ public static class CollectionScene
                           + " —— 把 `mine` 写成恒 `true` 只有这一条会红");
                 CheckTrue(!v4.IsItemShown("Btn:Practice Deck"),
                           "…而且 `Practice Deck` **也藏**（原版 `isPlayerDeck && state ∈ {0,2}`）");
+                CheckTrue(!v4.IsItemShown("Btn:Default Deck"),
+                          "🔶 …`isPlayerDeck = false` 时 `Default Deck` **也藏**（跟 practice 同一条判据；预组/他人分享详情不显示）");
                 CheckTrue(v4.IsItemShown("Btn:Edit Deck"),
                           "…但 `Edit Deck` **照旧露**（原版只看 `state < 2`，与 `isPlayerDeck` 无关 —— 别把它也乘进去）");
                 // ⑤ 🔴 **`Practice Deck` 那一行不能恒 true**（R6 的反例①）：state 0 与 state 2 **两态都该露**
@@ -4490,6 +4545,8 @@ public static class CollectionScene
                 CheckTrue(!v5.IsItemShown("Btn:Practice Deck"),
                           "state 1（Import）⇒ `Practice Deck` **藏**（原版 `state ∈ {0,2}`）"
                           + " —— 只看 state 0/2 的话这一行写成恒 `true` 也全绿");
+                CheckTrue(!v5.IsItemShown("Btn:Default Deck"),
+                          "🔶 state 1（Import）⇒ `Default Deck` **藏**（跟 practice 一致；只有 state 0/2 自有卡组才露）");
                 CheckTrue(v5.IsItemShown("Btn:Edit Deck"),
                           "…而 `Edit Deck` **仍露**（`state < 2`）—— 与 state 2 正好两态对比"
                           + "（判据写成 `state < 3` 或 `<= 1` 都在这一条上红）");
@@ -9083,8 +9140,9 @@ public static class CollectionScene
                         //        （⇒ 绝对矩形 `875, 844.50 → 1045, 894.50`）
                         // 🔴 期望值**从原版五元组现算**（`UguiRect.Child` = 本工程唯一那份锚点算法），⛔ **不读**
                         //    `CardDetailPopup.CcSg*` / `CcBg*` 那一族常量（那是自证）。
-                        // 🔴 **两态都走**：本夹具默认 `spares = 9 > 0`（`CardProgress.Owned` 的「给足」口径）
-                        //    ⇒ 先断 dup 支；再把拥有数压到 = 卡组上限（⇒ `spares == 0`）重建、断 single 支；
+                        // 🔴 **两态都走（会话462新口径）**：本夹具这张是 **非传说督军（rare hero，分卡型上限 1）**，
+                        //   真实库存基线 2 张 ⇒ `spares = 2 − min(2,1) = 1 > 0`，所以默认仍先走 dup 支；
+                        //   再用生产 AddOwned 把拥有数压到 = 分卡型上限 1（⇒ `spares == 0`）重建、断 single 支；
                         //    最后**原样还原**（数量 + 重建）—— 不给后面的断言与 `Shoot` 留个怪状态。
                         // **改坏法**（各红在不同的一条上）：
                         //   ① 回到「只改名、沿用它那套几何/字号」⇒「框 170×50」那条 + fs 那三条红；
@@ -9117,7 +9175,7 @@ public static class CollectionScene
 
                             var cnt2 = cd.Counter;
                             CheckTrue(cnt2 != null, "`Card Counter` 在（两支共同的父）");
-                            // ---------- ① dup 支（本夹具当前状态：`spares = 9 > 0`）----------
+                            // ---------- ① dup 支（本夹具当前状态：原始库存 2、非传说督军上限 1 ⇒ `spares = 1 > 0`）----------
                             var dupNode = FindChild(cnt2, "Duplicate Counter");
                             CheckTrue(dupNode != null,
                                       "★ `spares > 0` ⇒ **`Duplicate Counter` 那一支**（原版 `duplicateCounterContent.SetActive(1)`）");
@@ -9143,8 +9201,8 @@ public static class CollectionScene
                             int sgOwned = CardProgress.Owned(cd.Card.Id, cd.Card.Rarity);
                             int sgDelta = sgCap - sgOwned;               // ⇒ 拥有 = 卡组上限 ⇒ `spares == 0`
                             CardProgress.AddOwned(cd.Card.Id, cd.Card.Rarity, sgDelta);
-                            Check(CardProgress.Spares(cd.Card.Id, cd.Card.Rarity), 0,
-                                  $"（前提）拥有数 {sgOwned} → {sgCap} ⇒ `spares == 0`（原版换支的那个条件）");
+                            Check(CardProgress.Spares(cd.Card.Id, cd.Card.Rarity, cd.Card.Type), 0,
+                                  $"（前提）拥有数 {sgOwned} → {sgCap}（按卡型上限）⇒ `spares == 0`（原版换支的那个条件）");
                             cd.ShowCard(cd.Card);                        // 计数条按当前 `CardProgress` 重建
                             var cnt3 = cd.Counter;
                             var sgNode = FindChild(cnt3, "Single Counter");
@@ -9709,7 +9767,7 @@ public static class CollectionScene
                                 + "）—— 自检里 `_persist = false`（`ResetForTest`）⇒ `Save()` 是空操作；"
                                 + "⛔ 别让自检改写开发机上的玩家存档");
                         int lv0 = CardProgress.Level(cd.Card.Id);
-                        bool canUp = CardProgress.CanUpgrade(cd.Card.Id, cd.Card.Rarity);
+                        bool canUp = CardProgress.CanUpgrade(cd.Card.Id, cd.Card.Rarity, cd.Card.Type);
                         // ============================================================ 🆕 2026-10-18：「降级」钮
                         // 用户拍板改法（判据 → `资料/普查产出_1018/W8_副本升级面板_按用户口径.md` §二）：
                         //   一颗钮改**两颗并列**（『降级』`DowngradeHit` / 『升级』`UpgradeHit`）；
@@ -9800,7 +9858,7 @@ public static class CollectionScene
                                 Check(CardProgress.Level(cd.Card.Id), lv0,
                                       $"点了 `Upgrade` ⇒ 等级**不变**（仍是 {lv0}）—— 等级没满（钮可点），"
                                     + $"但 `DoUpgrade` 的 `CanUpgrade` 闸拦下了（多余副本 "
-                                    + $"{CardProgress.Spares(cd.Card.Id, cd.Card.Rarity)} < 需要 "
+                                    + $"{CardProgress.Spares(cd.Card.Id, cd.Card.Rarity, cd.Card.Type)} < 需要 "
                                     + $"{CardProgress.NeedCopies[lv0 + 1]}）");
                             }
                             else
@@ -11461,7 +11519,7 @@ public static class CollectionScene
                 bool belowMax1 = lv1 < CardProgress.MaxLevel;
                 CheckTrue(upb1 != null && upb1.Interactable == belowMax1,
                           $"★ `{want}`：`Upgrade` 那颗钮的可交互度 = 「等级 < {CardProgress.MaxLevel}」（{belowMax1}；"
-                          + $"等级 {lv1}、多余副本 {CardProgress.Spares(cd.Id, cd.Rarity)}）"
+                          + $"等级 {lv1}、多余副本 {CardProgress.Spares(cd.Id, cd.Rarity, cd.Type)}）"
                           + $"—— 拿 `{cd.Name}` 试的");
                 // 同一处：用户 2026-10-18 把一颗钮改成两颗 ⇒「降级」那颗**必须也在**（缺了就是改法没落地）
                 CheckTrue(dw.DowngradeHit != null,
@@ -13440,7 +13498,7 @@ public static class CollectionScene
             }
 
             B97W6Assert.Run(win); _sink.Pass += B97W6Assert.Pass; _sink.Fail += B97W6Assert.Fail; B99W2Assert.Run(null, win); _sink.Pass += B99W2Assert.Pass; _sink.Fail += B99W2Assert.Fail; B103F5_Assert.Run(); _sink.Pass += B103F5_Assert.Pass; _sink.Fail += B103F5_Assert.Fail; B103F6_Assert.Run(); _sink.Pass += B103F6_Assert.Pass; _sink.Fail += B103F6_Assert.Fail; B104_P4_Assert.Run(); _sink.Pass += B104_P4_Assert.Pass; _sink.Fail += B104_P4_Assert.Fail; B104_P4_Assert.RunUi(WindowsManager.Get()); _sink.Pass += B104_P4_Assert.Pass; _sink.Fail += B104_P4_Assert.Fail; B107_W14_Assert.RunCollection(win); _sink.Pass += B107_W14_Assert.Pass; _sink.Fail += B107_W14_Assert.Fail; B108A4_Assert.Run(); _sink.Pass += B108A4_Assert.Pass; _sink.Fail += B108A4_Assert.Fail; CheckUI21Measure(win); CheckB326Uv1(win); B117_WCOLL_Assert.Run(); _sink.Pass += B117_WCOLL_Assert.Pass; _sink.Fail += B117_WCOLL_Assert.Fail; B141_W53_Assert.Run(win); _sink.Pass += B141_W53_Assert.Pass; _sink.Fail += B141_W53_Assert.Fail; B108A4_Assert.RunCollectionCloseScrolls(win); _sink.Pass += B108A4_Assert.Pass; _sink.Fail += B108A4_Assert.Fail; B117F14_Assert.Run(); _sink.Pass += B117F14_Assert.Pass; _sink.Fail += B117F14_Assert.Fail; B117_WPOPUP_Assert.Run(); _sink.Pass += B117_WPOPUP_Assert.Pass; _sink.Fail += B117_WPOPUP_Assert.Fail; B117_WCARD_Assert.Run(); _sink.Pass += B117_WCARD_Assert.Pass; _sink.Fail += B117_WCARD_Assert.Fail;   // 🆕 2026-11-02（调度台代接线 · B117-WWIREB）：收藏窗卡格几何 `B117_WCOLL`（**接在 `B108A4_Assert.RunCollectionCloseScrolls(win)` 之前** —— 那样 D 组才可能量到活窗；A/B/C 是纯几何、随时可跑，D 组无活窗 / 卡池没画时印「未验」并计入 `Unverified`，不静默）· 菜单详情窗卡档 `B117_WPOPUP` · 卡面字号/阴影/命中 `B117_WCARD`（**`B117_WCARD` 放最后** —— 它会临时 `Loc.PersistOverride = true` + `SetLanguage(Chinese)`，`finally` 还原）。同一物理行追加 ⇒ 行数零变化   // 🆕 B97_W6：收藏窗卡池 ban 徽标（196.875px / 0.8×0.2 字框 / 默认关）；判据 → 判据/B97_藏卡ban徽标_施工单.md ｜ 🆕 2026-10-31（B107_W27）：同一物理行再追加 `B107_W14_Assert.RunCollection(win)`（N84 关窗重开回初值；**必须排在所有筛选断言之后** —— 它会复位三份 static 筛选；判据 → 报告/B107_W14.md §四·1）｜ 🆕 2026-11-05（`B150`）：`B141_W53_Assert.Run(win)` 从本节末尾**挪到本行**、排在 `B108A4_Assert.RunCollectionCloseScrolls(win)` **之前** —— 后者会真 `Close()` 三轮并让 `ReapClosedWindows` 销毁那台窗，之后传进去的 `win` 是 Unity 假 null（同一隐患的 `CheckB326Uv1(win)` 早已在本行更前面）
-            Q2_Assert.Run(); _sink.Pass += Q2_Assert.Pass; _sink.Fail += Q2_Assert.Fail; B110_F1_Assert.Run(); _sink.Pass += B110_F1_Assert.Pass; _sink.Fail += B110_F1_Assert.Fail; B110_F2_Assert.Run(); _sink.Pass += B110_F2_Assert.Pass; _sink.Fail += B110_F2_Assert.Fail; B111_S2_Assert.Run(); _sink.Pass += B111_S2_Assert.Pass; _sink.Fail += B111_S2_Assert.Fail; B112_G_Assert.Run(); _sink.Pass += B112_G_Assert.Pass; _sink.Fail += B112_G_Assert.Fail; B113_G3_Assert.Run(); _sink.Pass += B113_G3_Assert.Pass; _sink.Fail += B113_G3_Assert.Fail; B121_C1_Assert.Run(); _sink.Pass += B121_C1_Assert.Pass; _sink.Fail += B121_C1_Assert.Fail; B121_C2_Assert.Run(); _sink.Pass += B121_C2_Assert.Pass; _sink.Fail += B121_C2_Assert.Fail; B121_C3_Assert.Run(); _sink.Pass += B121_C3_Assert.Pass; _sink.Fail += B121_C3_Assert.Fail; B121_COLL16_Assert.Run(); _sink.Pass += B121_COLL16_Assert.Pass; _sink.Fail += B121_COLL16_Assert.Fail; B121_COLLFIX_Assert.Run(); _sink.Pass += B121_COLLFIX_Assert.Pass; _sink.Fail += B121_COLLFIX_Assert.Fail; B141W32_Assert.Run(); _sink.Pass += B141W32_Assert.Pass; _sink.Fail += B141W32_Assert.Fail; B141_W14_Assert.Run(); _sink.Pass += B141_W14_Assert.Pass; _sink.Fail += B141_W14_Assert.Fail; CollectionTabs_Assert.Run(); _sink.Pass += CollectionTabs_Assert.Pass; _sink.Fail += CollectionTabs_Assert.Fail; int total = _sink.Pass + _sink.Fail + B121_C1_Assert.Unverified;   // 🆕 2026-11-04（B140_WG）：把 `B121_C1_Assert` 的「未验」并入宿主合计（原来只累加 Pass/Fail ⇒「未验」永不显形、静默；判据 → `判据/B140_对账_G3_界面与收藏.md` §二·2「附带缺陷」）
+            Q2_Assert.Run(); _sink.Pass += Q2_Assert.Pass; _sink.Fail += Q2_Assert.Fail; B110_F1_Assert.Run(); _sink.Pass += B110_F1_Assert.Pass; _sink.Fail += B110_F1_Assert.Fail; B110_F2_Assert.Run(); _sink.Pass += B110_F2_Assert.Pass; _sink.Fail += B110_F2_Assert.Fail; B111_S2_Assert.Run(); _sink.Pass += B111_S2_Assert.Pass; _sink.Fail += B111_S2_Assert.Fail; B112_G_Assert.Run(); _sink.Pass += B112_G_Assert.Pass; _sink.Fail += B112_G_Assert.Fail; B113_G3_Assert.Run(); _sink.Pass += B113_G3_Assert.Pass; _sink.Fail += B113_G3_Assert.Fail; B121_C1_Assert.Run(); _sink.Pass += B121_C1_Assert.Pass; _sink.Fail += B121_C1_Assert.Fail; B121_C2_Assert.Run(); _sink.Pass += B121_C2_Assert.Pass; _sink.Fail += B121_C2_Assert.Fail; B121_C3_Assert.Run(); _sink.Pass += B121_C3_Assert.Pass; _sink.Fail += B121_C3_Assert.Fail; B121_COLL16_Assert.Run(); _sink.Pass += B121_COLL16_Assert.Pass; _sink.Fail += B121_COLL16_Assert.Fail; B121_COLLFIX_Assert.Run(); _sink.Pass += B121_COLLFIX_Assert.Pass; _sink.Fail += B121_COLLFIX_Assert.Fail; DeckDefaultButton_Assert.Run(); _sink.Pass += DeckDefaultButton_Assert.Pass; _sink.Fail += DeckDefaultButton_Assert.Fail; B141W32_Assert.Run(); _sink.Pass += B141W32_Assert.Pass; _sink.Fail += B141W32_Assert.Fail; B141_W14_Assert.Run(); _sink.Pass += B141_W14_Assert.Pass; _sink.Fail += B141_W14_Assert.Fail; CollectionTabs_Assert.Run(); _sink.Pass += CollectionTabs_Assert.Pass; _sink.Fail += CollectionTabs_Assert.Fail; int total = _sink.Pass + _sink.Fail + B121_C1_Assert.Unverified;   // 🆕 2026-11-04（B140_WG）：把 `B121_C1_Assert` 的「未验」并入宿主合计（原来只累加 Pass/Fail ⇒「未验」永不显形、静默；判据 → `判据/B140_对账_G3_界面与收藏.md` §二·2「附带缺陷」）
             if (_sink.Fail == 0) Debug.Log(P + $"=== 结束：{_sink.Pass}/{total} 全过 ✅ ===" + (B121_C1_Assert.Unverified > 0 ? $"（另有**未验 {B121_C1_Assert.Unverified} 条**：单独计数、⛔ 不算通过也不算红 —— 见行首 `B121C1 … 未验`）" : ""));
             else
             {

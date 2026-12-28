@@ -272,6 +272,8 @@ namespace CardPresentation
         /// 合并办法写在 `WindowsManager.OpenByRef` 的注释里。</summary>
         public ChatPanel OpenChat()
         {
+            // 🆕 会话462（用户口径）：离线游客不可打开聊天（社交窗本身也已在游客态不可开；此处双保险）。账号态照旧。
+            if (!AccountGuestPolicy.ChatAllowed) { Debug.Log("[Social][AccountGate] 离线游客：OpenChat 被拒（登录账号后可用）"); return null; }
             // 🆕 **2026-10-31（B107_W21 · N92 生产入口）**：原版 `ChatPreview.OpenChat` **不是恒 Global** ——
             //   它把**自己实例上的序列化字段 `channelType`** 塞进 `ChatPanelContext.startingChannel`
             //   （`out_cpp2il_dev_ilspy/ChatPreview.cs:123-124` / `:330-331`），再 `OpenWindow(chatWindow, ctx)`。

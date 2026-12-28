@@ -1,5 +1,9 @@
 // InventoryPartial_B112G.cs — 执行代理 `B112_G`（2026-11-01 · 第一百一十一会话第 2 波）· 账 `B-84`
 //
+// 🔴 **会话462 改口径（覆盖下文历史「给足 ≥10」描述）**：用户定按原版真实库存 2 张/卡。新档由 `CardsState` 直接播 2 张；
+//    本历史迁移的期望基线改为 `CardProgress.OriginalCopiesPerCard`，且只把 <=0 当候选，合法持有的 1 张（卖过多余副本）
+//    不再被抬回。旧盘已有的 x11/x10 库存/ `_owned` 旧值不会被本迁移自动重算（见交付报告待拍板项）。
+//
 // ============================ 这一段补的是什么 ============================
 //  `B-14`（`B111_S2`）只堵住了**未来**的坏写入：`CardInventory.Add` 现在会先播种
 //  （`Inventories.EnsureCardsSeededForCardAdd()`）。但**已经写坏的盘上档不会自愈** ——
@@ -74,14 +78,11 @@ namespace CardPresentation
     // ============================================================ ② 一次性迁移
     public static partial class Inventories
     {
-        /// <summary>「确定坏」的哨兵值 —— `B-84` 记的就是这个 1（`B-14` 修之前 `CardInventory.Add`
-        /// 给新卡建的第一条数量 = 奖励数量 1，之后播种那句 `if (Cards.Get(c) != null) continue;` 永远跳过它）。
-        /// <para>为什么「1」一定是坏的：全解锁口径下基准量 = `DeckCap(rarity) + 9`，**恒 ≥ 10**；
-        /// 而且本工程**没有任何**扣卡路径（升级只做「够不够」检查、不真扣 —— 见 `CardDetailPopup.DoDowngrade`
-        /// 的注释「不消耗任何东西」）⇒ 合法值不可能落到 1。</para>
-        /// <para>🆕 2026-11-01 `B-161`：**它现在只是「卡池查不到时」用来判「确定坏」的地板**，不再是修复判据 ——
-        /// 修复判据是「**低于基准量**」（见 <see cref="ExpectedCardAmount"/>）。`1 < 数量 < 基准量` 同样是坏的。</para></summary>
-        public const int BadCardAmountSentinel = 1;
+        /// <summary>会话462：「确定坏」的哨兵值改为 **0**。原版真实库存口径下新档每卡播 2 张；出售只扣超过卡组上限的
+        /// 多余副本（`Spares = owned - min(owned, DeckCap(rarity,type))`），合法持有最低仍 ≥1（督军/传奇卖 1 张后余 1），
+        /// 所以旧值 1 不再是坏行；新播种/正常加卡不会写出 0，迁移只把 <c>&lt;= 0</c> 当候选。
+        /// （历史：旧「给足」口径曾把 1 当唯一坏值，见文件头会话462说明。）</summary>
+        public const int BadCardAmountSentinel = 0;
 
         /// <summary>迁移备份的后缀：`<档>.B112G-bak-<UTC 时间戳>`（**与档同目录** ⇒ 回滚 = 改名回来）。</summary>
         public const string MigrationBackupSuffix = ".B112G-bak-";
@@ -155,7 +156,9 @@ namespace CardPresentation
                     }
                     int want = ExpectedCardAmount(d);
                     expectedById[kv.Key] = want;
-                    if (kv.Value < want) bad.Add(kv.Key);          // ★ `1 < 数量 < 基准量` 现在也进 bad
+                    // 会话462：真实库存基线改为 2，合法持有 1 张（如传奇/督军卖掉 1 张多余副本后）不得再被当坏行抬回。
+                    // 只把确定不可能持有的 <=0 当候选；仍须通过下方「播种后 >=2」复核才写盘。
+                    if (kv.Value <= 0) bad.Add(kv.Key);
                 }
 
                 var sb = new System.Text.StringBuilder();
@@ -334,11 +337,39 @@ namespace CardPresentation
         /// （那一条也吃不到 `CardDef.Type`）—— 否则督军那张「期望 10 / 播种实际给 11」差 1，会误判成没修好。</para></summary>
         static int ExpectedCardAmount(RuleEngine.CardDef c)
         {
-            return CardProgress.DeckCap(c.Rarity)
-                 + (CardProgress.NeedCopies[CardProgress.MaxLevel] - CardProgress.NeedCopies[1]);
+            // 会话462：播种口径改为原版真实库存（每张 2 张）；旧「给足 = DeckCap+9」基准作废。
+            // 合法持有 1 张不再算坏（调用点只筛 <=0）；本式只供复核「播种后是否回到真实库存基线」。
+            return CardProgress.OriginalCopiesPerCard;
         }
 
-        /// <summary>把一个档复制成 `<档>.B112G-bak-<stamp>`（**名字撞了就在末尾加 `-2` / `-3` …**，见下）。
+        // ============================================================ 会话462：旧库存档一次性重置（用户拍板「重置旧档库存」）
+        /// <summary>旧库存档备份后缀。原文件原样复制，不覆盖更早备份；已有同名则加 `-2`/`-3`…。</summary>
+        public const string OwnedResetBackupSuffix = ".bak_s462_ownedreset";
+
+        /// <summary>把即将被库存基线迁移改写的旧档原样备份（`File.Copy`，保留原字节）。文件本来不存在 ⇒ 返回 true、bak=null；
+        /// 存在但复制失败/异常 ⇒ 返回 false（调用方必须放弃重置并出声，⛔ 不允许无备份毁旧档）。</summary>
+        internal static bool BackupFileForOwnedReset(string path, out string backupPath)
+        {
+            backupPath = null;
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return true;
+                string root = path + OwnedResetBackupSuffix;
+                backupPath = root;
+                for (int i = 2; i <= 100 && System.IO.File.Exists(backupPath); i++) backupPath = root + "-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (System.IO.File.Exists(backupPath)) { backupPath = null; return false; }
+                System.IO.File.Copy(path, backupPath, false);
+                return true;
+            }
+            catch (Exception e)
+            {
+                UnityEngine.Debug.LogError("[OwnedReset] 备份旧库存档失败（" + path + "）：" + e.Message + " ⇒ 本次不重置、不写新版本标记");
+                backupPath = null;
+                return false;
+            }
+        }
+
+        /// <summary>把一个档复制成 `<档>.B112G-bak-<stamp>`（**名字撞了就在末尾加 `-2` / `-3` …**，见下）。</summary>
         /// <returns>`true` = 备份好了**或者本来就没有那个文件**（没有可回滚的旧档 ⇒ 不需要备份）；
         /// `false` = 文件在、但复制失败。</returns></summary>
         static bool BackupOne(string path, string stamp, out string backupPath)

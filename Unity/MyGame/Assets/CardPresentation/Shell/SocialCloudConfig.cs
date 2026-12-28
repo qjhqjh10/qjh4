@@ -2,10 +2,12 @@
 //
 // 🔶 自己设计（非原版 · 服务器相关）：原版 Warpforge 的账号 / 好友 / 聊天 / 邀请 / 联盟都由官方 PlayFab / Photon 后端提供，
 //    官方已关服，本地复刻没有任何官方社交服务器。本类属于「可选的自建云社交增强」的客户端配置层，全部是自设计，不是官方行为。
-//    口径：**默认关闭** —— 不开开关时零网络、零 GameObject、零线程，现有离线本地模拟逐字不变。
+//    🆕 会话462（用户会话461拍板）：**真实 Player 默认启用**（FromEnvironment 未设开关就用 SocialCloudDefaults.ProductionBaseUrl）；
+//    显式 WF_REPLICA_SOCIAL_CLOUD=0 才回退旧离线零网络。Parse(Func)/InstallForTest 仍默认关（Editor 单测不意外连生产）。
+//    启用只代表配置可用；启动不自动联网，首次点注册/登录或恢复已登录会话才发请求。
 //
 // 只读进程环境变量（每次 FromEnvironment 现读一次，不写回、不缓存到磁盘、不读硬件号）：
-//   WF_REPLICA_SOCIAL_CLOUD        开关：只有 "1" / "on" / "true"（忽略大小写与首尾空白）才算开；未设 / 其它一律关
+//   WF_REPLICA_SOCIAL_CLOUD        开关（FromEnvironment）：未设=默认开；"1"/"on"/"true"=开；"0"/"off"/"false"/其它=关
 //   WF_REPLICA_SOCIAL_URL          基址，如 https://host/t/<token> 或 http://127.0.0.1:port/t/<token>（测试用回环）
 //                                  拒绝：空、非 http(s)、明文 http 且主机不是回环（127.0.0.1 / localhost / ::1）、带用户信息、带查询/片段
 //                                  （基址里可能含路径令牌 ⇒ 本类不进日志；日志只用 DescribeEndpointForLog() 的 scheme://authority）
@@ -13,9 +15,10 @@
 //   WF_REPLICA_SOCIAL_HEARTBEAT_MS 在线 presence.beat 间隔毫秒，默认 10000，夹到 2000..25000；非数字 ⇒ 默认
 //   WF_REPLICA_SOCIAL_DEV          可选：安装 id 覆盖（只进请求体 dev 字段，不进日志原值）
 //
-// ⛔ 不写死任何真实服务器 IP / 令牌。⛔ 不在这里碰 PlayerPrefs / Resources（安装 id 的解析在 SocialCloudRuntime，且只在启用后、主线程上）。
+// ⛔ 业务代码/日志不复制生产 IP/令牌；唯一内置真源 = 生成的 Shell/SocialCloudDefaults.g.cs（会话462）。⛔ 不在这里碰 PlayerPrefs / Resources（安装 id 的解析在 SocialCloudRuntime，且只在启用后、主线程上）。
 using System;
 using System.Globalization;
+using UnityEngine;
 
 namespace CardPresentation
 {
@@ -61,10 +64,17 @@ namespace CardPresentation
             DevOverride = "";
         }
 
-        /// <summary>从进程环境变量现读配置。任何异常都按「关闭」处理（不抛）。</summary>
+        /// <summary>从进程环境变量现读配置。任何异常都按「关闭」处理（不抛）。
+        /// 🆕 会话462（用户会话461拍板）：生产 Player **默认启用** D4 自有云端点（基址只来自 SocialCloudDefaults.g.cs 一处）。
+        ///   · WF_REPLICA_SOCIAL_CLOUD 未设/空白 ⇒ 默认开；显式 0/off/false/no ⇒ 关（回退排障）；1/on/true ⇒ 开。
+        ///   · WF_REPLICA_SOCIAL_URL 非空 ⇒ 覆盖内置基址（测试回环/灰度）；空 ⇒ 用内置生产基址。
+        ///   · Parse(Func) 纯函数版仍保持「未显式开=关」的旧语义（Editor 单测/InstallForTest 不意外连生产）。</summary>
         public static SocialCloudConfig FromEnvironment()
         {
-            return Parse(ReadProcessEnv);
+            // Editor 自检宿主：默认关（除非显式设 env 开关）—— 旧 Editor 断言不因默认启用而走云分支/打生产；
+            // 真实 Player（Application.isEditor=false）才默认开 + 内置生产基址。纯逻辑默认开由 ParseCore(..., true, dummy) 自检。
+            if (Application.isEditor) return Parse(ReadProcessEnv);
+            return ParseCore(ReadProcessEnv, true, SocialCloudDefaults.ProductionBaseUrl);
         }
 
         static string ReadProcessEnv(string name)
@@ -73,17 +83,24 @@ namespace CardPresentation
             catch (Exception) { return null; }
         }
 
-        /// <summary>纯函数版解析（自检注入取值的字典，不动进程环境）。</summary>
+        /// <summary>纯函数版解析（自检注入取值的字典，不动进程环境）。默认关（旧语义，保 Editor 断言）。</summary>
         public static SocialCloudConfig Parse(Func<string, string> env)
+        {
+            return ParseCore(env, false, null);
+        }
+
+        /// <summary>🆕 会话462：显式指定「未设开关时默认开/关」与默认基址的纯函数核心。FromEnvironment 传默认开+内置生产基址。</summary>
+        public static SocialCloudConfig ParseCore(Func<string, string> env, bool defaultOn, string defaultBaseUrl)
         {
             var c = new SocialCloudConfig();
             if (env == null) return c;
 
             string flagRaw = SafeGet(env, EnvEnabled);
-            c.FlagOn = IsEnabledFlag(flagRaw);
-            if (!c.FlagOn) return c;                       // 默认关：其余 env 一概不看
+            c.FlagOn = (defaultOn && string.IsNullOrWhiteSpace(flagRaw)) ? true : IsEnabledFlag(flagRaw);
+            if (!c.FlagOn) return c;                       // 显式关：其余 env 一概不看
 
             string urlRaw = SafeGet(env, EnvUrl);
+            if (string.IsNullOrWhiteSpace(urlRaw) && !string.IsNullOrEmpty(defaultBaseUrl)) urlRaw = defaultBaseUrl;
             string normalized, urlErr;
             if (!TryNormalizeBaseUrl(urlRaw, out normalized, out urlErr))
             {
