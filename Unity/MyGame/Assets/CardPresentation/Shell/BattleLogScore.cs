@@ -283,6 +283,52 @@ namespace CardPresentation
             n.Season = res.Season;
         }
 
+        // ============================================================ 旧 `RankedData` 排位闸（🆕 会话463 · BG-05）
+        // 这是**旧字段**（`RankedData` 的 `points / isRanked / lossStreak / season / savedTier`）的准入判据，与上面新 Score 的
+        // `Compute` / `LocalRankedLedger` **完全无关**：⛔ 不读旧字段、不改新账本输出、不动任何数值/公式。
+        // 真源（原版假服务器两份逐字同口径的实现）：
+        //   · `E:/warpforge/05_工具/server/server.py:8041-8071` 与 `WfOfflineProbe/Server/InjectionPipeline.cs:1334-1358`：
+        //     排位结算只挂在 `OnRankedV2MatchFinished` / `OnRankedV3MatchFinished`（经典 → `state.ranked`）与
+        //     `OnFastModeMatchFinished`（小冲突 → 独立的 `state.ranked_fast`）三支上；
+        //     `onPracticeMatchFinished(520)` / 教程 / 选秀等根本不在排位分支里。
+        //   · 平局：三分支都先 `if (... && draw) log(...)`，随后只在 `!draw` 时调用 `_ranked_apply_result` / `Ranked.ApplyResult`
+        //     ⇒ 平局对哪本账都不落一笔（旧 `ApplyMatchResult` 自己会把平局算 +1 连败，所以**闸必须挡在调用前**）。
+        //   · 经典非排位（`isRanked=false`）：`_ranked_apply_result` 入口 `if not is_ranked:` 只回显旧分（`server.py:7839-7842`；
+        //     `Ranked.cs:307-312` 同）⇒ rating / streak / 战绩统统不动。
+        //   · 小冲突：假服务器写的是**另一本** `ranked_fast`（`server.py:7835` 的 `r = self.state.ranked_fast if fast else self.state.ranked`；
+        //     本地对应的新账本就是 `LocalRankedLedger` 的 `_localFast`，由 `Compute` 的 `case GameMode.Skirmish` 结算）。
+        //     旧 `RankedData` 的旧字段只对应经典 `state.ranked` ⇒ 小冲突**不该**碰它（更不该因全局 `IsRanked` 开着而碰）。
+        //   · 联机：分数由服务端权威，本机不结算（驱动原有 `_net == null` 闸）；回放不是真打（驱动原有 `_replaySession` 闸）。
+        //   · `RankedData.cs` 的注释说平局 +1 是原版客户端 `RankedV3Event.OnMatchFinished` 的本地半边；这里照的是**假服务器**
+        //     收局口径（会话451 报告 §四点名「与假服务器平局跳过不同」）。旧 `ApplyMatchResult` 本体语义**原样保留**，只在闸后调用。
+
+        /// <summary>🆕 会话463（BG-05）：本局是否允许调用旧 `RankedData.ApplyMatchResult`（只读纯函数；无场景/存档副作用）。
+        /// <para>允许 ⇔ `mode == Classic` ∧ `!online` ∧ `!replay` ∧ `classicRanked`（全局 `RankedData.IsRanked`）∧
+        /// 结果是非平局（`Victory` / `Defeat`）。其余十四档 `GameMode`（小冲突 / 两种练习 / 教程 / 选秀 ClosedDeck /
+        /// 回放 / 其它）一律不允许 —— 不再只看全局 `IsRanked`。</para>
+        /// <para><paramref name="classicRanked"/> 在驱动里传的就是 `RankedData.IsRanked`；独立成参数是为了可测且不让本纯函数读存档。</para></summary>
+        public static bool LegacyRankedGate(GameMode mode, bool online, bool replay, bool classicRanked, BattleLogData.Outcome outcome)
+        {
+            if (online || replay) return false;
+            if (mode != GameMode.Classic) return false;
+            if (!classicRanked) return false;
+            if (outcome != BattleLogData.Outcome.Victory && outcome != BattleLogData.Outcome.Defeat) return false;
+            return true;
+        }
+
+        /// <summary>🆕 会话463（BG-05）：旧排位闸的**唯一执行口**（生产调用点 = `BattleDriver.ShowEndPanelAndFreezeInput` 的收局段）。
+        /// 先过 <see cref="LegacyRankedGate"/>；过了才原样调用 <see cref="RankedData.ApplyMatchResult"/>（公式/落盘均未改）。
+        /// 没过 ⇒ 返回 <c>false</c>、<paramref name="score"/> 为 default、旧字段与新账本都不被读写。
+        /// ⚠️ 本方法**不碰** `localClassic / localFast`，也不改 `Compute` 的新 Score 逐分输出。</summary>
+        public static bool TrySettleLegacyRanked(GameMode mode, bool online, bool replay, bool classicRanked,
+                                                 BattleLogData.Outcome outcome, out RankedMatchScore score)
+        {
+            score = new RankedMatchScore();
+            if (!LegacyRankedGate(mode, online, replay, classicRanked, outcome)) return false;
+            score = RankedData.ApplyMatchResult(outcome);
+            return true;
+        }
+
         /// <summary>组装一条 `BattleLogData.Match`（`BattleDriver.RecordBattleLog` 与自检口共用；唯一写 Score/新 int 字段的地方）。</summary>
         public static BattleLogData.Match BuildMatch(RecordInput inp)
         {

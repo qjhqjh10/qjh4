@@ -437,8 +437,10 @@ namespace CardPresentation
         //     单机小冲突非平局 → fast；其余（练习/教程/其它/平局/非排位）不改账本；联机/回放不结算。
         //   · 算法本体与逐条取舍 → `Shell/LocalRankedLedger.cs` 文件头。平局不调（`Apply` 只读回显、`Changed=false`）；
         //     非排位传 `isRanked=false`（同上）。只有 `Changed==true` 才 `SaveNow()`。
-        //   · ⚠️ 旧闸（本文件上方 `ApplyMatchResult` + `BattleDriver.UpdateHud` 约 :32702）只看全局 `IsRanked`，对任何模式的单机结算都会动旧
-        //     `LossStreak`（含小冲突/练习）；那是**旧字段的既有语义**，本账本不去改它，也**不把它当连胜用**（连胜是 `LocalRankedState.streak`）。
+        //   · ⚠️ 旧闸（本文件上方 `ApplyMatchResult` + `BattleDriver.ShowEndPanelAndFreezeInput` 收局段）：🆕 会话463（BG-05）起
+        //     由 `BattleLogScore.LegacyRankedGate` / `TrySettleLegacyRanked` 按模式隔离 —— 只有 Classic + 单机 + 非回放 + `IsRanked` 开 +
+        //     非平局才调旧 `ApplyMatchResult`（旧公式本体与旧字段语义未改；`ApplyMatchResult` 直接调用仍走原语义）。
+        //     本账本仍**不读**旧字段、**不把它当连胜用**（连胜是 `LocalRankedState.streak`）。
 
         /// <summary>🔶 本地离线排位账本结算（单机、非平局、计分）。
         /// <paramref name="fast"/> false = classic（经典）· true = fast（小冲突）。</summary>

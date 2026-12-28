@@ -1,6 +1,6 @@
-// B462_StructuredPilot_Assert.cs — 会话462 · truth 驱动的白名单卡×整条通道最小竖切自检
+// B462_StructuredPilot_Assert.cs — 会话462 · truth 驱动的白名单卡×整条通道最小竖切自检（会话463 保留原两例并并入第 2 批）
 // 真卡真 PlayCard（RuleCore.NewBattle → PlayCard → PumpActionQueues），不启动场景/服务端。
-// 仅断言白名单两例结构化路径结果及邻路未变；未开 Unity 运行的本会话另有临时纯 .NET 夹具实际跑同源代码。
+// 本文件断言原两例 AM10/SW13 结构化路径结果及邻路未变；末尾调用 B463_StructuredBatch2_Assert.Run() 并累加其 pass/fail（15 张卡矩阵的新例在 B463）。
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -45,7 +45,7 @@ public static class B462_StructuredPilot_Assert
             var pool = CardDatabase.Load();
             Ok(pool != null && pool.Count == 1142, "pilot.pool.count", "pool=" + (pool == null ? -1 : pool.Count));
             if (pool == null || pool.Count == 0) return;
-            var am10 = Get(pool, "AM10"); var sw13 = Get(pool, "SW13"); var am72 = Get(pool, "AM72"); var tau67 = Get(pool, "TAU67");
+            var am10 = Get(pool, "AM10"); var sw13 = Get(pool, "SW13"); var am72 = Get(pool, "AM72"); var sau16 = Get(pool, "SAU16");
             Ok(am10 != null && sw13 != null, "pilot.cards.present");
 
             // ---- truth DTO：整表可反序列化 + 两条精确载荷 ----
@@ -65,7 +65,9 @@ public static class B462_StructuredPilot_Assert
             Ok(!RuleCore.StructuredPilotOwnsKeywordForTest(am10, "duty") && !RuleCore.StructuredPilotOwnsTriggerForTest(am10, 400) && !RuleCore.StructuredPilotOwnsTriggerForTest(am10, 1), "owner.AM10.other.lanes.false");
             Ok(RuleCore.StructuredPilotOwnsKeywordForTest(sw13, "rally") && RuleCore.StructuredPilotOwnsTriggerForTest(sw13, 0), "owner.SW13.rally.trigger0");
             Ok(!RuleCore.StructuredPilotOwnsKeywordForTest(sw13, "strike") && !RuleCore.StructuredPilotOwnsTriggerForTest(sw13, 1), "owner.SW13.other.lanes.false");
-            Ok(!RuleCore.StructuredPilotOwnsKeywordForTest(am72, "rally") && !RuleCore.StructuredPilotOwnsTriggerForTest(tau67, 0), "owner.other.cards.false");
+            // 会话463：TAU67 已升入白名单（见 B463）；这条负例改用仍未接管的 SAU16（带 boardCriteria 条件，形状闸拒绝）。
+            Ok(!RuleCore.StructuredPilotOwnsKeywordForTest(am72, "rally") && !RuleCore.StructuredPilotOwnsKeywordForTest(sau16, "rally")
+               && !RuleCore.StructuredPilotOwnsTriggerForTest(sau16, 0) && !RuleCore.StructuredPilotOwnsTriggerForTest(sau16, 560), "owner.other.cards.false");
 
             // ---- AM10：实际 PlayCard，AM5 恰一张在己方棋盘，数值/资源/其他区域逐项核 ----
             RuleCore.ResetStructuredPilotForTest();
@@ -103,11 +105,17 @@ public static class B462_StructuredPilot_Assert
             Ok(made != null && made.Card.Attack == 2 && made.Card.Health == 2 && made.Card.RangedAttack == 0 && made.Card.Cost == 1, "SW5.definition.stats");
             Ok(s.Energy == 7 && s.MaxEnergy == 10 && s.Deck.Count == 0 && s.Discard.Count == 0 && os2.Deck.Count == 0, "SW13.resources.not.from.decks", "energy=" + s.Energy + " ownDeck=" + s.Deck.Count + " discard=" + s.Discard.Count + " oppDeck=" + os2.Deck.Count);
 
-            // ---- 其他卡仍旧路回归：TAU67 ca70 不在白名单，实际 PlayCard 成功且旧正文仍产出第二张 TAU67 ----
+            // ---- 其他卡仍旧路回归（会话463 改锚）：TAU67 已升入结构化白名单（正例与旧路对拍见 B463）；
+            //      这里改用未接管的 SAU16（ca70 但带 boardCriteria 条件）：实际 PlayCard 成功、正常入场、结构化执行计数为 0。----
             RuleCore.ResetStructuredPilotForTest();
-            var ctx3 = Ctx(pool); var p3 = ctx3.Players[0]; p3.Hand.Add(ctx3.NewInstance(tau67));
+            var ctx3 = Ctx(pool); var p3 = ctx3.Players[0]; p3.Hand.Add(ctx3.NewInstance(sau16));
             int landed3; int code3 = RuleCore.PlayCard(ctx3, 0, 0, 0, out landed3); RuleCore.PumpActionQueues(ctx3);
-            Ok(code3 == RuleCodes.OK && BoardCount(p3, "TAU67") == 2 && RuleCore.StructuredPilotExecutionsForTest == 0, "other.TAU67.still.legacy.path", "code=" + code3 + " boardTAU67=" + BoardCount(p3, "TAU67") + " structuredExec=" + RuleCore.StructuredPilotExecutionsForTest);
+            Ok(code3 == RuleCodes.OK && BoardCount(p3, "SAU16") >= 1 && RuleCore.StructuredPilotExecutionsForTest == 0, "other.SAU16.still.legacy.path", "code=" + code3 + " boardSAU16=" + BoardCount(p3, "SAU16") + " structuredExec=" + RuleCore.StructuredPilotExecutionsForTest);
+
+            // ---- 会话463：原两例断言原样保留；第 2 批（同一白名单表扩到 15 张）在独立文件里追加，并入本聚合总数 ----
+            B463_StructuredBatch2_Assert.Run();
+            Pass += B463_StructuredBatch2_Assert.Pass;
+            Fail += B463_StructuredBatch2_Assert.Fail;
         }
         catch (Exception e)
         {

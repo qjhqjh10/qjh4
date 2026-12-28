@@ -32705,18 +32705,26 @@ namespace CardPresentation
             //    ② **每局只结算一次**（`_rankedScore != null` 就跳过）—— 本方法可能被多路调用
             //       （收局 / 投降 / 掉线兜底），没有这道闸就会重复计；
             //    ③ **只在排位模式**（`RankedData.IsRanked`，G 的开关；默认关 ⇒ 单机练习不受影响）。
+            //       🆕 2026-12-28（会话463 · BG-05）：③ 原来的「只看全局 `RankedData.IsRanked`」不够 —— 经典排名开关开着时，
+            //       小冲突 / 练习等单机局也会改旧 `LossStreak`。现在准入统一走 `BattleLogScore.LegacyRankedGate`
+            //       （经 `TrySettleLegacyRanked`）：只允许 **Classic + 单机 + 非回放 + 排位开 + 非平局**；其余一律不调旧
+            //       `RankedData.ApplyMatchResult`（假服务器口径：小冲突写独立 fast 账本、平局三分支都跳过、练习/教程/选秀不进排位）。
             //   ⚠️ 联机局（`_net != null`）**不在本机结算**：分数是服务端的，本机算一遍只会多一条假的连败。
             //   ⚠️ 位置 = **`_endPanel == null` 那道早退之前** —— 面板建不出来的局（A382 那一档）
             //      账照记，这里同理：结算也不该因为没面板就丢。
-            if (!_replaySession && _net == null && !_rankedSettled && RankedData.IsRanked)
+            if (!_rankedSettled)
             {
                 var oc = Ctx.Winner == 3 ? BattleLogData.Outcome.Draw
                        : Ctx.Winner == _me + 1 ? BattleLogData.Outcome.Victory
                        : BattleLogData.Outcome.Defeat;
-                _rankedScore = RankedData.ApplyMatchResult(oc);
-                _rankedSettled = true;
-                Debug.Log($"[Ranked] 本局结算：{oc}（分数 {_rankedScore.PointsBefore} → {_rankedScore.PointsAfter}"
-                        + (_rankedScore.DeltaKnown ? "" : "，增减量**未知**：阈值表在服务端") + "）");
+                RankedMatchScore legacyScore;
+                if (BattleLogScore.TrySettleLegacyRanked(Ctx.PlayMode, _net != null, _replaySession, RankedData.IsRanked, oc, out legacyScore))
+                {
+                    _rankedScore = legacyScore;
+                    _rankedSettled = true;
+                    Debug.Log($"[Ranked] 本局结算：{oc}（分数 {_rankedScore.PointsBefore} → {_rankedScore.PointsAfter}"
+                            + (_rankedScore.DeltaKnown ? "" : "，增减量**未知**：阈值表在服务端") + "）");
+                }
             }
 
             if (_endPanel == null)
