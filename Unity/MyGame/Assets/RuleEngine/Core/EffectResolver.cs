@@ -8983,6 +8983,14 @@ namespace RuleEngine
                     bool waitingRemnant = !inPlay && u.IsRemnant && ctx.IsPendingDeath(u);
                     if (!inPlay && !waitingRemnant) continue;
                     bool notInPlayBranch = !inPlay;
+                    // 🆕 会话474 · B02 波4：AM67 走 truth 结构化 at-turn owner（`StructuredAbility_DamageHealWave4.cs`）。
+                    //   建作业这一拍接管：命中 shape owner ⇒ 不再解析旧正文（无论本刻运行态是否可触发）；运行态闸过了才入结构化作业，仍照常发 TurnEnd 事件。
+                    if (StructuredDamageHealWave4OwnsAtTurn(u.Card, phase))
+                    {
+                        if (StructuredDamageHealWave4CanFireAtTurn(ctx, u, notInPlayBranch))
+                            unitJobs.Add(new AtTurnUnitJob { Owner = pi, Unit = u, Ops = null, NotInPlayRemnant = false, StructuredDamageHealWave4 = true });
+                        continue;
+                    }
                     foreach (var cl in EffectText.AtTurnClauses(u.Card.Desc))
                     {
                         if (cl.Phase != phase) continue;
@@ -9172,8 +9180,9 @@ namespace RuleEngine
                 //   一处（手牌那一趟与这里共用同一条判据，⛔ 别各写一份）。
                 ResolveWithTriggerTargetSink(ctx, j.TriggerEvent, () =>
                 {
-                    // 施放者传**这个单位** —— 「return to your hand」「heal 1」那种自我指代才认得对
-                    ResolveOps(ctx, j.Owner, j.Unit, j.Ops, label);
+                    // 🆕 会话474 · B02 波4：结构化 at-turn 作业（建作业时已归 Wave4 owner）⇒ 只走 truth 执行体；⛔ 不调 ResolveOps（单 owner、不双跑）。
+                    if (j.StructuredDamageHealWave4) ExecuteStructuredDamageHealWave4AtTurnUnit(ctx, j.Owner, j.Unit, label);
+                    else ResolveOps(ctx, j.Owner, j.Unit, j.Ops, label);   // 施放者传**这个单位** —— 「return to your hand」「heal 1」那种自我指代才认得对
                 });
             }
             finally { ctx.EffectChain--; }
@@ -9219,6 +9228,8 @@ namespace RuleEngine
             /// ⇒ 出队时**不许**按 `requireActorInPlay` 把它掐掉（它本来就「不在场」）。
             /// ⚠️ 今天池内不可达（没有残骸带 `TurnEnd(40)`/`TurnBeforeEnd(41)`），由合成夹具断言。</summary>
             public bool NotInPlayRemnant;
+            /// <summary>🆕 会话474 · B02 波4：本作业由 `StructuredAbility_DamageHealWave4.cs` 的 at-turn 结构化 owner 接管（`Ops == null`）⇒ 结算体走 `ExecuteStructuredDamageHealWave4AtTurnUnit`，⛔ 不跑 `ResolveOps`（单 owner）。</summary>
+            public bool StructuredDamageHealWave4;
         }
 
         /// <summary>🆕 2026-10-19（`T21` · 缺口 F）：回合起止段里「**手牌陷阱**」那一类作业 ——

@@ -206,7 +206,7 @@ namespace RuleEngine
 
         /// <summary>结构化伤害/治疗真实执行次数（只增；Editor 单 owner 灭自证用；⛔ 不参与规则）。</summary>
         public static int StructuredDamageHealExecutionsForTest { get; private set; }
-        public static void ResetStructuredDamageHealForTest() { StructuredDamageHealExecutionsForTest = 0; StructuredDamageHealWave3ExecutionsForTest = 0; }   // 🆕 会话473 波3：一并复位波3计数（定义在 StructuredAbility_DamageHealWave3.cs）
+        public static void ResetStructuredDamageHealForTest() { StructuredDamageHealExecutionsForTest = 0; StructuredDamageHealWave3ExecutionsForTest = 0; StructuredDamageHealWave4ExecutionsForTest = 0; }   // 🆕 会话473 波3：一并复位波3计数（定义在 StructuredAbility_DamageHealWave3.cs）；🆕 会话474 波4：一并复位波4计数（StructuredAbility_DamageHealWave4.cs）
 
         /// <summary>波 1 表白名单张数（Editor/B469 旧断言用它对照 Matrix=21；⛔ 不参与规则）。</summary>
         public static int StructuredDamageHealWhitelistCountForTest { get { return _structuredDamageHealRows.Length; } }
