@@ -315,6 +315,8 @@ namespace CardPresentation
         public readonly CardView[] SlotViews = new CardView[CardFan.OriginalSlots];
         readonly CardDef[] _slotDefs = new CardDef[CardFan.OriginalSlots];
         bool _swapping;
+        /// <summary>换位代次：每发起一次换位 +1。`FinishSwap` 只认自己那一次的代次（晚到的旧 `OnComplete` / 重复回调空转 —— 幂等，见 `SwapToFront`）。</summary>
+        int _swapSeq;
         /// <summary>开窗那一拍还在播没有 —— 我们这套的 `displayAnimation.isPlaying`（闸③，见 `SwapToFront`）。</summary>
         bool _opening;
 
@@ -1599,8 +1601,11 @@ namespace CardPresentation
         /// ```
         /// ⚠️ 这条闸**不是可有可无**：开窗补间与换位补间写的是**同一个 transform**，
         /// 开着时不挡 ⇒ 两条 tween 互相覆盖、卡会停在**谁也没算过的位姿**上（静默）。
-        /// 收尾照原版 `CardSwapFinished`：开闸 · 换前台指针 · **重设 lore / 语音钮** ·
-        /// **换色补间**（去前台变白、让位的压暗到 `cardInBackGroundColorTint`）。</summary>
+        /// 🔴 **2026-12-29（会话474 · 与菜单窗会话473同源同时序）**：层级 / 槽位 / 队列照原版 `ChangeCardPosition.c` 在点击那一拍**同步**换完
+        /// （sibling 两两互换 → `_slotDefs` / `SlotViews` 对调 → `CardFan.ApplyQueues` 按新槽位重排 → 两条着色补间同拍起步），
+        /// 被点卡从第 0 帧起就是前台（`SlotViews[0]` / `FrontDef`）且画在最上层。
+        /// 收尾 `FinishSwap`（位姿补间的 `OnComplete`，带代次幂等闸）照原版 `CardSwapFinished`：开闸 `_swapping=false` · 重设
+        /// `_shown` / `ShownTitle` / `ShownBody` · **重设 lore / 语音钮**（⛔ 不再在这里换槽位 / 重排队列）。</summary>
         public void SwapToFront(int idx)
         {
             if (_opening)
@@ -1618,6 +1623,7 @@ namespace CardPresentation
             var a = SlotViews[0]; var b = SlotViews[idx];
             if (a == null || b == null) return;
             _swapping = true;
+            int swapSeq = ++_swapSeq;                              // 本次换位的代次（`FinishSwap` 只认它 —— 晚到 / 重复的回调空转，见那边幂等闸）
 
             // 🆕 **2026-10-25（执行代理 `T`）：换位音 —— 已接通**（此前只有注释、数据也没有）。
             //   判据 = 原版 `CardDisplayWindow__ChangeCardPosition.c:68-73`（亲读）：
@@ -1662,16 +1668,22 @@ namespace CardPresentation
 
             // 六条 tween 全用同一个时长（原版 `relatedCardSwapTime` = 0.25s）：
             // 被点那张 → 前台位；前台那张 → 被点卡的槽位。
-            b.TweenPose(pa, ra, sa, CardFan.SwapTime, DG.Tweening.Ease.OutQuad).OnComplete(() =>
+            //
+            // 🔴 **2026-12-29（会话474）：`FinishSwap` 只做补间收尾**（原版 `CardSwapFinished` 的 lore / 语音刷新）。
+            //    层级（sibling 两两互换）、槽位记账（`_slotDefs` / `SlotViews` 对调）、渲染队列重排（`CardFan.ApplyQueues`）
+            //    照原版 `CardDisplayWindow__ChangeCardPosition.c` 挪到下面**同步段**（与两条着色补间同一拍起步）——
+            //    与会话473修好的菜单窗 `Shell/CardDetailPopup.SwapToFront` 同源同时序（两扇窗在原版是同一个脚本）。
+            //    ⛔ 别搬回这里：放进位姿补间的 `OnComplete` ⇒ 0.25 s 里旧前台仍拿高队列盖住被点卡、还保持前台外观，
+            //       补间结束才突然翻层（原版第 0 帧被点卡就在最上层、旧前台已在它下面变暗）。
+            //    ⛔ 也别两处都写：同一对卡换两次 = 原样复原。
+            //    幂等闸：`HideCore` / `BuildFan` 已复位 `_swapping`、已收尾过一次、或这是上一代换位晚到的旧回调 ⇒ 直接 return
+            //    （`WF_NO_SETLINK=1` 关窗重建后旧回调会来碰新树，代次不符即空转；`_swapSeq` 只增、不在关窗/重建时复位）。
+            void FinishSwap()
             {
-                // 记账：两个**位姿槽**上的卡对调（前台永远是位姿槽 0）
-                var td = _slotDefs[0]; _slotDefs[0] = _slotDefs[idx]; _slotDefs[idx] = td;
-                var tv = SlotViews[0]; SlotViews[0] = SlotViews[idx]; SlotViews[idx] = tv;
-                // 🔴 **层级按新的槽位重排**（原版那一步是 `SetSiblingIndex` 两两互换 —— 目的就是
-                //    「现在站在前台的那张画在最上面」；我们这套的前后由**渲染队列**决定，见 `CardFan`）。
-                CardFan.ApplyQueues(SlotViews, SlotCount, CardFan.QCardBase);
+                if (!_swapping || swapSeq != _swapSeq) return;
                 _swapping = false;
-                // 收尾（原版 `CardSwapFinished`）：重设 lore / 语音 / 眼睛钮 —— 认的都是**新前台**那张
+                // 收尾（原版 `CardSwapFinished`）：开闸（上一句）· 更新正在展示那张（槽位记账已由同步段换好，`SlotViews[0]` = 新前台）·
+                // 重设 lore / 语音钮 —— 认的都是**新前台**那张。
                 if (SlotViews[0] != null)
                 {
                     _shown = SlotViews[0].Data;
@@ -1682,12 +1694,44 @@ namespace CardPresentation
                 RefreshButtons();
                 Debug.Log("[展示窗] 换位完成：前台现在是「" + (SlotViews[0] != null ? ShownTitle : "?")
                         + "」（收尾重设了 lore / 语音 —— 原版 `CardSwapFinished`）");
-            });
+            }
+
+            // ① 被点那张 → 前台位（六条位姿补间的前三条。`FinishSwap` 挂在它身上：原版换位收尾 `CardSwapFinished` 也等这段补齐跑完）
+            var twB = b.TweenPose(pa, ra, sa, CardFan.SwapTime, DG.Tweening.Ease.OutQuad);
+            if (twB != null) twB.OnComplete(FinishSwap);   // 兜底：`TweenPose` 在 `duration<=0` 时直接落终态并返回 null ⇒ 同步段与着色起步之后当场收尾（见 ④ 末句）
+            // ② 前台那张 → 被点卡的槽位（后三条。同上：单条补间 ⇒ `OutQuad`，⛔ 不是 Sequence 的 `Linear`）
             a.TweenPose(pb, rb, sb, CardFan.SwapTime, DG.Tweening.Ease.OutQuad);
-            // 着色跟着换：去前台那张 → 白，让出前台那张 → `cardInBackGroundColorTint`
-            // （原版 `ChangeCardPosition.c:203-221` 那两条 tween，同一时长）。
+
+            // ③ 🔴 **同步 · 第一帧就生效：把「谁在前台、谁画在最上层」当场换过来。**
+            //    判据 = 原版 `CardDisplayWindow__ChangeCardPosition.c`（两扇窗共用同一脚本）：六条位姿补间 `Join` 进 `Sequence` 之后、
+            //    **同一个同步调用里**（⛔ 不在 `OnComplete` 里！）紧接着 `GetSiblingIndex(a)` / `GetSiblingIndex(b)`、
+            //    `a.SetSiblingIndex(旧b)`、`b.SetSiblingIndex(旧a)` 两两互换（不是「提到最前」），然后立刻对 b、a 各起一条着色补间。
+            //    本窗的卡同挂 `_cards` ⇒ sibling 序真的两两互换（与原版同形）；而两扇窗的绘制前后还由**显式 renderQueue** 决定
+            //    （见 `CardFan.ApplyQueues`）⇒ 同一拍还要对调槽位记账并按新槽位重排队列，
+            //    否则被点卡仍带着原来那个较低的号、0.25 s 里从旧前台底下钻出来。
+            //    `ArtOverdraw` 已在上面按「b 接前台 / a 让位」开/关（原版 `SetImageOverDraw` 那两句）⇒ 新前台的压框层从这一拍起就在上层。
+            int ia = a.transform.GetSiblingIndex(), ib = b.transform.GetSiblingIndex();
+            a.transform.SetSiblingIndex(ib);
+            b.transform.SetSiblingIndex(ia);
+            // 记账：两个**位姿槽**上的卡对调（前台永远是位姿槽 0；被点卡自此刻起就是「前台那张」＝ `SlotViews[0]` / `FrontDef` / `Card`）
+            var td = _slotDefs[0]; _slotDefs[0] = _slotDefs[idx]; _slotDefs[idx] = td;
+            var tv = SlotViews[0]; SlotViews[0] = SlotViews[idx]; SlotViews[idx] = tv;
+            // 🔴 **队列必须按【新的槽位】重排**（我们这套的前后由渲染队列决定）
+            //    —— 不重排的话「刚换到前台的那张」还带着原来那个较低的号、会被身后的卡盖住。
+            //    ⚠️ 必须排在下面两条 `TweenTint` **之前**：`TweenTint` 起步的 `SetTint(from)` 与逐帧着色写的是
+            //    「当前 sharedMaterial」；`CardView.StampQueue` 换队列时会换上 `(源材质, 新队列)` 的另一份克隆
+            //    ⇒ 先换队列再 `SetTint(from)`，起步色才落在新队列那份材质上（不会闪一帧旧克隆里的陈色）。
+            CardFan.ApplyQueues(SlotViews, SlotCount, CardFan.QCardBase);
+
+            // ④ 着色跟着换（原版 `ChangeCardPosition.c` 那两条 tween：紧随 sibling 互换之后、同一时长同时起步）：
+            //    去前台那张：从它原来的相关卡色 `cardInBackGroundColorTint`(0.65) → 前台白 (1,1,1,1)；
+            //    让出前台那张：从白 → `cardInBackGroundColorTint`(0.65)。两条都吃 OutQuad（`CardFan.TweenTint`）。
+            //    ⚠️ 用局部变量 b（被点那张）/ a（让位那张）—— 同步段已把 `SlotViews[0]` 换成 b，⛔ 别拿 `SlotViews[0]` 当「去白的那张」。
             CardFan.TweenTint(b, CardFan.BackTint, CardFan.FrontTint, CardFan.SwapTime);
             CardFan.TweenTint(a, CardFan.FrontTint, CardFan.BackTint, CardFan.SwapTime);
+            // 兜底（`CardFan.SwapTime <= 0` ⇒ `TweenPose` 返回 null、没有 OnComplete）：同步段已换好记账、着色起点也已写下，这里直接收尾
+            // （清 `_swapping` + 重设 `_shown` / lore / 语音）。⛔ 不能像上面 `twB != null` 那样提前到同步段之前收尾 —— 那样 `SlotViews[0]` 还是旧前台。
+            if (twB == null) FinishSwap();
             // ✅ **2026-10-25（执行代理 `T`）就地订正（铁律 5）**：这里原来写「如实记【仍欠】：
             //   换位音 `soundOnCardSwap` 没接 … **挡在数据侧**」—— **已不成立**，两半都补上了：
             //   ① **数据侧**：`工具/import_original_sfx.py` 的 `EXTRA_CUES` 已收这条 4-clip cue

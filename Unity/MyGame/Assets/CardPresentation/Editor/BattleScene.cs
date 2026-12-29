@@ -15299,22 +15299,50 @@ public static class BattleScene
                 }
 
                 // ---- 换位（原版 `ChangeCardPosition` + `CardSwapFinished`）----
+                // 🔴 **2026-12-29（会话474 · 与菜单窗会话473同源）**：旧断言「换位播到一半时 `FrontDef == front0`」是**旧时序**
+                //    （槽位对调 / 队列重排 / sibling 互换全在 `OnComplete` 里才发生）。原版 `ChangeCardPosition.c` 是**点击那一拍同步**
+                //    两两互换 sibling、紧接着起着色补间 ⇒ 第一帧起 `SlotViews[0]` / `FrontDef` 就是被点那张；`FinishSwap`（`CardSwapFinished`）
+                //    只剩收尾（`_shown` / `ShownTitle` / `ShownBody` / lore / 语音钮）。故下面按新时序改写：中途再点 ⇒ 前台指针仍停在第一拍
+                //    换好的被点卡（不被第二次换走）、`ShownTitle` 仍待收尾；收尾后才更新。
                 if (cdw.SlotCount >= 2)
                 {
                     var front0 = cdw.FrontDef;
+                    var backDef0 = cdw.SlotDef(1);
+                    var frontView0 = cdw.SlotView(0);
+                    var backView0 = cdw.SlotView(1);
+                    int frontSib0 = frontView0.transform.GetSiblingIndex(), backSib0 = backView0.transform.GetSiblingIndex();
                     string title0 = cdw.ShownTitle;
-                    var posFront = cdw.SlotView(0).transform.position;
-                    var posOther = cdw.SlotView(1).transform.position;
+                    string backTitle0 = backView0.Data.title;
+                    var posFront = frontView0.transform.position;
+                    var posOther = backView0.transform.position;
                     cdw.SwapToFront(1);
                     Check(cdw.IsSwapping, "点相关卡 ⇒ 换位在播（原版闸① `swappingCards` 置上）");
+                    // 🆕 会话474 · 点击这一拍的同步段（原版 `ChangeCardPosition.c`：位姿补间 Join 之后、同一个同步调用里 sibling 两两互换 → 着色补间）
+                    Check(cdw.FrontDef == backDef0 && !object.ReferenceEquals(cdw.FrontDef, front0)
+                       && object.ReferenceEquals(cdw.SlotView(0), backView0) && object.ReferenceEquals(cdw.SlotView(1), frontView0),
+                          "★ 换位**第一帧同步**：槽位记账已对调 —— `FrontDef` / `SlotView(0)` 立刻是被点那张「"
+                        + (cdw.FrontDef != null ? cdw.FrontDef.Name : "?") + "」，旧前台让到槽 1（原版同步 sibling 互换；"
+                        + "｜🧨 把 `_slotDefs` / `SlotViews` 对调留在 `FinishSwap`/`OnComplete` ⇒ 这里仍是旧前台 ⇒ 红）");
+                    Check(backView0.transform.GetSiblingIndex() == frontSib0 && frontView0.transform.GetSiblingIndex() == backSib0,
+                          $"★ 第一帧：sibling index 已两两互换（被点卡 {backSib0}→{backView0.transform.GetSiblingIndex()} · 旧前台 {frontSib0}→{frontView0.transform.GetSiblingIndex()}）—— 原版 `GetSiblingIndex`/`SetSiblingIndex` 同一拍");
+                    Check(CardQueue(cdw.SlotView(0)) > CardQueue(cdw.SlotView(1)),
+                          $"★ 第一帧：渲染队列已按新槽位重排（被点卡 {CardQueue(cdw.SlotView(0))} > 旧前台 {CardQueue(cdw.SlotView(1))}）—— 画在最上面的是刚点的那张"
+                        + "｜🧨 把 `CardFan.ApplyQueues` 挪回 `FinishSwap` ⇒ 第一帧被点卡仍是后排低号 ⇒ 红");
+                    Check(backView0.ArtOverdraw && !frontView0.ArtOverdraw,
+                          "★ 第一帧：压框权同步交接（被点卡 ArtOverdraw=true、旧前台 ArtOverdraw=false —— 原版 `SetImageOverDraw` 在补间之前）");
+                    Check(Mathf.Abs(backView0.Tint.r - CardFan.BackTint.r) < 0.01f && Mathf.Abs(frontView0.Tint.r - CardFan.FrontTint.r) < 0.01f,
+                          $"★ 第一帧着色起点：被点卡从 {CardFan.BackTint.r:F2} 起步（→ 前台白）、旧前台从 {CardFan.FrontTint.r:F2} 起步（→ {CardFan.BackTint.r:F2}）—— 着色补间与位姿同一拍起步");
                     cdw.SwapToFront(2);      // 播到一半再点 ⇒ 该被闸①挡掉
-                    Check(cdw.FrontDef == front0 && cdw.ShownTitle == title0,
-                          "★ 换位播到一半再点 ⇒ **什么都不做**（原版闸①）");
+                    Check(cdw.IsSwapping && cdw.FrontDef == backDef0
+                       && object.ReferenceEquals(cdw.SlotView(0), backView0) && object.ReferenceEquals(cdw.SlotView(1), frontView0)
+                       && cdw.ShownTitle == title0,
+                          "★ 换位播到一半再点 ⇒ **什么都不做**（原版闸①）：前台指针仍是点击那一拍同步换好的被点卡（`SlotView(0)`/`FrontDef` 第一帧已换，"
+                        + "⛔ 旧断言写 `FrontDef == front0` 是旧时序）、槽位没被第二次换走、`ShownTitle` 仍待 `FinishSwap` 收尾更新");
                     Step(BattleDriver.TurnHeadsUpHold + 0.3f);              // `CardTween.Mode = Manual` 已由本自检置好
                     Check(!cdw.IsSwapping, "0.25s（原版 `relatedCardSwapTime`）之后换位收尾、开闸");
-                    Check(cdw.FrontDef != front0,
+                    Check(cdw.FrontDef == backDef0 && cdw.FrontDef != front0 && cdw.ShownTitle == backTitle0,
                           $"★ 被点那张换到了前台（现在是「{cdw.ShownTitle}」）"
-                          + " —— 收尾照原版 `CardSwapFinished` 重设了 lore / 语音 / 眼睛钮");
+                          + " —— 收尾照原版 `CardSwapFinished` 重设了 `_shown` / lore / 语音 / 眼睛钮");
                     Check(Vector3.Distance(cdw.SlotView(0).transform.position, posFront) < 0.01f,
                           "★ 它站在**原来的前台位**（两两互换，不是「把谁提到最前」）");
                     Check(Vector3.Distance(cdw.SlotView(1).transform.position, posOther) < 0.01f,
@@ -15563,16 +15591,38 @@ public static class BattleScene
                         }
                         // ══════════════════════════════════════════════════════════════════════════════
                         // 换位（原版 `ChangeCardPosition` + `CardSwapFinished`）
+                        // 🔴 2026-12-29（会话474）：同上一条同源改写 —— 点击那一拍 `FrontDef`/`SlotView(0)` 已同步为被点卡
+                        //    （原版 `ChangeCardPosition` 同一同步调用里两两互换 sibling），`ShownTitle` 要到 `FinishSwap`（补间收尾）才更新。
                         var front0 = cdw.FrontDef;
-                        var posFront = cdw.SlotView(0).transform.position;
+                        var clickedDef = cdw.SlotDef(1);
+                        var clickedView = cdw.SlotView(1);
+                        var oldFrontView = cdw.SlotView(0);
+                        int frontSib0 = oldFrontView.transform.GetSiblingIndex(), clickedSib0 = clickedView.transform.GetSiblingIndex();
+                        string titleBeforeSwap = cdw.ShownTitle;
+                        string clickedTitle = clickedView.Data.title;
+                        var posFront = oldFrontView.transform.position;
                         var posOther = s1.transform.position;
                         Check(driver.HandleDisplayWindowClick(w1), "★ 那一击**被窗吃掉**并拿去换位");
                         Check(cdw.IsSwapping, "…换位真的开始了（原版闸① `swappingCards` 置上）");
+                        Check(cdw.FrontDef == clickedDef && object.ReferenceEquals(cdw.SlotView(0), clickedView)
+                           && object.ReferenceEquals(cdw.SlotView(1), oldFrontView)
+                           && clickedView.transform.GetSiblingIndex() == frontSib0 && oldFrontView.transform.GetSiblingIndex() == clickedSib0
+                           && CardQueue(cdw.SlotView(0)) > CardQueue(cdw.SlotView(1))
+                           && clickedView.ArtOverdraw && !oldFrontView.ArtOverdraw
+                           && Mathf.Abs(clickedView.Tint.r - CardFan.BackTint.r) < 0.01f && Mathf.Abs(oldFrontView.Tint.r - CardFan.FrontTint.r) < 0.01f,
+                              "★ 点击链第一帧同步（会话474）：槽位/`FrontDef` 立刻换成被点卡、sibling 两两互换、队列重排（新前台 "
+                            + CardQueue(cdw.SlotView(0)) + " > " + CardQueue(cdw.SlotView(1)) + "）、压框权交接、着色从原角色起步"
+                            + "｜🧨 旧时序（`OnComplete` 才换）⇒ 这里 `FrontDef` 仍是旧前台、队列/着色都没动 ⇒ 红");
+                        Check(cdw.ShownTitle == titleBeforeSwap,
+                              $"★ 第一帧 `ShownTitle` 仍是旧前台的「{titleBeforeSwap}」—— `_shown`/标题按原版 `CardSwapFinished` 在 `FinishSwap` 才更新（点击这一拍同步换的是层级/槽位/队列）");
                         cdw.SwapToFront(2);      // 播到一半再点 ⇒ 该被闸①挡掉
-                        Check(cdw.FrontDef == front0, "★ 换位播到一半再点 ⇒ **什么都不做**（原版闸①）");
+                        Check(cdw.IsSwapping && cdw.FrontDef == clickedDef
+                           && object.ReferenceEquals(cdw.SlotView(0), clickedView) && object.ReferenceEquals(cdw.SlotView(1), oldFrontView),
+                              "★ 换位播到一半再点 ⇒ **什么都不做**（原版闸①）：前台指针仍是第一拍同步换好的被点卡（⛔ 旧断言写 `FrontDef == front0` 是旧时序）、槽位没被第二次换走");
                         Step(BattleDriver.TurnHeadsUpHold + 0.3f);              // `CardTween.Mode = Manual` 已由本自检置好
                         Check(!cdw.IsSwapping, "0.25s（原版 `relatedCardSwapTime`）之后收尾、开闸");
-                        Check(cdw.FrontDef != front0, $"★ 被点那张换到了前台（现在是「{cdw.ShownTitle}」）");
+                        Check(cdw.FrontDef == clickedDef && cdw.FrontDef != front0 && cdw.ShownTitle == clickedTitle,
+                              $"★ 被点那张换到了前台（现在是「{cdw.ShownTitle}」）—— 收尾 `FinishSwap` 才把 `_shown`/`ShownTitle` 更新为被点卡");
                         Check(Vector3.Distance(cdw.SlotView(0).transform.position, posFront) < 0.01f,
                               "★ 它站在**原来的前台位**（两两互换，不是「把谁提到最前」）");
                         Check(Vector3.Distance(cdw.SlotView(1).transform.position, posOther) < 0.01f,

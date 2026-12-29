@@ -12533,6 +12533,14 @@ namespace CardPresentation
         //     D        = 0.230 − 0.191 = 0.039 → 最终 typeDy ≈ 0.230 → acy≈+0.186（中心屏≈391.5）
         //   ⚠️ 这是对「运行时有效几何」的校正；`[CardView][BigArtProbe]` 一次性日志打印实际 mesh.bounds 与 art 节点 scale/pos，
         //   若下一轮该日志显示 mesh.bounds 已是 ~1.90×2.90 且节点 scale=1，而画面仍偏小，请把日志回传以便继续追根因。
+        // 🔴 **2026-12-29（会话474 · 只读复核，不改值）**：上面「运行时有效倍率只有源码的 0.828 倍」是**单位混用**的误读 ——
+        // 把 1600×900 实拍屏上的 px/纹素（1600/1920 = 0.8333×）直接和 1920×1080 设计 px 的 ArtBoard 预期比。按同一屏换算
+        // `F = lossyScale(2.315) × 108 × 1600/1920 = 208.35 px/卡单位`：S=1.015/D=0.230 那版板 1.9011×2.9012 完全装在卡体内，
+        // 预测 396×604 px / 0.590 px/纹素（r2 实测 394×601 / 0.587，差 ≈0.5%）；最终 S=1.224/D=0.039 的板 2.2925×3.4986 超出卡体两轴，
+        // `ArtMeshInFrame` 把网格裁成卡体 2.0927×3.3313@0（= `BigArtProbe` 实读）并按未裁板反算 UV u[0.0436,0.9564] v[0.0253,0.9775]，
+        // 预测视在板 ≈478×729 px / 0.712 px/纹素（原版实测 475×725 / 0.705–0.708，差 <1%）。⇒ 没有 0.828 倍的运行时缩水；
+        // 「以卡体为窗裁放大板 + 反算 UV」才是 meshBounds 恒等于卡体的原因，S 在裁剪区仍近似线性有效。y 向残余（旧记 +0.191）
+        // 与裁剪后「视在中心」的口径有关，尚未用投影到屏的探针复现，故保留实测常量与 r3 已验收观感（详见 `_tmp_view/s474_res/notes.md`）。
         public const float BigArtScreenScale = 1.224f;
         public const float BigArtScreenDy = 0.039f;
 
@@ -12734,11 +12742,14 @@ namespace CardPresentation
                 if (afmf != null) afmf.sharedMesh = ArtFrontMeshFor(_builtData, _artTexBuilt, _frameTex, bigState, ArtDyFor(_builtData));
                 ApplyArtFrontClamp(bigState);      // 🆕 会话 473：`_Clamp_Range` 语义写进框下 `_art` 的材质（BIG 顶到不透明 / 退出恢复 Opaque）
             }
-            if (bigUnder && !_bigArtProbeLogged)
+            // 🆕 2026-12-29（会话474 · 交接473「诊断日志可后清」）：这条一次性 probe 历史上是**只要打开任意单位卡大图就无条件打一行**
+            //    （r3 真 Player 日志 d4g.log:34988 可见）⇒ 默认运行不再刷这条噪声；只在显式诊断开关 `WF_BIGART_PROBE=1` 时才建/打。
+            //    ⚠️ 诊断内容与字段**逐字未改**（验大图几何回归时设环境变量即可复现同一行）；Editor 断言不 grep 这个字符串。
+            if (bigUnder && !_bigArtProbeLogged && BigArtProbeEnabled())
             {
                 _bigArtProbeLogged = true;
                 var bm = _art != null ? _art.sharedMaterial : null;
-                string bs = bm != null ? bm.shader.name : "<null>";
+                string bs = bm != null && bm.shader != null ? bm.shader.name : "<null>";
                 var b = amf != null && amf.sharedMesh != null ? amf.sharedMesh.bounds : new Bounds();
                 Vector3 ls = _art.transform.localScale, lp = _art.transform.localPosition, ll = _art.transform.lossyScale;
                 Debug.Log($"[CardView][BigArtProbe] unit={_builtData.isUnit} art={_artTexBuilt.width}x{_artTexBuilt.height} mat={bs} " +
@@ -12748,6 +12759,20 @@ namespace CardPresentation
             }
         }
         static bool _bigArtProbeLogged;
+        /// <summary>`WF_BIGART_PROBE=1`（或 `true`）才让上面那条一次性几何探针出声；未设 / 其它值 = 关。
+        /// 首次调用时读一次并缓存（静态只活一个进程；Editor 里多次自检若中途改环境变量需重启域 —— 与 Player 的进程粒度一致）。
+        /// 读环境变量抛异常（受限宿主）⇒ 当关处理，绝不因诊断开关拖垮建卡。</summary>
+        static int _bigArtProbeGate = -1;      // -1 未读 · 0 关 · 1 开
+        static bool BigArtProbeEnabled()
+        {
+            if (_bigArtProbeGate < 0)
+            {
+                string v = null;
+                try { v = System.Environment.GetEnvironmentVariable("WF_BIGART_PROBE"); } catch { }
+                _bigArtProbeGate = (v == "1" || string.Equals(v, "true", System.StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
+            }
+            return _bigArtProbeGate == 1;
+        }
 
         // ==================================================================
         //  🆕 2026-10-24（E5）**状态切换的补间** = 原版 `CardImageController.DoChange` 的 `scaleTime`
