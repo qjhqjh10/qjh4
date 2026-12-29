@@ -339,7 +339,7 @@ public static class B478_AdjacentUnits_Assert
         var other = PlaceReady(ctx, 0, 5, Body("B478_SW25_OTHER_RIGHT_INNER", 2, 2, 20));
         bool fx = card != null && mate != null && other != null && ps.Warlord != null && os.Warlord != null;
         Ok(fx, "W7.SW25.fixture.realPoolCard", "card=" + (card == null ? "null" : card.Name));
-        int code, landed; var src = fx ? PlayReal(ctx, 0, card, 3, out code, out landed) : null;
+        int code = -99, landed = -1; var src = fx ? PlayReal(ctx, 0, card, 3, out code, out landed) : null;
         bool placed = fx && src != null && code == RuleCodes.OK && landed == 3 && ps.Energy == 5 && ReferenceEquals(mate, ps.Board[2]);
         Ok(placed && OnlyTrait(2), "W7.SW25.realPlay.trigger240.reconcile.singleOwner.count2", "code=" + code + " landed=" + landed + " energy=" + ps.Energy + " trait=" + TraitExec + " othersZero=" + OthersZero());
         Ok(placed && Raw(mate, "pack") == 1, "W7.SW25.adjacentMate.gainsPack1", "mate@" + SlotText(ctx, 0, mate) + " pack=" + Raw(mate, "pack"));
@@ -369,7 +369,7 @@ public static class B478_AdjacentUnits_Assert
         var enemy = PlaceReady(ctx, 1, 3, Body("B478_SAU67_ENEMY", 2, 2, 20));
         bool fx = card != null && synA != null && synB != null && enemy != null && ps.Warlord != null && os.Warlord != null;
         Ok(fx, "W7.SAU67.fixture.realPoolCard", "card=" + (card == null ? "null" : card.Name));
-        int code, landed; var src = fx ? PlayReal(ctx, 0, card, 3, out code, out landed) : null;
+        int code = -99, landed = -1; var src = fx ? PlayReal(ctx, 0, card, 3, out code, out landed) : null;
         bool placed = fx && src != null && code == RuleCodes.OK && landed == 3 && ps.Energy == 8 && ReferenceEquals(synA, ps.Board[2]);
         Ok(placed && OnlyTrait(2), "W7.SAU67.realPlay.trigger240.reconcile.singleOwner.count2", "code=" + code + " landed=" + landed + " energy=" + ps.Energy + " trait=" + TraitExec + " othersZero=" + OthersZero());
         Ok(placed && Raw(synA, kw) == 2, "W7.SAU67.adjacentMinion.gainsRegeneration2", "synA@" + SlotText(ctx, 0, synA) + " regen=" + Raw(synA, kw));

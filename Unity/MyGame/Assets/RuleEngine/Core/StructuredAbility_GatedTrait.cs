@@ -985,13 +985,23 @@ namespace RuleEngine
             int fo, slot;
             if (!FindSlot(ctx, carrier, out fo, out slot)) slot = -1;
             var trig = new TruthAbilityTriggerContext { TriggerNumber = w.TriggerNumber, Keyword = w.Phase, OwnerSeat = seat, Slot = slot, ActingCard = null, TargetCard = null };
-            var g = TruthAbilityGate.Evaluate(ctx, carrier, plan.Ability, trig);
             string by = GtR2By(plan, w.Phase) + (string.IsNullOrEmpty(label) ? "" : "·" + label);
-            if (g == null || !g.Decidable || g.Verdict != GateVerdict.Pass)
+            // 🆕 会话478 首跑实证（TAU10 6 红同因）：TurnEnd(40) 的作业是在 EndTurn 广播那一刻建的，闸当时已 Pass；
+            //   出队结算发生在 Active 已轮到对手之后，若在此重验 `boardCriteria.playerTurn=10(Self)` 必然 Reject
+            //   （实测 r2Exec=1/r2Applied=0，ctx 日志「出队重验闸未通过 Reject/boardCriteria playerTurn=10」）。
+            //   原版 OnTurnEnd(isPlayerTurn) 读的是**触发拍**的回合归属 ⇒ turn_end 以入队拍的 Pass 为快照，不在换人后重验。
+            //   TurnStart(30) 出队时 Active 仍=本座，照旧重验（TAU7 已实跑 16 seeds 通过）。
+            bool turnEndSnapshot = w.TriggerNumber == 40 && string.Equals(w.Phase, "turn_end", StringComparison.Ordinal);
+            if (!turnEndSnapshot)
             {
-                ctx.Log(by + "：出队重验闸未通过（" + (g != null ? g.Verdict + "/" + g.Reason : "gate null") + "）⇒ 0 效果");
-                return 0;
+                var g = TruthAbilityGate.Evaluate(ctx, carrier, plan.Ability, trig);
+                if (g == null || !g.Decidable || g.Verdict != GateVerdict.Pass)
+                {
+                    ctx.Log(by + "：出队重验闸未通过（" + (g != null ? g.Verdict + "/" + g.Reason : "gate null") + "）⇒ 0 效果");
+                    return 0;
+                }
             }
+            else ctx.Log(by + "：turn_end 闸在入队触发拍已 Pass（owner " + seat + "）⇒ 出队按该快照结算，不在 Active 切换后重验 playerTurn");
             var targets = GtR2ResolveAtTurnTargets(ctx, seat, carrier, plan);
             if (targets == null) { ctx.Log(by + "：truth 目标解算判不了 ⇒ 本行不结算（⛔ 不半执行）"); return 0; }
             NoteTriggerTargetSink(ctx, targets);
@@ -1029,22 +1039,18 @@ namespace RuleEngine
             }
             if (w.LogicTa == 100)
             {
-                // TAU10：相邻表 = 原版 MinionManager.GetAdjacentUnits（W7 TwAdjacentUnitsOriginal，含内邻督军；候选再由 truth 36 格筛）。
-                var adj = TwAdjacentUnitsOriginal(ctx, owner, carrier);
+                // TAU10：相邻资格与 truth 36 格同由全局 TargetCriteriaEval.Matches(ta=100 尾判 CandidateAdjacentTo) 给出。
+                // 🆕 会话478 合并订正：W7 的私有 TwAdjacentUnitsOriginal 绕行已被遗留小修A删除并由 TbResolveAdjacentTargetsByCriteria 收口
+                // （全局 CandidateAdjacentTo 已按原版 MinionManager.GetAdjacentUnits 修好：i==0 邻己方督军、载体=督军两翼内格）。
+                // 这里直接复用同一份 ta100 解析器（候选池=双方棋盘+督军、alive、逐候选 Matches、PlayOrder 序），
+                // 返回后本函数仍按 truth tc.maxTargets/GetRandomInt 做随机裁剪（W8 独有口径保持不动）。
+                var adj = TbResolveAdjacentTargetsByCriteria(ctx, owner, carrier, tc, null, "结构化W8R2·" + plan.CardId);
                 if (adj == null) return null;
-                var set = EnvActingCriteriaFromTruth(tc);
-                if (set == null) return null;
-                set.TargetsAffected = 10;   // 相邻资格已由原版相邻表给定；余下 friendly/enemy/includeHero/Minions/traitsFilter/excludeTrait 走同一个 Matches
-                var kept = new List<UnitState>(4);
-                for (int i = 0; i < adj.Count; i++)
-                {
-                    var c = adj[i];
-                    if (c == null || !c.IsAlive || kept.Contains(c)) continue;
-                    string gap;
-                    bool? ok = TargetCriteriaEval.Matches(ctx, owner, set, c, null, carrier, null, out gap, sideOverride: owner, actingCard: null);
-                    if (ok == null) { ctx.Log("结构化W8R2·" + plan.CardId + "：相邻候选判定不了（" + (gap ?? "null") + "）⇒ 不结算（不半执行）"); return null; }
-                    if (ok.Value) kept.Add(c);
-                }
+                // 会话478 首跑实证：上面这一份已经是「ta=100 原样 + 全局 Matches」的最终合法目标表（含 friendly/includeMinions/
+                // traitsFilter70 excludeTrait=1/maxTargets 以外的全部 36 格与相邻尾判，且已 alive/去重/PlayOrder）。旧版在此又把
+                // TargetsAffected 改 10 再 Matches 一次，把 ta100 尾判改成点选语义 ⇒ 全部候选被拒、TAU10 applied=0。现直接沿用 adj。
+                var kept = new List<UnitState>(adj.Count);
+                for (int i = 0; i < adj.Count; i++) if (adj[i] != null && adj[i].IsAlive && !kept.Contains(adj[i])) kept.Add(adj[i]);
                 int maxT = tc.maxTargets;
                 if (maxT > 0 && kept.Count > maxT)
                 {

@@ -110,6 +110,9 @@ public static class B478_GatedTraitR2_Assert
         landed = -1; unit = null;
         if (ctx == null || card == null) return -999;
         var ps = ctx.Players[p];
+        // 会话478 首跑实证：EnterFirstTurn 的 BeginTurn 把能量重置回小额，listener 夹（AM7/ASH66/UM81…）直接调本助手 ⇒
+        // PlayCard 返 code=2（ErrCost 能量不足），结构化闸根本没被触发。这里按卡价垫足（Spirit 正/反例不走本助手，仍自设 20 并断言扣费）。
+        if (ps.Energy < card.Cost + 10) { ps.Energy = card.Cost + 20; ps.MaxEnergy = Mathf.Max(ps.MaxEnergy, ps.Energy); }
         ps.Hand.Add(ctx.NewInstance(card));
         int hi = ps.Hand.Count - 1;
         int code = RuleCore.PlayCard(ctx, p, hi, slot, out landed);
@@ -258,9 +261,7 @@ public static class B478_GatedTraitR2_Assert
         Ok(nOwn == 15, "DATA.r2.ownsOnlyDeclaredEntry.all15", "n=" + nOwn);
         Ok(nTrait == 15, "DATA.r2.traitKeyMatchesDefinedTraitName.all15", "n=" + nTrait);
 
-        Coverage("ASH33"); Coverage("ASH35"); Coverage("ASH65"); Coverage("ASH67"); Coverage("ASH77");
-        Coverage("AM7"); Coverage("ASH66"); Coverage("SAU2"); Coverage("DA69"); Coverage("SAU3"); Coverage("TAU15"); Coverage("UM81");
-        Coverage("TAU7"); Coverage("TAU10"); Coverage("70199b6f183ec364082ca16e62f3d0cb");
+        // 会话478 首跑实证：覆盖核对必须在所有用例跑完之后做（旧码在 SectionData 里当场 Coverage ⇒ Covered 必为空 ⇒ 15 行全假 GAP）。
     }
 
     static string ExpectedEnumName(string traitKey)
@@ -273,9 +274,15 @@ public static class B478_GatedTraitR2_Assert
         }
     }
 
-    static void Coverage(string id)
+    static readonly string[] R2AllIds =
     {
-        if (!Covered.Contains(id)) { Gap++; Debug.LogError(Tag + " GAP " + id + " 未覆盖"); }
+        "ASH33", "ASH35", "ASH65", "ASH67", "ASH77",
+        "AM7", "ASH66", "SAU2", "DA69", "SAU3", "TAU15", "UM81",
+        "TAU7", "TAU10", R2TacticId,
+    };
+    static void CheckCoverage()
+    {
+        foreach (var id in R2AllIds) if (!Covered.Contains(id)) { Gap++; Debug.LogError(Tag + " GAP " + id + " 未覆盖"); }
     }
 
     // ==================================================================
@@ -283,6 +290,7 @@ public static class B478_GatedTraitR2_Assert
     // ==================================================================
     static void SpiritCase(List<CardDef> pool, string id, string traitKey, int traitValue, int expiry)
     {
+        Covered.Add(id);
         var card = Get(pool, id);
         ResetCounters();
         var ctx = Ctx(pool, 4100 + id.GetHashCode() % 1000);
@@ -356,6 +364,7 @@ public static class B478_GatedTraitR2_Assert
     // ==================================================================
     static void ListenerAm7Ash66(List<CardDef> pool)
     {
+        Covered.Add("AM7"); Covered.Add("ASH66");
         // AM7 正例：真打出载具 GOF10（keyword 10 Vehicle）→ PlayCard 内 BroadcastWhen(Deploy)=OtherUnitSummoned(190)
         foreach (var row in new[] { new[] { "AM7", "flank", "0" }, new[] { "ASH66", "shuriken", "1" } })
         {
@@ -391,6 +400,7 @@ public static class B478_GatedTraitR2_Assert
 
     static void ListenerSau2(List<CardDef> pool)
     {
+        Covered.Add("SAU2");
         var card = Get(pool, "SAU2"); var des = Get(pool, "SAU3");
         // 正例：真打出带 Destroyer(frenzied 680) 的 SAU3 Flayed One → acting/target 两道 traitsFilter=680 通过 → Regeneration 1
         ResetCounters();
@@ -420,6 +430,7 @@ public static class B478_GatedTraitR2_Assert
 
     static void ListenerDa69(List<CardDef> pool)
     {
+        Covered.Add("DA69");
         var card = Get(pool, "DA69");
         // 正例：友方军队真死（HurtForTest→CleanupDeaths→BroadcastWhen(Die)=OtherUnitDeath90；targetCard=死者 subject）→ DA69 buffSelf Blast +2
         ResetCounters();
@@ -460,6 +471,7 @@ public static class B478_GatedTraitR2_Assert
 
     static void ListenerSau3(List<CardDef> pool)
     {
+        Covered.Add("SAU3");
         var card = Get(pool, "SAU3");
         // 正例：SAU3 真死→翻面残骸（Remnant）→ 真打「Reanimate a friendly Remnant」→ BroadcastWhen(Reanimated570) 自指 → Fast 永久
         ResetCounters();
@@ -508,6 +520,7 @@ public static class B478_GatedTraitR2_Assert
 
     static void ListenerTau15(List<CardDef> pool)
     {
+        Covered.Add("TAU15");
         var card = Get(pool, "TAU15");
         // 正例：敌方单位真获 Markerlight（真广播 BroadcastWhen(GetsMarkerlight)=UnitReceivesMarkerlight515，subject=获得者）→ TAU15 buffSelf Long Range +1
         ResetCounters();
@@ -543,6 +556,7 @@ public static class B478_GatedTraitR2_Assert
 
     static void ListenerUm81(List<CardDef> pool)
     {
+        Covered.Add("UM81");
         var card = Get(pool, "UM81"); var um8 = Get(pool, "UM8");
         // 正例：UM81 在场，真打出 UM8 Eliminator → PlayCard 内 BroadcastWhen(Play)=OtherCardPlayed(10)，acting=被打出的 UM8 → Stealth +1
         ResetCounters();
@@ -578,6 +592,7 @@ public static class B478_GatedTraitR2_Assert
     // ==================================================================
     static void Tau7Cases(List<CardDef> pool)
     {
+        Covered.Add("TAU7");
         var card = Get(pool, "TAU7");
         // 正例 + 对手回合反例：P0 拥有 TAU7。P1 回合开始 → boardCriteria playerTurn=Self Reject、不触发；P0 下回合开始 → Pass、只对敌方督军 Markerlight +1。
         ResetCounters();
@@ -634,8 +649,18 @@ public static class B478_GatedTraitR2_Assert
         Ok(distinct.Count >= 2, "POS.atturn.TAU7.random.variedAcrossSeeds.usesContextRng", "distinct=[" + string.Join(",", new List<string>(distinct).ToArray()) + "] picks=" + picks.Count);
     }
 
+    /// <summary>只读诊断：把 ctx.Events 里 W8R2 的结构化日志尾几条拼出来（断言红时定位是目标解算空还是落状态失败）。</summary>
+    static string CtxW8Tail(BattleContext ctx, int max)
+    {
+        if (ctx == null || ctx.Events == null) return "<noctx>";
+        var hits = new List<string>();
+        for (int i = 0; i < ctx.Events.Count; i++) { var s = ctx.Events[i] as string; if (s != null && (s.Contains("W8R2") || s.Contains("W8-R2") || s.Contains("AtTurn"))) hits.Add(s); }
+        int from = Math.Max(0, hits.Count - max);
+        return string.Join(" || ", hits.GetRange(from, hits.Count - from).ToArray());
+    }
     static void Tau10Cases(List<CardDef> pool)
     {
+        Covered.Add("TAU10");
         var card = Get(pool, "TAU10");
         // 正例（单合格目标）：TAU10 在 P0 slot2；相邻 slot1 只有一个友方随从 → 自己回合末必给它 Stealth +1
         ResetCounters();
@@ -651,7 +676,7 @@ public static class B478_GatedTraitR2_Assert
         bool ok = card != null && carrier != null && ally != null && raw == 1 && ally.TraitEffectValue("stealth") == 1 && RecCount(ally, "stealth") == 1 && R2Buffs(ally) == 0
                   && RawOf(carrier, "stealth") == carrierStealth0 && RawOf(ps.Warlord, "stealth") == heroStealth0 && sig == 1 && R2Exactly(1, 0, 1);
         Ok(ok, "POS.atturn.TAU10.turnEnd40.boardPlayerTurnSelf.adjacentFriendlyMinionNoStealth.giveStealth1.turnEndEventOnce",
-           "raw(stealth)=" + raw + " recVal=" + (ally == null ? -99 : ally.TraitEffectValue("stealth")) + " recs=" + (ally == null ? -99 : RecCount(ally, "stealth")) + " carrierStealth=" + RawOf(carrier, "stealth") + "/" + carrierStealth0 + " sig=" + sig + " " + Counters());
+           "raw(stealth)=" + raw + " recVal=" + (ally == null ? -99 : ally.TraitEffectValue("stealth")) + " recs=" + (ally == null ? -99 : RecCount(ally, "stealth")) + " carrierStealth=" + RawOf(carrier, "stealth") + "/" + carrierStealth0 + " sig=" + sig + " " + Counters() + " | ctxW8=" + CtxW8Tail(ctx, 6));
 
         // 反例：排除已有 Stealth 的相邻友军（traitsFilter=70 excludeTrait=1）：slot1 是已带 Stealth 的友军，slot3 是无 Stealth 友军 ⇒ 只能给 slot3
         ResetCounters();
@@ -676,7 +701,7 @@ public static class B478_GatedTraitR2_Assert
         BeginAndPump(ctxN);               // 轮到 P1
         var lateAlly = PlaceReady(ctxN, 0, 1, Body("B478_TAU10_LATE_ALLY", 1, 1, 5));
         EndAndPump(ctxN);                 // P1 回合末：闸 Reject
-        bool neg = carrierN != null && lateAlly != null && ctxN.Active == 1 && exec1 == 1 && applied1 == 0
+        bool neg = carrierN != null && lateAlly != null && ctxN.Active == 0 && exec1 == 1 && applied1 == 0   // 会话478首跑订正：P1 EndTurn 走完后 Active 已交回 P0(=0)；旧夹具误写 ==1（Reject 发生在 P1 回合末那一拍，r2Rej=1 已证）
                    && RawOf(lateAlly, "stealth") == 0 && lateAlly.TraitEffectValue("stealth") == 0 && RecCount(lateAlly, "stealth") == 0
                    && R2Exactly(2, 1, 0);
         Ok(neg, "NEG.atturn.TAU10.opponentTurnEnd.boardPlayerTurnSelfReject.noTrait.claimedOnce",
@@ -713,6 +738,7 @@ public static class B478_GatedTraitR2_Assert
     // ==================================================================
     static void TacticCases(List<CardDef> pool)
     {
+        Covered.Add(R2TacticId);
         var card = Get(pool, R2TacticId);
         ResetCounters();
         var ctx = Ctx(pool, 4901); EnterFirstTurn(ctx);
@@ -884,6 +910,7 @@ public static class B478_GatedTraitR2_Assert
             Try(delegate { TacticCases(pool); }, "TACTIC.Heliotrophos");
             Try(delegate { Guards(pool); }, "GUARD");
             Try(delegate { SectionDrift(pool, originalTruth); }, "DRIFT");
+            CheckCoverage();
         }
         catch (Exception e)
         {

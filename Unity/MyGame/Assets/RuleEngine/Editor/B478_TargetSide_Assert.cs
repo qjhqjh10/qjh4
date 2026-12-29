@@ -331,16 +331,23 @@ public static class B478_TargetSide_Assert
                 if (!c.AnySide) continue;
                 // ③ BuildAct（仅己方槽 2 有合法友军）：duty 必须记 TargetP=己方 0（不是写死敌方），与引擎实际命中座位一致
                 {
-                    var ctx = FreshReady(pool, 47821 + i * 10, null, null);
+                    var ctx = FreshReady(pool, 47821 + i * 10, c.Hero ? card : null, null);   // 会话478首跑订正：旧夹具传 null ⇒ AM1 局督军是合成白板 HERO0，BuildAct 认不出 duty；与①同源用真卡作 hero0
                     UnitState carrier, friend2, prey; int cs = FriendlyOnlyLane(ctx, pool, c, out carrier, out friend2, out prey);
                     SetCtx(ctx); drv.SetCommandForTest(AttackKind.Ability, cs);
                     var act = drv.BuildActForTest(AttackKind.Ability, cs, 2);
+                    // 首跑 478 诊断（只读）：BuildAct 内部取 Board[cs]→AltActionOf→AlternativeResolvedTargetSide 的中间读数
+                    var dbgBau = ctx.Players[0].Board[cs];
+                    string dbgKw = dbgBau != null ? (RuleCore.AlternativeActionKeyword(dbgBau) ?? "<null>") : "<noBoardUnit>";
+                    int dbgSide = dbgBau != null && dbgKw != "<null>" ? RuleCore.AlternativeResolvedTargetSide(ctx, 0, cs, dbgKw, 2) : -77;
+                    bool dbgIsWarlord = dbgBau != null && ReferenceEquals(dbgBau, ctx.Players[0].Warlord);
                     Ok(carrier != null && friend2 != null && act != null && act.TargetP == 0 && act.TargetSlot == 2, "driver." + id + ".BuildAct.friendlyOnlyAtOwnSlot2.TargetP0.ownSeat",
-                       "TargetP=" + (act == null ? -99 : act.TargetP) + " TargetSlot=" + (act == null ? -99 : act.TargetSlot));
+                       "TargetP=" + (act == null ? -99 : act.TargetP) + " TargetSlot=" + (act == null ? -99 : act.TargetSlot)
+                       + " | dbg cs=" + cs + " boardSlot=" + (dbgBau != null ? dbgBau.Name : "null") + " isWarlord=" + dbgIsWarlord + " kw=" + dbgKw + " resolvedSide=" + dbgSide
+                       + " carrierSlot=" + SlotOf(ctx, 0, carrier) + " friend2Slot=" + SlotOf(ctx, 0, friend2));
                 }
                 // ④ BuildAct（敌我槽 2 都合法）：敌先友后 ⇒ TargetP=敌方 1
                 {
-                    var ctx = FreshReady(pool, 47822 + i * 10, null, null);
+                    var ctx = FreshReady(pool, 47822 + i * 10, c.Hero ? card : null, null);   // 同上：AM1 必须以真卡入督军位，敌我同槽碰撞才算在真 carrier 上
                     UnitState carrier, ownT, foeT, prey; int cs = CollisionLane(ctx, pool, c, out carrier, out ownT, out foeT, out prey);
                     SetCtx(ctx); drv.SetCommandForTest(AttackKind.Ability, cs);
                     var act = drv.BuildActForTest(AttackKind.Ability, cs, 2);
