@@ -9,7 +9,8 @@
 //       若命中后旧 ResolveOps 又跑一次 ⇒ 抽牌数/手牌数翻倍或计数 ≠1 ⇒ 红。
 //   · 边界（复用 RuleCore.Draw 既有原语，本文件不另定规则）：
 //       手牌上限：UM36 在 上限-1 张手牌时打两张，第一张进手、第二张（刚抽的那张）直接进弃牌堆；
-//       空牌库：UM36 两次都抽空 ⇒ Fatigue +1、+2 并让督军吃 1+2 点疲劳伤害；手牌/牌库仍为空。
+//       空牌库：UM36 两次都抽空 ⇒ 每次 Fatigue 先 +1、再按递增后的当前值伤害督军（夹具起手已累计 f0=3 ⇒ 吃 4+5=9）；
+//         断言按实测基线 f0 写成 `hp == w0 − ((f0+1)+(f0+2))`，不写死从 1 起算；手牌/牌库仍为空。
 //   · 负例：AM54（draw3 + ca380 + ca320 连段）、ASH53（纯抽牌正文但接 Spirit5 付费组/触发600，刻意留旧路）、
 //       Master Tactician（truth 正文纯 draw1，但卡面 Codex 条件段在旧 ResolveOps 里，刻意留旧路）、
 //       BL51/SW51 等多指令或带兄弟 trigger0 的抽牌战术不被本钩子抢（计数 0，仍旧路）。
@@ -331,14 +332,20 @@ public static class B473_DrawDeck_Assert
         var ctx = Ctx(pool); var ps = ctx.Players[0]; var os = ctx.Players[1];
         int w0 = ps.Warlord.Health, w1 = os.Warlord.Health, f0 = ps.Fatigue;
         ps.Hand.Add(ctx.NewInstance(card));
-        // 牌库为空、墓地也为空 ⇒ 不能洗回；UM36 两次抽牌都落到疲劳（1 + 2 = 3 点）。
+        // 牌库为空、墓地也为空 ⇒ 不能洗回；UM36 两次抽牌都落到疲劳。
+        // 既有 `RuleCore.Draw` / 原版 `_ResolveFatigue_d__587`: **每次空抽先 Fatigue+1，再按递增后的当前 Fatigue 值伤害督军**
+        // （`RuleCore.cs:3179 ps.Fatigue++` → `:3212 ApplyFatigueDamage(ctx, Warlord, ps.Fatigue)`；原版 `_ResolveFatigue…:72/95` Increment
+        //  → `:110 uVar3=递增后值` → `:134 DamageInfo(量=uVar3)`）。⚠️ 本夹具的合成督军初始牌库为空，`Ctx` 的 NewBattle 起手发牌
+        // 已按同一规则累计过疲劳（r1 实跑读数 f0=3），`Ctx` 只清手牌/牌库/弃牌、**不清 Fatigue**；所以这两次是打到 (f0+1) 与 (f0+2)，
+        // 合计 2*f0+3（f0=3 ⇒ 4+5=9），不是从 1 起算。这不是 B06 新执行体的额外扣血：执行体只调了两次 `RuleCore.Draw`（Fatigue 3→5 恰 +2）。
+        int expectedHp = w0 - ((f0 + 1) + (f0 + 2));
         int code = PlayTacticReal(ctx, 0, 0);
         Ok(code == RuleCodes.OK && DrawExec == 1 && DhExec == 0 && PilotExec == 0,
            "EDGE.UM36.emptyDeck.playOK.structuredOnce", "code=" + code + " draw=" + DrawExec + " dh=" + DhExec + " pilot=" + PilotExec);
         Ok(ps.Fatigue == f0 + 2 && ps.Hand.Count == 0 && ps.Deck.Count == 0 && HasCard(ps.Discard, "UM36") && ps.Discard.Count == 1,
            "EDGE.UM36.emptyDeck.fatiguePlus2.noCardsDrawn", "fatigue=" + ps.Fatigue + " (base " + f0 + ") hand=" + ps.Hand.Count + " deck=" + ps.Deck.Count + " discard=[" + JoinIds(ps.Discard) + "]");
-        Ok(ps.Warlord.Health == w0 - 3 && os.Warlord.Health == w1 && ps.Warlord.Health > 0,
-           "EDGE.UM36.emptyDeck.warlordTook1plus2", "ownWarlord=" + ps.Warlord.Health + " base=" + w0 + " want=" + (w0 - 3) + " oppWarlord=" + os.Warlord.Health);
+        Ok(ps.Warlord.Health == expectedHp && os.Warlord.Health == w1 && ps.Warlord.Health > 0,
+           "EDGE.UM36.emptyDeck.warlordTookNextTwoFatigueValues", "ownWarlord=" + ps.Warlord.Health + " base=" + w0 + " fatigueBase=" + f0 + " hits=" + (f0 + 1) + "+" + (f0 + 2) + " want=" + expectedHp + " oppWarlord=" + os.Warlord.Health);
     }
 
     // ==================================================================
