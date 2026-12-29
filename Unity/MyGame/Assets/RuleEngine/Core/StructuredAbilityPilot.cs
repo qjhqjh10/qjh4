@@ -310,7 +310,10 @@ namespace RuleEngine
             // 🆕 会话469 · B02：白名单 15 例未命中 ⇒ 交伤害/治疗族入口（自己的严格形状闸；不归它管的卡返回 0，与原行为一致）。
             // 会话474 · B03 波1：属性/费用数值增益族（自己的严格形状闸；未命中返回 0 再交 B02）。
             if (StructuredStatCostBuffOwnsKeyword(carrier.Card, keyword)) return ExecuteStructuredStatCostBuffKeyword(ctx, carrier, keyword, chosen);
-            return ExecuteStructuredDamageHealKeyword(ctx, carrier, keyword, chosen);
+            // 🆕 会话474 · B06 波2：B02/B03 也未命中（返回值 0）⇒ 交抽牌/牌库流转族的关键词路定向抽牌入口（自己的严格形状闸；不归它管的卡返回 0）。
+            int dh = ExecuteStructuredDamageHealKeyword(ctx, carrier, keyword, chosen);
+            if (dh != 0) return dh;
+            return ExecuteStructuredDrawDeckKeyword(ctx, carrier, keyword, chosen);
         }
 
         /// <summary>数值触发队列体内调用：只有 triggerNumber == 该卡 truth 行的 trigger 才进入（462 的 0 与 463 的 560/80/120/301/580 同一判据）。</summary>
