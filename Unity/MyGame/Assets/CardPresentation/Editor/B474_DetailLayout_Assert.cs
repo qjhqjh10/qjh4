@@ -3,12 +3,15 @@
 // 用户 2026-12-29 报（原版离线客户端实拍 `d:/4/_tmp_view/s474_main/shots/o01_style_detail_open.png` /
 // `flash/orig_open_070.png` 为判据，D4 修前 `shots/a06_style_detail.png` / `a04_detail_open.png`）：
 //   ① 大图下面的卡牌数量（红条计数）挡住稀有度宝石；`x1/1` 后面的小卡图标发暗像在底板下一层；
-//   ② 打开大图后卡顶被游戏顶栏截住 —— 顶栏仍全亮（应如原版在遮罩之下被压暗 ×0.2275、卡画在它上面）；
+//   ② 打开大图后卡顶被游戏顶栏截住 —— 旧 D4 把整条顶栏抬亮、截住卡顶。原版像素对照（`o00_orig` vs `o01_style_detail_open` / `cmp_topbars_4rows.png`）：
+//      头像/名字/信封/齿轮被遮罩压暗（×0.2275），**只有上排资源药丸区 x630..1500 仍全亮** —— `ResourcesBarController.ToggleOverlay`
+//      抬的是 Resources Bar 自己的 Canvas（order+1）。⇒ D4 `TopBar.ToggleOverlay(true)` 现**只抬 `Upper bar ▸ Resources Bar` 子树**，
+//      头像/名字/信封/齿轮/条底留原档被压暗；`CardDetailPopup` 恢复 4 处 true / 3 处 false；本件 A 段源码 + 运行期双重钉住；
 //   ③ 打开大图瞬间一道白/蓝/金炫光闪过 —— 展示窗光效层的 10 颗粒子被 active + playOnAwake 自动开播；
 //   ④ 风格页（有异画的卡：三块面板）右栏布局错：Craft 偏低、Upgrade 与 AltArt 叠在一起、英文自定义标题。
 //
 // 本件只断**产品代码建出来的真实节点 / 组件 / 渲染队列 / 矩形 / 文本**（期望值写原版实测或官方表字面量，⛔ 不读被测私有常量自证）；
-// 画面观感（宝石是否整颗露出、顶栏压暗像素值、抓帧是否无炫光、中文标题视觉宽度）由主对话真机实拍验收。
+// 画面观感（宝石是否整颗露出、顶栏 chrome 压暗/资源区保亮的像素值、抓帧是否无炫光、中文标题视觉宽度）由主对话真机实拍验收。
 //
 // 判绿红：`grep "^\[B474\]"`；末尾 `B474 大图布局 … 合计：✓ N / ✗ M`。
 // 用法（⚠️ 要主对话跑 —— 子代理不许 `-executeMethod`）：
@@ -228,16 +231,23 @@ public static class B474_DetailLayout_Assert
         var keepTier = CardView.DebugFrameTier;
         bool keepBig = CardView.BigCardOverdraw;
         bool keepSound = WFSoundPlayer.Enabled;
-        GameObject goAlt = null, goPlain = null, goSingle = null, goFxHost = null, goUnderHost = null;
+        GameObject goAlt = null, goPlain = null, goSingle = null, goFxHost = null, goUnderHost = null, goTop = null;
+        TopBar.Parts keepTopLast = TopBar.LastBuilt;
         string bumpId = null, bumpRarity = null; int bumpN = 0;
-        Debug.Log(Tag + "===== B474 大图四缺陷：计数条层级 / 顶栏不抬高 / 光效粒子休眠 / 风格页右栏三块面板 =====");
+        Debug.Log(Tag + "===== B474 大图四缺陷：计数条层级 / 顶栏只抬资源条 overlay / 光效粒子休眠 / 风格页右栏三块面板 =====");
         try
         {
             CardView.DebugFrameTier = 0;
             CardView.BigCardOverdraw = true;
             WFSoundPlayer.Enabled = false;
 
-            // ================================================================== A · 源码：开窗不抬资源条（缺陷2）
+            // ================================================================== A · 顶栏 overlay（缺陷2 精确修订）：源码调用点 + 运行期只抬 `Resources Bar`
+            // 用户 2026-12-29 原版↔D4 四行像素对照（`_tmp_view/s474_main/shots/cmp_topbars_4rows.png`）：
+            //   原版正常 o00 → 详情 o01：头像 84.7→19.2 · 名字 52.8→11.9 · 信封 84.5→19.1 · 齿轮 45.7→10.4（被遮罩压暗）；
+            //   **资源药丸区 x630..1500 53.3/45.0/50.6 → 48.9/45.3/48.3 基本不变、仍全亮**。反编译 `ResourcesBarController.ToggleOverlay`
+            //   抬的是 Resources Bar 自己的 Canvas（order+1），不含 Player Profile/名字/信封/齿轮。
+            //   ⇒ 旧 D4 全抬整条 Root 错（全亮）；会话474 首版「一处 true 都不调」也错（资源区 48.9→14.3 过暗）。
+            //   现订正：`TopBar.ToggleOverlay(true)` **只抬 `Parts.Root ▸ Resources Bar` 子树**；CardDetailPopup 恢复 4 处 true / 3 处 false。
             string srcPath = Path.Combine(Application.dataPath, "CardPresentation/Shell/CardDetailPopup.cs");
             string raw = File.Exists(srcPath) ? File.ReadAllText(srcPath) : null;
             Check(raw != null, "A0 前提：读得到 `CardPresentation/Shell/CardDetailPopup.cs`（" + srcPath + "）");
@@ -246,15 +256,136 @@ public static class B474_DetailLayout_Assert
                 string code = StripComments(raw);
                 int nTrue = CountRegex(code, @"ToggleOverlay\s*\(\s*TopBar\.LastBuilt\s*,\s*true\s*\)");
                 int nFalse = CountRegex(code, @"ToggleOverlay\s*\(\s*TopBar\.LastBuilt\s*,\s*false\s*\)");
-                Check(nTrue == 0, "A1 ★★ 非注释代码里 **0 处** `ToggleOverlay(TopBar.LastBuilt, true)`（实得 " + nTrue + "）"
-                    + " —— 开窗/回前台不再把资源条从 QBarPanel 2986 抬到 QBarOverlayBase 3120（高过遮罩 3105/卡格），"
-                    + "顶栏因此留在遮罩之下被压暗、卡顶画在它上面（原版实拍 o01_style_detail_open.png：顶栏均值 ×0.2275）"
-                    + "｜🧨 把 ShowCard/Open/ToFocus 任一处 true 加回来 ⇒ 红");
-                Check(nFalse == 3, "A2 `ToggleOverlay(TopBar.LastBuilt, false)` 仍在 3 处（ToBackground/Close/Hide；实得 " + nFalse + "）—— 幂等清态保留，防别处曾抬高");
-                // 消注释自证：raw 里那些反引号注释确实含该串（证明 A1 的 0 来自「去了注释」而不是「文件读空」）
-                int rawTrue = CountRegex(raw, @"ToggleOverlay\s*\(\s*TopBar\.LastBuilt\s*,\s*true\s*\)");
-                Debug.Log(Tag + "INFO 消注释自证：原文里含该串 " + rawTrue + " 处（全在说明注释里）· 去注释后 " + nTrue + " 处");
+                Check(nTrue == 4, "A1 ★★ CardDetailPopup 恢复原版调用点：非注释代码里 `ToggleOverlay(TopBar.LastBuilt, true)` = **4 处**"
+                    + "（ShowCard Manager 支 / ShowCard 无 Manager 支 / Open / ToFocus；实得 " + nTrue + "）"
+                    + " —— 抬的是 `TopBar.ToggleOverlay` 的 `Resources Bar` 子树（只资源图标/药丸底/数字），头像/名字/信封/齿轮/条底仍留原档被遮罩压暗"
+                    + "｜🧨 少恢复（如全不抬）或漏一处 ⇒ 红");
+                Check(nFalse == 3, "A2 `ToggleOverlay(TopBar.LastBuilt, false)` = 3 处（ToBackground/Close/Hide；实得 " + nFalse + "）—— 关窗逐件还原");
             }
+
+            // ---- 运行期：按生产同入口 `TopBar.Build` 真建一份顶栏（独立夹具，同 ShellScene ⑦ / TopBarBorder_Assert），读真实 ImageQuad/Label 材质队列 ----
+            goTop = new GameObject("B474_topbar_fixture");
+            var tb = TopBar.Build(goTop.transform, null);
+            Check(tb != null && tb.Root != null, "A3 前提：顶栏夹具 `TopBar.Build` 建出来了");
+            if (tb != null && tb.Root != null)
+            {
+                const int shadeQ = 3105;                                 // CardDetailPopup.QShade（private；压暗层档 —— chrome 必须留在其下）
+                int shift = TopBar.QBarOverlayBase - TopBar.QBarPanel;   // 3120 − 2986 = 134
+                var tbRes = tb.Root.Find("Resources Bar");
+                Check(tbRes != null && tbRes.gameObject.activeInHierarchy,
+                      "A4 前提：`Upper bar` 下有 `Resources Bar` 节点（overlay 唯一目标；它是 `BuildResourcesBar` 建的直系子件）");
+                if (tbRes != null)
+                {
+                    var resQuads = new List<ImageQuad>();
+                    foreach (var q in tbRes.GetComponentsInChildren<ImageQuad>(true)) if (q != null) resQuads.Add(q);
+                    var resLabels = new List<Label>();
+                    foreach (var l in tbRes.GetComponentsInChildren<Label>(true)) if (l != null) resLabels.Add(l);
+                    var chromeQuads = new List<ImageQuad>();
+                    foreach (var q in tb.Root.GetComponentsInChildren<ImageQuad>(true)) if (q != null && !q.transform.IsChildOf(tbRes)) chromeQuads.Add(q);
+                    var chromeLabels = new List<Label>();
+                    foreach (var l in tb.Root.GetComponentsInChildren<Label>(true)) if (l != null && !l.transform.IsChildOf(tbRes)) chromeLabels.Add(l);
+                    Check(resQuads.Count > 0 && resLabels.Count > 0,
+                          "A5 前提：`Resources Bar` 子树有真实渲染件（ImageQuad " + resQuads.Count + " · Label " + resLabels.Count + "）");
+                    Check(chromeQuads.Count > 0 && chromeLabels.Count > 0,
+                          "A6 前提：顶栏 chrome 非资源件在（ImageQuad " + chromeQuads.Count + " · Label " + chromeLabels.Count + "：条底/头像/盾框/名字/信封/齿轮…）");
+
+                    var resQ0 = new List<int>(); foreach (var q in resQuads) resQ0.Add(q.RenderQueue);
+                    var resL0 = new List<int>(); foreach (var l in resLabels) resL0.Add(l.RenderQueue);
+                    var chrQ0 = new List<int>(); foreach (var q in chromeQuads) chrQ0.Add(q.RenderQueue);
+                    var chrL0 = new List<int>(); foreach (var l in chromeLabels) chrL0.Add(l.RenderQueue);
+                    int resOutOfBand = 0, chrOutOfBand = 0;
+                    for (int i = 0; i < resQ0.Count; i++) if (resQ0[i] < TopBar.QBarPanel || resQ0[i] >= TopBar.QBarOverlayBase) resOutOfBand++;
+                    for (int i = 0; i < resL0.Count; i++) if (resL0[i] < TopBar.QBarPanel || resL0[i] >= TopBar.QBarOverlayBase) resOutOfBand++;
+                    for (int i = 0; i < chrQ0.Count; i++) if (chrQ0[i] >= shadeQ) chrOutOfBand++;
+                    for (int i = 0; i < chrL0.Count; i++) if (chrL0[i] >= shadeQ) chrOutOfBand++;
+                    Check(resOutOfBand == 0, "A7 前提：overlay 前资源件都在常档 [" + TopBar.QBarPanel + "," + TopBar.QBarOverlayBase + ")（越界 " + resOutOfBand + "）");
+                    Check(chrOutOfBand == 0, "A8 前提：overlay 前 chrome 非资源件全部 < " + shadeQ + "（越界 " + chrOutOfBand + "）");
+
+                    // 点名 chrome（头像盾框 / 玩家名 / 齿轮）—— 有 Parts 引用，可逐个对照
+                    var gearQuad = tb.SettingsHit != null ? tb.SettingsHit.GetComponent<ImageQuad>() : null;
+                    bool namedReady = tb.TopAvatarBorder != null && tb.PlayerName != null && gearQuad != null;
+                    int avB0 = tb.TopAvatarBorder != null ? tb.TopAvatarBorder.RenderQueue : -1;
+                    int nm0 = tb.PlayerName != null ? tb.PlayerName.RenderQueue : -1;
+                    int gear0 = gearQuad != null ? gearQuad.RenderQueue : -1;
+
+                    TopBar.ToggleOverlay(tb, true);
+                    Check(tb.OverlayOn, "A9 overlay on ⇒ `Parts.OverlayOn == true`");
+                    int wantTargets = resQuads.Count + resLabels.Count;
+                    int gotTargets = TopBar.OverlayTargetCountForTest(tb);
+                    Check(gotTargets == wantTargets && tb.OverlayTargets.Count == wantTargets && tb.OverlaySavedQ.Count == wantTargets,
+                          "A10 ★★ on 只登记 `Resources Bar` 子树的件：OverlayTargetCountForTest=" + gotTargets + " · 资源件 ImageQuad " + resQuads.Count
+                        + " + Label " + resLabels.Count + " = " + wantTargets + "（旧实现会把整条 Root 的件都登记进去）");
+                    int outsiderTargets = 0;
+                    for (int i = 0; i < tb.OverlayTargets.Count; i++)
+                    {
+                        var c = tb.OverlayTargets[i] as Component;
+                        if (c == null || !c.transform.IsChildOf(tbRes)) outsiderTargets++;
+                    }
+                    Check(outsiderTargets == 0, "A11 ★ 保存表里 " + tb.OverlayTargets.Count + " 件全部是 `Resources Bar` 的后代（非资源件混入 " + outsiderTargets + "）");
+
+                    int rqBad = 0, rlBad = 0, rqLow = 0, rlLow = 0;
+                    string rqSample = "", rlSample = "";
+                    for (int i = 0; i < resQuads.Count; i++)
+                    {
+                        int now = resQuads[i].RenderQueue;
+                        if (now != resQ0[i] + shift) rqBad++;
+                        if (now < TopBar.QBarOverlayBase) rqLow++;
+                        if (i < 4) rqSample += (i > 0 ? " · " : "") + (resQuads[i].Texture != null ? resQuads[i].Texture.name : resQuads[i].gameObject.name) + " " + resQ0[i] + "→" + now;
+                    }
+                    for (int i = 0; i < resLabels.Count; i++)
+                    {
+                        int now = resLabels[i].RenderQueue;
+                        if (now != resL0[i] + shift) rlBad++;
+                        if (now < TopBar.QBarOverlayBase) rlLow++;
+                        if (i < 2) rlSample += (i > 0 ? " · " : "") + "「" + resLabels[i].Text + "」" + resL0[i] + "→" + now;
+                    }
+                    Check(rqBad == 0 && rlBad == 0,
+                          "A12 ★★ on 后 `Resources Bar` 全部渲染件各 +" + shift + "（2986→3120 档）：ImageQuad " + resQuads.Count + " 颗失配 " + rqBad
+                        + " · Label " + resLabels.Count + " 颗失配 " + rlBad + "｜示例 " + rqSample + " · " + rlSample);
+                    Check(rqLow == 0 && rlLow == 0,
+                          "A13 ★ on 后资源件全部 ≥ QBarOverlayBase(" + TopBar.QBarOverlayBase + ")（低于者 quad " + rqLow + " · label " + rlLow + "）—— 画在详情窗最高 QCdHit 3118 之上");
+
+                    int cqChanged = 0, clChanged = 0, cqHigh = 0, clHigh = 0;
+                    for (int i = 0; i < chromeQuads.Count; i++)
+                    {
+                        int now = chromeQuads[i].RenderQueue;
+                        if (now != chrQ0[i]) cqChanged++;
+                        if (now >= shadeQ) cqHigh++;
+                    }
+                    for (int i = 0; i < chromeLabels.Count; i++)
+                    {
+                        int now = chromeLabels[i].RenderQueue;
+                        if (now != chrL0[i]) clChanged++;
+                        if (now >= shadeQ) clHigh++;
+                    }
+                    Check(cqChanged == 0 && clChanged == 0,
+                          "A14 ★★ on 后 chrome 非资源件逐件保持原队列：ImageQuad " + chromeQuads.Count + " 颗变了 " + cqChanged
+                        + " · Label " + chromeLabels.Count + " 颗变了 " + clChanged + "（⛔ 旧实现整条 Root 全抬 +134 ⇒ 这里会全变 ⇒ 红）");
+                    Check(cqHigh == 0 && clHigh == 0,
+                          "A15 ★ on 后 chrome 非资源件全部仍 < " + shadeQ + "（越界 quad " + cqHigh + " · label " + clHigh + "）—— 留在 QShade 遮罩之下被压暗");
+                    Check(namedReady && tb.TopAvatarBorder.RenderQueue == avB0 && avB0 < shadeQ
+                          && tb.PlayerName.RenderQueue == nm0 && nm0 < shadeQ
+                          && gearQuad.RenderQueue == gear0 && gear0 < shadeQ,
+                          "A16 ★ 点名 chrome 未动且仍在遮罩下：头像盾框 " + avB0 + "→" + (tb.TopAvatarBorder != null ? tb.TopAvatarBorder.RenderQueue : -1)
+                        + " · 玩家名 " + nm0 + "→" + (tb.PlayerName != null ? tb.PlayerName.RenderQueue : -1)
+                        + " · 齿轮 " + gear0 + "→" + (gearQuad != null ? gearQuad.RenderQueue : -1) + "（均应为原值且 < " + shadeQ + "）");
+
+                    TopBar.ToggleOverlay(tb, false);
+                    Check(!tb.OverlayOn && tb.OverlayTargets.Count == 0 && tb.OverlaySavedQ.Count == 0,
+                          "A17 overlay off ⇒ `OverlayOn=false`、保存表清空（实得 On=" + tb.OverlayOn + " · targets " + tb.OverlayTargets.Count + " · saved " + tb.OverlaySavedQ.Count + "）");
+                    int rqRestoreBad = 0, rlRestoreBad = 0, chrBrokeAfterOff = 0;
+                    for (int i = 0; i < resQuads.Count; i++) if (resQuads[i].RenderQueue != resQ0[i]) rqRestoreBad++;
+                    for (int i = 0; i < resLabels.Count; i++) if (resLabels[i].RenderQueue != resL0[i]) rlRestoreBad++;
+                    for (int i = 0; i < chromeQuads.Count; i++) if (chromeQuads[i].RenderQueue != chrQ0[i]) chrBrokeAfterOff++;
+                    for (int i = 0; i < chromeLabels.Count; i++) if (chromeLabels[i].RenderQueue != chrL0[i]) chrBrokeAfterOff++;
+                    Check(rqRestoreBad == 0 && rlRestoreBad == 0,
+                          "A18 ★★ off 后资源件逐件还原原队列：ImageQuad 失配 " + rqRestoreBad + "/" + resQuads.Count + " · Label 失配 " + rlRestoreBad + "/" + resLabels.Count);
+                    Check(chrBrokeAfterOff == 0, "A19 off 不影响 chrome（非资源件被改动 " + chrBrokeAfterOff + " 件）");
+                }
+            }
+            // A 段夹具收尾：销毁临时顶栏并还原 `TopBar.LastBuilt`（后面的 ShowCard 不应打到这个夹具上；也防它留给别的段）
+            if (goTop != null) { UnityEngine.Object.DestroyImmediate(goTop); goTop = null; }
+            TopBar.LastBuilt = keepTopLast;
 
             var pool = CardDatabase.Load();
             Check(pool != null && pool.Count > 0, "B0 前提：卡池 `CardDatabase.Load()` 载入（实得 " + (pool != null ? pool.Count : 0) + " 张）");
@@ -552,6 +683,8 @@ public static class B474_DetailLayout_Assert
             if (goSingle != null) UnityEngine.Object.DestroyImmediate(goSingle);
             if (goFxHost != null) UnityEngine.Object.DestroyImmediate(goFxHost);
             if (goUnderHost != null) UnityEngine.Object.DestroyImmediate(goUnderHost);
+            if (goTop != null) UnityEngine.Object.DestroyImmediate(goTop);
+            TopBar.LastBuilt = keepTopLast;
             if (bumpId != null && bumpN > 0)
             {
                 try { CardProgress.AddOwned(bumpId, bumpRarity, -bumpN); } catch (Exception ex) { Debug.LogWarning(Tag + "还原临时拥有数失败：" + ex.Message); }
@@ -560,6 +693,6 @@ public static class B474_DetailLayout_Assert
             CardView.BigCardOverdraw = keepBig;
             WFSoundPlayer.Enabled = keepSound;
         }
-        Debug.Log("B474 大图布局（计数条层级/顶栏不抬高/光效粒子休眠/风格页右栏） 合计：✓ " + _pass + " / ✗ " + _fail + "（共 " + (_pass + _fail) + " 条）");
+        Debug.Log("B474 大图布局（计数条层级/顶栏只抬资源条overlay/光效粒子休眠/风格页右栏） 合计：✓ " + _pass + " / ✗ " + _fail + "（共 " + (_pass + _fail) + " 条）");
     }
 }

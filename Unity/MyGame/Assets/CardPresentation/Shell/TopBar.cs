@@ -655,45 +655,33 @@ namespace CardPresentation
         /// <summary>🆕 **2026-10-25（菜单 C）**：原版 `ResourcesBarController.ToggleOverlay(bool)`（`ResourcesBarController.cs:264`）——
         /// **卡片详情窗打开时**把资源条抬到那扇窗**之上**；关掉时还原。
         /// <para>原版做法（`ResourcesBarController__ToggleOverlay.c` 现读）：拿 `CardDisplayWindow`（单例 `+0x58`）的
-        /// 父 `Canvas`，把资源条自己的 Canvas 设为 `overrideSorting = 1` + **同 sortingLayer** + **order + 1**。
-        /// 我们**没有 uGUI Canvas** ⇒ 等价物 = **把资源条子树的渲染队列整体抬高到卡片详情窗之上**：
+        /// 父 `Canvas`，把**资源条自己的 Canvas** 设为 `overrideSorting = 1` + **同 sortingLayer** + **order + 1**。
+        /// 我们**没有 uGUI Canvas** ⇒ 等价物 = **把 `Resources Bar` 子树的渲染队列整体抬高到卡片详情窗之上**：
         /// 卡片详情窗最高 `CardDetailPopup.QCdHit = 3118` ⇒ 我们把资源条从 `QBarPanel(2986)` 平移到
         /// **`QBarOverlayBase = 3120`**（同一条带内相对次序不变）。关掉时**逐件还原**原队列。</para>
+        /// <para>🔴 **2026-12-29（会话474 · 原版↔D4 四行像素对照后的订正）**：原版实拍 `o00_orig.png`(正常) vs
+        /// `o01_style_detail_open.png`/`orig_03.png`(详情)：左上头像 84.7→19.2 · 名字 52.8→11.9 · 信封 84.5→19.1 · 齿轮 45.7→10.4（被压暗），
+        /// **资源药丸区 x630..1500 基本不变（53.3/45.0/50.6 → 48.9/45.3/48.3）仍全亮**；反编译也写明抬的是
+        /// **Resources Bar 自己的 Canvas**，不含 Player Profile / 名字 / 信封 / 齿轮。旧实现对本函数传进来的 `parts.Root`（整条 `Upper bar`）
+        /// 全部 `ImageQuad/Label` 都抬 ⇒ 错（头像/名字等也全亮、截住卡顶）；只修「全不抬」又会让资源条被 `QShade=3105` 压暗。
+        /// ⇒ **现在 on 只抬 `parts.Root ▸ Resources Bar` 子树**（药丸底 `Resource Bar Background` / 图标 `Icon` / 数量 `Resource QuantityText`），
+        /// 其余 chrome 一律留在原档（被详情遮罩压暗；卡顶/扇形 3108+ 画在它们之上，资源条 ≥3120 画在卡之上，均与原版实拍一致）。
+        /// ⛔ 别再改回 `parts.Root.GetComponentsInChildren…` 全抬；也⛔ 别把资源条排除在 overlay 之外。</para>
         /// <para>判据（调用点，`decomp_full` 现读）：`CardDisplayWindow.ShowCard → true` ·
-        /// `Close / ToBackground → false` · `ToFocus → true`。接线在 `Shell/CardDetailPopup.cs`。</para></summary>
+        /// `Close / ToBackground → false` · `ToFocus → true`。接线在 `Shell/CardDetailPopup.cs`；`DraftModeWindow` 共用同一实现（同样只抬资源条）。</para></summary>
         public const int QBarOverlayBase = 3120;
 
-        /// <summary>资源条 overlay 档（见 <see cref="QBarOverlayBase"/>）。`on == 当前态` ⇒ 早退（可重复调）。</summary>
+        /// <summary>资源条 overlay 档（见 <see cref="QBarOverlayBase"/>）。`on == 当前态` ⇒ 早退（可重复调）。
+        /// 🆕 会话474：on 只抬 `Resources Bar` 子树（见上面的订正）；off 逐件还原保存表。
+        /// 若 `FixCounterLayoutIfNeeded` 在 overlay 开着时整条重建了 `Resources Bar`，重建后会调 <see cref="RaiseResourcesBarOverlay"/> 重施新件。</summary>
         public static void ToggleOverlay(Parts parts, bool on)
         {
             if (parts == null || parts.Root == null) return;
             if (parts.OverlayOn == on) return;
             if (on)
             {
-                parts.OverlayTargets.Clear();
-                parts.OverlaySavedQ.Clear();
-                int shift = QBarOverlayBase - QBarPanel;          // 2986 → 3120
-                var quads = parts.Root.GetComponentsInChildren<ImageQuad>(true);
-                for (int i = 0; i < quads.Length; i++)
-                {
-                    var q = quads[i];
-                    if (q == null) continue;
-                    int old = q.RenderQueue;
-                    parts.OverlayTargets.Add(q);
-                    parts.OverlaySavedQ.Add(old);
-                    q.SetRenderQueue(old + shift);
-                }
-                var labels = parts.Root.GetComponentsInChildren<Label>(true);
-                for (int i = 0; i < labels.Length; i++)
-                {
-                    var lb = labels[i];
-                    if (lb == null) continue;
-                    int old = lb.RenderQueue;
-                    parts.OverlayTargets.Add(lb);
-                    parts.OverlaySavedQ.Add(old);
-                    lb.SetRenderQueue(old + shift);
-                }
                 parts.OverlayOn = true;
+                RaiseResourcesBarOverlay(parts);
                 return;
             }
             for (int i = parts.OverlayTargets.Count - 1; i >= 0; i--)
@@ -708,6 +696,60 @@ namespace CardPresentation
             parts.OverlayTargets.Clear();
             parts.OverlaySavedQ.Clear();
             parts.OverlayOn = false;
+        }
+
+        /// <summary>当前有效的 `Upper bar/Resources Bar` 直系子件 —— **从后往前**找最新那一棵。
+        /// ⚠️ Play 里 `FixCounterLayoutIfNeeded` 用 `Object.Destroy`（帧末才真销毁）⇒ 重建的同一帧里新旧两颗同名并存、新的排在后面
+        /// （同 `CardDetailPopup.FindNewest` 的口径）；批处理走 `DestroyImmediate` ⇒ 只剩新的。⛔ 别用 `Find("Resources Bar")`（会拿到待销毁的旧棵）。</summary>
+        static Transform FindCurrentResourcesBar(Parts parts)
+        {
+            if (parts == null || parts.Root == null) return null;
+            for (int i = parts.Root.childCount - 1; i >= 0; i--)
+            {
+                var c = parts.Root.GetChild(i);
+                if (c != null && c.name == "Resources Bar") return c;
+            }
+            return null;
+        }
+
+        /// <summary>🆕 2026-12-29（会话474）：overlay 的 **on 半边**（只抬资源条；也是重建后重施的唯一实现）。
+        /// 把 `Upper bar ▸ Resources Bar` 子树里的 `ImageQuad`（药丸九宫格底 / 图标）与 `Label`（数量）的渲染队列各
+        /// `+(QBarOverlayBase − QBarPanel)` = **+134**（2986/2987/2988/2997 → 3120/3121/3122/3131），旧值逐个记进
+        /// `OverlayTargets/OverlaySavedQ` 供 `ToggleOverlay(false)` 逐件还原。`Resources Bar` 之外的件（头像/盾框/名字/名字条/信封/齿轮/条底/红点…）**一律不碰**。
+        /// 找不到 `Resources Bar` ⇒ **出声并安全返回**（不抬任何件；⛔ 不回退成抬整条 Root）。</summary>
+        static void RaiseResourcesBarOverlay(Parts parts)
+        {
+            if (parts == null) return;
+            parts.OverlayTargets.Clear();
+            parts.OverlaySavedQ.Clear();
+            var resBar = FindCurrentResourcesBar(parts);
+            if (resBar == null)
+            {
+                Debug.LogWarning("[TopBar] ToggleOverlay(true)：`Upper bar` 下找不到 `Resources Bar` ⇒ **资源条不抬高**（⛔ 不回退抬整条顶栏："
+                               + "头像/名字/信封/齿轮必须留在卡片详情遮罩之下；原版 `ResourcesBarController.ToggleOverlay` 只抬资源条自己的 Canvas）");
+                return;
+            }
+            int shift = QBarOverlayBase - QBarPanel;          // 2986 → 3120
+            var quads = resBar.GetComponentsInChildren<ImageQuad>(true);
+            for (int i = 0; i < quads.Length; i++)
+            {
+                var q = quads[i];
+                if (q == null) continue;
+                int old = q.RenderQueue;
+                parts.OverlayTargets.Add(q);
+                parts.OverlaySavedQ.Add(old);
+                q.SetRenderQueue(old + shift);
+            }
+            var labels = resBar.GetComponentsInChildren<Label>(true);
+            for (int i = 0; i < labels.Length; i++)
+            {
+                var lb = labels[i];
+                if (lb == null) continue;
+                int old = lb.RenderQueue;
+                parts.OverlayTargets.Add(lb);
+                parts.OverlaySavedQ.Add(old);
+                lb.SetRenderQueue(old + shift);
+            }
         }
 
         /// <summary>自检读口：overlay 档在不在 + 被抬高的件数。</summary>
@@ -1163,6 +1205,15 @@ namespace CardPresentation
             else UnityEngine.Object.DestroyImmediate(old.gameObject);     // 批处理没有帧末 ⇒ 必须立刻销毁（同 `DestroySafe` 那条口径）
             parts.Counters.Clear();                                        // 重建会重新登记（`BuildResourcesBar` 负责）
             BuildResourcesBar(parent, parts, s => Debug.LogWarning("[TopBar] 药丸重排时取不到图 `" + s + "`（这一格少画一层）"));
+            if (parts.OverlayOn)
+            {
+                // 🆕 2026-12-29（会话474）：overlay 开着时资源条被整条重建 ⇒ 旧对象（含它们在 OverlayTargets 里的登记）已销毁，
+                //   新建的件默认落回 QBarPanel 档（被遮罩压暗）。这里按请求态对**新 Resources Bar** 重施 overlay（保存表换成新件），
+                //   否则详情窗/草稿付费页开着期间数字滚完一次，资源条就掉到遮罩之下。⛔ 只重施资源子树，其它 chrome 始终不动。
+                RaiseResourcesBarOverlay(parts);
+                Debug.Log("[TopBar] overlay 开着时资源条被重建 ⇒ 新资源件重抬 " + parts.OverlayTargets.Count
+                        + " 件到 " + QBarOverlayBase + "+ 档（会话474）");
+            }
             _counterLayoutFixes++;
             Debug.Log("[TopBar] 资源药丸宽变了 ⇒ 整条资源条重建（原版 `SetQuantity` 末尾的 `layoutGroupContentFixer.FixLayout()`；"
                     + "判据 = 格的宽由 `ContentSizeFitter` 按文字 preferred 宽算 ⇒ 位数变多就变宽）· 累计 " + _counterLayoutFixes + " 次");

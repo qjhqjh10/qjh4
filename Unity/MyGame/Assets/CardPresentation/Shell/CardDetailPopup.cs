@@ -1079,22 +1079,24 @@ namespace CardPresentation
                 Manager.OpenWindow(this);       // 还开着就复用同一扇（原版 `WindowsManager.OpenWindow(this)`）
                 Build();                        // ⟵ 🔴 换卡靠这一句，⛔ 不是靠「再开一次会重建」
                 LastOpened = this;
-                // 🔴 **2026-12-29（会话474 · 用户报「打开大图后上面被游戏顶端挡住」）**：这里原来调
-                //   `TopBar.ToggleOverlay(TopBar.LastBuilt, true)`（2026-10-25 菜单 C 按反编译
-                //   `CardDisplayWindow__ShowCard.c:109` 接的）。**实拍推翻了这个接法**：运行原版打开大图时
-                //   顶栏仍在遮罩之下被压暗（名字/头像/资源条均值 ×0.2275 = 1−ShadeAlpha 0.772549），
-                //   卡顶（链锯剑/肩甲）画在顶栏之上；而我们把它抬到 `QBarOverlayBase = 3120`（高过遮罩 3105、卡格 3108+）
-                //   ⇒ 顶栏全亮并截住卡顶。且反编译里那一跳位于一个条件支内（`+0xe8` 的 GameObject 先 `SetActive(false)`
-                //   才调 `ToggleOverlay(true)`），**不是每次开窗无条件调用**。
-                //   ⇒ 本窗开窗/回前台一律**不抬高资源条**（顶栏留在 `QBarPanel = 2986` 档，自然被 `QShade` 压暗、被卡格盖住）。
-                //   ⛔ 别再把 `ToggleOverlay(TopBar.LastBuilt, true)` 加回来；`TopBar.ToggleOverlay` 本体未改。
+                // 🆕 2026-10-25（菜单 C）：原版 `CardDisplayWindow.ShowCard` → `ResourcesBarController.ToggleOverlay(true)`
+                //   （`CardDisplayWindow__ShowCard.c:109`）：卡片详情窗打开时把**资源条**抬到它上面。
+                // 🔴 **2026-12-29（会话474 · 用户报「打开大图后上面被游戏顶端挡住」· 主对话原版↔Player 四行像素对照后的订正）**：
+                //   原版实拍 `o00_orig.png`(正常) vs `o01_style_detail_open.png`/`orig_03.png`(详情)：左上头像 84.7→19.2 · 名字 52.8→11.9 ·
+                //   信封 84.5→19.1 · 齿轮 45.7→10.4（×0.2275 左右 = 被压暗层压住），**只有上排五颗资源药丸区 x630..1500 基本不变、仍全亮**
+                //   （53.3/45.0/50.6 → 48.9/45.3/48.3）。⇒ 原版抬的是 **Resources Bar 自己的 Canvas**（`order+1`），不含 Player Profile/名字/信封/齿轮。
+                //   我们 2026-10-25 旧版 `TopBar.ToggleOverlay(true)` 把整条 `Upper bar`(Parts.Root) 抬到 `QBarOverlayBase=3120` ⇒ 头像/名字/信封/齿轮/资源全亮，截住卡顶（错）。
+                //   会话474 首版改成「一处 true 都不调」⇒ 资源药丸也被 `QShade=3105` 压到 14.3（另一头错）。
+                //   现 `TopBar.ToggleOverlay` 已修为**只抬 `Parts.Root ▸ Resources Bar` 子树**（药丸底/图标/数字 → 3120+），其它 chrome 留原档被 shade 压暗；
+                //   卡顶/扇形(3108+) 照原版盖过暗的 chrome，资源条（≥3120）照原版压在其上。⇒ 这里恢复原版调用点 `ToggleOverlay(TopBar.LastBuilt, true)`。
+                TopBar.ToggleOverlay(TopBar.LastBuilt, true);
                 return;
             }
             // 没有 `WindowsManager`（自检里可能）⇒ 照旧自给自足（`Build()` 前先激活，理由同 ②）
             gameObject.SetActive(true);
             Build();
             LastOpened = this;
-            // （会话474：同上面那一支 —— 不抬高资源条，顶栏在遮罩之下。）
+            TopBar.ToggleOverlay(TopBar.LastBuilt, true);   // 会话474：同上面那一支 —— 只抬资源条（Resources Bar），chrome 留在遮罩之下
         }
 
         public override void Open()
@@ -1106,8 +1108,10 @@ namespace CardPresentation
             // ⚠️ 我们的 `openSound` 是 `AudioClip`、cue 带 pitch 区间与节流 ⇒ 走 `WindowSounds`。
             WindowSounds.PlayFx(WindowSounds.CardExpandCue, "[CardDetail] `Card Displayer Menu For Menu` 开窗音");
             Build();
-            // 🔴 2026-12-29（会话474）：重开路径（`Closed ⇒ TryOpen ⇒ Open`）原来在这里补一句 `ToggleOverlay(true)` 抬资源条 ——
-            //   已按运行原版实拍撤掉（原版顶栏在详情遮罩之下被压暗、卡顶盖在顶栏上）。资源条留在 `QBarPanel = 2986` 档。
+            // 🆕 2026-10-25：重开路径（`Closed ⇒ TryOpen ⇒ Open`）**不经过 `ShowCard`** ⇒ 这里也要抬资源条
+            //   （原版 `ShowCard` 与 `ToFocus` 各有一处 `ToggleOverlay(true)`；`Open` 这一跳是等价补齐）。
+            //   会话474：`TopBar.ToggleOverlay` 现在**只抬 `Resources Bar` 子树**（头像/名字/信封/齿轮/条底留原档被遮罩压暗）。
+            TopBar.ToggleOverlay(TopBar.LastBuilt, true);
         }
 
         // ============================================================ 关窗（🆕 2026-10-18 · 账 `N115` · 写手 W19）
@@ -1142,11 +1146,13 @@ namespace CardPresentation
         /// <summary>🆕 2026-10-25（菜单 C）：原版 `CardDisplayWindow.ToFocus` → `ToggleOverlay(true)`；
         /// `ToBackground` → `ToggleOverlay(false)`（判据 `CardDisplayWindow__ToFocus.c:23` / `__ToBackground.c:25`）。
         /// 我们的 `GameWindow.TryOpen` 的 `Background` 支现在会调 `ToFocus()`（原版虚表 `+0x1a8`）。
-        /// <para>🔴 **2026-12-29（会话474）**：`ToFocus` 这一支的 `ToggleOverlay(true)` **已撤** —— 运行原版打开大图的整个过程中
-        /// （含从后台回前台）顶栏都在遮罩之下被压暗、卡顶盖在它上面（以实拍为准）。`ToBackground` 的 `false` 保留（幂等清态）。</para></summary>
+        /// <para>🆕 2026-12-29（会话474 订正）：`ToFocus` 的 `true` 与 `ToBackground` 的 `false` 都保留 —— 回前台时资源条仍需
+        /// 抬回详情窗之上（原版实拍：详情打开全程只有 `Resources Bar` 这一小块保持亮，其余顶栏 chrome 在遮罩下）。
+        /// `TopBar.ToggleOverlay` 已修为**只抬 `Resources Bar` 子树**；`false` 幂等还原。</para></summary>
         public override void ToFocus()
         {
             base.ToFocus();
+            TopBar.ToggleOverlay(TopBar.LastBuilt, true);
         }
 
         public override void ToBackground()

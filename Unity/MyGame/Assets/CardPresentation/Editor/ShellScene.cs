@@ -10834,9 +10834,14 @@ public static class ShellScene
             }
 
             // ---------------- ⑦ 资源条 overlay（原版 `ResourcesBarController.ToggleOverlay`）
-            // 判据：`ResourcesBarController__ToggleOverlay.c` —— 卡片详情窗打开时把资源条抬到那扇窗**之上**，
+            // 判据：`ResourcesBarController__ToggleOverlay.c` —— 详情窗打开时把 **Resources Bar 自己的 Canvas** 抬到那扇窗**之上**（同 sortingLayer · order+1），
             //   关掉时还原（调用点 = `CardDisplayWindow.ShowCard/Close/ToBackground/ToFocus`）。
-            //   我们没有 uGUI Canvas ⇒ 等价物 = 把资源条子树的渲染队列整体 **+134**（2986 → 3120，高于详情窗最高的 3118）。
+            //   原版实拍 `s474_main/shots/o00_orig.png`(正常) vs `o01_style_detail_open.png`(详情)：头像 84.7→19.2 · 名字 52.8→11.9 · 信封 84.5→19.1 ·
+            //   齿轮 45.7→10.4（仍被遮罩压暗）；**只有资源药丸区 x630..1500 保持全亮**（53.3/45.0/50.6 → 48.9/45.3/48.3）。
+            //   我们没有 uGUI Canvas ⇒ 等价物 = **只把 `Upper bar ▸ Resources Bar` 子树**的 ImageQuad/Label 队列 +134（2986 → 3120，高于详情窗最高 3118）；
+            //   头像/名字/信封/齿轮/条底等 chrome 一件不动、仍留在遮罩之下。关掉逐件还原。
+            //   🔴 **2026-12-29（会话474）**：旧断言量 `Root` 里第一颗 ImageQuad（条底 `UI_Main_Upper_bar`）被 +134 —— 那钉的是旧实现「全抬 Root」的错行为
+            //      （D4 实拍 a06 顶栏全亮）。现按原版实拍改为：资源子树全部升档、chrome 全部不变且 < 3105，off 后逐件还原。夹具仍是自建 `TopBar.Build`。
             {
                 // 🔴 **2026-10-26（`B8_BN`）**：这一段原来读 `TopBar.LastBuilt` 当夹具 —— 而 **`ShellScene` 这场里根本没有顶栏**：
                 //    顶栏只由 `Shell/MainMenuRuntime.cs` 的 `Build()`（`TopBar.Build(safeH, …)`）与 `Shell/DeckRuntime.cs` 的
@@ -10852,22 +10857,67 @@ public static class ShellScene
                 var bar = TopBar.Build(tbProbe.transform, null);
                 CheckTrue(bar != null && bar.Root != null,
                           "⑦ （前提）顶栏建出来了（**夹具** `TopBar.Build` —— `ShellScene` 自己从来不建顶栏，"
-                        + "顶栏只由 `MainMenuRuntime.Build` / `DeckRuntime.BuildTopBar` 建；⛔ 不是放宽：本条只负责给下面 5 条一个真顶栏）");
+                        + "顶栏只由 `MainMenuRuntime.Build` / `DeckRuntime.BuildTopBar` 建；⛔ 不是放宽：本条只负责给下面各条一个真顶栏）");
                 if (bar != null && bar.Root != null)
                 {
-                    var q0 = bar.Root.GetComponentInChildren<ImageQuad>(true);
-                    CheckTrue(q0 != null, "⑦ （前提）顶栏里至少有一颗 `ImageQuad`");
-                    if (q0 != null)
+                    const int shadeQ = 3105;                                 // CardDetailPopup.QShade（private；详情遮罩档）
+                    int shift = TopBar.QBarOverlayBase - TopBar.QBarPanel;   // 3120 − 2986 = 134
+                    var resBar = bar.Root.Find("Resources Bar");
+                    CheckTrue(resBar != null && resBar.gameObject.activeInHierarchy,
+                              "⑦ （前提）`Upper bar/Resources Bar` 在（overlay 唯一目标：药丸底/图标/数字都在它子树里）");
+                    if (resBar != null)
                     {
-                        int before = q0.RenderQueue;
+                        var resQ = new List<ImageQuad>();
+                        foreach (var q in resBar.GetComponentsInChildren<ImageQuad>(true)) if (q != null) resQ.Add(q);
+                        var resL = new List<Label>();
+                        foreach (var l in resBar.GetComponentsInChildren<Label>(true)) if (l != null) resL.Add(l);
+                        var chrQ = new List<ImageQuad>();
+                        foreach (var q in bar.Root.GetComponentsInChildren<ImageQuad>(true)) if (q != null && !q.transform.IsChildOf(resBar)) chrQ.Add(q);
+                        var chrL = new List<Label>();
+                        foreach (var l in bar.Root.GetComponentsInChildren<Label>(true)) if (l != null && !l.transform.IsChildOf(resBar)) chrL.Add(l);
+                        CheckTrue(resQ.Count > 0 && resL.Count > 0,
+                                  "⑦ （前提）资源子树里有真实渲染件：ImageQuad " + resQ.Count + "（药丸九宫格底/图标）· Label " + resL.Count + "（数字）");
+                        CheckTrue(chrQ.Count > 0,
+                                  "⑦ （前提）资源子树之外有 chrome 件：ImageQuad " + chrQ.Count + " · Label " + chrL.Count + "（条底/头像/盾框/名字/信封/齿轮…）");
+                        var rq0 = new List<int>(); foreach (var q in resQ) rq0.Add(q.RenderQueue);
+                        var rl0 = new List<int>(); foreach (var l in resL) rl0.Add(l.RenderQueue);
+                        var cq0 = new List<int>(); foreach (var q in chrQ) cq0.Add(q.RenderQueue);
+                        var cl0 = new List<int>(); foreach (var l in chrL) cl0.Add(l.RenderQueue);
+                        var bgQuad = bar.Root.GetComponentInChildren<ImageQuad>(true);   // 旧断言量过的那颗（条底 `UI_Main_Upper_bar`）—— 现在必须**不**被抬
+                        int bgBefore = bgQuad != null ? bgQuad.RenderQueue : -1;
+
                         TopBar.ToggleOverlay(bar, true);
-                        CheckTrue(bar.OverlayOn && TopBar.OverlayTargetCountForTest(bar) > 0,
-                                  "⑦ overlay 打开 ⇒ 有一批件被抬高（🧨 方法空转 ⇒ 这里红）");
-                        Check(q0.RenderQueue, before + (TopBar.QBarOverlayBase - TopBar.QBarPanel),
-                              "⑦ 队列抬到 `+134`（2986 → 3120，高于卡片详情窗最高 3118）");
+                        int want = resQ.Count + resL.Count;
+                        CheckTrue(bar.OverlayOn && TopBar.OverlayTargetCountForTest(bar) == want && want > 0,
+                                  "⑦ ★★ overlay 打开 ⇒ **只登记资源子树** " + want + " 件（ImageQuad " + resQ.Count + " + Label " + resL.Count
+                                + "；实得 " + TopBar.OverlayTargetCountForTest(bar) + "）· OverlayOn=" + bar.OverlayOn + "（旧实现登记整条 Root 全部件 ⇒ 数量对不上 ⇒ 红）");
+                        int rqBad = 0, rlBad = 0, rqLow = 0, rlLow = 0;
+                        for (int i = 0; i < resQ.Count; i++) { int now = resQ[i].RenderQueue; if (now != rq0[i] + shift) rqBad++; if (now < TopBar.QBarOverlayBase) rqLow++; }
+                        for (int i = 0; i < resL.Count; i++) { int now = resL[i].RenderQueue; if (now != rl0[i] + shift) rlBad++; if (now < TopBar.QBarOverlayBase) rlLow++; }
+                        CheckTrue(rqBad == 0 && rlBad == 0 && rqLow == 0 && rlLow == 0,
+                                  "⑦ ★★ 资源子树全部 +" + shift + " 且 ≥ " + TopBar.QBarOverlayBase + "（ImageQuad " + resQ.Count + " 颗失配 " + rqBad + "/偏低 " + rqLow
+                                + " · Label " + resL.Count + " 颗失配 " + rlBad + "/偏低 " + rlLow + "）—— 药丸/图标/数字抬到卡片详情窗最高 3118 之上");
+                        int cqBad = 0, clBad = 0, cqHigh = 0, clHigh = 0;
+                        for (int i = 0; i < chrQ.Count; i++) { int now = chrQ[i].RenderQueue; if (now != cq0[i]) cqBad++; if (now >= shadeQ) cqHigh++; }
+                        for (int i = 0; i < chrL.Count; i++) { int now = chrL[i].RenderQueue; if (now != cl0[i]) clBad++; if (now >= shadeQ) clHigh++; }
+                        CheckTrue(cqBad == 0 && clBad == 0 && cqHigh == 0 && clHigh == 0,
+                                  "⑦ ★★ chrome 非资源件（条底/头像/盾框/名字/信封/齿轮…）队列逐个保持原值且全部 < " + shadeQ + "（ImageQuad " + chrQ.Count + " 颗变 " + cqBad + "/越界 " + cqHigh
+                                + " · Label " + chrL.Count + " 颗变 " + clBad + "/越界 " + clHigh + "）—— 仍被详情遮罩压暗｜🧨 退回旧实现全抬 Root ⇒ 这里全变 ⇒ 红");
+                        CheckTrue(bgQuad != null && bgQuad.RenderQueue == bgBefore && bgBefore < shadeQ,
+                                  "⑦ ★ 旧断言量过的条底 quad（`Root` 第一颗 ImageQuad，队列 " + bgBefore + "）现在**保持原档**（实得 " + (bgQuad != null ? bgQuad.RenderQueue : -1)
+                                + "，仍 < " + shadeQ + "）—— 当年 +134 全亮是错行为，本条专门钉住回退");
+
                         TopBar.ToggleOverlay(bar, false);
-                        CheckTrue(!bar.OverlayOn, "⑦ 关掉 ⇒ overlay 态清掉");
-                        Check(q0.RenderQueue, before, "⑦ 队列**逐件还原**（🧨 不还原 ⇒ 资源条永远压在窗上 ⇒ 红）");
+                        CheckTrue(!bar.OverlayOn && bar.OverlayTargets.Count == 0 && bar.OverlaySavedQ.Count == 0,
+                                  "⑦ 关掉 ⇒ overlay 态清掉、保存表清空（OverlayOn=" + bar.OverlayOn + "）");
+                        int rqBack = 0, rlBack = 0, cqBroke = 0, clBroke = 0;
+                        for (int i = 0; i < resQ.Count; i++) if (resQ[i].RenderQueue != rq0[i]) rqBack++;
+                        for (int i = 0; i < resL.Count; i++) if (resL[i].RenderQueue != rl0[i]) rlBack++;
+                        for (int i = 0; i < chrQ.Count; i++) if (chrQ[i].RenderQueue != cq0[i]) cqBroke++;
+                        for (int i = 0; i < chrL.Count; i++) if (chrL[i].RenderQueue != cl0[i]) clBroke++;
+                        CheckTrue(rqBack == 0 && rlBack == 0,
+                                  "⑦ ★★ 资源件队列**逐件还原**（ImageQuad 失配 " + rqBack + "/" + resQ.Count + " · Label 失配 " + rlBack + "/" + resL.Count + "）—— 🧨 不还原 ⇒ 资源条永远压在窗上 ⇒ 红");
+                        CheckTrue(cqBroke == 0 && clBroke == 0, "⑦ chrome 件在 off 前后不受影响（失配 " + (cqBroke + clBroke) + " 件）");
                     }
                 }
                 TopBar.LastBuilt = keepLastBuilt;      // 还原（见上面那段：别给后面的段留一个指向夹具的幽灵）
