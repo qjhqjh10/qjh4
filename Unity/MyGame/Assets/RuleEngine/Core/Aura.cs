@@ -665,6 +665,7 @@ namespace RuleEngine
             // ⚠️ 登记成 `Tag = GrantTag`，重算时整份撤 —— 来源离场就**立刻**失效
             //    （不用 `ExpireTurn`，那个是按回合数过期的）。
             // ⚠️ 这一段**不参与下面的迭代**：它筛的是**手牌里的卡**，与光环之间没有依赖。
+            for (int _costP = 0; _costP < 2 && !numericOnly; _costP++) RuleCore.StructuredCostBuffRegisterAuraCostMods(ctx, _costP);   // 🆕 会话475 B03费用子波：truth 驱动的静态 WhileInPlay 费用行（TAU20）在此登记；下行旧 AuraSpec 循环对已接管来源跳过
             for (int p = 0; p < 2 && !numericOnly; p++)
                 for (int s = 0; s < BoardSpec.Size; s++)
                 {
@@ -674,7 +675,7 @@ namespace RuleEngine
                     if (list == null) continue;
                     for (int i = 0; i < list.Count; i++)
                     {
-                        if (list[i].CostLess <= 0) continue;
+                        if (list[i].CostLess <= 0 || RuleCore.StructuredCostBuffOwnsInPlayAura(src.Card)) continue;
                         if (list[i].Duration == "duringyourturn" && ctx.Active != p) continue;
                         ctx.CostMods.Add(new CostMod
                         {

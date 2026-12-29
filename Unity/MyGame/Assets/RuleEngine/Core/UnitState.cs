@@ -3856,7 +3856,7 @@ namespace RuleEngine
                     // 🔴 **2026-10-25（Stage 2 · 判据 §7·4）**：生命到期是**夹到新上限**、**不是减**（原版 `RemoveEffect.c:147-181`）。
                     case "health": RemoveStatMod(b.Mod); ClampHealthToMax(); break;
                     // 🔴 **2026-10-19（`T01 §六·6`）**：护甲走 `RemoveKeyword`（它会把 `Armor` 一起减）；护甲**不进**修饰表 ⇒ 不需要 `b.Mod`。
-                    case "armour": RemoveKeyword(KeywordTable.Armour, b.Value); break;
+                    case "armour": RemoveStatMod(b.Mod); RemoveKeyword(KeywordTable.Armour, b.Value); break;
                 }
             }
         }
