@@ -140,16 +140,22 @@ public static class B104_A2_Assert
               "W4 （前提）读得到 `CardDetailPopup.cs`（" + cdpPath + "）—— 读不到 = 下面 W6/W7/W8 没验");
 
         // ---- W5 · 真入口：`CollectionWindow.OpenCardDetail` 建菜单版详情窗并把卡交给它 ----
-        int openAt = IndexOf(colSrc, "public CardDetailPopup OpenCardDetail(CardDef card)");
+        // 🔴 2026-12-29（会话474 · 主对话 BattleScene 实跑反馈）：旧 needle `public CardDetailPopup OpenCardDetail(CardDef card)` 早于会话452「风格页初始异画档」而过期。
+        //    会话452 给真入口加了**可选参数** `string initialAltStyle = null`（已验收保留；现读 `Shell/CollectionWindow.cs:5721`），调用点是
+        //    `w.ShowCard(card, initialAltStyle)`；仍经 `CardDetailPopup.Create(Manager)` 建窗 —— **真入口链未变，只是多了一个可选参**。
+        //    这里只认**现行精确签名**与**现行实际调用**（⛔ 不放宽成任意子串/只认前缀；旧无参声明不再匹配多参签名）。`w5From` 仍取真实函数所在行
+        //    （W6/W7/W8 后续偏移读取以它为基准，必须指向真 `OpenCardDetail` 函数行）。
+        const string OpenCardDetailCurrentSig = "public CardDetailPopup OpenCardDetail(CardDef card, string initialAltStyle = null)";
+        int openAt = IndexOf(colSrc, OpenCardDetailCurrentSig);
         Check(openAt >= 0,
-              "W5 （前提）`CollectionWindow.OpenCardDetail(CardDef)` 还在（卡池格 / 异画格的点击入口）");
+              "W5 （前提）`CollectionWindow.OpenCardDetail(CardDef card, string initialAltStyle = null)` 现行签名还在（卡池格 / 异画格 / 风格页的点击入口；会话452 新增可选参数，原 `(CardDef card)` 已过期）");
         int w5From = Math.Max(0, openAt);
         int createAt = IndexOf(colSrc, "CardDetailPopup.Create(", w5From, w5From + 60);
-        int showAt = IndexOf(colSrc, "w.ShowCard(card)", w5From, w5From + 60);
+        int showAt = IndexOf(colSrc, "w.ShowCard(card, initialAltStyle)", w5From, w5From + 60);
         Check(openAt >= 0 && createAt >= 0 && showAt >= 0,
-              "W5 真入口链：`OpenCardDetail` ⇒ `CardDetailPopup.Create(Manager)` + `w.ShowCard(card)`"
-            + "（= 原版 `CardDisplayWindow.Instance.ShowCard(card,…)`）"
-            + "｜🧨 换成别的窗 / 不把卡交进去 ⇒ 红");
+              "W5 真入口链：`OpenCardDetail(card, initialAltStyle = null)` ⇒ `CardDetailPopup.Create(Manager)` + `w.ShowCard(card, initialAltStyle)`"
+            + "（= 原版 `CardDisplayWindow.Instance.ShowCard(card,…)`；会话452 传初始异画档可选参，真入口链未变）"
+            + "｜🧨 换成别的窗 / 不把卡交进去 / 签名或调用改走别处 ⇒ 红");
 
         // ---- W6 · 真按钮：`CraftHit` 的命回调就是 `OnCraftClicked()`（不是死路）----
         // ⚠️ 第一处 `"CraftHit"` 是**属性取口**（`public Transform CraftHit { get { return Find(transform, "CraftHit"); } }`）
