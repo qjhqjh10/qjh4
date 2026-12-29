@@ -323,7 +323,10 @@ namespace RuleEngine
             if (!TruthCriteriaAbsent(lg.multiplier)) { NoteStructuredManaHandBuffDrift(card.Id, "multiplier 非空（动态倍率不归本波）"); return false; }
             if (!PilotTruthDamageNeutral(lg.damage) || !PilotTruthHealNeutral(lg.heal) || !PilotTruthSummonNeutral(lg.summon) || !PilotTruthBuffNeutral(lg.buff))
             { NoteStructuredManaHandBuffDrift(card.Id, "附带非本族载荷（damage/heal/summon/buff 非中性）"); return false; }
-            if (!MhbCriteriaMatchesRow(lg.targetCriteria, w)) { NoteStructuredManaHandBuffDrift(card.Id, "逻辑级 targetCriteria 与快照不一致"); return false; }
+            // ⚠️ 首跑回填（4abc0096 首跑 90/23/7 根因）：手牌 5 行 truth 的**逻辑级** targetCriteria 缺席（Unity JsonUtility 物化成全 0 默认实例）；
+            //   MhbCriteriaMatchesRow(w) 里的 TcTa/TcMinions/… 是 **handBuff.targetCriteria** 的快照，只可供 MhbHandBuffMatches 建临时行用，
+            //   ⛔ 不能拿它去比逻辑级 criteria（否则 5 行全被判「逻辑级 targetCriteria 漂移」→ 整行回落旧路）。逻辑级：手牌行必须整格 absent；mana 行照快照（仅 DA61 ta20）。
+            if (w.IsHand ? !TruthCriteriaAbsent(lg.targetCriteria) : !MhbCriteriaMatchesRow(lg.targetCriteria, w)) { NoteStructuredManaHandBuffDrift(card.Id, "逻辑级 targetCriteria 与快照不一致"); return false; }
             if (!MhbManaBuffEquals(lg.manaBuff, w)) { NoteStructuredManaHandBuffDrift(card.Id, "manaBuff 与快照不一致（含惰性死字段漂移）"); return false; }
             if (w.IsHand)
             {

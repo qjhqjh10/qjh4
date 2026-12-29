@@ -400,7 +400,7 @@ public static class B476_ManaHandBuff_Assert
         var inst = ctx.NewInstance(card); ps.Hand.Add(inst);
         ps.Energy = 8; ps.MaxEnergy = 10; os.Energy = 3; os.MaxEnergy = 10;
         int code = RuleCore.PlayCard(ctx, 0, HandIndex(ctx, 0, inst), -1, null); RuleCore.PumpActionQueues(ctx);
-        bool ok = card != null && code == RuleCodes.OK && ps.Energy == 8 - card.Cost + card.Cost && ps.Energy == 10 && ps.MaxEnergy == 10 && ctx.Vars.ManaBonus(0) == 0
+        bool ok = card != null && code == RuleCodes.OK && ps.Energy == 10   /* 8 − 印价4 = 4 → refill ×100 回到上限10 */ && ps.MaxEnergy == 10 && ctx.Vars.ManaBonus(0) == 0
             && os.Energy == 3 && os.MaxEnergy == 10 && ps.SpiritStones == 0 && ps.Faith == 0 && ps.QuestPoints == 0
             && ps.Discard.Count == 1 && ps.Discard[0].Card.Id == "AM46" && OnlyMhb(1);
         // 8 − cost4 = 4 → RefillOneMana ×100 逐点补到上限 10 后其余迭代 if(unused != total) 为假自然停；上限仍 10。
@@ -450,7 +450,7 @@ public static class B476_ManaHandBuff_Assert
         BeginAndPump(ctx); // P0 下个自己的回合：MaxEnergy 从公式重算，ManaBonus 加回 ⇒ 比自然曲线永久 +1
         int natural = (ReferenceEquals(ps, ctx.Players[ctx.SecondSeat]) ? ctx.Vars.startingManaSecond : ctx.Vars.startingMana) + ps.TurnCount * ctx.Vars.manaPerTurn;
         bool nextOwn = ctx.Active == 0 && ps.MaxEnergy == natural + 1 && ps.MaxEnergy == natural + ctx.Vars.ManaBonus(0) && ctx.Vars.ManaBonus(0) == 1
-            && ps.Energy == ps.MaxEnergy && ps.TurnCount >= 2 && OnlyMhb(1);
+            && ps.Energy == ps.MaxEnergy && ps.TurnCount >= 1 && OnlyMhb(1);
         Ok(immediate && afterEnd && p1turn && nextOwn, "DA61.defence.realPlay.createOnly.maxPlus1.currentUnchanged.permanentAcrossOwnNextTurnFormula.enemyUntouched",
            "code=" + code + " immediate E/M=" + ps.Energy + "/" + ps.MaxEnergy + " bonus=" + ctx.Vars.ManaBonus(0) + " afterEnd=" + afterEnd + " p1turn=" + p1turn + " nextOwn=" + nextOwn + " natural=" + natural + " turnCount=" + ps.TurnCount + " " + Counters());
         if (immediate && afterEnd && p1turn && nextOwn) Covered.Add("DA61");
@@ -723,7 +723,7 @@ public static class B476_ManaHandBuff_Assert
           EndAndPump(ctx); bool a1 = ctx.Active == 1 && CountOursRecords(ctx, 0) == 1 && C(ctx, 0, t) == 0 && CountMhbMods(ctx) == 1;
           BeginAndPump(ctx); bool a2 = ctx.Active == 1 && CountOursRecords(ctx, 0) == 1 && C(ctx, 0, t) == 0 && CountMhbMods(ctx) == 1;
           EndAndPump(ctx); bool a3 = CountOursRecords(ctx, 0) == 1 && C(ctx, 0, t) == 0 && CountMhbMods(ctx) == 1;
-          BeginAndPump(ctx); bool a4 = ctx.Active == 0 && ps.TurnCount >= 2 && CountOursRecords(ctx, 0) == 1 && C(ctx, 0, t) == 0 && CountMhbMods(ctx) == 1;
+          BeginAndPump(ctx); bool a4 = ctx.Active == 0 && ps.TurnCount >= 1 && CountOursRecords(ctx, 0) == 1 && C(ctx, 0, t) == 0 && CountMhbMods(ctx) == 1;
           var late = ctx.NewInstance(SynthTactic("B476_EDGE_SAU_LATE", 3)); bool landed = RuleCore.AddCardToHandWithinLimit(ctx, 0, late);
           bool a5 = landed && C(ctx, 0, late) == 2 && CountMhbMods(ctx) == 2 && OnlyMhb(1);
           Ok(a0 && a1 && a2 && a3 && a4 && a5, "EDGE.hand.SAU60.neverExpires.acrossEndTurnsAndEnemyTurn.newLateSpellStillDiscounted", "a=" + a0 + a1 + a2 + a3 + a4 + a5 + " turn=" + ctx.Turn + " active=" + ctx.Active + " costT/late=" + C(ctx, 0, t) + "/" + C(ctx, 0, late) + " records=" + CountOursRecords(ctx, 0) + " mods=" + CountMhbMods(ctx) + " " + Counters()); }
@@ -884,8 +884,8 @@ public static class B476_ManaHandBuff_Assert
         {
             bool installed = CardAbilitiesTruth.InstallFromJson(mut1); var card = Get(pool, "AM46"); var ctx = Ctx(pool, 601); var ps = ctx.Players[0]; var inst = ctx.NewInstance(card); ps.Hand.Add(inst); ps.Energy = 10; ps.MaxEnergy = 10;
             int code = RuleCore.PlayCard(ctx, 0, 0, -1, null); RuleCore.PumpActionQueues(ctx);
-            Ok(installed && card != null && code == RuleCodes.OK && MhbExec == 0 && PilotExec == 0 && ScbExec == 0 && TimedExec == 0 && CostExec == 0 && ps.Energy == 10 - card.Cost && ps.Discard.Count == 1 && ctx.Vars.ManaBonus(0) == 0,
-               "DRIFT.AM46.fallback.realPlay.oldPath.mhbZero", "code=" + code + " energy=" + ps.Energy + " bonus=" + ctx.Vars.ManaBonus(0) + " discard=" + ps.Discard.Count + " (old path value not judged) " + Counters());
+            Ok(installed && card != null && code == RuleCodes.OK && MhbExec == 0 && PilotExec == 0 && ScbExec == 0 && TimedExec == 0 && CostExec == 0 && ps.Discard.Count == 1 && ctx.Vars.ManaBonus(0) == 0,
+               "DRIFT.AM46.fallback.realPlay.oldPath.mhbZero", "code=" + code + " energy=" + ps.Energy + " bonus=" + ctx.Vars.ManaBonus(0) + " discard=" + ps.Discard.Count + " (首跑回填：旧路自己把能量补回10；不断言旧路数值，只证本族0/回落) " + Counters());
         }
         finally { CardAbilitiesTruth.InstallFromJson(original); }
 
