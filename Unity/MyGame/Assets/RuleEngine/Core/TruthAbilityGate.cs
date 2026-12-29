@@ -77,6 +77,13 @@ namespace RuleEngine
         public UnitState ActingCard;
         /// <summary>原版 targetCard（第二道闸的候选；也是 acting 闸里的 targetCard 形参、board count 的 target 备用）。</summary>
         public UnitState TargetCard;
+        /// <summary>🆕 会话478 · W8-R2：actingCard 在哪一方（0/1；null = 由引擎按棋盘现查）。
+        /// 原版 `FilterMethods.CheckIfMeetsCriteria` 读候选的 `isPlayer(+0x40)`，死亡/离场后照样读得到；
+        /// 监听者路（播报→出队）里死者可能已摘出棋盘（`TargetCriteriaEval.SideOf` 只扫棋盘 ⇒ -1），
+        /// 故由派发点把卡对象归属的快照带进来（与既有 legacy `abilityTargetSide` 同一格证据：`CleanupDeaths` 先摘棋盘再发死讯）。</summary>
+        public int? ActingSide;
+        /// <summary>🆕 会话478 · W8-R2：targetCard 在哪一方（0/1；null = 现查棋盘）。语义同 <see cref="ActingSide"/>。</summary>
+        public int? TargetSide;
         /// <summary>trigger 600 的当前灵魂石数；拿不到传 null（有门槛时 Unsupported）。</summary>
         public int? CurrentSpiritStone;
         /// <summary>trigger 605 的当前信仰。</summary>
@@ -224,7 +231,7 @@ namespace RuleEngine
                 if (trig.OwnerSeat < 0) return Finish(r, GateVerdict.Unsupported, "actingCardCriteria 需要 owner 判友/敌（本次没给）");
                 if (trig.ActingCard == null) return Finish(r, GateVerdict.Unsupported, "actingCardCriteria 非空但上下文没有 actingCard（⛔ 不拿 target/carrier 顶）");
                 string why;
-                var v = EvalCriteria(ctx, trig.OwnerSeat, thisCard, ability.actingCardCriteria, trig.ActingCard, trig.TargetCard, trig.ActingCard, out why);
+                var v = EvalCriteria(ctx, trig.OwnerSeat, thisCard, ability.actingCardCriteria, trig.ActingCard, trig.TargetCard, trig.ActingCard, trig.ActingSide, out why);
                 if (v != GateVerdict.Pass) return Finish(r, v, "actingCardCriteria: " + why);
             }
 
@@ -235,7 +242,7 @@ namespace RuleEngine
                 if (trig.OwnerSeat < 0) return Finish(r, GateVerdict.Unsupported, "targetCriteria 需要 owner 判友/敌（本次没给）");
                 if (trig.TargetCard == null) return Finish(r, GateVerdict.Unsupported, "targetCriteria 非空但上下文没有 targetCard（⛔ 不拿 carrier/acting 顶）");
                 string why;
-                var v = EvalCriteria(ctx, trig.OwnerSeat, thisCard, ability.targetCriteria, trig.TargetCard, trig.TargetCard, trig.ActingCard, out why);
+                var v = EvalCriteria(ctx, trig.OwnerSeat, thisCard, ability.targetCriteria, trig.TargetCard, trig.TargetCard, trig.ActingCard, trig.TargetSide, out why);
                 if (v != GateVerdict.Pass) return Finish(r, v, "targetCriteria: " + why);
             }
 
@@ -259,7 +266,7 @@ namespace RuleEngine
         }
 
         static GateVerdict EvalCriteria(BattleContext ctx, int owner, UnitState thisCard, CardAbilitiesTruth.CriteriaDto c,
-                                        UnitState candidate, UnitState targetCard, UnitState actingCard, out string why)
+                                        UnitState candidate, UnitState targetCard, UnitState actingCard, int? sideOverride, out string why)
         {
             why = null;
             var set = RuleCore.EnvActingCriteriaFromTruth(c);
@@ -268,7 +275,9 @@ namespace RuleEngine
             if (c.conditionsFilter != 0 || c.excludeCondition != 0)
                 cond = new CardDef.ConditionSpec { Condition = c.conditionsFilter, Exclude = c.excludeCondition != 0, Role = "truth-gate" };
             string gap;
-            bool? ok = TargetCriteriaEval.Matches(ctx, owner, set, candidate, cond, thisCard, targetCard, out gap, sideOverride: null, actingCard: actingCard);
+            // 🆕 会话478 · W8-R2：sideOverride 默认 null（R1 既有调用逐字不变）；监听者路把候选卡对象的归属带进来，
+            // 与原版读 `candidate.isPlayer` 同格（候选已离开棋盘也能判友/敌）。
+            bool? ok = TargetCriteriaEval.Matches(ctx, owner, set, candidate, cond, thisCard, targetCard, out gap, sideOverride: sideOverride, actingCard: actingCard);
             if (ok == null) { why = string.IsNullOrEmpty(gap) ? "TargetCriteriaEval 判不了（未给原因）" : gap; return GateVerdict.Unsupported; }
             if (!ok.Value)
             {

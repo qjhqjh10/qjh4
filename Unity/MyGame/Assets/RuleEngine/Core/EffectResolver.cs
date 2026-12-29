@@ -2833,7 +2833,7 @@ namespace RuleEngine
             ctx.CardPlaySource = card;
             var tacticScratch = new BattleEvent(); List<BattleEvent> _tacGroupScratches = new List<BattleEvent>(); int[] _tacGroupOfOp = null; { var _tacGs = SplitPaidGroupsWithMap(ops, out _tacGroupOfOp); for (int _gi = 0; _gi < _tacGs.Count; _gi++) _tacGroupScratches.Add(new BattleEvent()); } try   // 🔴 2026-11-04（B141 · W9b · SAN-04 残余②）：整条正文结算时接住第一个目标，供下面 600/605 两拍「先算后贴」；⚠️ 与 `try` 同一行 = 本文件零行数变化（账落点密）｜✅ 已复刻（2026-11-04 · B141 · TriggerAbilities.c:59/207/231）　🔴 2026-11-05（B143-W1 · B141-SAN04-TACTIC）：**再加一组「按付费组」的 scratch** —— 组边界只认 `SplitPaidGroups`（同一份判据），`_tacGroupOfOp[i]` = 第 i 条 op 属于第几组
             {
-                ResolveWithTriggerTargetSink(ctx, tacticScratch, () => RuleCore.RunTacticBodyOpsWithSpecialBuffOwner(ctx, p, card, inst, ops, chosen, unresolved, paidFlags, _tacGroupScratches, _tacGroupOfOp));
+                ResolveWithTriggerTargetSink(ctx, tacticScratch, () => RuleCore.RunTacticBodyOpsWithGatedTraitR2Owner(ctx, p, card, inst, ops, chosen, unresolved, paidFlags, _tacGroupScratches, _tacGroupOfOp));
                            // 🆕 v29（`X6` · 口径乙）：战术 / 防御卡的正文 = 原版 `TriggerAbilities(0, …)`
                            // 那一跳（`RawCardScript__OnCardPlayedWithTarget.c:40`）⇒ `trigger 0` = `ThisCardPlayed`。
                            // 🔴 2026-11-05（B143-W1 · B141-SAN04-TACTIC）：把「哪条 op 属于哪一组」交给 `ResolveOps` —— 它逐 op 把目标记进**那一组**的 scratch（⛔ 没有把正文切开重算：那样会清 6 个代词/计数槽 + 破 `InsteadSkips` 跨组配对，见报告 §一）
@@ -8987,6 +8987,15 @@ namespace RuleEngine
                     bool waitingRemnant = !inPlay && u.IsRemnant && ctx.IsPendingDeath(u);
                     if (!inPlay && !waitingRemnant) continue;
                     bool notInPlayBranch = !inPlay;
+                    // 🆕 会话478 · W8-R2：TAU7(30 TurnStart)/TAU10(40 TurnEnd) 带 boardCriteria 闸的纯 addTrait 走同一 at-turn 结构化作业通道（建/发/结同 Wave4）。
+                    //   命中本表 ⇒ 不再解析旧正文；Pass 入结构化作业（EmitAtTurnTriggers 照旧发事件）、Reject 认领且不触发；Unsupported(-1)/非本表(-2) 照旧往下。
+                    int _gtR2AtTurn = StructuredGatedTraitR2AtTurnGate(ctx, pi, u, phase, notInPlayBranch);
+                    if (_gtR2AtTurn == 1)
+                    {
+                        unitJobs.Add(new AtTurnUnitJob { Owner = pi, Unit = u, Ops = null, NotInPlayRemnant = false, StructuredGatedTraitR2 = true });
+                        continue;
+                    }
+                    if (_gtR2AtTurn == 0) continue;
                     // 🆕 会话474 · B02 波4：AM67 走 truth 结构化 at-turn owner（`StructuredAbility_DamageHealWave4.cs`）。
                     //   建作业这一拍接管：命中 shape owner ⇒ 不再解析旧正文（无论本刻运行态是否可触发）；运行态闸过了才入结构化作业，仍照常发 TurnEnd 事件。
                     if (StructuredDamageHealWave4OwnsAtTurn(u.Card, phase))
@@ -9185,7 +9194,7 @@ namespace RuleEngine
                 ResolveWithTriggerTargetSink(ctx, j.TriggerEvent, () =>
                 {
                     // 🆕 会话474 · B02 波4：结构化 at-turn 作业（建作业时已归 Wave4 owner）⇒ 只走 truth 执行体；⛔ 不调 ResolveOps（单 owner、不双跑）。
-                    if (j.StructuredDamageHealWave4) ExecuteStructuredDamageHealWave4AtTurnUnit(ctx, j.Owner, j.Unit, label);
+                    if (j.StructuredDamageHealWave4) ExecuteStructuredDamageHealWave4AtTurnUnit(ctx, j.Owner, j.Unit, label); else if (j.StructuredGatedTraitR2) ExecuteStructuredGatedTraitR2AtTurnUnit(ctx, j.Owner, j.Unit, label);   // 🆕 会话478 · W8-R2：R2 at-turn 作业只走 truth 执行体；⛔ 不调 ResolveOps（单 owner、不双跑）
                     else ResolveOps(ctx, j.Owner, j.Unit, j.Ops, label);   // 施放者传**这个单位** —— 「return to your hand」「heal 1」那种自我指代才认得对
                 });
             }
@@ -9234,6 +9243,8 @@ namespace RuleEngine
             public bool NotInPlayRemnant;
             /// <summary>🆕 会话474 · B02 波4：本作业由 `StructuredAbility_DamageHealWave4.cs` 的 at-turn 结构化 owner 接管（`Ops == null`）⇒ 结算体走 `ExecuteStructuredDamageHealWave4AtTurnUnit`，⛔ 不跑 `ResolveOps`（单 owner）。</summary>
             public bool StructuredDamageHealWave4;
+            /// <summary>🆕 会话478 · W8-R2：本作业由 `StructuredAbility_GatedTrait.cs` 的 R2 at-turn owner 接管（TAU7/TAU10；Ops==null）⇒ 出队走 `ExecuteStructuredGatedTraitR2AtTurnUnit`，⛔ 不跑 ResolveOps（单 owner）。</summary>
+            public bool StructuredGatedTraitR2;
         }
 
         /// <summary>🆕 2026-10-19（`T21` · 缺口 F）：回合起止段里「**手牌陷阱**」那一类作业 ——
@@ -9335,7 +9346,7 @@ namespace RuleEngine
                                           IReadOnlyList<EffectOp> ops)
         {
             ctx.EffectChain++;
-            bool activated; var scratch = ResolveGroupUnderScratchSink(ctx, owner, unit, ops, "灵魂石能力", out activated);   // 🔴 2026-11-04（B141 · W9b · SAN-04 残余②）：**先算后贴** —— 结算时把这一组解析出的第一个目标记进 scratch，发真事件后抄回去（判据 `RawCardScript__TriggerAbilities.c:59/207/231` + `AbilityLogic__PlayAbility.c:262/273`）｜✅ 已复刻（2026-11-04 · B141 · TriggerAbilities.c:59/207/231）
+            bool activated; var scratch = ResolveSpiritGroupWithGatedTraitR2(ctx, owner, unit, ops, out activated);   // 🆕 会话478 · W8-R2：命中 spirit 白名单且闸可判定 ⇒ 本族（Pass 付费+施加 / Reject 不扣不施）；否则同函数内原样转回 ResolveGroupUnderScratchSink   // 🔴 2026-11-04（B141 · W9b · SAN-04 残余②）：**先算后贴** —— 结算时把这一组解析出的第一个目标记进 scratch，发真事件后抄回去（判据 `RawCardScript__TriggerAbilities.c:59/207/231` + `AbilityLogic__PlayAbility.c:262/273`）｜✅ 已复刻（2026-11-04 · B141 · TriggerAbilities.c:59/207/231）
             ctx.EffectChain--;
             // 🆕 2026-10-19（第五十七会话 `W57` · T21 D）：**能力激活了** ⇒ 按这张卡自己的动画行
             //    发 `UseSpiritStone(600)`（闸 = `CardDef.HasAnimTrigger`，见 `EmitAbilityUseTrigger`）。
@@ -10448,6 +10459,9 @@ namespace RuleEngine
                 owner = OwnerOf(ctx, u);
                 if (owner < 0) return;                         // 已经不在场上了
             }
+            // 🆕 会话478 · W8-R2：带闸纯 addTrait 的 WhenEvents 监听者 owner（AM7/ASH66/SAU2/DA69/SAU3/TAU15/UM81；UM81 旧 Deploy 别名同时让路）。
+            // 广播那一刻用同一把 TruthAbilityGate 判闸：Pass 入队并同拍发 EvtKind.Trigger；Reject 认领 0 效果不发事件；Unsupported/非本表 ⇒ 返回 false 照旧走下面旧正文。
+            if (StructuredGatedTraitR2TryHandleListener(ctx, u, owner, kind, selfOnlyOnly, subject, target, actingCard)) return;
 
             // 🔴 `selfOnlyOnly`：只按 `SelfOnly` 那几条取 op（判据见上面 param 块）——
             //    ⛔ 别改 `CardDef.FireWhen` 的语义（那是棋盘那一跳的整份取法，判据只此一处）。
