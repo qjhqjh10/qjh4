@@ -245,9 +245,9 @@ public static class B469_DamageHeal_Assert
 
         // 形状闸负例：仍未接管的 B02 卡一张都不归 B02（仍旧路）。
         //   （SAU25/UM55/AM61/SAU6 已在后续波 2a 入表；BL15/GOF9 已在波 2b 入表；各自波断言里有对应正例。）
-        //   AM53：type5 vo90 但带 sibling/多段（未入表）；SW30：traitsFilter=1260 hunt mark；UM79：conditionsFilter=244 有护甲；
-        //   DA24：targetSelectMethod=1；GOF60：keywordFilter=10；SAU73：ta240 最低血。
-        foreach (var id in new[] { "AM53", "SW30", "UM79", "DA24", "GOF60", "SAU73" })
+        //   🆕 会话473：本行旧负例 AM53/SW30/UM79/DA24/GOF60/SAU73 已在波 3 入表（正例见 B473_DamageHeal_Wave3_Assert）。
+        //   改列仍带架构阻断（ability_gate_extras / sibling）的近邻：BL28/BL3/BL63/BL69（均 trigger510 ca10，留旧路）。
+        foreach (var id in new[] { "BL28", "BL3", "BL63", "BL69" })
         {
             var c = Get(pool, id);
             bool owned = false;

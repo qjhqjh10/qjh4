@@ -206,7 +206,7 @@ namespace RuleEngine
 
         /// <summary>结构化伤害/治疗真实执行次数（只增；Editor 单 owner 灭自证用；⛔ 不参与规则）。</summary>
         public static int StructuredDamageHealExecutionsForTest { get; private set; }
-        public static void ResetStructuredDamageHealForTest() { StructuredDamageHealExecutionsForTest = 0; }
+        public static void ResetStructuredDamageHealForTest() { StructuredDamageHealExecutionsForTest = 0; StructuredDamageHealWave3ExecutionsForTest = 0; }   // 🆕 会话473 波3：一并复位波3计数（定义在 StructuredAbility_DamageHealWave3.cs）
 
         /// <summary>波 1 表白名单张数（Editor/B469 旧断言用它对照 Matrix=21；⛔ 不参与规则）。</summary>
         public static int StructuredDamageHealWhitelistCountForTest { get { return _structuredDamageHealRows.Length; } }
@@ -345,21 +345,25 @@ namespace RuleEngine
         internal static bool StructuredDamageHealOwnsKeyword(CardDef card, string keyword)
         {
             StructuredDamageHealPlan p;
-            return TryGetStructuredDamageHealPlan(card, out p) && StructuredDamageHealKeywordMatchesPlan(keyword, p);
+            // 🆕 会话473 波3：旧三表未命中时报波3自己的严格形状闸（`StructuredAbility_DamageHealWave3.cs`）；两表卡 id 互斥。
+            return (TryGetStructuredDamageHealPlan(card, out p) && StructuredDamageHealKeywordMatchesPlan(keyword, p))
+                || StructuredDamageHealWave3OwnsKeyword(card, keyword);
         }
 
         /// <summary>数值触发入口 owner：白名单卡 + triggerNumber == 该行 truth trigger（战术/防御行不接数值路）。</summary>
         internal static bool StructuredDamageHealOwnsTriggerNumber(CardDef card, int triggerNumber)
         {
             StructuredDamageHealPlan p;
-            return TryGetStructuredDamageHealPlan(card, out p) && !p.TacticLane && p.TriggerNumber == triggerNumber;
+            return (TryGetStructuredDamageHealPlan(card, out p) && !p.TacticLane && p.TriggerNumber == triggerNumber)
+                || StructuredDamageHealWave3OwnsTriggerNumber(card, triggerNumber);   // 🆕 会话473 波3
         }
 
         /// <summary>战术/防御正文入口 owner：白名单里的战术/防御卡（Keyword=null）。</summary>
         internal static bool StructuredDamageHealOwnsTacticCard(CardDef card)
         {
             StructuredDamageHealPlan p;
-            return TryGetStructuredDamageHealPlan(card, out p) && p.TacticLane;
+            return (TryGetStructuredDamageHealPlan(card, out p) && p.TacticLane)
+                || StructuredDamageHealWave3OwnsTacticCard(card);   // 🆕 会话473 波3
         }
 
         /// <summary>正文入口带 chosen 的版本：chosen 带 Synapse 时突触重复仍走旧 ops ⇒ 本次不行使结构化，保持单 owner。</summary>
@@ -459,8 +463,10 @@ namespace RuleEngine
         {
             if (ctx == null || carrier == null || carrier.Card == null) return 0;
             StructuredDamageHealPlan plan;
-            if (!TryGetStructuredDamageHealPlan(carrier.Card, out plan) || !StructuredDamageHealKeywordMatchesPlan(keyword, plan)) return 0;
-            return RunStructuredDamageHealPlan(ctx, carrier, plan, chosen, "结构化·" + plan.CardId + "·" + keyword);
+            if (TryGetStructuredDamageHealPlan(carrier.Card, out plan) && StructuredDamageHealKeywordMatchesPlan(keyword, plan))
+                return RunStructuredDamageHealPlan(ctx, carrier, plan, chosen, "结构化·" + plan.CardId + "·" + keyword);
+            // 🆕 会话473 波3：旧三表未命中 ⇒ 交波3执行体（自己的严格形状闸；不归它管的返回 0，与原行为一致）。
+            return ExecuteStructuredDamageHealWave3Keyword(ctx, carrier, keyword, chosen);
         }
 
         /// <summary>单位数值触发路 fallback（由 ExecuteStructuredPilotTrigger 转来）。</summary>
@@ -468,8 +474,10 @@ namespace RuleEngine
         {
             if (ctx == null || carrier == null || carrier.Card == null) return 0;
             StructuredDamageHealPlan plan;
-            if (!TryGetStructuredDamageHealPlan(carrier.Card, out plan) || plan.TacticLane || plan.TriggerNumber != triggerNumber) return 0;
-            return RunStructuredDamageHealPlan(ctx, carrier, plan, target, "结构化·" + plan.CardId + "·trigger" + triggerNumber);
+            if (TryGetStructuredDamageHealPlan(carrier.Card, out plan) && !plan.TacticLane && plan.TriggerNumber == triggerNumber)
+                return RunStructuredDamageHealPlan(ctx, carrier, plan, target, "结构化·" + plan.CardId + "·trigger" + triggerNumber);
+            // 🆕 会话473 波3
+            return ExecuteStructuredDamageHealWave3Trigger(ctx, carrier, triggerNumber, acting, target);
         }
 
         static int RunStructuredDamageHealPlan(BattleContext ctx, UnitState carrier, StructuredDamageHealPlan plan, UnitState chosen, string by)
@@ -556,7 +564,9 @@ namespace RuleEngine
         {
             if (ctx == null || card == null || owner < 0 || owner > 1) return 0;
             StructuredDamageHealPlan plan;
-            if (!TryGetStructuredDamageHealPlan(card, out plan) || !plan.TacticLane) return 0;
+            if (!TryGetStructuredDamageHealPlan(card, out plan) || !plan.TacticLane)
+                // 🆕 会话473 波3：`StructuredDamageHealOwnsTacticBody` 已把波3战术卡（BL42/AM53）放进本分支 ⇒ 旧三表未命中时转波3执行体。
+                return RunStructuredDamageHealWave3TacticBody(ctx, owner, card, chosen, by);
             StructuredDamageHealExecutionsForTest++;
             return RunStructuredDamageHealRow(ctx, owner, null, plan, chosen, actingCard: null, by: by);
         }

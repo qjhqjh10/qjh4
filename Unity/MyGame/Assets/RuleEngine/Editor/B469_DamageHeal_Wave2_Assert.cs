@@ -227,9 +227,9 @@ public static class B469_DamageHeal_Wave2_Assert
         }
 
         // 形状闸负例：仍未接管的近邻形状（不得因本波放宽而误纳；BL15/GOF9 已在后续波2b 入表，其正例见 B469_DamageHeal_Wave2B_Assert）
-        //   UM79：conditionsFilter=244（有护甲）未入表；AM53：type5 vo90 但带 sibling/多段；SW30：traitsFilter=1260；SOR14：vo204；
-        //   SAU73：ta240 最低血；BL31：vo202；GOF60：keywordFilter；DA24/UM72：targetSelectMethod≠0。
-        foreach (var id in new[] { "UM79", "AM53", "SW30", "SOR14", "SAU73", "BL31", "GOF60", "DA24", "UM72" })
+        //   🆕 会话473：本行旧负例 UM79/AM53/SW30/SOR14/SAU73/BL31/GOF60/DA24/UM72 已在波 3 入表（正例见 B473_DamageHeal_Wave3_Assert）。
+        //   改列仍带架构阻断（ability_gate_extras / sibling）的近邻：BL28/BL3/BL63/BL69（均 trigger510 ca10，留旧路）。
+        foreach (var id in new[] { "BL28", "BL3", "BL63", "BL69" })
         {
             var c = Get(pool, id);
             bool owned = false;

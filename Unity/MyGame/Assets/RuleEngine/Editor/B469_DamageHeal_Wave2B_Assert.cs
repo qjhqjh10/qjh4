@@ -188,9 +188,9 @@ public static class B469_DamageHeal_Wave2B_Assert
         }
 
         // 仍未接管的近邻（不得因本波放宽而误纳）
-        //   SW30：type5/vo90 但 traitsFilter=1260 hunt mark（未入表）；BL31 vo202；SOR14 vo204；GOF60 keywordFilter；
-        //   BL28/BL3/BL63/BL69 等 type5 行带 sibling(buff)/ability 闸；AM53 type5 vo90 但 maxTargets=2 + cond220 且带 sibling?（不在表）。
-        foreach (var id in new[] { "SW30", "BL31", "SOR14", "GOF60", "UM79", "AM53" })
+        //   🆕 会话473：本行旧负例 SW30/BL31/SOR14/GOF60/UM79/AM53 已在波 3 入表（正例见 B473_DamageHeal_Wave3_Assert）。
+        //   改列仍带架构阻断（ability_gate_extras / sibling）的近邻：BL28/BL3/BL63/BL69（均 trigger510 ca10，留旧路）。
+        foreach (var id in new[] { "BL28", "BL3", "BL63", "BL69" })
         {
             var c = Get(pool, id);
             bool owned = false;
