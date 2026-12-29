@@ -10783,6 +10783,7 @@ namespace RuleEngine
                 uses.Left--;
                 if (uses.Left < 1) RemoveHandEffectFromHand(ctx, owner, uses, unit.Name + " 打出");
             }
+            StructuredManaHandBuffReconcilePinned(ctx);   // B07-A：本次打出清掉的本族手牌条目 ⇒ 摘其 Tagged CostMod（只认本族前缀）
         }
 
         /// <summary>把**这一份**身上挂的手牌效果全部清掉（**所有条**：`Op` / 来源 / 到期 / 次数盒子）。
@@ -10915,6 +10916,7 @@ namespace RuleEngine
             if (n > 0 || dropped > 0)
                 ctx.Log($"（手牌效果到期：记录表上摘掉 **{dropped}** 条（原版 `PlayerHand.UpdateCardEffects` "
                       + "摘的就是**记录**），牌身上共清掉 **{n}** 条）");
+            StructuredManaHandBuffReconcilePinned(ctx);   // B07-A：本轮到期的本族手牌条目 ⇒ 场地/手牌上的 Tagged CostMod 同步摘除
             return n;
         }
 
@@ -12802,7 +12804,7 @@ namespace RuleEngine
             // 没写效果 = 不触发（不是「触发了但没效果」）—— 卡上没这条就不该有反馈
             if (ops == null && spec == null && skipDraw == null
                 && (ench == null || ench.Count == 0)
-                && !(only == null && opsOverride == null && u != null && u.Card != null && (StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword)))) return false;   // 会话476 B11-A：active 固定直伤（duty/ferocity 4行）由 truth 行直派，正文 op 缺失也进派发   // 🆕 会话469 B02：结构化伤害/治疗白名单卡的正文 op 即使缺失，也由 truth 行直派（不因旧正文空而早退）｜会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路同闸
+                && !(only == null && opsOverride == null && u != null && u.Card != null && (StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword)))) return false;   // 会话476 B11-A：active 固定直伤（duty/ferocity 4行）由 truth 行直派，正文 op 缺失也进派发   // 🆕 会话469 B02：结构化伤害/治疗白名单卡的正文 op 即使缺失，也由 truth 行直派（不因旧正文空而早退）｜会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路同闸
 
             // 递归保护：Rally 打死人 → 反噬 → 又打到带忏悔的单位 → …… 这类环**天生存在**
             // （规则书 :237「同时触发」那一节讲的就是它），靠深度上限截断
@@ -12901,7 +12903,7 @@ namespace RuleEngine
             //   ⚠️ **哪些关键词能这么判 = 数据说了算**（整族都是 `Play(0)` 的才判；混着
             //   `InPlayOrDying(40)` / `InCemetery||InPlay(50)` 的一律不判）—— 逐族分布与判据
             //   全写在 `ActorMustBeInPlayForTrigger` 的 doc 里（⛔ 别在这儿另写一份名单）。
-            bool structuredPilotOwned = only == null && opsOverride == null && u != null && u.Card != null && (StructuredPilotOwnsKeyword(u.Card, keyword) || StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword)); // 会话462白名单卡×rally；会话476 B11-A active 固定直伤（truth owner；owned ⇒ 不跑旧 ResolveOps）；会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路并入；测试覆盖ops时不接管
+            bool structuredPilotOwned = only == null && opsOverride == null && u != null && u.Card != null && (StructuredPilotOwnsKeyword(u.Card, keyword) || StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword)); // 会话462白名单卡×rally；会话476 B11-A active 固定直伤（truth owner；owned ⇒ 不跑旧 ResolveOps）；会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路并入；测试覆盖ops时不接管
             System.Action body = () => FireTriggerDeferred(ctx, u, keyword, owner, slot, chosen, subject,
                                                            only, opsGated, spec, ench, listenerSnap, ignoreRandomTrigger, structuredPilotOwned);
             if (deferSignal)
@@ -15006,6 +15008,7 @@ namespace RuleEngine
             if (removed > 0)
                 ctx.Log($"{inst.Card?.Name} 离开手牌 ⇒ 摘掉它自己的 {removed} 条费用修正"
                       + "（原版 `CardScript.RemoveCostEffects`；⛔ 只摘钉在这一份上的，模板级的不动）");
+            StructuredManaHandBuffForgetInstanceEffects(inst);   // B07-A：原版 RemoveCostEffects 摘的是这张牌自己的 changeCost 记录 ⇒ 本族挂在该份上的条目一并从手牌实例摘掉（不核销次数；记录表仍为别的牌生效）
             return removed;
         }
 

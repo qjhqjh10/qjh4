@@ -357,6 +357,7 @@ namespace RuleEngine
                                                      CardInstance.HandEffect src)
         {
             if (ctx == null || inst == null || inst.Card == null || src == null || src.Spec == null) return false;
+            if (MhbIsOurs(src)) return StructuredManaHandBuffAttachCopy(ctx, inst, src);   // 会话476 · W4 B07-A：只分流本族 Source 前缀的记录（钉带 Tag 的费用；既有附魔模板记录不走此支）
             for (int i = 0; i < inst.HandEffects.Count; i++)
             {
                 var e0 = inst.HandEffects[i];

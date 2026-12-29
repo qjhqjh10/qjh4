@@ -318,6 +318,8 @@ namespace RuleEngine
             if (StructuredStatCostBuffOwnsKeyword(carrier.Card, keyword)) return ExecuteStructuredStatCostBuffKeyword(ctx, carrier, keyword, chosen);
             // 🆕 会话475 · B03 费用子波（buffType2 changeCost；独立白名单/计数；未命中返回 0 再交 B02）。
             if (StructuredCostBuffOwnsKeyword(carrier.Card, keyword)) return ExecuteStructuredCostBuffKeyword(ctx, carrier, keyword, chosen);
+            // 会话476 · W4 B07-A：资源族（rally→任务点等）关键词回退（未命中返回 0 再交 B02/B06）。
+            if (StructuredManaHandBuffOwnsKeyword(carrier.Card, keyword)) return ExecuteStructuredManaHandBuffKeyword(ctx, carrier, keyword, chosen);
             // 🆕 会话474 · B06 波2：B02/B03 也未命中（返回值 0）⇒ 交抽牌/牌库流转族的关键词路定向抽牌入口（自己的严格形状闸；不归它管的卡返回 0）。
             int dh = ExecuteStructuredDamageHealKeyword(ctx, carrier, keyword, chosen);
             if (dh != 0) return dh;
@@ -340,6 +342,8 @@ namespace RuleEngine
             if (StructuredStatCostBuffOwnsTriggerNumber(carrier.Card, triggerNumber)) return ExecuteStructuredStatCostBuffTrigger(ctx, carrier, triggerNumber, acting, target);
             // 🆕 会话475 · B03 费用子波（只认 kw 行 trigger 0；未命中返回 0 再交 B02）。
             if (StructuredCostBuffOwnsTriggerNumber(carrier.Card, triggerNumber)) return ExecuteStructuredCostBuffTrigger(ctx, carrier, triggerNumber, acting, target);
+            // 会话476 · W4 B07-A：资源族数值触发回退。
+            if (StructuredManaHandBuffOwnsTriggerNumber(carrier.Card, triggerNumber)) return ExecuteStructuredManaHandBuffTrigger(ctx, carrier, triggerNumber, acting, target);
             return ExecuteStructuredDamageHealTrigger(ctx, carrier, triggerNumber, acting, target);
         }
     }
