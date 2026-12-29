@@ -280,6 +280,8 @@ public static class B478_SpecialBuffR2_Assert
         var ps0 = ctx.Players[0];
         if (card == null) { Ok(false, "BL75.play.w5Owned.attachedToOwnWarlord", "BL75 missing"); return; }
         var inst = ctx.NewInstance(card); ps0.Hand.Add(inst);
+        // 首跑 478 实证：夹具漏垫能量，PlayCard 返 code=2（付不起费）⇒ W5 根本没走到。补齐与 paid 期望同源的 10 点能量。
+        ps0.Energy = 10; ps0.MaxEnergy = Mathf.Max(ps0.MaxEnergy, 10);
         int idx = ps0.Hand.Count - 1;
         int code = RuleCore.PlayCard(ctx, 0, idx, -1, null); RuleCore.PumpActionQueues(ctx);
         var hero0 = ps0.Warlord;
