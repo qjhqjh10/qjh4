@@ -2056,6 +2056,8 @@ namespace RuleEngine
             // 「这一格能不能选」用**结算时那一份判据**（`IsLegalPick` → `AddSide`）——
             // 另写一份会出现「拖拽高亮说能选、打出去却空过」。
             var spec = EffectText.PickTarget(ops);
+            // 🆕 会话474：B03 波1 truth ta10(auto-all) 且整条正文 owner 已确认的战术卡无需玩家点定目标；旧正文把某些复数筛选措辞（实测 ASH40 your Vehicles）误标成需点定目标时，按 truth 视为无需点定（只影响本波白名单 ta10 行）。
+            if (spec != null && RuleCore.StructuredStatCostBuffTacticIsAutoAll(card, chosen)) spec = null;
             // 🆕 2026-10-22（`W64` · `B-16`）：**选目标那条 op** 自己带的结构化条件行 ——
             //   和 `DoDeal` / `DoHeal` 等 handler 传给 `ResolveTargets` 的是**同一格**
             //   （`op.TargetCondition`）⇒ 高亮与结算同口径。
@@ -2620,6 +2622,8 @@ namespace RuleEngine
             // 🆕 2026-10-19（`A1960`）：`card` 传进去 —— 正文没写 choose 的 `choicesDefinition` 卡
             //   也要发一条 `choosecard`（候选域 `specific`；闸门见 `EffectText.InjectChoicesDefinitionOp`）。
             var ops = RuleCore.TacticOpsOf(card, ctx);   // 2026-11-03（B121_E03F_DATA）：唯一取值口（普通卡 = EffectText.Parse 逐字不变；变身卡 = 一条 warlordtransform op）
+            // 🆕 会话474：B03 波1 truth ta10(auto-all) 整条正文 owner 卡——原版无需点定目标；清掉旧文本/调用方误带的 pickedByPlayer/targetSlot，后续 EvtKind.Play.Target* 与正文 chosen 均按无点定目标处理（防误触 Synapse 复读）。
+            if (RuleCore.StructuredStatCostBuffTacticIsAutoAll(card, pickedByPlayer)) { pickedByPlayer = null; targetSlot = -1; }
             string side = EffectText.PickSide(ops);
 
             // 🔴 **2026-10-26（批次 9 · 执行代理 `E9ER`）：「点定的那个单位」优先，格号只当兜底。**

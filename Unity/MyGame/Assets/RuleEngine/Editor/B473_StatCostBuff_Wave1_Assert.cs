@@ -504,7 +504,7 @@ public static class B473_StatCostBuff_Wave1_Assert
         var ctx = Ctx(pool, seed: 306); var ps = ctx.Players[0]; var os = ctx.Players[1];
         var carrier = PlaceReady(ctx, 0, 2, Get(pool, r.Id));
         var veh = PlaceReady(ctx, 0, 3, Get(pool, "ASH32"));       // Wraithlord：真卡池 Vehicle(kw10)
-        var non = PlaceReady(ctx, 0, 4, PreyCard("SCB_DA26_NONVEHICLE", 20));
+        var non = PlaceReady(ctx, 0, 1, PreyCard("SCB_DA26_NONVEHICLE", 20));   // 槽4=BoardSpec.WarlordSlot(4)=督军占位，不能用；改放空的随从槽1
         var foe = PlaceReady(ctx, 1, 2, PreyCard("SCB_DA26_FOE", 20));
         Snap cb = Snap.Of(carrier), vb = Snap.Of(veh), nb = Snap.Of(non), fb = Snap.Of(foe), ownWB = Snap.Of(ps.Warlord), foeWB = Snap.Of(os.Warlord);
         bool fired = RuleCore.FireTriggerAtForTest(ctx, carrier, r.Keyword, 0, 2); RuleCore.PumpActionQueues(ctx);
@@ -665,7 +665,7 @@ public static class B473_StatCostBuff_Wave1_Assert
         var carrier = PlaceReady(ctx, 0, 2, Get(pool, "GSC18"));
         var ally = PlaceReady(ctx, 0, 3, PreyCard("SCB_GSC18_STAYS", 20));
         Snap ab = Snap.Of(ally);
-        bool fired = RuleCore.FireTriggerAtForTest(ctx, carrier, "rally", 0, 2); RuleCore.PumpActionQueues(ctx);
+        bool fired = RuleCore.FireTriggerAtForTest(ctx, carrier, "uprising", 0, 2); RuleCore.PumpActionQueues(ctx);   // GSC18 truth trigger680=Uprising（矩阵/OthersGsc18 的 r.Keyword）
         bool before = Delta(ally, ab, 1, 1, 0, 0) && ScbExec == 1;
         ps.Board[2] = null; carrier.Health = 0;          // 夹具模拟来源离场（不触发死亡链，只移出棋盘）
         RuleCore.PumpActionQueues(ctx);

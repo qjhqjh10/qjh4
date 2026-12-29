@@ -67,6 +67,10 @@
 //   · 无时限 ⇒ 不建 TempBuff、不参与回合末/回合开始到期；不写 CostMods（本波无费用行）。
 //   · Synapse（突触）重复：原版被友方战术选中的 Synapse 单位会让相邻单位再吃一次同一战术；本引擎该尾段 `RepeatTacticOnAdjacent` 直接走旧 `ResolveOps`。
 //     为保持单 owner，`StructuredStatCostBuffOwnsTacticBody` 在 chosen 带 synapse 时返回 false ⇒ **整张战术这一次交回旧路**（旧路本身支持这些简单 give）。
+//   · 🆕 首跑集成修正（ASH40）：truth ta10(allFiltered) 的本波战术行原版是**自动取全部合格者**（GetTargets ta10 从不读玩家点定的 targetCard），
+//     但旧正文 `EffectText.PickTarget` 把 “your Vehicles” 误标成需点定目标，`CanPlayTactic` 在进入正文前就回 ErrNoTargetAvailable（首跑 code=18、scb=0）。
+//     窄修只在本波「整条正文 owner 已确认」且 truth ta=10 的 4 行（ASH40/TAU46/TL73/UM43）：`CanPlayTactic` 把旧 spec 视为无需点定；
+//     `PlayTacticCore` 清掉误带的 pickedByPlayer/targetSlot，事件与正文按无点定目标处理。⛔ 不改旧文本解析器、不影响表外卡或 ta30 点定行。
 //   · 测试计数 `StructuredStatCostBuffExecutionsForTest` 只作 Editor 单 owner 灭自证；不参与规则；独立于旧 pilot/B02/B06 计数。
 using System;
 using System.Collections.Generic;
@@ -301,6 +305,24 @@ namespace RuleEngine
             return true;
         }
 
+        /// <summary>
+        /// 🆕 会话474 追加（首跑 ASH40 集成缺口）：本波战术行里 truth `targetCriteria.targetsAffected == 10`（allFiltered）的那些，
+        /// 原版 PlayAbility/GetTargets 是**自动取全部合格者**（ta10 从不读玩家点定的 targetCard），不需要玩家选靶。
+        /// 旧正文 `EffectText.PickTarget` 把某些复数筛选措辞（实测 ASH40 “your Vehicles”）标成了需点定目标，
+        /// 会使 `CanPlayTactic` 在进入正文前返回 ErrNoTargetAvailable、结构化执行体永远到不了。
+        /// ⇒ 仅当本卡命中 B03 波1 严格形状闸（整条战术正文 owner 已确认）且该行 truth ta=10，才让 PlayCard/CanPlayTactic
+        /// 按 truth 把旧 spec 视为「无需点定」；只作用于本表白名单的 ta10 行（ASH40/TAU46/TL73/UM43），不改旧文本解析器、不影响其它卡。
+        /// chosen 带 Synapse 时仍与 OwnsTacticBody 同口径返回 false（保持整条让回旧路，不半 owner）。
+        /// </summary>
+        internal static bool StructuredStatCostBuffTacticIsAutoAll(CardDef card, UnitState chosen)
+        {
+            StructuredStatCostBuffPlan p;
+            if (!TryGetStructuredStatCostBuffPlan(card, out p) || !p.TacticLane || p.Row == null || p.Row.Ta != 10) return false;
+            if (chosen != null && chosen.Has(KeywordTable.Synapse)) return false;
+            return true;
+        }
+
+        public static bool StructuredStatCostBuffTacticIsAutoAllForTest(CardDef card, UnitState chosen) { return StructuredStatCostBuffTacticIsAutoAll(card, chosen); }
         public static bool StructuredStatCostBuffOwnsKeywordForTest(CardDef card, string keyword) { return StructuredStatCostBuffOwnsKeyword(card, keyword); }
         public static bool StructuredStatCostBuffOwnsTriggerForTest(CardDef card, int triggerNumber) { return StructuredStatCostBuffOwnsTriggerNumber(card, triggerNumber); }
         public static bool StructuredStatCostBuffOwnsTacticForTest(CardDef card) { return StructuredStatCostBuffOwnsTacticCard(card); }
