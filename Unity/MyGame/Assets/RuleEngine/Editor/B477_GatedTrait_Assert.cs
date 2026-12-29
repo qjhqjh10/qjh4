@@ -403,7 +403,7 @@ public static class B477_GatedTrait_Assert
             Ok(gLow.Verdict == GateVerdict.Reject && gLow.Reason != null && gLow.Reason.Contains("triggerValue"), "GATE.triggerValue600.have2.lt3.reject", gLow.ToString());
             var gNull = TruthAbilityGate.Evaluate(ctx, carrier, ab, new TruthAbilityTriggerContext { TriggerNumber = 600, Keyword = "spiritstone", OwnerSeat = 0, Slot = 2, ActingCard = carrier });
             Ok(gNull.Verdict == GateVerdict.Unsupported && gNull.Passed == null && !gNull.Decidable, "GATE.triggerValue600.noResource.unsupported", gNull.ToString());
-            var other = PlaceReady(ctx, 0, 4, Body("B477_GATE_OTHER", 1, 1, 1));
+            var other = PlaceReady(ctx, 0, 5, Body("B477_GATE_OTHER", 1, 1, 1));
             var gOther = TruthAbilityGate.Evaluate(ctx, carrier, ab, new TruthAbilityTriggerContext { TriggerNumber = 600, Keyword = "spiritstone", OwnerSeat = 0, Slot = 2, ActingCard = other });
             Ok(gOther.Verdict == GateVerdict.Pass, "GATE.triggerValue600.actingCard!=thisCard.thresholdNotApplied.pass", gOther.ToString());
             var abF = Synth(605, triggerValue: 3);
@@ -438,7 +438,7 @@ public static class B477_GatedTrait_Assert
             var veh = PlaceReady(ctx, 0, 3, KeywordBody("B477_GATE_ACT_VEHICLE10", 10, 2, 2, 20));
             var g = TruthAbilityGate.Evaluate(ctx, carrier, ab, new TruthAbilityTriggerContext { TriggerNumber = 190, OwnerSeat = 0, Slot = 2, ActingCard = veh });
             Ok(g.Verdict == GateVerdict.Pass && HasField(g, "actingCardCriteria"), "GATE.actingCriteria.friendlyVehicleKeyword10.pass", g.ToString());
-            var inf = PlaceReady(ctx, 0, 4, KeywordBody("B477_GATE_ACT_INFANTRY5", 5, 2, 2, 20));
+            var inf = PlaceReady(ctx, 0, 5, KeywordBody("B477_GATE_ACT_INFANTRY5", 5, 2, 2, 20));
             var gBad = TruthAbilityGate.Evaluate(ctx, carrier, ab, new TruthAbilityTriggerContext { TriggerNumber = 190, OwnerSeat = 0, Slot = 2, ActingCard = inf });
             Ok(gBad.Verdict == GateVerdict.Reject && gBad.Reason.Contains("actingCardCriteria"), "GATE.actingCriteria.friendlyInfantryKeyword5.reject", gBad.ToString());
             var foeVeh = PlaceReady(ctx, 1, 3, KeywordBody("B477_GATE_ACT_ENEMY_VEHICLE10", 10, 2, 2, 20));
@@ -509,7 +509,7 @@ public static class B477_GatedTrait_Assert
         {
             var ctx = Ctx(pool, 4785); var carrier = PlaceReady(ctx, 0, 2, Body("B477_GATE_BOARD_UNSUP", 2, 2, 5));
             var ab = Synth(0);
-            ab.boardCriteria = new CardAbilitiesTruth.CriteriaDto { triggerIf = 1, referenceValue = 0, countCriteria = new CardAbilitiesTruth.CriteriaDto { targetsAffected = 10, friendlyUnits = 1, includeMinions = 1, conditionsFilter = 220, excludeCondition = 1 } };
+            ab.boardCriteria = new CardAbilitiesTruth.CriteriaDto { triggerIf = 1, referenceValue = 0, countCriteria = new CardAbilitiesTruth.CountCriteriaDto { targetsAffected = 10, friendlyUnits = 1, includeMinions = 1, conditionsFilter = 220, excludeCondition = 1 } };
             var g = TruthAbilityGate.Evaluate(ctx, carrier, ab, new TruthAbilityTriggerContext { TriggerNumber = 0, OwnerSeat = 0, Slot = 2 });
             Ok(g.Verdict == GateVerdict.Unsupported && g.Reason != null && g.Reason.Contains("excludeCondition"), "GATE.board.countCriteria.excludeCondition.unsupported", g.ToString());
         }

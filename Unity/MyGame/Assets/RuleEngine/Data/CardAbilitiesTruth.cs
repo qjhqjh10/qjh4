@@ -95,7 +95,101 @@ namespace RuleEngine
             public int checkIfCasterInPlay;
         }
 
-        /// <summary>原版 TargetCriteria（36 格 + 两张引用表）。字段全按 truth 的紧凑原名；缺键 = 默认值 0/null。</summary>
+        /// <summary>🆕 会话477 · W8：原版 `BoardCriteria.countCriteria` 的独立 DTO（与 TargetCriteria 同 36 格 + 2 数组）。
+        /// 🔴 为什么单独一类而不是让 `CriteriaDto` 递归持有自己：Unity JsonUtility 实测（会话477主树首跑）**不装载自引用字段**——
+        /// `CriteriaDto.countCriteria` 类型为 CriteriaDto 时运行时为 null（live=[boardCriteria=triggerIf=1] 丢整组 countCriteria）；拆成非递归嵌套类后照常装载。
+        /// 只出现在 `AbilityDto.boardCriteria` 的 `countCriteria` 位置；其它 36 格位置不用它。</summary>
+        [Serializable]
+        public class CountCriteriaDto
+        {
+            public int targetsAffected;
+            public int friendlyUnits;
+            public int enemyUnits;
+            public int includeHero;
+            public int includeMinions;
+            public int includeSpells;
+            public int includeWhispers;
+            public int includeWeapons;
+            public int includeRemnants;
+            public int includeHeroParts;
+            public int includeSelf;
+            public int excludeNotSelf;
+            public int excludeSimilarCards;
+            public int excludeTargetted;
+            public int excludeFriendlyHero;
+            public int excludeEnemyHero;
+            public int chosenArmy;
+            public int armyFilter;
+            public int keywordFilter;
+            public int excludeRace;
+            public int traitsFilter;
+            public int conditionsFilter;
+            public int excludeTrait;
+            public int excludeCondition;
+            public int maxTargets;
+            public int targetSelectMethod;
+            public int attackFilter;
+            public int attackFilterOption;
+            public int currentHealthFilter;
+            public int currentHealthFilterOption;
+            public int manaCostFilter;
+            public int manaCostFilterOption;
+            public int rarityFilter;
+            public int rarityFilterOption;
+            public int spellType;
+            public string[] filterSpecificCards;
+            public int[] excludeEnchantments;
+            public int selectFromChooseResolution;
+
+            /// <summary>转成共享的 CriteriaDto 视图（值拷贝；供 RuleCore.EnvActingCriteriaFromTruth / TruthCriteriaAbsent 复用唯一映射）。</summary>
+            public CriteriaDto ToCriteriaDto()
+            {
+                return new CriteriaDto
+                {
+                    targetsAffected = targetsAffected,
+                    friendlyUnits = friendlyUnits,
+                    enemyUnits = enemyUnits,
+                    includeHero = includeHero,
+                    includeMinions = includeMinions,
+                    includeSpells = includeSpells,
+                    includeWhispers = includeWhispers,
+                    includeWeapons = includeWeapons,
+                    includeRemnants = includeRemnants,
+                    includeHeroParts = includeHeroParts,
+                    includeSelf = includeSelf,
+                    excludeNotSelf = excludeNotSelf,
+                    excludeSimilarCards = excludeSimilarCards,
+                    excludeTargetted = excludeTargetted,
+                    excludeFriendlyHero = excludeFriendlyHero,
+                    excludeEnemyHero = excludeEnemyHero,
+                    chosenArmy = chosenArmy,
+                    armyFilter = armyFilter,
+                    keywordFilter = keywordFilter,
+                    excludeRace = excludeRace,
+                    traitsFilter = traitsFilter,
+                    conditionsFilter = conditionsFilter,
+                    excludeTrait = excludeTrait,
+                    excludeCondition = excludeCondition,
+                    maxTargets = maxTargets,
+                    targetSelectMethod = targetSelectMethod,
+                    attackFilter = attackFilter,
+                    attackFilterOption = attackFilterOption,
+                    currentHealthFilter = currentHealthFilter,
+                    currentHealthFilterOption = currentHealthFilterOption,
+                    manaCostFilter = manaCostFilter,
+                    manaCostFilterOption = manaCostFilterOption,
+                    rarityFilter = rarityFilter,
+                    rarityFilterOption = rarityFilterOption,
+                    spellType = spellType,
+                    filterSpecificCards = filterSpecificCards,
+                    excludeEnchantments = excludeEnchantments,
+                    selectFromChooseResolution = selectFromChooseResolution
+                };
+            }
+        }
+
+        /// <summary>原版 TargetCriteria（36 格 + 两张引用表）。字段全按 truth 的紧凑原名；缺键 = 默认值 0/null。
+        /// 会话477 W8：本类也是 `AbilityDto.boardCriteria` 的声明类型，末尾追加了 BoardCriteria 自有标量；`countCriteria` 用独立的非递归 `CountCriteriaDto`（Unity JsonUtility 不装载自引用字段）。</summary>
         [Serializable]
         public class CriteriaDto
         {
@@ -139,13 +233,13 @@ namespace RuleEngine
             public int selectFromChooseResolution;
             /// <summary>🆕 会话477 · W8：原版 `BoardCriteria`（truth 里 `abilities[].boardCriteria`）的自有字段。
             /// `AbilityDto.boardCriteria` 的声明类型是本类（共享同一 DTO）；旧 DTO 没声明后四格 ⇒ JsonUtility 丢值、`playerTurn` 恒读成 0。
-            /// 只在 boardCriteria 位置可能有值；acting/target/multiplier/countCriteria 等位置恒 0，不影响既有消费者。</summary>
+            /// 只在 boardCriteria 位置可能有值；acting/target/multiplier 等其它 criteria 位置恒 0，不影响既有消费者。</summary>
             public int playerTurn;
             public int countOptions;
             public int triggerIf;
             public int referenceValue;
             /// <summary>原版 `BoardCriteria.countCriteria`（`AbilityDto.boardCriteria` 位置才有；其余位置为 null）。</summary>
-            public CriteriaDto countCriteria;
+            public CountCriteriaDto countCriteria;
         }
 
         [Serializable]

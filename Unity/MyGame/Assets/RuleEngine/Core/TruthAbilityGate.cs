@@ -241,9 +241,10 @@ namespace RuleEngine
 
             // ---- 6) boardCriteria ----
             var bc = ability.boardCriteria;
+            bool countActive = bc != null && bc.countCriteria != null && !RuleCore.TruthCriteriaAbsent(bc.countCriteria.ToCriteriaDto());
             bool boardVacuous = bc == null
                 || (bc.playerTurn == 0 && bc.countOptions == 0 && bc.triggerIf == 0 && bc.referenceValue == 0
-                    && !CriteriaActive(bc.countCriteria));
+                    && !countActive);
             if (!boardVacuous)
             {
                 r.Read("boardCriteria");
@@ -284,7 +285,8 @@ namespace RuleEngine
             why = null;
             if (owner < 0 || owner > 1) { why = "boardCriteria 需要 owner（playerTurn / 数友敌都要）"; return GateVerdict.Unsupported; }
             // truth 紧凑导出省略全 0 子对象：缺 countCriteria 时按全 0 CriteriaDto 补（原版实例/引擎 countSet 即如此，见文件头）。
-            var c = bc.countCriteria ?? new CardAbilitiesTruth.CriteriaDto();
+            // bc.countCriteria 是独立的非递归 CountCriteriaDto（CriteriaDto 自引用字段 Unity JsonUtility 不装载）⇒ 值拷贝转回共享 CriteriaDto 再交唯一映射。
+            var c = bc.countCriteria != null ? bc.countCriteria.ToCriteriaDto() : new CardAbilitiesTruth.CriteriaDto();
             var set = RuleCore.EnvActingCriteriaFromTruth(c);
             if (set == null) { why = "countCriteria 映射不出 CountSetSpec"; return GateVerdict.Unsupported; }
             set.PlayerTurn = bc.playerTurn;
