@@ -2344,7 +2344,7 @@ namespace RuleEngine
         /// <para>判据（全 0 / 全空，逐格列全 36 个数值格 + 两个引用数组）：所有数值格 == 0（含 `conditionsFilter` / `excludeCondition`），
         /// 且 `filterSpecificCards`、`excludeEnchantments` 为 null 或长度 0。任一格非 0/非空 ⇒ 语义非空（有这一格条件）。
         /// `c == null` 也归「空」（手写夹具直接 null）。全 0 的 criteria 在 `TargetCriteriaEval` 里本来也等价于 `ta=0 any` 放行，语义一致。</para></summary>
-        static bool TruthCriteriaAbsent(CardAbilitiesTruth.CriteriaDto c)
+        internal static bool TruthCriteriaAbsent(CardAbilitiesTruth.CriteriaDto c)
         {
             if (c == null) return true;
             if ((c.filterSpecificCards != null && c.filterSpecificCards.Length > 0)
@@ -2370,7 +2370,7 @@ namespace RuleEngine
         /// <para>truth 是紧凑导出：缺席的数值键 = `0`（运行时 DTO 字段默认 0）、缺席的数组 = `null`/空；逐格照抄，不做额外默认。
         /// 缺席对象在运行时是非 null 全 0 DTO —— 是否「有这一格」由调用前的 <see cref="TruthCriteriaAbsent"/> 判，本方法只在语义非空时才被调用。
         /// 仅 `ExcludeEnchantmentIds` 无法从 truth 的 `int[] m_PathID` 还原成卡 id（非空时闸口已判 null）。</para></summary>
-        static CardDef.CountSetSpec EnvActingCriteriaFromTruth(CardAbilitiesTruth.CriteriaDto c)
+        internal static CardDef.CountSetSpec EnvActingCriteriaFromTruth(CardAbilitiesTruth.CriteriaDto c)
         {
             if (c == null) return null;
             return new CardDef.CountSetSpec

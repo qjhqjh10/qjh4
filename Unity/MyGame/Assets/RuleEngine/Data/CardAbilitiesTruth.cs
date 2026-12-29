@@ -137,6 +137,15 @@ namespace RuleEngine
             public string[] filterSpecificCards;
             public int[] excludeEnchantments;
             public int selectFromChooseResolution;
+            /// <summary>🆕 会话477 · W8：原版 `BoardCriteria`（truth 里 `abilities[].boardCriteria`）的自有字段。
+            /// `AbilityDto.boardCriteria` 的声明类型是本类（共享同一 DTO）；旧 DTO 没声明后四格 ⇒ JsonUtility 丢值、`playerTurn` 恒读成 0。
+            /// 只在 boardCriteria 位置可能有值；acting/target/multiplier/countCriteria 等位置恒 0，不影响既有消费者。</summary>
+            public int playerTurn;
+            public int countOptions;
+            public int triggerIf;
+            public int referenceValue;
+            /// <summary>原版 `BoardCriteria.countCriteria`（`AbilityDto.boardCriteria` 位置才有；其余位置为 null）。</summary>
+            public CriteriaDto countCriteria;
         }
 
         [Serializable]

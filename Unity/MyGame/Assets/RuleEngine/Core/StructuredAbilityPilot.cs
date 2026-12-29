@@ -304,6 +304,9 @@ namespace RuleEngine
         internal static int ExecuteStructuredPilotKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen)
         {
             if (carrier == null) return 0;
+            // 🆕 会话477 · W8：带 ability 级闸门的纯 addTrait（白名单 10 行；闸可判定才认领，Reject 认领并 0 效果，Unsupported 落回既有链）。
+            int gtFired;
+            if (TryExecuteStructuredGatedTraitKeyword(ctx, carrier, keyword, chosen, out gtFired)) return gtFired;
             // 🆕 会话476 · B11-A：active 固定直伤（duty/ferocity 4 行；自己的严格形状闸；命中即返回，不落旧任何族）。
             if (StructuredActiveDamageOwnsKeyword(carrier.Card, keyword)) return ExecuteStructuredActiveDamageKeyword(ctx, carrier, keyword, chosen);
             StructuredPilotPlan plan;
@@ -330,6 +333,9 @@ namespace RuleEngine
         internal static int ExecuteStructuredPilotTrigger(BattleContext ctx, UnitState carrier, int triggerNumber, UnitState acting, UnitState target)
         {
             if (carrier == null) return 0;
+            // 🆕 会话477 · W8：数值触发链留口（本切片 10 行全关键词通道，无行认领 ⇒ false 照旧往下）。
+            int gtFired;
+            if (TryExecuteStructuredGatedTraitTrigger(ctx, carrier, triggerNumber, acting, target, out gtFired)) return gtFired;
             StructuredPilotPlan plan;
             if (TryGetStructuredPilotPlan(carrier.Card, out plan) && plan.TriggerNumber == triggerNumber)
                 return RunStructuredPilotPlan(ctx, carrier, plan, target, acting, "结构化·" + plan.CardId + "·trigger" + triggerNumber);
