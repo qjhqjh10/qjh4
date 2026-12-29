@@ -1,12 +1,18 @@
 // B112W_B127_Assert.cs — 执行代理 `B112W`（2026-11-01 · 活状态表 `B-127` 的 S1 / S2 验收）
+//   ＋ 会话475追补（主对话实跑暴露：B03波2 structured owner 接管 Tempest's Wrath / Steadfast Warriors 后，S1 旧期望按持卡人判被证伪；按原版真值校正 A/B 组，不降语义）
 //
 // ============================ 它钉的是哪两件事 ============================
-//  **S1**（`B-127` S1 · `UnitState.TempBuff.TargetOwner`）
-//    原版判据：`d:/2/tools/decomp_full/CardScript__OnTurnSetup.c:40` —— `param_1` = 调 `OnTurnSetup` 的**那张卡**
-//    （= 持效果的那张卡），`+0x40` 是**它自己**的 `isPlayer` ⇒ `+0x33`（`until your next turn`）的到期点
-//    **按持卡人判**，⛔ 不是按施放者。改前我们比的是 `Owner`（= 施放者）⇒ 跨阵营限时减益会**多撑整整一个回合**。
-//    · **A 组**：跨阵营（A 给 B 的单位挂 `until your next turn`）⇒ 在**持卡人（B）**的回合开始撤。
-//    · **B 组**（灭自证反向 · 对照）：自增益（目标是自己人）⇒ `TargetOwner == Owner`，行为**与改前一致**。
+//  **S1**（`B-127` S1 · `UnitState.TempBuff.TargetOwner` → `IsDueAtTurnStart` 的 `+0x33 untilPlayerTurnStart` 到期归属）
+//    🔴 会话475 复核原版（`decomp_full/CardScript__OnTurnSetup.c:21-68`）订正旧注释「+0x33 按持卡人判」：
+//      · `+0x33 != 0` 且 `enchantingCard(+0x18) != null` ⇒ 只有 `param_2(playerTurn) == effect.originalIsPlayer(+0xa0)` 才 `SendRemoveEffect`（`:51-57` → `:65`）。
+//        ca30/ca40 `PlayAbility` 新建的 buffEffect 恒有 `enchantingCard=abilityData.thisCard`（非空）并把 `originalIsPlayer=thisCard.isPlayer`（`AbilityLogic.cs:673/838`；`decomp_full AbilityLogic__PlayAbility.c:1199/1203` ca30、`:1343/1347` ca40）。
+//      · 仅 `enchantingCard == null` 的旧式无源记录才落到 `:29-40`，比持卡人自己的 `param_1 + 0x40`（`isPlayer`）。旧注释引的 `:40` 正是这条 fallback，把近似当成了原版。
+//    ⇒ `until your next turn`（+0x33）在**施放者 originalIsPlayer 自己的下个回合开始**撤，⛔ 不是持卡人回合开始；挂在敌方单位上的限时减益也跨完整个敌方回合。
+//    ⇒ 会话475 B03 波2 structured owner（b551 Tempest's Wrath、DA53 Steadfast Warriors 等 7 行）记账约定：
+//        `TempBuff.Owner = 施放者座位`；`TempBuff.TargetOwner = 同一施放者座位`（既有 `IsDueAtTurnStart` 对 `UntilMyNextTurn` 取 `TargetOwner`；旧 `-1` 回退 `Owner` 是同一口径的哨兵写法）。
+//        ⇒ 新 owner 的 `TargetOwner` = **到期回合归属方 = originalIsPlayer**。legacy `ApplyOneGain` 未接管卡仍写 `TargetSeatOf(持卡人)`，旧通用原语不改（D 组 `Worst Temper` 仍是 legacy 路径）。
+//    · **A 组**：跨阵营（0 号给 1 号的单位挂 `until your next turn`）⇒ `Owner == TargetOwner == 0`（施放者）；`IsDueAtTurnStart(0)=true`、`IsDueAtTurnStart(1)=false`；**1 号回合开始不撤、0 号回合开始才撤**。
+//    · **B 组**（对照）：自增益（目标是自己人）⇒ 施放者=持卡人=0，`Owner == TargetOwner == 0`；0 号回合开始撤、1 号不撤（数值行为与旧版一致，但依据是原版 originalIsPlayer 而非“按持卡人”）。
 //  **S2**（`B-127` S2 · bit2 `untilEnemyTurnStart`）
 //    原版判据：`CardScript__OnTurnSetup.c:71` → `:76` → `:83`（`+0x34` 在**施放者对面**的回合开始撤）。
 //    池内唯一数据行 = `Worst Temper`：`armour` 那一格是 `untilEnemyTurnStart`，而卡面写 `this turn`
@@ -14,11 +20,44 @@
 //    · **C 组**：解析层前置（`B-186`：`[Shield] Armour 1` 现在解成 `armour`，⛔ 不是 `shield` 关键词）。
 //    · **D 组**：`armour` 是 `UntilOpponentNextTurn`、`attack` / `flying` **不是**；再接回合边界**三档**。
 //
-// ============================ 🔴 灭自证（每条怎么才能红）============================
-//  · **A 组**：把 `TempBuff.IsDueAtTurnStart` 改回 `UntilMyNextTurn && Owner == turnPlayer`（= 不看 `TargetOwner`）
-//    ⇒ 「B 的回合开始撤」变假、「A 的回合开始撤」变真 ⇒ **A-6 两半一起翻**；`TargetOwner` 恒 -1 ⇒ **A-5 红**。
-//  · **B 组**：把自增益那一侧也改成「按对面判」（或 `TargetOwner` 恒写 `1 - TargetSeatOf`）⇒ **B-5 / B-6 红**；
-//    而 A 组仍绿 —— 两条**结构上不可能同时满足**。
+// ============================ 灭自证（每条怎么才能红）============================
+//  · **A 组**：把 B03 波2 owner 的 `TargetOwner` 写回持卡人(1) / 改成写死施放者 × `1 - 施放者`（此例即 1）⇒ A-5 红；把 `IsDueAtTurnStart` 对 `UntilMyNextTurn` 改回按持卡人 ⇒ A-6 两半全翻、A-7（1号回合开始还在）变假、A-8（0号回合开始撤）变假；删掉 TargetOwner 回退/不看 ⇒ A-5/A-6 红。
+//  · **B 组**：把自增益那一侧也改成「按对面判」（或 `TargetOwner` 恒写 `1 - 施放者`）⇒ B-5 / B-6 红；而 A 组仍绿 —— 两组结构上不可能同时被写死对面满足。
+//  · **C 组**：把 `GivePayload.IconWordsArePayloads`（连同 `IconNames` 里的 `shield`）去掉 / 把守卫改回
+//    「无条件剥 / 不剥」两档，`shield armour 1` 就回到「被 `shield` 前缀抢走、`Armour 1` 静默丢掉」
+//    ⇒ **C-3（armour 缺席）与 C-4（多出一项 `shield` 关键词）一起红**。
+//  · **D 组**：删掉 `RuleCore.ItemDurationOutlier` 的 `Worst Temper` 支（或把 `untilEnemyTurnStart` 写回 `turn`）
+//    ⇒ `armour` 那条的 `UntilOpponentNextTurn` 变假 ⇒ **D-1 红、D-5(b) 红**；
+//    把 outlier 写成「**整条 op** 换时长」（不是逐属性）⇒ `attack` / `flying` 也变 `+0x34`
+//    ⇒ **D-2 / D-3 红、D-5(a) 红**（施放者回合就开始撤）。
+//
+// ============================ 判据从哪来（⛔ 别在代码里反算期望值）============================
+//  · 到期归属来自原版反编译：`CardScript__OnTurnSetup.c:21-68` + `CardEffect.originalIsPlayer(+0xa0)`；
+//    `originalIsPlayer` 写入点 = `AbilityLogic__PlayAbility.c:1203`（ca30）/ `:1347`（ca40）= `thisCard.isPlayer`；见上 S1。
+//  · 值一律**字面量**，来源是**卡面印刷文字 + 原版数据**，⛔ 不是从我们的实现推：
+//      `Tempest's Wrath` 卡面 `Give -2 [Ranged] to an enemy troop until your next turn`（⇒ -2 · nextturn）
+//      `Steadfast Warriors` 卡面 `Give Armour 2 to all friendly units until your next turn`（⇒ armour 2 · nextturn）
+//      `Worst Temper` 卡面 `Your Warlord gains +1 [Attack], [Shield] Armour 1 and [Wings] Flying this turn`
+//        ＋ 原版数据 `armourChange 1 + untilEnemyTurnStart`（判据 → `判据/B113_G2_回合起止语义.md` §3·4）
+//  · **卡面字符串是【现读】的**（`CardDatabase.Load()` → `CardDef.Desc`），⛔ 不硬编码 ——
+//    所以卡表改了就跟着改，不会出现「断言里抄了一份旧卡面」。
+//  · `Worst Temper` 的解析那一段**必须真解析一次**（`EffectText.Parse` → `GivePayload.Parse`）：
+//    `B-186` 修的是**解析层**，绕过它去断言就等于没有验。
+//
+// ============================ 怎么接（⚠️ 本代理不动断言宿主）============================
+//  本件**自包含**（不建窗、不依赖 UI、不读盘）。建议宿主 = `RuleEngine/Editor/RuleEngineTest.cs`
+//  的 `Run()` 里、**第 1389 行那一整行块的末尾**（`B112_T2C_Assert.Run(); …` 之后，
+//  **同一物理行、且该行目前没有行尾 `//`**）追加：
+//      B112W_B127_Assert.Run(); _pass += B112W_B127_Assert.Pass; _fail += B112W_B127_Assert.Fail;
+//  ⚠️ **追加前先看那一行有没有行尾 `//`** —— 有的话要追加在它**之前**（否则整段代码被注释吞掉，
+//    `typecheck` 照样 0/0、断言一条都不跑；判据 → `CLAUDE.md` §三 那条「同一物理行追加」）。
+//
+// ============================ 副作用 / 恢复 ============================
+//  · 每次 `RuleCore.NewBattle(...)` 建**全新** `BattleContext`（`NewBattle` 自己会清 `_keywordsPact` 静态旁表）；
+//    ⛔ 不碰 `CardProgress` / 背包 / 存档 / `Resources` 写口。
+//  · `CardDatabase.Load()` 只读；结果缓存在 `_pool`（同一次自检里反复用）。
+//  · 入队类动作一律 `using (RuleCore.BeginAction(ctx)) { }` 泵干净再读局面（与 `B98G1_Assert` 同一口径）。
+//  · 本件**不**调 `EditorApplication.Exit`（那是宿主的活）。
 //  · **C 组**：把 `GivePayload.IconWordsArePayloads`（连同 `IconNames` 里的 `shield`）去掉 / 把守卫改回
 //    「无条件剥 / 不剥」两档，`shield armour 1` 就回到「被 `shield` 前缀抢走、`Armour 1` 静默丢掉」
 //    ⇒ **C-3（armour 缺席）与 C-4（多出一项 `shield` 关键词）一起红**。
@@ -58,7 +97,7 @@ using CardPresentation;
 using RuleEngine;
 using UnityEngine;
 
-/// <summary>`B-127` S1（`TargetOwner`：`+0x33` 按**持卡人**判到期）+ S2（`untilEnemyTurnStart` ⇒ `UntilOpponentNextTurn`）。</summary>
+/// <summary>`B-127` S1（`TargetOwner`：`+0x33 untilPlayerTurnStart` 按**施放者 originalIsPlayer**判到期；会话475按原版校正 A/B 期望）+ S2（`untilEnemyTurnStart` ⇒ `UntilOpponentNextTurn`）。</summary>
 public static class B112W_B127_Assert
 {
     static readonly CheckSink _sink = new CheckSink("[B127] ") { Near = MenuNearStyle.Compact3 };
@@ -77,10 +116,10 @@ public static class B112W_B127_Assert
     public static void Run()
     {
         MenuCheck.Section(_sink,
-            "🆕 B112W · `B-127` S1（`+0x33` 按**持卡人**判到期 · `TargetOwner`）+ S2（`Worst Temper` 的 `armour` ⇒ `+0x34`）");
+            "🆕 B112W · `B-127` S1（`+0x33` 按**施放者 originalIsPlayer**判到期 · `Owner`/`TargetOwner` 均施放者；会话475按原版校正）+ S2（`Worst Temper` 的 `armour` ⇒ `+0x34`）");
 
-        TrySection("A S1 跨阵营：持卡人回合开始撤（不是施放者回合）", SectionA_CrossSideExpiry);
-        TrySection("B S1 灭自证反向：自增益 `TargetOwner == Owner`，行为与改前一致", SectionB_SelfBuffControl);
+        TrySection("A S1 跨阵营：施放者（0号）回合开始撤；持卡人/敌方（1号）回合开始不撤", SectionA_CrossSideExpiry);
+        TrySection("B S1 对照：自增益 施放者=持卡人=0，`Owner == TargetOwner == 0`，0号回合开始撤", SectionB_SelfBuffControl);
         TrySection("C S2 解析层前置：`[Shield] Armour 1` 解成 `armour`（`B-186`）", SectionC_PayloadParse);
         TrySection("D S2 时长与回合边界三档：只有 `armour` 是 `+0x34`", SectionD_DurationAndTurnBoundary);
 
@@ -94,12 +133,14 @@ public static class B112W_B127_Assert
     }
 
     // ════════════════════════════════════════════════════════════════════════════════════════
-    //  ② A 组 · S1：跨阵营（0 号打 1 号的单位）⇒ 到期点在**持卡人（1 号）**的回合开始
-    //     判据 = `CardScript__OnTurnSetup.c:40`（`param_1 + 0x40` = **持效果那张卡**的 `isPlayer`）
+    //  ② A 组 · S1（会话475按原版校正）：跨阵营（0 号打 1 号的单位）⇒ +0x33 到期点是**施放者（0 号）**的回合开始
+    //     判据 = `CardScript__OnTurnSetup.c:51-65`（+0x33 真且 enchantingCard 非空 ⇒ `playerTurn == originalIsPlayer(+0xa0)` 才撤）
+    //            + `AbilityLogic__PlayAbility.c:1199/1203`（ca30：enchantingCard=thisCard、originalIsPlayer=thisCard.isPlayer=出牌方）
+    //     旧 B-127 注释引的 :40 是 enchantingCard==null 的 fallback，不适用于 PlayAbility 新建的 buffEffect。
     // ════════════════════════════════════════════════════════════════════════════════════════
     static void SectionA_CrossSideExpiry()
     {
-        MenuCheck.Section(_sink, "A · S1 跨阵营：`Tempest's Wrath`（0 号 → 1 号的部队）⇒ **持卡人**回合开始撤");
+        MenuCheck.Section(_sink, "A · S1 跨阵营：`Tempest's Wrath`（0 号 → 1 号的部队）⇒ **施放者（0 号）**回合开始撤（until your next turn = originalIsPlayer）");
 
         var card = CardByName("Tempest's Wrath");
         Tr(card != null, "A-0 **前提**：卡池按名取得到 `Tempest's Wrath`（`CardDatabase.Load()`）"
@@ -117,7 +158,7 @@ public static class B112W_B127_Assert
         ctx.Players[0].Energy = 10;
         ctx.Players[0].Hand.Add(ctx.NewInstance(card));
         int handIdx = ctx.Players[0].Hand.Count - 1;
-        int rc = RuleCore.PlayTactic(ctx, 0, handIdx, 2, victim);   // `chosen` = 唯一带侧信息的目标入口（同 `CanPlayTactic` 的 doc）
+        int rc = RuleCore.PlayTactic(ctx, 0, handIdx, 2, victim);   // `chosen` = 唯一带侧信息的目标入口
         C(rc, RuleCodes.OK, "A-1 **前提**：这一手**打出去了**（实得 " + RuleCodes.Describe(rc) + "）"
                           + "｜🧨 卡表 / 解析层回归导致打不出去 ⇒ 红（⛔ 不是跳过）");
         if (rc != RuleCodes.OK) return;
@@ -129,36 +170,37 @@ public static class B112W_B127_Assert
         Tr(buff.UntilMyNextTurn && !buff.UntilOpponentNextTurn,
            "A-3 这是 `+0x33` 那一档（`UntilMyNextTurn` 真、`UntilOpponentNextTurn` 假）—— 与 `Worst Temper` 的 `+0x34` 分开测");
 
-        C(buff.Owner, 0, "A-4 `Owner` = **施放者**（0 号）—— 它仍然是 `+0x34` 那一档要用的量，⛔ 别把它也改成持卡人");
-        C(buff.TargetOwner, 1,
-          "A-5 ★★ `TargetOwner` = **持卡人**（1 号，`CardScript__OnTurnSetup.c:40` 的 `param_1 + 0x40`）"
-        + "｜🧨 `TargetSeatOf` 恒回 -1（或写死施放者）⇒ 红");
+        C(buff.Owner, 0, "A-4 `Owner` = **施放者**（0 号，originalIsPlayer）—— `+0x34` 那一档也用它，⛔ 别改成持卡人");
+        C(buff.TargetOwner, 0,
+          "A-5 ★★ 新 owner 的 `TargetOwner` = **到期回合归属方 = 施放者（0 号）**（`CardScript__OnTurnSetup.c:57` 比 `effect.originalIsPlayer(+0xa0)`）"
+        + "｜🧨 写成持卡人（1 号）或 `-1`/恒对面 ⇒ 红；持卡人(1号)是旧模型把 :40 fallback 当原版的错误期望");
 
-        Tr(buff.IsDueAtTurnStart(1) && !buff.IsDueAtTurnStart(0),
-           "A-6 ★★ 到期点 = **持卡人（1 号）**的回合开始；施放者（0 号）的回合开始**不撤**"
-         + "｜🧨 `IsDueAtTurnStart` 改回 `Owner == turnPlayer` ⇒ 两个都翻 ⇒ 红（这就是改前的错，多撑一整个回合）");
+        Tr(buff.IsDueAtTurnStart(0) && !buff.IsDueAtTurnStart(1),
+           "A-6 ★★ 到期点 = **施放者（0 号）**的回合开始；持卡人/敌方（1 号）的回合开始**不撤**"
+         + "｜🧨 改回按持卡人判 ⇒ 两个都翻 ⇒ 红（旧 B-127 的「多撑一整个回合」是误读，原版就是施放者下个回合开始）");
 
-        // 行为面（与 A-6 是两个独立读数：一个是谓词、一个是真入队 + 真泵）
-        int qCaster = RuleCore.EnqueueTurnSetupEffectRemovals(ctx, 0);
-        Drain(ctx);
-        Tr(HasBuff(victim, buff),
-           "A-7 ★★ **行为**：施放者（0 号）回合开始那一趟 ⇒ 这条**还在**（本趟入队 " + qCaster + " 条，与本条无关的另有其数）"
-         + "｜🧨 同上，改回按施放者判 ⇒ 这里就被撤掉了 ⇒ 红");
-
+        // 行为面（与 A-6 是两个独立读数：一个是谓词、一个是真入队 + 真泵）。先验「不撤」的一趟，再验「撤」的一趟，避免先撤后不撤的空断言。
         int qHolder = RuleCore.EnqueueTurnSetupEffectRemovals(ctx, 1);
         Drain(ctx);
+        Tr(HasBuff(victim, buff),
+           "A-7 ★★ **行为**：持卡人/敌方（1 号）回合开始那一趟 ⇒ 这条**还在**（本趟入队 " + qHolder + " 条，与本条无关的另有其数）"
+         + "｜🧨 改回按持卡人判 ⇒ 这里就被撤掉了 ⇒ 红");
+
+        int qCaster = RuleCore.EnqueueTurnSetupEffectRemovals(ctx, 0);
+        Drain(ctx);
         Tr(!HasBuff(victim, buff),
-           "A-8 ★★ **行为**：持卡人（1 号）回合开始那一趟 ⇒ 这条**被撤掉了**（本趟入队 " + qHolder + " 条）"
-         + "｜🧨 谓词只改一侧 / 入队口另抄一份 ⇒ 与 A-6 分叉 ⇒ 红");
+           "A-8 ★★ **行为**：施放者（0 号）回合开始那一趟 ⇒ 这条**被撤掉了**（本趟入队 " + qCaster + " 条）"
+         + "｜🧨 谓词只改一侧 / 入队口另抄一份 / 写成按持卡人 ⇒ 留在身上 ⇒ 红");
     }
 
     // ════════════════════════════════════════════════════════════════════════════════════════
-    //  ③ B 组 · S1 的灭自证反向：**自增益**（目标是自己人）⇒ `TargetOwner == Owner`，行为与改前一致
-    //     为什么必须有这一组：只断「跨阵营按持卡人撤」的话，把 `TargetOwner` 写成「恒对面」也能绿。
+    //  ③ B 组 · S1 的对照：**自增益**（目标是自己人）⇒ 施放者=持卡人=0，`Owner == TargetOwner == 0`；到期按施放者(0)自己的回合开始
+    //     原版口径同 A 组：+0x33 比 originalIsPlayer（此处=0）。数值行为与改前一致，但不是因为“按持卡人”。
+    //     为什么必须有这一组：若把 `TargetOwner`/到期方写成「恒对面」也能让 A 组绿 ⇒ B-5/B-6 会红。
     // ════════════════════════════════════════════════════════════════════════════════════════
     static void SectionB_SelfBuffControl()
     {
-        MenuCheck.Section(_sink, "B · S1 灭自证反向：`Steadfast Warriors`（0 号 → 自己的部队）⇒ `TargetOwner == Owner`，行为与改前一致");
+        MenuCheck.Section(_sink, "B · S1 对照：`Steadfast Warriors`（0 号 → 自己的部队）⇒ 施放者=持卡人=0，`Owner == TargetOwner == 0`，0 号回合开始撤");
 
         var card = CardByName("Steadfast Warriors");
         Tr(card != null, "B-0 **前提**：卡池按名取得到 `Steadfast Warriors` ｜🧨 卡名改了 ⇒ 红");
@@ -185,23 +227,23 @@ public static class B112W_B127_Assert
 
         C(buff.Owner, 0, "B-4 `Owner` = 施放者（0 号）");
         C(buff.TargetOwner, 0,
-          "B-5 ★★ **自增益 ⇒ `TargetOwner` 与 `Owner` 相等**（持卡人就是施放者自己）"
-        + "｜🧨 把 `TargetOwner` 写成「恒 `1 - 持卡人`」那种反向 ⇒ 红（A 组那时仍绿 ⇒ 两条不可能同时满足）");
+          "B-5 ★★ **自增益：到期归属方 `TargetOwner` = 施放者 = 0 = `Owner`**（= originalIsPlayer；此例施放者与持卡人恰好同为 0）"
+        + "｜🧨 写成「恒 `1 - 施放者`」那种反向或 -1/缺省 ⇒ 红（A 组那时仍绿 ⇒ 两条不可能同时满足）");
 
         Tr(buff.IsDueAtTurnStart(0) && !buff.IsDueAtTurnStart(1),
-           "B-6 ★ **行为与改前完全一致**：自己的回合开始撤、对手的回合开始不撤"
+           "B-6 ★ **到期点 = 施放者（0 号，自增益时亦即持卡人）的回合开始**；对手（1 号）的回合开始不撤"
          + "｜🧨 把判据改成「按对面」⇒ 两个都翻 ⇒ 红");
 
         int qOther = RuleCore.EnqueueTurnSetupEffectRemovals(ctx, 1);
         Drain(ctx);
         Tr(HasBuff(ally, buff),
-           "B-7 ★ **行为**：对手（1 号）回合开始那一趟 ⇒ 这条**还在**（本趟入队 " + qOther + " 条，与本条无关的另有其数）"
-         + "｜🧨 同上 ⇒ 红");
+           "B-7 ★ **行为**：对手（1 号，非施放者）回合开始那一趟 ⇒ 这条**还在**（本趟入队 " + qOther + " 条，与本条无关的另有其数）"
+         + "｜🧨 按对面判 ⇒ 这里就被撤了 ⇒ 红");
 
         int qSelf = RuleCore.EnqueueTurnSetupEffectRemovals(ctx, 0);
         Drain(ctx);
         Tr(!HasBuff(ally, buff),
-           "B-8 ★ **行为**：自己（0 号）回合开始那一趟 ⇒ 这条**被撤掉了**（本趟入队 " + qSelf + " 条）");
+           "B-8 ★ **行为**：施放者/自己（0 号）回合开始那一趟 ⇒ 这条**被撤掉了**（本趟入队 " + qSelf + " 条）");
 
         // ——— B-200（`B112W_B200`）：`all friendly units` **含督军** ———
         // 判据 = 原版 SO `cards_raw.json` 的 `DA53.abilityLogic[0].targetCriteria`
@@ -335,7 +377,7 @@ public static class B112W_B127_Assert
            "D-4 三条的 `Owner` 都是**施放者**（0 号）—— `+0x34` 那一档比的就是它（`originalIsPlayer`）"
          + "｜🧨 把 `Owner` 也改成持卡人 ⇒ 红（那会让 `+0x34` 的判据变成 `+0x33`）");
         Tr(arm.TargetOwner == 0 && atk.TargetOwner == 0 && fly.TargetOwner == 0,
-           "D-4b 三条的 `TargetOwner` 都是**持卡人**（这里 = 自己的督军 = 0 号；与 B 组同一条口径）");
+           "D-4b 三条的 `TargetOwner` 都是**持卡人**（这里 = 自己的督军 = 0 号）—— 这是未接管 legacy `ApplyOneGain` 经 `TargetSeatOf` 写的旧路；会话475 B03波2 新 owner 的 `TargetOwner` 是到期方=施放者，二者仅在自目标时数值同为 0；本组只测 legacy `Worst Temper`，旧通用原语未改");
 
         // ---- 三档：每档**各建一份独立夹具**（⛔ 不共用状态 —— 5c 的教训：共用会让 (c) 读到的 armour 早已被 (b) 摘掉）
         // (a) **施放者自己的**回合开始 ⇒ `+0x34` 不到期（`Owner != turnPlayer` 为假）⇒ 三条都还在

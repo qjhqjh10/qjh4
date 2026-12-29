@@ -69,7 +69,8 @@
 //   · [本引擎既有原语核对] Core/UnitState.cs：
 //       · TempBuff{Owner,TargetOwner,UntilMyNextTurn,UntilOpponentNextTurn}（:1637-1700, :3767-3777）；AddTempBuff 非关键词时建同值 StatMod（:1681-1685）。
 //       · IsDueAtTurnStart(turnPlayer)（:3775-3778）：UntilOpponentNextTurn ⇒ Owner!=turnPlayer；否则 UntilMyNextTurn && (TargetOwner>=0 ? TargetOwner : Owner)==turnPlayer。
-//         ⇒ 本执行体 **Owner=施放者座位、TargetOwner 保持 -1** ⇒ 走 `Owner==turnPlayer` 分支，正好是原版 originalIsPlayer=施放者。⛔ 不填持效果方（TargetOwner）免得 +0x33 被持有效果的敌方督军/单位误判提前撤。
+//         ⇒ 本执行体 **Owner=施放者座位、TargetOwner=同一施放者座位(owner)**：既有 IsDueAtTurnStart 对 UntilMyNextTurn 取 TargetOwner ⇒ 到期判 `施放者座位==turnPlayer`，正好是原版 originalIsPlayer=施放者。
+//           ⛔ 不填持效果方（敌方目标的主人）：那会让 +0x33 被持有效果的一方提前撤，与 OnTurnSetup.c:51-65 相反（会话475追补：主对话实跑 B127 暴露；新 owner 把 TargetOwner 用作「到期回合归属方」，legacy ApplyOneGain 仍写持卡人，旧路不改）。
 //       · 回合末：RuleCore.EndTurnCore 入队 action61 → EnqueueEndOfTurnEffectRemovals 扫双方棋盘所有 u.TempBuffs，`!UntilMyNextTurn && !UntilOpponentNextTurn` ⇒ 逐条 Instant/DelayedInstant 摘除（RuleCore.cs:2449-2473, :16693-16724）。
 //       · 回合开始：BeginTurnCore → EnqueueTurnSetupEffectRemovals(ctx, ctx.Active) 扫双方棋盘所有 TempBuff，IsDueAtTurnStart(本回合方) ⇒ 逐条入队摘除（RuleCore.cs:1912-1913, :17398-17430）。
 //         ⇒ 现有原语口径足够；不另建第二本账、不改到期谓词。只用两条已存在的生产路径自然驱动（断言里真调 RuleCore.EndTurn / BeginTurn + Pump）。
@@ -357,7 +358,7 @@ namespace RuleEngine
                 Name = attr,
                 Value = value,
                 Owner = owner,               // 施放者座位（原版 originalIsPlayer 的等价物）
-                TargetOwner = -1,            // ⛔ 不填持效果方：让 IsDueAtTurnStart 走 Owner == turnPlayer（原版 +0x33 比 originalIsPlayer）
+                TargetOwner = owner,         // 到期方=施放者（原版 originalIsPlayer；既有 IsDueAtTurnStart 对 +0x33 取此格）。⛔ 不是持效果方（敌方目标主人）
                 UntilMyNextTurn = untilStart, // +0x33 untilPlayerTurnStart；false+UntilOpponentNextTurn=false ⇒ +0x32 untilEndOfTurn
                 UntilOpponentNextTurn = false,
                 Src = srcTag,
