@@ -296,16 +296,22 @@ public static class B473_DoOnlyVfx_Assert
         var card = Get(pool, "334a32d196d46ed4387bf3740cce069b");
         if (card == null) { Ok(false, "play.barricade.cardMissing", ""); return; }
         var ctx = Ctx(pool); var ps = ctx.Players[0]; var os = ctx.Players[1];
+        // 出牌前基线：NewBattle 的 Board 数组里已经摆着双方督军（实跑读数 BoardCount=1/1），⛔ 不能硬写 0 当「空场」。
         int w0 = WarlordHp(ctx, 0), w1 = WarlordHp(ctx, 1);
+        int b0 = BoardCount(ps), b1 = BoardCount(os);
+        int pd0 = ps.Deck.Count, oh0 = os.Hand.Count, od0 = os.Deck.Count, oe0 = os.Energy;
         ps.Hand.Add(ctx.NewInstance(card));
         int code = RuleCore.PlayCard(ctx, 0, 0, -1, null);
         RuleCore.PumpActionQueues(ctx);
         Ok(code == RuleCodes.OK && ps.Energy == 7 && ps.Hand.Count == 0 && ps.Discard.Count == 1 && ps.Discard[0].Card != null && ps.Discard[0].Card.Id == card.Id,
            "play.barricade.real.PlayCard.cost3.discard", "code=" + code + " energy=" + ps.Energy + " hand=" + ps.Hand.Count + " discard=" + ps.Discard.Count);
-        Ok(WarlordHp(ctx, 0) == w0 && WarlordHp(ctx, 1) == w1 && BoardCount(ps) == 0 && BoardCount(os) == 0
-           && os.Hand.Count == 0 && os.Deck.Count == 0 && os.Energy == 10,
+        // 「无规则副作用」= 除正常出牌应付的 3 费 / 手牌进弃牌堆之外，与出牌前基线逐项相同（督军 HP、双方 Board 实例数、己方牌库、对手手牌/牌库/能量）。
+        int b0After = BoardCount(ps), b1After = BoardCount(os);
+        Ok(WarlordHp(ctx, 0) == w0 && WarlordHp(ctx, 1) == w1 && b0After == b0 && b1After == b1
+           && ps.Deck.Count == pd0 && os.Hand.Count == oh0 && os.Deck.Count == od0 && os.Energy == oe0,
            "play.barricade.noRuleEffect", "ownW=" + WarlordHp(ctx, 0) + "/base" + w0 + " oppW=" + WarlordHp(ctx, 1) + "/base" + w1
-           + " boards=" + BoardCount(ps) + "/" + BoardCount(os) + " oppHand=" + os.Hand.Count + " oppDeck=" + os.Deck.Count + " oppEnergy=" + os.Energy);
+           + " boards own=" + b0 + "->" + b0After + " opp=" + b1 + "->" + b1After + " ownDeck=" + pd0 + "->" + ps.Deck.Count
+           + " oppHand=" + oh0 + "->" + os.Hand.Count + " oppDeck=" + od0 + "->" + os.Deck.Count + " oppEnergy=" + oe0 + "->" + os.Energy);
     }
 
     // ==================================================================
