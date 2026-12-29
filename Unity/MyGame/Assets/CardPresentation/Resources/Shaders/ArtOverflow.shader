@@ -35,6 +35,11 @@ Shader "CardPresentation/ArtOverflow"
         _GreyScale ("Greyscale", Range(0,1)) = 0
         _ClampOn ("Clamp Range Ramp On", Range(0,1)) = 0
         _ClampUv ("Clamp Range UV (u0,u1,v0,v1)", Vector) = (0,1,0,1)
+        // 🆕 会话478（SHELL-COLL-003 最后优化）：D4 用「框下 _art + 框上 _artFront」两层等价原版单层时，
+        // 矩形外剪影已由框上 _artFront 按贴图真 α 画一次；框下那层若仍保留矩形外贴图 α，半透明抗锯齿边会叠两次略厚。
+        // _OutsideKeep=1（默认）保留旧行为；大图框下 _art 由 CardView.SetArtUnderOverflow(true,…) 设 0 ⇒ 框下只画矩形内（α顶到1），
+        // 矩形外剪影只由框上那一次贡献 = 原版单层 saturate(tex.a + inside) 的可见结果。矩形内公式不变。
+        _OutsideKeep ("Outside Keep Tex Alpha (0=cull outside, front layer draws silhouette)", Range(0,1)) = 1
     }
     SubShader
     {
@@ -59,6 +64,7 @@ Shader "CardPresentation/ArtOverflow"
             float _GreyScale;
             float _ClampOn;
             float4 _ClampUv;
+            float _OutsideKeep;
 
             v2f vert(appdata v)
             {
@@ -79,8 +85,12 @@ Shader "CardPresentation/ArtOverflow"
                 // ⇒ u ∈ (u0, u1]、v ∈ (v0, v1]；_ClampUv = (u0, u1, v0, v1)。
                 float inside = (i.uv.x > _ClampUv.x && i.uv.x <= _ClampUv.y
                              && i.uv.y > _ClampUv.z && i.uv.y <= _ClampUv.w) ? 1.0 : 0.0;
-                // mad_sat：矩形内把 α 顶到 1；矩形外保留贴图 alpha（不裁画面）。
-                fixed a = saturate(t.a + inside * saturate(_ClampOn));
+                // mad_sat：矩形内把 α 顶到 1；矩形外默认保留贴图 alpha（_OutsideKeep=1）。
+                // 🆕 会话478：大图框下 _art 设 _OutsideKeep=0 ⇒ 矩形外 α=0（剪影交给框上 _artFront 单次绘制，避免抗锯齿边叠两遍）。
+                fixed outsideA = t.a * saturate(_OutsideKeep);
+                fixed insideA = t.a;
+                fixed baseA = lerp(outsideA, insideA, inside);
+                fixed a = saturate(baseA + inside * saturate(_ClampOn));
                 a *= i.color.a;
                 rgb *= i.color.rgb;
                 // 预乘（Blend One OneMinusSrcAlpha）—— 与 `CardSprite` 的 `c.rgb *= c.a` 同口径。

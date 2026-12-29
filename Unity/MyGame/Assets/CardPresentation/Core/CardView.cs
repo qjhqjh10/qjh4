@@ -12741,6 +12741,9 @@ namespace CardPresentation
                 var mm = _art.sharedMaterial;
                 if (mm.HasProperty("_ClampUv")) mm.SetVector("_ClampUv", uv);
                 if (mm.HasProperty("_ClampOn")) mm.SetFloat("_ClampOn", 1f);
+                // 🆕 会话478（SHELL-COLL-003 最后优化）：框下 _art 在矩形外不再重复画同一剪影（框上 _artFront 真 α 已画一次）；
+                // 仅抑制外部 α（_OutsideKeep=0），矩形内 saturate(tex.a+ClampOn) 不变。原版单层半透明抗锯齿边只贡献一次。
+                if (mm.HasProperty("_OutsideKeep")) mm.SetFloat("_OutsideKeep", 0f);
                 if (mm.HasProperty("_Color"))
                     mm.color = new Color(_tint.r, _tint.g, _tint.b, _tint.a * _alpha * _artAlpha * _alpha2D);
             }
