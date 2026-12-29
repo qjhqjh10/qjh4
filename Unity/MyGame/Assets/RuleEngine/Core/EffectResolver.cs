@@ -2734,7 +2734,7 @@ namespace RuleEngine
             //   拿不到「被打出的那一份实例」（手牌/刚出牌那一份）。
             //   ⚠️ 位置 = `BroadcastWhen(Play)` **之后**（监听方先看到「有人打出了这张牌」）、
             //   `EnqueueAbility(tactic-body)` **之前**（与判据件 A4 的字面口径一致）。
-            Enchantments.OnCarrierPlayed(ctx, inst, p); Enchantments.AttachGrantedByPlayedCard(ctx, inst, chosen);   // 🆕 2026-10-28（B89-E26 · 简报「真战斗里会不会挂上去」）：`buffType 12/15` 附魔的**挂载端** —— 原版 `CardScript__AddEffect.c:826-828` 在这一跳把 `buffEffect.enchantment` 那张模板挂到**被选中的目标**身上；判据/数据源（已改成**数据驱动**：卡表 `enchantment` 列优先，缺数据才退白名单，见 `GrantedEnchantmentRowsOf`）/静默条件 → `Enchantments.AttachGrantedByPlayedCard` 的 doc（`chosen` = 本函数的落牌目标，和上面 `targeted` 那一维同一个来源）
+            Enchantments.OnCarrierPlayed(ctx, inst, p); if (!RuleCore.StructuredSpecialBuffOwnsTacticBody(card, chosen)) Enchantments.AttachGrantedByPlayedCard(ctx, inst, chosen);   // 会话477 W5：本波 ta30 点定行由 StructuredAbility_SpecialBuff 单 owner 挂；旧通用 AttachGrantedByPlayedCard 仅对非 W5 行保留，命中 W5 则整条让回（防同拍双挂）   // 🆕 2026-10-28（B89-E26 · 简报「真战斗里会不会挂上去」）：`buffType 12/15` 附魔的**挂载端** —— 原版 `CardScript__AddEffect.c:826-828` 在这一跳把 `buffEffect.enchantment` 那张模板挂到**被选中的目标**身上；判据/数据源（已改成**数据驱动**：卡表 `enchantment` 列优先，缺数据才退白名单，见 `GrantedEnchantmentRowsOf`）/静默条件 → `Enchantments.AttachGrantedByPlayedCard` 的 doc（`chosen` = 本函数的落牌目标，和上面 `targeted` 那一维同一个来源）
 
             // 🔴 **2026-10-18（`A974`）：这一笔**下移到广播之后**。**
             //    判据 = 原版同链：`BroadcastCardPlayed`（`BattleManager._ResolvePlayCardFromHand_d__447

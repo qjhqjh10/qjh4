@@ -35,6 +35,9 @@
 //     null 时原样返回 = 平常手牌打出取施放方督军）。
 //
 // 单 owner：仅战术正文入口。白名单 + live truth 逐字段 == 审计快照 + 运行期 engine token 行一致才接管；任何漂移整行走旧路。
+//   ⚠️ 首跑订正（ab130014 之后追补）：既有 PlayTacticCore 的通用附魔挂载钩子 `Enchantments.AttachGrantedByPlayedCard(ctx,inst,chosen)`
+//   会对 ta30 点定的 EC38/UM113 也挂一次（chosen!=null）⇒ 与 W5 双挂（used=2）。现于该调用点加 `!StructuredSpecialBuffOwnsTacticBody(card,chosen)` 让回：
+//   W5 命中即由本 owner 单挂（漂移/带 Synapse/非白名单则本 owner 不接管，旧钩子照旧运行）。
 // 计数：StructuredSpecialBuffExecutionsForTest（只增，与外层各 owner 独立；进 RunRow 即 +1，模板缺失/目标为空也算「本 owner 处理」）。
 using System;
 using System.Collections.Generic;

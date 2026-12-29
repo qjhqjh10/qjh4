@@ -8,7 +8,7 @@
 //   模板 token、模板名、BuffType12、Permanent=false、UntilEndOfTurn==(GOF71)、EnchantmentCardId==旧 EnchantmentsUsed、流水号+1、
 //   Trait==""、ActingUnit==null、Source==卡名、ench/eff 互指；目标与全部旁观（友军/敌军/双方督军）属性+关键词+TempBuff 数量不变。
 // 边界：同源重复（AM51×2 两条独立记录不改属性）；异源同载体（EC38+UM113 两条模板并存）；永久+限时同载体（AM51+GOF71：回合末只摘 GOF71，
-//   AM51 跨敌方回合保留）；模板查不到（照原版 LogWarning 不挂）；selectFromChooseResolution（TAU42：选中督军名下保留 / 无关卡清空）；
+//   AM51 跨敌方回合/下个己方回合保留；目标只准记录数增长，stats/kw/TempBuff 仍逐格等于基线）；模板查不到（照原版 LogWarning 不挂）；selectFromChooseResolution（TAU42：选中督军名下保留 / 无关卡清空）；
 //   显式 Enchantments.Remove 两本账同清；未取 bt12 8 行与非 bt12 行不被本 owner 认领；旧 W2 owner ASH42 真 PlayCard 仍归 Trait。
 // 漂移：只改内存 truth 副本（InstallFromJson，finally 还原原文）逐项改值/旗标/判据/触发/PPtr/夹带字段 → owner false；还原后10行重新 owned；
 //   漂移态 AM51 真 PlayCard 回落旧路（W5 计数 0）。
@@ -194,13 +194,19 @@ public static class B477_SpecialBuff_Assert
         for (int i = 0; i + 1 < roleUnitPairs.Length; i += 2) list.Add(Observ((string)roleUnitPairs[i], (UnitState)roleUnitPairs[i + 1]));
         return list.ToArray();
     }
+    /// <summary>目标身上「应新增附魔记录」的用例只准 ActiveEnchantments/ActiveEffects 计数增长；战斗数值、关键词、TempBuff 必须逐格等于基线（B477 首跑教训：目标不能用连记录数一起比的 BaseSame）。</summary>
+    static bool StatsKwTempSame(Obs o)
+    {
+        if (o == null || o.U == null || o.U.Instance == null) return false;
+        return (o.U.TempBuffs != null ? o.U.TempBuffs.Count : 0) == o.Temp
+            && o.U.Attack == o.Atk && o.U.RangedAttack == o.Rng && o.U.Armor == o.Arm && o.U.Health == o.Hp && o.U.MaxHealth == o.Max
+            && KwEq(o.Kw, KwMap(o.U));
+    }
+    /// <summary>完全未受影响者（旁观/应回基线的目标）：连 ActiveEnchantments/ActiveEffects 记录数也等于基线。</summary>
     static bool BaseSame(Obs o)
     {
         if (o == null || o.U == null || o.U.Instance == null) return false;
-        return o.U.Instance.ActiveEnchantments.Count == o.Enc && o.U.Instance.ActiveEffects.Count == o.Eff
-            && (o.U.TempBuffs != null ? o.U.TempBuffs.Count : 0) == o.Temp
-            && o.U.Attack == o.Atk && o.U.RangedAttack == o.Rng && o.U.Armor == o.Arm && o.U.Health == o.Hp && o.U.MaxHealth == o.Max
-            && KwEq(o.Kw, KwMap(o.U));
+        return o.U.Instance.ActiveEnchantments.Count == o.Enc && o.U.Instance.ActiveEffects.Count == o.Eff && StatsKwTempSame(o);
     }
     static bool BystandersSame(Obs[] all)
     {
@@ -358,7 +364,7 @@ public static class B477_SpecialBuff_Assert
             && w.ActiveEffects[oldUsed].UntilEndOfTurn == false && w.ActiveEffects[oldUsed + 1].UntilEndOfTurn == false
             && w.ActiveEffects[oldUsed].BuffType == 12 && w.ActiveEffects[oldUsed + 1].BuffType == 12
             && w.ActiveEnchantments[oldUsed].Card.Id == m.TemplateId && w.ActiveEnchantments[oldUsed + 1].Card.Id == m.TemplateId;
-        bool baseOk = BaseSame(all[0]) && BystandersSame(all);
+        bool baseOk = StatsKwTempSame(all[0]) && BystandersSame(all);
         bool ok = paid1 && paid2 && counts && records && baseOk && OnlySb(2);
         Ok(ok, "EDGE.sameSourceRepeat.AM51x2.twoIndependentRecords.noStatChange", "paid=" + paid1 + "/" + paid2 + " enc=" + w.ActiveEnchantments.Count + " eff=" + w.ActiveEffects.Count + " used=" + ctx.EnchantmentsUsed + " records=" + records + " base=" + baseOk + " " + Counters() + ObsDetail(all));
         if (ok) Covered.Add("AM51");
@@ -388,7 +394,7 @@ public static class B477_SpecialBuff_Assert
             && inst.ActiveEffects[oldUsed].Source == "Pledge to the Dark Prince" && inst.ActiveEffects[oldUsed + 1].Source == "Duty's End"
             && !inst.ActiveEffects[oldUsed].UntilEndOfTurn && !inst.ActiveEffects[oldUsed + 1].UntilEndOfTurn
             && inst.ActiveEnchantments[oldUsed].EnchantmentCardId == oldUsed && inst.ActiveEnchantments[oldUsed + 1].EnchantmentCardId == oldUsed + 1;
-        bool baseOk = BaseSame(all[0]) && BystandersSame(all);
+        bool baseOk = StatsKwTempSame(all[0]) && BystandersSame(all);
         bool ok = paid1 && paid2 && counts && records && baseOk && OnlySb(2);
         Ok(ok, "EDGE.differentSources.EC38plusUM113.sameTroop.twoTemplates", "paid=" + paid1 + "/" + paid2 + " enc=" + inst.ActiveEnchantments.Count + " eff=" + inst.ActiveEffects.Count + " records=" + records + " base=" + baseOk + " " + Counters() + ObsDetail(all));
         if (ok) { Covered.Add("EC38"); Covered.Add("UM113"); }
@@ -413,19 +419,26 @@ public static class B477_SpecialBuff_Assert
             && w.ActiveEffects[oldUsed].EnchantmentCard.Id == mPerm.TemplateId && w.ActiveEffects[oldUsed].UntilEndOfTurn == false
             && w.ActiveEffects[oldUsed + 1].EnchantmentCard.Id == mEnd.TemplateId && w.ActiveEffects[oldUsed + 1].UntilEndOfTurn == true
             && RuleCore.StructuredSpecialBuffPendingUntilEndForTest(ps.Warlord) == 1;
-        bool beforeStats = BaseSame(all[0]) && BystandersSame(all) && paid1 && paid2;
-        EndAndPump(ctx); // P0 回合末：action61 → EnqueueEndOfTurnEffectRemovals → W5 只入队 UntilEndOfTurn=true 的 GOF71
+        bool beforeStats = StatsKwTempSame(all[0]) && BystandersSame(all) && paid1 && paid2;
+        EndAndPump(ctx); // P0 回合末：action61 → EnqueueEndOfTurnEffectRemovals → W5 只入队 UntilEndOfTurn=true 的 GOF71；引擎 EndTurn 把 Active 翻到 1（P1）
         bool afterEnd = ctx.Active == 1 && ctx.EnchantmentsUsed == oldUsed + 2
             && w.ActiveEnchantments.Count == oldUsed + 1 && w.ActiveEffects.Count == oldUsed + 1
             && w.ActiveEnchantments[oldUsed].EnchantmentCardId == oldUsed && w.ActiveEnchantments[oldUsed].Card.Id == mPerm.TemplateId
             && w.ActiveEffects[oldUsed].EnchantmentCardId == oldUsed && w.ActiveEffects[oldUsed].EnchantmentCard != null && w.ActiveEffects[oldUsed].EnchantmentCard.Id == mPerm.TemplateId
             && w.ActiveEffects[oldUsed].UntilEndOfTurn == false
             && RuleCore.StructuredSpecialBuffPendingUntilEndForTest(ps.Warlord) == 0;
-        bool afterStats = BaseSame(all[0]) && BystandersSame(all);
-        BeginAndPump(ctx); // P1 回合开始 → P0
-        bool nextOwn = ctx.Active == 0 && w.ActiveEnchantments.Count == oldUsed + 1 && w.ActiveEffects.Count == oldUsed + 1 && w.ActiveEnchantments[oldUsed].Card.Id == mPerm.TemplateId && w.ActiveEffects[oldUsed].UntilEndOfTurn == false;
-        bool ok = both && beforeStats && afterEnd && afterStats && nextOwn && OnlySb(2);
-        Ok(ok, "EDGE.permanentPlusTimed.AM51stays.GOF71expiresAtOwnEndTurn", "both=" + both + " paid=" + paid1 + "/" + paid2 + " afterEnd(" + afterEnd + ") enc=" + w.ActiveEnchantments.Count + " eff=" + w.ActiveEffects.Count + " used=" + ctx.EnchantmentsUsed + " active=" + ctx.Active + " nextOwn=" + nextOwn + " " + Counters() + ObsDetail(all));
+        bool afterStats = StatsKwTempSame(all[0]) && BystandersSame(all);
+        BeginAndPump(ctx); // P1（敌方）回合开始：引擎 BeginTurn 处理当前 Active=1，不翻 Active；GOF71 已在上个回合末摘掉，AM51 仍留
+        bool atEnemyStart = ctx.Active == 1 && ctx.EnchantmentsUsed == oldUsed + 2
+            && w.ActiveEnchantments.Count == oldUsed + 1 && w.ActiveEffects.Count == oldUsed + 1
+            && w.ActiveEnchantments[oldUsed].Card.Id == mPerm.TemplateId && w.ActiveEffects[oldUsed].EnchantmentCard.Id == mPerm.TemplateId && w.ActiveEffects[oldUsed].UntilEndOfTurn == false
+            && RuleCore.StructuredSpecialBuffPendingUntilEndForTest(ps.Warlord) == 0;
+        EndAndPump(ctx); // P1 回合末：永久 AM51 不受影响；Active 翻回 0（P0）
+        bool afterEnemyEnd = ctx.Active == 0 && w.ActiveEnchantments.Count == oldUsed + 1 && w.ActiveEffects.Count == oldUsed + 1 && w.ActiveEnchantments[oldUsed].Card.Id == mPerm.TemplateId && w.ActiveEffects[oldUsed].UntilEndOfTurn == false && StatsKwTempSame(all[0]) && BystandersSame(all);
+        BeginAndPump(ctx); // P0 下个回合开始：仍在
+        bool nextOwn = ctx.Active == 0 && w.ActiveEnchantments.Count == oldUsed + 1 && w.ActiveEffects.Count == oldUsed + 1 && w.ActiveEnchantments[oldUsed].EnchantmentCardId == oldUsed && w.ActiveEffects[oldUsed].EnchantmentCardId == oldUsed && w.ActiveEnchantments[oldUsed].Card.Id == mPerm.TemplateId && w.ActiveEffects[oldUsed].UntilEndOfTurn == false;
+        bool ok = both && beforeStats && afterEnd && afterStats && atEnemyStart && afterEnemyEnd && nextOwn && OnlySb(2);
+        Ok(ok, "EDGE.permanentPlusTimed.AM51stays.GOF71expiresAtOwnEndTurn", "both=" + both + " paid=" + paid1 + "/" + paid2 + " afterEnd(" + afterEnd + ") afterStats=" + afterStats + " active=" + ctx.Active + " atEnemyStart=" + atEnemyStart + " afterEnemyEnd=" + afterEnemyEnd + " nextOwn=" + nextOwn + " enc=" + w.ActiveEnchantments.Count + " eff=" + w.ActiveEffects.Count + " used=" + ctx.EnchantmentsUsed + " " + Counters() + ObsDetail(all));
         if (ok) { Covered.Add("AM51"); Covered.Add("GOF71"); }
     }
 
@@ -596,7 +609,7 @@ public static class B477_SpecialBuff_Assert
         D(pool, original, "BL75", "\"buffType\":12", "\"buffType\":15", "buffType12->15", "buffTypeChanged");
         D(pool, original, "BL75", "\"buffType\":12,\"enchantment\"", "\"buffType\":12,\"meleeAttackChange\":2,\"enchantment\"", "stray melee", "meleeAdded");
         D(pool, original, "EC51", "\"buffType\":12", "\"trait\":80,\"buffType\":12", "trait sibling", "traitAdded");
-        D(pool, original, "EC38", "\"buffType\":12,\"enchantment\"", "\"buffType\":12,\"manaBuff\":{\"manaAmount\":1},\"enchantment\"", "manaBuff sibling", "manaAdded");
+        D(pool, original, "EC38", "\"chosenAbility\":30", "\"chosenAbility\":30,\"manaBuff\":{\"manaAmount\":1}", "manaBuff sibling at logic level", "manaAdded");
         D(pool, original, "EC38", "\"chosenAbility\":30", "\"chosenAbility\":40", "ca30->40", "caChanged");
         D(pool, original, "EC38", "\"chosenAbility\":30,\"targetCriteria\":{\"targetsAffected\":30}", "\"chosenAbility\":30,\"targetCriteria\":{\"targetsAffected\":120}", "ta30->120", "criteriaTaChanged");
         D(pool, original, "GOF106", "\"buffType\":12", "\"untilEndOfTurn\":1,\"buffType\":12", "perm + untilEnd", "untilEndAdded");
