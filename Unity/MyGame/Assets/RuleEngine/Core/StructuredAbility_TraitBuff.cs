@@ -1,5 +1,12 @@
 // StructuredAbility_TraitBuff.cs — 会话 476 · B04「特性/特殊增益族」W2：buffType 3 addTrait（加特性/关键词/属性词条）
 //
+// 🆕 会话 477 续波 W7（同一 owner · 本文件尾部「会话477 · B04 W2 同 owner 续波 W7」段）：
+//   在 W2 41 行之外，新增 `_structuredTraitAuraRows` **7 行 / 7 卡**：BL18 · DA27 · SW25 · UM106 · SAU67 · UM107（trigger240 WhileInPlayVariable）+ UM93（trigger20 WhileInPlay）。
+//   它们都是「ca30 单 logic buffType3 纯 trait」的 WhileInPlay 常驻光环：运行期必为 extrinsic，由 `StructuredTraitBuffReconcileAura(ctx)`（唯一写点，Auras.RecomposeCore ②·c：
+//   在旧 Aura ③ 迭代之前，全量 Recompose 与 numericOnly 窄口都经此处）按当前棋盘做「每源每目标一条 TraitEffectRecord{Extrinsic=true, StructuredW2=true, StructuredAuraKey=…}」的幂等差量对账；
+//   撤销时 `UnitState.RemoveTraitEffect` 对 W7 记录只减它自己那份 `_keywords`。旧正文 AuraSpecs / 旧 Oath 布尔授予层对 owned 来源 continue 让路（⛔ 不双跑）；truth 漂移 ⇒ 旧层照旧。
+//   ⛔ 下方 W2 的 41 行原表、形状闸、三入口、TempBuff 到期/TbApplyTrait 行为与 `StructuredTraitBuffExecutionsForTest` 计数口径全部保持原样（W7 只是真正新增记录时同族累加该计数）；新断言入口 `Editor/B477_TraitAura_Assert.cs`。
+//
 // 范围（只读筛选 d:/4/_tmp_view/s476_battle/b04trait/{dump.py,classify.py,table.py,traits_map.py,channels.py}）：
 //   台账 ability_rows_v50.tsv 的 batch_id=B04_trait_special_buff 共 328 行，其中 buffType 3 231 行；G-clean 51 行里
 //   **整张卡 = 单 ability = 单 logic、无 ability 闸门/概率/fm/multiplier/外族载荷，buff 原始字段只有
@@ -32,8 +39,8 @@
 //   ⛔ 同 44 行形状内**未取 3 行**（整行留旧路，原因见 notes §逐行）：
 //        SAU67 Damaged Plasmacyte(trigger 240 WhileInPlayVariable：相邻友方 Regeneration 2) · UM107 Whirlwind(trigger 240 WhileInPlayVariable：其他友军 Sentry 2) ·
 //        UM93 Vico Therbeus(trigger 20 WhileInPlay：友方部队 OathInAllTurns)。三行虽是永久 extrinsic=0，但触发时机是 while-in-play 常驻，
-//        由既有 Aura / WhileInPlay 层驱动（FireTriggerByNumber 路不会到）；本波三层入口接不到，不冒领。
-//   ⛔ 其余 bt3 183 行（multi/闸门/夹属性值/指定 effectText/extrinsic 光环/其他计时）不在本波；buffType 12/16/8 等另案不碰。
+//        由既有 Aura / WhileInPlay 层驱动（FireTriggerByNumber 路不会到）；本波三层入口接不到，不冒领。⇒（会话477 W7 续波：这 3 行连同 extrinsic 光环 4 行已由文件尾 W7 常驻账本接管；W2 41 行原样。）
+//   ⛔ 其余 bt3 183 行（multi/闸门/夹属性值/指定 effectText/其他计时）不在本波；buffType 12/16/8 等另案不碰。W7 只取上述 7 行，183 行仍留旧路。
 //
 // ── 原版第一权威（本轮现读；G=d:/2/tools/decomp_full/ · I=d:/2/tools/cpp2il/out_il2csharp/Assembly-CSharp/ · W=d:/2/Warpforge_code/Scripts/Assembly-CSharp/）──
 //   · [取牌/记账前半段与 buffType 无关] ca30/ca40：G AbilityLogic__PlayAbility.c:1176-1220（ca30 逐目标 GetNewInstanceOfThisEffect→AdjustCardEffect→
@@ -196,6 +203,7 @@ namespace RuleEngine
         {
             StructuredTraitBuffExecutionsForTest = 0;
             _structuredTraitBuffDriftNoted.Clear();
+            _structuredTraitAuraDriftNoted.Clear();
         }
         public static int StructuredTraitBuffCountForTest { get { return _structuredTraitBuffRows.Length; } }
         public static string[] StructuredTraitBuffIdsForTest()
@@ -668,6 +676,411 @@ namespace RuleEngine
             var w = TbRow("PROBE:" + code, "B04W2 Probe " + code, false, null, 0, 30, 0, traitNumber, traitValue, expiry, 20);
             return TbApplyTrait(ctx, target, w, owner, "probe:" + code, "探针B04W2·" + code);
         }
+
+        // ==========================================================================================
+        //  会话477 · B04 W2 同 owner 续波 W7：WhileInPlay(20)/WhileInPlayVariable(240) 常驻纯 trait 光环 7 行 / 7 卡
+        //    BL18 Bringer of Decay(240 · 敌方全体含督军 · Vulnerable 1)
+        //    DA27 Ravenwing Talonmaster(240 · 己方随从/自身中 keywordFilter=10 Vehicle · Flank)
+        //    SW25 Wolf Guard Battle Leader(240 · ta100 相邻的己方含督军 · Pack; SO doNotStack=1)
+        //    UM106 Ferren Areios(240 · 己方随从含自身 · oathTripleActivation)
+        //    SAU67 Damaged Plasmacyte(240 · ta100 相邻的己方含督军 · Regeneration 2)
+        //    UM107 Whirlwind(240 · 其他己方含督军 · Sentry 2)
+        //    UM93 Vico Therbeus(20 · 己方随从含自身 · oathInAllTurns)
+        //
+        //  原版第一权威（本轮现读；G=d:/2/tools/decomp_full/）：
+        //   · 触发：G CardScript__UpdateWhileInPlay.c:18-24 → RawCardScript__UpdateWhileInPlay.c:12-20 连发 TriggerAbilities(raw,0x14=20) 与 (raw,0xf0=240)；
+        //     BattleManagerSupport__BroadcastWhileInPlay.c:52-58 对 unitsInPlay 里 IsInPlay 且 HasWhileInPlayAbility 的每张卡调 CardScript__UpdateWhileInPlay；
+        //     BattleManager__FinishResolvingAction.c:91 在每条顶层动作收尾广播 ⇒ 240 每动作重算，20 每次也重新走 AddEffect（同源同 buffType 已存在则由 AddEffect 幂等早退，见下）。
+        //   · AbilityData 两格：RawCardScript__TriggerAbility.c:44-51 对 trigger==20 置 +0x40=1、对 trigger==240 置 +0x41=1。
+        //   · 运行期 extrinsic（SO 里 extrinsic/extrinsicVariable 两列只是序列化残留，不可当运行期真值）：
+        //     G AbilityLogic__PlayAbility.c:1182-1207（ca30 逐目标）：cVar4 = (+0x40==0) ? +0x41 : true；effect.extrinsic(+0x30)=cVar4；effect.extrinsicVariable(+0x31)=AbilityData+0x41；
+        //     effect.enchantingCard(+0x18)=AbilityData.thisCard(+0x10)（光环来源单位）；effect.originalIsPlayer(+0xa0)=*(thisCard+0x40)=来源当时所属方。
+        //     ⇒ 本表 7 行运行期一律 extrinsic=true；BL18/DA27/SW25/UM106 的 SO extrinsic 旗标只是静态快照（闸里逐格核对），SAU67/UM107/UM93 的 SO 两位为 0 但 trigger=240/20 同样在运行期被置为 extrinsic。
+        //   · 同源幂等/重挂：同文件 :1208-1231 —— 新 effect.extrinsic==true 时先 AlreadyContainsEffect(target,new)：同源同形→跳过；
+        //     否则 AddEffect。G CardScript__AddEffect.c:91-157：effect.extrinsic!=0 ⇒ ContainsExtrinsicEffectFrom(target, enchantingCard, buffType, +0x98)；
+        //       · 已有同源同 buffType 记录且 extrinsicVariable==0（trigger20）⇒ :97-99 直接 return 0（不重复加、不改值）；
+        //       · extrinsicVariable!=0（trigger240）：扫 activeEffects 找同源且 IsSameEffect 的；找到⇒return；否则 RemoveExtrinsicEffectsFrom(target,来源) 后重加（:112/:147）。
+        //     G CardScript__AddEffect.c:521-556：case3 合并记录要求既有.extrinsic==0 && 新.extrinsic==0 ⇒ extrinsic 记录永不并入别的记录；本表每源每目标恰一条。
+        //   · WhileInPlayVariable 目标池缩小：G AbilityLogic__PlayAbility.c:1237-1258 + :2819-2845（LAB_180820c60）：trigger240 时对 manager.unitsInPlay 里已不在此次 targets 内、
+        //     但仍带着本来源 extrinsic 的单位，补一条 buffType 0xb(11) 效果；G CardScript__AddEffect.c:823-825 `case 0xb: RemoveExtrinsicEffectsFrom(card, effect.enchantingCard)` ⇒ 撤掉该来源的全部 extrinsic。
+        //     trigger20 不跑这段（+0x41==0）；新进场合资格者下次广播时 AlreadyContainsEffect 为假 ⇒ 补加。
+        //   · 来源被沉默(jam=130)：G RawCardScript__TriggerAbilities.c:41-45 + :212-223 —— 来源带 jam(0x82) 时跳过自身 cardAbilities；trigger240 的 CanTrigger 为假支 RemoveExtrinsicEffectsFrom(manager,thisCard,1)；
+        //     G CardScript__AddEffect.c:84-89 对 enchantingCard 带 jam 的外来效果直接拒收；G CardScript__ReactToUnitJammed.c:48-51（别人被 jam）→ RemoveExtrinsicEffectsFrom + UpdateWhileInPlay(false)。本引擎对应口：ResolveJamUnit ④ RemoveExtrinsicEffectsFrom(jammed.Name) + ⑥ Auras.RefreshInPlayNumericAndKeywords；本账本在重算时只从「在场、存活、未 jam」的来源重建 ⇒ 被沉默来源的授予全部撤销且不再重挂。
+        //   · 来源离场/回手/变形/被夺控：原版 ResolveDeadCard / BroadcastRemoveEffectsFrom / TransformUnit / RemoveAllExtrinsicEffects；本引擎这些路径最终调 Auras.Recompose 或窄口 Refresh，本账本按当前棋盘重算 ⇒ 来源不在棋盘即撤。
+        //   · case3 的 trait 数值：G CardScript__AddEffect.c:468-568 对 extrinsic 新建记录（不合并），AddTraitSilently；tv==0 的纯存在词仍建记录（:499-502 无值闸）。
+        //     本引擎用既有 ApplyTraitEffect(extrinsic:true) 建独立 TraitEffectRecord + AddKeyword（tv==0 规范成内部正层数 1，口径同 W2）；数值词按原值（vulnerable1 / regeneration2 / sentry2）。
+        //   · doNotStack（G CardEffect.cs:74 "Don't stack bonuses"，+0x75）：全反编译只两处读 —— G CardScript__AddEffect.c:376（buffType 1/2/10 的数值合并条件）与 PlayerHand__AddHandEffect.c；
+        //     buffType3 的 case3 合并不读它；同源去重本来就由 AlreadyContainsEffect/ContainsExtrinsicEffectFrom 完成（本表 SW25 doNotStack=1 仅作 SO 快照核对，不另造规则）。
+        //   · 誓约两条 trait（1276/1278）：G CardScript__CanUseOathAbility.c:8/:16 读被激活牌自己的 HasCurrentTrait；本引擎旧模型落 OathAllTurnsGranted/OathTripleGranted 布尔（Auras.Recompose ②·b，由 desc 文本布尔驱动）。
+        //     本账本改走 `_keywords`（oathinallturns / oathtripleactivation 已在 KeywordTable.Prefixes）+ 记录账；读点 RuleCore.OathActivationCap/OathAllTurns 改为「旧布尔 || HasCurrentTrait(该词)」，旧布尔仍留给非 W7 的旧层/合成夹具卡。EffectsToShow.IsExcludedOathTrait 本就排除这三词（原版 GetCardEffectsToShow.c:146-164），投影不出现在效果列表 = 原版一致。
+        //   · 旧 Aura 文本层让路（⛔ 不双跑）：Auras.RecomposeCore ②·b 誓约授予循环与 ③ AuraSpecs 循环遇到本表 owned 来源跳过；CardDef.AuraSpecs / OathTripleActivation / OathInAllTurns 静态解析原样保留（旧解析断言仍查它们）。
+        //     truth 漂移 ⇒ TryGetStructuredTraitAuraPlan=false ⇒ 不跳过 ⇒ 旧 Aura/Oath 层照旧接管；本账本同时撤掉自己残留的 W7 记录。重置 truth 后旧层自动让路。⛔ 绝不两个 owner 同时施加。
+        //   · 账本：每源每目标一条 TraitEffectRecord{Extrinsic=true, StructuredW2=true, StructuredAuraKey=唯一键, TimingBits=0, Source=来源卡名}；不建 TempBuff。对账 = 现棋盘算期望边 → 逐目标比现有 W7 记录 → 多余/失配的按原版 RemoveEffect 语义摘、缺的 ApplyTraitEffect。重复 Recompose/Refresh 幂等（边已满足不动记录、不计数）。
+        //   · 唯一 `_keywords` 减法：UnitState.RemoveTraitEffect 对 W7 记录调 RemoveStructuredTraitAuraKeywordContribution —— 只减该记录自己的 TraitValue（RemoveKeyword），降到 0 才 RemoveAll（连带 Purge 结构化记录）；卡面印的/别的来源记录那份不动。
+        // ==========================================================================================
+        const int TwTriggerWhileInPlay = 20;
+        const int TwTriggerWhileInPlayVariable = 240;
+        const string TwRecordKeyPrefix = "B477|";
+
+        sealed class StructuredTraitAuraPlan
+        {
+            public StructuredTraitBuffRow Row;
+            public CardAbilitiesTruth.LogicDto Logic;
+            public string CardId;
+        }
+
+        sealed class StructuredTraitAuraEdge
+        {
+            public string Key, Trait, SourceName, CardId;
+            public int Value, TraitNumber;
+        }
+
+        /// <summary>W7 白名单 7 行 / 7 卡（truth 逐字段审计快照；selfcheck 对账）。字段复用 W2 审计行；Tactic=false/Keyword=null/Expiry=perm 仅作形状值。</summary>
+        static readonly StructuredTraitBuffRow[] _structuredTraitAuraRows =
+        {
+            TbRow("BL18", "Bringer of Decay", false, null, 240, 30, 0, 480, 1, TbPerm, 10, enemy: 1, hero: 1, minions: 1),
+            TbRow("DA27", "Ravenwing Talonmaster", false, null, 240, 30, 0, 460, 0, TbPerm, 10, friendly: 1, minions: 1, self: 1, keywordFilter: 10),
+            TbRow("SW25", "Wolf Guard Battle Leader", false, null, 240, 30, 0, 610, 0, TbPerm, 100, friendly: 1, hero: 1, minions: 1),
+            TbRow("UM106", "Ferren Areios", false, null, 240, 30, 0, 1278, 0, TbPerm, 10, friendly: 1, minions: 1, self: 1),
+            TbRow("SAU67", "Damaged Plasmacyte", false, null, 240, 30, 0, 1030, 2, TbPerm, 100, friendly: 1, hero: 1, minions: 1),
+            TbRow("UM107", "Whirlwind", false, null, 240, 30, 0, 1280, 2, TbPerm, 10, friendly: 1, hero: 1, minions: 1),
+            TbRow("UM93", "Vico Therbeus", false, null, 20, 30, 0, 1276, 0, TbPerm, 10, friendly: 1, minions: 1, self: 1),
+        };
+
+        static readonly HashSet<string> _structuredTraitAuraDriftNoted = new HashSet<string>(StringComparer.Ordinal);
+
+        static void NoteStructuredTraitAuraDrift(string cardId, string why)
+        {
+            if (string.IsNullOrEmpty(cardId) || !_structuredTraitAuraDriftNoted.Add(cardId)) return;
+            UnityEngine.Debug.LogWarning("[B04-TB-W7] 白名单卡「" + cardId + "」的 truth 形状与 WhileInPlay 审计快照不符（" + why
+                + "）⇒ 本卡整条回落旧 Aura/Oath 路（⛔ 不双跑、不半执行）。");
+        }
+
+        static StructuredTraitBuffRow FindStructuredTraitAuraRow(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            for (int i = 0; i < _structuredTraitAuraRows.Length; i++)
+                if (string.Equals(_structuredTraitAuraRows[i].CardId, id, StringComparison.Ordinal)) return _structuredTraitAuraRows[i];
+            return null;
+        }
+
+        public static int StructuredTraitAuraCountForTest { get { return _structuredTraitAuraRows.Length; } }
+        public static string[] StructuredTraitAuraIdsForTest()
+        {
+            var ids = new string[_structuredTraitAuraRows.Length];
+            for (int i = 0; i < ids.Length; i++) ids[i] = _structuredTraitAuraRows[i].CardId;
+            return ids;
+        }
+        public static string StructuredTraitAuraKeyForTest(int traitNumber) { return TwTraitKeyOfNumber(traitNumber); }
+        internal static bool StructuredTraitBuffOwnsAura(CardDef card)
+        {
+            StructuredTraitAuraPlan p;
+            return TryGetStructuredTraitAuraPlan(card, out p);
+        }
+        public static bool StructuredTraitBuffOwnsAuraForTest(CardDef card) { return StructuredTraitBuffOwnsAura(card); }
+
+        /// <summary>W7 新增 7 个 trait 号 → 本引擎 `_keywords` 规范键（小写，过 KeywordTable.Normalize）。</summary>
+        static string TwTraitKeyOfNumber(int traitNumber)
+        {
+            switch (traitNumber)
+            {
+                case 460: return "flank";
+                case 480: return "vulnerable";
+                case 610: return "pack";
+                case 1030: return "regeneration";
+                case 1276: return "oathinallturns";
+                case 1278: return "oathtripleactivation";
+                case 1280: return "sentry";
+                default: return null;
+            }
+        }
+        /// <summary>规范键 → DefinedTrait 枚举名（只用于形状闸自证；大小写敏感）。</summary>
+        static string TwDefinedEnumNameOfKey(string traitKey)
+        {
+            switch (traitKey)
+            {
+                case "oathtripleactivation": return "oathTripleActivation";
+                case "oathinallturns": return "oathInAllTurns";
+                default: return traitKey;
+            }
+        }
+        static bool TwIsValuedTrait(string traitKey)
+        {
+            return traitKey == "vulnerable" || traitKey == "regeneration" || traitKey == "sentry";
+        }
+
+        /// <summary>SO 序列化残留的审计快照（truth buff.extrinsic/extrinsicVariable/doNotStack）。运行期 extrinsic 由 trigger∈{20,240} 决定，见头注。</summary>
+        static bool TwSoFlagsOf(string id, out int ext, out int extVar, out int dns)
+        {
+            ext = 0; extVar = 0; dns = 0;
+            switch (id)
+            {
+                case "BL18": ext = 1; return true;
+                case "DA27": extVar = 1; return true;
+                case "SW25": extVar = 1; dns = 1; return true;
+                case "UM106": extVar = 1; return true;
+                case "SAU67": case "UM107": case "UM93": return true;
+                default: return false;
+            }
+        }
+
+        /// <summary>B04 W7 严格形状闸：白名单 + live truth 与审计快照逐字段相等才 true；否则整行回落旧路。</summary>
+        static bool TryGetStructuredTraitAuraPlan(CardDef card, out StructuredTraitAuraPlan plan)
+        {
+            plan = null;
+            if (card == null || string.IsNullOrEmpty(card.Id)) return false;
+            var w = FindStructuredTraitAuraRow(card.Id);
+            if (w == null) return false;
+            string traitKey = TwTraitKeyOfNumber(w.TraitNumber);
+            if (string.IsNullOrEmpty(traitKey)) return false;
+            if (w.Tactic || w.Keyword != null || w.Expiry != TbPerm || w.Ca != 30 || w.Pa != 0) return false;
+            if (w.TriggerNumber != TwTriggerWhileInPlay && w.TriggerNumber != TwTriggerWhileInPlayVariable) { NoteStructuredTraitAuraDrift(card.Id, "表行 trigger 非 20/240"); return false; }
+            if (w.Ta != 10 && w.Ta != 100) { NoteStructuredTraitAuraDrift(card.Id, "表行 ta 非 10/100"); return false; }
+            if (w.MaxTargets != 0 || w.TargetSelectMethod != 0 || w.TraitsFilter != 0 || w.ExcludeTrait != 0) { NoteStructuredTraitAuraDrift(card.Id, "表行带裁剪/trait 过滤（本表无此形状）"); return false; }
+            if (TwIsValuedTrait(traitKey) ? (w.TraitValue <= 0) : (w.TraitValue != 0)) return false;
+            int soExt, soExtVar, soDns;
+            if (!TwSoFlagsOf(w.CardId, out soExt, out soExtVar, out soDns)) return false;
+            var tc = CardAbilitiesTruth.Find(card.Id);
+            if (tc == null || tc.abilities == null || tc.abilities.Length != 1) { NoteStructuredTraitAuraDrift(card.Id, "truth 缺卡 / abilities 不唯一"); return false; }
+            var ab = tc.abilities[0];
+            if (ab == null) { NoteStructuredTraitAuraDrift(card.Id, "ability[0] 空"); return false; }
+            if (ab.trigger != w.TriggerNumber || ab.triggerValue != 0 || ab.priority != 0 || ab.abilityContext != 0 || ab.randomAbilityChoice != 0)
+            { NoteStructuredTraitAuraDrift(card.Id, "ability 头字段漂移 trig=" + ab.trigger + " tv=" + ab.triggerValue + " prio=" + ab.priority + " ctx=" + ab.abilityContext + " rac=" + ab.randomAbilityChoice); return false; }
+            if (!TruthCriteriaAbsent(ab.actingCardCriteria) || !TruthCriteriaAbsent(ab.targetCriteria)
+                || !TruthCriteriaAbsent(ab.boardCriteria) || !TruthCriteriaAbsent(ab.multiCountCriteria))
+            { NoteStructuredTraitAuraDrift(card.Id, "ability 级 criteria 非空（带闸门条件不归本表）"); return false; }
+            if (ab.logic == null || ab.logic.Length != 1) { NoteStructuredTraitAuraDrift(card.Id, "logic 行数≠1"); return false; }
+            var lg = ab.logic[0];
+            if (lg == null) { NoteStructuredTraitAuraDrift(card.Id, "logic[0] 空"); return false; }
+            if (lg.chosenAbility != w.Ca) { NoteStructuredTraitAuraDrift(card.Id, "ca 漂移 " + lg.chosenAbility); return false; }
+            if (lg.playersAffected != w.Pa) { NoteStructuredTraitAuraDrift(card.Id, "playersAffected 漂移 " + lg.playersAffected + "≠" + w.Pa); return false; }
+            if (lg.furtherMultiplier != 0 || lg.chanceOfHappening != 0 || lg.checkIfCasterInPlay != 0)
+            { NoteStructuredTraitAuraDrift(card.Id, "fm/chance/checkIfCasterInPlay 非零（fm=" + lg.furtherMultiplier + " chance=" + lg.chanceOfHappening + " caster=" + lg.checkIfCasterInPlay + "）"); return false; }
+            if (!TruthCriteriaAbsent(lg.multiplier)) { NoteStructuredTraitAuraDrift(card.Id, "multiplier 非空（动态倍率不归本波）"); return false; }
+            if (!TbCriteriaMatchesRow(lg.targetCriteria, w)) { NoteStructuredTraitAuraDrift(card.Id, "targetCriteria 与快照不一致"); return false; }
+            if (!PilotTruthDamageNeutral(lg.damage) || !PilotTruthHealNeutral(lg.heal) || !PilotTruthHandBuffNeutral(lg.handBuff)
+                || !PilotTruthManaNeutral(lg.manaBuff) || !PilotTruthSummonNeutral(lg.summon))
+            { NoteStructuredTraitAuraDrift(card.Id, "附带非本族载荷（damage/heal/handBuff/manaBuff/summon）"); return false; }
+            var b = lg.buff;
+            if (b == null) { NoteStructuredTraitAuraDrift(card.Id, "buff 空"); return false; }
+            if (b.buffType != 3) { NoteStructuredTraitAuraDrift(card.Id, "buffType=" + b.buffType + "（只做 addTrait=3）"); return false; }
+            if (b.trait != w.TraitNumber || b.traitValue != w.TraitValue)
+            { NoteStructuredTraitAuraDrift(card.Id, "trait/traitValue 漂移 " + b.trait + "/" + b.traitValue + " ≠ " + w.TraitNumber + "/" + w.TraitValue); return false; }
+            if (!string.Equals(CardDef.DefinedTraitName(w.TraitNumber), TwDefinedEnumNameOfKey(traitKey), StringComparison.Ordinal))
+            { NoteStructuredTraitAuraDrift(card.Id, "trait 号与规范键不一致 " + w.TraitNumber + " ↔ " + traitKey); return false; }
+            if (b.untilEndOfTurn != 0 || b.untilPlayerTurnStart != 0 || b.untilEnemyTurnStart != 0 || b.untilFollowingPlayerTurnStart != 0 || b.untilNextAttack != 0)
+            { NoteStructuredTraitAuraDrift(card.Id, "until* 非零（WhileInPlay 永久记录不带到时位）"); return false; }
+            if (b.extrinsic != soExt || b.extrinsicVariable != soExtVar || b.doNotStack != soDns)
+            { NoteStructuredTraitAuraDrift(card.Id, "SO extrinsic/extrinsicVariable/doNotStack 漂移 " + b.extrinsic + "/" + b.extrinsicVariable + "/" + b.doNotStack + " ≠ " + soExt + "/" + soExtVar + "/" + soDns); return false; }
+            if (b.permanentBuff != 0 || b.markOfChaosType != 0 || b.daemonHostType != 0 || b.mutationType != 0 || b.newRace != 0 || b.triggerEnchantAnim != 0)
+            { NoteStructuredTraitAuraDrift(card.Id, "permanentBuff/markOfChaos/daemonHost/mutation/newRace/triggerEnchantAnim 非零（特殊分类不归本表）"); return false; }
+            if (b.meleeAttackChange != 0 || b.rangeAttackChange != 0 || b.armourChange != 0 || b.healthChange != 0 || b.costChange != 0 || b.randomValueChange != 0)
+            { NoteStructuredTraitAuraDrift(card.Id, "夹带数值变化（m=" + b.meleeAttackChange + " r=" + b.rangeAttackChange + " a=" + b.armourChange + " h=" + b.healthChange + " cost=" + b.costChange + " rnd=" + b.randomValueChange + "）；本表只做纯 addTrait"); return false; }
+            if (b.meleeAttackValueOptions != 0 || b.rangeAttackValueOptions != 0 || b.armourValueOptions != 0 || b.healthValueOptions != 0 || b.costValueOptions != 0)
+            { NoteStructuredTraitAuraDrift(card.Id, "valueOptions 非零（动态值不归本表）"); return false; }
+            if (!string.IsNullOrEmpty(b.effectName) || !string.IsNullOrEmpty(b.effectText)
+                || (b.enchantment != null && (b.enchantment.m_FileID != 0 || b.enchantment.m_PathID != 0)))
+            { NoteStructuredTraitAuraDrift(card.Id, "buff 引用附魔/自定义文本非空"); return false; }
+            plan = new StructuredTraitAuraPlan { Row = w, Logic = lg, CardId = card.Id };
+            return true;
+        }
+
+        /// <summary>
+        /// W7 的 ta100 相邻表 —— 逐句照原版 `MinionManager__GetAdjacentUnits.c:18-115`（W7 新读）：
+        ///   · 载体是督军 ⇒ 左、右两条侧列各自的 [0]（贴督军那格）；
+        ///   · 载体是随从 ⇒ 在它所在那条侧列的下标 i：先 [i+1]（外侧，若有），再 [i-1]（内侧）；`i==0` 时内侧那个就是督军本人（督军占位不算在两侧 List 里）。
+        ///   · 原版两条列表都是稠密的（本引擎 `BoardSlots.SlotOf(side,0..3)` 格序 = 从贴督军往外），这里按非空稠密序取。
+        /// ⚠️ 不复用 `TargetCriteriaEval.CandidateAdjacentTo`：它对「候选=督军」在 `DenseIndexOf(candidate)<0` 处提前 false（督军不属任一侧列），
+        ///    会把 truth `includeHero=1` 的相邻督军漏掉（旧 Aura 文本层 `ForEachTarget → BoardSpec.AdjacentSlots` 反而含督军）。W7 在这里按原版补回；不改全局那条，免得动到 W2 已验收行。
+        /// 返回 null = 载体不在该方棋盘（判不了）。
+        /// </summary>
+        static List<UnitState> TwAdjacentUnitsOriginal(BattleContext ctx, int owner, UnitState carrier)
+        {
+            if (ctx == null || ctx.Players == null || owner < 0 || owner > 1 || carrier == null) return null;
+            var ps = ctx.Players[owner];
+            var board = ps != null ? ps.Board : null;
+            if (board == null) return null;
+            var res = new List<UnitState>(2);
+            if (ReferenceEquals(ps.Warlord, carrier) || carrier.IsWarlord)
+            {
+                for (int si = 0; si < 2; si++)
+                {
+                    int side = si == 0 ? BoardSlots.Left : BoardSlots.Right;
+                    for (int i = 0; i < BoardSpec.SlotsPerSide; i++)
+                    {
+                        var x = board[BoardSlots.SlotOf(side, i)];
+                        if (x == null) continue;
+                        res.Add(x); break;
+                    }
+                }
+                return res;
+            }
+            for (int si = 0; si < 2; si++)
+            {
+                int side = si == 0 ? BoardSlots.Left : BoardSlots.Right;
+                var dense = new List<UnitState>(4);
+                for (int i = 0; i < BoardSpec.SlotsPerSide; i++)
+                {
+                    var x = board[BoardSlots.SlotOf(side, i)];
+                    if (x != null) dense.Add(x);
+                }
+                int idx = -1;
+                for (int k = 0; k < dense.Count; k++) if (ReferenceEquals(dense[k], carrier)) { idx = k; break; }
+                if (idx < 0) continue;
+                if (idx + 1 < dense.Count) res.Add(dense[idx + 1]);
+                if (idx > 0) res.Add(dense[idx - 1]);
+                else if (ps.Warlord != null) res.Add(ps.Warlord);
+                return res;
+            }
+            return null;
+        }
+
+        /// <summary>W7 目标解算（ta10 复用 B02 波3 同一 TargetCriteriaEval 路径；ta100 = TwAdjacentUnitsOriginal 相邻表 + 同一 TargetCriteriaEval.Matches 过滤其余格）。null=判不了。</summary>
+        static List<UnitState> TwResolveTargets(BattleContext ctx, int owner, UnitState carrier, StructuredTraitAuraPlan plan)
+        {
+            if (ctx == null || carrier == null || plan == null || plan.Row == null || plan.Logic == null) return null;
+            var w = plan.Row;
+            if (w.Ta == 100)
+            {
+                var tc = plan.Logic.targetCriteria;
+                if (tc == null) return null;
+                var adj = TwAdjacentUnitsOriginal(ctx, owner, carrier);
+                if (adj == null) return null;
+                var adjSet = EnvActingCriteriaFromTruth(tc);
+                if (adjSet == null) return null;
+                adjSet.TargetsAffected = 10;   // 相邻资格已由原版相邻表给定；余下 friendly/enemy/includeHero/includeMinions/keywordFilter/... 全走同一个 Matches
+                var keptAdj = new List<UnitState>(2);
+                for (int i = 0; i < adj.Count; i++)
+                {
+                    var c = adj[i];
+                    if (c == null || !c.IsAlive || keptAdj.Contains(c)) continue;
+                    string gap;
+                    bool? ok = TargetCriteriaEval.Matches(ctx, owner, adjSet, c, null, carrier, null, out gap, sideOverride: owner, actingCard: null);
+                    if (ok == null) { ctx.Log("结构化B04W7·" + plan.CardId + "：相邻候选判定不了（" + (gap ?? "null") + "）⇒ 不结算（不半执行）"); return null; }
+                    if (ok.Value) keptAdj.Add(c);
+                }
+                return keptAdj;
+            }
+            if (w.Ta != 10) return null;
+            var fake = new StructuredDamageHealWave3Plan
+            {
+                CardId = plan.CardId, Logic = plan.Logic, TriggerNumber = w.TriggerNumber, Ca = w.Ca, Ta = w.Ta, Keyword = null, TacticLane = false,
+                Row = new StructuredDamageHealWave3Row
+                {
+                    CardId = plan.CardId, TriggerNumber = w.TriggerNumber, Keyword = null, Ca = w.Ca, Ta = w.Ta,
+                    FriendlyUnits = w.FriendlyUnits, EnemyUnits = w.EnemyUnits, IncludeHero = w.IncludeHero, IncludeMinions = w.IncludeMinions,
+                    ConditionsFilter = 0, ExcludeCondition = 0, MaxTargets = w.MaxTargets, TargetSelectMethod = w.TargetSelectMethod,
+                    KeywordFilter = w.KeywordFilter, ExcludeRace = 0, TraitsFilter = w.TraitsFilter, ExcludeTrait = w.ExcludeTrait,
+                },
+            };
+            return ResolveStructuredDamageHealWave3Targets(ctx, owner, carrier, null, fake);
+        }
+
+        static string TwSourceToken(UnitState src)
+        {
+            long id = src != null ? src.InstanceId : 0;
+            if (id == 0 && src != null) id = 2000000L + src.PlayOrder;   // 纯夹具无实例号时退进场号（真对局/PlaceReady 都走 ctx.NewInstance，InstanceId>0）
+            return id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// W7 光环对账（由 `Auras.RecomposeCore` 在每次 `Recompose` / `RefreshInPlayNumericAndKeywords` 的 ②·c = 旧 Aura ③ 迭代之前调用；全量/窄口都经过）。
+        /// 期望边 = 当前棋盘上每个「在场、存活、非 jam」的 W7 来源按其 truth 行解出的目标；现有 = 各目标 `_traitEffects` 中带 `StructuredAuraKey` 的记录。
+        /// 差量落地：多余的/键值失配的 → `RemoveTraitEffect`（W7 专用减账，见 UnitState partial 尾）；缺的 → `ApplyTraitEffect(extrinsic:true)` + 打标。
+        /// 幂等：边已满足不重建、不重复计数（`StructuredTraitBuffExecutionsForTest` 只在真正新增一条 W7 记录时 +1，与 W2 41 行同族累计）。
+        /// </summary>
+        internal static void StructuredTraitBuffReconcileAura(BattleContext ctx)
+        {
+            if (ctx == null || ctx.Players == null || ctx.Players.Length < 2) return;
+            var units = new List<UnitState>(24);
+            for (int p = 0; p < 2; p++)
+            {
+                var ps = ctx.Players[p];
+                if (ps == null) continue;
+                var b = ps.Board;
+                if (b != null)
+                    for (int s = 0; s < b.Length; s++) { var u = b[s]; if (u != null && !units.Contains(u)) units.Add(u); }
+                if (ps.Warlord != null && !units.Contains(ps.Warlord)) units.Add(ps.Warlord);
+            }
+            var desiredByTarget = new Dictionary<UnitState, List<StructuredTraitAuraEdge>>();
+            for (int p = 0; p < 2; p++)
+            {
+                var ps = ctx.Players[p];
+                var board = ps != null ? ps.Board : null;
+                if (board == null) continue;
+                for (int s = 0; s < board.Length; s++)
+                {
+                    var src = board[s];
+                    if (src == null || src.Card == null || !src.IsAlive) continue;
+                    StructuredTraitAuraPlan plan;
+                    if (!TryGetStructuredTraitAuraPlan(src.Card, out plan)) continue;
+                    if (src.HasCurrentTrait(KeywordTable.Jam)) continue;   // 来源被沉默 ⇒ 自身 WhileInPlay 能力不触发、已有 extrinsic 撤销（原版 TriggerAbilities + AddEffect 闸）
+                    string traitKey = TwTraitKeyOfNumber(plan.Row.TraitNumber);
+                    if (string.IsNullOrEmpty(traitKey)) continue;
+                    int val = TbInternalValue(plan.Row.TraitValue);
+                    var targets = TwResolveTargets(ctx, p, src, plan);
+                    if (targets == null) { ctx.Log("结构化B04W7·" + plan.CardId + "：WhileInPlay 目标解算判不了 ⇒ 本来源本拍不结算（不半执行）"); continue; }
+                    string token = TwSourceToken(src);
+                    for (int i = 0; i < targets.Count; i++)
+                    {
+                        var t = targets[i];
+                        if (t == null || t.Card == null || !t.IsAlive) continue;
+                        if (t.IsRemnant && !t.IsLeavingRemnant) continue;   // G CardScript__AddEffect.c:159-170：残骸不收 buffType3（addTrait）外来/内在效果
+                        string key = TwRecordKeyPrefix + plan.CardId + "|" + token + "|" + traitKey + "|" + val;
+                        List<StructuredTraitAuraEdge> lst;
+                        if (!desiredByTarget.TryGetValue(t, out lst)) { lst = new List<StructuredTraitAuraEdge>(2); desiredByTarget[t] = lst; }
+                        bool dup = false;
+                        for (int k = 0; k < lst.Count; k++) if (lst[k].Key == key) { dup = true; break; }
+                        if (dup) continue;
+                        lst.Add(new StructuredTraitAuraEdge { Key = key, Trait = traitKey, SourceName = src.Name, CardId = plan.CardId, Value = val, TraitNumber = plan.Row.TraitNumber });
+                    }
+                }
+            }
+            int removed = 0, added = 0;
+            for (int ui = 0; ui < units.Count; ui++)
+            {
+                var u = units[ui];
+                if (u == null) continue;
+                List<StructuredTraitAuraEdge> want;
+                desiredByTarget.TryGetValue(u, out want);
+                var existing = new List<UnitState.TraitEffectRecord>(2);
+                var recs = u.TraitEffects;
+                for (int i = recs.Count - 1; i >= 0; i--)
+                {
+                    var r = recs[i];
+                    if (r != null && !string.IsNullOrEmpty(r.StructuredAuraKey)) existing.Add(r);
+                }
+                if ((want == null || want.Count == 0) && existing.Count == 0) continue;
+                var pending = new Dictionary<string, StructuredTraitAuraEdge>(StringComparer.Ordinal);
+                if (want != null) for (int i = 0; i < want.Count; i++) pending[want[i].Key] = want[i];
+                for (int i = 0; i < existing.Count; i++)
+                {
+                    var r = existing[i];
+                    StructuredTraitAuraEdge e;
+                    if (pending.TryGetValue(r.StructuredAuraKey, out e) && r.Trait == e.Trait && r.TraitValue == e.Value && r.Extrinsic && r.TimingBits == 0 && r.BuffType == UnitState.BuffTypeAddTrait)
+                    {
+                        pending.Remove(r.StructuredAuraKey);   // 已满足：原版 AlreadyContainsEffect/IsSameEffect ⇒ 不重加、不改戳
+                    }
+                    else
+                    {
+                        if (u.RemoveTraitEffect(r)) removed++;
+                    }
+                }
+                foreach (var kv in pending)
+                {
+                    var e = kv.Value;
+                    var nr = u.ApplyTraitEffect(e.Trait, e.Value, buffType: UnitState.BuffTypeAddTrait, stackType: -1, source: e.SourceName,
+                                                extrinsic: true, markOfChaosType: 0, daemonHostType: 0, timingBits: 0, origin: default(UnitState.EffectOrigin), permanent: false);
+                    if (nr == null) continue;
+                    nr.StructuredW2 = true;
+                    nr.StructuredAuraKey = e.Key;
+                    StructuredTraitBuffExecutionsForTest++;
+                    added++;
+                }
+            }
+            if (added > 0 || removed > 0)
+                ctx.Log("结构化B04W7·WhileInPlay 光环对账：新增 " + added + " 条 extrinsic addTrait 记录，撤销 " + removed + " 条（原版 RawCardScript__UpdateWhileInPlay.c:12-20 + AbilityLogic__PlayAbility.c:1182-1258 + CardScript__AddEffect.c:91-157,460-568）");
+        }
     }
     // ==========================================================================================
     //  W2 结构化 addTrait 记录的原版强制清除同步（同一文件追加；⛔ 不另建第二本状态账）
@@ -696,6 +1109,21 @@ namespace RuleEngine
                 _traitEffects.RemoveAt(i); removed++;
             }
             return removed;
+        }
+
+        /// <summary>
+        /// 会话477 B04 W7：结构化 extrinsic 光环记录（`StructuredAuraKey` 非空）被 `RemoveTraitEffect` 摘除时的**唯一减账口**。
+        /// `RemoveTraitEffect` 已把记录从 `_traitEffects` 摘掉；这里把这条记录当初经 `ApplyTraitEffect→AddKeyword` 加进 `_keywords` 的那份
+        /// `TraitValue` **只减一次**（`RemoveKeyword`：仍大于 0 ⇒ 精确减并保留卡面/其它来源的份；降到 ≤0 ⇒ `RemoveAll` 整词摘除并 Purge 同词的结构化记录）。
+        /// ⛔ 对非 W7 记录（`StructuredAuraKey` 空）不走本口，旧行为不变。仅由 `RuleCore.RemoveTraitEffect` 调用；W7 对账删除也走 `RemoveTraitEffect`。
+        /// </summary>
+        internal void RemoveStructuredTraitAuraKeywordContribution(TraitEffectRecord rec)
+        {
+            if (rec == null || string.IsNullOrEmpty(rec.Trait)) return;
+            string kw = rec.Trait;
+            int v = rec.TraitValue > 0 ? rec.TraitValue : 0;
+            if (v > 0) RemoveKeyword(kw, v);   // now>0：只减这一份；now<=0：RemoveAll(kw)（非 silent：fast/flank 重算 + TraitRev++）→ Purge 结构化记录
+            if (_traitEffects.Contains(rec)) _traitEffects.Remove(rec);   // now>0 分支 RemoveKeyword 不摘记录 ⇒ 这里摘；Purge 已摘则为空操作
         }
     }
 }

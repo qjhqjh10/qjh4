@@ -11918,7 +11918,7 @@ namespace RuleEngine
         {
             if (ctx == null || p < 0 || p > 1 || !BoardSpec.IsValid(slot)) return 1;
             var u = ctx.Players[p].Board[slot];
-            return (u != null && u.OathTripleGranted) ? 3 : 1;
+            return (u != null && (u.OathTripleGranted || u.HasCurrentTrait("oathtripleactivation"))) ? 3 : 1;   // 会话477 B04 W7：UM106 的 truth WhileInPlay 光环由 W2 owner 账本写 _keywords/记录（旧 OathTripleGranted 布尔留给非 W7 旧层/夹具卡）
         }
 
         /// <summary>**这张牌自己身上**有没有 `oathInAllTurns` —— 有就豁免「必须本回合部署」
@@ -11929,7 +11929,7 @@ namespace RuleEngine
         {
             if (ctx == null || p < 0 || p > 1 || !BoardSpec.IsValid(slot)) return false;
             var u = ctx.Players[p].Board[slot];
-            return u != null && u.OathAllTurnsGranted;
+            return u != null && (u.OathAllTurnsGranted || u.HasCurrentTrait("oathinallturns"));   // 会话477 B04 W7：UM93 的 truth WhileInPlay 光环由 W2 owner 账本写 _keywords/记录（旧 OathAllTurnsGranted 布尔留给非 W7 旧层/夹具卡）
         }
 
         /// <summary>这张牌现在能不能激活誓约能力。

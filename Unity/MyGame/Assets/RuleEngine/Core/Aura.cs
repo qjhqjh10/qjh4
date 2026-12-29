@@ -715,6 +715,7 @@ namespace RuleEngine
                 {
                     var gsrc = gboard[s];
                     if (gsrc == null || gsrc.Card == null) continue;
+                    if (RuleCore.StructuredTraitBuffOwnsAura(gsrc.Card)) continue;   // 🆕 会话477 B04 W7：UM106(oathTripleActivation)/UM93(oathInAllTurns) 这两行的誓约授予改由 truth 驱动的 W2 owner 账本写 _keywords+记录，旧正文布尔层让路（⛔ 不双写）；漂移时 owner=false 此处照旧
                     bool triple = gsrc.Card.OathTripleActivation;
                     bool allTurns = gsrc.Card.OathInAllTurns;
                     if (!triple && !allTurns) continue;
@@ -732,6 +733,11 @@ namespace RuleEngine
                           + $"→ 授予 {ghits} 个友方部队");
                 }
             }
+
+            // ---- ②·c 🆕 会话477 B04 W7：truth 驱动的 WhileInPlay(20/240) 纯 trait 光环对账（Recompose 与 numericOnly 窄口都在此处经过）----
+            //   放在旧 Aura ③ 之前：本账本给出的关键词（如 SW25 的 Pack）在**同一趟**里就能被后续旧光环（如 Fyrri Askar「带 Pack 的友方单位无敌」）看见，保持原版「先摘后重挂 + 迭代」的依赖链。
+            //   对账是幂等差量：已在场的边不重建、重复调用不重复计数；旧层对 owned 来源已让路（上面 ②·b 与本段 ③ 的 continue）。
+            RuleCore.StructuredTraitBuffReconcileAura(ctx);
 
             // ---- ③ 按当前棋盘重加（**迭代到不再新增**）----
             //
@@ -758,6 +764,7 @@ namespace RuleEngine
                     {
                         var src = board[s];
                         if (src == null || src.Card == null) continue;
+                        if (RuleCore.StructuredTraitBuffOwnsAura(src.Card)) continue;   // 🆕 会话477 B04 W7：BL18/DA27/SW25/SAU67/UM107 的 WhileInPlay(20/240) 纯 trait 光环由 truth 驱动的 W2 owner 账本经 StructuredTraitBuffReconcileAura 施加/撤销，旧正文 AuraSpecs 路对其让路（⛔ 不双跑）；漂移时 owner=false 此处照旧
                         var auras = src.Card.AuraSpecs;
                         if (auras == null || auras.Count == 0) continue;
                         for (int i = 0; i < auras.Count; i++)

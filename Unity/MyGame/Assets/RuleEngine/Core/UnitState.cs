@@ -2884,7 +2884,7 @@ namespace RuleEngine
             public int TimingBits;
             /// <summary>谁给的（我们的日志/收回用；原版没有这一列 —— 🔶 自己设计，理由同上）。
             /// 只为「以后按来源整份收回」留一个抓手，今天**没有消费者**。</summary>
-            public string Source; public int Seq; public string EffectOwner; public int EffectAb = -1; public int EffectLg = -1; public bool EffectIsHand; public bool StructuredW2;   // 🆕 2026-10-31（执行代理 `B107_W19` · 账 `特效动画:N20②`）：**归属四元组** = 原版 `CardEffect` 是从**哪张卡的哪一条 `abilityLogic.buffEffect`** 克隆出来的（判据 `decomp_full/AbilityLogic__PlayAbility.c:1189-1205`）。展示层拿 `CardDef.EffectTextOf(EffectAb, EffectLg, EffectIsHand)` 取回原版 `effectText(+0x28)`。⚠️ `EffectOwner == null` ⇒ 判不到（`Ab`/`Lg` 留 `-1`；⛔ 不猜）｜写点 = `ApplyTraitEffect(…, origin:)`（生产点 `EffectResolver.ApplyOneGain`）｜🆕 2026-10-29（`B97_US2` · `特效动画:521` S2）：`Seq` = 加序戳（`ApplyTraitEffect` 建记录那一刻取；今天无消费者 = 休眠）
+            public string Source; public int Seq; public string EffectOwner; public int EffectAb = -1; public int EffectLg = -1; public bool EffectIsHand; public bool StructuredW2; public string StructuredAuraKey;   // 🆕 2026-10-31（执行代理 `B107_W19` · 账 `特效动画:N20②`）：**归属四元组** = 原版 `CardEffect` 是从**哪张卡的哪一条 `abilityLogic.buffEffect`** 克隆出来的（判据 `decomp_full/AbilityLogic__PlayAbility.c:1189-1205`）。展示层拿 `CardDef.EffectTextOf(EffectAb, EffectLg, EffectIsHand)` 取回原版 `effectText(+0x28)`。⚠️ `EffectOwner == null` ⇒ 判不到（`Ab`/`Lg` 留 `-1`；⛔ 不猜）｜写点 = `ApplyTraitEffect(…, origin:)`（生产点 `EffectResolver.ApplyOneGain`）｜🆕 2026-10-29（`B97_US2` · `特效动画:521` S2）：`Seq` = 加序戳（`ApplyTraitEffect` 建记录那一刻取；今天无消费者 = 休眠）
 
             public override string ToString()
             {
@@ -3032,7 +3032,7 @@ namespace RuleEngine
         {
             if (rec == null || rec.Permanent) return false;   // 🔴 2026-11-02（执行写手 `B118_W20` · 账 #58）：`permanentBuff(+0x74)` 早退（判据 `decomp_full/CardScript__RemoveEffect.c:43-45`，位置照原版 = **最前**、在 `activeEffects.Remove` 之前）⇒ `untilNextAttack` 到期 / 按来源撤 / 按施放者撤三路都摘不掉
             if (!_traitEffects.Remove(rec)) return false;
-            if (string.IsNullOrEmpty(rec.Trait)) return true;
+            if (string.IsNullOrEmpty(rec.Trait)) return true; if (!string.IsNullOrEmpty(rec.StructuredAuraKey)) { RemoveStructuredTraitAuraKeywordContribution(rec); return true; }   // 🆕 会话477 B04 W7：结构化 extrinsic 光环记录与 `_keywords` 的加/减必须成对（只减这一条自己的 TraitValue；卡面印的那份/其它记录那份留着）｜与上一句同物理行 ⇒ 本文件续行号不漂
             if ((Card != null && Card.Has(rec.Trait)) || AnyEffectGrantsTrait(rec.Trait)) return true;   // 印在卡面 / 还有别的记录在给 ⇒ 留着（原版 `HasDefaultTrait` + `HasCurrentTraitActiveEffect` 两道闸，判据 `CardScript__RemoveEffect.c:63-72`）
             RemoveAll(rec.Trait, silent: true);                     // `RemoveTraitSilently`
             return true;
