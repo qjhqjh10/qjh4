@@ -7,7 +7,12 @@
 //
 // 【原版这 15 条挂在哪 / 什么时候出现（复算过，**不是猜**）】
 //   · 父件 = `Card Displayer Menu For Menu`（原版类 **`CardDisplayWindow`**），它 `m_IsActive = false`
-//     ⇒ 主菜单静止时**一个都不跑**；它们只在**展示窗打开时**才播（`playOnAwake = 1` 但父件关着）。
+//     ⇒ 主菜单静止时**一个都不跑**。
+//   · 🔴 **2026-12-29（会话474 · 据运行原版实拍订正上面「只在展示窗打开时才播」那半句）**：原版打开大图时**粒子一颗都不播** ——
+//     `Glow Explosion Up/R/Down`、`Sparks R/RL` 的父件 `Glow Explosion` active=False；`Ray Right` 的父件 `Lighting Rays` active=False；
+//     `Swirl×4` 的父链是 `Circling Particle → Wildcard_Use_Button 1..4`（万用牌按钮的环境粒子，被平铺混进本层）。
+//     它们只在升级/发光事件里由原版动画**显式激活**。⇒ `BuildInto` 建的粒子全部 `SetActive(false)` + `Stop(clear)` **休眠**（见那里的注释）；
+//     D4 早先直接 active + playOnAwake 会开窗自动播 ⇒ 用户看到的那道白/蓝/金炫光。`Build()` / `BuildUnder2DCard()` 同走 `BuildInto`，一并受修。
 //   · 层级（2026-10-27 现核）：`Card Displayer Menu For Menu ▸ Card Display ▸ Cards ▸ CardUI ▸ {2DCard ▸ {Glow Explosion, Level Up Effect, …}, Lighting Rays}` —— ⚠️ `Lighting Rays`（tran `&1574`，`m_Father = &1516`）是 **`CardUI` 的直接子件、不在 `2DCard` 下**；原注释把 `Cards`/`CardUI` 的次序写反了、并多写了一段 `Card Display`。
 //   · 10 颗粒子都挂在 `2DCard`（那张大卡）下面；`Level Up Effect Down` 挂在 `Level Up Effect`（默认关）。
 //   · 🆕 2026-10-27（B9_W28MOUNT）：图件从 3 条变 **4 条** —— 补上了容器 `Level Up Effect`
@@ -88,16 +93,16 @@ namespace CardPresentation
 
         /// <summary>🔴 2026-11-01（`B112W_R2` · `B-195`/`B-196` 的收尾）：把整层的渲染队列抬到**卡格那一叠之上**。
         /// <para>**为什么必须有**：这一层换父件后落在 `2DCard` 下，而 `BuildInto` 全篇没有 `SetRenderQueue`
-        /// ⇒ 图件落默认 **3000**，粒子同理；而卡面层带是 **3106–3114**、整屏遮罩是 **3105**
-        /// （`Shell/CardDetailPopup.cs:619-626` 的 `QShade = 3105` / `QCardStack = 3106`，`Core/CardFan.cs:45` 的 `Slots = 9`）
-        /// ⇒ 辉光会被**自己的卡框盖住**（断言「卡格队列高于遮罩」那条就是因此红的）。</para>
-        /// <para>取值 = **`QCardStack + CardFan.Slots` = 3106 + 9 = 3115**：在卡带之上、本窗的钮/字/面板之下。
-        /// ⚠️ 这里的 `3115` 是**由那两个常量推出来的**（`QCardStack` 是 `CardDetailPopup` 的 private const，跨类引不到）
-        /// —— 那两处若改，这里必须同步。</para></summary>
+        /// ⇒ 图件落默认 **3000**，粒子同理；而当年卡面层带是 **3106–3114**、整屏遮罩是 **3105**
+        /// （`CardFan.Slots = 9`）⇒ 辉光会被**自己的卡框盖住**（断言「卡格队列高于遮罩」那条就是因此红的）。
+        /// <para>取值 = **3115**（旧写法 `3106 + 9` = 旧 `QCardStack` + `CardFan.Slots`）：在卡带之上、不高于本窗面板/字档 `QCd = 3115`。</para>
+        /// <para>🆕 2026-12-29（会话474）：`CardDetailPopup.QCardStack` 3106 → **3108**（3106/3107 让给计数条底板/墨），
+        /// 详情窗实际只建 `CardFan.OriginalSlots = 5` 格 ⇒ 卡格实占 **3108..3112**（前台 3112）。
+        /// 本层仍取 **3115**：高于卡格上界 3112、与原档位一致（⛔ 未改光效既有档位；`QCardStack` 仍是 private const、跨类引不到，两处须同步）。</para></summary>
         static void SetLayerRenderQueue(Transform layerRoot)
         {
             if (layerRoot == null) return;
-            const int q = 3106 + 9;   // = CardDetailPopup.QCardStack + CardFan.Slots
+            const int q = 3115;   // = 旧 3106+9；会话474 卡格 3108..3112（5 格）之上，仍是本层原档位
             foreach (var iq in layerRoot.GetComponentsInChildren<ImageQuad>(true))
                 if (iq != null) iq.SetRenderQueue(q);
             foreach (var pr in layerRoot.GetComponentsInChildren<ParticleSystemRenderer>(true))
@@ -127,7 +132,7 @@ namespace CardPresentation
             }
             if (doc == null || doc.particles == null) return null;
 
-            int built = 0, noMat = 0;
+            int built = 0, noMat = 0, dormant = 0;
             for (int i = 0; i < doc.particles.Length; i++)
             {
                 var d = doc.particles[i];
@@ -141,6 +146,16 @@ namespace CardPresentation
                     continue;
                 }
                 var go = new GameObject(d.name);
+                // 🔴 **2026-12-29（会话474 · 用户报「复刻游戏的卡牌大图打开的时候有一个炫光闪过」）**：
+                //   这 10 颗粒子过去建出来就是 active + `playOnAwake = true` ⇒ 开窗当帧自动开播，主卡上出现大片白/蓝/金放射光。
+                //   原版实况（`Resources/Art/mainmenu_effects.json` 的 items[].chain 逐级 active，`_tmp_view/s474_main/flash/orig_open_*.png`）：
+                //     · `Glow Explosion Up/R/Down`、`Sparks R/RL` 的父件 `Glow Explosion` **active = False**；
+                //     · `Ray Right` 的父件 `Lighting Rays` **active = False**；
+                //     · `Swirl/Swirl_297/_304/_314` 的父链是 `Circling Particle → Wildcard_Use_Button 1..4`（万用牌按钮的环境粒子，不是主卡展示特效，
+                //       本层把它们平铺混进来了）⇒ 正常打开大图**一颗都不播**；它们只在升级/发光事件时由原版动画**显式激活**。
+                //   D4 当年丢了「父件默认关」这一层 ⇒ 误播。现改为：**先关物体、再挂组件**（inactive 的 GameObject 上 AddComponent 不会启播，
+                //   首帧就不发射）；`ApplyParticle` 仍按 DTO 原值灌参数（含 `playOnAwake`，将来显式 `SetActive(true)`/`Play()` 时行为与原版一致）。
+                go.SetActive(false);
                 go.transform.SetParent(root, false);
                 // 位置/朝向：原版 `RectTransform` 的字面量（单位 = 原版画布单位）
                 go.transform.localPosition = new Vector3(d.posX * s, d.posY * s, 0f);
@@ -149,6 +164,10 @@ namespace CardPresentation
                 var ps = go.AddComponent<ParticleSystem>();
                 var pr = go.GetComponent<ParticleSystemRenderer>();
                 ApplyParticle(ps, pr, d, mat);
+                // 双保险：清掉可能已生成/待发射的粒子并停止发射，物体保持休眠（⛔ 不要在这里 `Play()`；图片层 `BuildImage` 本来就是关的）。
+                ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                go.SetActive(false);
+                dormant++;
                 built++;
             }
 
@@ -177,7 +196,8 @@ namespace CardPresentation
             }
 
             Debug.Log("[CardDisplayEffects] 光效层建好：" + built + " 件"
-                      + (noMat > 0 ? "（另有 " + noMat + " 颗粒子因材质缺失跳过）" : ""));
+                      + (noMat > 0 ? "（另有 " + noMat + " 颗粒子因材质缺失跳过）" : "")
+                      + " · 粒子休眠 " + dormant + " 颗（会话474：原版父件默认关，开窗不自动播放；节点/组件/参数/队列保留，待升级事件显式激活）");
             return root;
         }
 

@@ -695,14 +695,24 @@ namespace CardPresentation
         //    编码回 sRGB；判据全文 → 正本 §十·5）。
         //    原版那棵树的**兄弟序**是 `Menu Dark Background`(0) → … → `Card Display`
         //    ⇒ **遮罩在最底下**。现在三段分明：
-        //    **遮罩 3105 < 卡格 3106–3114 < 本窗的钮/字/面板 3115+**，整段仍在收藏窗与卡组编辑之上。
+        //    **遮罩 3105 < 计数条底板/文字图标 3106–3107 < 卡格 3108–3112 < 本窗的钮/字/面板 3115+**，整段仍在收藏窗与卡组编辑之上。
+        //    （计数条两档与会话474 把卡格基数 3106→3108 的订正见下面 `QCounterBg/QCounterInk` 那一段。）
         // ✅ **2026-10-11（A252）可见性收窄**：这两行原是 2026-10-04（A47 接线批）**整行**放宽成 `public` 的；
         //   本件只留**本窗之外真被引用**的那一个 —— `QCdHit`（`Editor/CollectionScene.cs` 的卡片详情自检）。
         //   量法（可复跑）：脚本扫全工程 **301** 个 `.cs` 的限定名 `CardDetailPopup.<常量>`、**剔注释**、
         //   剔本文件；另核过两件会「看着对、其实编不过」的事：① 同文件里的另一个类 `CardProgress` **不**用它们；
         //   ② **没有任何类从本窗派生**（`class X : CardDetailPopup` 全 0）—— 所以「回 `const`」是安全的。
         const int QShade = 3105;            // 3105 整屏遮罩（`Menu Dark Background`）
-        const int QCardStack = 3106;        // 3106 卡格那一叠（`Card Display`）
+        // 🆕 **2026-12-29（会话474 · 用户报「大图下面的卡牌数量挡住了稀有度宝石 / 后面的卡牌图标在底板下一层」）**：
+        //   原版窗口根兄弟序 `Menu Dark Background(0) → Card Options Panel(1) → Card Display(2) → …`（正本 §三 第 77 行）
+        //   ⇒ `Card Counter` 直挂 `Card Options Panel`、**整组画在 `Card Display` 之下**：宝石盖在红条上面完整可见，
+        //   计数文字/卡牌小图标位于卡体下方的空白区照样露着。旧档把计数条放在 `QCdRow/QCdText`(3116/3117) = 卡格**之上**
+        //   ⇒ 红底盖住宝石下半截；小图标又与底板同为 3116 ⇒ 同队列同平面谁盖谁不定，实拍里发暗像在底板后面。
+        //   现改：**遮罩 3105 < 计数底板 3106 < 计数文字/图标 3107 < 卡格 3108..3112（5 格）< 面板/钮/字 3115+**。
+        //   ⛔ 计数条的几何/字体/字符串/分支一律不动（那些已对齐原版 prefab），这里只改渲染队列。
+        const int QCounterBg = 3106;        // 3106 计数条底板 `Card Counter/…/Background`
+        const int QCounterInk = 3107;       // 3107 计数条数字 / 斜杠 / 副本数 / `Duplicate image` 小卡图标（必须严格高于底板）
+        const int QCardStack = 3108;        // 3108 卡格那一叠（`Card Display`；5 格 = 3108..3112，仍 < `QCd` 3115）
         const int QCd = 3115;               // 3115 本窗的钮 / 字 / 面板
         const int QCdRow = 3116;
         const int QCdText = 3117;
@@ -1069,16 +1079,22 @@ namespace CardPresentation
                 Manager.OpenWindow(this);       // 还开着就复用同一扇（原版 `WindowsManager.OpenWindow(this)`）
                 Build();                        // ⟵ 🔴 换卡靠这一句，⛔ 不是靠「再开一次会重建」
                 LastOpened = this;
-                // 🆕 2026-10-25（菜单 C）：原版 `CardDisplayWindow.ShowCard` → `ResourcesBarController.ToggleOverlay(true)`
-                //   （`CardDisplayWindow__ShowCard.c:109`）：卡片详情窗打开时把资源条抬到它上面。
-                TopBar.ToggleOverlay(TopBar.LastBuilt, true);
+                // 🔴 **2026-12-29（会话474 · 用户报「打开大图后上面被游戏顶端挡住」）**：这里原来调
+                //   `TopBar.ToggleOverlay(TopBar.LastBuilt, true)`（2026-10-25 菜单 C 按反编译
+                //   `CardDisplayWindow__ShowCard.c:109` 接的）。**实拍推翻了这个接法**：运行原版打开大图时
+                //   顶栏仍在遮罩之下被压暗（名字/头像/资源条均值 ×0.2275 = 1−ShadeAlpha 0.772549），
+                //   卡顶（链锯剑/肩甲）画在顶栏之上；而我们把它抬到 `QBarOverlayBase = 3120`（高过遮罩 3105、卡格 3108+）
+                //   ⇒ 顶栏全亮并截住卡顶。且反编译里那一跳位于一个条件支内（`+0xe8` 的 GameObject 先 `SetActive(false)`
+                //   才调 `ToggleOverlay(true)`），**不是每次开窗无条件调用**。
+                //   ⇒ 本窗开窗/回前台一律**不抬高资源条**（顶栏留在 `QBarPanel = 2986` 档，自然被 `QShade` 压暗、被卡格盖住）。
+                //   ⛔ 别再把 `ToggleOverlay(TopBar.LastBuilt, true)` 加回来；`TopBar.ToggleOverlay` 本体未改。
                 return;
             }
             // 没有 `WindowsManager`（自检里可能）⇒ 照旧自给自足（`Build()` 前先激活，理由同 ②）
             gameObject.SetActive(true);
             Build();
             LastOpened = this;
-            TopBar.ToggleOverlay(TopBar.LastBuilt, true);
+            // （会话474：同上面那一支 —— 不抬高资源条，顶栏在遮罩之下。）
         }
 
         public override void Open()
@@ -1090,9 +1106,8 @@ namespace CardPresentation
             // ⚠️ 我们的 `openSound` 是 `AudioClip`、cue 带 pitch 区间与节流 ⇒ 走 `WindowSounds`。
             WindowSounds.PlayFx(WindowSounds.CardExpandCue, "[CardDetail] `Card Displayer Menu For Menu` 开窗音");
             Build();
-            // 🆕 2026-10-25：重开路径（`Closed ⇒ TryOpen ⇒ Open`）**不经过 `ShowCard`** ⇒ 这里也要抬资源条
-            //   （原版 `ShowCard` 与 `ToFocus` 各有一处 `ToggleOverlay(true)`；`Open` 这一跳是等价补齐）。
-            TopBar.ToggleOverlay(TopBar.LastBuilt, true);
+            // 🔴 2026-12-29（会话474）：重开路径（`Closed ⇒ TryOpen ⇒ Open`）原来在这里补一句 `ToggleOverlay(true)` 抬资源条 ——
+            //   已按运行原版实拍撤掉（原版顶栏在详情遮罩之下被压暗、卡顶盖在顶栏上）。资源条留在 `QBarPanel = 2986` 档。
         }
 
         // ============================================================ 关窗（🆕 2026-10-18 · 账 `N115` · 写手 W19）
@@ -1126,11 +1141,12 @@ namespace CardPresentation
         //    （否则关了窗之后 `IsSwapping` 还报 `true`，自检与上层读到的都是一个假状态）。
         /// <summary>🆕 2026-10-25（菜单 C）：原版 `CardDisplayWindow.ToFocus` → `ToggleOverlay(true)`；
         /// `ToBackground` → `ToggleOverlay(false)`（判据 `CardDisplayWindow__ToFocus.c:23` / `__ToBackground.c:25`）。
-        /// 我们的 `GameWindow.TryOpen` 的 `Background` 支现在会调 `ToFocus()`（原版虚表 `+0x1a8`）。</summary>
+        /// 我们的 `GameWindow.TryOpen` 的 `Background` 支现在会调 `ToFocus()`（原版虚表 `+0x1a8`）。
+        /// <para>🔴 **2026-12-29（会话474）**：`ToFocus` 这一支的 `ToggleOverlay(true)` **已撤** —— 运行原版打开大图的整个过程中
+        /// （含从后台回前台）顶栏都在遮罩之下被压暗、卡顶盖在它上面（以实拍为准）。`ToBackground` 的 `false` 保留（幂等清态）。</para></summary>
         public override void ToFocus()
         {
             base.ToFocus();
-            TopBar.ToggleOverlay(TopBar.LastBuilt, true);
         }
 
         public override void ToBackground()
@@ -1194,7 +1210,7 @@ namespace CardPresentation
             if (!HasCard) return;
 
             // 1) 压暗 + 点遮罩关窗（原版唯一的「关」）
-            //    🔴 队列 `QShade`（**3105**）—— **必须低于卡格**（`QCardStack = 3106`）：
+            //    🔴 队列 `QShade`（**3105**）—— **必须低于计数条（3106/3107）与卡格**（`QCardStack = 3108`）：
             //    原版那棵树里 `Menu Dark Background` 是**第一个孩子**（画在最下），卡在它上面。
             //    🔴 **2026-10-18（P1 §三 · 报告第 1 条）**：视觉层与**点击区**从这一份矩形走 ——
             //    原版那颗「点它关」的图形就是这块 **超画幅** `-1327.3,-746.18 → 3247.3,1826.18` 的
@@ -1815,7 +1831,8 @@ namespace CardPresentation
                                 + "**「请求 + 特效」没落地**（不静默）");
             // 🆕 2026-12-29：整块（底板/标题/钮/价格/图标/说明/书本图标/命中区）按运行原版实测下移 57 设计 px。
             // ⚠️ 必须排在所有子件建完之后（同旧 ShiftPanelDown 的口径）：挪父节点 = 子件相对位已定，一起走。
-            ShiftPanelDown(p, CraftT, CraftB, CraftRuntimeDy);
+            // 🆕 会话474：有异画（第三块面板激活）⇒ 原版三块都停在模板位、不下移（`RuntimePanelDy` 返回 0）；无异画才下移 57。
+            ShiftPanelDown(p, CraftT, CraftB, RuntimePanelDy(CraftRuntimeDy));
         }
 
         // ---- ② 升级 ----
@@ -1962,7 +1979,8 @@ namespace CardPresentation
             //   ⚠️ 必须排在**所有子件建完之后**（见 `ShiftPanelDown` 的注释）；⛔ 别改成「建的时候就把 rect 逐个 +gap」——
             //   那样要改十几处绝对 y，漏一处就是错位。
             // 🆕 2026-12-29：旧 `PanelGap`(40，自设折中) → 运行原版实测总位移 **172**（+132 设计 px ≈ +110 屏幕 px）。
-            ShiftPanelDown(p, UpgT, UpgB, UpgradeRuntimeDy);
+            // 🆕 会话474：有异画（第三块面板激活）⇒ 原版停在模板位、不下移（`RuntimePanelDy` 返回 0；两钮回到 524.96..586.51）；无异画才下移 172。
+            ShiftPanelDown(p, UpgT, UpgB, RuntimePanelDy(UpgradeRuntimeDy));
         }
 
         // ---- ③ 异画（Alternate Art）----
@@ -2006,6 +2024,22 @@ namespace CardPresentation
             return list;
         }
 
+        /// <summary>🆕 2026-12-29（会话474 · 用户报「风格界面的卡牌大图里各个东西的位置是否正确」）：右栏是不是**三块面板**那一态。
+        /// 判据与 `BuildAltArt` 的 `has` / 末尾 `p.gameObject.SetActive(has)` **同一份**：`AltStylesOf(Card.Id).Count > 0`（本机 7 张督军异画）。</summary>
+        bool HasAltArtPanel { get { return AltStylesOf(Card != null ? Card.Id : null).Count > 0; } }
+
+        /// <summary>🆕 2026-12-29（会话474）：右栏面板在运行期的整块下移量（设计 px）。
+        /// <para>运行原版实拍（会话474 主对话像素实测，1600×900 → ×1.2 设计 px）：</para>
+        /// <para>· **有异画（第三块 Alternate Art Panel 激活）**：三块都停在各自 prefab 模板位、**不加任何运行时下移** ——
+        ///   Crafting `[1294,150.575,1744,406.575]` · Upgrade `[1294,415.43,1744,668.43]` · AltArt `[1294,673.42,1744,903.01]`；
+        ///   两颗「降级/升级」钮 = 模板带 `524.96..586.51`。</para>
+        /// <para>· **无异画（只有 Craft + Upgrade 两块）**：原版会把两块整体下移，会话473 实测的 `CraftRuntimeDy = 57` /
+        ///   `UpgradeRuntimeDy = 172` 仍成立（张牌页原版 `orig_03` ↔ D4 实拍吻合，`B473_DetailTutorial_Assert` B17–B22 钉着）。</para>
+        /// <para>会话473 把「两块面板」的位移无条件套给了所有卡 ⇒ 有异画的卡（风格页大图）Craft 偏低、Upgrade/AltArt 挤在一起。
+        /// 现按「第三块在不在」分流：<paramref name="noAltDy"/> = 无异画时的位移；有异画一律 0。
+        /// ⚠️ 只决定 `ShiftPanelDown` 的 dy（父节点整体平移）；各子件仍按模板绝对坐标建，⛔ 不动 `PanelBox` 的绘制高/任何子件 rect。</para></summary>
+        float RuntimePanelDy(float noAltDy) { return HasAltArtPanel ? 0f : noAltDy; }
+
         /// <summary>当前异画档要喂给卡面的那张图 —— **0 档（原画）返回 `null`**（= 不改 `artOverride`）。
         /// ⚠️ 取不到图时返回 `null` 并**出声**（红线：不许静默 —— 否则「切了没反应」没人知道为什么）。</summary>
         Texture2D AltArtTexture()
@@ -2024,7 +2058,7 @@ namespace CardPresentation
             // 这张卡的异画风格表（**只此一份**，见 `AltStylesOf`）；`has` = 原版那句
             // `RawCardScript.HasAlternativeArtStyles(card)` 的等价物（决定整块 `SetActive`）。
             var styles = AltStylesOf(Card != null ? Card.Id : null);
-            var has = styles.Count > 0;
+            var has = HasAltArtPanel;   // 与 `RuntimePanelDy` 同一判据（= styles.Count > 0）
             AltStyleIndex = has ? Mathf.Clamp(AltStyleIndex, 0, styles.Count) : 0;   // 0..Count（原版 1 基那一段）
             // 🆕 **2026-10-14（账 `A1837`）**：「可购买原画」（= 原版 `AlternateArtPanel.TogglePurchaseBasicCard`
             //   的那个人布尔）—— 它**与上面那颗风格 logo 互斥**（判据/推导全文 → 本方法末尾
@@ -2047,9 +2081,14 @@ namespace CardPresentation
             BuildAltArrow(p, true);
             BuildAltArrow(p, false);
 
-            // ⚠️ 原版这一格的 `Title` 印的是**升级文案**（复制粘贴 bug）⇒ **我们不抄那个 bug**，
-            //    照这一格自己的意思写（**出声**）。
-            Title(p, "AltArt Title", has ? "Alternate art (owned)" : "Alternate art", 1307.5f, 690f, 1726f, 760f, 31.7f);
+            // ⚠️ 原版这一格的 `Title` prefab 序列化文案是**升级文案**（复制粘贴 bug）⇒ **我们不抄那个 bug**，照这一格自己的意思写（**出声**）。
+            // 🆕 2026-12-29（会话474 · 风格页大图实拍）：原版运行画面（本地化覆盖 prefab 旧文案）这一格显示的是官方词条
+            //   `MenuDeck/AlternateArtTtile`（原版拼写 Ttile）= zh「替代艺术」/ en「Alternate Art」——
+            //   例 `o01_style_detail_open.png`：左箭头 + 中文「替代艺术」+ 右箭头同一行、下方 CEL'SHADED logo。
+            //   有异画（面板可见，本机 7 张督军异画）⇒ 走官方本地化表 `Loc.T` + `Face.Cjk`（同 `BuildCrafting`/`BuildUpgrade` 中文 Title 口径）。
+            //   无异画 ⇒ 整块 `SetActive(false)` 隐藏；节点仍按旧字符串建（`TitleOf("AltArt")` 旧断言与节点存在性不动）。
+            Title(p, "AltArt Title", has ? Loc.T("MenuDeck/AlternateArtTtile") : "Alternate art",
+                  1307.5f, 690f, 1726f, 760f, 31.7f, has ? TmpFont.Face.Cjk : TmpFont.Face.LatinCardBody);
             // ---- ② `Current Style` 那一格 = **原版的图**（账 `A1837` · 2026-10-14 落地）----
             // 判据链（`d:/2/tools/decomp_full/`，逐行读过）：
             //   `AlternateArtPanel__SetStyle.c`：`uVar5 = AlternateArtStylesUtilities.GetStyleIcon(style)`
@@ -2201,7 +2240,9 @@ namespace CardPresentation
             //   第三块（异画）下移 **两个** `PanelGap` ⇒ 三块两两同距（与上面 `BuildUpgrade` 那一处成对）。
             //   ⚠️ 排在 `SetActive` 之后：显隐与几何两件事互不影响，但**几何必须与是否显示无关**
             //   （否则「只有两张卡有异画」时那一次的位姿会飘）。
-            ShiftPanelDown(p, AltT, AltB, PanelGap * 2f);
+            // 🆕 会话474：有异画（显示态）⇒ 0（停在模板位 673.42..903.01，与原版风格页实拍三块恢复一致）；
+            //   无异画（隐藏态）⇒ 维持旧值 `PanelGap * 2`（看不见，只为不改隐藏态的旧读数）。
+            ShiftPanelDown(p, AltT, AltB, RuntimePanelDy(PanelGap * 2f));
         }
 
         /// <summary>异画面板上一颗换画圆钮（`left` = 左钮）。三层**各占一个递增的渲染队列**（见 `QCdIcon`）。
@@ -2255,7 +2296,9 @@ namespace CardPresentation
             var rBox = dup ? new PxRect(CcBgL, CcBgT, CcBgR, CcBgB)      // `Duplicate Counter` 240×70.586
                            : new PxRect(CcSgL, CcSgT, CcSgR, CcSgB);     // `Single Counter`    170×50
             var box = MenuDraw.Node(c, dup ? "Duplicate Counter" : "Single Counter", rBox);
-            MenuDraw.Rect(box, CardArt.MenuUi("40K_main_deck_card_counter"), rBox, "Background", QCdRow, null, true);
+            // 🆕 2026-12-29（会话474）：底板降到 `QCounterBg`(3106)、文字/图标 `QCounterInk`(3107) —— 整组在卡格 3108+ 之下（原版兄弟序），
+            //   宝石因此盖在红条上面；底板 < 文字/图标 ⇒ 小卡图标不会再掉到下一层。⛔ 只改队列，几何/字体/文案不动。
+            MenuDraw.Rect(box, CardArt.MenuUi("40K_main_deck_card_counter"), rBox, "Background", QCounterBg, null, true);
             // 🔴 **2026-10-17（A894）**：喂**带卡型那一档** —— 督军（`Type == "hero"`）的原版上限是
             //   **恒定 1**（`GetMaxCopiesInDeck` 那句在稀有度判断之前的 `return 1`，判据见 `CardProgress.DeckCap`）。
             //   ⚠️ **残留（如实标注）**：本段下面那个 `owned` 走 `CardProgress.Owned`，而它的「给足」公式
@@ -2315,7 +2358,7 @@ namespace CardPresentation
                 //   （`Label.SetVAlign(档, 框高)`，`AlignBottomOn` 只是当时设想的名字）落进了 `Battle/Label.cs`
                 //   ⇒ 本处现在**真落**（见下面那句调用；框高 = `Single Counter` 170×50 的 50）。
                 var lbSg = MenuDraw.Text(box, rBox, "x" + inDeck, Color.white, "Counter",
-                              CcSgPx, QCdText, CcSgWrapX, CcSgMin, CcSgMax, CcSgBase, face: TmpFont.Face.LatinCardBody);
+                              CcSgPx, QCounterInk, CcSgWrapX, CcSgMin, CcSgMax, CcSgBase, face: TmpFont.Face.LatinCardBody);
                 // 成对写法同上（传 `wrapPx` 顺带把折行模式开成 `Normal(1)`，而原版这颗 `m_TextWrappingMode = 0`）。
                 if (lbSg != null) lbSg.SetWrapping(false);
                 // 🆕 **2026-10-16（A712 阶段 2）**：纵向档 = 原版这颗 `Single Counter/Counter` 的
@@ -2326,7 +2369,7 @@ namespace CardPresentation
                 return;
             }
             var lbC = MenuDraw.Text(box, rC, "x" + inDeck, Color.white, "Counter",
-                          CcX1Px, QCdText, CcWrapX1, 25f, 0f, CcBaseX1, face: TmpFont.Face.LatinCardBody);
+                          CcX1Px, QCounterInk, CcWrapX1, 25f, 0f, CcBaseX1, face: TmpFont.Face.LatinCardBody);
             if (lbC != null)
             {
                 lbC.SetWrapping(false);
@@ -2336,19 +2379,21 @@ namespace CardPresentation
                 //    `Duplicate image` 三个 `var` 的作用域，**不是** `if` 体（A691 把原来的 `if (dup)` 换成早返回，
                 //    免得把那一大段整块缩进一级、把 A574/A575 的 diff 冲掉）。
                 var rSl = new PxRect(CcSlL, CcY1, CcSlR, CcY2);
-                var lbSl = MenuDraw.Text(box, rSl, "/ ", Color.white, "Slash", CcSlPx, QCdText,
+                var lbSl = MenuDraw.Text(box, rSl, "/ ", Color.white, "Slash", CcSlPx, QCounterInk,
                               CcWrapSl, 25f, 0f, CcBaseSl, face: TmpFont.Face.LatinCardBody);
                 if (lbSl != null) lbSl.SetWrapping(false);   // 原版 `align = 2 (Center)` = 出厂档 ⇒ 不调 `Align*`
                 var rX2 = new PxRect(CcX2L, CcX2T, CcX2R, CcX2B);
                 var lbX2 = MenuDraw.Text(box, rX2, spares.ToString(), Color.white,
-                              "Duplicates text", CcX1Px, QCdText, CcWrapX2, 18f, 0f, CcBaseX2, face: TmpFont.Face.LatinCardBody);
+                              "Duplicates text", CcX1Px, QCounterInk, CcWrapX2, 18f, 0f, CcBaseX2, face: TmpFont.Face.LatinCardBody);
                 if (lbX2 != null)
                 {
                     lbX2.SetWrapping(false);
                     MenuDraw.AlignLeft(lbX2, rX2);   // 原版 `…/Slash/Duplicates text` 的 `align = 1 (Left)`
                 }
+                // 🆕 2026-12-29（会话474）：`Duplicate image` 与底板**不再同队列**（旧同为 `QCdRow` 3116 ⇒ 同平面谁盖谁不定、实拍发暗像在底板后）；
+                //   与三颗文字同取 `QCounterInk`(3107) ⇒ 严格高于底板 3106。
                 MenuDraw.Rect(box, CardArt.MenuUi("40k_general_icon_card_amount"),
-                              new PxRect(CcImL, CcImT, CcImR, CcImB), "Duplicate image", QCdRow, null, true);
+                              new PxRect(CcImL, CcImT, CcImR, CcImB), "Duplicate image", QCounterInk, null, true);
             }
         }
 
