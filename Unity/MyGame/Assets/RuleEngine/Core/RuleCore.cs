@@ -13775,7 +13775,25 @@ namespace RuleEngine
                 //    ⚠️ 原来只按名字查 ⇒ 实测**有一批查不到**（池子里那几张的名字带
                 //       ` (某督军的 Talent)` 后缀）⇒ 天赋**静默不生成**，只有一行日志。
                 //    ⚠️ 表里没有这张卡（本卡或那张天赋落不进我们池子）⇒ 才退回下面那条按名字的老路。
-                var cands = TalentCardData.Resolve(ctx.CardPool, u.Card.Id);
+                // 🆕 2026-12-30 · 会话475 · B10 天赋发放 96 行：专用结构化 owner（`Core/StructuredAbility_TalentGrant.cs`）。
+                //    · 白名单 + live truth 形状闸都过（tgOwned）⇒ 候选取自 owner 的 truth 快照（与 `talent_cards.json` 96/96 相等），走本专用 owner；
+                //    · 白名单卡但形状漂移（tgListed && !tgOwned）⇒ **整行回落旧路**（不读真值表、不半执行）；
+                //    · 非白名单卡（隐藏督军 / 自检合成夹具）⇒ 原 `TalentCardData.Resolve` 老路，一字不改。
+                StructuredTalentGrantPlan tgPlan = null;
+                bool tgListed = StructuredTalentGrantIsWhitelisted(u.Card.Id);
+                bool tgOwned = StructuredTalentGrantTryGetPlan(u.Card, out tgPlan);
+                List<CardDef> cands;
+                if (tgOwned)
+                {
+                    cands = StructuredTalentGrantResolveCards(ctx.CardPool, tgPlan);
+                    if (cands.Count != tgPlan.Candidates.Length)
+                    {
+                        NoteStructuredTalentGrantIncompletePool(u.Card.Id, cands.Count, tgPlan.Candidates.Length);
+                        cands.Clear(); tgOwned = false; tgListed = true;   // 池缺候选 ⇒ 不半跑，按漂移同路回落
+                    }
+                }
+                else if (tgListed) cands = new List<CardDef>();                 // 漂移：跳过真值表 → 按名/池旧路
+                else cands = TalentCardData.Resolve(ctx.CardPool, u.Card.Id);
 
                 // ---- 🔴🆕 2026-10-25（引擎线 `A3` · `C5` Q1）：**「天赋」那一拍的触发事件** ----
                 // 判据（第一权威，五跳全有出处；逐句 → `资料/普查产出_1024c/C5_引擎战斗剩余判据.md` §Q1）：
@@ -13799,6 +13817,13 @@ namespace RuleEngine
 
                 if (cands.Count > 0)
                 {
+                    // 🆕 会话475 · B10：命中专用结构化 owner（96 行 / 96 卡）⇒ 由它按原版 ca100 取牌/造牌/临时/满手落区；
+                    //   本函数余下这段原真值表老代码保留给非白名单（隐藏督军 / `TalentCardData.SetForTest` 合成夹具），行为不变。
+                    if (tgOwned)
+                    {
+                        ExecuteStructuredTalentGrant(ctx, side, u, tgPlan, cands);
+                        continue;
+                    }
                     var pick = cands[ctx.GetRandomInt(0, cands.Count)];
                     var t0 = ctx.NewInstance(pick);   // 天赋生成 = **新造一张**（第 7 行第 2 步）
                     t0.EphemeralMarked = true;
