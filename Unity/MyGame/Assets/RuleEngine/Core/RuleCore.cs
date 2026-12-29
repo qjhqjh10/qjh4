@@ -16784,10 +16784,11 @@ namespace RuleEngine
                     }
                 }
             }
+            int w5EnchantQueued = EnqueueSpecialBuffEndOfTurnEnchantmentRemovals(ctx);   // 会话477 · B04 W5：原版 CardScript__ClearEndOfTurnEffects.c:19-28 扫 activeEffects(+0x108) 的 untilEndOfTurn(+0x32) → SendRemoveEffect(effect,3)；仅 UntilEndOfTurn=true 的附魔记录（既有记录缺省 false 零变化）
             if (due > 0)
                 ctx.Log($"（回合末：{due} 条「本回合」增益到期 ⇒ 入队 {queued} 条逐条摘除动作"
                       + " —— 原版 `CardScript.ClearEndOfTurnEffects` 的逐条 `SendRemoveEffect(…, 3)`）");
-            return queued;
+            return queued + w5EnchantQueued;
         }
 
         // ==================================================================

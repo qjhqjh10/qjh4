@@ -2037,7 +2037,7 @@ namespace RuleEngine
             //    被打出时结算 ⇒ `IsFullyParsed` 对它为假是**对的**，但「打不出去」不是。
             //    和回合起止型（`At the end of your turn, …`）保持同一个口径：
             //    **能打出去 = 丢弃它**（`DoAtTurn` 早就是这么做的）。
-            if (!EffectText.IsFullyParsed(card.Desc) && !EffectText.IsHandTrap(card) && !RuleCore.HasWarlordTransformAbility(card))   // 2026-11-03（B121_E03F_DATA · 账 B121-E03F）：🔶 自设计的 13 张变身战术卡给这条闸开一个**数据驱动的**例外（判据 = RuleCore.HasWarlordTransformAbility 一处；卡面正文是说明文字、本来就解析不完）
+            if (!EffectText.IsFullyParsed(card.Desc) && !EffectText.IsHandTrap(card) && !RuleCore.HasWarlordTransformAbility(card) && !RuleCore.StructuredSpecialBuffOwnsTacticCard(card))   // 2026-11-03（B121_E03F_DATA · 账 B121-E03F）：🔶 自设计的 13 张变身战术卡给这条闸开一个**数据驱动的**例外（判据 = RuleCore.HasWarlordTransformAbility 一处；卡面正文是说明文字、本来就解析不完）
                 return RuleCodes.ErrUnimplemented;
             // 🆕 2026-10-19（`A1959`/`A1960`）：把 **card** 交给解析器 —— 原版 `choicesDefinition`
             //   要让「正文没写 choose 的选牌卡」也产出一条 `choosecard`（判据/闸门见
@@ -2057,7 +2057,7 @@ namespace RuleEngine
             // 另写一份会出现「拖拽高亮说能选、打出去却空过」。
             var spec = EffectText.PickTarget(ops);
             // 🆕 会话474：B03 波1 truth ta10(auto-all) 且整条正文 owner 已确认的战术卡无需玩家点定目标；旧正文把某些复数筛选措辞（实测 ASH40 your Vehicles）误标成需点定目标时，按 truth 视为无需点定（只影响本波白名单 ta10 行）。
-            if (spec != null && (RuleCore.StructuredStatCostBuffTacticIsAutoAll(card, chosen) || RuleCore.StructuredTimedStatBuffTacticIsAutoAll(card, chosen) || RuleCore.StructuredTraitBuffTacticIsAutoAll(card, chosen) || RuleCore.StructuredManaHandBuffTacticIsAutoAll(card, chosen))) spec = null;
+            if (spec != null && (RuleCore.StructuredStatCostBuffTacticIsAutoAll(card, chosen) || RuleCore.StructuredTimedStatBuffTacticIsAutoAll(card, chosen) || RuleCore.StructuredTraitBuffTacticIsAutoAll(card, chosen) || RuleCore.StructuredManaHandBuffTacticIsAutoAll(card, chosen) || RuleCore.StructuredSpecialBuffTacticIsAutoAll(card, chosen))) spec = null;
             // 🆕 2026-10-22（`W64` · `B-16`）：**选目标那条 op** 自己带的结构化条件行 ——
             //   和 `DoDeal` / `DoHeal` 等 handler 传给 `ResolveTargets` 的是**同一格**
             //   （`op.TargetCondition`）⇒ 高亮与结算同口径。
@@ -2623,7 +2623,7 @@ namespace RuleEngine
             //   也要发一条 `choosecard`（候选域 `specific`；闸门见 `EffectText.InjectChoicesDefinitionOp`）。
             var ops = RuleCore.TacticOpsOf(card, ctx);   // 2026-11-03（B121_E03F_DATA）：唯一取值口（普通卡 = EffectText.Parse 逐字不变；变身卡 = 一条 warlordtransform op）
             // 🆕 会话474：B03 波1 truth ta10(auto-all) 整条正文 owner 卡——原版无需点定目标；清掉旧文本/调用方误带的 pickedByPlayer/targetSlot，后续 EvtKind.Play.Target* 与正文 chosen 均按无点定目标处理（防误触 Synapse 复读）。
-            if (RuleCore.StructuredStatCostBuffTacticIsAutoAll(card, pickedByPlayer) || RuleCore.StructuredTimedStatBuffTacticIsAutoAll(card, pickedByPlayer) || RuleCore.StructuredTraitBuffTacticIsAutoAll(card, pickedByPlayer) || RuleCore.StructuredManaHandBuffTacticIsAutoAll(card, pickedByPlayer)) { pickedByPlayer = null; targetSlot = -1; }
+            if (RuleCore.StructuredStatCostBuffTacticIsAutoAll(card, pickedByPlayer) || RuleCore.StructuredTimedStatBuffTacticIsAutoAll(card, pickedByPlayer) || RuleCore.StructuredTraitBuffTacticIsAutoAll(card, pickedByPlayer) || RuleCore.StructuredManaHandBuffTacticIsAutoAll(card, pickedByPlayer) || RuleCore.StructuredSpecialBuffTacticIsAutoAll(card, pickedByPlayer)) { pickedByPlayer = null; targetSlot = -1; }
             string side = EffectText.PickSide(ops);
 
             // 🔴 **2026-10-26（批次 9 · 执行代理 `E9ER`）：「点定的那个单位」优先，格号只当兜底。**
@@ -2833,7 +2833,7 @@ namespace RuleEngine
             ctx.CardPlaySource = card;
             var tacticScratch = new BattleEvent(); List<BattleEvent> _tacGroupScratches = new List<BattleEvent>(); int[] _tacGroupOfOp = null; { var _tacGs = SplitPaidGroupsWithMap(ops, out _tacGroupOfOp); for (int _gi = 0; _gi < _tacGs.Count; _gi++) _tacGroupScratches.Add(new BattleEvent()); } try   // 🔴 2026-11-04（B141 · W9b · SAN-04 残余②）：整条正文结算时接住第一个目标，供下面 600/605 两拍「先算后贴」；⚠️ 与 `try` 同一行 = 本文件零行数变化（账落点密）｜✅ 已复刻（2026-11-04 · B141 · TriggerAbilities.c:59/207/231）　🔴 2026-11-05（B143-W1 · B141-SAN04-TACTIC）：**再加一组「按付费组」的 scratch** —— 组边界只认 `SplitPaidGroups`（同一份判据），`_tacGroupOfOp[i]` = 第 i 条 op 属于第几组
             {
-                ResolveWithTriggerTargetSink(ctx, tacticScratch, () => RuleCore.RunTacticBodyOpsWithManaHandBuffOwner(ctx, p, card, inst, ops, chosen, unresolved, paidFlags, _tacGroupScratches, _tacGroupOfOp));
+                ResolveWithTriggerTargetSink(ctx, tacticScratch, () => RuleCore.RunTacticBodyOpsWithSpecialBuffOwner(ctx, p, card, inst, ops, chosen, unresolved, paidFlags, _tacGroupScratches, _tacGroupOfOp));
                            // 🆕 v29（`X6` · 口径乙）：战术 / 防御卡的正文 = 原版 `TriggerAbilities(0, …)`
                            // 那一跳（`RawCardScript__OnCardPlayedWithTarget.c:40`）⇒ `trigger 0` = `ThisCardPlayed`。
                            // 🔴 2026-11-05（B143-W1 · B141-SAN04-TACTIC）：把「哪条 op 属于哪一组」交给 `ResolveOps` —— 它逐 op 把目标记进**那一组**的 scratch（⛔ 没有把正文切开重算：那样会清 6 个代词/计数槽 + 破 `InsteadSkips` 跨组配对，见报告 §一）

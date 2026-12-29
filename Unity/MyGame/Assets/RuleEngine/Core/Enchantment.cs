@@ -84,7 +84,7 @@ namespace RuleEngine
         public bool Used;
 
         /// <summary>原版 `CardEffect.permanentBuff // +0x74` —— 为真 ⇒ **摘不掉**（`RemoveEffect` 拒绝）。🆕 同行还装了两位（账 1053）：`SecretBuff` = 原版 `CardEffect.+0x90`（密令已揭示，置真点 `CardScript__AddEffect.c:853-855` 的 `spellType == 0x3c(60)`）；`QuestBuff` = 原版 `+0x91`（任务已揭示，置真点同文件 `:886-889` 的 `spellType == 0x78(120)`）—— 读点 = `EntityScript__RevealedSecret.c`（见 `Enchantments.RevealedSecret`）。</summary>
-        public bool Permanent; public bool SecretBuff; public bool QuestBuff;
+        public bool Permanent; public bool SecretBuff; public bool QuestBuff; public bool UntilEndOfTurn;   // 🆕 会话477 · B04 W5：原版 `CardEffect.untilEndOfTurn(+0x32)` 布尔位（缺省 false = 旧记录逐字不变；目前唯一写点 = `Attach(..., untilEndOfTurn: true)`，读点 = `RuleCore.EnqueueSpecialBuffEndOfTurnEnchantmentRemovals` 回合末 action61 扫描）
 
         /// <summary>来源（日志用；= 施放/挂载它的那张卡名）。</summary>
         public string Source;
@@ -229,7 +229,7 @@ namespace RuleEngine
                                               CardDef enchantmentCard, int buffType = BuffTypeEnchantment,
                                               int spellType = -1, string source = null,
                                               UnitState acting = null, int whileInPlayAnim = UnknownWhileInPlayAnim,
-                                              string trait = null, bool permanent = false)
+                                              string trait = null, bool permanent = false, bool untilEndOfTurn = false)
         {
             if (enchantmentCard == null)
             {
@@ -280,7 +280,7 @@ namespace RuleEngine
                 Source = source,
                 ActingUnit = acting,
                 Enchantment = ench,
-                Trait = _tr, Permanent = permanent, Seq = carrier.NextEffectSeq(), EnchantmentCardId = id,   // 🆕 B109/C8（2026-10-31）：`CardEffect.enchantmentCardId // +0xA4`（= `AbilityData+0x4c`）的**唯一写点** —— 值 = 本局流水号 `id`（与 `ActiveEnchantment.EnchantmentCardId` 同源，`CardScript__AddEnchantment.c:44/48`）。｜🆕 2026-10-30（执行代理 `B103_W3` · 账 521 S3-d）：加序戳（**唯一发号口** = `CardInstance.NextEffectSeq`，与 `_statMods` / `_traitEffects` 同一个号源 ⇒ 跨族先后可比）
+                Trait = _tr, Permanent = permanent, UntilEndOfTurn = untilEndOfTurn, Seq = carrier.NextEffectSeq(), EnchantmentCardId = id,   // 🆕 B109/C8（2026-10-31）：`CardEffect.enchantmentCardId // +0xA4`（= `AbilityData+0x4c`）的**唯一写点** —— 值 = 本局流水号 `id`（与 `ActiveEnchantment.EnchantmentCardId` 同源，`CardScript__AddEnchantment.c:44/48`）。｜🆕 2026-10-30（执行代理 `B103_W3` · 账 521 S3-d）：加序戳（**唯一发号口** = `CardInstance.NextEffectSeq`，与 `_statMods` / `_traitEffects` 同一个号源 ⇒ 跨族先后可比）
             };
             ench.Effect = eff; ApplyRevealedFlagsCore(ctx, carrier, eff, _st);   // 🆕 2026-10-29（B96_CR · 账 1053）：`+0x90 secretBuff` / `+0x91 questBuff` 的置真点（判据 `CardScript__AddEffect.c:853-855` / `:886-889`）
 
