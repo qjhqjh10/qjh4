@@ -1,7 +1,7 @@
 // StructuredAbility_SpecialBuff.cs — 会话477 · B04 W5「buffType 12 附魔挂接」结构化 owner
 //
-// 范围：cards_truth.json 的 B04_trait_special_buff 批里 chosenAbility=30 (buffOthers) / buffType=12 (enchantment)
-//   的 10 行 / 10 卡（全部是战术卡、trigger 0 ThisCardPlayed、单 ability 单 logic）：
+// 范围（历史设计，当前白名单已因下游未消费全量回滚清空，见下表注释）：cards_truth.json 的 B04_trait_special_buff 批里 chosenAbility=30 / buffType=12
+//   的原审计 10 行 / 10 卡（全部战术卡、trigger 0、单 ability 单 logic）：
 //   AM51 Cadia Stands · BL75 Idolatrous Despoilers · DA55 Wages of Retribution · EC51 Coterie of the Conceited ·
 //   EC38 Pledge to the Dark Prince · GOF106 Power of the Waaagh! · GOF71 Krump da Gitz · TAU42 Experimental Drones ·
 //   UM44 Armoured Support · UM113 Duty's End。
@@ -80,21 +80,13 @@ namespace RuleEngine
         /// B04 W5 白名单（10 行 / 10 卡 = buffType12 永久 9 + untilEndOfTurn 1）。逐行 = live cards_truth.json + 第二张表 owners 的审计快照。
         /// ⛔ 别按名字/前缀通配放行；truth 任一字段或运行期模板行漂移 ⇒ TryGet… false ⇒ 整条回落旧路（不半执行）。
         /// </summary>
-        static readonly StructuredSpecialBuffRow[] _structuredSpecialBuffRows =
-        {
-            // id, name, cost, template token（enchantment_templates.json owners[].id，inPool=true）, truth m_PathID, truth buff.effectText, expiry, ta, friendly, minions, chosenArmy, armyFilter, keywordFilter, selectFromChooseResolution, meleeAttackChange
-            SpRow("AM51", "Cadia Stands", 4, "44761bc257d1f1243ac5f6058459ede6", 2111494787056346657L, "EffectCadiaStands", SpPerm, 120),
-            SpRow("BL75", "Idolatrous Despoilers", 4, "b15f2dbd58f65b5468f4e0e483cf500a", -7460075879893859663L, "EffectIdolatrous", SpPerm, 120),
-            SpRow("DA55", "Wages of Retribution", 3, "41642ef512a2dbf42889c51fff3a8aaa", 5500860342435260374L, "EffectWagesRetribution", SpPerm, 120),
-            SpRow("EC51", "Coterie of the Conceited", 4, "e9d68c658708e7149b6ddefa492e7357", 8795495282455636680L, "EffectCoetrie", SpPerm, 120),
-            SpRow("EC38", "Pledge to the Dark Prince", 3, "d0549600681827a42963bd24a46f297a", -1927601967869394851L, "EffectPledge", SpPerm, 30),
-            SpRow("GOF106", "Power of the Waaagh!", 3, "0094e6b79ffe12e4c8d9fd70beb02b5e", -7417439527454242714L, "EffectPowerWaaagh", SpPerm, 120),
-            SpRow("GOF71", "Krump da Gitz", 2, "91fed153a7ef8734b89b7892c67201ef", 1721673706669784449L, "EffectKrump", SpUntilEndOfTurn, 120),
-            SpRow("TAU42", "Experimental Drones", 4, "bfd9797b5365aa0429914f12ec4d6df2", -6317540647689107148L, "ExperimentalDronesEffect", SpPerm, 120, select: 1),
-            SpRow("UM44", "Armoured Support", 4, "3d012092ba60a2f49acbf766ab556600", 396766327380317720L, "EffectArmouredSupport", SpPerm, 120,
-                  friendly: 1, minions: 1, chosenArmy: 10, armyFilter: 1, keywordFilter: 10, select: 1, melee: 2),
-            SpRow("UM113", "Duty's End", 2, "ed8105674efc55e4185a5c74d5abf844", 2304711816199256642L, "EffectDutysEnd", SpPerm, 30),
-        };
+        static readonly StructuredSpecialBuffRow[] _structuredSpecialBuffRows = new StructuredSpecialBuffRow[0];
+        // 🔴 会话477 · W5 追补2（全量回归 17345/17349 → 4 红后回滚隔离）：白名单**清空**，本文件全部执行体保留休眠，等下游模板触发/消费补齐并逐行实跑绿后再逐张放回。
+        //   ab130014 原审计的 10 行（AM51 BL75 DA55 EC51 EC38 GOF106 GOF71 TAU42 UM44 UM113）全部解除接管 → 走各自旧路：
+        //     · AM51 Cadia Stands / TAU42 Experimental Drones：旧文本常驻效果（DoPersist/部署触发）原本可玩，W5 只 Attach 模板未登记旧 PersistentEffect ⇒
+        //       RuleEngineTest 4 红（TAU42 registered/fired/granted 三断言、AM51 回合开始多1个 Shock Trooper），必须恢复旧路；
+        //     · 其余 8 行静态审计既有下游同样未证明能消费通用模板（trigger10/31/90/120/190/300/80 的生产派发 + 非池模板 abilityBuffs 注册缺口），按「不安全者一律回退」不保留。
+        //   ⛔ 别把旧审计表当现行白名单；需要恢复某行前先给真实对拍/全量回归证据与形状快照。
 
         /// <summary>B04 W5 结构化执行次数（只增；Editor 单 owner 灭自证用；⛔ 不参与规则；与既有各 owner 计数独立）。</summary>
         public static int StructuredSpecialBuffExecutionsForTest { get; private set; }
