@@ -413,11 +413,37 @@ public static class B474_DetailLayout_Assert
             }
 
             // ================================================================== D · 有异画样本：光效层粒子休眠（缺陷3）
-            var fxLayer = FindDeep(popAlt.SlotView(0).transform, "Card Display Effects");
-            Check(fxLayer != null && fxLayer.parent != null && fxLayer.parent.name == "2DCard",
-                  "D0 前提：光效层 `Card Display Effects` 仍在主卡 `2DCard` 下（原版 `2DCard ▸ {…}` 挂点未动；父="
-                + (fxLayer != null && fxLayer.parent != null ? fxLayer.parent.name : "<null>") + "）");
-            CheckDormant("D1·生产窗", fxLayer);
+            // 🔴 **2026-12-29 首跑订正（主对话 Unity 实跑 B474：59 PASS / 2 FAIL，仅 D0/D1 两红 = 断言定位错了中间层；产品与真 Player 正常）**：
+            //   `CardDisplayEffects.BuildUnder2DCard(twoDCard)` 的生产路径 = `BuildInto(twoDCard, 1f)` ⇒ 10 颗粒子 / 4 条图件
+            //   **直接**挂在传入的 `SlotViews[0].FaceRoot`（= CardView 内层 `2DCard`）下面、返回值也是这个 `2DCard`；
+            //   它**不建**名为 `Card Display Effects` 的中间层（只有旧入口 `Build(cardParent, px)` 才 `new GameObject("Card Display Effects")`，
+            //   那一档由下面 D2 覆盖）。旧 D0 去主卡子树里按中间层名找 ⇒ 恒 null ⇒ D0/D1 误红（D3 直接拿返回值当 root 已 PASS）。
+            //   ⇒ D1 改为从生产窗主卡子树里的真实粒子/图件反查它们所在的那一层根（父节点），并核：
+            //     ① `Glow Explosion Up`（10 粒子之一）存在；② 它的父 = 图件 `Level Up Effect` 的父 = 同一层根；
+            //     ③ 该层根名 = `2DCard`、是主卡 `SlotView(0)` 的**严格后代**（仍挂在主卡 2DCard 下，非卡根/别处）；
+            //     ④ 该层根下还有 `Side Border Left`（4 图件里的另一条）⇒ 确认找到的就是整层。然后对**这个真实根**跑与 D3 完全相同的 CheckDormant。
+            var mainCardT = popAlt.SlotView(0).transform;
+            var fxProbe = FindDeep(mainCardT, "Glow Explosion Up");
+            var fxProbeParent = fxProbe != null ? fxProbe.parent : null;
+            var fxProbeImg = FindDeep(mainCardT, "Level Up Effect");
+            var fxProbeImgParent = fxProbeImg != null ? fxProbeImg.parent : null;
+            var fxLayer = fxProbeParent;                 // 生产路径的「层根」= 主卡内层 `2DCard`（FaceRoot）本身
+            bool fxIsStrictMainDescendant = fxLayer != null && fxLayer != mainCardT && fxLayer.IsChildOf(mainCardT);
+            bool fxUnder2DCard = fxLayer != null && fxLayer.name == "2DCard"
+                              && fxIsStrictMainDescendant
+                              && fxProbeImgParent == fxLayer
+                              && FindDeep(fxLayer, "Side Border Left") != null;
+            Check(fxProbe != null && fxUnder2DCard,
+                  "D0 前提：生产窗主卡的光效件仍直接挂在主卡内层 `2DCard` 下（原版 `2DCard ▸ {Glow Explosion…, Level Up Effect, …}` 挂点未动；"
+                + "`BuildUnder2DCard` 本身不建同名 `Card Display Effects` 中间层，旧入口那一档见 D2）："
+                + "`Glow Explosion Up` " + (fxProbe != null ? "在" : "**缺**")
+                + " · 父=" + (fxProbeParent != null ? fxProbeParent.name : "<null>")
+                + " · `Level Up Effect` 父=" + (fxProbeImgParent != null ? fxProbeImgParent.name : "<null>")
+                + " · 层根=`" + (fxLayer != null ? fxLayer.name : "<null>") + "`"
+                + " · 严格后代于主卡 `" + mainCardT.name + "`=" + fxIsStrictMainDescendant
+                + " · 同根双证(粒子父==图件父)=" + (fxProbeParent != null && fxProbeImgParent == fxProbeParent)
+                + " · 根下 `Side Border Left` 在=" + (fxLayer != null && FindDeep(fxLayer, "Side Border Left") != null));
+            CheckDormant("D1·生产窗", fxUnder2DCard ? fxLayer : null);
 
             // 旧入口 Build() 也走 BuildInto ⇒ 同样休眠
             goFxHost = new GameObject("B474_fx_build_host");
