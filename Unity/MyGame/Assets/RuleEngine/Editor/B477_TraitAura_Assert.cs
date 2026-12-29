@@ -428,6 +428,7 @@ public static class B477_TraitAura_Assert
             "code=" + code + " landed=" + landed + " energy=" + ps.Energy + " " + Counters() + " || mate2=" + SnapDetail(sVehA, vehA, "flank") + " | src " + RecDetail(src, "flank") + " | infA " + RecDetail(infA, "flank") + " | ownW " + RecDetail(ps.Warlord, "flank") + " | eVeh " + RecDetail(enemyVeh, "flank"));
         Ok(ProjCount(vehA, "flank", 1, ctx) == 1 && ProjCount(src, "flank", 1, ctx) == 1, "DA27.projection.flank.shownOnVehicleTargets",
             "vehA proj=" + ProjCount(vehA, "flank", 1, ctx) + " src proj=" + ProjCount(src, "flank", 1, ctx));
+        Covered.Add("DA27");   // 真实入口正例已走完（PlayReal 真扣费/落格/Auras.Recompose）；GAP 账本只认这里，不能只在上方夹具失败早退支登记
 
         // WhileInPlayVariable：后打出的友方 Vehicle 被真 PlayCard 纳入；随后打出的非 Vehicle 不纳入；重复重挂幂等
         var vehCDef = KeywordBody("B477_DA27_VEHC", 10, 2, 2, 20);
@@ -471,6 +472,7 @@ public static class B477_TraitAura_Assert
         bool nonOk = BaselineRestored(sOther, other, "pack") && BaselineRestored(sW1, os.Warlord, "pack") && src != null && Raw(src, "pack") == 0 && W7RecN(src, "pack") == 0;
         Ok(placed && OnlyTrait(2) && recOk && obsOk && nonOk, "SW25.realPlay.trigger240.adjacentFriendlyInclHeroOnly.pack.extrinsicVariable.singleOwner",
             "code=" + code + " landed=" + landed + " energy=" + ps.Energy + " " + Counters() + " || " + SnapDetail(sMate, mate, "pack") + " | hero " + SnapDetail(sW0, ps.Warlord, "pack") + " | otherRight " + RecDetail(other, "pack") + " | src " + RecDetail(src, "pack"));
+        Covered.Add("SW25");   // 真实入口正例已走完（PlayReal 真扣费/落格/Auras.Recompose）；GAP 账本只认这里，不能只在上方夹具失败早退支登记
         // Pack 真读点：RuleCore.FieldAttack 对带 Pack 的友方部队加「同方非督军单位数−自己」；其它单位不沾
         int faMate = RuleCore.FieldAttack(ctx, 0, mate, false); int frMate = RuleCore.FieldAttack(ctx, 0, mate, true); int faOther = RuleCore.FieldAttack(ctx, 0, other, false);
         Ok(ProjCount(mate, "pack", 1, ctx) == 1 && mate.Attack == 3 && faMate == 5 && frMate == 6 && faOther == other.Attack,
