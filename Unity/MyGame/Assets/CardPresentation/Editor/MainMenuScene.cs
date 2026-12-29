@@ -1887,6 +1887,7 @@ public static class MainMenuScene
             //   ⇒ 夹具**自己做干净**：进本节先记下真顶栏那份 `Parts`，收尾在拆探针之后**还回去**。
             //   🧨 删掉这两句 ⇒ E12 那两条又红（⛔ 别去改 E12 的期望值来盖住它）。
             var keepTopBarParts = TopBar.LastBuilt;
+            bool keepEnergyFlag = MainMenuRuntime.EnergyInResourcesBar;   // 🆕 会话473：`EnergyInResourcesBar` 缺省已改 true（对齐离线原版可见画面）；本节夹具会改它，收尾还原原值（⛔ 不写死 false 留给后面的断言）
             var pgo = new GameObject("A374 ResourcesBar Probe");
             var probe = pgo.AddComponent<MainMenuRuntime>();
 
@@ -1944,30 +1945,35 @@ public static class MainMenuScene
                   "★ 0 也照写（原版 `SetQuantity` 里没有「0 就藏」那一支）");
 
             // ---- 生产态（夹具一个都不拨）：格数（**回归锚**） ----
-            // 🆕 会话447 迁移（SHELL-SHOP-001 · 钱包键统一）：旧期望「生产态 = 4 颗」写的是改造前的 wallet 键
-            //   —— 那时 `CounterSpecs` 只有 gold/crystals/campaignPoints 三路挂得上 `Wallet` 记账，gachaTickets / raidMedals
-            //   的 `WalletKey == null` ⇒ `OwnedOf` 按 0 ⇒ 不显示。现在六条 `WalletKey` 全取 `Shell/DailyData.cs` 的
-            //   `Wallet.Key*` 权威键（`Shell/MainMenuRuntime.cs:2135-2155` `CounterSpecs`），`Wallet.Of(权威键)` 六种币都读出
-            //   `StartAmount = 2000 > 0` ⇒ 六颗全显；energy 仍由 `EnergyInResourcesBar == false` 不插（`Shell/TopBar.cs:872`）。
-            //   依据：`_tmp_view/s447_agents/shop/delivery.md` §⑥.1 + `Shell/MainMenuRuntime.cs:2135-2168` + `Shell/DailyData.cs:3175-3188`。
+            // 🔴 2026-12-29 会话473 订正（用户：复刻游戏顶端那里的资源图标有多余的东西）：
+            //   会话447 把票券/突袭奖章也挂上 `Wallet` 权威键之后，`Wallet.Of` 对**一切**键都回 `StartAmount = 2000`
+            //   ⇒ 原版没持有的这两颗也 `> 0` 被画出来（紫票 = gachaTickets + 无图标空药丸 = raidMedals）。根因是**缺省错了**，不是显隐规则错。
+            //   原版判据（不变）：`ResourcesBarController__Initialize.c:71-98` —— `defaultCurrencies` 三颗（gold/crystals/blackStones）恒显；
+            //     其余 `CurrencyExtensions.GetOwnedCount(c) > 0` 才显。
+            //   数据层订正：`Wallet.StartAmountOf` 按币种开账（票券/突袭奖章 = **0**；能量 = **100** = 原版 `EnergyContext` 缺省；金/水晶/黑石/活动点仍 2000）。
+            //     ⛔ 不是在上层把所有额外币一律隐藏：票券/突袭奖章有正余额照显（见下面夹具②与夹具④）。
+            //   能量：原版线上条件 = `RewardEventHandler.GetEvents(false)` 里有 `currencyRequirement.type == 72` 的 RewardEvent；
+            //     本 build `Rewards.RawEvents = []` ⇒ 线上条件 false，且线上是 `Insert(0)` 在最前。但本工程验收对照的 E:/warpforge 离线原版客户端
+            //     由 `WfOfflineProbe.CurrencyFixProbe` **无条件**补 `GetCounter(energy)`、`UpgradePanelTweaksProbe` 再把它移到**末尾**
+            //     ⇒ 实拍上排五颗 = Campaign · Crystals · BlackStones · Gold · 青色电池 100。故 `EnergyInResourcesBar` 默认 true、追加在末尾、读数 100。
+            //     判据全文 → `Shell/MainMenuRuntime.cs` 的 `EnergyInResourcesBar` / `OwnedOf(CurEnergy)`。
             MainMenuRuntime.ClearCounterForTest();
             probe.Build();
             CheckTrue(FindChild(probe.transform, "Resources Container") != null,
                       "（前提）`Resources Bar → Resources Container` 建出来了（原版 `ResourcesBarController.container`）");
-            Check(textsL2R(probe.transform).Count, 6,
-                  "★ 生产态 = 6 颗（**会话447 迁移**，旧期望 4 颗）：**恒显 3 颗**（gold/crystals/blackStones）"
-                + "+ 三颗「拥有 > 0 才显」的（活动点 / 抽卡票券 / 突袭奖章）—— 它们现在都在 `CounterSpecs` 里配了"
-                + " `Wallet` 权威键（`Wallet.KeyCampaignPoints` / `KeyGachaTickets` / `KeyRaidMedals`），`Wallet.Of` 读出 2000 > 0；"
-                + "energy 仍因 `EnergyInResourcesBar == false` 不插。"
-                + "⚠️ **这是一条回归锚** —— 格数由**我们自己的 `Wallet`** 决定（六种币的权威桶都是 2000；"
-                + "⚠️ 2026-10-24 用户把 `Wallet.StartAmount` 由 9999 改为 2000 —— 只影响读出的**数值**，`> 0` 的判据不变），"
-                + "⛔ 不是原版的格数（原版那张表最多 7 项）");
-            // 🆕 会话447 迁移（加强）：不止数格数，还把六颗的**读数 + 左→右次序**钉住
-            //   （期望值 = 建表序的字面量：campaignPoints 带 `/2000` 上限，其余五颗裸数 `2000`）。
-            //   旧期望下这三颗读 0 不显示；现在黑石 `0→2000`、票券/突袭奖章从无到有各 `2000`。
-            Check(joined(probe.transform), "2000/2000|2000|2000|2000|2000|2000",
-                  "★ 会话447 迁移：生产态六颗的**读数/次序**（左→右）= 活动点 `2000/2000`（`MaxAmount=2000`）+ "
-                + "票券 · 突袭奖章 · 水晶 · 黑石 · 金币 各 `2000`（`Wallet.StartAmount`，权威桶同一本账）");
+            Check(MainMenuRuntime.OwnedOf(MainMenuRuntime.CurGachaTickets), 0,
+                  "★ 会话473：新档**未持有票券**的真实账（`OwnedOf → Wallet.KeyGachaTickets`）= **0**（旧错：缺省 2000）—— 原版账号也没持有 ⇒ 不显");
+            Check(MainMenuRuntime.OwnedOf(MainMenuRuntime.CurRaidMedals), 0,
+                  "★ 会话473：新档**未持有突袭奖章**的真实账（`OwnedOf → Wallet.KeyRaidMedals`）= **0**（旧错：缺省 2000）—— 原版无图标、未持有 ⇒ 不显（旧画面那颗无名空药丸）");
+            Check(MainMenuRuntime.OwnedOf(MainMenuRuntime.CurEnergy), 100,
+                  "★ 会话473：能量的开账读数 = **100**（原版 `EnergyContext` 缺省满载 `maxRechargeableEnergy = 100`；旧 Wallet 缺省错成 2000，且当时根本不挂这一颗）");
+            Check(textsL2R(probe.transform).Count, 5,
+                  "★ 生产态 = **5 颗**（会话473 订正；会话447 的 6 颗是错误缺省造成的回归）：活动点（有账 2000>0）+ 恒显 3 颗（crystals/blackStones/gold）"
+                + " + 离线原版可见的 energy；**没有**未持有的票券（紫票）与突袭奖章（无图标空药丸）");
+            Check(joined(probe.transform), "2000/2000|2000|2000|2000|100",
+                  "★ 会话473：生产态五颗的**读数/次序**（左→右）= 活动点 `2000/2000`（上限 2000）+ 水晶 · 黑石 · 金币 各 `2000`（用户定的固定资源）"
+                + " + **青色 energy `100` 在最后**（离线原版实拍同序；线上原版条件支则是在最前，见上方判据）"
+                + "；期望是字面量：多出任何一颗 2000（票券/奖章）⇒ 红");
             {
                 // 药丸宽 = `29 + clamp(文字宽, 103.51, 153) + 9` ⇒ 落在 **[141.51, 191]** 这个闭区间里
                 // （两个端都是**原版常量**：`MB_544` 的 `widthMin/widthMax` × `MB_207` 的 `pad L29/R9`）。
@@ -2013,12 +2019,13 @@ public static class MainMenuScene
             MainMenuRuntime.ForceCounterForTest(MainMenuRuntime.CurGachaTickets, 0, null);
             MainMenuRuntime.ForceCounterForTest(MainMenuRuntime.CurRaidMedals, 0, null);
             MainMenuRuntime.ForceCounterForTest(MainMenuRuntime.CurEnergy, 0, null);
+            MainMenuRuntime.EnergyInResourcesBar = false;   // 夹具①只验 `CounterSpecs` 那张表的显隐；energy 是独立一条轴（不看拥有量，见 MainMenuRuntime.EnergyInResourcesBar），夹具②/几何段单验
             probe.Build();
             CheckTrue(FindChild(probe.transform, "Resources Container") != null,
                       "（前提）`Resources Bar → Resources Container` 建出来了（原版 `ResourcesBarController.container`）");
             Check(joined(probe.transform), "22|33|11",
                   "★ 恒显集 = 原版 `.ctor` 那三颗，次序 = 建表序里的相对序（crystals·blackStones·gold）；"
-                + "另外四颗全拨 0 ⇒ 按原版显隐规则一颗都不显示");
+                + "另外三颗非常显币（campaignPoints/gachaTickets/raidMedals）全拨 0 ⇒ 按原版显隐规则一颗都不显示（energy 条件支本夹具临时关）");
             Check(textsL2R(probe.transform).Count, 3,
                   "★ …而且**只有**三颗（⛔ 不是「七颗全画」）");
 
@@ -2038,20 +2045,21 @@ public static class MainMenuScene
                         + "（实得 " + (gq != null && gq.Texture != null ? gq.Texture.name : "<没有 quad/贴图>") + "）");
             }
 
-            // ---- 夹具②：非常显那几颗「拥有 > 0 就显示」 + **energy 的条件插入在最前** ----
+            // ---- 夹具②：非常显那几颗「拥有 > 0 就显示」 + energy 追加在末尾（离线原版可见口径） ----
+            //   票券 55 / 突袭奖章 66 在**有正余额**时必须照显（⛔ 不是上层一律隐藏）；没有图标是本地缺 raidMedals 小图（旧账如实保留）。
+            //   energy：线上原版条件支是 `Insert(0, energy)` 在最前；E:/warpforge 离线原版被 `UpgradePanelTweaksProbe` 移到**最后**（实拍同序）⇒ 本工程对齐可见原版，追加在末尾。
             MainMenuRuntime.ForceCounterForTest(MainMenuRuntime.CurCampaignPoints, 44, null);
             MainMenuRuntime.ForceCounterForTest(MainMenuRuntime.CurGachaTickets, 55, null);
             MainMenuRuntime.ForceCounterForTest(MainMenuRuntime.CurRaidMedals, 66, null);
             MainMenuRuntime.EnergyInResourcesBar = true;
             MainMenuRuntime.ForceCounterForTest(MainMenuRuntime.CurEnergy, 77, null);
             probe.Build();
-            Check(joined(probe.transform), "77|44/2000|55|66|22|33|11",
-                  "★ 七颗全在、且次序 = 原版：**energy 插在最前**"
-                + "（`GeneralMenuController__Initialize.c:205` 的 `Insert(…, 0, 0x48)`，条件支）"
-                + "，其余按建表序 campaignPoints·gachaTickets·raidMedals·crystals·blackStones·gold；"
-                + "活动点那颗带 `/2000`（实拍 `300/2000`）");
+            Check(joined(probe.transform), "44/2000|55|66|22|33|11|77",
+                  "★ 七颗全在：其余按建表序 campaignPoints·gachaTickets·raidMedals·crystals·blackStones·gold，**energy 追加在最后**"
+                + "（离线原版 `CurrencyFixProbe` 无条件补 + `UpgradePanelTweaksProbe` 移到末尾；线上原版条件支是插最前，本工程对齐可见原版）"
+                + "；持有正余额的票券/突袭奖章照显；活动点那颗带 `/2000`（实拍 `300/2000`）");
             Check(textsL2R(probe.transform).Count, 7,
-                  "★ …而且**正好七颗**（原版那张表的上限）");
+                  "★ …而且**正好七颗**（原版那张表 6 项 + energy 条件支 1 项的上限）");
 
             // ---- 夹具③：**上限是通用机制、⛔ 不是「活动点特例」** ----
             // 把**另一颗币种**（gold）的上限拨成 500 ⇒ 它的文案必须跟着变成 `/500`。
@@ -2059,23 +2067,47 @@ public static class MainMenuScene
             //    夹具①②里都能全绿，**只有这一条会红**（结构上不可能同时满足两种走法）。
             MainMenuRuntime.ForceCounterForTest(MainMenuRuntime.CurGold, 11, 500);
             probe.Build();
-            Check(joined(probe.transform), "77|44/2000|55|66|22|33|11/500",
+            Check(joined(probe.transform), "44/2000|55|66|22|33|11/500|77",
                   "★ 换一颗币种（gold）拨上限 500 ⇒ **它自己那颗也带上了 `/500`** —— "
                 + "判据 = 上限是 `ICurrency.MaxAmount`、**每一颗都有**（`UIResourceCounter__SetQuantity.c:54-68` 读 `+0x38`，"
                 + "`ResourcesBarController__GetCounter.c:66-70` 把它从币种的虚表取出来），与「是哪一颗」无关");
             MainMenuRuntime.ForceCounterForTest(MainMenuRuntime.CurGold, 11, -1);
             probe.Build();
-            Check(joined(probe.transform), "77|44/2000|55|66|22|33|11",
+            Check(joined(probe.transform), "44/2000|55|66|22|33|11|77",
                   "★ 上限拨成 **−1**（= 基类 `ICurrency.get_MaxAmount` 的返回值）⇒ 后缀消失 —— "
                 + "写成 `!= 0` 的实现会在这里渲成 `11/-1`");
 
+            // ---- 夹具④（🆕 会话473）：**真 `Wallet` 余额**（⛔ 不走 ForceCounter 拨盘）—— 未持有的票券/突袭奖章缺省为 0；
+            //      一旦账上真持有正余额（发奖/购买入账的同一格 `Wallet.KeyGachaTickets` / `KeyRaidMedals`），顶栏**照显**且按建表序排、energy 仍在最后。
+            //      这条盯着「别把缺省修成上层一律隐藏」：那样本夹具的 3/4 不会出现 ⇒ 红。收尾把这两格恢复原样（不落盘、不留脏账）。
+            {
+                MainMenuRuntime.ClearCounterForTest();
+                MainMenuRuntime.EnergyInResourcesBar = true;
+                int oldT, oldR; bool hadT = Wallet.Gold.TryGetValue(Wallet.KeyGachaTickets, out oldT);
+                bool hadR = Wallet.Gold.TryGetValue(Wallet.KeyRaidMedals, out oldR);
+                try
+                {
+                    Wallet.Gold[Wallet.KeyGachaTickets] = 3;      // 夹具字面量：与缺省 0、与其它颗 2000 都不同 ⇒ 文字即身份牌
+                    Wallet.Gold[Wallet.KeyRaidMedals] = 4;
+                    probe.Build();
+                    Check(joined(probe.transform), "2000/2000|3|4|2000|2000|2000|100",
+                          "★ 会话473 夹具④：真实 `Wallet` 记了票券 3、突袭奖章 4 ⇒ 两颗**都照显**（建表序：活动点·票券·突袭奖章·水晶·黑石·金币，energy 末尾 100）；"
+                        + "⛔ 若在顶层把额外币一律隐藏 ⇒ 实得缺 3/4 ⇒ 红；若缺省仍 2000 ⇒ 文字会是 2000 而不是 3/4 ⇒ 也红");
+                    Check(textsL2R(probe.transform).Count, 7,
+                          "★ …而且正好七颗（3/4 有余额的两颗 + 恒显三颗 + 有账的活动点 + 离线原版可见 energy）");
+                }
+                finally
+                {
+                    if (hadT) Wallet.Gold[Wallet.KeyGachaTickets] = oldT; else Wallet.Gold.Remove(Wallet.KeyGachaTickets);
+                    if (hadR) Wallet.Gold[Wallet.KeyRaidMedals] = oldR; else Wallet.Gold.Remove(Wallet.KeyRaidMedals);
+                }
+            }
+
             // ---- 几何 / 字号 / 字距 / 折行（**在夹具①那个状态上量**：文字只有 2 位 ⇒
             //      药丸正好落在原版那档最小宽 141.51，期望值是个确定的数、不用估） ----
-            // 🔴 **2026-10-14（#47）**：`EnergyInResourcesBar` 是**静态**开关（`MainMenuRuntime.cs` 那个字段）——
-            //    夹具② 在上面把它置 `true`，**只在本节末尾（收尾）复位**，而几何节正落在中间
-            //    ⇒ 不在这里显式复位，「夹具①那个状态」事实上是 **4 格** —— `Shell/MainMenuRuntime.cs` 的
-            //    `if (EnergyInResourcesBar) shown.Insert(0, EnergySpec)` 插在最前，而那一支**不看拥有量**
-            //    （拨成 0 也照插）⇒ `Check(… childCount, 3, …)` 与本节自称的状态不符。收尾那一句照旧保留。
+            // 🔴 **2026-10-14（#47）**：`EnergyInResourcesBar` 是**静态**开关（`MainMenuRuntime.cs` 那个字段，会话473 起缺省 true）——
+            //    夹具②在上面把它置 `true`，几何节要量「夹具①那三颗」的状态 ⇒ 必须在这里显式置 false：能量追加在末尾且**不看拥有量**
+            //    （拨成 0 也照插，见 `TopBar.BuildResourcesBar`）⇒ 否则容器会是 4 格，`Check(childCount, 3)` 与逐格量法全对不上。收尾还原进节前的原值。
             MainMenuRuntime.EnergyInResourcesBar = false;
             MainMenuRuntime.ClearCounterForTest();
             MainMenuRuntime.ForceCounterForTest(MainMenuRuntime.CurGold, 11, null);
@@ -2209,7 +2241,7 @@ public static class MainMenuScene
             //    写在 `资料/普查产出_1013/W374_资源计数器.md` §六。
 
             // 收尾：夹具全还原 + 拆掉探针（⛔ 别把它留在场景里）
-            MainMenuRuntime.EnergyInResourcesBar = false;
+            MainMenuRuntime.EnergyInResourcesBar = keepEnergyFlag;   // 🆕 会话473：还原进节前的原值（缺省 true），⛔ 不再写死 false 污染后续断言
             MainMenuRuntime.ClearCounterForTest();
             Object.DestroyImmediate(pgo);
             // 🔴 **2026-10-24（E14）**：**把真顶栏那份 `Parts` 还回去** —— 见本节开头那段

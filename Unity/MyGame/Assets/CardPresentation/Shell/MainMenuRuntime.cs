@@ -2170,14 +2170,17 @@ namespace CardPresentation
         {
             new CounterSpec { Currency = CurCampaignPoints, Icon = "40K_genearl_icon_Campaign_points",
                               WalletKey = Wallet.KeyCampaignPoints, MaxAmount = 2000 },
+            // 🆕 会话473：票券/突袭奖章仍挂同一权威键，但 `Wallet` 对**未记账**的这两格缺省 = 0（`Wallet.StartAmountOf`）⇒ 新档 `ShouldShow` 为 false（原版没持有不显）；
+            // 一旦 `Wallet.Grant`（奖励/购买）或显式写入有正余额，`OwnedOf > 0` 照样显示 —— ⛔ 不是在上层藏掉。
             new CounterSpec { Currency = CurGachaTickets,   Icon = "40k_topmarquee_currency_ticket",
                               WalletKey = Wallet.KeyGachaTickets, MaxAmount = 0 },
             // ⚠️ `raidMedals`（`0x3c`）：**原版图标本地没查到**（搜过全 `assets_full` 的
             //    `*/Sprite/` 与 `*/Texture2D/` 文件名里的 `medal` / `raid` / `league` / `rank` ——
             //    只有 5 张 `40k_Achievements_icon_medal{1..5}`（成就档位图）与一堆 `*_Raid_Background`，
             //    没有 `40k_topmarquee_currency_raidmedal*`）⇒ 如实写 `null`，⛔ 不猜一个名字。
-            //    🆕 会话447：图标仍缺，但记账键不再为空 —— 商店 `ShopPriceRules.WalletKeyOf(raidMedals)` 一直用 `Wallet.KeyRaidMedals`（默认 2000），
+            //    🆕 会话447：图标仍缺，但记账键不再为空 —— 商店 `ShopPriceRules.WalletKeyOf(raidMedals)` 一直用 `Wallet.KeyRaidMedals`，
             //    顶栏若不读同一个桶就会「扣了但顶栏不变」。原版「拥有 > 0 才显示」照旧经 `ShouldShow → OwnedOf` 生效。
+            //    🆕 会话473：未记账缺省 = 0（旧错 2000 ⇒ 新档画出无图标空药丸）；有正余额（发奖/购买后）仍照显。
             new CounterSpec { Currency = CurRaidMedals,     Icon = null,
                               WalletKey = Wallet.KeyRaidMedals, MaxAmount = 0 },
             new CounterSpec { Currency = CurCrystals,       Icon = "40k_topmarquee_currency_crystal",
@@ -2188,16 +2191,21 @@ namespace CardPresentation
                               WalletKey = Wallet.KeyGold, MaxAmount = 0 },
         };
 
-        /// <summary>原版 ① 那条**条件支**插在最前的那一颗（`0x48` = energy）。
-        /// 🔴 **判据在远端**：`GeneralMenuController__Initialize.c:147-205` 扫的是
-        /// `LiveOpsManager` 手里那份 live-ops 币种表（`LoadableReference.get_Reference()` 之后读 `+0x60` 那个
-        /// `Nullable&lt;int>`，与 `0x48` 比）—— 本地导出里**没有** live-ops 事件数据、后端也已关
-        /// ⇒ 我们**恒 `false`**。⚠️ 它只决定「energy 那一颗在不在、是不是排在最前」，
-        /// 与另外 6 颗的显隐/次序**无关**。自检夹具会把它打开一次（见 `Editor/MainMenuScene.cs` 那一段）。</summary>
-        public static bool EnergyInResourcesBar = false;
+        /// <summary>能量（`0x48` = 72）那一颗在不在顶栏；在的时候**追加在最后**（见 `TopBar.BuildResourcesBar`）。
+        /// <para>🔴 **2026-12-29（会话473 · 顶栏多余图标）两条判据分开记，别再混**：
+        /// ① 原版线上：`GeneralMenuController__Initialize.c:147-205` 遍历 `RewardEventHandler.GetEvents(false)`，只有某条 `RewardEvent` 的
+        ///    `currencyRequirement.Currency.Reference.type == 0x48` 才 `Insert(0, energy)`。本 build 的 `Rewards.RawEvents = []`
+        ///    （`E:/warpforge/game/Mods/WfOfflineData/responses/ExecuteCloudScript.InitializeLiveOps.json` 实读）⇒ **线上原版条件为 false**。
+        /// ② 本工程对照的「原版画面」= E:/warpforge 离线原版客户端：它的 `WfOfflineProbe/Probes/CurrencyFixProbe.cs:94-138` 在
+        ///    `ResourcesBarController.Initialize` 之后**无条件** `GetCounter(energy)`，`UpgradePanelTweaksProbe.cs:2255-2260`
+        ///    再把 energy 移到**最后一个**兄弟位；实拍 `_tmp_view/s473_main/shots/topbar_resources_zoom.png` 上排：
+        ///    Campaign · Crystals · BlackStones · Gold · **青色电池 100**。⇒ 复刻要对齐可见原版，默认 **true（追加在末尾）**，未持有也显示
+        ///    （与 `Insert` 一样不看拥有量）。能量读数走原版 `EnergyContext` 缺省 **100**（`OwnedOf` / `Wallet.KeyEnergy` 缺省同值）。
+        /// ⚠️ 置 false ⇒ 不挂 energy（剩余六颗的显隐/次序照旧）；自检会临时置 false（见 `Editor/MainMenuScene.cs`，收尾还原原值）。</para></summary>
+        public static bool EnergyInResourcesBar = true;
 
-        /// <summary>同上，energy 那一颗的规格（🔴 **2026-10-17（B25）改 `public`**：`TopBar` 那条
-        /// `Insert(0, EnergySpec)` 要用它 —— 建表在那边，规格在这里，⛔ 别两边各写一份）。</summary>
+        /// <summary>同上，energy 那一颗的规格（🔴 **2026-10-17（B25）改 `public`**：`TopBar` 建表要用它 —— 建表在那边，规格在这里，⛔ 别两边各写一份）。
+        /// 🆕 会话473：`TopBar` 在 `EnergyInResourcesBar` 为真时把它**追加在末尾**（对齐 E:/warpforge 离线原版画面）。</summary>
         public static readonly CounterSpec EnergySpec = new CounterSpec
         { Currency = CurEnergy, Icon = "40k_topmarquee_currency_energy", WalletKey = Wallet.KeyEnergy, MaxAmount = 0 };   // 🆕 会话447：与 `ShopPriceRules.WalletKeyOf(energy)` 同一权威桶（原版能量走 `EnergyContext`，🔶 离线记 Wallet；是否插进资源条仍只看 `EnergyInResourcesBar`）
 
@@ -2229,6 +2237,18 @@ namespace CardPresentation
         {
             int v;
             if (_ownedForTest.TryGetValue(currency, out v)) return v;
+            if (currency == CurEnergy)
+            {
+                // 🆕 会话473：原版 `CurrencyExtensions.GetOwnedCount(energy)` 读 `EnergyContext.GetCurrentEnergy()`（`Shell/Inventory.cs` 同款；
+                // 本工程 `LiveOpsSharedDataManager.InstallDefaultContexts` 生产登记 EnergyContext，空载荷缺省 = 100）。
+                // 离线 `Wallet.KeyEnergy`（商店/旧档/自检会显式动它）若**已有显式余额**则以它为准；都没有才回落 Wallet 缺省（同为 100）。
+                if (CurrencyExtensions.EnergyOf != null) return CurrencyExtensions.EnergyOf();
+                int explicitAmt;
+                if (Wallet.TryGetExplicit(Wallet.KeyEnergy, out explicitAmt)) return explicitAmt;
+                var ec = LiveOpsSharedDataManager.TryGetContext<EnergyContext>();
+                if (ec != null) return ec.GetCurrentEnergy();
+                // 编辑期/夹具没有登记 EnergyContext ⇒ 落到下面 Wallet.Of(KeyEnergy)，缺省 EnergyStartAmount = 100（不出声、不崩）
+            }
             var s = SpecOf(currency);
             return (s == null || s.WalletKey == null) ? 0 : Wallet.Of(s.WalletKey);
         }

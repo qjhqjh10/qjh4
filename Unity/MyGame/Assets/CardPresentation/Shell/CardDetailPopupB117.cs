@@ -103,6 +103,31 @@ namespace CardPresentation
 
             // 原版菜单窗这一层**出厂就是开的**（场景 `m_IsActive: 1`）；屏幕上看不见是「教程没走到」那件事，不是本层关着。
             _menuTutObjs.gameObject.SetActive(true);
+            // 🆕 2026-12-29（会话473 · 用户报「打开大图后主卡周围浮着 Melee Attack / Ranged Attack / Health Points /
+            // Energy Cost 白字与一个灰色箭头」）：只把容器保持 active（上面那句 + 旧断言 B117F9 的 activeSelf=true）不够 ——
+            // 原版**正常运行（非教程阶段）屏幕上这四颗字 + Arrow 一颗都不画**（原版实拍 `orig_03/orig_05/orig_07`
+            // 主卡左下/右侧/创建按钮上干干净净；它们只是场景里挂着的教程标注，由 Tutorial 系统按阶段驱动显隐）。
+            // B117 当时只建不驱动 ⇒ 四字一箭头常显 = 我们多画出来的东西。现默认把两个**可见子树**整体关掉：
+            //   · `UnitObjs`（Melee Attack / Ranged Attack / Health Points 三颗 TMP）
+            //   · `EnergyText`（Energy Cost TMP + 它下面的 Arrow 灰箭头）
+            // 容器与整棵结构仍在（`FindChild(..., true)` 找得到、原版出厂态不变）；真正需要教程标注时由调用方
+            // `SetMenuTutorialObjsVisible(true)` 打开（目前没有任何生产教程阶段驱动 CardDisplay 的这组标注 ⇒ 默认恒关）。
+            SetMenuTutorialObjsVisible(false);
+        }
+
+        /// <summary>菜单大图 `TutorialObjs` 的**可视子树**（UnitObjs 三字 + EnergyText 字/箭头）显隐。
+        /// <para>容器 `TutorialObjs` 自身保持激活（原版场景出厂 `m_IsActive: 1`）；正常打开大图恒 `false`（2026-12-29 起），
+        /// 只有真正的卡面数值教学阶段才传 `true`。未建（窗没开/重建中）⇒ 安全空转。</para></summary>
+        public void SetMenuTutorialObjsVisible(bool on)
+        {
+            if (_menuTutUnit != null) _menuTutUnit.gameObject.SetActive(on);
+            if (_menuTutEnergy != null) _menuTutEnergy.gameObject.SetActive(on);
+        }
+
+        /// <summary>诊断读口：教程标注的可视子树（UnitObjs / EnergyText）此刻是否被打开；未建 ⇒ false。</summary>
+        public bool MenuTutorialObjsVisible
+        {
+            get { return _menuTutUnit != null && _menuTutUnit.gameObject.activeSelf; }
         }
 
         /// <summary>建 `Card Display/EffectList`（原版菜单窗 `m_IsActive: 0`）。结构照战斗窗那件的**同一棵**：

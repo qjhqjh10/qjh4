@@ -155,6 +155,13 @@ namespace CardPresentation
         /// 同一队列里谁盖谁不可控（这工程踩过三次，见 `资料/已知的坑.md`）。</summary>
         public const int QPagePanel = 3030, QPageSdf = 3031, QPageRow = 3032,
                          QPageText = 3033, QPageOverlay = 3034;
+        /// <summary>🆕 **会话474**：张数条（底图 / 文字）的队列 —— **低于 `CardView.QCard`(3000)、高于整窗背景 2940**。
+        /// <para>判据 = 原版 `Collection Card` prefab（`menu_dump.py bundle_menus_assets_all "Collection Card" --depth 3`）：
+        /// `Content` 的孩子序 **`Counter`(0) → `CardUI`(1)**（`Counter` 下挂 `Text (TMP)`）⇒ 整条张数条**先画**，
+        /// `CardUI`（含 `2DCard/Front/Rarity` 稀有度宝石与卡框底边）**后画、盖在条上**。
+        /// 我们原来把条/字放在 `QPageRow/QPageText`(3032/3033) ⇒ 条压在卡体上把宝石下半截挡掉（用户 2026-12-29 报）。
+        /// 底图 2998 &lt; 文字 2999 &lt; 卡 3000 &lt; 可升级流光/ban 徽标 3034：层次 = 条 → 条字 → 卡体(含宝石) → 流光。</para></summary>
+        public const int QPageCounterBar = CardView.QCard - 2, QPageCounterText = CardView.QCard - 1;
         /// <summary>筛选栏的层**在整页之上**（原版兄弟序里 `Card Filters` 排在 `Collection Display` **之后** ⇒ 压在卡池上）。
         /// ⚠️ 队列要**高过卡池那一整片**（`CardView` 的层走材质默认 3000、页底板 3030）—— 用 3040 段。</summary>
         public const int QFlt = 3040, QFltRow = 3041, QFltIconTop = 3042, QFltText = 3043, QFltHit = 3044;
@@ -303,20 +310,87 @@ namespace CardPresentation
             return new PxRect(cell.x1, cell.y1, cell.x2, cell.y2);
         }
 
-        // ============================================================ 🆕 2026-12-27（会话452 续）· 卡面「可升级」高亮
-        /// <summary>可升级高亮着色蒙版（🔶 自己设计非原版：由原版 `Card_Ready_For_Level_Up.png` 的 alpha 轮廓派生：RGB 全白、alpha 照抄。
-        /// 原版 `BasicCardUI.cardUpgradeHighlight` 用的是该 sprite + 自定义 RGB 流光 shader `Everguild/UI/Card Ready for level up`；
-        /// 本工程没有那个 shader（AssetRipper 导出是 DummyShaderTextExporter 桩、D4 同名材质是 URP/Unlit 占位）⇒ 用这张内嵌蒙版 + `CardReadyHighlightPulse` 本地近似）。
-        /// 放在 `Resources/Art/ui_menu/`，Player/批处理都走 `Art(name)`。</summary>
-        public const string UpgradeReadyMaskArt = "Card_Ready_For_Level_Up_GlowMask";
+        // ============================================================ 🆕 2026-12-27（会话452 续）· 卡面「可升级」整卡流光
+        // 🔴 2026-12-29（会话473）订正：旧实现（派生白色蒙版 `Card_Ready_For_Level_Up_GlowMask` + `CardReadyHighlightPulse` 粉紫呼吸）
+        //   是 🔶 本地近似（只取 alpha、颜色循环是编的），已**整条删除**。现用**原版三件套**：
+        //     ① 原版 RGBA 贴图 `Card Ready For Level Up.png`（工程内 `Resources/Art/ui_menu/Card_Ready_For_Level_Up.png`，与导出件逐像素一致；
+        //        R/G/B/A 是四张稀疏掩码，四次独立采样各取一个通道）；
+        //     ② 原版 shader `Everguild/UI/Card Ready for level up` 的逐式搬运 → `Resources/Shaders/CardReadyForLevelUp.shader`；
+        //     ③ 原版材质 `UI Card Ready For Level Up.mat` 的实测参数 → 下面 `UpgradeReady*` 常量，`CreateUpgradeReadyMaterial()` 统一写入。
+        //   判据：`E:/warpforge/03_反编译/ruri_shaders/ruri_out_1020_rootshaders/ExportedProject/Assets/119980b11454544b89807856ebde5f06.shader`
+        //         + 同名目录 `Sub0_Pass0_Vertex_b1.hlsl` / `Sub0_Pass0_Fragment_b7.hlsl`；`d:/2/tools/assetripper_out/ExportedProject/Assets/UI Card Ready For Level Up.mat`。
+        /// <summary>原版可升级流光贴图名（`Resources/Art/ui_menu/` 下、原版空格换下划线；与开包窗 `Card Ready for level up` 用的是同一张原图）。
+        /// ⛔ 不是旧派生蒙版 `Card_Ready_For_Level_Up_GlowMask`（那个文件留着但已无任何消费者）。</summary>
+        public const string UpgradeReadyArt = "Card_Ready_For_Level_Up";
+        /// <summary>本工程里的原版流光 shader（`Resources/Shaders/CardReadyForLevelUp.shader`）。</summary>
+        public const string UpgradeReadyShaderName = "CardPresentation/CardReadyForLevelUp";
+        /// <summary>原版 prefab 子件名（`Collection Card ▸ CardUI ▸ Card Ready for level up`），也是我们建的 quad 名。</summary>
+        public const string UpgradeReadyObjectName = "Card Ready for level up";
+        /// <summary>高亮层渲染队列 = `QPageOverlay`(3034)：压在卡面（3000）与张数条（2998/2999，会话474 起改到卡体之下）之上、低于筛选抽屉（3040）。</summary>
+        public const int UpgradeReadyQueue = QPageOverlay;
         /// <summary>原版 prefab（`Collection Card.prefab` ▸ `CardUI ▸ Card Ready for level up`）的 RectTransform 实读：
         /// 锚 (0.5,0.5)、pivot (0.5,0.5)、`anchoredPosition=(0, 0.0168)`、`sizeDelta=(1.7831, 2.7378)`、scale 1。
         /// 父 `CardUI` 的卡体名义尺寸 = `CardView.Width × CardView.Height` = 2.0927 × 3.3313 ⇒ 三个归一化比例：宽 0.8521、高 0.8218、中心上移 0.00504·H。</summary>
         public const float UpgradeReadyW = 1.7831f, UpgradeReadyH = 2.7378f, UpgradeReadyDy = 0.0168f;
-        static bool _upgradeMaskWarned;
+
+        // ---- 原版材质 `UI Card Ready For Level Up.mat` 的 `m_Colors` 实测值（⛔ 别按截图调色；逐位照导出件）----
+        /// <summary>`_Color` = 材质 HDR Tint（乘在顶点色上）。</summary>
+        public static readonly Color UpgradeReadyTint = new Color(3.953349f, 3.953349f, 3.953349f, 1f);
+        /// <summary>`_ColorR`：R 通道层色（HDR）。</summary>
+        public static readonly Color UpgradeReadyColorR = new Color(0.6399964f, 0.25663045f, 0.6886792f, 0.57254905f);
+        /// <summary>`_ColorG`：G 通道层色（HDR）。</summary>
+        public static readonly Color UpgradeReadyColorG = new Color(0.93691725f, 0.36405307f, 0.9528302f, 0.8f);
+        /// <summary>`_ColorB`：B 通道层色（HDR）。</summary>
+        public static readonly Color UpgradeReadyColorB = new Color(0.7619512f, 0.09803921f, 1f, 1f);
+        /// <summary>`_ColorA`：A（alpha）通道层色（HDR）。</summary>
+        public static readonly Color UpgradeReadyColorA = new Color(0.03239003f, 0.39375192f, 0.7490196f, 1f);
+        /// <summary>`_SpeedScaleLayerR` = (speedX, speedY, scaleX, scaleY)：x 吃 `_Time.x`(=t/20)、y 吃 `_Time.y`(=t)。</summary>
+        public static readonly Vector4 UpgradeReadySpeedR = new Vector4(0f, -0.2f, 1.72f, 1f);
+        public static readonly Vector4 UpgradeReadySpeedG = new Vector4(0f, -1f, 3f, 3f);
+        public static readonly Vector4 UpgradeReadySpeedB = new Vector4(0f, -0.4f, 1f, 2f);
+        public static readonly Vector4 UpgradeReadySpeedA = new Vector4(0f, -0.5f, 1.54f, 1.83f);
+        /// <summary>`_VerticalFadeRedGreen`：R 层 fade 用 (x,y)，G 层用 (z,w)。</summary>
+        public static readonly Vector4 UpgradeReadyFadeRedGreen = new Vector4(0.27f, 0.64f, 0.46f, 0.85f);
+        /// <summary>`_VerticalFadeBlueAlpha`：B 层 fade 用 (x,y)，A 层用 (z,w)。</summary>
+        public static readonly Vector4 UpgradeReadyFadeBlueAlpha = new Vector4(0f, 0.95f, 0.47f, 0.83f);
+        /// <summary>`_BottomFade`：四层共用的底边渐显 (lo,hi)。</summary>
+        public static readonly Vector4 UpgradeReadyBottomFade = new Vector4(0f, 0.1f, 0f, 0f);
+
+        static bool _upgradeArtWarned, _upgradeShaderWarned;
         /// <summary>建出来的可升级高亮层累计数（自检用；重建会再建）。</summary>
         public static int UpgradeHighlightBuilt { get; private set; }
         public static void ResetUpgradeHighlightBuiltForTest() { UpgradeHighlightBuilt = 0; }
+
+        /// <summary>原版流光材质工厂 —— **张牌页 / 风格页 / 自检共用的唯一入口**：`new Material(shader)` 后把原版 `.mat` 的实测参数逐条写进去
+        /// （`_MainTex` = 原版 RGBA 贴图）。取不到 shader 返回 null（调用方出声并跳过，⛔ 不静默给白图）。
+        /// <para>⚠️ **每次调用返回一份独立实例**（不是全局共享一份）：原版每格是独立 `Image`、淡入走各自顶点色；本工程 `CellFade.SetAlpha`
+        /// 走 `ImageQuad.SetTint` → `sharedMaterial.color`（= `_Color`）。若所有格共享一份材质，首屏错峰入场的 0.7 s 里后一格会把前一格的
+        /// `_Color.a` 盖掉。着色器动画本身只吃全局 `_Time`，与材质实例无关 ⇒ 各格仍同相位。入场结束 `CellFade` 会把基线 `_Color`（HDR）原样写回。</para></summary>
+        public static Material CreateUpgradeReadyMaterial()
+        {
+            var sh = Shader.Find(UpgradeReadyShaderName);
+            if (sh == null) return null;
+            var mat = new Material(sh);
+            mat.name = "UI Card Ready For Level Up";
+            var tex = CardArt.MenuUi(UpgradeReadyArt);
+            if (tex != null) mat.SetTexture("_MainTex", tex);
+            // 属性名逐字照原版 shader 的 Properties / cbuffer（类型：Color 用 SetColor，Vector 用 SetVector）。
+            mat.SetColor("_Color", UpgradeReadyTint);
+            mat.SetColor("_ColorR", UpgradeReadyColorR);
+            mat.SetColor("_ColorG", UpgradeReadyColorG);
+            mat.SetColor("_ColorB", UpgradeReadyColorB);
+            mat.SetColor("_ColorA", UpgradeReadyColorA);
+            mat.SetVector("_SpeedScaleLayerR", UpgradeReadySpeedR);
+            mat.SetVector("_SpeedScaleLayerG", UpgradeReadySpeedG);
+            mat.SetVector("_SpeedScaleLayerB", UpgradeReadySpeedB);
+            mat.SetVector("_SpeedScaleLayerA", UpgradeReadySpeedA);
+            mat.SetVector("_VerticalFadeRedGreen", UpgradeReadyFadeRedGreen);
+            mat.SetVector("_VerticalFadeBlueAlpha", UpgradeReadyFadeBlueAlpha);
+            mat.SetVector("_BottomFade", UpgradeReadyBottomFade);
+            // 🔶 工程侧声明（原版由 uGUI 写、普通 RGBA sprite 恒 0）：显式钉成 0，别赌未绑定 uniform。
+            mat.SetVector("_TextureSampleAdd", Vector4.zero);
+            return mat;
+        }
 
         /// <summary>🆕 452：高亮层在**画布坐标**里的矩形（输入 = 该卡实际卡体矩形：张牌页 = `CardsCardRect(cell)`；风格页 = 整格）。纯函数，自检用。</summary>
         public static PxRect UpgradeReadyRect(PxRect cardR)
@@ -403,11 +477,25 @@ namespace CardPresentation
                 return;
             }
             var bar = CardsCounterRect(cell);
-            // 渲染队列：**必须压在卡之上**（原版兄弟序里 `Counter` 排在 `CardUI` 之后 ⇒ 画在卡上面）。
-            // 卡走 `CardView` 的默认 3000 ⇒ 这条用页内的 `QPageRow/QPageText`（3032/3033，> 3000；
-            // 又低于筛选栏那一段 3040+，所以抽屉打开时照样压得住它）。
-            var q = Rect(parent, CardsCounterSprite, bar, "Counter " + i, QPageRow, null, true);
+            // 🔴🔴 **会话474 订正（铁律 5 · 就地翻案）**：旧注释写「渲染队列必须压在卡之上（原版 Counter 排在 CardUI 之后）」——
+            //   **两句都反了**。原版 prefab `Collection Card` 现读（`menu_dump.py bundle_menus_assets_all "Collection Card" --depth 3`）：
+            //     `Content`(1) 的孩子序 = **`Counter`(2) → `CardUI`(2)**；`CardUI` 下的 `2DCard/Front` 才是卡框+稀有度宝石 `_gem`。
+            //   ⇒ **Counter 先画、CardUI 后画**；实拍 `orig_01_collection_cards.png`：红条只从卡框金属底边下方露出、
+            //     绿宝石整颗压在红条上（y410…429），`x7` 白字在宝石下方的条内（y≈431…443）。D4 旧图（`new_06`）反过来：
+            //     条压在卡体上，宝石只剩 tip.y412…419 露在条外，x2/x4 与宝石下半截重叠 —— 正是用户报的「拥有数挡住稀有度宝石」。
+            //   修 = 底图/文字队列都落到 `CardView.QCard`(3000) **之下**（`QPageCounterBar` 2998 / `QPageCounterText` 2999；
+            //   仍高于整窗背景 2940）⇒ 条 → 条字 → 卡体（含宝石）→ 可升级流光(3034) 的层次与原版兄弟序一致。
+            //   ⚠️ 本条只改**层次**：矩形/字号/文案/置灰一个字节不动（`CardsCounterRect` / `CardsCounterTextRect`）。
+            var q = Rect(parent, CardsCounterSprite, bar, "Counter " + i, QPageCounterBar, null, true);
             if (q == null) return; if (!CardOwned(def) || IsCardBanned(def)) q.SetGrey(1f);   // = 整条在视口外（正常，见上 ②）· 🔴 2026-11-03（B121-COLL-08）：原版未拥有/禁卡时**张数条也灰**（`CardCollectionDisplay__SetCell.c` 中段 `ToggleGreyScale(…, owned<1, …)`）；`ImageQuad.SetGrey` 与 `CardView.SetGrey` 同算式（同一物理行追加）
+            // 🔴 **会话474 · 原版 `/Counter` 的 `UIFlippable(m_Horizontal=0, m_Veritical=1)`**（MB pid `-1988536361182235304`，
+            //   挂在 RT pid `-5006247910548507304` = `Collection Card/Content/Counter`）⇒ 底图**上下翻**。
+            //   `40K_main_deck_card_counter.png`（116×36）存的是**亮边在上、向下渐隐**；原版实拍是**上端很淡、底部亮红描边**
+            //   （`orig_01` x370：y425 R=58 → y444 R=113 → y445 亮边 R=165 → y446 收边）。D4 旧图 `new_06` 相反（y420 R≈197 亮边在上、
+            //   y444 R≈57）⇒ 必须把底图 uv 的 v 方向翻过来（`v → v+height, height → −height`；只翻底图，子件文字不翻）。
+            //   用 `q.UvRect` 而不是 (0,1,1,-1)：`Rect` 若因视口做了部分裁切，`UvRect` 已经是裁剩那一块，按同块上下镜像才不串纹。
+            var buv = q.UvRect;
+            q.SetUvRect(new Rect(buv.x, buv.y + buv.height, buv.width, -buv.height));
             var tr = CardsCounterTextRect(bar);
             // 🔴 **2026-10-09（A1173）**：原版这颗开了 autosize、`m_fontSizeBase = 32`（框只有 22.69 高 ⇒
             //   运行时会被压小）。**这四个数现在直接喂 `Text` 的形参**（口径 = 原版 prefab 的字段值）；
@@ -420,7 +508,7 @@ namespace CardPresentation
                           wrapPx: tr.W, autoMinPx: CardsCounterFontMin, autoMaxPx: CardsCounterFontMax,
                           autoBasePx: CardsCounterFontMax, face: TmpFont.Face.LatinCardBody);
             if (lb == null) return;
-            lb.SetRenderQueue(QPageText);
+            lb.SetRenderQueue(QPageCounterText);   // 会话474：条字也在卡体之下（原版 Counter 整支排在 CardUI 之前）—— 否则白字会压在宝石尖上
             // 纵向档 = 原版 `m_VerticalAlignment = 4096 (Midline)`；
             // 水平档 = `2 (Center)` = `TmpFont.NewText` 的出厂档 ⇒ **不调** `Align*`（调了反而偏）。
             MenuDraw.SetVAlign(lb, Label.VAlign.Midline, tr);
@@ -647,7 +735,13 @@ namespace CardPresentation
 
         /// <summary>每帧推一次抽屉动画（原版是 DOTween 的 0.3 秒）。
         /// ⚠️ 批处理下这个方法**不会**被调用（没有帧循环）—— 那是预期的，见上面那段。</summary>
-        void Update() { TickDrawers(Time.deltaTime); }
+        void Update()
+        {
+            TickDrawers(Time.deltaTime);
+            // 🆕 会话474：卡片详情等弹窗把本窗压到背景时悬停已由 `ToBackground` 挂起；回到前台若 `ToFocus` 那条同步路没接回来
+            //   （例：详情窗没开成 / 管理器缺失），这里每帧兜底一次。`ResumeCardHoverAfterModal` 幂等、只在挂起时干活。
+            if (_hoverSuspendedByModal && CurrentState == WindowState.Open) ResumeCardHoverAfterModal();
+        }
 
         /// <summary>推一帧：每一份还在动的抽屉各走 `dt / FltAnimTime` 的进度。
         /// 自检直调它做确定性推进（`TickDrawers(0.15f)` ⇒ 进度 +0.5）。</summary>
@@ -1602,6 +1696,7 @@ namespace CardPresentation
         {
             var vp = holder.Find("Viewport");
             var parent = vp != null ? vp : holder;
+            CancelCardHover();          // 🆕 会话474：本趟要销毁全部 `CardHit_*`、复用池里 CardView ⇒ 先把亮着的悬停描边关掉并清账（挂起位保留：若是弹窗回前台触发的重建，`ToFocus` 随后恢复悬停）
             // 🔴 **2026-10-17（T09 第 1 步）：池化** —— 只清「每趟重建」的两类（张数条 + 命中区），
             //    `CardView` 留在池里复用。原来这里把 `parent` 下**所有孩子**（含 18 张卡）销毁再重建，
             //    而滚动回调的阈值只有 **0.01 px**（`MenuScroll`）⇒ 拖一下 = 18 × 2.6 s ≈ **49 秒**。
@@ -2479,8 +2574,11 @@ namespace CardPresentation
             //   ⚠️ 图与框同比例（都 512×128 = 4.0）⇒ `keepAspect` 传哪一档画出来都一样；
             //      原版那颗 `Image.m_PreserveAspect` 的值**本地没有判据**，如实记在这里，别当原版值。
             BuildStyleLogo(page);
-            Rect(page, "40k_main_line", new PxRect(StyleSep1L, StyleSep1T, 1920.01f, StyleSep1B),
-                 "Separator Line (1)", QPageRow);
+            // 🔴 会话474：`Alternate Art Tab ▸ Header ▸ Separator Line (1)` 原版 = Image Sliced
+            //   （`40k_main_line` 171×6 · `m_Border (80,0,80,0)` · `ppuMul 0.75`；`menu_dump.py … "Collection Menu Variant"` 现读）。
+            //   旧 `Rect` 单块拉伸把端帽也拉长成屏幕中央一团亮；改走 `Nine`（与四页页头同一条几何常量）。
+            Nine(page, "40k_main_line", new PxRect(StyleSep1L, StyleSep1T, 1920.01f, StyleSep1B),
+                 SepLineBorder, QPageRow, null, true, "Separator Line (1)", SepLineBorderOutPx, SepLineTexW, SepLineTexH);
 
             // ---- 网格 ----
             var holder = Node(page, "Scroll View", StyleView);
@@ -2702,6 +2800,7 @@ namespace CardPresentation
         {
             var vp = holder.Find("Viewport");
             var parent = vp != null ? vp : holder;
+            CancelCardHover();          // 🆕 会话474：同卡池页 —— 销毁 `AltArtHit_*` 前先把悬停描边关掉并清账（挂起位保留）
             // 🔴 **2026-10-18（本批 · T09 / `A1813`）：池化** —— 只清「每趟重建」的命中区（`AltArtHit_*`）；
             //    `CardView` 留在 `_stylePool` 里复用。原来这里把 `parent` 下**所有孩子**（含一屏异画卡）
             //   `DestroySafe` 再逐格 `CardView.Create`，而 `StyleScroll.OnChanged` 的阈值只有 **0.01 px**
@@ -3545,6 +3644,7 @@ namespace CardPresentation
 
         public override void Open()
         {
+            CancelCardHover(); _hoverSuspendedByModal = false;   // 🆕 会话474：新开/重开 = 悬停/挂起都从零起
             // 🆕 **2026-10-12（`A1628`）计时探针** —— 真机实测「点收藏 ⇒ 整个 player 假死约 50 秒」
             //   （点完 `Get-Process` 读到 `Responding: False`、工作集 1.8 GB，约 50 s 后回 `True`(0.9 GB)；
             //    期间三张截图逐像素一致、**一条日志都没有**）。判据与已排除项 → `BuildWatch` 的注释。
@@ -3627,6 +3727,25 @@ namespace CardPresentation
 
         /// <summary>页头那条分隔线（`Header/Separator Line`，四页同值）。</summary>
         public const float HdrSepT = 150.94f, HdrSepB = 160.94f;
+
+        // ============================================================ 🆕 会话474 · 横线 / 张数条 / 悬停三处观感订正
+        //   ① 横线：原版四页 + 风格页换风格条下方那条 `Separator Line` 都是 **`Image.Type = Sliced`**
+        //      （`menu_dump.py bundle_menus_assets_all "Collection Menu Variant"` 现读）：
+        //        sprite `40k_main_line` 171×6 · `m_Border = (80,0,80,0)` · `m_PixelsPerUnitMultiplier = 0.75` ·
+        //        Image `m_Color` 白。→ 画出来的左右端帽 = `80 ÷ 0.75 = 106.6667` 设计 px，上下 border 0
+        //        ⇒ 只有中间一行、共 **3 块**（`_01/_11/_21`，与卡组编辑窗 `DeckRuntime` 的 `hdr_sep` 同款）。
+        //      ⚠️ 贴图本身是「中间最亮、两端渐暗」的 171px 亮条：`Rect` 单块整张拉满 1752.84px 会把端帽也
+        //        拉到 ~234px/端（实测 D4 旧图只剩屏幕中央一团亮、两端发暗），**必须走九宫格 `Nine`**。
+        //   ② 张数条：`Collection Card/Content` 的兄弟序 = **`Counter`(0) → `CardUI`(1)**；`/Counter` 挂
+        //      `UIFlippable`（MB `-1988536361182235304`：`m_Horizontal=0, m_Veritical=1`）⇒ 底图**上下翻**；
+        //      卡体（含稀有度宝石）画在条之上 ⇒ 条的队列必须**低于 `CardView.QCard`(3000)**（见下面 `QPageCounter*`）。
+        public const float SepLineBorderL = 80f, SepLineBorderB = 0f, SepLineBorderR = 80f, SepLineBorderT = 0f;
+        public const float SepLinePpuMul = 0.75f;
+        public const float SepLineTexW = 171f, SepLineTexH = 6f;
+        /// <summary>原版 sprite `40k_main_line` 的 `m_Border`（左,下,右,上 · 贴图 px）。</summary>
+        public static readonly Vector4 SepLineBorder = new Vector4(SepLineBorderL, SepLineBorderB, SepLineBorderR, SepLineBorderT);
+        /// <summary>画出来的端帽长 = `m_Border ÷ m_PixelsPerUnitMultiplier`（uGUI `Image.multipliedPixelsPerUnit`）· 设计 px。</summary>
+        public static readonly Vector4 SepLineBorderOutPx = new Vector4(SepLineBorderL / SepLinePpuMul, SepLineBorderB, SepLineBorderR / SepLinePpuMul, SepLineBorderT);
 
         /// <summary>🆕 **2026-10-17（`A1642`）**：页头**容器** `Header` 的原版矩形 =
         /// **167.2, 70.9 → 1920.0, 155.9**（1752.83 × 85.00）。
@@ -3731,7 +3850,14 @@ namespace CardPresentation
                 if (fltWb != null && btnQ != null) fltWb.TintOn(btnQ);
             }
 
-            Rect(header, "40k_main_line", new PxRect(167.17f, HdrSepT, 1920.01f, HdrSepB), "Separator Line", QPageRow);
+            // 🔴 **会话474**：页头分隔线 = 原版 `Image.Type = Sliced`（不是 Simple 拉伸）——
+            //   `40k_main_line 171×6 · 九宫 (80,0,80,0) · ppuMul 0.75`（`menu_dump.py bundle_menus_assets_all "Collection Menu Variant"` 四页逐颗现读同值；
+            //   先例 = `DeckRuntime.BuildHeader` 的 `hdr_sep`）。`sprite` 的端帽在纹理里就带渐隐：按 80px 切、画出 `80÷0.75=106.67px`，
+            //   中段 11px 近白拉满整行 ⇒ 长横线从 167.17 一直到 1920.01 平直，只在两端 ~106.67 设计 px 收光（原版实拍 x≈180→222 / 1525→1600 屏 px）。
+            //   ⛔ 别退回 `Rect(...)`：整张 171px 的「中间亮」拉成 1752px ⇒ 两翼 2/3 都发暗，正是用户报的「横线比原版短」。
+            //   上下 border = 0 ⇒ 只建 3 块（`_01/_11/_21`）；`Deck / Cards / Cosmetics / Styles` 四页都走这一行。
+            Nine(header, "40k_main_line", new PxRect(167.17f, HdrSepT, 1920.01f, HdrSepB),
+                 SepLineBorder, QPageRow, null, true, "Separator Line", SepLineBorderOutPx, SepLineTexW, SepLineTexH);
 
             // `Header ▸ Filters`（原版 `GridLayoutGroup` 85×70 / 5,0 · count 1 · MiddleLeft · **CSF(MinSize)**；唯一子件
             // `Clear Filter Button` 带 `LayoutElement.m_IgnoreLayout = 1` ⇒ 不被布局组排、不计入 CSF ⇒ 空着时容器宽 **0**
@@ -5202,13 +5328,110 @@ namespace CardPresentation
         }
         public static void SetHoverSuppressedForTest(bool on) { _hoverSuppressedForTest = on; }
 
+        // ============================================================ 🆕 会话474 · 悬停「唯一在场者」+ 模态挂起/回前台恢复
+        //   原版：`CollectionItem.OnPointerEnter` → `HoverHighlight(true)`、`OnPointerExit` → `false`；
+        //   点开卡片详情时 `CardDisplayWindow`（整屏压暗层 `Menu Dark Background` 可吃射线）盖在卡格上方 ⇒
+        //   UGUI `EventSystem` 下一拍就给卡格派 `OnPointerExit`（悬停描边淡出）；关闭详情后鼠标若仍在卡上，
+        //   `EventSystem` 会重新派 `OnPointerEnter`（描边重新亮起）。
+        //   我们：`PointerLayer` 只在**指针移动 / 滚动**时重算 `_hover`，弹窗开关本身不派发 ⇒ 点开详情后
+        //   `new_07_detail.png` 左后第一张卡（被压暗层盖住）仍亮着 #0080FF 青边。修 = ① 记下当前亮着的那一格；
+        //   ② `ToBackground` / `OpenCardDetail` 把它关掉并挂起（弹窗期间不再点亮）；③ `ToFocus` 回前台时——
+        //   若输入层仍认为这一格悬停（指针没动、`WindowButton.Hovered` 仍真）直接重新点亮；否则按当前指针
+        //   调 `PointerLayer.HoverAt` 走一遍**真正的** Enter/Exit（重建过格子后也能落到新命中的那张）。
+        //   ⚠️ 卡组格（CollectionDeck，scale 1.05）与卡背格不走这里（它们不是 CardView）；本组只管 `AttachCardHover` 的卡牌/异画格。
+        CardView _hoverCardView;          // 目前描边亮着的卡（null = 没有）
+        Transform _hoverCardHit;          // 它的命中区（`CardHit_*` / `AltArtHit_*`）
+        bool _hoverSuspendedByModal;      // 被弹窗压到背景时挂起，回前台恢复
+
+        /// <summary>把当前亮着的卡格悬停关掉并清账（重建格子 / 关窗时用；不动挂起位）。</summary>
+        void CancelCardHover()
+        {
+            if (_hoverCardView != null) _hoverCardView.SetHoverHighlight(false);
+            _hoverCardView = null;
+            _hoverCardHit = null;
+        }
+
+        /// <summary>弹窗打开 / 本窗被压到背景：清掉背景卡的悬停描边并挂起（保留 `_hoverCardView/_hoverCardHit` 供回前台对账）。</summary>
+        void SuspendCardHoverForModal()
+        {
+            _hoverSuspendedByModal = true;
+            if (_hoverCardView != null) _hoverCardView.SetHoverHighlight(false);
+        }
+
+        /// <summary>回前台：恢复被模态窗挂起的卡格悬停。返回 true = 已有一格重新点亮。
+        /// 返回 false 且 `_hoverSuspendedByModal` 仍为真 = 指针还按着（`HoverSuppressed`，原版 `pointerDrag != null` 不收）⇒ 下一帧再试。</summary>
+        bool ResumeCardHoverAfterModal()
+        {
+            if (!_hoverSuspendedByModal) return false;
+            if (HoverSuppressed) return false;                       // 仍按住：保持挂起，等松手
+            // ⚠️ 先撤挂起位再跑任何 HoverAt：它会同步调 `WindowButton.Enter → wb.onEnter`，而 onEnter 的闸看的就是这个位
+            //    （不先清零 ⇒ 回前台这次重新进入会被自己的挂起闸挡掉）。挂起位只恢复一次：本帧没命中就等下一次真实 Enter。
+            _hoverSuspendedByModal = false;
+            // 路 A：指针全程没动 —— PointerLayer 的悬停件仍是原来那一颗、`Hovered` 仍为真（我们只是把描边目标清了）⇒ 直接按原版 OnPointerEnter 重亮。
+            var trackedWb = _hoverCardHit != null ? _hoverCardHit.GetComponent<WindowButton>() : null;
+            if (trackedWb != null && trackedWb.Hovered && _hoverCardView != null)
+            {
+                _hoverCardView.SetHoverHighlight(true);
+                return true;
+            }
+            // 路 B：弹窗期间指针动过 / 回前台时格子被 `ToFocus → RefillCollectionForFocus` 重建过 ⇒ 让输入层按当前指针重算一次。
+            if (Application.isPlaying && Input.mousePresent)
+            {
+                var pl = Object.FindFirstObjectByType<PointerLayer>();
+                if (pl != null)
+                {
+                    Vector3 wp = LayoutSpace.ScreenToWorld(Input.mousePosition, LayoutSpace.Cam);
+                    Vector2 px = MenuDraw.PixelOfDesign(wp);
+                    pl.HoverAt(px.x, px.y);                          // 内部：旧件 Exit（若非同一颗）→ 新件 Enter（→ 我们的 onEnter 点亮）
+                    return _hoverCardView != null;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>被更高优先级窗压到背景（原版 `ToBackground`）：先清悬停。开卡片详情走的就是这一跳（`WindowsManager.OpenWindow` 弹窗支）。</summary>
+        public override void ToBackground()
+        {
+            SuspendCardHoverForModal();
+            base.ToBackground();
+        }
+
+        /// <summary>回前台（原版 `ToFocus`）：重灌当前页后，把被弹窗挂起的悬停按原版 EventSystem 的重新进入语义接回来。</summary>
+        public override void ToFocus()
+        {
+            base.ToFocus();
+            if (_hoverSuspendedByModal) ResumeCardHoverAfterModal();
+        }
+
+        /// <summary>自检口：接生产同一条 `AttachCardHover`（独立夹具用）。</summary>
+        public void AttachCardHoverForTest(Transform hit, CardView v) { AttachCardHover(hit, v); }
+        /// <summary>自检口：调生产同一个 `ResumeCardHoverAfterModal`（批处理里 `Update` 不跑）。</summary>
+        public bool ResumeCardHoverAfterModalForTest() { return ResumeCardHoverAfterModal(); }
+        /// <summary>自检读口：悬停是否仍挂着「等回前台恢复」。</summary>
+        public bool HoverSuspendedForTest { get { return _hoverSuspendedByModal; } }
+        /// <summary>自检读口：目前亮着的那一格（没有 = null）。</summary>
+        public CardView HoveredCardViewForTest { get { return _hoverCardView; } }
+
         void AttachCardHover(Transform hit, CardView v)
         {
             if (hit == null || v == null) return;
             var wb = hit.GetComponent<WindowButton>();
             if (wb == null) return;
-            wb.onEnter = () => { if (v != null && !HoverSuppressed) v.SetHoverHighlight(true); };
-            wb.onExit = () => { if (v != null) v.SetHoverHighlight(false); };
+            wb.onEnter = () =>
+            {
+                if (hit == null || v == null) return;
+                if (_hoverSuspendedByModal || HoverSuppressed) return;   // 弹窗压着 / 拖拽按住 ⇒ 不收悬停（原版 OnPointerEnter 首句 pointerDrag != null 直接 return）
+                // 同一时刻只亮一格：万一旧格的 OnPointerExit 丢了，在这里收掉旧描边（否则旧格会一直亮着）。
+                if (_hoverCardView != null && !ReferenceEquals(_hoverCardView, v)) _hoverCardView.SetHoverHighlight(false);
+                _hoverCardView = v;
+                _hoverCardHit = hit;
+                v.SetHoverHighlight(true);
+            };
+            wb.onExit = () =>
+            {
+                if (v != null) v.SetHoverHighlight(false);
+                if (_hoverCardView == v || _hoverCardHit == hit) { _hoverCardView = null; _hoverCardHit = null; }
+            };
         }
 
         /// <summary>🆕 **2026-10-19（界面线尾巴 · `WildcardDisplay` 徽记）**：把 `WIldcard Display ▸ Army Icon`
@@ -5501,6 +5724,11 @@ namespace CardPresentation
             //   （判据 `WildcardTutorialManager` 那一支；我们的等价口在 `WildcardTutorial.NotifyCardDisplayOpened`）。
             WildcardTutorial.NotifyCardDisplayOpened();
             if (card == null) { Debug.LogWarning("[Collection] 没有卡可展示"); return null; }
+            // 🆕 **会话474（用户报「打开大图时背景卡仍有悬停青色电弧」）**：点开的瞬间就按原版 `EventSystem` 的语义
+            //   把背景卡格的悬停描边目标清到 0（原版新弹窗的整屏压暗层吃掉射线 ⇒ 底层卡格立刻收 OnPointerExit）。
+            //   挂起位让弹窗期间不再点亮；关窗时 `ToFocus` / `Update` 的 `ResumeCardHoverAfterModal` 按当时指针恢复。
+            //   ⚠️ 放在 `Manager == null` 早退之前：调用意图已是开详情，悬停不该留在屏幕上（独立夹具也能走同一条生产口）。
+            SuspendCardHoverForModal();
             // 🆕 **2026-10-19（界面线尾巴 · 铁律 11）**：原版「开卡片详情 ⇒ 徽记换成**那张卡**的阵营」
             //   （`DeckEditingWindow__OpenCardInformation.c:35`：`WildcardDisplay.Initialize(window.wildcardDisplay,
             //   card.army, 0)` 就在 `CardDisplayWindow.ShowCard` 之前一句）⇒ 本窗同一条语义接在**同一个口**
@@ -6508,6 +6736,7 @@ namespace CardPresentation
         /// 只是登记表要等到下一次 `RebuildDeckCells` 才被清。补这一条是为了**与原版同一时机**，不是修 bug。</para></summary>
         public override void Close()
         {
+            CancelCardHover(); _hoverSuspendedByModal = false;   // 🆕 会话474：关窗把亮着的悬停描边关掉、挂起位复位（⛔ 不把悬停留到下次 Open）
             PointerLayer.UnregisterDragsOwnedBy(gameObject); UnregisterOwnedScrolls();   // B108_A4（AUD03 #25）：关窗时把本窗名下的**滚动区登记**也撤掉（原来只撤拖拽）。⚠️ 不能写 `UnregisterOwnedBy(gameObject)` —— B103_R1(#29) 起 Owner 是页节点，`UnregisterOwnedBy` 按引用精确比 ⇒ 传窗根一条也撤不掉（详见 `UnregisterOwnedScrolls` 的 doc）
             UnhookWildcardUpdate(); UnhookCardsInventoryUpdate();     // B9_W63WC：`Inventories.Wildcards` 是**静态**单例 ⇒ 不退订就被按着（原版 `OnDisable` 的 `Signal.Unregister`）· Q2（第一百零九会话）：同上 —— `Inventories.Cards` 也是静态单例，卡背包信号必须跟着关窗退订
             ResetPageFiltersToFactory();   // B103_R1（AUD03 #28）：三份状态是 **static**（跨窗口实例保留），而原版关窗即 Destroy ⇒ 新实例的筛选是出厂态。⚠️ 2026-10-31（B107_W14 · 账 N84）：异画页的出厂态是 `Owned = false`（见 `AltArtInitialFilter` / `ResetPageFiltersToFactory`），⛔ 别三页一起写 `DeckFilter.None`。⛔ 别动 `ShowInCollectionOnly` / `SortByInventoryOptions` —— 那两个是口径开关、不是玩家筛选（见 `:879-884`）。
@@ -6775,29 +7004,49 @@ namespace CardPresentation
         // 我方卡体渲染高 345.728（= 格高 − 张数条，见 `CardsCardRect`）⇒ 每卡单位 345.728 ÷ 3.3313 = 103.78 px ⇒ 方叉 = 1.75 × 103.78 = **181.6 px**，中心 = 卡心（格心 − `CardsCounterH`/2）。
         // ⚠️ 徽标作 `cellT`（`Content <i>`）的子件 ⇒ 随容器一起建/销毁，**不会残留到别的卡**（判据 §三·1）。
         // 判据全文 → `资料/完全复刻/判据/B97_藏卡ban徽标_施工单.md`。对照实现 → `Deck/DeckRuntime.cs` 的 `SetPoolBanIcon`。
-        /// <summary>🆕 452 续：给**可升级**的卡格叠原版位置上的「Card Ready for level up」着色轮廓（本地近似流光，驱动见 `CardReadyHighlightPulse`）。
-        /// 判据 = `CardProgress.CanUpgrade(id, rarity)`（与详情窗「升级」/ `Upgradable only` 同一份）；不可升级的卡**不建**（不留半透明空层）。
-        /// 层压在卡面/张数条之上（QPageOverlay=3034，低于筛选抽屉 3040）；父节点 = 格子容器（随 `CellFade` 一起入场、随重建销毁）。</summary>
-        void BuildCardsUpgradeHighlight(Transform parent, int i, PxRect cardR, CardDef def)
+        /// <summary>🆕 452 续 / 473 重写：给**可升级**的卡格叠原版 `Card Ready for level up` 整卡流光（原版 RGBA 贴图 + 原版 shader 逐式搬运 + 原版材质参数）。
+        /// 判据 = `CardProgress.CanUpgrade(id, rarity, type)`（与详情窗「升级」/ `Upgradable only` 同一份）；不可升级的卡**不建**（不留空层）。
+        /// 层压在卡面/张数条之上（`UpgradeReadyQueue` = QPageOverlay=3034，低于筛选抽屉 3040）；父节点 = 格子容器（随 `CellFade` 一起入场、随重建销毁）。
+        /// 张牌页（`CardsCardRect(r)`）与风格页（整格 `r`）都调本方法 ⇒ 同一材质来源、同一 gating、同一几何函数。
+        /// ⛔ 不再挂任何驱动组件：动画是 shader 顶点里 `frac(Speed * _Time)` 的滚动采样，不需要 MonoBehaviour 逐帧 SetTint。</summary>
+        ImageQuad BuildCardsUpgradeHighlight(Transform parent, int i, PxRect cardR, CardDef def)
         {
-            if (def == null || parent == null) return;
-            if (!CardProgress.CanUpgrade(def.Id, def.Rarity, def.Type)) return;
-            if (Art(UpgradeReadyMaskArt) == null)
+            if (def == null || parent == null) return null;
+            if (!CardProgress.CanUpgrade(def.Id, def.Rarity, def.Type)) return null;
+            if (Art(UpgradeReadyArt) == null)
             {
-                if (!_upgradeMaskWarned)
+                if (!_upgradeArtWarned)
                 {
-                    _upgradeMaskWarned = true;
-                    Debug.LogWarning("[Collection] 可升级高亮蒙版 `" + UpgradeReadyMaskArt + "` 不在 Resources/Art/ui_menu ⇒ 可升级卡不显示高亮（卡面/功能不受影响）");
+                    _upgradeArtWarned = true;
+                    Debug.LogWarning("[Collection] 原版可升级流光贴图 `" + UpgradeReadyArt + "` 不在 Resources/Art/ui_menu ⇒ 可升级卡不显示流光（卡面/功能不受影响）");
                 }
-                return;
+                return null;
+            }
+            if (Shader.Find(UpgradeReadyShaderName) == null)
+            {
+                if (!_upgradeShaderWarned)
+                {
+                    _upgradeShaderWarned = true;
+                    Debug.LogWarning("[Collection] 找不到 shader `" + UpgradeReadyShaderName + "`（Resources/Shaders/CardReadyForLevelUp.shader）⇒ 可升级卡不显示流光（卡面/功能不受影响）");
+                }
+                return null;
             }
             var rr = UpgradeReadyRect(cardR);
-            var q = Rect(parent, UpgradeReadyMaskArt, rr, "Card Ready for level up", QPageOverlay, null, false);
-            if (q == null) return;
-            q.SetRenderQueue(QPageOverlay);
-            var pulse = q.gameObject.AddComponent<CardReadyHighlightPulse>();
-            pulse.Init(q, i);
+            // 仍走本窗 `Rect`（吃 RenderClip，滚出视口的部分照旧不建）；贴图 = 原版 RGBA 原图，四角顶点色出厂全白。
+            var q = Rect(parent, UpgradeReadyArt, rr, UpgradeReadyObjectName, UpgradeReadyQueue, null, false);
+            if (q == null) return null;
+            var mat = CreateUpgradeReadyMaterial();
+            if (mat == null) { DestroySafe(q.gameObject); return null; }   // 竞态兜底：上面刚查到 shader，这里再取不到就拆掉 quad，不留 Sprites/Default 的白图
+            q.SetMaterial(mat);                 // 换材质：_MainTex = 原版贴图、旧材质显式队列 3034 带过来
+            q.SetRenderQueue(UpgradeReadyQueue); // 再钉一次队列（压在卡面之上、低于抽屉）
             UpgradeHighlightBuilt++;
+            return q;
+        }
+
+        /// <summary>自检口：调**生产同一个方法** `BuildCardsUpgradeHighlight`（只把序号固定为 0）—— 用来硬断「可升级格挂的是原版材质」「不可升级不建」「入场淡入写回 HDR 基线」。</summary>
+        public ImageQuad BuildCardsUpgradeHighlightForTest(Transform parent, PxRect cardR, CardDef def)
+        {
+            return BuildCardsUpgradeHighlight(parent, 0, cardR, def);
         }
 
         void BuildCardsBanBadge(Transform parent, int i, PxRect cell, CardDef def)

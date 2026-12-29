@@ -2017,15 +2017,19 @@ public static class CardFaceProbe
             return;
         }
 
-        var u127 = CardView.ArtMeshForTest(artU, CardView.BigArtScale, null, false, 2);
-        var u100 = CardView.ArtMeshForTest(artU, 1f, null, false, 2);
-        var t127 = CardView.ArtMeshForTest(artT, CardView.BigArtScale, null, false, 2,
+        // 🆕 2026-12-29（会话 473）：大图档前景网格改为 `clampKind 0`（整张立绘、不几何裁到 BIG 矩形；
+        //   矩形内顶 α 改由 ArtOverflow 材质的 `_ClampUv` 做）⇒ 参考网格一律按 0 建。倍率门控的判据不变。
+        // 🆕 2026-12-29（会话 473 再订正）：① 大图档前景网格 `clampKind 0`（整张立绘、不几何裁到 BIG 矩形）；
+        //   ② 单位卡大图的屏上倍率/中心抬升 = 原版真机实测的 `BigArtScreenScale` / `BigArtScreenDy`（不是 1.27×我们的板）。
+        var u127 = CardView.ArtMeshForTest(artU, CardView.BigArtScreenScale, null, false, 0, 1f, CardView.BigArtScreenDy);
+        var u100 = CardView.ArtMeshForTest(artU, 1f, null, false, 0);
+        var t127 = CardView.ArtMeshForTest(artT, CardView.BigArtScreenScale, null, false, 0,
                                            CardView.TacticArtScale, CardView.TacticArtDy);
-        var t100 = CardView.ArtMeshForTest(artT, 1f, null, false, 2,
+        var t100 = CardView.ArtMeshForTest(artT, 1f, null, false, 0,
                                            CardView.TacticArtScale, CardView.TacticArtDy);
-        var d127 = CardView.ArtMeshForTest(artD, CardView.BigArtScale, null, false, 2,
+        var d127 = CardView.ArtMeshForTest(artD, CardView.BigArtScreenScale, null, false, 0,
                                            CardView.TacticArtScale, CardView.TacticArtDy);
-        var d100 = CardView.ArtMeshForTest(artD, 1f, null, false, 2,
+        var d100 = CardView.ArtMeshForTest(artD, 1f, null, false, 0,
                                            CardView.TacticArtScale, CardView.TacticArtDy);
 
         // ① Minion：仍然 ×1.27

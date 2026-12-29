@@ -754,6 +754,28 @@ namespace CardPresentation
         ///    离屏顶 146.71 · 离屏底 **97**（上下留白接近）；两两间距都是 **40.68**（= 40 + 原来那 0.68 外框差）。
         ///    真要做到参考图那一档，得先允许压面板高度（那是另一条用户口径，⛔ 本笔不擅自改）。</para></summary>
         public const float PanelGap = 40f;
+
+        // ============================================================ 🆕 2026-12-29（会话473 · 用户报「大图里一系列东西的位置是否符合原版」）
+        // 运行中的原版离线客户端实测（`_tmp_view/s473_main/shots/orig_03/orig_05/orig_07`，1600×900 → ×1.2 = 设计 px）：
+        // 上面 `CraftT/CraftB/UpgT/UpgB` 是 prefab **模板位**（场景关着窗时的序列化矩形）；原版真正打开这扇窗时，
+        // 运行期布局把右栏两块面板放得**更靠下、更高矮一些**（原版三张稳态截图里右栏像素完全一致，不是入场动画中途）。
+        // 实测边框/图标/按钮/文字的可见像素 ↘ 设计 px：
+        //   · Crafting Panel：金边上沿 y≈178px(213.6) · 下沿≈372px(446.4) → 以模板中心为轴下移 **57**、可见高约 256（模板 263.73）；
+        //   · Upgrade Panel ：金边上沿 y≈494px(592.8) · 下沿≈686px(823.2) · 书本图标中心 515px · 按钮带 y≈582..630px
+        //     → 相对模板总位移 **+172**（旧码 `PanelGap=40` 只是 40，偏上 132 设计 px ≈ 110 屏幕 px），可见高约 253（模板 261.62）。
+        // 旧版 `PanelGap=40` 的注释自己写着「本值 40 是折中（如实标注，⛔ 不冒充原版）」—— 现按运行原版实测替换这两块的位置。
+        // `PanelGap` 仍只给异画面板（原版截图里 Uriel 没有异画、第三块不出现，**无实测依据，保持原状不动**）。
+        public const float CraftRuntimeDy = 57f, CraftRuntimeH = 256f;
+        public const float UpgradeRuntimeDy = 172f, UpgradeRuntimeH = 253f;
+        /// <summary>原版运行中「降级 / 升级」两颗钮的实测矩形（设计 px）：宽 181.8 · 间隙 9.4 · 关于面板中心 x=1519 对称；
+        /// 垂直 696.96..758.51（= 旧模板带 524.96.. + 总位移 172）。屏幕上实测金/灰框 x1112..1261 与 1271..1419、y582..630。</summary>
+        public const float UpgBtnW = 181.8f, UpgBtnGap = 9.4f, UpgBtnT = 524.96f, UpgBtnB = 586.51f;
+        /// <summary>创建副本面板里 TMP 文字相对面板模板的额外下移（设计 px）：原版运行截图的字形与我们的 Label 逐字对齐后
+        /// 标题/说明两颗都比面板几何多下移 4.5 屏幕 px（≈5.4 设计）—— 是 TMP 原生基线与本仓 Label 近似的差，不是本地化行数。</summary>
+        public const float CraftTextInkDy = 5.4f;
+        /// <summary>降级/升级两颗钮的中文标签：原版字墨中心比钮框中心低约 1.6 屏幕 px；D4 Label 在 36px 时反而高约 2.5px
+        /// ⇒ 40px 后把文字框相对钮 rect 下移 4.8 设计 px（≈4 屏幕 px）对齐原版实拍 y595..621。</summary>
+        public const float UpgLabelInkDy = 4.8f;
         /// <summary>🆕 **2026-10-12（A1699）异画面板那两颗换画圆钮**（`Select Art Button Left/Right`）。
         ///
         /// <para>🔴 **尺寸与位置取自【运行时实况 dump】**（`资料/原版实拍/menu_forge_1016/runtime_ui_dump_menu_forge.tsv:154,157`）——
@@ -881,10 +903,12 @@ namespace CardPresentation
         public readonly CardView[] SlotViews = new CardView[Slots];
         readonly CardDef[] _slotDefs = new CardDef[Slots];
         bool _swapping;
+        /// <summary>换位代次：每发起一次换位 +1。`FinishSwap` 只认自己那一次的代次（晚到的旧 `OnComplete` / 重复回调空转 —— 幂等，见 `SwapToFront`）。</summary>
+        int _swapSeq;
 
         /// <summary>位姿槽上有几张卡（= 1 + 相关卡数，最多 `Slots`）。</summary>
         public int SlotCount { get; private set; }
-        /// <summary>**前台那张**（永远是位姿槽 0）。原版 `CardSwapFinished` 之后 lore / 语音认的就是它。</summary>
+        /// <summary>**前台那张**（永远是位姿槽 0）。🔴 2026-12-29（会话473）：槽位记账在换位**点击那一拍同步**对调（照原版 `ChangeCardPosition.c` 在同一次同步调用里换 sibling / 前台）⇒ `FrontDef` 从换位第一帧起就是被点的那张；lore / 按钮的刷新仍在补间完成时（原版 `CardSwapFinished`）。</summary>
         public CardDef FrontDef { get { return _slotDefs[0]; } }
         /// <summary>换位动画在播没有（= 原版那个 `swappingCards` 闸）。</summary>
         public bool IsSwapping { get { return _swapping; } }
@@ -1094,9 +1118,11 @@ namespace CardPresentation
         //      判据见 `SwapToFront` 里那一段。）
         //    但 `LinkEnabled` **可以**被 `WF_NO_SETLINK=1` 关掉（那是 `CardTween` 的 A/B 开关，
         //    见 `CardTween.LinkEnabled` 的注释）—— 那一档下补间**活得比窗长**：0.25 s 后的 `OnComplete`
-        //    （`SwapToFront` 里那一段）会去写 `_slotDefs` / `Find(transform, …)` / `RefreshButtons()`；
+        //    会进 `SwapToFront` 的 `FinishSwap` 去 `BuildLoreText` / `Find(transform, …)` / `RefreshButtons()`；
         //    玩家若在那一刻已经重开（`Build()` 把整棵子树销毁重建），那些引用就是**已销毁对象**
-        //    ⇒ `MissingReferenceException` + 前台指针错乱。⇒ 关窗/藏窗那一拍**显式**杀掉 + 复位 `_swapping`
+        //    ⇒ `MissingReferenceException`。⇒ 关窗/藏窗那一拍**显式**杀掉 + 复位 `_swapping`；
+        //    `FinishSwap` 另有幂等闸（`!_swapping || swapSeq != _swapSeq` ⇒ 直接 return）—— 晚到的旧回调不碰任何状态
+        //    （层级 / 槽位 / 渲染队列自会话473起在点击那一拍已同步换完，本来就不在 `FinishSwap` 里）。
         //    （否则关了窗之后 `IsSwapping` 还报 `true`，自检与上层读到的都是一个假状态）。
         /// <summary>🆕 2026-10-25（菜单 C）：原版 `CardDisplayWindow.ToFocus` → `ToggleOverlay(true)`；
         /// `ToBackground` → `ToggleOverlay(false)`（判据 `CardDisplayWindow__ToFocus.c:23` / `__ToBackground.c:25`）。
@@ -1439,7 +1465,9 @@ namespace CardPresentation
             //   `bundle_scenes_scenes_mainmenuwarpforge/MonoBehaviour/MonoBehaviour_1866.json`
             //   （`m_text` 是那张卡的风味文本、`fs 35.0 · auto[10.0~35.0] · base 36.0 · 折行 1`；
             //   正本 §一 记的 `LoreText … fs35 hAlign=Right` 与 `fs` 这一格吻合 ⇒ 同一颗）。
-            var r = new PxRect(LoreL, LoreT, LoreR, LoreB);
+            // 🆕 2026-12-29（会话473）：原版实拍字形比本仓 Label 低 8 屏幕 px（= 9.6 设计 px，同一字形相关 0.974）
+            // ⇒ 菜单版把字框整体下移 `CardWinBox.LoreMenuInkDy`；框高/字号/auto 区间/换行全部不动（x 墨迹已逐列吻合）。
+            var r = new PxRect(LoreL, LoreT + CardWinBox.LoreMenuInkDy, LoreR, LoreB + CardWinBox.LoreMenuInkDy);
             MenuDraw.Text(bg, r, _loreText, Color.white, "LoreText", LorePx, QCdText, LoreR - LoreL, 10f, LorePx, 36f, face: TmpFont.Face.LatinUi);
         }
 
@@ -1449,9 +1477,16 @@ namespace CardPresentation
         /// ② 点的是前台自己 · ③ 有 `Animation` 在播。
         /// ⚠️ 闸③ **本工程不适用** —— 原版那条摆位用的 `Animation` 我们没有（我们按 `CardFan` 的常量直接摆），
         /// 这一点是**如实说明的偏离**。
-        /// ⚠️ 层级对调照原版是 `SetSiblingIndex` **两两互换**（**不是「提到最前」**）；
-        /// 我们**另外**还要按新槽位重排**渲染队列**（这套的前后由队列决定，见 `CardFan`）。
-        /// ⚠️ 收尾还要**跟着换着色**（原版 `ChangeCardPosition.c:203-221`）。</summary>
+        /// 🔴 **2026-12-29（会话473 · 用户报「相关卡切换动画和原版有差异」）**：层级对调照原版是 `SetSiblingIndex`
+        /// **两两互换**（**不是「提到最前」**），并且照原版 `ChangeCardPosition.c` 的**同步顺序**在点击那一拍就换完：
+        /// 六条位姿补间 Join 进 Sequence 之后、**同一个同步调用里**紧接着两两互换 sibling，然后立刻起两条着色补间。
+        /// 我们这套两张卡是各自的 MeshRenderer、前后由显式 **renderQueue** 决定 ⇒ 同一拍还要对调槽位记账
+        /// （`_slotDefs` / `SlotViews`，保持 `SlotViews[0]` = 当前前台）并按新槽位 `CardFan.ApplyQueues`
+        /// ⇒ **被点卡从动画第 0 帧起就画在最上层**、立刻是前台外观；旧前台从第 0 帧起在它下面变暗并向被点卡的槽位滑。
+        /// ⛔ 旧实现把这四件放在 `FinishSwap`（位姿补间的 `OnComplete`）里 ⇒ 0.25 s 内旧前台仍拿高队列盖住新卡、
+        /// 还保持前台外观，补间结束才突然翻层（`d4_swap1` 录屏 f28/f30 vs 原版 `orig_swap3` f25/f26）。
+        /// ⚠️ 着色跟着换（原版 `ChangeCardPosition.c:203-221`）：去前台那张 0.65→白，让位那张 白→0.65，同一时长同一拍起步。
+        /// ⚠️ `FinishSwap`（补间完成）只剩收尾：清 `_swapping`、重设 lore / 按钮、日志（带幂等闸，见那边）。</summary>
         public void SwapToFront(int idx)
         {
             if (_swapping)
@@ -1463,6 +1498,7 @@ namespace CardPresentation
             var a = SlotViews[0]; var b = SlotViews[idx];
             if (a == null || b == null) return;
             _swapping = true;
+            int swapSeq = ++_swapSeq;                              // 本次换位的代次（`FinishSwap` 只认它 —— 晚到 / 重复的回调空转，见那边幂等闸）
 
             // 🆕 **2026-10-25（执行代理 D · `D8`）：换位音 `CardMove`** —— 判据 = 原版
             //   `CardDisplayWindow__ChangeCardPosition.c:68-73`：`SetupTutorialObj` / `+0x150 = 1`（换位状态置真）
@@ -1526,19 +1562,17 @@ namespace CardPresentation
 
             void FinishSwap()
             {
-                // 层级对调：**两两互换** sibling 序（照原版 `SetSiblingIndex`）
-                int ia = a.transform.GetSiblingIndex(), ib = b.transform.GetSiblingIndex();
-                a.transform.SetSiblingIndex(ib);
-                b.transform.SetSiblingIndex(ia);
-                // 记账：两个**位姿槽**上的卡对调（前台永远是位姿槽 0）
-                var td = _slotDefs[0]; _slotDefs[0] = _slotDefs[idx]; _slotDefs[idx] = td;
-                var tv = SlotViews[0]; SlotViews[0] = SlotViews[idx]; SlotViews[idx] = tv;
-                // 🔴 **队列要按【新的槽位】重排**（sibling 序换了、我们这套的**前后由渲染队列决定**）
-                //    —— 不重排的话「刚换到前台的那张」还带着原来那个较低的号、会被身后的卡盖住。
-                CardFan.ApplyQueues(SlotViews, SlotCount, QCardStack);
+                // 🔴 2026-12-29（会话473）：`FinishSwap` 现在**只做补间收尾**（原版 `CardSwapFinished` 的 lore / 语音 / 眼睛钮刷新）。
+                //    层级（sibling 两两互换）、槽位记账（`_slotDefs` / `SlotViews` 对调）、渲染队列重排（`CardFan.ApplyQueues`）
+                //    已照原版 `ChangeCardPosition.c` 挪到 `SwapToFront` 的**同步段**（下面 ③，和两条着色补间同一拍起步）。
+                //    ⛔ 别搬回这里：放进位姿补间的 `OnComplete` ⇒ 0.25 s 里旧前台仍拿高队列盖住被点卡、还保持前台外观，
+                //       补间结束才突然翻层（用户报的差异；原版 `orig_swap3` f25 第一帧被点卡已在上层）。
+                //    ⛔ 也别两处都写：同一对卡换两次 = 原样复原。
+                //    幂等闸：`ResetFanState` / `Build` 已复位 `_swapping`、已收尾过一次、或这是上一代换位晚到的旧回调 ⇒ 直接 return。
+                if (!_swapping || swapSeq != _swapSeq) return;
                 _swapping = false;
-                // 收尾（原版 `CardSwapFinished`）：开闸（上面已做）· 更新前台指针（上面已做）·
-                // **重设 lore**（`SetCardLore`）· **重设语音 / 眼睛钮**（`SetCardVoiceOver` 那两条）。
+                // 收尾（原版 `CardSwapFinished`）：开闸（上面那一句）· 更新前台指针（槽位记账上面 ③ 已同步换过）·
+                // **重设 lore**（`SetCardLore`，认 `FrontDef` = 新前台）· **重设语音 / 眼睛钮**（`SetCardVoiceOver` 那两条）。
                 BuildLoreText(Find(transform, "FlavourTextBG"));
                 RefreshLore();
                 RefreshButtons();
@@ -1546,16 +1580,39 @@ namespace CardPresentation
                         + "」（收尾重设了 lore / 语音 / 眼睛钮 —— 原版 `CardSwapFinished`）");
             }
 
-            // ① 被点那张 → 前台位（`FinishSwap` 挂在它身上：原版换位收尾也是等这一条补间跑完）
+            // ① 被点那张 → 前台位（六条位姿补间的前三条。`FinishSwap` 挂在它身上：原版换位收尾 `CardSwapFinished` 也等这段补齐跑完）
             var twB = b.TweenPose(pbInB, ra, sa, SwapTime, DG.Tweening.Ease.OutQuad);
-            if (twB != null) twB.OnComplete(FinishSwap); else FinishSwap();   // 兜底：`TweenPose` 在 `duration<=0` 时返回 null
-            // ② 前台那张 → 被点卡的槽位（同上：单条补间 ⇒ `OutQuad`，⛔ 不是 Sequence 的 `Linear`）
+            if (twB != null) twB.OnComplete(FinishSwap); else FinishSwap();   // 兜底：`TweenPose` 在 `duration<=0` 时返回 null（此时下面 ③ 的层级 / 槽位 / 队列仍照常同步换好）
+            // ② 前台那张 → 被点卡的槽位（后三条。同上：单条补间 ⇒ `OutQuad`，⛔ 不是 Sequence 的 `Linear`）
             a.TweenPose(paInA, rb, sb, SwapTime, DG.Tweening.Ease.OutQuad);
-            // 着色跟着换（原版 `ChangeCardPosition.c:203-221` 那两条 tween，同一时长）：
-            // 去前台那张 → 白，让出前台那张 → `cardInBackGroundColorTint`(0.65)。
+
+            // ③ 🔴 **同步 · 第一帧就生效：把「谁在前台、谁画在最上层」当场换过来。**
+            //    判据 = 原版 `CardDisplayWindow__ChangeCardPosition.c`：六条位姿补间 `Join` 进 `Sequence` 之后、**同一个同步调用里**
+            //    （⛔ 不在 `OnComplete` 里！）紧接着 `GetSiblingIndex(旧前台a)` / `GetSiblingIndex(被点卡b)`、
+            //    `a.SetSiblingIndex(旧b)`、`b.SetSiblingIndex(旧a)` 两两互换，然后立刻对 b、a 各起一条着色补间（vtable+600）。
+            //    原版 UGUI 的绘制前后看 sibling 序 ⇒ 被点卡第 0 帧起就在最上层。我们这套两张卡是各自的 `MeshRenderer`、
+            //    前后由**显式 renderQueue** 决定（见 `CardFan.ApplyQueues`）⇒ 同一拍还要对调槽位记账并按新槽位重排队列，
+            //    否则被点卡仍带着原来那个较低的号、0.25 s 里从旧前台底下钻出来（`d4_swap1` f28/f30）。
+            //    `ArtOverdraw` 已在上面按「b 接前台 / a 让位」开/关（原版 `SetImageOverDraw` 那两句）⇒ 新前台的压框层从这一拍起就在上层。
+            int ia = a.transform.GetSiblingIndex(), ib = b.transform.GetSiblingIndex();
+            a.transform.SetSiblingIndex(ib);
+            b.transform.SetSiblingIndex(ia);
+            // 记账：两个**位姿槽**上的卡对调（前台永远是位姿槽 0；被点卡自此刻起就是「前台那张」＝ `SlotViews[0]` / `FrontDef`）
+            var td = _slotDefs[0]; _slotDefs[0] = _slotDefs[idx]; _slotDefs[idx] = td;
+            var tv = SlotViews[0]; SlotViews[0] = SlotViews[idx]; SlotViews[idx] = tv;
+            // 🔴 **队列必须按【新的槽位】重排**（sibling 序换了、我们这套的前后由渲染队列决定）
+            //    —— 不重排的话「刚换到前台的那张」还带着原来那个较低的号、会被身后的卡盖住。
+            //    ⚠️ 也必须排在下面两条 `TweenTint` **之前**：`TweenTint` 起步的 `SetTint(from)` 与逐帧着色写的是
+            //    「当前 sharedMaterial」；`CardView.StampQueue` 换队列时会换上 `(源材质, 新队列)` 的另一份克隆
+            //    ⇒ 先换队列再 `SetTint(from)`，起步色才落在新队列那份材质上（不会闪一帧旧克隆里的陈色）。
+            CardFan.ApplyQueues(SlotViews, SlotCount, QCardStack);
+
+            // ④ 着色跟着换（原版 `ChangeCardPosition.c:203-221` 那两条 tween：紧随 sibling 互换之后、同一时长同时长起步）：
+            //    去前台那张：从它原来的相关卡色 `cardInBackGroundColorTint`(0.65) → 前台白 (1,1,1,1)；
+            //    让出前台那张：从白 → `cardInBackGroundColorTint`(0.65)。两条都吃 OutQuad（`CardFan.TweenTint`）。
             CardFan.TweenTint(b, CardFan.BackTint, CardFan.FrontTint, SwapTime);
             CardFan.TweenTint(a, CardFan.FrontTint, CardFan.BackTint, SwapTime);
-            Debug.Log($"[CardDetail] 换位：第 {idx} 格 ⇄ 前台（{SwapTime}s = 原版 `relatedCardSwapTime`）");
+            Debug.Log($"[CardDetail] 换位：第 {idx} 格 ⇄ 前台（{SwapTime}s = 原版 `relatedCardSwapTime`；层级 / 槽位 / 队列已在点击这一拍同步互换）");
         }
 
         /// <summary>这张卡**能不能「创建副本」（合成）** —— 决定那块面板建不建。
@@ -1632,7 +1689,8 @@ namespace CardPresentation
 
         void BuildCrafting(Transform panel)
         {
-            var p = PanelBox(panel, "Crafting Panel", CraftT, CraftB);
+            // 🆕 2026-12-29：面板底图按运行原版实测高度 256 画（模板 263.73 → 原版运行实拍更矮），位置见文末 ShiftPanelDown(+57)。
+            var p = PanelBox(panel, "Crafting Panel", CraftT, CraftB, CraftRuntimeH);
             // 🔴 **2026-10-18 用户拍板：这一块的两句英文改中文** —— 走**官方本地化表**那两条（⛔ 不写死字面量）：
             //   `MenuDeck/Craft/CraftDescription` = **「创建这张牌的副本」** ·
             //   `MenuDeck/Craft/CraftCost` = **「这将消耗一个通配符」**（判据 = `Resources/official_loc_13lang.json`
@@ -1651,23 +1709,40 @@ namespace CardPresentation
                                    && HasAltArtStyle(Card.Id) && !CardProgress.IsAltArtUnlocked(Card.Id);
             Title(p, "Crafting Title", Loc.T(willCraftAltArt ? "MenuDeck/Craft/CraftAlternateArt"
                                                              : "MenuDeck/Craft/CraftDescription"),
-                  1307.5f, 165.17f, 1726f, 244.29f, 42f, TmpFont.Face.Cjk);
+                  1307.5f, 165.17f + CraftTextInkDy, 1726f, 244.29f + CraftTextInkDy, 42f, TmpFont.Face.Cjk);
             var b = new PxRect(1384f, 244.29f, 1654f, 304.95f);
             // ⚠️ `UI_Button_Mulligan` **不是九宫格图**（实读 `Sprite/UI_Button_Mulligan.json`：`m_Border = None`，
             //    图 410×124）—— 原版标 `type=Sliced` 但**没有 border 就等于拉伸** ⇒ 我们直接走 `Rect`。
             //    （走 `Nine` 会吐一串「border 比图还大，退回单块」的警告，而结果一样。）
             var craftBg = MenuDraw.Rect(p, CardArt.MenuUi("UI_Button_Mulligan"), b, "Craft Bg", QCdRow);
-            // 🔴🔴 **2026-10-18 用户拍板（逐字）：「创建副本按钮去掉数字，只留『创建副本』四个字」**
-            //   ⇒ 原来那颗钮上的两件**不再建**：
-            //     ① `Craft Text`（「1」，原版 `Button Text`，rect `1383.96,249.22→1506.84,299.88` @ 40px）；
-            //     ② `Craft Icon`（原版 `WC icon` = `40k_general_wildcard_<稀有度>_small`，
-            //        rect `1506.88,249.22→1653.99,299.88`，`Simple + preserveAspect` ⇒ 实绘 40.7×50.66）。
-            //   ⚠️ **文案是【用户指定】的，不是原版词条**（原版那颗钮上只有 `1` + 通配符图标、没有字）
-            //      ⇒ 用**字面量**「创建副本」（用户 2026-10-18 指定）；⛔ 别往 `official_loc` 里塞这条键。
-            //   ⚠️ 字号 **36** = 与同一列那两颗用户同一天定的「降级 / 升级」同一档（⛔ 别另挑一个数）。
-            //   ⚠️ 那两件原版的 rect 判据留着（上面两段注释已删，出处另存 → `普查产出_1018/W5_升级与副本_落地.md` §4）：
-            //      将来若要恢复，照那两组 rect + `WildcardIconFor(rarity)` 建回来即可。
-            MenuDraw.Text(p, b, "创建副本", Color.white, "Craft Label", 36f, QCdText);
+            // 🆕 **2026-12-29（会话473 · 用户报「自定义『创建副本』文字叠在原版按钮上、原版该处是 1 + 绿色通配符图标」）**：
+            // 2026-10-18「去掉数字只留创建副本四个字」的自定义已按**运行中的原版截图** `orig_03/orig_07`（1600×900）撤回：
+            //   · 原版那颗钮里显示的是白字「1」（x≈1243..1254, y≈267..286 屏幕）＋ 一张略歪的绿色通配符卡图
+            //     （x≈1257..1304, y≈247..304，顶端/底端略探出金框）；没有「创建副本」四个字。
+            //   · `Craft Text` 判据 = 原版 `MonoBehaviour_1782`（GO `Button Text`，父链 `Craft/Content/Crafting Panel/…`）：
+            //     m_text="1" · fs **40** · auto[10,40] · base **12** · **Right/Capline**（h=4, v=8192）· NoWrap · 白。
+            //     它的 RT = 相对 Craft 左上锚 (61.4425,−30.3284)、sd(122.885,50.657) ⇒ 模板绝对 rect **1383.96,249.22→1506.845,299.88**。
+            //     ⚠️ 旧实现（2026-10-18 前）只按居中 40px 画、没有 Right/Capline，位置也不对 —— 这次照原版对齐三件一起接。
+            var rPrice = new PxRect(1383.96f, 249.22f, 1506.845f, 299.88f);
+            var priceLb = MenuDraw.Text(p, rPrice, "1", Color.white, "Craft Text", 40f, QCdText,
+                                        rPrice.W, 10f, 40f, 12f, face: TmpFont.Face.LatinCardBody);
+            if (priceLb != null)
+            {
+                priceLb.SetWrapping(false);                                  // m_TextWrappingMode = 0 (NoWrap)
+                MenuDraw.AlignRight(priceLb, rPrice);                        // m_HorizontalAlignment = 4 (Right)
+                MenuDraw.SetVAlign(priceLb, Label.VAlign.Capline, rPrice);   // m_VerticalAlignment = 8192 (Capline)
+            }
+            //   · `Craft Icon` 判据 = 原版 `WC icon` 的 RT（`RectTransform_1190`，父 `Craft`）：
+            //     anchor 左上 · aPos(122.885,−30.328) · sd(147.115,50.657) · pivot(0,0.5) · **m_LocalScale=1.5** ·
+            //     Image `Simple + preserveAspect`（`40k_general_wildcard_<稀有度>_small`，原生 41×51）。
+            //     1.5 倍后 RT = x 1506.842→1727.514 · y 236.558→312.545（模板位）；按高度 75.985 等比 ⇒ **实绘 61.085×75.985**，
+            //     贴 RT 左缘（pivot 缩放）⇒ 模板 rect **1506.842,236.558→1567.927,312.543**。
+            //     + 面板位移 57 ⇒ 屏幕 x≈1255.7..1306.6、y≈244.6..308.0 —— 与原版实拍绿色卡图逐边吻合（旧实现漏了 ×1.5）。
+            //     图标提到 `QCdText`（> 按钮底 `QCdRow`），不赌同队列顺序。稀有度 → 图标只走 `WildcardIconFor` 那一份表。
+            const float craftIconX = 1506.842f, craftIconY = 236.558f, craftIconW = 61.085f, craftIconH = 75.985f;
+            MenuDraw.Rect(p, CardArt.MenuUi(WildcardIconFor(Card.Rarity)),
+                          new PxRect(craftIconX, craftIconY, craftIconX + craftIconW, craftIconY + craftIconH),
+                          "Craft Icon", QCdText, null, true);
             // 🔴 **2026-10-18（A1126 · A1 档）**：这一处原来**没传 autosize 实参** ⇒ 固定 40px。
             //   判据 = 逐颗现读原版那一颗（`bundle_scenes_scenes_mainmenuwarpforge`，按 `m_text` 认人：
             //   `MonoBehaviour_1830.json` ← `RectTransform_1501` ← GO `Explanation`，本窗是**场景对象**、不是 prefab）：
@@ -1695,7 +1770,7 @@ namespace CardPresentation
             //   （zh 列 = **「这将消耗一个通配符」**；与上面那条 title 同一张表、同一套取法）。
             //   ⚠️ **四档 TMP 实参逐值不动**（`wrap 418.5 · min 10 · max 40 · base 36` —— 判据仍是原版那一颗
             //   `MonoBehaviour_1830.json`，见上）；只把 `face` 换成 `Cjk`（中文串，理由同 title 那一处）。
-            MenuDraw.Text(p, new PxRect(1307.5f, 315.5f, 1726f, 378.79f),
+            MenuDraw.Text(p, new PxRect(1307.5f, 315.5f + CraftTextInkDy, 1726f, 378.79f + CraftTextInkDy),
                           Loc.T("MenuDeck/Craft/CraftCost"),
                           Color.white, "Craft Explanation", 40f, QCdText,
                           1726f - 1307.5f, 10f, 40f, 36f, face: TmpFont.Face.Cjk);
@@ -1738,12 +1813,16 @@ namespace CardPresentation
             }
             else Debug.LogWarning("[CardDetail] 「创建副本」那颗钮的 `WindowButton` 拿不到 ⇒ "
                                 + "**「请求 + 特效」没落地**（不静默）");
+            // 🆕 2026-12-29：整块（底板/标题/钮/价格/图标/说明/书本图标/命中区）按运行原版实测下移 57 设计 px。
+            // ⚠️ 必须排在所有子件建完之后（同旧 ShiftPanelDown 的口径）：挪父节点 = 子件相对位已定，一起走。
+            ShiftPanelDown(p, CraftT, CraftB, CraftRuntimeDy);
         }
 
         // ---- ② 升级 ----
         void BuildUpgrade(Transform panel)
         {
-            var p = PanelBox(panel, "Upgrade Panel", UpgT, UpgB);
+            // 🆕 2026-12-29：运行原版实测底图可见高约 253（模板 261.62）；位置见文末 ShiftPanelDown(+172)。
+            var p = PanelBox(panel, "Upgrade Panel", UpgT, UpgB, UpgradeRuntimeH);
             // 🆕 **2026-10-18（用户拍板「照参考图那样布置两块面板」）**：内容照原版装进 `Content` 节点。
             //   原版字段表（`d:/2/tools/decomp_full/UpgradePanel__CheckUpgradeRequirements.c`）：
             //     `+0x30 Content` · `+0x38 No Upgrade Warning` · `+0x40` 那颗钮；`:113-119` 三行 =
@@ -1761,19 +1840,31 @@ namespace CardPresentation
             //   `face: Face.Cjk` = 纯中文串走本仓默认那一面（见 `Title` 的 `face` 形参注释）。
             Title(content, "Upgrade Title", "将此张牌降级或升级",
                   1307.5f, 437.28f, 1726f, 515.77f, 41.4f, TmpFont.Face.Cjk);
+            // 🆕 **2026-12-29（会话473 · 用户报「原版升级面板上方只有装饰/书本图标，没有『将此张牌降级或升级』这行字」）**：
+            // 运行原版 `orig_03/orig_07` 右下那块面板：按钮带上方 **整片暗红留白 + 只有右上书本图标**，没有任何标题文字
+            // （`Melee/Ranged...` 是另一个代理已处理的 TutorialObjs，不在这一行）。这句是 2026-10-18 的自定义文案、**原版没有**
+            // ⇒ 正常显示一律隐藏。节点仍建着但 `activeSelf=false`：`TitleOf("Upgrade")` 读取口与旧账的节点存在性不受影响，
+            // 画面一像素都不画。
+            var upTitleNode = content.Find("Upgrade Title");
+            if (upTitleNode != null) upTitleNode.gameObject.SetActive(false);
             // ============================================================ 🆕 2026-10-18：**一颗钮 → 两颗并列**
             //
             // 用户原话：「下面的按钮从**一个按钮改为两个『降级』『升级』并列**，可以点击这两个按钮实现卡框的
             //   降级和升级」。
-            // 几何：**原单颗 `Upgrade` 钮那一条带**原样让给这两颗 —— `1384 .. 1654.38 × 524.96 .. 585.31`
-            //   （判据 = 运行时 dump `runtime_ui_dump_menu_forge.tsv`，见 `W5` 报告 §4.3）。两颗**等宽**，
-            //   中间留 `gap = 36`（= 本壳「一排并列两三颗钮」的既有值，`Shell/DeckInfoPopup.cs` 的
-            //   `BtnGap`；⚠️ 原版**没有**这一对钮 ⇒ 间距只能沿用本壳既有档，⛔ 别另挑一个数）。
-            var b = new PxRect(1384f, 524.96f, 1654.38f, 585.31f);
-            const float gap = 36f;
-            float halfW = (b.W - gap) * 0.5f;                       // 117.19
-            var bd = new PxRect(b.x1, b.y1, b.x1 + halfW, b.y2);    // 降级：1384.00 .. 1501.19
-            var bu = new PxRect(b.x2 - halfW, b.y1, b.x2, b.y2);    // 升级：1537.19 .. 1654.38
+            // 🆕 **2026-12-29（会话473 · 运行原版实测）**：旧几何「单颗 Upgrade 钮那条带 1384..1654.38 × 524.96..585.31
+            //   对半分 + gap36」→ 每颗只 117.19×60.35，屏幕上 98×48 px，比原版窄一大截（自设档，原版没有这个折半）。
+            //   原版 `orig_03/orig_07` 右下实测：两颗**等大宽钮**，金/灰框 x1112..1261 与 1271..1419（屏幕 px）、
+            //   y582..630；中心 x1186.5 / 1345.0 关于面板中心 1265.8 对称。反推设计 rect = **宽181.8 · 间隙9.4**
+            //   （UI_Button_Mulligan 可见框比 rect 左右各内收约0.7..2px，同 D4 当前金/灰框实测），
+            //   垂直模板 y524.96..586.51（+ 总位移172 ⇒ 屏幕可见 582..630）。
+            //   文字：原版按钮字墨 y595..621（高27屏幕 px，D4 旧36px字只有24px）⇒ **40px**、整体相对钮心偏下约1.6px；
+            //   我们的 Label 在36px时比钮心偏上约2.5px ⇒ 文字框另加 `UpgLabelInkDy` 下移补偿（实测差，不是本地化行数）。
+            float totalW = UpgBtnW * 2f + UpgBtnGap;                      // 373.0
+            float x1 = (PanL + PanR) * 0.5f - totalW * 0.5f;              // 1332.5
+            var bd = new PxRect(x1, UpgBtnT, x1 + UpgBtnW, UpgBtnB);      // 降级：1332.5 .. 1514.3
+            var bu = new PxRect(bd.x2 + UpgBtnGap, UpgBtnT, x1 + totalW, UpgBtnB);   // 升级：1523.7 .. 1705.5
+            var bdText = new PxRect(bd.x1, bd.y1 + UpgLabelInkDy, bd.x2, bd.y2 + UpgLabelInkDy);
+            var buText = new PxRect(bu.x1, bu.y1 + UpgLabelInkDy, bu.x2, bu.y2 + UpgLabelInkDy);
             // ⚠️ **`Interactable` 必须排在 `Hit(...)` 之后**（`Hit` 内部才 `Bind` 那颗画出来的底图）：
             //   `GrayTargets()` = 四组去重（`_nine` + `target` + 本钮子树 + `TintOn`），而 `target` 是 `Bind` 才设的
             //   ⇒ 排在前面，头一次 `RefreshGray()` 只灰到那颗**透明的命中区 quad**、`GrayedForTest` 随即为真
@@ -1783,7 +1874,7 @@ namespace CardPresentation
             var downBg = MenuDraw.Rect(content, CardArt.MenuUi("UI_Button_Mulligan"), bd, "Downgrade Bg", QCdRow);
             var downHit = Hit(content, "DowngradeHit", bd, () => { DoDowngrade(); }, QCdHit, downBg,
                               "UI_Button_Mulligan", clickCue: WindowSounds.PositiveCue);
-            MenuDraw.Text(downHit, bd, "降级", Color.white, "Downgrade Text", 36f, QCdText);
+            MenuDraw.Text(downHit, bdText, "降级", Color.white, "Downgrade Text", 40f, QCdText);
             var downWb = downHit != null ? downHit.GetComponent<WindowButton>() : null;
             if (downWb != null)
             {
@@ -1803,7 +1894,7 @@ namespace CardPresentation
             //   唯一消费者 = `TutorialPointerData.Target`）。原版由组件 `Awake` 自注册，本仓在建节点这一处显式登记。
             //   ⚠️ 同一扇窗重建时会再建一颗（旧的那棵被销毁）⇒ `RegisterUnique` 负责摘掉旧登记。
             MenuTutorialFlow.RegisterUnique("UpgradeCardButton", upHit);
-            MenuDraw.Text(upHit, bu, "升级", Color.white, "Upgrade Text", 36f, QCdText);
+            MenuDraw.Text(upHit, buText, "升级", Color.white, "Upgrade Text", 40f, QCdText);
             var upWb = upHit != null ? upHit.GetComponent<WindowButton>() : null;
             if (upWb != null)
             {
@@ -1870,7 +1961,8 @@ namespace CardPresentation
             // 🆕 **2026-10-18（用户拍板：三块面板之间要留一致的间距）**：整块下移一个 `PanelGap`。
             //   ⚠️ 必须排在**所有子件建完之后**（见 `ShiftPanelDown` 的注释）；⛔ 别改成「建的时候就把 rect 逐个 +gap」——
             //   那样要改十几处绝对 y，漏一处就是错位。
-            ShiftPanelDown(p, UpgT, UpgB, PanelGap);
+            // 🆕 2026-12-29：旧 `PanelGap`(40，自设折中) → 运行原版实测总位移 **172**（+132 设计 px ≈ +110 屏幕 px）。
+            ShiftPanelDown(p, UpgT, UpgB, UpgradeRuntimeDy);
         }
 
         // ---- ③ 异画（Alternate Art）----
@@ -2865,7 +2957,10 @@ namespace CardPresentation
 
         // ============================================================ 小工具
 
-        Transform PanelBox(Transform panel, string name, float y1, float y2)
+        /// <param name="drawnH">&gt;0 = 底图按这个**可见高**画（以 (y1+y2)/2 为轴上下收），父节点矩形仍保持模板尺寸
+        /// （子件 local 坐标照旧按模板换算，文末 `ShiftPanelDown` 整块平移）。🆕 2026-12-29：运行原版实测面板底图比 prefab 模板矮；
+        /// 默认 0 = 用 y2−y1（异画面板保持旧行为）。</param>
+        Transform PanelBox(Transform panel, string name, float y1, float y2, float drawnH = 0f)
         {
             var p = MenuDraw.Node(panel, name, new PxRect(PanL, y1, PanR, y2));
             // 🔴 **原版这里确实是 `UI_Deck_Information_Back` + `type=Sliced`**（2026-09-24 实读
@@ -2887,7 +2982,16 @@ namespace CardPresentation
             //   办法 = **底板降到 `QCd`(3115)**：它本来就是「面板」那一档（见上面那几个常量的注释
             //   「3115 本窗的钮 / 字 / 面板」），面板里**任何**内容都在它之上 ⇒ 与重建次数/注册顺序无关。
             //   ⛔ 别改回 `QCdRow`；也⛔ 别去抬每一颗内容（要抬的地方太多，且以后新加一件又会踩）。
-            else MenuDraw.Rect(p, tex, new PxRect(PanL, y1, PanR, y2), "Background", QCd);
+            else
+            {
+                float by1 = y1, by2 = y2;
+                if (drawnH > 0f && Mathf.Abs(drawnH - (y2 - y1)) > 0.01f)
+                {
+                    float c = (y1 + y2) * 0.5f;
+                    by1 = c - drawnH * 0.5f; by2 = c + drawnH * 0.5f;
+                }
+                MenuDraw.Rect(p, tex, new PxRect(PanL, by1, PanR, by2), "Background", QCd);
+            }
             return p;
         }
 
@@ -2969,8 +3073,10 @@ namespace CardPresentation
         //      之前）⇒ **本窗的结构性等价**：`DoUpgrade()` 末尾那句 `RebuildKeepingState()` 会把整棵子树销毁重建
         //      （`Build()` → `BuildCardStack`，槽 0 恒 = `Card`）⇒ **展示顺序必然回到默认**。
         //      🔴 **⛔ 别为了「对齐那一声」在 `DoUpgrade` 开头补一句 `ResetDisplayOrder()`** ——
-        //         那会起一条 0.25s 的换位补间，而它跑完前子树已被重建销毁；`SwapToFront.FinishSwap`
-        //         一旦晚到就会把**新**那一次 build 的 `_slotDefs` / `SlotViews` 再对调一次（静默错位）。
+        //         那会起一条 0.25s 的换位补间，而它跑完前子树已被重建销毁；晚到的 `SwapToFront.FinishSwap`
+        //         会被幂等闸挡掉（会话473 起：`Build` 复位 `_swapping` + 换位代次 `_swapSeq` 不符 ⇒ 直接 return，
+        //         不再碰 `_slotDefs` / `SlotViews` / 队列 —— 那三样本就在点击那一拍同步换完、不在 `FinishSwap` 里），
+        //         但仍会白白多起两条没人收尾的补间（`WF_NO_SETLINK=1` 时连 `SetLink` 都杀不掉）⇒ 依旧不做。
         //         （本仓 DOTween 的 `SetLink` 正常情况下会随物体销毁把它杀掉，但 `WF_NO_SETLINK=1` 那一档不杀
         //           —— 同 `Close()` 那段注释里记的那颗雷。）
         /// <summary>= 原版 `CardDisplayOptions.ResetDisplayOrder()`（转发 `CardDisplayWindow.ResetOrder()`

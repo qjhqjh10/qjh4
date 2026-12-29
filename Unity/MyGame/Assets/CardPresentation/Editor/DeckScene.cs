@@ -9018,24 +9018,21 @@ public static class DeckScene
                         // 🔴 **2026-10-17（B25①）就地改口径（铁律 5）**：这里原来断的是
                         //    `MainMenuRuntime.DefaultCurrencies.Length`（= **3**）—— 那是「哪几颗**恒显**」那一条判据，
                         //    ⛔ **不是「画出来几格」**。建树收口到 `TopBar.BuildResourcesBar`（与主菜单同一份）之后，
-                        //    格数 = **恒显 3 颗 + 拥有 > 0 的**（活动点有记账口 ⇒ `Wallet` 给 2000 > 0 ⇒ 也在）⇒ **4**。
-                        //    ⚠️ 2026-10-24 用户把 `Wallet.StartAmount` 由 9999 改为 2000（本行原来写 9999）——
-                        //       只改数值，判据是 `> 0` ⇒ 格数仍是 **4**。
-                        //    判据（与主菜单那条**逐字同源**的锚）：`Editor/MainMenuScene.cs` 的
-                        //    「★ 生产态 = 6 颗（会话447 迁移）：恒显 3 颗 + 活动点 + 票券 + 突袭奖章」那一条。
-                        //    🆕 **会话447 迁移（SHELL-SHOP-001 · 钱包键统一）**：旧期望字面量 **4** 是改造前的 wallet 键读数
-                        //       （当时只有恒显三颗 + 活动点挂得上记录；黑石 / 票券 / 突袭奖章在 `CounterSpecs` 里
-                        //       `WalletKey == null` ⇒ `OwnedOf` 给 0 ⇒ 不显示）。现在六条 `WalletKey` 全取
-                        //       `Shell/DailyData.cs` 的 `Wallet.Key*` 权威键（`Shell/MainMenuRuntime.cs:2135-2155`），
-                        //       六种币都从同一 `Wallet` 读出 `StartAmount = 2000 > 0` ⇒ **6** 颗；
-                        //       energy 仍由 `EnergyInResourcesBar == false` 不插（`Shell/TopBar.cs:872`）。
-                        //       依据：`_tmp_view/s447_agents/shop/delivery.md` §⑥.2。
-                        //    ⚠️ 期望值写成**字面量 6**（⛔ 不从实现里算出来 —— 那是同义反复）。
+                        //    格数 = **恒显 3 颗 + 拥有 > 0 的**（活动点有记账口 ⇒ `Wallet` 给 2000 > 0 ⇒ 也在）。
+                        //    ⚠️ 2026-10-24 用户把 `Wallet.StartAmount` 由 9999 改为 2000（本行原来写 9999）—— 只改数值，判据是 `> 0`。
+                        //    🆕 **会话447 迁移**曾把六条 `WalletKey` 都挂上、六种币一律缺省 2000 ⇒ 期望一度改成 6 项；**该 6 项是错误缺省的回声**。
+                        //    🔴 **2026-12-29 会话473 订正（用户：顶栏资源图标有多余的东西）**：现在按币种开账（`Shell/DailyData.cs` `Wallet.StartAmountOf`）——
+                        //       金/水晶/黑石/活动点 = 2000；票券/突袭奖章 **未记账 = 0**（原版 `GetOwnedCount > 0` 才显 ⇒ 新档不显，紫票与空药丸消失）；
+                        //       能量 = 100 且 `EnergyInResourcesBar` 缺省 true（对齐 E:/warpforge 离线原版可见画面：`CurrencyFixProbe` 无条件补 + `UpgradePanelTweaksProbe` 移到末尾）。
+                        //       ⇒ 正常新档左→右 = campaignPoints(2000/2000) · crystals(2000) · blackStones(2000) · gold(2000) · energy(100) = **5 项**。
+                        //    判据（与主菜单**逐字同源**的锚）：`Editor/MainMenuScene.cs` A374 的
+                        //    「★ 生产态 = **5 颗**（会话473 订正）」+「★ 会话473 夹具④：真 Wallet 票券 3 / 突袭奖章 4 照显 ⇒ 七颗」。
+                        //    ⚠️ 期望值写成**字面量 5**（⛔ 不从实现里算出来 —— 那是同义反复）。
                         int n = 0;
                         foreach (var t in tb.Root.GetComponentsInChildren<Transform>(true))
                             if (t.name == "Resource Counter Item") n++;
-                        Check(n, 6, "★ D14：资源计数器 **6** 项（**会话447 迁移**，旧期望 4 项）：恒显 3 颗（gold/crystals/blackStones）"
-                                  + " + 活动点 / 票券 / 突袭奖章三颗「拥有 > 0」（权威 wallet 桶各 2000）");
+                        Check(n, 5, "★ D14：资源计数器 **5** 项（会话473 订正；会话447 的 6 项是票券/突袭奖章缺省 2000 造成的多余项）："
+                                  + "活动点 + 恒显 3 颗（crystals/blackStones/gold）+ 离线原版可见的 energy(last, 100)；未持有的票券/突袭奖章不画");
 
                         // 🔴 **🆕 2026-10-17（B25①）：次序 = 原版【建表序】** —— **本件原来就是错在这里**：
                         //    它当时按 `DefaultCurrencies`（= `{gold, crystals, blackStones}`）建 ⇒ 画出来
@@ -9072,6 +9069,10 @@ public static class DeckScene
                                   "40k_topmarquee_currency_crystal|40k_topmarquee_currency_blackstone|40k_topmarquee_currency_gold",
                                   "★ B25①：三颗恒显币种**画出来的次序** = crystals · blackStones · gold（**原版建表序**）；"
                                 + "按 `DefaultCurrencies` 那个次序建会画成**反的**（gold 在左）。"
+                                + "实得（左→右全部）=" + string.Join("|", drawn.ToArray()));
+                            // 🆕 会话473：卡组编辑这一屏与主菜单共用 TopBar ⇒ 同样要有青色 energy 且画在**最右**（对齐 E:/warpforge 离线原版顶栏实拍五颗的次序）。
+                            Check(drawn.Count > 0 ? drawn[drawn.Count - 1] : "<空>", "40k_topmarquee_currency_energy",
+                                  "★ 会话473：卡组编辑顶栏最右一颗画的是 **能量小图** `40k_topmarquee_currency_energy`（离线原版 `CurrencyFixProbe` 无条件补 + `UpgradePanelTweaksProbe` 移到末尾）；"
                                 + "实得（左→右全部）=" + string.Join("|", drawn.ToArray()));
                         }
 

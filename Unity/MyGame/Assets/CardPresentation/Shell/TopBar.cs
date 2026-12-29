@@ -868,8 +868,11 @@ namespace CardPresentation
             var specs = MainMenuRuntime.CounterSpecs;
             for (int i = 0; i < specs.Length; i++)
                 if (MainMenuRuntime.ShouldShow(specs[i].Currency)) shown.Add(specs[i]);
-            // 原版 `:205` 那条条件支：`Insert(…, 0, 0x48)`（energy 插在**最前**）—— 本地恒 false
-            if (MainMenuRuntime.EnergyInResourcesBar) shown.Insert(0, MainMenuRuntime.EnergySpec);
+            // 🆕 2026-12-29（会话473 · 顶栏多余图标）：能量**追加在最后**（⛔ 不是原版线上条件支的 `Insert(0)`）。
+            //   判据 = 对照的 E:/warpforge 离线原版客户端：`CurrencyFixProbe.cs:94-138` 无条件 `GetCounter(energy)` 后
+            //   `UpgradePanelTweaksProbe.cs:2255-2260` 把它移到 sibling 最后；实拍 上排 = Campaign · Crystals · BlackStones · Gold · 青电池 100。
+            //   线上原版 `GeneralMenuController__Initialize.c:205` 的 `Insert(0)` 只在有 energy 定价的 RewardEvent 时走，本 build `Rewards.RawEvents=[]`（详见 MainMenuRuntime.EnergyInResourcesBar）。
+            if (MainMenuRuntime.EnergyInResourcesBar) shown.Add(MainMenuRuntime.EnergySpec);
             if (shown.Count == 0) return;
 
             var container = New(resBar, "Resources Container", 0f, ResBarH);

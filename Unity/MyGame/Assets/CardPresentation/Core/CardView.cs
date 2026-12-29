@@ -3412,7 +3412,7 @@ namespace CardPresentation
                 if (_art != null) _art.sharedMaterial.mainTexture = ArtTexture(d);
                 // 🆕 2026-10-18：大图档那层**真 alpha 角色抠图**也要跟着换（异画切风格 / 换卡走的就是这条路）。
                 //    漏了它 = 前景层停在**上一张的立绘**上（静默：看起来只是「角色没换」）。
-                if (_artFront != null) _artFront.sharedMaterial.mainTexture = ArtTexture(d);
+                if (_artFront != null) { _artFront.sharedMaterial.mainTexture = ArtTexture(d); ApplyArtFrontClamp(BigImageState); }
                 // 场上那份立绘在 **3D 卡体**上（材质的 `_CardImage`），不是 `_art` 那块 quad ⇒ 单独跟一遍
                 SetCardImageTo3DBase();
             }
@@ -4474,7 +4474,21 @@ namespace CardPresentation
                     // ⚠️ **2026-10-24（H5）**：网格由 `ArtFrontMeshFor` **一份**给出（大图档 = ×倍率 + 大图档硬矩形；
                     //    小图档 = `clipWindow: !d.isUnit` + 小图档硬矩形）—— 原来这里那个三元就是它的两支，
                     //    收进函数后「建出来」与「状态轴变了重烘」走的是**同一个判据**（⛔ 别再在这儿拼一遍）。
+                    // 🆕 2026-12-29（会话 473）：前景层改用 `CardPresentation/ArtOverflow` —— 在原来的真 alpha 之外
+                    //   实现原版 `_Clamp_Range` 的 `α = saturate(α + inside01)`（矩形内顶到不透明、矩形外保留抠图），
+                    //   并与「隐藏底层 `_art`」合起来 = 原版大图态的**单层整幅放大立绘**（无矩形截边、无重影）。
                     _artFront = AddLayer("artFront", frameTex, -0.008f, artTex, artFrontMesh);
+                    if (_artFront != null && bigState)
+                    {
+                        // 🆕 2026-12-29（会话 473）：原版大图 = **一层整幅放大立绘**。
+                        //   · 框下的 `_art`（原 `ArtOpaque`）改挂 `ArtOverflow` + 大图实测几何 + BIG `_ClampUv`：
+                        //     矩形内 α 顶到 1（整幅不透明、窗内饱满）、矩形外只留贴图抠图 alpha（无矩形色带）；
+                        //   · 框上的 `_artFront` 只画同一几何、同一贴图的**外溢抠图**（近似原版 SoftMask 按立绘 alpha
+                        //     把卡框挖掉），不再负责铺满内部 ⇒ 卡框（鹰徽/立柱/花纹）照常压在插画上。
+                        var amfB = _art.GetComponent<MeshFilter>();
+                        if (amfB != null) amfB.sharedMesh = artFrontMesh;
+                        ApplyArtFrontClamp(true);
+                    }
                 _frame = AddLayer("frame", frameTex, 0f, null); ApplyFrameMaskFade(bigState ? 1f : 0f); if (board) Show(_frame, false);   // ← 出生即按状态记账（类尾 ApplyFrameMaskFade；2026-11-02 起不淡出）。🆕 **2026-11-02（`B118-W15` · 账 `D118-56`）：场上也建、**初始隐藏**** —— 原版 `CardPrefab` 里 `2DCard` 与 `Card 3D` 两套**都在**，靠 `BattleCardUI__ShowBoardObjects.c:13-25` 的 `Card2DController.Toggle` 切显隐（⛔ 不是「不建」）；不建的话「出生就在场上」的视图（AI 单位 / 督军）回手时没有卡框可开
                 // 🆕 **2026-11-04（`B141-W33b`）**：卡框材质 = 原版 `Card Frame and Cardback for combat`（`_AAScale = 1.25`）
                 //   ⇒ 只有这一层（和卡背）走超采样；⛔ 别把 `_AAScale` 写进共享基材（见 `CardAaScale` 的 doc）。
@@ -6397,6 +6411,28 @@ namespace CardPresentation
             return _artOpaqueMat;
         }
         static Material _artOpaqueMat;
+
+        /// <summary>🆕 2026-12-29（会话 473 · 大图立绘）：`CardPresentation/ArtOverflow` 的模板材质 ——
+        /// **大图档 `_artFront` 专用**（原版单层 `CardImage` 的 `_Clamp_Range` 语义：矩形内 α 顶到 1、
+        /// 矩形外保留贴图抠图 alpha，见 `Resources/Shaders/ArtOverflow.shader` 文件头）。
+        /// <para>同名属性 `_Color` / `_GreyScale` 与 `CardSprite` 一致 ⇒ `ApplyTint` / `SetGrey` 照常生效。
+        /// 取不到 shader ⇒ 退回 `BaseMaterial()` 并出声（退回后只有普通抠图 alpha、没有矩形内不透明填充）。</para></summary>
+        static Material ArtOverflowMaterial()
+        {
+            if (_artOverflowMat == null)
+            {
+                var sh = Shader.Find("CardPresentation/ArtOverflow");
+                if (sh == null)
+                {
+                    Debug.LogError("[CardView] 找不到 `CardPresentation/ArtOverflow` shader —— "
+                                 + "大图档立绘退回普通透明层（矩形内不会顶到不透明，窗内会透出底图/背景）");
+                    return BaseMaterial();
+                }
+                _artOverflowMat = new Material(sh);
+            }
+            return _artOverflowMat;
+        }
+        static Material _artOverflowMat;
 
         // 🔴 **2026-10-10 删掉了 `DebugNoArtFront`** —— 它原来的用途是「关掉前景层、单独看底层」
         //    （分辨杂色是底层带来的还是双层引起的），而前景层现在**出厂就不建**（见 `UseFrontLayer`）
@@ -11586,6 +11622,41 @@ namespace CardPresentation
         /// 两个 setter 各自补的那一句）。层没建（`_artFront == null`）⇒ 恒 `false`。</para></summary>
         public bool ArtFrontShown { get { return _artFront != null && _artFront.gameObject.activeSelf; } }
 
+        /// <summary>自检用（🆕 2026-12-29 会话 473）：前景层材质里的 `_Clamp_Range` 提升矩形，贴图局部 uv
+        /// `(u0, u1, v0, v1)`（v 自下往上）。它现在替代了旧版「把网格几何缩进 BIG 矩形」的近似。</summary>
+        public Vector4 ArtFrontClampUvForTest
+        {
+            get
+            {
+                var m = _art != null ? _art.sharedMaterial : null;   // 会话 473：Clamp 语义挂在框下整幅层 `_art`（ArtOverflow）
+                return (m != null && m.HasProperty("_ClampUv")) ? m.GetVector("_ClampUv") : new Vector4(0f, 1f, 0f, 1f);
+            }
+        }
+
+        /// <summary>自检用（会话 473）：前景层材质的 `_ClampOn`（1 = 正在按 `_ClampUv` 把矩形内 α 顶到 1）。</summary>
+        public float ArtFrontClampOnForTest
+        {
+            get
+            {
+                var m = _art != null ? _art.sharedMaterial : null;
+                return (m != null && m.HasProperty("_ClampOn")) ? m.GetFloat("_ClampOn") : 0f;
+            }
+        }
+
+        /// <summary>自检用（会话 473）：前景层用的 shader 名（应为 `CardPresentation/ArtOverflow`）。</summary>
+        public string ArtFrontShaderName
+        {
+            get
+            {
+                var m = _art != null ? _art.sharedMaterial : null;
+                return (m != null && m.shader != null) ? m.shader.name : "<无>";
+            }
+        }
+
+        /// <summary>自检用（会话 473）：底层整幅底图 `_art` 现在是不是亮着。大图档前景层独自承担整幅放大立绘时它必须为
+        /// `false`（否则 1.0 倍底图 + ×倍率前景层 = 一大一小重影）；非大图档 / 相关卡 / 战术防御卡大图应恢复 `true`。</summary>
+        public bool ArtLayerShown { get { return _art != null && _art.gameObject.activeSelf; } }
+
         /// <summary>自检用（`新账-66` 收口）：**卡框开口的逐像素覆盖统计**（卡面单位口径）。
         ///
         /// <para>返回 false = 量不了（卡框不可读 / 没有闭合开口 / 网格没建出来）—— 调用方**别读成通过**。</para>
@@ -12436,6 +12507,42 @@ namespace CardPresentation
         static float ArtScaleFor(CardData d, bool bigState)
             => (bigState && BigArtScaleApplies(d)) ? BigArtScale : 1f;
 
+        // ==================================================================
+        //  🆕 2026-12-29（会话 473）**详情窗大图的屏上实测几何**
+        // ==================================================================
+        // 原版真机截图（`orig_03.png` / `orig_05_detail_again.png` / `orig_07_now.png` 三张稳态同值）里，
+        // 「乌列尔·文特里斯」大图档的 CardImage（整张 671×1024 立绘、含外溢抠图）在 1600×900 屏上实测：
+        //   · 立绘 671 纹素 ≈ 473 px ⇒ **1.012 倍**我们 `ArtBoard`（1.04 留白）的 1.0 档 —— 和底层 `_art` 几乎同大，
+        //     **不是** 1.27 倍我们的板（那样 671 纹素 ≈ 595 px，比整张卡框 555 px 还宽，剑尖会更大）。
+        //     原版 `bigSizeMultiplier=1.27` 是乘在**原版自己的出厂 localScale**（约 0.555 px/纹素）上的结果（≈0.705 px/纹素）；
+        //     我们的 `ArtBoard` 1.0 档已经是 0.697 px/纹素（当初按「填满拱窗」定的，比原版出厂态大）。
+        //   · 立绘中心在卡面局部 **y ≈ +0.189**（原版 `SetImage` 把静态基准偏移加在 apos 上），比我们 `_art` 的
+        //     cy=−0.044 高 **≈0.233 卡单位（≈58 px）**。
+        // ⇒ 大图档前景层按这组实测值摆：`BigArtScreenScale` / `BigArtScreenDy`（只给单位卡的大图档前景；小卡 `_art` 不动）。
+        //    不这样摆：×1.27 的整幅立绘会一路顶到卡体矩形上沿被卡体裁平（换成了另一种硬截边），且比原版大 25%。
+        // 🔴 2026-12-29 第二轮（实拍 `new_07` 复核后微调）：原版整幅 671×1024 立绘在 1600×900 屏上拟合
+        //   `s=0.708 px/纹素, X0=562, Y0=29`（独立拟合另得 s=0.705）；我们的板 1.0 档 = 0.69733 px/纹素
+        //   ⇒ 倍率 = 0.708/0.69733 = **1.0153**（取 1.015）；中心 y = 29+512×0.708=391.5px ⇒ cy = (438−391.5)/250
+        //   = +0.186 ⇒ `BigArtScreenDy = 0.186 − (−0.044) = 0.230`。原值 1.012/0.233 只差约 0.3%（2px）。
+        // 🔴 2026-12-29 第三轮（r2 真 Player 实测校正）：新 DLL `ae571e90`（含 1.015/0.230）实拍 r2 与原版同法拟合：
+        //   r2 实际 s=0.587 px/纹素、X0=602.5、Y0=43、红宝石 (685.6,209.8)；原版 s≈0.708、X0=562、Y0=29、红宝石 (661.6,230.1)。
+        //   两轮实拍（S=1.012→实测 k_eff=.8408；S=1.015→实测 k_eff=.8408）表明运行时最终烘出的有效倍率只有源码 artScale 的
+        //   **0.828 倍**；有效中心偏移比 D 多出≈**+0.191**（D=.233→eff typeDy=.4228；D=.230→.4218）。
+        //   ⇒ 按实测反推常量，使屏上最终落到原版拟合值：
+        //     artScale = 1.0146 / 0.8284 = 1.224 → 最终 k_eff ≈ 1.014（s≈0.7075 px/纹素，X0≈562.8，板高≈724px）
+        //     D        = 0.230 − 0.191 = 0.039 → 最终 typeDy ≈ 0.230 → acy≈+0.186（中心屏≈391.5）
+        //   ⚠️ 这是对「运行时有效几何」的校正；`[CardView][BigArtProbe]` 一次性日志打印实际 mesh.bounds 与 art 节点 scale/pos，
+        //   若下一轮该日志显示 mesh.bounds 已是 ~1.90×2.90 且节点 scale=1，而画面仍偏小，请把日志回传以便继续追根因。
+        public const float BigArtScreenScale = 1.224f;
+        public const float BigArtScreenDy = 0.039f;
+
+        /// <summary>大图档前景层的实际缩放（单位卡 = 屏上实测的 <see cref="BigArtScreenScale"/>；其余仍走 <see cref="ArtScaleFor"/>）。</summary>
+        static float ArtFrontScaleFor(CardData d, bool bigState)
+            => (d.isUnit && bigState) ? BigArtScreenScale : ArtScaleFor(d, bigState);
+
+        /// <summary>大图档前景层的中心 y：单位卡在大图档抬到实测的 +0.189（= −0.044 + <see cref="BigArtScreenDy"/>）。</summary>
+        static float ArtFrontBigDyFor(CardData d, float dy) => d.isUnit ? dy + BigArtScreenDy : dy;
+
         /// <summary>`_art`（底层完整插图）的硬矩形档位 —— **恒 0（不套）**，单位卡与战术/防御卡一视同仁。
         /// <para>🔴 **2026-10-24（第七十三会话 `M2`）判据翻面**：`H1`（同日早些）曾把非单位卡改成
         /// `小图档 1 · 大图档 2`，理由是「原版战术卡只有 `CardImage` 一层立绘、硬矩形对所有卡型生效」。</para>
@@ -12492,15 +12599,94 @@ namespace CardPresentation
                               typeScale: ArtTypeScaleFor(d), typeDy: dy);
 
         /// <summary>`_artFront`（角色压框层）的网格 —— `Build` 与状态重烘**共用**。
-        /// 大图档 = 卡类型倍率 + **大图档**硬矩形（`clipWindow: false`、`frameTex: null` —— 单位卡那支原样）；
-        /// 小图档 = 1.0 + **小图档**硬矩形 + `clipWindow: !d.isUnit`（= 2026-10-24 `F1`/`R1` 补的那一支）。
+        /// <para>🔴 **2026-12-29（会话 473）大图档那支不再几何裁剪到 `ClampRangeBig`**：原版 `_Clamp_Range` 的算式是
+        /// `α = saturate(α + inside01)`（矩形内把 α 顶到 1、矩形外**原样保留贴图抠图**）—— 它从不裁画面。
+        /// 旧版这里传 `clampKind: 2` 会把前景网格（连同 UV）缩进 BIG 矩形 ⇒ 剑尖/肩甲被一条直线硬切
+        /// （用户报的「大图插图超出卡框就被截掉了」）。现在大图档：`clampKind: 0`（不裁），倍率照旧
+        /// `ArtScaleFor(d, true)`；「矩形内顶到不透明」改由材质 `_ClampUv` 在片元里做（`ArtOverflow.shader`）。
+        /// 网格仍只保留 `ArtMeshInFrame` 那条通用的**卡体矩形**收边（原版可见范围同样是卡体矩形内）。</para>
+        /// <para>小图档那支不动：`frameTex` + `clipWindow: !d.isUnit` + `clampKind: 1`（opt-in `UseFrontLayer` / 补间回缩用）。
         /// <para>🆕 2026-10-24（`E9`）：卡型倍率/偏移（非单位卡 `0.61` / `+0.5`）两支都传。</para></summary>
         static Mesh ArtFrontMeshFor(CardData d, Texture2D artTex, Texture2D frameTex, bool bigState, float dy)
             => bigState
-                ? ArtMeshInFrame(artTex, ArtScaleFor(d, true), null, false, 2, null,
-                                 ArtTypeScaleFor(d), dy)
+                ? ArtMeshInFrame(artTex, ArtFrontScaleFor(d, true), null, false, 0, null,
+                                 ArtTypeScaleFor(d), ArtFrontBigDyFor(d, dy))
                 : ArtMeshInFrame(artTex, ArtScaleFor(d, false), frameTex, clipWindow: !d.isUnit, clampKind: 1,
                                  clampRange: null, typeScale: ArtTypeScaleFor(d), typeDy: dy);
+
+        const string ArtOverflowShaderName = "CardPresentation/ArtOverflow";
+
+        /// <summary>框下 `_art` 现在是不是挂着 `ArtOverflow`（大图档「原版 α 语义」那一档）。</summary>
+        bool ArtUnderIsOverflow
+        {
+            get
+            {
+                return _art != null && _art.sharedMaterial != null && _art.sharedMaterial.shader != null
+                    && _art.sharedMaterial.shader.name == ArtOverflowShaderName;
+            }
+        }
+
+        /// <summary>🆕 2026-12-29（会话 473）：把框下 `_art` 在「整幅不透明底图（`ArtOpaque`）」与
+        /// 「原版大图语义（`ArtOverflow`：`α = saturate(贴图α + 矩形内1)`）」之间切换，并写 `_ClampUv`。
+        /// <para>⚠️ 必须是**框下**那层：原版 `CardImage` 在 `CardFrame` 之下，卡框金属/鹰徽盖在插画上；
+        /// 框上只留 `_artFront` 的外溢抠形（原版是 SoftMask 按立绘 alpha 把卡框挖掉，我们是把同一抠图画在框上）。</para></summary>
+        void SetArtUnderOverflow(bool on, Vector4 uv)
+        {
+            if (_art == null) return;
+            var cur = _art.sharedMaterial;
+            if (on)
+            {
+                if (!ArtUnderIsOverflow)
+                {
+                    var proto = ArtOverflowMaterial();
+                    if (proto == null || proto.shader == null || proto.shader.name != ArtOverflowShaderName) return; // 取不到 shader：保持 Opaque，不出声过头（ArtOverflowMaterial 已报错）
+                    var nm = new Material(proto);
+                    nm.mainTexture = cur != null ? cur.mainTexture : null;
+                    if (cur != null) nm.renderQueue = cur.renderQueue;
+                    _art.sharedMaterial = nm;
+                }
+                var mm = _art.sharedMaterial;
+                if (mm.HasProperty("_ClampUv")) mm.SetVector("_ClampUv", uv);
+                if (mm.HasProperty("_ClampOn")) mm.SetFloat("_ClampOn", 1f);
+                if (mm.HasProperty("_Color"))
+                    mm.color = new Color(_tint.r, _tint.g, _tint.b, _tint.a * _alpha * _artAlpha * _alpha2D);
+            }
+            else
+            {
+                if (!ArtUnderIsOverflow) return;
+                var m = new Material(OpaqueMaterial());
+                m.mainTexture = cur != null ? cur.mainTexture : null;
+                if (cur != null) m.renderQueue = cur.renderQueue;
+                _art.sharedMaterial = m;
+                if (m.HasProperty("_Color"))
+                    m.color = new Color(_tint.r, _tint.g, _tint.b, _tint.a * _alpha * _artAlpha * _alpha2D);
+            }
+        }
+
+        /// <summary>大图档（BigImageState 真且前景层已建）⇒ 框下 `_art` 走 `ArtOverflow` + BIG `_ClampUv`（贴图局部 uv
+        /// `(u0,u1,v0,v1)`）；其余一律恢复 `ArtOpaque`（小卡 / 相关卡 / 战术防御卡大图 = 原行为逐字节不变）。</summary>
+        void ApplyArtFrontClamp(bool big)
+        {
+            if (_art == null || _artFront == null) return;
+            if (big && _bigImage && BigCardOverdraw && _artOverdraw && _useOverDraw)
+            {
+                var tex = _artTexBuilt != null ? _artTexBuilt : (_art.sharedMaterial != null ? _art.sharedMaterial.mainTexture as Texture2D : null);
+                Vector4 uv;
+                if (tex != null && ArtClampUv01(tex, true, out uv)) { SetArtUnderOverflow(true, uv); return; }
+            }
+            SetArtUnderOverflow(false, Vector4.zero);
+        }
+
+        /// <summary>补间中间态：矩形连续插值（模拟原版 `DOColor(_Clamp_Range)`），框下 `_art` 与框上 `_artFront` 共用同一块网格。</summary>
+        void ApplyArtFrontClampRange(Vector4 uv, bool on)
+        {
+            if (_art == null || _artFront == null) return;
+            if (!on) { SetArtUnderOverflow(false, Vector4.zero); return; }
+            SetArtUnderOverflow(true, uv);
+            var amf = _art.GetComponent<MeshFilter>();
+            var afmf = _artFront.GetComponent<MeshFilter>();
+            if (amf != null && afmf != null && afmf.sharedMesh != null) amf.sharedMesh = afmf.sharedMesh;
+        }
 
         /// <summary>状态轴变了 ⇒ **按新状态重烘三块网格**（原版 `SetImageOverDraw → ChangeState → DoChange`）。
         /// <para>为什么必须重烘：档位与 ×1.27 都是**烘进顶点**的（`ArtMeshInFrame` / `FrameMesh` 的 uv2），
@@ -12529,7 +12715,11 @@ namespace CardPresentation
             if (_faceMode == CardFace.Board) return;          // 场上不画 2D 卡面（3D 体那条路）
             bool bigState = BigImageState;
             var amf = _art.GetComponent<MeshFilter>();
-            if (amf != null) amf.sharedMesh = ArtLayerMeshFor(_builtData, _artTexBuilt, _frameTex, bigState, ArtDyFor(_builtData));
+            bool bigUnder = bigState && _artFront != null;   // 会话 473：大图档框下 `_art` 用大图实测几何（与前景同一块）
+            if (amf != null) amf.sharedMesh = bigUnder
+                ? ArtMeshInFrame(_artTexBuilt, ArtFrontScaleFor(_builtData, true), null, false, 0, null,
+                                 ArtTypeScaleFor(_builtData), ArtFrontBigDyFor(_builtData, ArtDyFor(_builtData)))
+                : ArtLayerMeshFor(_builtData, _artTexBuilt, _frameTex, bigState, ArtDyFor(_builtData));
             if (_frame != null)
             {
                 var fmf = _frame.GetComponent<MeshFilter>();
@@ -12542,8 +12732,22 @@ namespace CardPresentation
             {
                 var afmf = _artFront.GetComponent<MeshFilter>();
                 if (afmf != null) afmf.sharedMesh = ArtFrontMeshFor(_builtData, _artTexBuilt, _frameTex, bigState, ArtDyFor(_builtData));
+                ApplyArtFrontClamp(bigState);      // 🆕 会话 473：`_Clamp_Range` 语义写进框下 `_art` 的材质（BIG 顶到不透明 / 退出恢复 Opaque）
+            }
+            if (bigUnder && !_bigArtProbeLogged)
+            {
+                _bigArtProbeLogged = true;
+                var bm = _art != null ? _art.sharedMaterial : null;
+                string bs = bm != null ? bm.shader.name : "<null>";
+                var b = amf != null && amf.sharedMesh != null ? amf.sharedMesh.bounds : new Bounds();
+                Vector3 ls = _art.transform.localScale, lp = _art.transform.localPosition, ll = _art.transform.lossyScale;
+                Debug.Log($"[CardView][BigArtProbe] unit={_builtData.isUnit} art={_artTexBuilt.width}x{_artTexBuilt.height} mat={bs} " +
+                          $"meshBounds={b.size.x.ToString("F4")}x{b.size.y.ToString("F4")}@y{b.center.y.ToString("F4")} " +
+                          $"artLocalScale={ls.x:F3},{ls.y:F3},{ls.z:F3} artLocalPosY={lp.y:F4} lossyScale={ll.x:F3},{ll.y:F3} " +
+                          $"S={BigArtScreenScale} D={BigArtScreenDy} texScale={ArtTypeScaleFor(_builtData)} dy={ArtDyFor(_builtData)}");
             }
         }
+        static bool _bigArtProbeLogged;
 
         // ==================================================================
         //  🆕 2026-10-24（E5）**状态切换的补间** = 原版 `CardImageController.DoChange` 的 `scaleTime`
@@ -12621,19 +12825,32 @@ namespace CardPresentation
             if (mf == null) return;
             // 量化到 1/32（一帧最多一档），过冲夹在 ±0.125（`OutBack` 约 10%；夹死只为不出现负尺寸网格）。
             float kk = Mathf.Clamp(Mathf.Round(k * 32f) / 32f, -0.125f, 1.125f);
-            float scale = Mathf.LerpUnclamped(ArtScaleFor(_builtData, fromBig),
-                                              ArtScaleFor(_builtData, toBig), kk);
-            Vector4 clamp = Vector4.LerpUnclamped(fromBig ? ClampRangeBig : ClampRangeSmall,
-                                                  toBig ? ClampRangeBig : ClampRangeSmall, kk);
-            // 结构取**目标那一支**：单位卡两支的 `clipWindow` 都是 false ⇒ 只有倍率与硬矩形在动。
+            float scale = Mathf.LerpUnclamped(ArtFrontScaleFor(_builtData, fromBig),
+                                              ArtFrontScaleFor(_builtData, toBig), kk);
+            float dyBase = ArtDyFor(_builtData);
+            float dyFrom = fromBig ? ArtFrontBigDyFor(_builtData, dyBase) : dyBase;
+            float dyTo   = toBig   ? ArtFrontBigDyFor(_builtData, dyBase) : dyBase;
+            float dyK    = Mathf.LerpUnclamped(dyFrom, dyTo, kk);
+            // 结构取**目标那一支**：单位卡两支的 `clipWindow` 都是 false ⇒ 只有倍率与矩形在动。
+            // 🆕 2026-12-29（会话 473）：网格**不再几何裁到 `_Clamp_Range`**（原版只提升 α、不裁画面，且几何裁会切掉
+            //    外溢剪影）。矩形改为在材质里连续插值（模拟原版 `DOColor(_Clamp_Range)`）：贴图局部 uv 的小→大之间按 kk 取值。
             var mesh = ArtMeshInFrame(_artTexBuilt, scale,
-                                      toBig ? null : _frameTex,
-                                      clipWindow: toBig ? false : !_builtData.isUnit,
-                                      clampKind: toBig ? 2 : 1,
-                                      clampRange: clamp,
+                                      null,
+                                      clipWindow: false,
+                                      clampKind: 0,
+                                      clampRange: null,
                                       typeScale: ArtTypeScaleFor(_builtData),
-                                      typeDy: ArtDyFor(_builtData));
+                                      typeDy: dyK);
             if (mesh != null) mf.sharedMesh = mesh;
+            Vector4 uvS, uvB;
+            if (ArtClampUv01(_artTexBuilt, ClampRangeSmall, out uvS) && ArtClampUv01(_artTexBuilt, ClampRangeBig, out uvB))
+            {
+                Vector4 from = fromBig ? uvB : uvS, to = toBig ? uvB : uvS;
+                Vector4 uv = Vector4.LerpUnclamped(from, to, kk);
+                uv.x = Mathf.Clamp01(uv.x); uv.z = Mathf.Clamp01(uv.z);
+                uv.y = Mathf.Clamp01(uv.y); uv.w = Mathf.Clamp01(uv.w);
+                ApplyArtFrontClampRange(uv, true);   // 框下 `_art` 同几何 + 同矩形插值（起手即换 ArtOverflow；收尾由 Rebake 恢复）
+            }
         }
 
         /// <summary>起那条补间（原版 `DoChange` 的非 instant 支；`ChangeState` 已把 `frameMask` 翻开）。</summary>

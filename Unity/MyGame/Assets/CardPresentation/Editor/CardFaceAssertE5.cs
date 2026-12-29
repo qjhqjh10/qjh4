@@ -61,6 +61,9 @@ public static class CardFaceAssertE5
             else Check(false, "C 组：样本不齐 ⇒ 本组判不了（⛔ 不静默跳过）");
 
             RunSwapSound(pool);
+            // 🆕 2026-12-29（会话473）：换位**第一帧**的层级 / 槽位 / 队列 / 着色起点（独立入口：`-executeMethod B473_SwapOrder_Assert.Run`）。
+            // 它自带宿主 try/catch + 复原静态开关，计数并入本宿主合计（同下面 `B123C3_Assert` 的先例）。
+            B473_SwapOrder_Assert.Run(); _pass += B473_SwapOrder_Assert.Pass; _fail += B473_SwapOrder_Assert.Fail;
 
             // 🆕 2026-11-02（执行代理 `F7` · `B117-R11`）：卡框在大图档**不再整层淡没**（用户报「详情窗没有卡框」）
             RunFrameKeepVisible();
@@ -131,12 +134,22 @@ public static class CardFaceAssertE5
 
             var mesh0 = v.ArtFrontMeshForTest;
             Vector4 uv0 = UvRect(mesh0);
-            // 出生 = 状态 1（Big）：硬矩形 BIG = (0.75, 0.89, 0.25, 0.1) ⇒ 单位卡（671×1024）的
-            //   贴图 uv 窗口约 v ∈ (0.1, 0.89]。**这两条是后面所有补间断言的前提**。
+            // 出生 = 状态 1（Big）。🆕 2026-12-29（会话 473）：BIG 矩形不再烘进网格（旧版把网格缩进它 ⇒ 抠图被直线切断），
+            //   改为材质里的 `_ClampUv`（原版 `_Clamp_Range` 的「矩形内 α 顶到 1」）；网格本身必须是**整张图**的 uv。
+            //   BIG = (0.75, 0.89, 0.25, 0.1) ⇒ 单位卡（约 671×1024）的贴图局部 uv：v ∈ (0.1, 0.89]。
+            Vector4 clamp0 = v.ArtFrontClampUvForTest;
             Check(mesh0 != null && v.ArtFrontShown,
                   "A1 前提：这张单位卡建出了 `_artFront` 且亮着（`BigStateTweenActive` 应为 false）");
-            CheckClose(uv0.z, 0.10f, 0.02f, "A1b 出生硬矩形 = **BIG**（贴图 v 下沿 0.1）—— 说明出生就是状态 1");
-            CheckClose(uv0.w, 0.89f, 0.02f, "A1c 出生硬矩形 = **BIG**（贴图 v 上沿 0.89）");
+            Check(uv0.x < 0.02f && uv0.y > 0.98f && uv0.z < 0.02f && uv0.w > 0.98f,
+                  "A1b 大图档前景网格 = **整张立绘**（uv 0..1，不再被 BIG 矩形几何裁剪；实得 u "
+                  + uv0.x.ToString("F4") + "…" + uv0.y.ToString("F4") + " v " + uv0.z.ToString("F4") + "…" + uv0.w.ToString("F4") + "）");
+            Check(v.ArtFrontClampOnForTest > 0.5f, "A1b2 大图档 `_ClampOn` = 1（材质走 ArtOverflow 的矩形内提升 α 语义）");
+            CheckClose(clamp0.z, 0.10f, 0.02f, "A1c 出生提升矩形 = **BIG**（`_ClampUv` 的 v 下沿 0.1）—— 说明出生就是状态 1");
+            CheckClose(clamp0.w, 0.89f, 0.02f, "A1c2 出生提升矩形 = **BIG**（`_ClampUv` 的 v 上沿 0.89）");
+            Check(v.ArtFrontShaderName == "CardPresentation/ArtOverflow",
+                  "A1c3 大图档前景层走 `CardPresentation/ArtOverflow`（原版单层语义；实得 `" + v.ArtFrontShaderName + "`）");
+            Check(v.ArtLayerShown,
+                  "A1c4 大图档框下 `_art` **仍在显示**（由 ArtOpaque 切成 ArtOverflow、几何与前景同一块的大图实测版 ⇒ 不再是一大一小两层重影）");
             Check(!v.BigStateTweenActive, "A1d 刚建好**没有**在播的补间（一次到位，不是「先建再补」）");
 
             // ---- 触发：切到状态 0（related card / useOverDraw=0 那一路），Manual 模式推进 ----
@@ -146,21 +159,27 @@ public static class CardFaceAssertE5
                   "A2 切状态**起了补间**（Manual 模式；瞬时换网格 ⇒ 这条红）");
             CheckClose(v.BigStateTweenProgress, 0f, 1e-4f,
                        "A2b 起手进度 = 0（= 原版 `.From(…, setImmediately: true)`：立刻摆到**起点**）");
-            Vector4 uvStart = UvRect(v.ArtFrontMeshForTest);
-            CheckClose(uvStart.z, 0.10f, 0.02f, "A2c 起点的网格仍是 BIG（还没动：0.1）");
+            Vector4 uvStart = v.ArtFrontClampUvForTest;
+            Vector4 meshRangeStart = UvRect(v.ArtFrontMeshForTest);
+            CheckClose(uvStart.z, 0.10f, 0.02f, "A2c 起点的提升矩形仍是 BIG（还没动：`_ClampUv` v 下沿 0.1）");
+            Check(meshRangeStart.x < 0.02f && meshRangeStart.y > 0.98f && meshRangeStart.z < 0.02f && meshRangeStart.w > 0.98f,
+                  "A2c2 补间起点网格仍是整张立绘（uv 0..1，不随矩形缩进）");
             Check(v.ArtFrontShown,
                   "A2d 变小的过程中**先留着**那一层（让它在补间里缩回去；收尾才藏）");
 
-            // ---- 中间态：t = 0.02s / 0.3s ≈ 6.7% ⇒ OutBack ≈ 0.286，硬矩形应落在两档**之间** ----
+            // ---- 中间态：t = 0.02s / 0.3s ≈ 6.7% ⇒ OutBack ≈ 0.286，提升矩形应落在两档**之间** ----
             CardTween.Advance(0.02f);
             Check(v.BigStateTweenProgress > 0.05f && v.BigStateTweenProgress < 0.95f,
                   "A3 推进 0.02s ⇒ 进度落在 (0.05, 0.95)（实得 " + v.BigStateTweenProgress.ToString("F4") + "）");
-            Vector4 uvMid = UvRect(v.ArtFrontMeshForTest);
+            Vector4 uvMid = v.ArtFrontClampUvForTest;
             Check(uvMid.z > 0.002f && uvMid.z < 0.098f,
-                  "A3b 中间态的硬矩形**真在插值**（v 下沿落在 (0.002, 0.098)；实得 "
+                  "A3b 中间态的 `_ClampUv` **真在插值**（v 下沿落在 (0.002, 0.098)；实得 "
                   + uvMid.z.ToString("F4") + "）—— 把补间删掉/改瞬时 ⇒ 这里会是 0 或 0.1");
             Check(uvMid.z < uvStart.z - 0.002f,
                   "A3c 中间态比起点**更小**（v 下沿 " + uvMid.z.ToString("F4") + " < " + uvStart.z.ToString("F4") + "）");
+            Vector4 meshRangeMid = UvRect(v.ArtFrontMeshForTest);
+            Check(meshRangeMid.x < 0.02f && meshRangeMid.y > 0.98f && meshRangeMid.z < 0.02f && meshRangeMid.w > 0.98f,
+                  "A3d 中间态网格仍是整张立绘（只缩放、不裁矩形）");
 
             // ---- 灭自证（缓动 = OutBack）：0.85 × 0.3s 处 OutBack **过冲**到 >1 ----
             CardTween.Advance(0.235f);           // 累计 0.255s = 85%
@@ -172,10 +191,13 @@ public static class CardFaceAssertE5
             CardTween.Advance(0.2f);
             Check(!v.BigStateTweenActive, "A4 推完 ⇒ 补间结束（`BigStateTweenActive == false`）");
             CheckClose(v.BigStateTweenProgress, 1f, 1e-4f, "A4b 推完 ⇒ 进度 = 1");
-            Vector4 uvEnd = UvRect(v.ArtFrontMeshForTest);
-            CheckClose(uvEnd.z, 0f, 0.005f, "A4c 终态的硬矩形 = **SMALL**（贴图 v 下沿 0）");
-            CheckClose(uvEnd.w, 1f, 0.005f, "A4d 终态的硬矩形 = **SMALL**（贴图 v 上沿 1）");
+            Vector4 uvEnd = v.ArtFrontClampUvForTest;
+            CheckClose(uvEnd.z, 0f, 0.005f, "A4c 终态的提升矩形 = **SMALL**（`_ClampUv` v 下沿 0）");
+            CheckClose(uvEnd.w, 1f, 0.005f, "A4d 终态的提升矩形 = **SMALL**（`_ClampUv` v 上沿 1）");
+            Check(v.ArtFrontClampOnForTest < 0.5f, "A4d2 终态 `_ClampOn` = 0（退回小图档，不再顶 α）");
             Check(!v.ArtFrontShown, "A4e 收尾把那一层**藏起来**了（状态 0 ⇒ `ArtFrontVisible == false`）");
+            Check(v.ArtLayerShown && v.ArtFrontShaderName == "CardPresentation/ArtOpaque",
+                  "A4f 退出大图后底层 `_art` 恢复 `ArtOpaque`（1.0 倍底图；相关卡/小图档老路径不变）");
 
             // ---- 触发条件：状态没变 ⇒ 不补（原版 `ChangeState` 第一句 `currentState == stateToChange ⇒ return`）----
             v.UseOverDraw = false;              // bigState 已经是 false ⇒ 合取结果没变
@@ -188,9 +210,13 @@ public static class CardFaceAssertE5
             v.ArtOverdraw = true;
             Check(!v.BigStateTweenActive,
                   "A6 非 play 且非 Manual ⇒ **不播补间**（批处理里 DOTween 不推进）");
-            CheckClose(UvRect(v.ArtFrontMeshForTest).z, 0.10f, 0.02f,
-                       "A6b 同一拍**立刻**是新状态（BIG）：瞬时支真的落到网格上了");
+            CheckClose(v.ArtFrontClampUvForTest.z, 0.10f, 0.02f,
+                       "A6b 同一拍**立刻**是新状态（BIG）：瞬时支真的落到材质 `_ClampUv` 上了");
             Check(v.ArtFrontShown, "A6c 变大 ⇒ 那一层立刻亮");
+            Check(v.ArtFrontShaderName == "CardPresentation/ArtOverflow" && v.ArtFrontClampOnForTest > 0.5f,
+                  "A6d 变大 ⇒ 框下 `_art` 立刻切到 ArtOverflow + BIG 提升矩形（整幅不透明；无一大一小重影）");
+            Check(UvRect(v.ArtFrontMeshForTest).x < 0.02f && UvRect(v.ArtFrontMeshForTest).w > 0.98f,
+                  "A6e 变大 ⇒ 前景网格回到整张立绘 uv 0..1（无矩形截边）");
 
             // ---- 常量 = 原版字面量（写死期望值，⛔ 不自证）----
             CheckClose(CardView.BigStateTweenDuration, 0.3f, 1e-6f,
@@ -221,9 +247,14 @@ public static class CardFaceAssertE5
             var b0 = CardView.Create(root.transform, data, "CardUI0", use: CardUse.ZoomWindow);
             Check(b0 != null && b0.ArtOverdraw && b0.UseOverDraw,
                   "B1 不传两条轴 ⇒ 两条都还是出厂 `true`（既有 20 个调用点零影响的第一半）");
-            Vector4 uv0 = UvRect(b0 != null ? b0.ArtFrontMeshForTest : null);
-            Check(b0 != null && b0.ArtFrontShown && Mathf.Abs(uv0.z - 0.10f) < 0.02f,
-                  "B1b 不传 ⇒ 层亮着、网格仍是 BIG（`v 下沿 ≈ 0.1`；实得 " + uv0.z.ToString("F4") + "）");
+            Vector4 uv0 = b0 != null ? b0.ArtFrontClampUvForTest : Vector4.zero;
+            Vector4 mesh0 = UvRect(b0 != null ? b0.ArtFrontMeshForTest : null);
+            Check(b0 != null && b0.ArtFrontShown && b0.ArtFrontClampOnForTest > 0.5f && Mathf.Abs(uv0.z - 0.10f) < 0.02f,
+                  "B1b 不传 ⇒ 层亮着、`_ClampUv` 仍是 BIG（`v 下沿 ≈ 0.1`；实得 " + uv0.z.ToString("F4") + "）");
+            Check(b0 != null && mesh0.x < 0.02f && mesh0.y > 0.98f && mesh0.z < 0.02f && mesh0.w > 0.98f,
+                  "B1b2 不传 ⇒ 大图档前景网格 = 整张立绘 uv 0..1（不被 BIG 矩形几何裁剪）");
+            Check(b0 != null && b0.ArtLayerShown && b0.ArtFrontShaderName == "CardPresentation/ArtOverflow",
+                  "B1b3 不传 ⇒ 出生即 Big：框下 `_art` 走 ArtOverflow（原版 α 语义整幅立绘；非 ArtOpaque 底图）");
             Check(b0 != null && !b0.BigStateTweenActive,
                   "B1c 不传 ⇒ 建卡那趟**不产生补间**（轴在建卡前就定了，一次烘好）");
 
@@ -232,6 +263,8 @@ public static class CardFaceAssertE5
             Vector4 uv1 = UvRect(b1 != null ? b1.ArtFrontMeshForTest : null);
             Check(b1 != null && !b1.UseOverDraw, "B2 传 `useOverDraw: false` ⇒ 属性真的是 false");
             Check(b1 != null && !b1.ArtFrontShown, "B2b 传 `useOverDraw: false` ⇒ 层**不亮**");
+            Check(b1 != null && b1.ArtFrontClampOnForTest < 0.5f && b1.ArtLayerShown && b1.ArtFrontShaderName == "CardPresentation/ArtOpaque",
+                  "B2b2 传 `useOverDraw: false` ⇒ `_ClampOn` = 0 且底层 `_art` 仍是 ArtOpaque（小图档老路径不变）");
             Check(Mathf.Abs(uv1.z) < 0.005f && Mathf.Abs(uv1.w - 1f) < 0.005f,
                   "B2c 传 `useOverDraw: false` ⇒ 网格 = **SMALL** 硬矩形（v " + uv1.z.ToString("F4")
                   + "…" + uv1.w.ToString("F4") + "）—— 出生一次到位，没有「先 Big 再重烘」");
@@ -245,14 +278,17 @@ public static class CardFaceAssertE5
             var b2 = CardView.Create(root.transform, data, "CardUI2", use: CardUse.ZoomWindow,
                                      artOverdraw: false, useOverDraw: true);
             Vector4 uv2 = UvRect(b2 != null ? b2.ArtFrontMeshForTest : null);
-            Check(b2 != null && !b2.ArtOverdraw && !b2.ArtFrontShown && Mathf.Abs(uv2.z) < 0.005f,
-                  "B4 另一条轴（`artOverdraw: false` = 原版 `idx != 0` 的相关卡）同样落 SMALL 且不亮");
+            Check(b2 != null && !b2.ArtOverdraw && !b2.ArtFrontShown && Mathf.Abs(uv2.z - 0f) < 0.005f && uv2.w > 0.995f
+                  && b2.ArtLayerShown && b2.ArtFrontClampOnForTest < 0.5f && b2.ArtFrontShaderName == "CardPresentation/ArtOpaque",
+                  "B4 另一条轴（`artOverdraw: false` = 原版 `idx != 0` 的相关卡）同样落 SMALL 且不亮，底层 `_art` 保持显示");
 
             var b3 = CardView.Create(root.transform, data, "CardUI3", use: CardUse.ZoomWindow,
                                      useOverDraw: true);
-            var b3uv = UvRect(b3 != null ? b3.ArtFrontMeshForTest : null);
+            var b3uv = b3 != null ? b3.ArtFrontClampUvForTest : Vector4.zero;
             Check(b3 != null && b3.ArtOverdraw && b3.UseOverDraw && b3.ArtFrontShown
-                  && Mathf.Abs(b3uv.z - uv0.z) < 1e-4f,
+                  && b3.ArtFrontShaderName == "CardPresentation/ArtOverflow" && b3.ArtLayerShown
+                  && Mathf.Abs(b3uv.z - uv0.z) < 1e-4f && Mathf.Abs(b3uv.w - uv0.w) < 1e-4f
+                  && b3.ArtFrontClampOnForTest > 0.5f,
                   "B5 **只传一条**（另一条 `null`）⇒ 与完全不传**逐项相同**（没传的那条保持出厂值）");
         }
         finally
@@ -517,6 +553,12 @@ public static class CardFaceAssertE5
 
     /// <summary>读源码断**换位音的位置**：`_swapping = true;` &lt; `PlayFx(CardDisplayWindow.SwapSoundCue…)` &lt;
     /// `b.ArtOverdraw = true;`（原版那两句 `SetImageOverDraw` 在两条补间之前 ⇒ 用它当「补间之前」的界桩）。
+    /// <para>🆕 **2026-12-29（会话473）**：同一趟读源码还断**换位第一帧的同步顺序**（D5/D6）——
+    /// 用户报「相关卡切换查看的动画和原版有差异」的根因 = 旧实现把 `SetSiblingIndex` 两两互换 / 槽位记账 /
+    /// `CardFan.ApplyQueues` 全放在位姿补间的 `OnComplete`（`FinishSwap`）里 ⇒ 0.25 s 内旧前台仍拿高队列盖住被点卡、
+    /// 还保持前台外观，补间结束才突然翻层。原版 `CardDisplayWindow__ChangeCardPosition.c` 的顺序 =
+    /// 六条位姿补间 `Join` 进 `Sequence` 之后、**同一个同步调用里**紧接着 `GetSiblingIndex`/`SetSiblingIndex` 两两互换，
+    /// 然后立刻起两条着色补间（vtable+600）⇒ 被点卡从第 0 帧起就在最上层。
     /// <para>⚠️ 读不到源码 = **没验到**，必须报红（⛔ 不能静默通过）。</para></summary>
     static void CheckSwapSoundCallSite()
     {
@@ -531,6 +573,13 @@ public static class CardFaceAssertE5
 
         var lines = System.IO.File.ReadAllLines(path);
         int iMethod = -1, iSwapTrue = -1, iPlay = -1, iOverdraw = -1, nPlay = 0;
+        // 🆕 会话473：换位第一帧的同步顺序（行号；全部是 `SwapToFront` 方法体内的非注释行）
+        int iSeqLine = -1, iFinishDecl = -1, iGuard = -1;
+        int iPoseFirst = -1, iPoseLast = -1, nPose = 0;
+        int iSibFirst = -1, iSibLast = -1, nSibSet = 0;
+        int iSlotDefSwap = -1, nSlotDefSwap = 0, iSlotViewSwap = -1, nSlotViewSwap = 0;
+        int iApplyQ = -1, nApplyQ = 0;
+        int iTintFirst = -1, iTintLast = -1, nTint = 0;
         for (int i = 0; i < lines.Length; i++)
         {
             string s = lines[i].Trim();
@@ -545,6 +594,15 @@ public static class CardFaceAssertE5
             if (s == "_swapping = true;") iSwapTrue = i;
             if (s.Contains("WindowSounds.PlayFx(CardDisplayWindow.SwapSoundCue")) { nPlay++; if (iPlay < 0) iPlay = i; }
             if (s.StartsWith("b.ArtOverdraw = true;")) iOverdraw = i;
+            if (s.Contains("int swapSeq = ++_swapSeq;")) iSeqLine = i;
+            if (s.StartsWith("void FinishSwap()")) iFinishDecl = i;
+            if (s.Contains("if (!_swapping || swapSeq != _swapSeq) return;")) iGuard = i;
+            if (s.Contains(".TweenPose(")) { nPose++; if (iPoseFirst < 0) iPoseFirst = i; iPoseLast = i; }
+            if (s.Contains(".SetSiblingIndex(")) { nSibSet++; if (iSibFirst < 0) iSibFirst = i; iSibLast = i; }
+            if (s.Contains("_slotDefs[0] = _slotDefs[idx]")) { nSlotDefSwap++; if (iSlotDefSwap < 0) iSlotDefSwap = i; }
+            if (s.Contains("SlotViews[0] = SlotViews[idx]")) { nSlotViewSwap++; if (iSlotViewSwap < 0) iSlotViewSwap = i; }
+            if (s.Contains("CardFan.ApplyQueues(")) { nApplyQ++; if (iApplyQ < 0) iApplyQ = i; }
+            if (s.Contains("CardFan.TweenTint(")) { nTint++; if (iTintFirst < 0) iTintFirst = i; iTintLast = i; }
         }
 
         Check(nPlay == 1,
@@ -556,6 +614,40 @@ public static class CardFaceAssertE5
             + (iPlay + 1) + "） < `b.ArtOverdraw = true;`（行 " + (iOverdraw + 1) + "）"
             + "（原版 `ChangeCardPosition.c:68-73`：播音在 `SetImageOverDraw` 与两条补间**之前**）"
             + "｜🧨 把它挪进 `OnComplete`（= `CardSwapFinished` 之后）/ 挪到补间之后 ⇒ 顺序不成立 ⇒ 红");
+
+        // ---- 🆕 会话473 · D5：层级 / 槽位 / 队列的互换必须在**同步段**、且照原版顺序：位姿补间 → sibling 互换 → 着色补间 ----
+        // 计数**写死**：方法体内非注释行里
+        //   · `.TweenPose(` 恰好 2 处（b→前台位、a→被点槽位，全部在 OnComplete 接线之前同一个同步调用里创建）
+        //   · `.SetSiblingIndex(` 恰好 2 处（a、b 两两互换 —— ⛔ 不是「提到最前」）
+        //   · `_slotDefs[0] = _slotDefs[idx]` / `SlotViews[0] = SlotViews[idx]` 各恰好 1 处（槽位记账对调）
+        //   · `CardFan.ApplyQueues(` 恰好 1 处，且要在两条 `CardFan.TweenTint(` **之前**
+        //     （着色补间起步的 `SetTint(from)` 要写在新队列那份材质克隆上）
+        //   · 以上全部排在 `void FinishSwap()` **之后**（= 不在 FinishSwap 函数体里；若搬回 `OnComplete` 里，
+        //     它们的行号会落在 `iFinishDecl` 与 `iPoseFirst` 之间 ⇒ 下面的 `iPoseLast < iSibFirst` 等当场不成立）
+        bool swapSyncOrderOk =
+               nPose == 2 && nSibSet == 2 && nSlotDefSwap == 1 && nSlotViewSwap == 1 && nApplyQ == 1 && nTint == 2
+            && iFinishDecl >= 0 && iGuard > iFinishDecl
+            && iPoseFirst > iFinishDecl && iPoseFirst < iPoseLast
+            && iPoseLast < iSibFirst && iSibFirst < iSibLast
+            && iSibLast < iSlotDefSwap && iSlotDefSwap < iSlotViewSwap
+            && iSlotViewSwap < iApplyQ && iApplyQ < iTintFirst && iTintFirst < iTintLast;
+        Check(swapSyncOrderOk,
+              "D5 ★ 换位**第一帧的同步顺序** = 原版 `ChangeCardPosition.c`：两条位姿补间（行 " + (iPoseFirst + 1) + "/" + (iPoseLast + 1)
+            + "）→ sibling 两两互换（行 " + (iSibFirst + 1) + "/" + (iSibLast + 1)
+            + "）→ `_slotDefs` 对调（行 " + (iSlotDefSwap + 1) + "）→ `SlotViews` 对调（行 " + (iSlotViewSwap + 1)
+            + "）→ `CardFan.ApplyQueues`（行 " + (iApplyQ + 1) + "）→ 两条 `CardFan.TweenTint`（行 " + (iTintFirst + 1) + "/" + (iTintLast + 1)
+            + "）；实测计数 TweenPose=" + nPose + " SetSiblingIndex=" + nSibSet + " slotDefs=" + nSlotDefSwap
+            + " slotViews=" + nSlotViewSwap + " ApplyQueues=" + nApplyQ + " TweenTint=" + nTint
+            + "；`FinishSwap` 声明在行 " + (iFinishDecl + 1) + "（以上动作全在它之后 = 不在回调函数体里）"
+            + "｜🧨 把 sibling 互换 / 槽位对调 / `ApplyQueues` 挪回 `FinishSwap`（旧的 `OnComplete` 写法）⇒ 顺序不成立 ⇒ 红；"
+            + "🧨 两处都写（重复交换 / 重复重排）⇒ 计数 ≠ 1/2 ⇒ 红；"
+            + "🧨 `ApplyQueues` 挪到 `TweenTint` 之后 ⇒ 起步色写进旧队列那份材质 ⇒ 红");
+        // ---- D6：`FinishSwap` 的幂等闸（晚到的旧 `OnComplete` / 关窗清理后 / 已收尾过 ⇒ 不再动任何状态）----
+        Check(iSeqLine > iSwapTrue && iSeqLine < iFinishDecl && iGuard > iFinishDecl && iGuard < iPoseFirst,
+              "D6 `FinishSwap` 幂等闸：换位代次 `int swapSeq = ++_swapSeq;`（行 " + (iSeqLine + 1)
+            + "）在发起处、`if (!_swapping || swapSeq != _swapSeq) return;`（行 " + (iGuard + 1)
+            + "）在 `FinishSwap` 函数体里 ⇒ 晚到 / 重复的回调空转"
+            + "｜🧨 删掉这道闸 ⇒ 行号 −1 ⇒ 红（`WF_NO_SETLINK=1` 下关窗重建后旧回调会去碰新树的引用）");
     }
 
     /// <summary>🆕 **2026-10-25（执行代理 `T`）**：把 `SoundCueAssertT`（**战斗侧**换位音：
@@ -1220,9 +1312,9 @@ public static class CardFaceAssertE5
             Check(big != null, "F7-P2 前提：`CardView.Create`（前台 + useOverDraw=1）建得出来");
             if (big == null) return;
             var bm = big.ArtFrontMeshForTest;
-            Vector4 buv = UvRect(bm);
-            Check(big.ArtFrontShown && bm != null && buv.z > 0.05f && buv.z < 0.15f,
-                  "F7-P3 前提：这张卡真的进了 **Big 档**（`_artFront` 亮 + BIG 硬矩形 v 下沿 ≈0.1；实得 "
+            Vector4 buv = big.ArtFrontClampUvForTest;
+            Check(big.ArtFrontShown && bm != null && big.ArtFrontClampOnForTest > 0.5f && buv.z > 0.05f && buv.z < 0.15f,
+                  "F7-P3 前提：这张卡真的进了 **Big 档**（`_artFront` 亮 + `_ClampOn`=1 + BIG 提升矩形 v 下沿 ≈0.1；实得 "
                   + buv.z.ToString("F3") + "）");
             Check(big.FrameMaskAlphaNow > 0.5f,
                   "F7① Big 档**卡框材质 alpha 必须 > 0**（实得 " + big.FrameMaskAlphaNow.ToString("F4")

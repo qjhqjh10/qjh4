@@ -133,9 +133,37 @@ namespace CardPresentation
         /// <summary>清活动档的完成位（自检/调试点名口）。会话469：产品档下只清当前档（guest 连同旧全局键一起清；账号档不碰设备级旧键/其他档）。</summary>
         public static void ResetProgressForTest() { TutorialPrefScope.DeleteForActiveProfile(PrefDone); PlayerPrefs.Save(); }
 
+        /// <summary>2026-12-29（会话473）自动起闸的纯判据（自检可直调）：真运行 + 总闸未开 ⇒ **不许自动起**。
+        /// <list type="bullet">
+        /// <item>`isPlaying=true, requested=false`（正常 Player / Play：`MenuTutorialFlow.AutoStart=false` 且无 `-wfftue`）⇒ `false`（不自动起）；</item>
+        /// <item>`isPlaying=true, requested=true`（显式 `-wfftue` / 调试把 AutoStart 改回 true）⇒ `true`（照原版起）；</item>
+        /// <item>`isPlaying=false`（`-batchmode` 自检：直接调 `TryStart` 驱动状态机）⇒ `true`（保持旧自检的驱动力，不代表运行时会自动起）。</item>
+        /// </list>
+        /// 显式调试/自检强起入口 `ForceStart` 不经过本闸。</summary>
+        public static bool AutoStartGateOpen(bool isPlaying, bool requested)
+        {
+            return !isPlaying || requested;
+        }
+
         /// <summary>起一次（已经做过 ⇒ 返回 null，**不重启** = 原版 `state == End` 那一支）。</summary>
         public static WildcardTutorial TryStart(Transform root, IWildcardTutorialBindings bindings)
         {
+            // 🆕 2026-12-29（会话473 · 用户报「打开复刻游戏后张牌界面有一只蓝色手势指向过滤器」）：
+            // 菜单教程**总闸**。`CollectionWindow` 卡池建完就无条件调本函数；新 guest 档没有 `WfWildcardTutorial.Done` 键
+            // ⇒ IsDone=false ⇒ 以前每开一次张牌页都会自动起这套原版 `WildcardTutorialManager` 并用 Tier.Wildcards 指针画手。
+            // 但本仓自 2026-10-18 用户口径起**菜单侧引导默认不自动启动**（`MenuTutorialFlow.AutoStart=false`，只有 `-wfftue` 才起；
+            // 见 `MenuTutorialFlow.MenuTutorialRequested`）—— E01 链与 MainTutorialManager 都吃那道闸，只有本组件漏接。
+            // ⇒ 这里补上同一道总闸：正常游戏（Application.isPlaying）下总闸没开 ⇒ 不建实例、不画指针、不监听开关注册完成位。
+            // ⚠️ `Application.isPlaying` 条件：自检全部在 `-batchmode`（isPlaying=false）里**直接调 TryStart 驱动状态机**
+            //    （`Editor/CollectionScene.cs` FP-TUT-02 ①–⑤）；那些自检验的是「真请求起教程时」的五条迁移，不是自动启动策略。
+            //    运行期（真 Play / Player）闸生效；显式 `-wfftue` 时 `MenuTutorialRequested=true` ⇒ 照原版起；调试/自检仍可 `ForceStart`。
+            if (!AutoStartGateOpen(Application.isPlaying, MenuTutorialFlow.MenuTutorialRequested))
+            {
+                Debug.Log("[WildcardTutorial] 菜单教程总闸未开（AutoStart=false 且无 `-wfftue`）⇒ 不自动起、不画指针"
+                        + "（= 与 MenuTutorialFlow / MenuTutorialManager 共用 `MenuTutorialFlow.MenuTutorialRequested`；"
+                        + "原版 `FeatureConfig.Check(\"WildcardTutorial\")` 的本地等价闸）");
+                return null;
+            }
             if (IsDone)
             {
                 Debug.Log("[WildcardTutorial] 已做过 ⇒ 不重启（= 原版 `currentState == End` 那一支）");

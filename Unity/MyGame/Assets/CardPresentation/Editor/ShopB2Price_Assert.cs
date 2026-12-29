@@ -219,15 +219,15 @@ public static class ShopB2Price_Assert
             C(ShopPriceRules.WalletKeyOf(GameCurrency.blackStones), "40k_topmarquee_currency_blackstone", "B2P-06 blackStones 钱包键 = `40k_topmarquee_currency_blackstone`（= Blackstone SO smallIcon = CounterSpecs；旧大图键是别名）");
             C(ShopPriceRules.WalletKeyOf(GameCurrency.gachaTickets), "40K_icon_ticket_bundle", "B2P-06 gachaTickets 钱包键 = `40K_icon_ticket_bundle`（旧键 ⇒ 余额不变）");
             C(ShopPriceRules.WalletKeyOf(GameCurrency.campaignPoints), "40K_genearl_icon_Campaign_points_big", "B2P-06 campaignPoints 钱包键 = CounterSpecs 的 `40K_genearl_icon_Campaign_points_big`");
-            C(ShopPriceRules.WalletKeyOf(GameCurrency.energy), "shop_currency_sim_energy", "B2P-06 energy 🔶 离线权威键 `shop_currency_sim_energy`（= CounterSpecs.EnergySpec.WalletKey，默认 2000；小图名是别名）");
-            C(ShopPriceRules.WalletKeyOf(GameCurrency.raidMedals), "shop_currency_sim_raidMedals", "B2P-06 raidMedals 🔶 离线权威键 `shop_currency_sim_raidMedals`（= CounterSpecs，默认 2000）");
+            C(ShopPriceRules.WalletKeyOf(GameCurrency.energy), "shop_currency_sim_energy", "B2P-06 energy 🔶 离线权威键 `shop_currency_sim_energy`（= CounterSpecs.EnergySpec.WalletKey；会话473 起未记账缺省 100 = 原版 EnergyContext 缺省；小图名是别名）");
+            C(ShopPriceRules.WalletKeyOf(GameCurrency.raidMedals), "shop_currency_sim_raidMedals", "B2P-06 raidMedals 🔶 离线权威键 `shop_currency_sim_raidMedals`（= CounterSpecs；会话473 起未记账缺省 0 = 原版未持有，有余额照显）");
             C(ShopPriceRules.WalletKeyOf(GameCurrency.realMoney), null, "B2P-06 realMoney ⛔ 没有钱包键（不拿游戏币抵真钱）");
             C(ShopPriceRules.WalletKeyOf(GameCurrency.free), null, "B2P-06 free 不需要钱包键");
             C(ShopPriceRules.WalletKeyOf(GameCurrency.unavailable), null, "B2P-06 unavailable 无钱包键");
             C(ShopPriceRules.CanAfford(ShopPrice.Of(GameCurrency.gold, 2000)), true, "B2P-06 边界：gold 2000 ≤ 固定钱包 2000 ⇒ 买得起");
             C(ShopPriceRules.CanAfford(ShopPrice.Of(GameCurrency.gold, 2200)), false, "B2P-06 边界：gold 2200 > 固定钱包 2000 ⇒ 买不起（与旧行为一致）");
             C(ShopPriceRules.CanAfford(ShopPrice.Of(GameCurrency.blackStones, 300)), true, "B2P-06 blackStones 300 ≤ 该键默认 2000 ⇒ 买得起（旧行为不变）");
-            C(ShopPriceRules.CanAfford(ShopPrice.Of(GameCurrency.gachaTickets, 1000)), true, "B2P-06 gachaTickets 1000 ≤ 该键默认 2000 ⇒ 买得起（旧行为不变）");
+            C(ShopPriceRules.CanAfford(ShopPrice.Of(GameCurrency.gachaTickets, 1000)), true, "B2P-06 gachaTickets 1000 ≤ 本段显式钉住的 2000 ⇒ 买得起（⚠️ 会话473 起新档未记账缺省是 0；这里钉 2000 是为隔离测格式/图标/可交互边界）");
 
             // B2P-07 显式 OfflineFixture 清单全量校验（可回答 kind / 来源 / itemId(+原因) / 价格来源）
             var all = OfflineShopManifest.All();

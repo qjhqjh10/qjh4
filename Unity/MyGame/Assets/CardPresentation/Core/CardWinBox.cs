@@ -35,6 +35,14 @@ namespace CardPresentation
         public const float LoreL = 335f, LoreT = 943.11f, LoreR = 1585f, LoreB = 1036.58f;
         public const float LorePx = 35f;
 
+        /// <summary>🆕 2026-12-29（会话473 · 用户报「大图底部 lore 位置」）—— **菜单版 LoreText 字形相对字框的下移补偿**（设计 px）。
+        /// <para>运行原版 `orig_03/orig_05/orig_07` 与我们 `new_07_detail` 同为 1600×900：底部银框/两颗圆钮逐像素同位
+        /// （绿芯 x160..215 与 x1384..1439、y794..851；银线 y865..866 x267..1345 逐值相同），LoreText 的**同一串、
+        /// 同一字形**（墨迹 x316..1267 逐列吻合；把我们的字形下移 8 屏幕 px 与原版逐像素相关 **0.974**，中心差 +7.68 px）。
+        /// ⇒ 原版字形整体比本仓 Label 现渲染低 **8 屏幕 px = 9.6 设计 px**。原版那颗 TMP `MonoBehaviour_1866` 的
+        /// `m_VerticalAlignment=512(Middle)`、`m_margin=(0, 7.3266, 0, −3.14)` 非零；本处按实拍字形差整体下移，⛔ 不动框高/字号/换行。</para></summary>
+        public const float LoreMenuInkDy = 9.6f;
+
         /// <summary>🔴 **战斗版** `LoreText` 的标称字号 = **32**（`auto[18,32]` · 基准 36）。
         /// 出处 = `bundle_scenes_scenes_battlearena1/GameObject/LoreText.json`（父链 `LowerSection/FlavourTextBG`）。
         /// ⚠️ **2026-10-15 修（`A2111` 表三·4）**：战斗窗原来拿菜单版的 `LorePx`(35) 当**标称值** ——

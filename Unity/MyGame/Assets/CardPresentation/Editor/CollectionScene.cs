@@ -309,6 +309,26 @@ public static class CollectionScene
             return q == int.MaxValue ? -1 : q;
         }
 
+        /// <summary>🆕 会话473：一格卡**卡面各层**的渲染队列区间 `[mn..mx]`（`MeshRenderer.sharedMaterial.renderQueue`）。
+        /// 卡内所有卡面层应同属本格那一段 ⇒ 判据写成 `mn == mx`；取不到返回空区间（mn=int.MaxValue, mx=int.MinValue）。
+        /// ⚠️ **排除 `ImageQuad`**：`CardDetailPopup.BuildCardStack` 末尾把 `CardDisplayEffects.BuildUnder2DCard(主卡 2DCard)`
+        /// 直接挂在槽 0 卡的 `2DCard` 下（「主菜单展示窗光效层」：图件默认 3115 / 粒子 3116，刻意在整叠卡之上）——
+        /// 它是挂在卡子树里的**另一层**，不是卡面层，`CardView.SubtreeQueues()` 会把它们算进来（前台卡区间会被拉成 3107..3116）。
+        /// 换位第一帧「被点卡已在最上层」断的是两格各自全部**卡面层**的 min/max（⛔ 不是只抽一颗渲染器；也 ⛔ 别把光效层混进来当卡面）。</summary>
+        static void CardQueueRange(CardView v, out int mn, out int mx)
+        {
+            mn = int.MaxValue; mx = int.MinValue;
+            if (v == null) return;
+            foreach (var mr in v.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (mr == null || mr.sharedMaterial == null) continue;
+                if (mr.GetComponent<ImageQuad>() != null) continue;      // `CardDisplayEffects` 光效图件（3115/3116）—— 不是卡面层
+                int q = mr.sharedMaterial.renderQueue;
+                if (q < mn) mn = q;
+                if (q > mx) mx = q;
+            }
+        }
+
         /// <summary>Deck 页那条 `Empty Collection Warning` 现在亮着没有。
         /// ⚠️ **必须限定在 Deck 页里找** —— 四个页各有一份**同名**节点（原版如此，矩形逐页不同）。</summary>
         static bool DeckEmptyShown(CollectionWindow win)
@@ -5992,7 +6012,16 @@ public static class CollectionScene
                               $"★[469] 卡体高 ÷ 格高 = **1.000**（整格；实测 {cardH:F1}px）"
                             + " —— 原版动态：卡框底与红条重叠 CounterH；旧 0.90033 作废");
                 }
-                // 张数条：prefab `Content/Counter` 的 `Image.m_Color = (1,1,1,1)`、画在卡**之上**
+                // 张数条：prefab `Content/Counter` 的 `Image.m_Color = (1,1,1,1)`、`UIFlippable(H=0,V=1)`；**画在卡之下**。
+                // 🔴🔴 **2026-12-29（会话474）就地订正（铁律 5）**：旧断言写「条队列 ≥ QPageRow ⇒ 画在卡之上 = 视觉等价」——
+                //   那是**拿错判据替旧实现辩护**。原版实拍（`_tmp_view/s473_main/shots/orig_01_collection_cards.png` 1600×900）：
+                //     第 1 格稀有度宝石（绿）亮像素 x381…401 · y410…429（中心 391,419.5），**整颗压在红条上**；
+                //     `x7` 白字在宝石下方（y≈431…443）；红条只在卡框下沿之下露出。D4 旧图（`new_06_cards_glow.png`）：
+                //     条顶亮边在 y419…420、压在卡体上，宝石只在 y412…419 露出上半尖，`x4` 盖在宝石下半截 —— 用户报的遮挡。
+                //   机制现读：`Collection Card` prefab `Content` 孩子序 = **`Counter`(0) → `CardUI`(1)**（Counter 先画），
+                //     `/Counter` 的 `UIFlippable` MB `-1988536361182235304` = **`m_Horizontal 0 / m_Veritical 1`**（底图上下翻）。
+                //   ⇒ 正确层次 = 条(2998) → 条字(2999) → **卡体(3000，含宝石)** → 可升级流光(3034)。旧注释「框底实心会盖住 xN」不成立：
+                //     条露出的那一段在卡框金属底边**之下**，而宝石/框底本来就应该盖在条上。
                 {
                     var bandNode = FindChild(win.PageRoot(1), "Counter 0");
                     var bandQuad = bandNode != null ? bandNode.GetComponentInChildren<ImageQuad>(true) : null;
@@ -6003,18 +6032,24 @@ public static class CollectionScene
                         CheckTrue(Mathf.Abs(t.r - 1f) < 0.01f && Mathf.Abs(t.g - 1f) < 0.01f
                                   && Mathf.Abs(t.b - 1f) < 0.01f && Mathf.Abs(t.a - 1f) < 0.01f,
                                   $"★ 张数条 tint = **白 (1,1,1,1)**（prefab `Image.m_Color` 逐值；实测 ({t.r},{t.g},{t.b},{t.a})）");
-                        CheckTrue(bandQuad.RenderQueue >= CollectionWindow.QPageRow,
-                                  $"★ 张数条渲染队列 {bandQuad.RenderQueue} ≥ `QPageRow`({CollectionWindow.QPageRow}) ⇒ **画在卡之上**"
-                                + "｜🔴 **判据（2026-10-25 补查）**：原版卡体**不是** SpriteRenderer —— `Card2DController` 的字段全是 "
-                                + "**`UnityEngine.UI.Image`**（`frame` / `frameHighlightAndShadow` / `cardBackImage` / `cardBackShadow`）"
-                                + "⇒ 与 `Counter` 同一张 uGUI canvas ⇒ 先后由**兄弟序 + 材质队列**定；prefab 兄弟序 = "
-                                + "`Counter`(0) → `CardUI`(1) ⇒ **原版是卡体盖在条上**。"
-                                + "✅ **2026-10-25 已验证：我们这条 = 视觉等价，不是偏离** —— "
-                                + "采样卡框贴图（`Resources/Art/cards/frame_*.png`，1024²）在**底部 10%**（512 帧的 y 461..511）的 alpha："
-                                + "**不透明率 26~35%（平均 α 0.27~0.35）= 卡框下边框本身是实心的**（对照：卡面中部只有 5~9%）"
-                                + "⇒ **若原版真是「卡体盖在条上」，`xN` 会被那条实心边框盖掉、根本看不见**；"
-                                + "而实拍里 `xN` 是看得见的 ⇒ **原版的有效先后必然是「条在卡之上」**（真实机制可能是卡体那些 Image 的**材质队列更高**，"
-                                + "不是兄弟序）⇒ **我们这条队列与原版的可见结果一致**");
+                        Check(bandQuad.RenderQueue, CollectionWindow.QPageCounterBar,
+                              $"★[474] 张数条底图队列 = QPageCounterBar({CollectionWindow.QPageCounterBar}) = CardView.QCard−2");
+                        CheckTrue(bandQuad.RenderQueue < CardView.QCard && bandQuad.RenderQueue > 2940,
+                                  $"★[474] 张数条底图**在卡体之下、整窗背景 2940 之上**（实测队列 {bandQuad.RenderQueue} < CardView.QCard {CardView.QCard}）"
+                                + " ⇒ 卡体先占的层次更高，原版 `Content` 兄弟序 `Counter`(0)→`CardUI`(1) 的可见结果 = 宝石/卡框盖在条上，不再被条挡住");
+                        var bandLabel = bandNode.GetComponentInChildren<Label>(true);
+                        CheckTrue(bandLabel != null, "（前提）张数条的文字 `Label` 找得到");
+                        if (bandLabel != null)
+                            Check(bandLabel.RenderQueue, CollectionWindow.QPageCounterText,
+                                  $"★[474] 张数条文字队列 = QPageCounterText({CollectionWindow.QPageCounterText}) = CardView.QCard−1（底图之上、卡体之下；实测 {bandLabel.RenderQueue}）");
+                        var buv = bandQuad.UvRect;
+                        CheckNear(buv.height, -1f, 1e-4f,
+                                  $"★[474] 张数条底图 **v 向翻转**（原版 `/Counter` 的 `UIFlippable m_Veritical=1`）⇒ `UvRect.height = −1`（实测 {buv.height:F4}；旧版 +1 = 亮边在上、与原版实拍上下颠倒）");
+                        CheckNear(buv.width, 1f, 1e-4f, $"★[474] …仅上下翻，u 向不镜像（`UvRect.width = +1`；实测 {buv.width:F4}）");
+                        CheckNear(buv.y, 1f, 1e-4f, $"★[474] …翻转后 `UvRect.y = 1`（底边顶点采样原图顶行；实测 {buv.y:F4}）");
+                        // 层次判别式：卡体（含 `_gem`）与可升级流光都必须在条之上。
+                        CheckTrue(CardView.QCard > bandQuad.RenderQueue && CollectionWindow.UpgradeReadyQueue > CardView.QCard,
+                                  $"★[474] 层次链：条({bandQuad.RenderQueue}) < 条字 {(bandLabel != null ? bandLabel.RenderQueue : -1)} < 卡体含宝石({CardView.QCard}) < 可升级流光({CollectionWindow.UpgradeReadyQueue})");
                     }
                 }
             }
@@ -8965,15 +9000,19 @@ public static class CollectionScene
                                   $"★「创建副本」那一块**在**且标题 = 官方词条 `MenuDeck/Craft/CraftDescription`"
                                 + $"（实测「{cd.TitleOf("Crafting")}」，期望「{wantCraftTitle}」）"
                                 + " —— 用户 2026-10-18 口径：两句英文改中文（W14 §二·3）");
+                        // 🔴 **2026-12-29（会话473 · 用户报「原版右下只有书本图标，没有这行标题」）**：
+                        //   `BuildUpgrade` 仍建自定义 `Upgrade Title`（文本「将此张牌降级或升级」）但 **SetActive(false)** ——
+                        //   运行原版实拍 `orig_03/orig_05/orig_07` 右下按钮带上方整片留白 + 只有书本图标，没有任何标题。
+                        //   ⇒ 本节改断「节点在、TitleOf 仍读得出原文，但 **不显示**」；不再把自定义标题当应显示内容。
+                        var upTitleNode = FindChild(cd.transform, "Upgrade Title");
+                        CheckTrue(upTitleNode != null && !upTitleNode.gameObject.activeInHierarchy,
+                                  "★「升级」那一块**在**，但自定义 `Upgrade Title` 正常**不显示**（activeInHierarchy=false；"
+                                + "判据 = 运行原版实拍 orig_03/orig_05/orig_07 右下无标题，只有书本图标）"
+                                + "｜🧨 改回常显 ⇒ 红");
                         var upTitleTxt = cd.TitleOf("Upgrade");
-                        // 2026-10-18：用户拍板改法（判据 → `W8_副本升级面板_按用户口径.md`）：
-                        //   标题从原版文案 `Upgrade this card\nto level N` 改成**用户指定的字面量**
-                        //   「将此张牌降级或升级」——用户原话：「上面的文字『将此张牌升级至等级x』
-                        //   改为『将此张牌降级或升级』」。一颗钮改两颗之后，本来也没有「升到第 N 级」这个说法了。
-                        //   ⛔ 别断回 `StartsWith("Upgrade this card")`，也别把这句往 `official_loc` 里塞键。
                         CheckText(upTitleTxt, "将此张牌降级或升级",
-                                  $"★「升级」那一块**在**且标题 = 用户 2026-10-18 指定的字面量（实测「{upTitleTxt}」）"
-                                + " —— 判据 → `资料/普查产出_1018/W8_副本升级面板_按用户口径.md`");
+                                  $"★ 隐藏节点仍可被读取口 `TitleOf(\"Upgrade\")` 读到（实测「{upTitleTxt}」；只是不画，不是删节点）"
+                                + " —— 2026-12-29 会话473：显示口径按原版改为隐藏");
                         CheckText(cd.TitleOf("AltArt"), "Alternate art",
                                   "异画面板标题 —— ⚠️ 原版这一格印的是**升级文案**（复制粘贴 bug），**我们不抄那个 bug**（出声）");
                         // 计数条：格式 = `x{min(拥有,卡组上限)}` + `"/ "` + `{拥有−该数}`
@@ -10088,50 +10127,160 @@ public static class CollectionScene
                                     var hit1 = FindChild(cd.transform, "CardHit " + sg);
                                     var hb1 = hit1 != null ? hit1.GetComponent<WindowButton>() : null;
                                     CheckTrue(hb1 != null, $"第 {sg} 格有点击区（原版 `AddCardsListeners`：5 个卡位各挂一个）");
-                                    var posFront = cd.SlotView(0).transform.position;
-                                    var posOther = cd.SlotView(sg).transform.position;
-                                    // 🔴 批处理没有帧循环 ⇒ 补间要**手动推进**（同 `BattleScene` 那几处）
-                                    CardTween.Mode = DG.Tweening.UpdateType.Manual;
-                                    if (hb1 != null) hb1.Click();
-                                    CheckTrue(cd.IsSwapping, "点了相关卡 ⇒ 换位在播（原版 `swappingCards` 闸置上）");
-                                    // 播完之后再点一次 ⇒ **该被闸①挡掉**（原版：上一次没播完什么都不做）
-                                    if (hb1 != null) hb1.Click();
-                                    CheckTrue(cd.FrontDef == before0,
-                                              "★ 换位播到一半再点 ⇒ **什么都不做**（原版闸① `swappingCards`）");
-                                    // 🆕 **2026-10-24（`A22` §4.1 · 非自证）**：换位半程的**进度判别式**。
-                                    //   判据 = DOTween 的**两套默认值**（IL 实读 → `A22_Sequence缓动审计.md` §1.1）：
-                                    //     · `Sequence::Setup` 把序列自己的 `easeType` 硬编码成 **`Linear`**（不弯）；
-                                    //     · 子补间 `Tweener::Setup` 取 `defaultEaseType`（本工程 = **6 OutQuad**）。
-                                    //   原版 `CardDisplayWindow__ChangeCardPosition.c` **全文没有 `SetEase`** ⇒
-                                    //   半程（t = 0.5）位移 = **OutQuad(0.5) = 0.75**。
-                                    //   ⚠️ **2026-10-24（`F1` · `R1` P2-3 就地订正）**：本条的「改坏法」原写
-                                    //   「给这个 Sequence 挂 `OutQuad` ⇒ 0.9375」—— **已不可达**：`A11` 已把本窗换位
-                                    //   改成**单条** `CardView.TweenPose(…, OutQuad)`（`CardDetailPopup.SwapToFront`），
-                                    //   没有 Sequence 可挂了。现在**两条**都能真退回、都能让本条红：
-                                    //     ① **可达**：把 `SwapToFront` 那两条 `TweenPose` 的 ease 改成 `Linear`
-                                    //       （`CardDetailPopup.cs` 里的 `Ease.OutQuad` → `Ease.Linear`）⇒ 半程 = **0.5**；
-                                    //     ② **需先改回旧形态**：把位姿补间换回 Sequence（`DOMove + DOLocalRotate +
-                                    //       DOScale` 三条 `Join`、各自默认 OutQuad）**并**给该 Sequence 挂 `OutQuad`
-                                    //       ⇒ 0.75 再弯一次 = **0.9375**（二次弯曲）。
-                                    //   两条路径的期望读数与 0.75 相差 ≥ 0.25 / 0.1875 ⇒ 远超本条的 ±0.02。
-                                    //   ⚠️ 期望值来自 DOTween 的缓动定义，⛔ **不是**从 `CardTween.ToPose` 里读的（那会自证）。
-                                    CardTween.Advance(CardFan.SwapTime * 0.5f);
-                                    float swapSpan = Vector3.Distance(posFront, posOther);
-                                    float swapProg = swapSpan > 1e-5f
-                                        ? Vector3.Distance(cd.SlotView(sg).transform.position, posOther) / swapSpan
-                                        : -1f;
-                                    CheckNear(swapProg, 0.75f, 0.02f,
-                                              $"★ 换位**半程（t = {CardFan.SwapTime * 0.5f:F3}s）位移进度 = 0.75**（实得 {swapProg:F4}）"
-                                            + " —— 单条补间 `OutQuad`（原版不写 `SetEase` 的那条口径）；"
-                                            + "改回 `Linear` 会变成 **0.5**，换回 Sequence 再挂 `OutQuad` 会变成 **0.9375**");
-                                    CardTween.Advance(0.3f);          // 0.25s 那条 tween 走完（半程已推 0.125s）
-                                    CheckTrue(!cd.IsSwapping, "0.25s 之后换位收尾（开闸）");
-                                    CheckTrue(cd.FrontDef != null && cd.FrontDef.Id == sgDef.Id,
-                                              $"★ **被点那张换到了前台**（现在是「{cd.FrontDef.Name}」）—— 原版「点谁就把谁换到前面」");
-                                    CheckNear(Vector3.Distance(cd.SlotView(0).transform.position, posFront), 0f, 0.01f,
-                                              "★ 被点那张现在站在**原来的前台位**（两两互换，不是「把谁提到最前」）");
-                                    CheckNear(Vector3.Distance(cd.SlotView(sg).transform.position, posOther), 0f, 0.01f,
-                                              "★ 原来那张前台让到了**被点卡的槽位**（同上）");
+                                    var viewAtFrontBefore = cd.SlotView(0);
+                                    var viewAtSgBefore = cd.SlotView(sg);
+                                    CheckTrue(viewAtFrontBefore != null && viewAtSgBefore != null,
+                                              "（前提·不静默）点击前位姿槽 0 与被点槽上都有 CardView");
+                                    if (viewAtFrontBefore != null && viewAtSgBefore != null)
+                                    {
+                                        var posFront = viewAtFrontBefore.transform.position;
+                                        var posOther = viewAtSgBefore.transform.position;
+                                        int sibFrontBefore = viewAtFrontBefore.transform.GetSiblingIndex();
+                                        int sibOtherBefore = viewAtSgBefore.transform.GetSiblingIndex();
+                                        int qFrontMin, qFrontMax, qOtherMin, qOtherMax;
+                                        CardQueueRange(viewAtFrontBefore, out qFrontMin, out qFrontMax);
+                                        CardQueueRange(viewAtSgBefore, out qOtherMin, out qOtherMax);
+                                        CheckTrue(qFrontMin == qFrontMax && qOtherMin == qOtherMax && qFrontMin > qOtherMin,
+                                                  $"（前提）点击前：前台整棵子树同一档队列 {qFrontMin}（实得 {qFrontMin}..{qFrontMax}）> 相关卡整档 {qOtherMin}（实得 {qOtherMin}..{qOtherMax}）");
+                                        // 🔴 批处理没有帧循环 ⇒ 补间要**手动推进**（同 `BattleScene` 那几处）
+                                        CardTween.Mode = DG.Tweening.UpdateType.Manual;
+                                        if (hb1 != null) hb1.Click();
+
+                                        // ================================================================
+                                        //  🆕 2026-12-29（会话473）· 换位第一帧（同步返回点，补间一条都还没推进）
+                                        //  用户报「相关卡切换查看的时候的动画感觉和原版有点差异」。原版 `ChangeCardPosition.c`：
+                                        //  六条位姿补间 `Join` 进 Sequence 之后、**同一个同步调用里**紧接着 `GetSiblingIndex` /
+                                        //  `SetSiblingIndex` 两两互换，然后立刻起两条着色补间（vtable+600）⇒ 被点卡从动画第 0 帧起
+                                        //  就在最上层、立刻是前台外观；旧前台从第 0 帧起在它下面变暗并向被点卡的槽位滑
+                                        //  （原版录屏 `orig_swap3` f25 已如此）。我们这套两张卡是各自的 MeshRenderer、前后看显式
+                                        //  renderQueue ⇒ 同一拍还要对调槽位记账（`_slotDefs` / `SlotViews`）+ `CardFan.ApplyQueues`。
+                                        //  旧实现把 sibling / 槽位 / 队列全放在 `FinishSwap`（OnComplete）⇒ 0.25s 内旧前台仍拿高队列
+                                        //  盖住被点卡、且仍是前台外观，直到补间结束才突然翻层（`d4_swap1` f28/f30）。
+                                        // ================================================================
+                                        CheckTrue(cd.IsSwapping, "点了相关卡 ⇒ 换位在播（原版 `swappingCards` 闸置上）");
+                                        CheckTrue(cd.FrontDef != null && cd.FrontDef.Id == sgDef.Id
+                                                  && (before0 == null || cd.FrontDef != before0),
+                                                  "★★ 换位**第一帧（补间尚未推进）**：槽位记账已同步对调 —— `FrontDef` 立刻是刚被点的那张「"
+                                                + (cd.FrontDef != null ? cd.FrontDef.Name : "(null)") + "」（原「"
+                                                + (before0 != null ? before0.Name : "?") + "」让位）"
+                                                + "｜🧨 把 `_slotDefs[0] ⇄ _slotDefs[idx]` 挪回 `FinishSwap` ⇒ 这里还是旧前台 ⇒ 红");
+                                        CheckTrue(object.ReferenceEquals(cd.SlotView(0), viewAtSgBefore)
+                                                  && object.ReferenceEquals(cd.SlotView(sg), viewAtFrontBefore),
+                                                  "★★ …`SlotViews[0] ⇄ SlotViews[sg]` 同步对调：`SlotViews[0]` = 被点卡、`SlotViews[sg]` = 旧前台（`SlotViews[0]` 恒 = 当前前台）"
+                                                + "｜🧨 只换视图不换 `_slotDefs`（或反之）⇒ 红");
+                                        CheckTrue(viewAtSgBefore.transform.GetSiblingIndex() == sibFrontBefore
+                                                  && viewAtFrontBefore.transform.GetSiblingIndex() == sibOtherBefore,
+                                                  $"★★ …sibling index 已两两互换：被点卡 {sibOtherBefore}→{viewAtSgBefore.transform.GetSiblingIndex()}、"
+                                                + $"旧前台 {sibFrontBefore}→{viewAtFrontBefore.transform.GetSiblingIndex()}（各拿对方点击前的下标；"
+                                                + "⚠️ 今日两卡各居自己的槽节点下、下标同为 1 ⇒ 真正决定画面谁盖谁的是下一条的渲染队列；"
+                                                + "sibling 这一半的「同步段里恰好两次 SetSiblingIndex」另由 CardFaceAssertE5 D5 读源码锁住）");
+                                        int qClkMin, qClkMax, qOldMin, qOldMax;
+                                        CardQueueRange(viewAtSgBefore, out qClkMin, out qClkMax);
+                                        CardQueueRange(viewAtFrontBefore, out qOldMin, out qOldMax);
+                                        CheckTrue(qClkMin == qClkMax && qOldMin == qOldMax && qClkMin > qOldMin,
+                                                  $"★★ 换位**第一帧**：被点卡的渲染队列（{qClkMin}..{qClkMax}）**已高于**旧前台（{qOldMin}..{qOldMax}）—— 画在最上层的是刚点的那张"
+                                                + "｜🧨 把 `CardFan.ApplyQueues(SlotViews, …)` 挪回 `FinishSwap` ⇒ 第一帧被点卡仍是后排号、旧前台仍高 ⇒ 红");
+                                        CheckTrue(qClkMin == qFrontMin && qOldMin == qOtherMin,
+                                                  $"★★ …而且两张卡拿的正是对方点击前那一档队列（被点 {qOtherMin}→{qClkMin} · 旧前台 {qFrontMin}→{qOldMin}）—— 前后角色已对调，不是把谁提到新档");
+                                        CheckTrue(viewAtSgBefore.ArtOverdraw && !viewAtFrontBefore.ArtOverdraw,
+                                                  "★ 第一帧：压框权同步交接（被点卡 `ArtOverdraw=true`、旧前台 `ArtOverdraw=false` —— 原版 `SetImageOverDraw` 那两句在补间之前）");
+                                        CheckNear(viewAtSgBefore.Tint.r, CardFan.BackTint.r, 0.01f,
+                                                  $"★ 第一帧着色起点：被点卡（新前台）的着色补间**从它原来的相关卡色起步**（`Tint.r` 实得 {viewAtSgBefore.Tint.r:F4}，= `CardFan.BackTint` 0.65；目标白 1.0）—— 方向 0.65→1");
+                                        CheckNear(viewAtFrontBefore.Tint.r, CardFan.FrontTint.r, 0.01f,
+                                                  $"★ 第一帧着色起点：旧前台（让位卡）从白起步（`Tint.r` 实得 {viewAtFrontBefore.Tint.r:F4}，= `CardFan.FrontTint` 1.0；目标 0.65）—— 方向 1→0.65");
+                                        CheckTrue(Vector3.Distance(viewAtSgBefore.transform.position, posOther) < 0.01f
+                                                  && Vector3.Distance(viewAtFrontBefore.transform.position, posFront) < 0.01f,
+                                                  "（读数自证）同步返回点补间确实一条都还没推进：两卡的位姿仍停在各自原槽位 —— 上面那几条读的是真正的「第 0 帧」");
+                                        // 播完之前再点一次 ⇒ **该被闸①挡掉**（原版：上一次没播完什么都不做）
+                                        // 🔴 会话473 就地订正：旧断言写 `cd.FrontDef == before0`，那是假设「补间完才换前台指针」（正是被修掉的旧时序）。
+                                        //    现在前台指针在点击那一拍已同步换代 ⇒ 闸① 改断「第二次点击后，第一次点击换好的整套状态一个都没再动」。
+                                        var frontAfterClick = cd.FrontDef;
+                                        if (hb1 != null) hb1.Click();
+                                        int qClk2Min, qClk2Max, qOld2Min, qOld2Max;
+                                        CardQueueRange(viewAtSgBefore, out qClk2Min, out qClk2Max);
+                                        CardQueueRange(viewAtFrontBefore, out qOld2Min, out qOld2Max);
+                                        CheckTrue(cd.IsSwapping && cd.FrontDef == frontAfterClick
+                                                  && object.ReferenceEquals(cd.SlotView(0), viewAtSgBefore)
+                                                  && object.ReferenceEquals(cd.SlotView(sg), viewAtFrontBefore)
+                                                  && viewAtSgBefore.transform.GetSiblingIndex() == sibFrontBefore
+                                                  && viewAtFrontBefore.transform.GetSiblingIndex() == sibOtherBefore
+                                                  && qClk2Min == qFrontMin && qClk2Max == qFrontMin
+                                                  && qOld2Min == qOtherMin && qOld2Max == qOtherMin,
+                                                  "★ 换位播到一半再点 ⇒ **什么都不做**（原版闸① `swappingCards`）：前台指针 / 槽位 / sibling / 队列全停在第一次点击后的状态"
+                                                + "（会话473 订正：旧断言 `FrontDef == before0` 假设「补间完才换前台」，按原版改成同步换代后已不成立）");
+                                        // 🆕 **2026-10-24（`A22` §4.1 · 非自证）**：换位半程的**进度判别式**。
+                                        //   判据 = DOTween 的**两套默认值**（IL 实读 → `A22_Sequence缓动审计.md` §1.1）：
+                                        //     · `Sequence::Setup` 把序列自己的 `easeType` 硬编码成 **`Linear`**（不弯）；
+                                        //     · 子补间 `Tweener::Setup` 取 `defaultEaseType`（本工程 = **6 OutQuad**）。
+                                        //   原版 `CardDisplayWindow__ChangeCardPosition.c` **全文没有 `SetEase`** ⇒
+                                        //   半程（t = 0.5）位移 = **OutQuad(0.5) = 0.75**。
+                                        //   ⚠️ **2026-10-24（`F1` · `R1` P2-3 就地订正）**：本条的「改坏法」原写
+                                        //   「给这个 Sequence 挂 `OutQuad` ⇒ 0.9375」—— **已不可达**：`A11` 已把本窗换位
+                                        //   改成**单条** `CardView.TweenPose(…, OutQuad)`（`CardDetailPopup.SwapToFront`），
+                                        //   没有 Sequence 可挂了。现在**两条**都能真退回、都能让本条红：
+                                        //     ① **可达**：把 `SwapToFront` 那两条 `TweenPose` 的 ease 改成 `Linear`
+                                        //       （`CardDetailPopup.cs` 里的 `Ease.OutQuad` → `Ease.Linear`）⇒ 半程 = **0.5**；
+                                        //     ② **需先改回旧形态**：把位姿补间换回 Sequence（`DOMove + DOLocalRotate +
+                                        //       DOScale` 三条 `Join`、各自默认 OutQuad）**并**给该 Sequence 挂 `OutQuad`
+                                        //       ⇒ 0.75 再弯一次 = **0.9375**（二次弯曲）。
+                                        //   两条路径的期望读数与 0.75 相差 ≥ 0.25 / 0.1875 ⇒ 远超本条的 ±0.02。
+                                        //   ⚠️ 期望值来自 DOTween 的缓动定义，⛔ **不是**从 `CardTween.ToPose` 里读的（那会自证）。
+                                        CardTween.Advance(CardFan.SwapTime * 0.5f);
+                                        CheckTrue(cd.IsSwapping && cd.FrontDef != null && cd.FrontDef.Id == sgDef.Id,
+                                                  "★ 半程（t = 0.125s）：换位仍在播（`_swapping=true`）、前台仍是刚点的那张");
+                                        {
+                                            int qmF0, qmF1, qmB0, qmB1;
+                                            CardQueueRange(viewAtSgBefore, out qmF0, out qmF1);
+                                            CardQueueRange(viewAtFrontBefore, out qmB0, out qmB1);
+                                            CheckTrue(qmF0 == qFrontMin && qmF1 == qFrontMin && qmB0 == qOtherMin && qmB1 == qOtherMin,
+                                                      $"★★ 半程队列不回退：被点卡（前台）整档仍 {qmF0}..{qmF1} > 旧前台 {qmB0}..{qmB1}（= 点击前各自那一档对调后保持）");
+                                            float wantUp = Mathf.Lerp(CardFan.BackTint.r, CardFan.FrontTint.r, 0.75f);
+                                            float wantDown = Mathf.Lerp(CardFan.FrontTint.r, CardFan.BackTint.r, 0.75f);
+                                            CheckNear(viewAtSgBefore.Tint.r, wantUp, 0.01f,
+                                                      $"★ 半程着色（OutQuad(0.5)=0.75）：被点卡 0.65→白 走到 {viewAtSgBefore.Tint.r:F4}（期望 {wantUp:F4}）—— 着色补间与位姿同一拍起步");
+                                            CheckNear(viewAtFrontBefore.Tint.r, wantDown, 0.01f,
+                                                      $"★ …让位卡 白→0.65 走到 {viewAtFrontBefore.Tint.r:F4}（期望 {wantDown:F4}）");
+                                        }
+                                        // ⚠️ `cd.SlotView(sg)` 自会话473起 = 旧前台那张（槽位已对调），它正从 `posFront` 滑向 `posOther` ⇒ 进度按它离终点算。
+                                        float swapSpan = Vector3.Distance(posFront, posOther);
+                                        float swapProg = swapSpan > 1e-5f
+                                            ? Vector3.Distance(cd.SlotView(sg).transform.position, posOther) / swapSpan
+                                            : -1f;
+                                        CheckNear(swapProg, 0.75f, 0.02f,
+                                                  $"★ 换位**半程（t = {CardFan.SwapTime * 0.5f:F3}s）位移进度 = 0.75**（实得 {swapProg:F4}）"
+                                                + " —— 单条补间 `OutQuad`（原版不写 `SetEase` 的那条口径）；"
+                                                + "改回 `Linear` 会变成 **0.5**，换回 Sequence 再挂 `OutQuad` 会变成 **0.9375**");
+                                        CardTween.Advance(0.3f);          // 0.25s 那条 tween 走完（半程已推 0.125s）
+                                        CheckTrue(!cd.IsSwapping, "0.25s 之后换位收尾（`FinishSwap` 开闸 `_swapping=false`）");
+                                        CheckTrue(cd.FrontDef != null && cd.FrontDef.Id == sgDef.Id,
+                                                  $"★ **被点那张换到了前台**（现在是「{cd.FrontDef.Name}」）—— 原版「点谁就把谁换到前面」");
+                                        CheckTrue(object.ReferenceEquals(cd.SlotView(0), viewAtSgBefore)
+                                                  && object.ReferenceEquals(cd.SlotView(sg), viewAtFrontBefore)
+                                                  && viewAtSgBefore.transform.GetSiblingIndex() == sibFrontBefore
+                                                  && viewAtFrontBefore.transform.GetSiblingIndex() == sibOtherBefore,
+                                                  "★★ 补间完成回调（`FinishSwap`）**不会二次交换**：槽位 / sibling 仍是点击那一拍换好的状态"
+                                                + "｜🧨 若收尾里又换一次 ⇒ 复原回旧前台 ⇒ 红");
+                                        {
+                                            int qeF0, qeF1, qeB0, qeB1;
+                                            CardQueueRange(viewAtSgBefore, out qeF0, out qeF1);
+                                            CardQueueRange(viewAtFrontBefore, out qeB0, out qeB1);
+                                            CheckTrue(qeF0 == qFrontMin && qeF1 == qFrontMin && qeB0 == qOtherMin && qeB1 == qOtherMin,
+                                                      $"★★ …队列也不二次重排 / 不回退：被点卡整棵子树仍全是前台档 {qeF0}..{qeF1}、旧前台仍全是后排档 {qeB0}..{qeB1}"
+                                                    + "（收尾只做 lore / 按钮 / 日志 / 清 `_swapping`）");
+                                        }
+                                        CheckNear(viewAtSgBefore.Tint.r, CardFan.FrontTint.r, 0.01f,
+                                                  $"★ 收尾着色：被点卡（前台）到白（`Tint.r` 实得 {viewAtSgBefore.Tint.r:F4}）");
+                                        CheckNear(viewAtFrontBefore.Tint.r, CardFan.BackTint.r, 0.01f,
+                                                  $"★ 收尾着色：让位卡到 `cardInBackGroundColorTint` 0.65（`Tint.r` 实得 {viewAtFrontBefore.Tint.r:F4}）");
+                                        CheckNear(Vector3.Distance(cd.SlotView(0).transform.position, posFront), 0f, 0.01f,
+                                                  "★ 被点那张现在站在**原来的前台位**（两两互换，不是「把谁提到最前」）");
+                                        CheckNear(Vector3.Distance(cd.SlotView(sg).transform.position, posOther), 0f, 0.01f,
+                                                  "★ 原来那张前台让到了**被点卡的槽位**（同上）");
+                                    }
+                                    else
+                                    {
+                                        if (maxRel != null) cd.ShowCard(maxRel);
+                                    }
                                     // 闸②：点前台自己 ⇒ 什么都不做（也别让这一下落到遮罩上把窗关掉）
                                     int hitFront = 0;
                                     var hf = FindChild(cd.transform, "CardHit " + hitFront);
@@ -10140,7 +10289,7 @@ public static class CollectionScene
                                     if (hfb != null) hfb.Click();
                                     CheckTrue(cd.CurrentState != WindowState.Closed,
                                               "★ 点前台那张 ⇒ **窗不关、也不换位**（原版闸②）");
-                                    CheckTrue(cd.FrontDef.Id == sgDef.Id, "…而且前台还是刚换上去那张（没被点回去）");
+                                    CheckTrue(cd.FrontDef != null && cd.FrontDef.Id == sgDef.Id, "…而且前台还是刚换上去那张（没被点回去）");
                                     // 拍照前换回**格子最多**的那张（5 格）—— 截图是拿来**看扇形**的
                                     if (maxRel != null) cd.ShowCard(maxRel);
                                 }
@@ -11384,6 +11533,31 @@ public static class CollectionScene
                             + "🧨 退回「直接挂页节点」那一版 ⇒ 本格红）");
                     var sep = hdr.Find("Separator Line");
                     CheckTrue(sep != null, $"N52③：`{hdrNames[p]} ▸ Separator Line` 是**直接孩子**");
+                    // 🆕 **会话474**：原版这条不是单块拉伸 —— `Image.Type = Sliced` · `40k_main_line` 171×6 · 九宫 (80,0,80,0) ·
+                    //   `ppuMul 0.75`（`menu_dump.py bundle_menus_assets_all "Collection Menu Variant"` 四页逐颗现读）。
+                    //   期望值写**原版字面量**：端帽 `80/0.75=106.6667` 设计 px、UV 左/右 80/171、中段 11/171。
+                    if (sep != null)
+                    {
+                        var sq = sep.GetComponentsInChildren<ImageQuad>(true);
+                        Check(sq.Length, 3, $"N52④[474]：`{hdrNames[p]} ▸ Separator Line` 是九宫格（上下 border=0 ⇒ 只有中间一行 **3 块**；实得 {sq.Length}）");
+                        var ql = sep.Find("Separator Line_01")?.GetComponent<ImageQuad>();
+                        var qm = sep.Find("Separator Line_11")?.GetComponent<ImageQuad>();
+                        var qr = sep.Find("Separator Line_21")?.GetComponent<ImageQuad>();
+                        CheckTrue(ql != null && qm != null && qr != null, $"N52④[474]：`{hdrNames[p]}` 分隔线三块 `_01/_11/_21` 都建出来了");
+                        if (ql != null && qm != null && qr != null)
+                        {
+                            CheckNear(ql.WorldW * 108f, 106.6667f, 0.05f, $"N52④[474]：`{hdrNames[p]}` 横线**左端帽宽 = 80÷0.75 = 106.6667** 设计px（实得 {ql.WorldW * 108f:F4}）");
+                            CheckNear(qr.WorldW * 108f, 106.6667f, 0.05f, $"N52④[474]：…右端帽宽 = 106.6667（实得 {qr.WorldW * 108f:F4}）");
+                            CheckNear(qm.WorldW * 108f, 1539.5067f, 0.1f, $"N52④[474]：…中段被拉伸到 1752.84 − 2×106.6667 = 1539.5067（实得 {qm.WorldW * 108f:F4}）");
+                            CheckNear((ql.WorldW + qm.WorldW + qr.WorldW) * 108f, 1752.84f, 0.1f, $"N52④[474]：三块合计仍铺满原版 167.17→1920.01 = 1752.84 设计px（实得 {(ql.WorldW + qm.WorldW + qr.WorldW) * 108f:F4}）");
+                            CheckNear(ql.WorldH * 108f, 10f, 0.05f, $"N52④[474]：…高 = 整条 10（上下 border 0；实得 {ql.WorldH * 108f:F4}）");
+                            CheckNear(ql.UvRect.width, 80f / 171f, 1e-4f, $"N52④[474]：…左块只取纹理左端帽 80/171（实得 {ql.UvRect.width:F5}）");
+                            CheckNear(qm.UvRect.width, 11f / 171f, 1e-4f, $"N52④[474]：…中块只取原版中段 11/171（实得 {qm.UvRect.width:F5}）");
+                            CheckNear(qr.UvRect.width, 80f / 171f, 1e-4f, $"N52④[474]：…右块只取纹理右端帽 80/171（实得 {qr.UvRect.width:F5}）");
+                            CheckTrue(ql.RenderQueue == CollectionWindow.QPageRow && qm.RenderQueue == CollectionWindow.QPageRow && qr.RenderQueue == CollectionWindow.QPageRow,
+                                      $"N52④[474]：三块队列 = QPageRow {CollectionWindow.QPageRow}（实得 {ql.RenderQueue}/{qm.RenderQueue}/{qr.RenderQueue}）");
+                        }
+                    }
                     var grp = hdr.Find("Filters");
                     CheckTrue(grp != null,
                               $"N52①：`{hdrNames[p]} ▸ Filters`（原版 `GridLayoutGroup` 容器）是**直接孩子**"
@@ -11429,6 +11603,32 @@ public static class CollectionScene
                     CheckTrue(cLabel.GetSiblingIndex() == 2,
                               "N52③（同族尾巴）：卡背页 `Header` 兄弟序 = Filter Toggle → Separator Line → "
                             + $"**label**({cLabel.GetSiblingIndex()}) → Filters（原版现读）");
+
+                // 🆕 **会话474**：风格页换风格条下方那条 `Alternate Art Tab ▸ Header ▸ Separator Line (1)` 原版同为 Sliced
+                //   （`menu_dump … "Collection Menu Variant"`：`40k_main_line 171×6 九宫80,0,80,0 | Sliced ppuMul=0.75` ·
+                //    rect 339.44,281.86→1920.01,290.44）。旧实现也是 `Rect` 单块拉伸 ⇒ 一并改 `Nine`。
+                var spr = win.PageRoot(3);
+                var ssep = spr != null ? spr.Find("Separator Line (1)") : null;
+                CheckTrue(ssep != null, "N52④[474]：风格页 `Separator Line (1)` 是页节点的直接孩子");
+                if (ssep != null)
+                {
+                    var sAll = ssep.GetComponentsInChildren<ImageQuad>(true);
+                    Check(sAll.Length, 3, $"N52④[474]：风格页 `Separator Line (1)` 也是九宫格 3 块（实得 {sAll.Length}）");
+                    var sL = ssep.Find("Separator Line (1)_01")?.GetComponent<ImageQuad>();
+                    var sM = ssep.Find("Separator Line (1)_11")?.GetComponent<ImageQuad>();
+                    var sR = ssep.Find("Separator Line (1)_21")?.GetComponent<ImageQuad>();
+                    if (sL != null && sM != null && sR != null)
+                    {
+                        CheckNear(sL.WorldW * 108f, 106.6667f, 0.05f, $"N52④[474]：风格页横线左端帽 = 106.6667 设计px（实得 {sL.WorldW * 108f:F4}）");
+                        CheckNear(sR.WorldW * 108f, 106.6667f, 0.05f, $"N52④[474]：…右端帽 = 106.6667（实得 {sR.WorldW * 108f:F4}）");
+                        CheckNear((sL.WorldW + sM.WorldW + sR.WorldW) * 108f, 1580.57f, 0.1f, $"N52④[474]：…三块合计 = 原版 339.44→1920.01 = 1580.57（实得 {(sL.WorldW + sM.WorldW + sR.WorldW) * 108f:F4}）");
+                        CheckNear(sL.WorldH * 108f, 8.58f, 0.05f, $"N52④[474]：…高 = 原版 290.44−281.86 = 8.58（实得 {sL.WorldH * 108f:F4}）");
+                        CheckNear(sL.UvRect.width, 80f / 171f, 1e-4f, $"N52④[474]：…左块 UV 宽 80/171（实得 {sL.UvRect.width:F5}）");
+                        CheckNear(sM.UvRect.width, 11f / 171f, 1e-4f, $"N52④[474]：…中块 UV 宽 11/171（实得 {sM.UvRect.width:F5}）");
+                        CheckNear(sR.UvRect.width, 80f / 171f, 1e-4f, $"N52④[474]：…右块 UV 宽 80/171（实得 {sR.UvRect.width:F5}）");
+                    }
+                    else CheckTrue(false, "N52④[474]：风格页横线三块 `_01/_11/_21` 取不齐");
+                }
             }
 
             // ---- 卡片详情窗 · 「创建副本」/「升级」两块面板 —— 🔴 2026-10-12 起【恢复】----
@@ -11477,39 +11677,45 @@ public static class CollectionScene
                 // 「创建副本」那一块：**可合成的稀有度才建**（`special` 空价 ⇒ 整块不建；判据 = 原版
                 //   `CraftingPanel__CheckButtons.c`：空价 ⇒ `SetActive(0)`，**不是变灰**）
                 bool craftable = want != "special";
-                // 🔴 **2026-10-18 用户口径（判据 → `资料/普查产出_1018/W14_详情窗按钮与副本文案.md` §二）**：
-                //   用户原话「创建副本按钮**去掉数字，只留『创建副本』四个字**」⇒ 钮上原来那两件**不再建**：
-                //   ① `Craft Text`（原版那颗「1」）· ② `Craft Icon`（原版 `WC icon` 通配符小图）；
-                //   换成一个 `Craft Label`（文本 = 字面量 **创建副本**，36px）。
-                //   ⚠️ **旧断言 `(Craft Icon 存在) == craftable` 已过期** —— 该节点现在**哪一档都不建**，
-                //      所以改成「三件逐件断」：图标/数字恒无 · 四个字可合成档才有、且文本逐字相等。
-                //      ⛔ 别改回「按稀有度建图标」。
-                CheckTrue(FindChild(dw.transform, "Craft Icon") == null,
-                          $"★ `{want}`：`Craft Icon` **哪一档都不建**（用户 2026-10-18：钮上只留四个字）"
-                          + $"—— 拿 `{cd.Name}` 试的");
-                CheckTrue(FindChild(dw.transform, "Craft Text") == null,
-                          $"★ `{want}`：`Craft Text`（原版那颗「1」）**也不建**（同一条口径：去掉数字）"
-                          + $"—— 拿 `{cd.Name}` 试的");
+                // 🔴 **2026-12-29（会话473 · 用户报「自定义『创建副本』文字叠在按钮上，原版是 1 + 绿色通配符图标」）**：
+                //   2026-10-18「去掉数字只留四个字」的自定义已按**运行中的原版实拍** `orig_03/orig_07` 撤回：
+                //   原版按钮里是白字「1」+ 斜放绿色通配符卡图，没有「创建副本」四字。现行口径（逐件断）：
+                //   · 可合成四档：`Craft Label` **不再建**（== null）· `Craft Text` 在且文本 `"1"` · `Craft Icon` 在；
+                //   · `special` 空价 ⇒ 整块不建（原版 `SetActive(0)`）⇒ 三件都不建。
+                var craftIcon = FindChild(dw.transform, "Craft Icon");
+                var craftText = FindChild(dw.transform, "Craft Text");
                 var craftLb = FindChild(dw.transform, "Craft Label");
                 if (craftable)
                 {
-                    CheckTrue(craftLb != null,
-                              $"★ `{want}`：`Craft Label` **建出来了**（顶替原来的 `Craft Text` + `Craft Icon`）"
-                              + $"—— 拿 `{cd.Name}` 试的");
-                    CheckText(TextOf(craftLb), "创建副本",
-                              $"★ `{want}`：`Craft Label` 的文本 = **创建副本**"
-                            + "（用户 2026-10-18 指定的字面量，**不是**原版词条 —— 原版那颗钮上没有字）");
+                    CheckTrue(craftLb == null,
+                              $"★ `{want}`：自定义 `Craft Label`（「创建副本」叠字）**不再建**（原版按钮上没有这四个字）"
+                            + $"—— 拿 `{cd.Name}` 试的");
+                    CheckTrue(craftText != null && craftText.gameObject.activeInHierarchy,
+                              $"★ `{want}`：`Craft Text`（原版白字「1」）**建出来且可见**（Right/Capline）"
+                            + $"—— 拿 `{cd.Name}` 试的");
+                    if (craftText != null)
+                        CheckText(TextOf(craftText), "1",
+                                  $"★ `{want}`：`Craft Text` 的文本 = **1**（原版价格数字，判据 MB_1782；实测「{TextOf(craftText)}」）"
+                                + $"—— 拿 `{cd.Name}` 试的");
+                    CheckTrue(craftIcon != null && craftIcon.gameObject.activeInHierarchy,
+                              $"★ `{want}`：`Craft Icon`（原版 WC icon 绿色通配符小图，×1.5 preserveAspect）**建出来且可见**"
+                            + $"—— 拿 `{cd.Name}` 试的");
                 }
                 else
                 {
-                    // `special` 空价 ⇒ 整块不建（原版 `SetActive(0)`）⇒ 新加的 `Craft Label` 也不许在
-                    CheckTrue(craftLb == null,
-                              $"★ `{want}`：整块不建 ⇒ `Craft Label` 也**不许建**"
+                    // `special` 空价 ⇒ 整块不建（原版 `SetActive(0)`）⇒ 三件都不许在
+                    CheckTrue(craftLb == null && craftText == null && craftIcon == null,
+                              $"★ `{want}`：整块不建 ⇒ `Craft Label` / `Craft Text` / `Craft Icon` 三件**都不建**"
                             + $"（判据 = 原版 `CraftingPanel__CheckButtons.c` 空价 `SetActive(0)`）—— 拿 `{cd.Name}` 试的");
                 }
-                // 「升级」那一块：**一律建**（用户 2026-10-12：面板要回来）
-                CheckTrue(FindChild(dw.transform, "Upgrade Title") != null,
-                          $"★ `{want}`：`Upgrade Title` **建出来了**（面板不许再被停掉）—— 拿 `{cd.Name}` 试的");
+                // 「升级」那一块：面板仍在；自定义 `Upgrade Title` 仍建但常关（2026-12-29 会话473：原版右下无这行标题，只有书本图标）。
+                var upgTitleNode = FindChild(dw.transform, "Upgrade Title");
+                CheckTrue(upgTitleNode != null && !upgTitleNode.gameObject.activeInHierarchy,
+                          $"★ `{want}`：`Upgrade Title` 节点在，但**不显示**（activeInHierarchy=false；原版实拍右下无标题）"
+                        + $"｜🧨 改回常显 ⇒ 红 —— 拿 `{cd.Name}` 试的");
+                CheckText(dw.TitleOf("Upgrade"), "将此张牌降级或升级",
+                          $"★ `{want}`：隐藏节点仍可被读取口 `TitleOf(\"Upgrade\")` 读到原文（只是不画，不是删节点）"
+                        + $"—— 拿 `{cd.Name}` 试的");
                 // 🔴 **2026-10-18 第二轮（判据 → `资料/普查产出_1018/W8_副本升级面板_按用户口径.md`）**：
                 //   升级钮的可交互度**只看等级上限**（`lv == MaxLevel` ⇒ 灰），实现落点 =
                 //   `CardDetailPopup.BuildUpgrade` 的 `upWb.Interactable = !maxed`。

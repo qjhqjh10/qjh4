@@ -863,8 +863,14 @@ public static class ShopPhaseCAssert
                 SaveCenter.OverrideRoot = pkOkDir;
                 Wallet.ResetForTest();
                 GameCurrency[] pkAll = { GameCurrency.gold, GameCurrency.crystals, GameCurrency.blackStones, GameCurrency.gachaTickets, GameCurrency.campaignPoints, GameCurrency.energy, GameCurrency.raidMedals };
-                int pkFreshOk = 0; foreach (var cc in pkAll) if (Wallet.Of(ShopPriceRules.WalletKeyOf(cc)) == 2000 && Wallet.Of(Wallet.CanonicalKey(ShopPriceRules.WalletKeyOf(cc))) == 2000) pkFreshOk++;
-                C(pkFreshOk, 7, "PHC-13 隔离新档：七种币权威键余额都 = `StartAmount` 2000");
+                // 🆕 2026-12-29（会话473 · 顶栏多余图标）：按币种开账 —— 旧期望「七种都 2000」是顶栏多出紫票（gachaTickets）与无图标空药丸（raidMedals）的根因。
+                //   原版：金/水晶/黑石是固定资源 2000 · 活动点按我们固定资源 2000 · 能量 = `EnergyContext` 缺省 100 · 票券/突袭奖章未发放 = 0。
+                //   本块同时锁定：**缺省 0 的两格一旦 Grant 仍从 0 起加、余额/顶栏/GetOwnedCount/落盘/重载全链路一致**（不是上层隐藏）。
+                int[] pkFreshWant = { 2000, 2000, 2000, 0, 2000, 100, 0 };   // 对齐 pkAll：gold · crystals · blackStones · gachaTickets · campaignPoints · energy · raidMedals
+                int pkFreshOk = 0;
+                for (int fi = 0; fi < pkAll.Length; fi++)
+                    if (Wallet.Of(ShopPriceRules.WalletKeyOf(pkAll[fi])) == pkFreshWant[fi] && Wallet.Of(Wallet.CanonicalKey(ShopPriceRules.WalletKeyOf(pkAll[fi]))) == pkFreshWant[fi]) pkFreshOk++;
+                C(pkFreshOk, 7, "PHC-13 隔离新档（会话473 订正）：按币种开账 —— gold/crystals/blackStones/campaignPoints=2000 · energy=100 · gachaTickets=0 · raidMedals=0");
 
                 // 负例：扣水晶（真钱以外的软币）只动水晶桶
                 Wallet.Grant(Wallet.KeyCrystals, -500);
@@ -872,7 +878,7 @@ public static class ShopPhaseCAssert
                 C(Wallet.Of("40k_general_icon_currency_crystal"), 1500, "PHC-13 ★ 旧大图键读到同一桶 1500（以前是另一朵 2000）");
                 C(Wallet.Of(Wallet.KeyGold), 2000, "PHC-13 负例：扣水晶不动金币（仍 2000）");
                 C(Wallet.Of(Wallet.KeyBlackStones), 2000, "PHC-13 负例：扣水晶不动黑石（仍 2000）");
-                C(Wallet.Of(Wallet.KeyGachaTickets), 2000, "PHC-13 负例：扣水晶不动票券（仍 2000）");
+                C(Wallet.Of(Wallet.KeyGachaTickets), 0, "PHC-13 负例：扣水晶不动票券（会话473：未记账缺省 0，仍 0）");
                 C(Wallet.Of(Wallet.KeyCampaignPoints), 2000, "PHC-13 负例：扣水晶不动活动点");
                 Wallet.Grant("40k_topmarquee_currency_crystal", -150);          // 连登/报名页用的别名
                 C(Wallet.Of(Wallet.KeyCrystals), 1350, "PHC-13 ★ 别名（小图=权威）再扣 150：1500 → 1350");
@@ -895,24 +901,25 @@ public static class ShopPhaseCAssert
                 C(Wallet.Of(Wallet.KeyGold), 2050, "PHC-13 负例：入账黑石不动金币");
 
                 Wallet.Grant("40k_topmarquee_currency_ticket", 10);            // 奖励小图别名
-                C(Wallet.Of(Wallet.KeyGachaTickets), 2010, "PHC-13 ★ 经票券小图别名 +10 ⇒ 权威桶（大图）2000 → 2010");
-                C(MainMenuRuntime.OwnedOf(MainMenuRuntime.CurGachaTickets), 2010, "PHC-13 ★★ 顶栏票券读数 = 2010（以前恒 0）");
-                C(CurrencyExtensions.GetOwnedCount(GameCurrency.gachaTickets), 2010, "PHC-13 ★ `GetOwnedCount(gachaTickets)` = 2010");
+                C(Wallet.Of(Wallet.KeyGachaTickets), 10, "PHC-13 ★ 会话473：票券未记账缺省 0；经小图别名 +10 ⇒ 权威桶 0 → 10（旧错：2000 → 2010）");
+                C(MainMenuRuntime.OwnedOf(MainMenuRuntime.CurGachaTickets), 10, "PHC-13 ★★ 顶栏票券读数 = 10 > 0 ⇒ 有余额照显");
+                C(CurrencyExtensions.GetOwnedCount(GameCurrency.gachaTickets), 10, "PHC-13 ★ `GetOwnedCount(gachaTickets)` = 10（同一账）");
 
                 Wallet.Grant("40K_genearl_icon_Campaign_points", 7);           // 小图别名
                 C(Wallet.Of(Wallet.KeyCampaignPoints), 2007, "PHC-13 活动点经小图别名 +7 ⇒ 权威桶（大图）2007");
                 C(MainMenuRuntime.OwnedOf(MainMenuRuntime.CurCampaignPoints), 2007, "PHC-13 ★ 顶栏活动点读数 = 2007（以前小图入账顶栏不变）");
 
-                Wallet.Grant("40k_topmarquee_currency_energy", -200);
-                C(Wallet.Of(Wallet.KeyEnergy), 1800, "PHC-13 能量经图名别名 −200 ⇒ 权威桶（sim 键）1800");
-                C(MainMenuRuntime.OwnedOf(MainMenuRuntime.CurEnergy), 1800, "PHC-13 ★ 顶栏能量读数（EnergySpec）= 1800（同一桶）");
-                C(ShopPriceRules.CanAfford(ShopPrice.Of(GameCurrency.energy, 1800)), true, "PHC-13 商店能量报价按同一桶：1800 买得起 1800");
-                C(ShopPriceRules.CanAfford(ShopPrice.Of(GameCurrency.energy, 1801)), false, "PHC-13 商店能量报价 1801 买不起");
+                Wallet.Grant("40k_topmarquee_currency_energy", -40);          // 会话473：能量缺省 = 100（原版 EnergyContext）⇒ 花 40 剩 60（旧错：从 2000 扣 200 剩 1800）
+                C(Wallet.Of(Wallet.KeyEnergy), 60, "PHC-13 能量经图名别名 −40 ⇒ 权威桶（sim 键）100 → 60");
+                C(MainMenuRuntime.OwnedOf(MainMenuRuntime.CurEnergy), 60, "PHC-13 ★ 顶栏能量读数（EnergySpec）：Wallet 显式记过账 ⇒ 读同一桶 60");
+                C(ShopPriceRules.CanAfford(ShopPrice.Of(GameCurrency.energy, 60)), true, "PHC-13 商店能量报价按同一桶：60 买得起 60");
+                C(ShopPriceRules.CanAfford(ShopPrice.Of(GameCurrency.energy, 61)), false, "PHC-13 商店能量报价 61 买不起");
 
                 Wallet.Grant("raidMedals", 5);
-                C(Wallet.Of(Wallet.KeyRaidMedals), 2005, "PHC-13 突袭奖章 +5 ⇒ 2005");
-                C(MainMenuRuntime.OwnedOf(MainMenuRuntime.CurRaidMedals), 2005, "PHC-13 ★ 顶栏突袭奖章读数 = 2005");
-                C(ShopPriceRules.CanAfford(ShopPrice.Of(GameCurrency.raidMedals, 2005)), true, "PHC-13 商店突袭奖章报价同一桶");
+                C(Wallet.Of(Wallet.KeyRaidMedals), 5, "PHC-13 ★ 会话473：突袭奖章未记账缺省 0；+5 ⇒ 5（旧错：2000 → 2005）");
+                C(MainMenuRuntime.OwnedOf(MainMenuRuntime.CurRaidMedals), 5, "PHC-13 ★ 顶栏突袭奖章读数 = 5 > 0 ⇒ 有余额照显（旧错 2005）");
+                C(ShopPriceRules.CanAfford(ShopPrice.Of(GameCurrency.raidMedals, 5)), true, "PHC-13 商店突袭奖章报价同一桶：5 买得起 5");
+                C(ShopPriceRules.CanAfford(ShopPrice.Of(GameCurrency.raidMedals, 6)), false, "PHC-13 商店突袭奖章报价 6 买不起（余额 5）");
 
                 Wallet.Grant("40k_main_bt_rewards", 3);
                 C(Wallet.Of("40k_main_bt_rewards"), 2003, "PHC-13 非货币奖励计数 `40k_main_bt_rewards` 仍独立记账 = 2003");
@@ -924,10 +931,10 @@ public static class ShopPhaseCAssert
                 C(pkDiskW(Wallet.KeyGold), 2050, "PHC-13 ★ 盘上 `_ours_Wallet` 金币权威键 = 2050");
                 C(pkDiskW(Wallet.KeyCrystals), 1350, "PHC-13 盘上水晶权威键 = 1350");
                 C(pkDiskW(Wallet.KeyBlackStones), 2025, "PHC-13 盘上黑石权威键 = 2025");
-                C(pkDiskW(Wallet.KeyGachaTickets), 2010, "PHC-13 盘上票券权威键 = 2010");
+                C(pkDiskW(Wallet.KeyGachaTickets), 10, "PHC-13 盘上票券权威键 = 10（会话473：缺省 0 + 领 10；旧错 2010）");
                 C(pkDiskW(Wallet.KeyCampaignPoints), 2007, "PHC-13 盘上活动点权威键 = 2007");
-                C(pkDiskW(Wallet.KeyEnergy), 1800, "PHC-13 盘上能量权威键 = 1800");
-                C(pkDiskW(Wallet.KeyRaidMedals), 2005, "PHC-13 盘上突袭奖章权威键 = 2005");
+                C(pkDiskW(Wallet.KeyEnergy), 60, "PHC-13 盘上能量权威键 = 60（会话473：缺省 100 − 40；旧错 1800）");
+                C(pkDiskW(Wallet.KeyRaidMedals), 5, "PHC-13 盘上突袭奖章权威键 = 5（会话473：缺省 0 + 5；旧错 2005）");
                 C(pkDiskW("40k_main_bt_rewards"), 2003, "PHC-13 盘上非货币键独立 = 2003");
                 Tr(pkDiskW("gold") == int.MinValue && pkDiskW("40k_general_icon_currency_crystal") == int.MinValue && pkDiskW("40k_general_icon_currency_blackstone") == int.MinValue && pkDiskW("40k_topmarquee_currency_ticket") == int.MinValue,
                    "PHC-13 ★ 新写入不再产生孤儿/旧别名键（`gold` / 旧大图水晶 / 旧大图黑石 / 票券小图 在盘上都不存在）");
@@ -935,10 +942,10 @@ public static class ShopPhaseCAssert
                 C(Wallet.Of(Wallet.KeyGold), 2050, "PHC-13 ★★ 重载后金币仍 2050");
                 C(Wallet.Of(Wallet.KeyCrystals), 1350, "PHC-13 重载后水晶仍 1350");
                 C(Wallet.Of(Wallet.KeyBlackStones), 2025, "PHC-13 重载后黑石仍 2025");
-                C(Wallet.Of(Wallet.KeyGachaTickets), 2010, "PHC-13 重载后票券仍 2010");
+                C(Wallet.Of(Wallet.KeyGachaTickets), 10, "PHC-13 重载后票券仍 10（显式余额，不再叠旧 2000 底）");
                 C(Wallet.Of(Wallet.KeyCampaignPoints), 2007, "PHC-13 重载后活动点仍 2007");
-                C(Wallet.Of(Wallet.KeyEnergy), 1800, "PHC-13 重载后能量仍 1800");
-                C(Wallet.Of(Wallet.KeyRaidMedals), 2005, "PHC-13 重载后突袭奖章仍 2005");
+                C(Wallet.Of(Wallet.KeyEnergy), 60, "PHC-13 重载后能量仍 60");
+                C(Wallet.Of(Wallet.KeyRaidMedals), 5, "PHC-13 重载后突袭奖章仍 5");
                 C(Wallet.Of("40k_main_bt_rewards"), 2003, "PHC-13 重载后非货币键仍 2003");
 
                 // ---- PHC-14 旧档合并迁移（保守：净额相加、不丢钱、不凭空多出底金；下一次写盘压成权威键） ----
@@ -967,7 +974,7 @@ public static class ShopPhaseCAssert
                 C(Wallet.Of(Wallet.KeyCampaignPoints), 2400, "PHC-14 活动点只有权威桶 2400 ⇒ 原样");
                 C(Wallet.Of("40K_genearl_icon_Campaign_points"), 2400, "PHC-14 小图别名读活动点桶 = 2400");
                 C(Wallet.Of("40k_Achievements_icon_seal_points"), 2020, "PHC-14 非货币 `40k_Achievements_icon_seal_points` 原样独立 = 2020");
-                C(Wallet.Of(Wallet.KeyRaidMedals), 2000, "PHC-14 旧档里没有出现过的币（突袭奖章）⇒ 仍按出厂 2000");
+                C(Wallet.Of(Wallet.KeyRaidMedals), 0, "PHC-14 旧档里没有出现过的币（突袭奖章，会话473 订正）⇒ 按新档缺省 0（原版未持有不显；旧错 2000）");
                 C(Wallet.LegacyMigratedEntryCount, 4, "PHC-14 旧别名条目计数 = 4（gold 孤儿 / 大图水晶 / 大图黑石 / 小图票券；小图水晶与小图黑石本就是权威键、不算旧别名）");
                 C(MainMenuRuntime.OwnedOf(MainMenuRuntime.CurGold), 2150, "PHC-14 ★ 迁移后顶栏金币读数 = 2150");
                 C(MainMenuRuntime.OwnedOf(MainMenuRuntime.CurCrystals), 1650, "PHC-14 ★ 迁移后顶栏水晶读数 = 1650");

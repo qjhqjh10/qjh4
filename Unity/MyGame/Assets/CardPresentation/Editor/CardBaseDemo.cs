@@ -1303,10 +1303,11 @@ public static class CardBaseDemo
                 var vB = CardView.Create(goB.transform, tdata, "e9_tactic_big", use: CardUse.ZoomWindow);
                 var front = vB != null ? vB.ArtFrontMeshForTest : null;
                 var artB = vB != null ? vB.ArtLayerTexture : null;
+                // 会话 473：大图档前景层不再几何裁剪到 BIG 矩形（clampKind 0 = 整张立绘，矩形内顶 α 在材质里做）
                 var onB = artB != null
-                        ? CardView.ArtMeshForTest(artB, 1f, null, false, 2,
+                        ? CardView.ArtMeshForTest(artB, 1f, null, false, 0,
                                                   CardView.TacticArtScale, CardView.TacticArtDy) : null;
-                var offB = artB != null ? CardView.ArtMeshForTest(artB, 1f, null, false, 2) : null;
+                var offB = artB != null ? CardView.ArtMeshForTest(artB, 1f, null, false, 0) : null;
                 if (front == null || onB == null || offB == null)
                 {
                     Check(false, "★ 前提：战术卡大图档前景层（`_artFront`）建不出来 ⇒ ②b 没验到（不是通过）");
@@ -1433,8 +1434,9 @@ public static class CardBaseDemo
             var tv = CardView.Create(goT.transform, tdata, goT.name, CardFace.Full, null, CardUse.ZoomWindow);
             var tArt = tv.ArtLayerTexture;
             var tFr = tv.FrameTexture;
+            // 会话 473：大图档那支 = `clampKind 0`（整张立绘，不几何裁到 BIG 矩形）
             var tBigF = tArt != null
-                      ? CardView.ArtMeshForTest(tArt, 1f, null, false, 2,
+                      ? CardView.ArtMeshForTest(tArt, 1f, null, false, 0,
                                                 CardView.TacticArtScale, CardView.TacticArtDy) : null;
             var tSmallF = tArt != null
                         ? CardView.ArtMeshForTest(tArt, 1f, tFr, true, 1,
@@ -1468,7 +1470,8 @@ public static class CardBaseDemo
 
             // ---------------- 单位卡（池内 `useOverDraw` = 1）----------------
             var uv = CardView.Create(goU.transform, udata, goU.name, CardFace.Full, null, CardUse.ZoomWindow);
-            var u127 = CardView.ArtMeshForTest(uv.ArtLayerTexture, CardView.BigArtScale, null, false, 2);
+            // 会话 473：单位卡大图前景 = 实测屏上倍率 + 中心抬升（见 CardView.BigArtScreenScale / BigArtScreenDy）
+            var u127 = CardView.ArtMeshForTest(uv.ArtLayerTexture, CardView.BigArtScreenScale, null, false, 0, 1f, CardView.BigArtScreenDy);
             var u100 = CardView.ArtMeshForTest(uv.ArtLayerTexture, 1f, uv.FrameTexture, false, 1);
             Check(!MeshSame(u127, u100),
                   "★ 前提：单位卡「×1.27 + 大图档」与「1.0 + 小图档」两份参考网格**彼此不同**");

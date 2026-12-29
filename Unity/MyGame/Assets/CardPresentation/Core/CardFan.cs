@@ -189,10 +189,13 @@ namespace CardPresentation
         /// 那一段必须落在它自己的遮罩之上）。</summary>
         public static int QueueFor(int i, int count, int baseQ) { return baseQ + Mathf.Max(0, count - 1 - i); }
 
-        /// <summary>按**当前槽位**把整叠卡的队列重排一遍。**换位之后必须再调一次** ——
+        /// <summary>按**当前槽位**把整叠卡的队列重排一遍。**换位一开始（点击那一拍的同步段）就要调，⛔ 不是等补间跑完** ——
         /// 队列是挂在「那一格视图」上的，而换位只换了位姿与数组 ⇒ 不重排的话
         /// 「刚换到前台的那张」还带着它**原来那个较低的号**、会被身后的卡盖住。
-        /// （原版那一步是 `SetSiblingIndex` 两两互换 —— 目的相同：让现在站在前台的画在最上面。）</summary>
+        /// （原版那一步是同一个同步调用里的 `SetSiblingIndex` 两两互换 —— 目的相同：让刚被点的那张从动画第 0 帧起就画在最上面。
+        /// 判据 = `CardDisplayWindow__ChangeCardPosition.c`：`Join` 完六条位姿补间之后、起两条着色补间之前同步换 sibling。
+        /// ⚠️ 调用点 `Shell/CardDetailPopup.SwapToFront` 把本方法排在 `CardFan.TweenTint` **之前**：换队列时 `CardView.StampQueue`
+        /// 会换上 `(源材质, 新队列)` 的另一份材质克隆，随后的 `TweenTint` 起步 `SetTint(from)` 才写在新队列那份材质上。）</summary>
         public static void ApplyQueues(CardView[] views, int count, int baseQ)
         {
             if (views == null) return;
@@ -224,8 +227,9 @@ namespace CardPresentation
             v.SetTint(front ? FrontTint : BackTint);
         }
 
-        /// <summary>把一格的颜色**补间**到目标色（原版换位那两条 tween，时长同为 `relatedCardSwapTime`）。
-        /// 起步先把起点色写上 —— 否则从「当前色」起步，连点两次时会跳。</summary>
+        /// <summary>把一格的颜色**补间**到目标色（原版换位那两条 tween，时长同为 `relatedCardSwapTime`；紧随 sibling 互换之后同一拍起步）。
+        /// 起步先把起点色写上 —— 否则从「当前色」起步，连点两次时会跳。
+        /// ⚠️ 调用方必须**先**调 <see cref="ApplyQueues"/> 再进本方法（原因见 `ApplyQueues` 的 doc 末段：起步色要写在新队列那份材质克隆上）。</summary>
         public static void TweenTint(CardView v, Color from, Color to, float dur)
         {
             if (v == null) return;

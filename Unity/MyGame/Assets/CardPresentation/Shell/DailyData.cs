@@ -3145,6 +3145,25 @@ namespace CardPresentation
         // 🔴 铁律 5 留痕：本行原值 **9999**（用户 2026-09-17 定的固定值），
         //    用户 2026-10-24 明确「资源 9999，改为 2000」⇒ 现为 **2000**。
         public const int StartAmount = 2000;        // 🔴 用户定的固定值（2026-10-24 起 = 2000）
+        // 🆕 2026-12-29（会话473 · 顶栏多余图标）：**未记账的新档开账余额按币种** —— `StartAmount` 仍是金/水晶/黑石/活动点与一切未知键的基准，
+        //   也是下面「旧别名桶净额合并」的历史基准（旧档显式条目原样保留）；只有三种「原版离线账号本来就是别的初值」的币另给：
+        //   · 票券 `gachaTickets` / 突袭奖章 `raidMedals` = **0**：原版 `CurrencyExtensions.GetOwnedCount` → `InventoryManager.GetOwnedCount<ICurrency>`，
+        //     服务器没发过就是 0；E:/warpforge 原版离线实拍（s473 topbar_resources_zoom.png）两者都不显示。以前统一 2000 ⇒ 顶栏多出紫票 + 无图标空药丸。
+        //   · 能量 `energy` = **100**：原版 `EnergyContext.GetCurrentEnergy`（`EnergyContext__UnpackData.c`：无 energyData ⇒ 配置上限 ?? 100；
+        //     出货 `EnergyConfig.maxRechargeableEnergy = 100`）；原版离线实拍青电池 = 100。
+        //   ⛔ 这不是把三者藏掉：它们照旧经 `Grant`/直接写 `Gold` 记账，有正余额时 `OwnedOf>0` ⇒ 顶栏照显；只是「没记过账」不再凭空送 2000。
+        public const int EnergyStartAmount = 100;
+        public const int UnheldStartAmount = 0;
+        /// <summary>某币种/键在「账上还没这一格」时的开账余额（按权威键归一；未知的非货币键仍 <see cref="StartAmount"/>）。
+        /// 只影响缺失键的缺省读数与 `Grant` 的起点；旧档里显式存在的条目（含旧别名合并，仍按 <see cref="StartAmount"/> 基准）一个数都不改。</summary>
+        public static int StartAmountOf(string key)
+        {
+            string c = CanonicalKey(key);
+            if (string.Equals(c, KeyGachaTickets, System.StringComparison.Ordinal)
+                || string.Equals(c, KeyRaidMedals, System.StringComparison.Ordinal)) return UnheldStartAmount;
+            if (string.Equals(c, KeyEnergy, System.StringComparison.Ordinal)) return EnergyStartAmount;
+            return StartAmount;
+        }
         public static readonly System.Collections.Generic.Dictionary<string, int> Gold =
             new System.Collections.Generic.Dictionary<string, int>();
 
@@ -3258,7 +3277,7 @@ namespace CardPresentation
             string c = CanonicalKey(art);
             FoldRawAliasesInto(c);                 // 幂等：没有别名条目时是空操作；未知键同理
             int cur;
-            if (!Gold.TryGetValue(c, out cur)) cur = StartAmount;
+            if (!Gold.TryGetValue(c, out cur)) cur = StartAmountOf(c);   // 🆕 会话473：缺失键按币种开账（票券/突袭奖章 0 · 能量 100 · 其余 2000）
             Gold[c] = cur + n;
             Save();
         }
@@ -3266,18 +3285,30 @@ namespace CardPresentation
         /// <summary>余额（权威键或任一别名 ⇒ 同一个桶；未知的非货币键仍按自己的桶，未记过账 = `StartAmount`）。</summary>
         public static int Of(string art)
         {
-            if (art == null) throw new System.ArgumentNullException("art");   // 与旧实现 `Dictionary.TryGetValue(null)` 同一行为
+            int v;
+            if (TryGetExplicit(art, out v)) return v;
+            // 🆕 会话473：账上还没这一格 ⇒ 按币种开账（会话447 前此处一律 `StartAmount` 2000，把未持有的票券/突袭奖章也画上顶栏）
+            return StartAmountOf(CanonicalKey(art));
+        }
+
+        /// <summary>🆕 2026-12-29（会话473）：账上**显式**有没有这一种币的余额（有 ⇒ true 并给读数；没有 ⇒ false，不套缺省）。
+        /// <para>读法逐条与 <see cref="Of"/> 的 ①②③ 相同：别名直写优先 → 权威桶 → 旧别名净额合并视图；只触发一次懒加载，不写盘、不改账。
+        /// 给顶栏能量用：能量原版真源是 `EnergyContext`，但离线商店/旧档/自检若显式动过 `Wallet.KeyEnergy` 这一桶，以显式余额为准。</para></summary>
+        public static bool TryGetExplicit(string art, out int amount)
+        {
+            if (art == null) throw new System.ArgumentNullException("art");
             EnsureLoaded();
             string c = CanonicalKey(art);
             int v;
             // ① 外部（旧自检夹具）直接往 Gold 里写的**别名**条目：按该别名查时优先认它（下一次 Grant 会并入权威桶）
-            if (!string.Equals(c, art, System.StringComparison.Ordinal) && Gold.TryGetValue(art, out v)) return v;
+            if (!string.Equals(c, art, System.StringComparison.Ordinal) && Gold.TryGetValue(art, out v)) { amount = v; return true; }
             // ② 权威桶（或未知键自己的桶）
-            if (Gold.TryGetValue(c, out v)) return v;
+            if (Gold.TryGetValue(c, out v)) { amount = v; return true; }
             // ③ 权威桶还没落条目、但 Gold 里有该币的旧别名条目（直接写入/旧档未 Save）⇒ 净额合并视图（只读）
             int merged;
-            if (TryLegacyMergedAmount(c, out merged)) return merged;
-            return StartAmount;
+            if (TryLegacyMergedAmount(c, out merged)) { amount = merged; return true; }
+            amount = 0;
+            return false;
         }
 
         /// <summary>把 `Gold` 里该权威币名下的旧别名条目并进权威桶（净额相加：每朵旧桶各按 `StartAmount` 起账；结果夹在 [0, int.MaxValue]）。</summary>

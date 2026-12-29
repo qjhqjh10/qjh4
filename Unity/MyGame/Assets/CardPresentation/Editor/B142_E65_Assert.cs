@@ -16,7 +16,8 @@
 //            **改前它恒真**（`GetOwnedCount` 恒 0）。
 //  D 分币种隔离：动水晶**不动**黑石/票据；C3/C5 与顶栏一致。
 //             🆕 会话447 迁移（SHELL-SHOP-001 · 钱包键统一）：`CounterSpecs` 已给 C3/C5 配 `Wallet` 权威键
-//             （`Wallet.KeyBlackStones` / `KeyGachaTickets`，`Shell/MainMenuRuntime.cs:2139-2152`）⇒ 两边读同一桶的 2000（旧注释写「两边都 0」，作废）。
+//             （`Wallet.KeyBlackStones` / `KeyGachaTickets`，`Shell/MainMenuRuntime.cs:2139-2152`）⇒ 两边读同一桶（旧注释写「两边都 0」，作废）。
+//             🆕 会话473 口径更正：同一桶的**缺省**按币种（`Wallet.StartAmountOf`）——黑石仍 2000；票券未记账 = 0（原版未持有不显；以前两边都是 2000 ⇒ 顶栏多出紫票）。D2 只断「两读口相等」，动态取值不受影响。
 //  E 写口同账：`AddCurrency(ToCurrency(crystals), 456)` ⇒ `Wallet` 与 `GetOwnedCount` **同步 +456**；
 //             🆕 会话447 迁移：`AddCurrency(黑石, 5)` 现在也入**黑石自己的权威桶**（`Wallet.KeyBlackStones`）⇒
 //             `GetOwnedCount(blackStones)` / `Wallet.Of(黑石键)` / 顶栏 `OwnedOf(CurBlackStones)` 同步 +5，且**水晶那一格不动**
