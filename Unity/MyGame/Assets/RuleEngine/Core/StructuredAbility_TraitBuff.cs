@@ -433,15 +433,25 @@ namespace RuleEngine
         // ==========================================================================================
         /// <summary>ta100 adjacentToSelfIfMeetsCriteria：候选池 = 双方棋盘+督军（同 Wave3 建池次序），逐候选过 TargetCriteriaEval.Matches(thisCard=carrier)；
         /// 该函数已含 ta100 尾巴「候选必须在 thisCard 相邻表里」（G FilterMethods__CheckIfMeetsCriteria.c:407-425 + MinionManager__GetAdjacentUnits.c）。
-        /// 本波仅 ASH16 一行用它（maxTargets=0，闸已拒裁剪）。返回 null=判不了（不结算）。</summary>
+        /// 本波仅 ASH16 一行用它（maxTargets=0，闸已拒裁剪）。返回 null=判不了（不结算）。
+        /// 🆕 B478：主体搬进 <see cref="TbResolveAdjacentTargetsByCriteria"/>（W2/W7 共用）；ta=100 原样走全局 Matches，不再由调用方预筛相邻表。</summary>
         static List<UnitState> TbResolveAdjacentTargets(BattleContext ctx, int owner, UnitState carrier, UnitState chosen, StructuredTraitBuffPlan plan)
         {
             if (ctx == null || ctx.Players == null || ctx.Players.Length < 2 || carrier == null || plan == null || plan.Logic == null) return null;
             if (plan.Row == null || plan.Row.Ta != 100) return null;
-            var tc = plan.Logic.targetCriteria;
+            return TbResolveAdjacentTargetsByCriteria(ctx, owner, carrier, plan.Logic.targetCriteria, chosen, "结构化B04·" + plan.CardId);
+        }
+
+        /// <summary>🆕 B478：ta100 的**唯一**目标解算（W2 <see cref="TbResolveAdjacentTargets"/> 与 W7 <see cref="TwResolveTargets"/> 共用）。
+        /// 候选池 = 双方棋盘（含督军格 4，再去重）+ 督军兜底；逐候选把 **ta=100 原样**交给全局 <see cref="TargetCriteriaEval.Matches"/>：
+        /// 常规 36 格（阵营/卡种/includeHero/includeMinions/includeRemnants/关键词…）与相邻尾判 <c>CandidateAdjacentTo</c> 全由那一份判据给出。
+        /// 相邻表语义见原版 <c>MinionManager__GetAdjacentUnits.c</c>：载体为督军 ⇒ 两翼各贴督军那格；载体为随从 ⇒ 外侧 i+1 + 内侧 i-1（i==0 时=己方督军）。</summary>
+        static List<UnitState> TbResolveAdjacentTargetsByCriteria(BattleContext ctx, int owner, UnitState carrier, CardAbilitiesTruth.CriteriaDto tc, UnitState chosen, string logPrefix)
+        {
+            if (ctx == null || ctx.Players == null || ctx.Players.Length < 2 || carrier == null) return null;
             if (tc == null) return null;
             var set = EnvActingCriteriaFromTruth(tc);
-            if (set == null) { ctx.Log("结构化B04·" + plan.CardId + "：ta100 criteria 映射为空 ⇒ 不结算"); return null; }
+            if (set == null) { ctx.Log(logPrefix + "：ta100 criteria 映射为空 ⇒ 不结算"); return null; }
             var kept = new List<UnitState>(8);
             var seen = new List<UnitState>(12);
             int[] seats = { owner, 1 - owner };
@@ -472,7 +482,7 @@ namespace RuleEngine
                 if (ok == null) { unable = true; gap = g; break; }
                 if (ok.Value) kept.Add(hw);
             }
-            if (unable) { ctx.Log("结构化B04·" + plan.CardId + "：ta100 候选判定不了（" + (gap ?? "null") + "）⇒ 不结算（不半执行）"); return null; }
+            if (unable) { ctx.Log(logPrefix + "：ta100 候选判定不了（" + (gap ?? "null") + "）⇒ 不结算（不半执行）"); return null; }
             StableSortByPlayOrder(kept, u => u.PlayOrder);
             return kept;
         }
@@ -885,57 +895,12 @@ namespace RuleEngine
             return true;
         }
 
-        /// <summary>
-        /// W7 的 ta100 相邻表 —— 逐句照原版 `MinionManager__GetAdjacentUnits.c:18-115`（W7 新读）：
-        ///   · 载体是督军 ⇒ 左、右两条侧列各自的 [0]（贴督军那格）；
-        ///   · 载体是随从 ⇒ 在它所在那条侧列的下标 i：先 [i+1]（外侧，若有），再 [i-1]（内侧）；`i==0` 时内侧那个就是督军本人（督军占位不算在两侧 List 里）。
-        ///   · 原版两条列表都是稠密的（本引擎 `BoardSlots.SlotOf(side,0..3)` 格序 = 从贴督军往外），这里按非空稠密序取。
-        /// ⚠️ 不复用 `TargetCriteriaEval.CandidateAdjacentTo`：它对「候选=督军」在 `DenseIndexOf(candidate)<0` 处提前 false（督军不属任一侧列），
-        ///    会把 truth `includeHero=1` 的相邻督军漏掉（旧 Aura 文本层 `ForEachTarget → BoardSpec.AdjacentSlots` 反而含督军）。W7 在这里按原版补回；不改全局那条，免得动到 W2 已验收行。
-        /// 返回 null = 载体不在该方棋盘（判不了）。
-        /// </summary>
-        static List<UnitState> TwAdjacentUnitsOriginal(BattleContext ctx, int owner, UnitState carrier)
-        {
-            if (ctx == null || ctx.Players == null || owner < 0 || owner > 1 || carrier == null) return null;
-            var ps = ctx.Players[owner];
-            var board = ps != null ? ps.Board : null;
-            if (board == null) return null;
-            var res = new List<UnitState>(2);
-            if (ReferenceEquals(ps.Warlord, carrier) || carrier.IsWarlord)
-            {
-                for (int si = 0; si < 2; si++)
-                {
-                    int side = si == 0 ? BoardSlots.Left : BoardSlots.Right;
-                    for (int i = 0; i < BoardSpec.SlotsPerSide; i++)
-                    {
-                        var x = board[BoardSlots.SlotOf(side, i)];
-                        if (x == null) continue;
-                        res.Add(x); break;
-                    }
-                }
-                return res;
-            }
-            for (int si = 0; si < 2; si++)
-            {
-                int side = si == 0 ? BoardSlots.Left : BoardSlots.Right;
-                var dense = new List<UnitState>(4);
-                for (int i = 0; i < BoardSpec.SlotsPerSide; i++)
-                {
-                    var x = board[BoardSlots.SlotOf(side, i)];
-                    if (x != null) dense.Add(x);
-                }
-                int idx = -1;
-                for (int k = 0; k < dense.Count; k++) if (ReferenceEquals(dense[k], carrier)) { idx = k; break; }
-                if (idx < 0) continue;
-                if (idx + 1 < dense.Count) res.Add(dense[idx + 1]);
-                if (idx > 0) res.Add(dense[idx - 1]);
-                else if (ps.Warlord != null) res.Add(ps.Warlord);
-                return res;
-            }
-            return null;
-        }
+        // 🆕 会话 478（B478 · 遗留小修）：原 W7 私有 `TwAdjacentUnitsOriginal` 绕行已删。
+        //   当时 `TargetCriteriaEval.CandidateAdjacentTo` 对候选=督军提前 false，W7 只好自建相邻表并把 criteria 的 TargetsAffected 从 100 暂改成 10 绕开尾判；
+        //   现全局评估器已按原版 `MinionManager.GetAdjacentUnits` 修好（i==0 时内侧邻居=己方督军），W7 与 W2 改走同一个 `TbResolveAdjacentTargetsByCriteria`
+        //   + 同一份全局 `TargetCriteriaEval.Matches`（ta=100 原样）——单一相邻判据，不再有第二份表。
 
-        /// <summary>W7 目标解算（ta10 复用 B02 波3 同一 TargetCriteriaEval 路径；ta100 = TwAdjacentUnitsOriginal 相邻表 + 同一 TargetCriteriaEval.Matches 过滤其余格）。null=判不了。</summary>
+        /// <summary>W7 目标解算（ta10 复用 B02 波3 同一 TargetCriteriaEval 路径；ta100 = 与 W2 共用的全局 <see cref="TbResolveAdjacentTargetsByCriteria"/>，相邻含督军由全局 Matches 尾判给出）。null=判不了。</summary>
         static List<UnitState> TwResolveTargets(BattleContext ctx, int owner, UnitState carrier, StructuredTraitAuraPlan plan)
         {
             if (ctx == null || carrier == null || plan == null || plan.Row == null || plan.Logic == null) return null;
@@ -944,22 +909,7 @@ namespace RuleEngine
             {
                 var tc = plan.Logic.targetCriteria;
                 if (tc == null) return null;
-                var adj = TwAdjacentUnitsOriginal(ctx, owner, carrier);
-                if (adj == null) return null;
-                var adjSet = EnvActingCriteriaFromTruth(tc);
-                if (adjSet == null) return null;
-                adjSet.TargetsAffected = 10;   // 相邻资格已由原版相邻表给定；余下 friendly/enemy/includeHero/includeMinions/keywordFilter/... 全走同一个 Matches
-                var keptAdj = new List<UnitState>(2);
-                for (int i = 0; i < adj.Count; i++)
-                {
-                    var c = adj[i];
-                    if (c == null || !c.IsAlive || keptAdj.Contains(c)) continue;
-                    string gap;
-                    bool? ok = TargetCriteriaEval.Matches(ctx, owner, adjSet, c, null, carrier, null, out gap, sideOverride: owner, actingCard: null);
-                    if (ok == null) { ctx.Log("结构化B04W7·" + plan.CardId + "：相邻候选判定不了（" + (gap ?? "null") + "）⇒ 不结算（不半执行）"); return null; }
-                    if (ok.Value) keptAdj.Add(c);
-                }
-                return keptAdj;
+                return TbResolveAdjacentTargetsByCriteria(ctx, owner, carrier, tc, null, "结构化B04W7·" + plan.CardId);
             }
             if (w.Ta != 10) return null;
             var fake = new StructuredDamageHealWave3Plan

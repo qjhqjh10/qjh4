@@ -882,22 +882,29 @@ namespace RuleEngine
         /// （原版 `CheckIfMeetsCriteria.c:407-425`：`GetAdjacentUnits(manager, thisCard)` 里
         /// `List.Find(x =&gt; x == 候选)` 非 null）。⚠️ 谓词体 = `DisplayClass0_0__CheckIfMeetsCriteria_b__0`
         /// = `x == evaluatedCard` ⇒ 判的是「**候选在不在相邻表里**」，⛔ **不是**「相邻里有谁满足 criteria」。
-        /// <para>相邻表 = `MinionManager__GetAdjacentUnits.c:18-115`：
-        /// ① `thisCard` 是督军 ⇒ 两条 `List` 各自的 **[0]**（贴督军那一格）；
+        /// <para>相邻表 = `MinionManager__GetAdjacentUnits.c:18-115`（清洁版 `cpp2il/out_il2csharp/Assembly-CSharp/MinionManager.cs:1283-1331` 同句）：
+        /// ① `thisCard` 是督军 ⇒ 两条 `List` 各自的 **[0]**（贴督军那一格；该侧没人就没有那一个邻居）；
         /// ② 否则按它所在那条 List 的下标 `i` ⇒ 取 `i+1`（外侧）与 `i-1`（内侧），
         ///    **`i == 0` 时「前一个」是督军本身** ⇒ 跨督军也算相邻（左内 ↔ 督军 ↔ 右内）。</para>
+        /// <para>③ 原版对两条 `List` **不滤死活/残骸**：残骸（`cardState` ∈ {3,17}）与待死单位只要还在列表里就占下标；引擎的等价列表 =
+        ///    `Board[SlotOf(side,0..3)]` 的非空稠密序（`BoardSlots.cs` 文件头/`CountOnSide`：残骸也占一格；`RightNeighbor` 注释「残骸/待死照样算」）。</para>
+        /// <para>🔴🆕 **2026-12-30（会话 478 · B478 · 遗留小修）就地订正**：上一版的 `DenseIndexOf(ps, side, candidate) &lt; 0 ⇒ false`
+        /// 排在 `ReferenceEquals(ps.Warlord, candidate)` 之前 —— 督军在 `Board[4]`、不在任一侧列 ⇒ **候选=督军永远到不了督军那一支**，
+        /// 把「i==0 时内侧邻居=督军」整条漏掉（truth ta100 + includeHero=1 的相邻督军全丢）。现先把「候选是不是该方督军」单独判掉：
+        /// 是 ⇒ `ci == 0`（只有贴督军那一格的载体才与督军相邻）；载体本身是督军时走上一支（督军不与自己相邻、两翼内格互为非邻）。</para>
         /// <para>返回 `null` = 缺 ctx / 载体 / 候选不在棋盘上 ⇒ **判不了**（⛔ 不当 false）。</para></summary>
         static bool? CandidateAdjacentTo(BattleContext ctx, UnitState thisCard, UnitState candidate)
         {
             if (ctx == null || thisCard == null || candidate == null) return null;
             int cp = SideOf(ctx, thisCard), dp = SideOf(ctx, candidate);   // ⚠️ 这是**玩家下标**，不是棋盘侧（±1）
             if (cp < 0 || dp < 0) return null;
-            if (cp != dp) return false;                       // 相邻只在同一方棋盘里
+            if (cp != dp) return false;                       // 相邻只在同一方棋盘里（原版只在 thisCard 那一方的 manager 两条列表里 Find）
             var ps = ctx.Players[cp];
             int cSlot = SlotOfUnitOnBoard(ps, thisCard), dSlot = SlotOfUnitOnBoard(ps, candidate);
             if (cSlot < 0 || dSlot < 0) return null;
+            var hero = ps.Warlord != null ? ps.Warlord : ps.Board[BoardSpec.WarlordSlot];
             int side = BoardSlots.SideOf(cSlot);               // 棋盘侧：Left(-1) / 督军(0) / Right(+1)
-            if (side == 0)                                     // `thisCard` 是督军 ⇒ 相邻 = 两侧各贴督军那格
+            if (side == 0)                                     // `thisCard` 是督军 ⇒ 相邻 = 两侧各贴督军那格（该侧无人 ⇒ 无邻居）
             {
                 for (int s2 = -1; s2 <= 1; s2 += 2)
                     if (ReferenceEquals(ps.Board[BoardSlots.SlotOf(s2, 0)], candidate)) return true;
@@ -905,10 +912,13 @@ namespace RuleEngine
             }
             int ci = DenseIndexOf(ps, side, thisCard);
             if (ci < 0) return null;
-            if (DenseIndexOf(ps, side, candidate) < 0) return false;   // 候选在另一侧 ⇒ 不相邻（同一位玩家棋盘）
+            // 🔴 B478：候选 = 该方督军（原版 `GetHero(isPlayer)`；与列表第 i>0 个元素同样按引用相等比）。
+            //   原版 `cardScript2 = i>0 ? list[i-1] : hero` ⇒ 督军**只在 i==0 时**被加进相邻表；i>0 不相邻；督军不与自己相邻。
+            if (ReferenceEquals(hero, candidate)) return ci == 0;
+            if (DenseIndexOf(ps, side, candidate) < 0) return false;   // 候选在同方另一翼（或不在该侧稠密列）⇒ 不相邻
             if (ci > 0 && ReferenceEquals(DenseUnitAt(ps, side, ci - 1), candidate)) return true;
             if (ReferenceEquals(DenseUnitAt(ps, side, ci + 1), candidate)) return true;
-            return ci == 0 && ReferenceEquals(ps.Warlord, candidate);   // 贴督军那一格 ⇒「前一个邻居」= 督军
+            return false;   // 同侧更远格 / 自己都不相邻；贴督军格的「前一个邻居 = 督军」已在上面那一支判掉
         }
 
         /// <summary>一个单位在这个玩家棋盘上的**格号**（`-1` = 不在）。相邻判定要在格号上再做
