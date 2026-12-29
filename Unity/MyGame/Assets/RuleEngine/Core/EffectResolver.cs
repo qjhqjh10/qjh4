@@ -2057,7 +2057,7 @@ namespace RuleEngine
             // 另写一份会出现「拖拽高亮说能选、打出去却空过」。
             var spec = EffectText.PickTarget(ops);
             // 🆕 会话474：B03 波1 truth ta10(auto-all) 且整条正文 owner 已确认的战术卡无需玩家点定目标；旧正文把某些复数筛选措辞（实测 ASH40 your Vehicles）误标成需点定目标时，按 truth 视为无需点定（只影响本波白名单 ta10 行）。
-            if (spec != null && (RuleCore.StructuredStatCostBuffTacticIsAutoAll(card, chosen) || RuleCore.StructuredTimedStatBuffTacticIsAutoAll(card, chosen))) spec = null;
+            if (spec != null && (RuleCore.StructuredStatCostBuffTacticIsAutoAll(card, chosen) || RuleCore.StructuredTimedStatBuffTacticIsAutoAll(card, chosen) || RuleCore.StructuredTraitBuffTacticIsAutoAll(card, chosen))) spec = null;
             // 🆕 2026-10-22（`W64` · `B-16`）：**选目标那条 op** 自己带的结构化条件行 ——
             //   和 `DoDeal` / `DoHeal` 等 handler 传给 `ResolveTargets` 的是**同一格**
             //   （`op.TargetCondition`）⇒ 高亮与结算同口径。
@@ -2623,7 +2623,7 @@ namespace RuleEngine
             //   也要发一条 `choosecard`（候选域 `specific`；闸门见 `EffectText.InjectChoicesDefinitionOp`）。
             var ops = RuleCore.TacticOpsOf(card, ctx);   // 2026-11-03（B121_E03F_DATA）：唯一取值口（普通卡 = EffectText.Parse 逐字不变；变身卡 = 一条 warlordtransform op）
             // 🆕 会话474：B03 波1 truth ta10(auto-all) 整条正文 owner 卡——原版无需点定目标；清掉旧文本/调用方误带的 pickedByPlayer/targetSlot，后续 EvtKind.Play.Target* 与正文 chosen 均按无点定目标处理（防误触 Synapse 复读）。
-            if (RuleCore.StructuredStatCostBuffTacticIsAutoAll(card, pickedByPlayer) || RuleCore.StructuredTimedStatBuffTacticIsAutoAll(card, pickedByPlayer)) { pickedByPlayer = null; targetSlot = -1; }
+            if (RuleCore.StructuredStatCostBuffTacticIsAutoAll(card, pickedByPlayer) || RuleCore.StructuredTimedStatBuffTacticIsAutoAll(card, pickedByPlayer) || RuleCore.StructuredTraitBuffTacticIsAutoAll(card, pickedByPlayer)) { pickedByPlayer = null; targetSlot = -1; }
             string side = EffectText.PickSide(ops);
 
             // 🔴 **2026-10-26（批次 9 · 执行代理 `E9ER`）：「点定的那个单位」优先，格号只当兜底。**
@@ -2833,7 +2833,7 @@ namespace RuleEngine
             ctx.CardPlaySource = card;
             var tacticScratch = new BattleEvent(); List<BattleEvent> _tacGroupScratches = new List<BattleEvent>(); int[] _tacGroupOfOp = null; { var _tacGs = SplitPaidGroupsWithMap(ops, out _tacGroupOfOp); for (int _gi = 0; _gi < _tacGs.Count; _gi++) _tacGroupScratches.Add(new BattleEvent()); } try   // 🔴 2026-11-04（B141 · W9b · SAN-04 残余②）：整条正文结算时接住第一个目标，供下面 600/605 两拍「先算后贴」；⚠️ 与 `try` 同一行 = 本文件零行数变化（账落点密）｜✅ 已复刻（2026-11-04 · B141 · TriggerAbilities.c:59/207/231）　🔴 2026-11-05（B143-W1 · B141-SAN04-TACTIC）：**再加一组「按付费组」的 scratch** —— 组边界只认 `SplitPaidGroups`（同一份判据），`_tacGroupOfOp[i]` = 第 i 条 op 属于第几组
             {
-                ResolveWithTriggerTargetSink(ctx, tacticScratch, () => RuleCore.RunTacticBodyOpsWithStatCostBuffWave2Owner(ctx, p, card, inst, ops, chosen, unresolved, paidFlags, _tacGroupScratches, _tacGroupOfOp));
+                ResolveWithTriggerTargetSink(ctx, tacticScratch, () => RuleCore.RunTacticBodyOpsWithTraitBuffOwner(ctx, p, card, inst, ops, chosen, unresolved, paidFlags, _tacGroupScratches, _tacGroupOfOp));
                            // 🆕 v29（`X6` · 口径乙）：战术 / 防御卡的正文 = 原版 `TriggerAbilities(0, …)`
                            // 那一跳（`RawCardScript__OnCardPlayedWithTarget.c:40`）⇒ `trigger 0` = `ThisCardPlayed`。
                            // 🔴 2026-11-05（B143-W1 · B141-SAN04-TACTIC）：把「哪条 op 属于哪一组」交给 `ResolveOps` —— 它逐 op 把目标记进**那一组**的 scratch（⛔ 没有把正文切开重算：那样会清 6 个代词/计数槽 + 破 `InsteadSkips` 跨组配对，见报告 §一）
@@ -21137,7 +21137,7 @@ namespace RuleEngine
                 ctx.Log($"⚠️ trigger 数值 {triggerNumber} 不在 `AbilityTriggerNumberOfName` 里 ⇒ 这条触发不结算（⛔ 不猜）");
                 return false;
             }
-            bool pilotOwned = RuleCore.StructuredPilotOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredDamageHealOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredStatCostBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredTimedStatBuffOwnsTriggerNumber(u.Card, triggerNumber); var ops = pilotOwned ? null : u.Card.TriggerOpsByNumber(triggerNumber); int _enchFired = FireEnchantmentAbilitiesByNumber(ctx, u, triggerNumber, tn, owner, slot, actingCard, targetCard); if (!pilotOwned && (ops == null || ops.Count == 0)) { int _caFired = FireTriggerRowsByChosenAbility(ctx, u, triggerNumber, owner, slot, actingCard, targetCard, bodyLayerSuppressed); return _caFired > 0 || _enchFired > 0; }   // 🆕 v47（`B114_W9` · 账 `B-211` 派发口）：`ca`（原版 `AbilityLogic.chosenAbility`）的**第一个消费者** —— **只在正文 op 为空时**按行种别兜底 / 出声；正文 op 非空时逐字不变（⛔ 把 chosenAbility 再跑一遍 = 打两次）。判据与三档理由 → 文件尾 `FireTriggerRowsByChosenAbility` 的头注释。⚠️ 同一物理行（本文件有账落点按行号引用，铁律 18·b）
+            bool pilotOwned = RuleCore.StructuredPilotOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredDamageHealOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredStatCostBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredTimedStatBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredTraitBuffOwnsTriggerNumber(u.Card, triggerNumber); var ops = pilotOwned ? null : u.Card.TriggerOpsByNumber(triggerNumber); int _enchFired = FireEnchantmentAbilitiesByNumber(ctx, u, triggerNumber, tn, owner, slot, actingCard, targetCard); if (!pilotOwned && (ops == null || ops.Count == 0)) { int _caFired = FireTriggerRowsByChosenAbility(ctx, u, triggerNumber, owner, slot, actingCard, targetCard, bodyLayerSuppressed); return _caFired > 0 || _enchFired > 0; }   // 🆕 v47（`B114_W9` · 账 `B-211` 派发口）：`ca`（原版 `AbilityLogic.chosenAbility`）的**第一个消费者** —— **只在正文 op 为空时**按行种别兜底 / 出声；正文 op 非空时逐字不变（⛔ 把 chosenAbility 再跑一遍 = 打两次）。判据与三档理由 → 文件尾 `FireTriggerRowsByChosenAbility` 的头注释。⚠️ 同一物理行（本文件有账落点按行号引用，铁律 18·b）
             // 🔴 2026-10-31（`B109_E6` · 判据 `RawCardScript__TriggerAbilities.c:49-197`、派发 `:184-186`）：原版的**内联附魔趟** —— 载体自己那趟之后，对每件附魔逐条 ability 再派一遍（载体 = thisCard、能力属于附魔卡）；⛔ 别在 `ops == null` 时就 return（那正是本缺口）；⛔ 别在这里执行 `chosenAbility` 数据行（效果已达 `ApplyDamageCore:9067` / `GrantPrayEnchantmentFaith:1636`，重复 = 双发）
             return EnqueueAbility(ctx, TriggerLaneOfCard(u.Card, tn),
                 u.Name + "·trigger#" + triggerNumber,
