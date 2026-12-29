@@ -308,6 +308,8 @@ namespace RuleEngine
             if (TryGetStructuredPilotPlan(carrier.Card, out plan) && StructuredPilotKeywordMatchesPlan(keyword, plan))
                 return RunStructuredPilotPlan(ctx, carrier, plan, chosen, carrier, "结构化·" + plan.CardId + "·" + keyword);
             // 🆕 会话469 · B02：白名单 15 例未命中 ⇒ 交伤害/治疗族入口（自己的严格形状闸；不归它管的卡返回 0，与原行为一致）。
+            // 会话474 · B03 波1：属性/费用数值增益族（自己的严格形状闸；未命中返回 0 再交 B02）。
+            if (StructuredStatCostBuffOwnsKeyword(carrier.Card, keyword)) return ExecuteStructuredStatCostBuffKeyword(ctx, carrier, keyword, chosen);
             return ExecuteStructuredDamageHealKeyword(ctx, carrier, keyword, chosen);
         }
 
@@ -319,6 +321,8 @@ namespace RuleEngine
             if (TryGetStructuredPilotPlan(carrier.Card, out plan) && plan.TriggerNumber == triggerNumber)
                 return RunStructuredPilotPlan(ctx, carrier, plan, target, acting, "结构化·" + plan.CardId + "·trigger" + triggerNumber);
             // 🆕 会话469 · B02：白名单 15 例未命中 ⇒ 交伤害/治疗族数值触发入口（自己的严格形状闸；不归它管的卡返回 0）。
+            // 会话474 · B03 波1：属性/费用数值增益族（自己的严格形状闸；未命中返回 0 再交 B02）。
+            if (StructuredStatCostBuffOwnsTriggerNumber(carrier.Card, triggerNumber)) return ExecuteStructuredStatCostBuffTrigger(ctx, carrier, triggerNumber, acting, target);
             return ExecuteStructuredDamageHealTrigger(ctx, carrier, triggerNumber, acting, target);
         }
     }
