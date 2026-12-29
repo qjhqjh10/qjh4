@@ -556,6 +556,7 @@ namespace RuleEngine
                                               source: sourceName ?? by, extrinsic: false, markOfChaosType: 0, daemonHostType: 0,
                                               timingBits: timingBits, origin: default(UnitState.EffectOrigin), permanent: false);
             if (rec == null) return false;      // AddKeyword 拒收（毒×抗性等）⇒ 不建记录、不登记 TempBuff（原版整支跳过）
+            rec.StructuredW2 = true;            // W2 结构化记录标记：原版强制摘词（blind/markerlight/camouflage/stealth 自带回合末/消耗清除）走 UnitState.RemoveAll 时一并收账
             // ② 限时：既有 TempBuff 机器；到期方 = 施放者 originalIsPlayer（OnTurnSetup.c:21-68；B127 校正）。
             if (timed)
             {
@@ -666,6 +667,35 @@ namespace RuleEngine
             string code = string.IsNullOrEmpty(tag) ? "probe" : tag;
             var w = TbRow("PROBE:" + code, "B04W2 Probe " + code, false, null, 0, 30, 0, traitNumber, traitValue, expiry, 20);
             return TbApplyTrait(ctx, target, w, owner, "probe:" + code, "探针B04W2·" + code);
+        }
+    }
+    // ==========================================================================================
+    //  W2 结构化 addTrait 记录的原版强制清除同步（同一文件追加；⛔ 不另建第二本状态账）
+    //  原版除 until* 到期外，若干 trait 自带强制清除：blind OnTurnEnd（G CardScript__OnTurnEnd.c:130-134，
+    //  +0x56 在己方 OnTurnStart 置位 → 该回合末 RemoveActiveEffect(blind)+RemoveTrait(blind)）；markerlight 回合末
+    //  （同上 :138-143 +0x57）；camouflage 攻击后、stealth 攻击/指定后等。本引擎对应清除口统一为 UnitState.RemoveAll(keyword)。
+    //  W2 的 ApplyTraitEffect 记录/TempBuff 若只靠自身到期会晚于原版关键词清除而残留成孤儿账（TraitEffectValue/展示残留，
+    //  再施加会与旧值合并）。⇒ RemoveAll 同物理行尾调本方法：只清 StructuredW2=true 且 Trait==keyword 的记录，并摘掉引用它们的
+    //  本引擎 TempBuff（关键词本体已被 RemoveAll 摘掉，不再 RemoveKeyword/不发 Expire 二次动作）。legacy 记录 StructuredW2=false 不受影响。
+    // ==========================================================================================
+    public partial class UnitState
+    {
+        internal int PurgeStructuredTraitBuffRecords(string keyword)
+        {
+            if (string.IsNullOrEmpty(keyword) || _traitEffects.Count == 0) return 0;
+            int removed = 0;
+            for (int i = _traitEffects.Count - 1; i >= 0; i--)
+            {
+                var r = _traitEffects[i];
+                if (r == null || !r.StructuredW2 || r.Trait != keyword) continue;
+                for (int j = _buffs.Count - 1; j >= 0; j--)
+                {
+                    var b = _buffs[j];
+                    if (b != null && ReferenceEquals(b.TraitRec, r)) _buffs.RemoveAt(j);
+                }
+                _traitEffects.RemoveAt(i); removed++;
+            }
+            return removed;
         }
     }
 }

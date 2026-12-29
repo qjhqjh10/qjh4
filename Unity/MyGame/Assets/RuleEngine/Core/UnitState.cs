@@ -1325,7 +1325,7 @@ namespace RuleEngine
             //      `RuleCore.RecomputeActAndAttack` 的 doc 末段）。
             // 🔴 **2026-10-26（第 4 轮 · `F3`）：`silent` 唯一生效的地方就是这一行** ——
             //    `silent = true` = 原版 `RemoveTraitSilently`（**不重算**，`canAct`/`canAttack` 停在旧值）。
-            if (!silent && (keyword == "fast" || keyword == "flank")) RuleCore.RecomputeActAndAttack(this); if (!silent) TraitRev++;   // 🔴 2026-11-02（执行写手 `B120-W20` · 账 `D118-80`）：非静默摘 = 刷新点（同 `AddKeyword` 那一行）；`silent: true` = 原版 `RemoveTraitSilently`（4 类不刷之一）⇒ ⛔ 不置脏。同一物理行追加 ⇒ 行数零变化
+            if (!silent && (keyword == "fast" || keyword == "flank")) RuleCore.RecomputeActAndAttack(this); if (!silent) TraitRev++; PurgeStructuredTraitBuffRecords(keyword);   // 🔴 2026-11-02（执行写手 `B120-W20` · 账 `D118-80`）：非静默摘 = 刷新点（同 `AddKeyword` 那一行）；`silent: true` = 原版 `RemoveTraitSilently`（4 类不刷之一）⇒ ⛔ 不置脏。同一物理行追加 ⇒ 行数零变化
         }
 
         // ---- 关键词「带出来的」属性增益 ----------------------------------
@@ -2884,7 +2884,7 @@ namespace RuleEngine
             public int TimingBits;
             /// <summary>谁给的（我们的日志/收回用；原版没有这一列 —— 🔶 自己设计，理由同上）。
             /// 只为「以后按来源整份收回」留一个抓手，今天**没有消费者**。</summary>
-            public string Source; public int Seq; public string EffectOwner; public int EffectAb = -1; public int EffectLg = -1; public bool EffectIsHand;   // 🆕 2026-10-31（执行代理 `B107_W19` · 账 `特效动画:N20②`）：**归属四元组** = 原版 `CardEffect` 是从**哪张卡的哪一条 `abilityLogic.buffEffect`** 克隆出来的（判据 `decomp_full/AbilityLogic__PlayAbility.c:1189-1205`）。展示层拿 `CardDef.EffectTextOf(EffectAb, EffectLg, EffectIsHand)` 取回原版 `effectText(+0x28)`。⚠️ `EffectOwner == null` ⇒ 判不到（`Ab`/`Lg` 留 `-1`；⛔ 不猜）｜写点 = `ApplyTraitEffect(…, origin:)`（生产点 `EffectResolver.ApplyOneGain`）｜🆕 2026-10-29（`B97_US2` · `特效动画:521` S2）：`Seq` = 加序戳（`ApplyTraitEffect` 建记录那一刻取；今天无消费者 = 休眠）
+            public string Source; public int Seq; public string EffectOwner; public int EffectAb = -1; public int EffectLg = -1; public bool EffectIsHand; public bool StructuredW2;   // 🆕 2026-10-31（执行代理 `B107_W19` · 账 `特效动画:N20②`）：**归属四元组** = 原版 `CardEffect` 是从**哪张卡的哪一条 `abilityLogic.buffEffect`** 克隆出来的（判据 `decomp_full/AbilityLogic__PlayAbility.c:1189-1205`）。展示层拿 `CardDef.EffectTextOf(EffectAb, EffectLg, EffectIsHand)` 取回原版 `effectText(+0x28)`。⚠️ `EffectOwner == null` ⇒ 判不到（`Ab`/`Lg` 留 `-1`；⛔ 不猜）｜写点 = `ApplyTraitEffect(…, origin:)`（生产点 `EffectResolver.ApplyOneGain`）｜🆕 2026-10-29（`B97_US2` · `特效动画:521` S2）：`Seq` = 加序戳（`ApplyTraitEffect` 建记录那一刻取；今天无消费者 = 休眠）
 
             public override string ToString()
             {

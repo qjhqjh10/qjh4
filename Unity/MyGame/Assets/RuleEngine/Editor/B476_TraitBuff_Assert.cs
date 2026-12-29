@@ -961,9 +961,20 @@ public static class B476_TraitBuff_Assert
         var obs = ObsN(r.TraitKey, r.Add, "chosenEnemy", tgt, true, "otherEnemy", eb, false, "carrier", carrier, false, "ally", ally, false, "ownW", ps.Warlord, false, "foeW", os.Warlord, false);
         bool fired = FireKw(ctx, carrier, r.Keyword, tgt); RuleCore.PumpActionQueues(ctx);
         bool applied = card != null && fired && OnlyTrait(1) && tgtType0 != UnitState.AttackTypeMelee && AllObs(obs, r.TraitKey, "start") && tgt.CurrentAttackType == UnitState.AttackTypeMelee && tgt.Has("blind") && tgt.RangedAttack == 0 && tgt.Attack == 2;
-        bool held = SurvivesUntilOwnerNextTurnStart(ctx, 0, () => AllObs(obs, r.TraitKey, "start"), () => CheckExpired(obs[0], r.TraitKey) && AllObs(new[] { obs[1], obs[2], obs[3], obs[4], obs[5] }, r.TraitKey, "perm"));
-        Ok(applied && held, "UM2.OctavioInfiltrator.rally0.keywordDispatch.ca30.ta30.chosenEnemy.blindMakesRangedEnemyMeleeAndZeroesRangeProjection.untilCasterNextTurnStart.heldThroughEnemyTurn.exactRevert",
-           "fired=" + fired + " " + Counters() + " || " + ObsDetail(obs, r.TraitKey, "start") + " targetAtkType=" + tgtType0 + "->" + tgt.CurrentAttackType + " held=" + held);
+        string afterApply = ObsDetail(obs, r.TraitKey, "start") + " targetAtkType=" + tgtType0 + "->" + tgt.CurrentAttackType;
+        // 原版 blind 的强制清除（G CardScript__OnTurnEnd.c:130-134）：+0x56 在目标自己的 OnTurnStart 置位，那个回合末 RemoveActiveEffect(blind)+RemoveTrait(blind)，
+        // 早于 truth 的 untilPlayerTurnStart（施放者下个回合开始）；被盲的是 P1 单位 ⇒ 在 P1 回合末即到期，且引擎 RuleCore.EndTurn 既有 blind 清理已照做关键词摘除。
+        EndAndPump(ctx);       // P0 回合末：目标 P1 尚未轮到自己 ⇒ 仍失明
+        bool survivesCasterEnd = ctx.Active == 1 && tgt.IsBlind && RawOf(tgt, "blind") == 1 && AllObs(obs, r.TraitKey, "start");
+        BeginAndPump(ctx);     // P1 回合开始：OnTurnStart 对己方盲者置 BlindedAtStartOfTurn
+        bool survivesOwnTurnStart = ctx.Active == 1 && tgt.IsBlind && tgt.BlindedAtStartOfTurn && AllObs(obs, r.TraitKey, "start");
+        string atEnemyStart = "active=" + ctx.Active + " blind=" + tgt.IsBlind + " flagged=" + tgt.BlindedAtStartOfTurn + " raw=" + RawOf(tgt, "blind") + " rec=" + RecCount(tgt, "blind") + " recVal=" + tgt.TraitEffectValue("blind") + " buffs=" + OwnedTraitBuffs(tgt) + " atkType=" + tgt.CurrentAttackType + " stats=" + tgt.Attack + "/" + tgt.RangedAttack;
+        EndAndPump(ctx);       // P1 回合末：原版 OnTurnEnd 强制摘 blind；W2 StructuredW2 记录与 TempBuff 随 RemoveAll 一并收账
+        bool autoCleared = ctx.Active == 0 && !tgt.IsBlind && !tgt.Has("blind") && !tgt.BlindedAtStartOfTurn && CheckExpired(obs[0], r.TraitKey)
+                           && RecCount(tgt, "blind") == 0 && tgt.TraitEffectValue("blind") == 0 && OwnedTraitBuffs(tgt) == 0
+                           && AllObs(new[] { obs[1], obs[2], obs[3], obs[4], obs[5] }, r.TraitKey, "perm");
+        Ok(applied && survivesCasterEnd && survivesOwnTurnStart && autoCleared, "UM2.OctavioInfiltrator.rally0.keywordDispatch.ca30.ta30.chosenEnemy.blindMakesRangedEnemyMeleeAndZeroesRangeProjection.survivesCasterEndAndEnemyTurnStart.autoClearedAtAfflictedUnitOwnTurnEnd(Marker/record/tempbuffPurged).exactRevert",
+           "fired=" + fired + " " + Counters() + " || afterApply: " + afterApply + " || casterEndSurvive=" + survivesCasterEnd + " ownStartSurvive=" + survivesOwnTurnStart + " atEnemyStart{" + atEnemyStart + "} || afterEnemyEnd active=" + ctx.Active + " blind=" + tgt.IsBlind + " raw=" + RawOf(tgt, "blind") + " rec=" + RecCount(tgt, "blind") + " recVal=" + tgt.TraitEffectValue("blind") + " buffs=" + OwnedTraitBuffs(tgt) + " atkType=" + tgt.CurrentAttackType + " stats=" + tgt.Attack + "/" + tgt.RangedAttack + " autoCleared=" + autoCleared);
         Covered.Add(r.Id);
     }
 
