@@ -304,6 +304,8 @@ namespace RuleEngine
         internal static int ExecuteStructuredPilotKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen)
         {
             if (carrier == null) return 0;
+            // 🆕 会话476 · B11-A：active 固定直伤（duty/ferocity 4 行；自己的严格形状闸；命中即返回，不落旧任何族）。
+            if (StructuredActiveDamageOwnsKeyword(carrier.Card, keyword)) return ExecuteStructuredActiveDamageKeyword(ctx, carrier, keyword, chosen);
             StructuredPilotPlan plan;
             if (TryGetStructuredPilotPlan(carrier.Card, out plan) && StructuredPilotKeywordMatchesPlan(keyword, plan))
                 return RunStructuredPilotPlan(ctx, carrier, plan, chosen, carrier, "结构化·" + plan.CardId + "·" + keyword);

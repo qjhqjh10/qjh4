@@ -20,11 +20,30 @@ namespace RuleEngine
             public CardDto[] cards;
         }
 
+        /// <summary>🆕 会话476 · B11-A：truth 里 `cardTraits[]` 的只读原样（`_trait` = 原版 DefinedTrait 数值，`_traitValue` 原值）。
+        /// <para>本批只用于 active 车道形状闸复核（如 duty 1220 / ferocity 1265 是否仍在真值里）；不参与任何结算数值推导。</para></summary>
+        [Serializable]
+        public class CardTraitDto
+        {
+            public string name;
+            public int _trait;
+            public int _traitValue;
+        }
+
         [Serializable]
         public class CardDto
         {
             public string id;
             public string name;
+            /// <summary>🆕 会话476 · B11-A：以下六个标量/数组是 truth 里原本就有、此 DTO 以前没声明的字段（JsonUtility 只认声明过的字段）；
+            /// 追加后老调用方不读它们 = 零行为变化，只供新 active owner 的 live-truth 形状闸重读。</summary>
+            public int hasActiveAbility;
+            public int hasAlternativeAbility;
+            public int cardType;
+            public int keyword;
+            public int targeted;
+            public int maxTargets;
+            public CardTraitDto[] cardTraits;
             public AbilityDto[] abilities;
             public ActiveAbilityDto activeAbility;
             public ActiveAbilityDto alternativeAbility;

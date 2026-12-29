@@ -12207,6 +12207,17 @@ namespace RuleEngine
             if (code != RuleCodes.OK) return code;
 
             var u = ctx.Players[p].Board[slot];
+            // 🆕 会话476 · B11-A：duty/ferocity 且 truth 形状闸通过的 4 行 —— 选靶改按 truth.activeAbility.targetCriteria（根部点选闸）；
+            //   与 FireTriggerAt → StructuredActiveDamage 的 truth 直伤同属一个 owner。非法/缺目标在写任何状态之前回 ErrTarget。
+            bool structuredActiveOwned = StructuredActiveDamageOwnsKeyword(u.Card, keyword);
+            UnitState structuredActiveChosen = null; bool structuredActiveEnemySide = false;
+            if (structuredActiveOwned)
+            {
+                int sadSeat;
+                int sadPick = StructuredActiveDamageResolvePick(ctx, p, u, targetSlot, out structuredActiveChosen, out sadSeat);
+                if (sadPick != RuleCodes.OK) return sadPick;
+                structuredActiveEnemySide = sadSeat != p;
+            }
             u.LastAttackType = 4;   // 🆕 表现用：替代行动也走「技能」那一格（原版同）
             // 🆕 2026-10-18（`W5` · `K3` 第 9 个写点）：替代行动同样是 `ResolveActiveAbilityPlayed`
             //    那一支（`ferocity` 就在这三个关键词里），所以同样重挑。
@@ -12221,7 +12232,11 @@ namespace RuleEngine
             //    「给一个友方单位」的技能把玩家的选择**落到对面棋盘上**（静默打错人）。
             UnitState chosen = null;
             bool pickedEnemySide = false;      // 🆕 `A1888`：玩家点的那一格在**哪一侧**（事件要用）
-            if (ops != null)
+            if (structuredActiveOwned)
+            {   // 🆕 会话476 · B11-A：truth 点名的那一个目标（根部点选闸已经过；旧 PickTarget 只认正文里的 side/kind，不再参与）
+                chosen = structuredActiveChosen; pickedEnemySide = structuredActiveEnemySide;
+            }
+            else if (ops != null)
             {
                 var pspec = EffectText.PickTarget(ops);
                 if (pspec != null && BoardSpec.IsValid(targetSlot))
@@ -12787,7 +12802,7 @@ namespace RuleEngine
             // 没写效果 = 不触发（不是「触发了但没效果」）—— 卡上没这条就不该有反馈
             if (ops == null && spec == null && skipDraw == null
                 && (ench == null || ench.Count == 0)
-                && !(only == null && opsOverride == null && u != null && u.Card != null && (StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword)))) return false;   // 🆕 会话469 B02：结构化伤害/治疗白名单卡的正文 op 即使缺失，也由 truth 行直派（不因旧正文空而早退）｜会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路同闸
+                && !(only == null && opsOverride == null && u != null && u.Card != null && (StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword)))) return false;   // 会话476 B11-A：active 固定直伤（duty/ferocity 4行）由 truth 行直派，正文 op 缺失也进派发   // 🆕 会话469 B02：结构化伤害/治疗白名单卡的正文 op 即使缺失，也由 truth 行直派（不因旧正文空而早退）｜会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路同闸
 
             // 递归保护：Rally 打死人 → 反噬 → 又打到带忏悔的单位 → …… 这类环**天生存在**
             // （规则书 :237「同时触发」那一节讲的就是它），靠深度上限截断
@@ -12886,7 +12901,7 @@ namespace RuleEngine
             //   ⚠️ **哪些关键词能这么判 = 数据说了算**（整族都是 `Play(0)` 的才判；混着
             //   `InPlayOrDying(40)` / `InCemetery||InPlay(50)` 的一律不判）—— 逐族分布与判据
             //   全写在 `ActorMustBeInPlayForTrigger` 的 doc 里（⛔ 别在这儿另写一份名单）。
-            bool structuredPilotOwned = only == null && opsOverride == null && u != null && u.Card != null && (StructuredPilotOwnsKeyword(u.Card, keyword) || StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword)); // 会话462白名单卡×rally；会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路并入；测试覆盖ops时不接管
+            bool structuredPilotOwned = only == null && opsOverride == null && u != null && u.Card != null && (StructuredPilotOwnsKeyword(u.Card, keyword) || StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword)); // 会话462白名单卡×rally；会话476 B11-A active 固定直伤（truth owner；owned ⇒ 不跑旧 ResolveOps）；会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路并入；测试覆盖ops时不接管
             System.Action body = () => FireTriggerDeferred(ctx, u, keyword, owner, slot, chosen, subject,
                                                            only, opsGated, spec, ench, listenerSnap, ignoreRandomTrigger, structuredPilotOwned);
             if (deferSignal)
@@ -15594,6 +15609,13 @@ namespace RuleEngine
             // 判不出走哪一支 ⇒ 不猜（`ResolveActiveAbilityRows` 的三态）；**但目标闸不因此挡死** ——
             // 结算侧会 `ErrUnimplemented` 并出声，这里放行让「能不能点」与「点下去会怎样」不打架。
             if (rows == null) return RuleCodes.OK;
+            // 🆕 会话476 · B11-A：truth 单 logic 固定直伤（duty/ferocity 4 行）—— targeted=1 ∧ 根部 criteria 决定点选合法性；
+            //   直接走本 owner 的选靶闸（缺目标/空槽/非法侧 ⇒ ErrTarget，不扣不伤）。旧 ActiveAbilityNeedsPick 只认 ca30/31，管不到 ca10。
+            if (StructuredActiveDamageOwnsCard(u.Card))
+            {
+                UnitState sadTarget; int sadSeat;
+                return StructuredActiveDamageResolvePick(ctx, p, u, targetSlot, out sadTarget, out sadSeat);
+            }
             if (!ActiveAbilityNeedsPick(rows)) return RuleCodes.OK;
 
             if (!BoardSpec.IsValid(targetSlot)) return RuleCodes.ErrTarget;
@@ -15650,6 +15672,7 @@ namespace RuleEngine
                         plan.Add(new[] { ca, ta, j, row.Ability });   // 🆕 2026-10-29（`B98_H1`）：第 4 格 = **能力对象**（行键 = `(对象, 行)` 二元；取 op 见 `ActiveRowOpsOf(UnitState,int,int)` 的 doc）
                     }
                     else if (ca == 462) plan.Add(new[] { ca, ta, -1, row.Ability });
+                    else if (ca == 10 && StructuredActiveDamageOwnsActiveRow(u.Card, row.Ability, j)) plan.Add(new[] { ca, ta, j, row.Ability });   // 🆕 会话476 · B11-A：truth 单 logic 固定直伤（duty/ferocity 4 行）进计划表 → 行循环交本 owner；旧 RunActiveRowOpsOrGrantedTrigger 不再执行
                     else if (ActiveRowEntersPlan(u, j, ca)) plan.Add(new[] { ca, ta, j, row.Ability }); else unimplemented.Add($"chosenAbility={ca}（ta={ta}）");   // 🆕 2026-10-29（B97_W1 · 账 172）：`ca == 85`（原版 `chosenAbility 85 = transformUnitWithBuff`）也要进计划表 —— 判据 = `AbilityLogic__PlayAbility.c:904-941`（`if (iVar8 != 0x55) return;` ⇒ `AddTransformCardWithBuff`，`0x55 = 85`）+ `BattleManager__AddTransformCardWithBuff.c:38-58/106`；执行体**早就落齐**（`EffectResolver.RunActiveRowOpsOrGrantedTrigger:18529` 的 `if (ca == 85) return RunTransformUnitRow(...)` → `TransformUnit_B94B12.TransformUnit`），缺的只是这一格闸 ⇒ 不加时整支**永远走不到**（被当 `unimplemented` 剔掉）。📊 可达性：池内 `chosenAbility == 85` = **0 / 1,351**（`cards_truth.json` 现扫）⇒ 只能夹具验；零可观测（铁律 11：休眠机制也要做）   // 🆕 2026-10-29（`B94_Z3` · 账 455 的上游那一行）：`ca == 360` 也必须进计划表 —— 原版 `AbilityLogic__PlayAbility.c:2014-2070`（`case 0x168`，条件写在 `:1994`）这一支**不看正文 op**，它做的是「让 `bm.cardChosenInSelection` 按 `ThisCardPlayed` 跑一次（带 oath 再付费 + 按 `oathDouble` 补放）、跑完清空那一格」⇒ 走 `RunActiveRowOpsOrGrantedTrigger` 的 `ca == 360` 短路（`EffectResolver.cs:18476`）进 `RunPlayChosenCardAbility`；不加这一格时，正文没配到 op 的 360 行会被当成 `unimplemented` 剔掉 ⇒ 整支**永远走不到**。⚠️ `chosen` 为空时执行器自己按原版 `:2015-2019` 什么都不做（只记一条日志）   // 🆕 2026-10-28（B90·B1 · 账行 `BattleManager.ResolveTriggerCourtesy` / `…Relentless`）：`chosenAbility 370/400` 是「给目标登记一条 Courtesy/Relentless 触发」（原版 `AbilityLogic__PlayAbility.c:2006/2102` 的 `AddTrigger*` 那一跳），执行器见 `RunActiveRowOpsOrGrantedTrigger`   // 🔴 2026-10-27（B88-E1 · 账行 `RawCardScript.ResolveActiveAbility`）：`CardDef.AttachByAbilityKind` 已把这一行配到正文 op（种类族 ↔ 动词族对得上、同族 ta/fm 一致）⇒ 这一行**能跑**，不再是 `ErrUnimplemented`；`plan` 的第 3 格 = 行号
                 }
             }
@@ -15695,6 +15718,11 @@ namespace RuleEngine
             foreach (var step in plan)
             {
                 int ca = step[0], ta = step[1]; PublishRowAbilityTargetTable(ctx, p, u, chosen, step); AppendOneRowAbilityTargetsToEvent(ctx, p, u, chosen, step);   // ✅ 已复刻（2026-11-04 · B141 · 战-多目标③）：**这一行**按**它自己的** `targetCriteria` 算出的目标并进事件 `AbilityTargetList`（零随机消费档 `ta∈{0,10,110,140,150}∧不限张数`）⇒ 多行 ability 各自目标都在表里，消费端 `BattleDriver.ExpandAbilityBeats` 逐目标排拍（原版 `AbilityLogic__PlayAbility.c:262/273` 每行各一次 `GetTargets+PlayAnim`）。⚠️ 改前事件表只承载「计划里挑中的那一行」；写在行首（本行同 `PublishRowAbilityTargetTable`）= ta=140/150 读到的是**前几行已结算后**的表。⚠️ 同一物理行追加 = 零净行数 ｜🆕 2026-11-04 · `B140_WA` · 战-多目标②：原版**每一行**各一次 `GetTargets + PlayAnim`（`AbilityLogic__PlayAbility.c:262/273`，第二处 `:1524-1531`）⇒ 效果层消费的「当前 ability 目标表」也必须**按行**重挂，而不是整条 ability 只挂一行。⚠️ 只挂**零随机消费**的那一档（`ta ∈ {0,10,110,140,150}` ∧ 不限张数），见该方法的 doc；事件那一份仍是一张表（结构约束，见 `ActiveAbilityTargetCriteriaForPlan` 的 doc）。⚠️ 写在同一物理行（铁律 18·b）：本文件有 500+ 处账按行号引用
+                if (ca == 10 && StructuredActiveDamageOwnsActiveRow(u.Card, PlanAbOf(step), step.Length > 2 ? step[2] : -1))
+                {   // 🆕 会话476 · B11-A：truth 固定直伤单 owner（与关键词路共用同一执行体/计数）；这一行不再进 RunActiveRowOpsOrGrantedTrigger
+                    executed += ExecuteStructuredActiveDamageActiveCoreRow(ctx, p, u, PlanAbOf(step), step.Length > 2 ? step[2] : -1, chosen);
+                    continue;
+                }
                 if (ca == 30 || ca == 31)
                 {
                     var useTgt = ta == 20 ? null : chosen;   // ⚠️ `ta == 20 (self)` 的行不吃调用方给的目标（原版 `GetTargets` 对 `self` 直接放 thisCard）⇒ 传 `null` 让它落到施放者自己
