@@ -245,10 +245,12 @@ public static class B476_ActiveDamage_Assert
 
     static void AdvanceToNextOwnTurn(BattleContext ctx, int p, int prevTurn)
     {
+        // 首跑实证：EndTurn 自己会翻 ctx.Active（RuleCore.cs EndTurn 末段），BeginTurn 只做 Turn++；必须成对 EndTurn→BeginTurn。
+        // 旧写法在 Active 已翻到对手后只重复 BeginTurn 不加 EndTurn ⇒ Turn 1→11、Active 停在 1（三条 duty + 一条 ferocity 的夹具红）。
         int guard = 0;
-        while ((ctx.Active != p || ctx.Turn <= prevTurn) && guard++ < 10)
+        while ((ctx.Active != p || ctx.Turn <= prevTurn) && guard++ < 6)
         {
-            if (ctx.Active == p && ctx.Turn <= prevTurn) { RuleCore.EndTurn(ctx); RuleCore.PumpActionQueues(ctx); }
+            RuleCore.EndTurn(ctx); RuleCore.PumpActionQueues(ctx);
             RuleCore.BeginTurn(ctx); RuleCore.PumpActionQueues(ctx);
         }
     }
@@ -408,6 +410,9 @@ public static class B476_ActiveDamage_Assert
         var carrier = outs[0]; var prey = outs[1]; var bystander = outs[2]; var ally = outs[3];
         int ownW = ps.Warlord == null ? -1 : ps.Warlord.Health;
         int enemyW = os.Warlord == null ? -1 : os.Warlord.Health;
+        // 首跑实证：夹具读数是**发招前**的状态；旧版放在调用之后 ⇒ 目标已掉血，四条 fixture 假红（prey=11/13/6/12 正是真值伤害生效）。
+        bool fixtureOk = card != null && carrier != null && cs >= 0 && prey != null && bystander != null && ally != null && prey.Health == 14 && bystander.Health == 1 && ally.Health == 2;
+        string fixtureDetail = "pre-call: card=" + (card == null ? "null" : card.Id) + " carrierSlot=" + cs + " carrier=" + (carrier == null ? "null" : carrier.Name) + " prey=" + (prey == null ? -1 : prey.Health) + " bystander=" + (bystander == null ? -1 : bystander.Health) + " ally=" + (ally == null ? -1 : ally.Health);
         ResetCounters(); var old0 = SnapOld();
         int rc = RuleCore.UseAlternative(ctx, 0, cs, c.Keyword, 1);
         RuleCore.PumpActionQueues(ctx);
@@ -415,8 +420,7 @@ public static class B476_ActiveDamage_Assert
         bool recalled = !OnBoardRef(ps, carrier) && InZone(ps.Deck, carrier.Instance);
         Covered.Add(id);
 
-        Ok(card != null && carrier != null && cs >= 0 && prey != null && bystander != null && ally != null && prey.Health == 14 && bystander.Health == 1 && ally.Health == 2,
-           id + ".fixture.realPool", "card=" + (card == null ? "null" : card.Id) + " carrierSlot=" + cs + " carrier=" + (carrier == null ? "null" : carrier.Name) + " prey=" + (prey == null ? -1 : prey.Health) + " bystander=" + (bystander == null ? -1 : bystander.Health) + " ally=" + (ally == null ? -1 : ally.Health));
+        Ok(fixtureOk, id + ".fixture.realPool", fixtureDetail);
         Ok(rc == RuleCodes.OK && exec == 1 && old1.Same(old0), id + ".realEntry.UseAlternative." + c.Keyword + ".singleOwner",
            "rc=" + rc + " exec=" + exec + " old(" + old1 + ")");
         bool preyOk = prey != null && prey.IsAlive && prey.Health == 14 - c.Amount;

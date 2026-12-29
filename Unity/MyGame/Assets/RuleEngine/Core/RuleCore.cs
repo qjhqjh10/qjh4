@@ -15694,7 +15694,18 @@ namespace RuleEngine
             }
             else NoteActiveAbilityCostUnknown(u.Card);
 
-            var chosen = BoardSpec.IsValid(targetSlot) ? ctx.Players[p].Board[targetSlot] : null;
+            // 🔴🆕 会话476 · B11-A 追补（主对话首跑 ACT 组实证）：truth 直伤 owner 的卡（duty/ferocity 4 行）选靶已由
+            //   `CanUseActiveAbility → StructuredActiveDamageResolvePick` 按 truth 根 criteria 解（敌方优先/其次己方，可打敌方督军/随从）；
+            //   这里原来写死 `ctx.Players[p].Board[targetSlot]`（只取**自己那一侧**同号格）⇒ 传给行循环的 chosen 变成施放者自己（AM5/AM38/SW4 自伤）或 null（AM1 槽位空 → executed=0 → ErrUnimplemented）。
+            //   owned 卡复用**同一个** resolver 取 chosen（单 owner、与关键词路同口径）；非 owned 卡逐字保持旧口径。
+            UnitState chosen;
+            if (StructuredActiveDamageOwnsCard(u.Card))
+            {
+                UnitState _sadChosen; int _sadSeat;
+                if (StructuredActiveDamageResolvePick(ctx, p, u, targetSlot, out _sadChosen, out _sadSeat) != RuleCodes.OK) return RuleCodes.ErrTarget;
+                chosen = _sadChosen;
+            }
+            else chosen = BoardSpec.IsValid(targetSlot) ? ctx.Players[p].Board[targetSlot] : null;
 
             // ---- 动作经济（原版 `ResolveActiveAbilityPlayed.c:31-32`）—— **先置位，再结算** ----
             u.LastAttackType = 4;   // 表现用：主动能力那一档（原版 `currentAttackType = Active`）
