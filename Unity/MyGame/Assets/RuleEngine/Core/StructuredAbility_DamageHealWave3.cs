@@ -281,9 +281,11 @@ namespace RuleEngine
             return melee >= ranged ? melee : ranged;            // CardScript.GetHighestAttackValue（out_il2csharp/CardScript.cs:13702-13709）
         }
 
-        /// <summary>vo202 = AllFriendlyMarkOfChaos：min + Σ(己方在场、非残骸随从的当前 markOfChaos 值) × max。
+        /// <summary>vo202 = AllFriendlyMarkOfChaos：min + Σ(己方在场、**非残骸随从**的当前 markOfChaos 值) × max。
         /// 判据 out_il2csharp/AbilityLogic.cs:5366-5391 + BattleManager.cs:19739（inclHero=false, inclMinions=true, inclRemnants=false, inclPlayer=thisCard.isPlayer, inclEnemy=!isPlayer, includeDying=false）。
-        /// 我方等价：`ctx.Players[owner].Board` 里的单位即「随从」（督军不在 Board）；`KwValue(markofchaos)` = GetCurrentTraitValueWithModifiers(0x14a) 夹 0 读口。</summary>
+        /// 我方等价：`ctx.Players[owner].Board` 是整张棋盘数组 —— **督军也在 `Board[WarlordSlot]` 上**（见本类旧波注释与 `BoardSpec.WarlordSlot`），
+        /// 而原版这一支 `inclHero:false` 只收随从 ⇒ 必须显式跳过该侧督军（以及任何非 unit 卡）；否则督军身上的印记会被多算。
+        /// 其余闸：存活∧!残骸∧!将死（IsInPlay）；`KwValue(markofchaos)` = GetCurrentTraitValueWithModifiers(0x14a) 夹 0 读口。</summary>
         static int DhW3Value202(BattleContext ctx, int owner, StructuredDamageHealWave3Plan plan)
         {
             int sum = 0;
@@ -295,6 +297,8 @@ namespace RuleEngine
                 {
                     var u = board[s];
                     if (u == null || !u.IsAlive) continue;       // IsInPlay
+                    if (ReferenceEquals(u, ps.Warlord)) continue; // inclHero=false：督军在 Board[WarlordSlot] 上，不计
+                    if (u.Card == null || !string.Equals(u.Card.Type, "unit", StringComparison.OrdinalIgnoreCase)) continue;   // inclMinions=true：只收随从（hero/tactic 等都不计）
                     if (u.IsRemnant) continue;                   // inclRemnants=false
                     if (ctx.IsPendingDeath(u)) continue;         // waitingToDie 不在 IsInPlay 四档内
                     sum += u.KwValue(KeywordTable.MarkOfChaos);

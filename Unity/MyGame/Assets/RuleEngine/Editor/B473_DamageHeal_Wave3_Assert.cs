@@ -480,18 +480,19 @@ public static class B473_DamageHeal_Wave3_Assert
             int blSlot = -1;
             int code2 = RuleCore.PlayCard(ctx, 0, 0, 1, out blSlot);
             RuleCore.PumpActionQueues(ctx);
+            // ⚠️ 读数口径 = **血量净损失**（Hurt 经护甲吸收后的结果），不是原始伤害：truth dmg=4，ARM1/ARM2 各挂 `Armour 1` ⇒ 原版/引擎护甲 absorbs 1 ⇒ 净掉 3（主树实跑口径：raw4→net3）。
             int d1 = Loss(m1, 20), d2 = Loss(m2, 20), d3 = Loss(m3, 20);
-            int hits = (d1 == 4 ? 1 : 0) + (d3 == 4 ? 1 : 0);
-            bool eachOk = (d1 == 4 || d1 == 0) && (d3 == 4 || d3 == 0) && d2 == 0;
-            string pick = d1 == 4 ? "ARM1" : (d3 == 4 ? "ARM2" : "none");
-            if (d1 == 4) chosen.Add("ARM1"); if (d3 == 4) chosen.Add("ARM2");
+            int hits = (d1 == 3 ? 1 : 0) + (d3 == 3 ? 1 : 0);
+            bool eachOk = (d1 == 3 || d1 == 0) && (d3 == 3 || d3 == 0) && d2 == 0;
+            string pick = d1 == 3 ? "ARM1" : (d3 == 3 ? "ARM2" : "none");
+            if (d1 == 3) chosen.Add("ARM1"); if (d3 == 3) chosen.Add("ARM2");
             bool ok = card != null && code == RuleCodes.OK && code2 == RuleCodes.OK && holder != null && holder.Card != null && holder.Card.Id == "UM79" && holder.IsAlive && ps.Energy == 0
                       && w3AfterHolder == 0 && W3Exec == 1 && DhExec == 0 && PilotExec == 0 && eachOk && hits == 1 && WarlordHp(ctx, 1) == w1 && WarlordHp(ctx, 0) == w0;
-            if (!ok) { allOk = false; bad += " seed=" + seed + ":code=" + code + "/" + code2 + " energy=" + ps.Energy + " w3=" + W3Exec + " dh=" + DhExec + " d=(" + d1 + "," + d2 + "," + d3 + ") hits=" + hits + " oppW=" + WarlordHp(ctx, 1) + "/" + w1 + ";"; }
-            if (seed == 0) sample = "seed0 pick=" + pick + " deltas(ARM1,NOARM,ARM2)=[" + d1 + "," + d2 + "," + d3 + "] armours=" + m1.Armor + "/" + m2.Armor + "/" + m3.Armor;
+            if (!ok) { allOk = false; bad += " seed=" + seed + ":code=" + code + "/" + code2 + " energy=" + ps.Energy + " w3=" + W3Exec + " dh=" + DhExec + " netHpLoss=(" + d1 + "," + d2 + "," + d3 + ") hits=" + hits + " oppW=" + WarlordHp(ctx, 1) + "/" + w1 + ";"; }
+            if (seed == 0) sample = "seed0 pick=" + pick + " netHpLoss(ARM1,NOARM,ARM2)=[" + d1 + "," + d2 + "," + d3 + "] (raw dmg4, Armour1 absorbs1 => net3) armours=" + m1.Armor + "/" + m2.Armor + "/" + m3.Armor;
         }
         Covered.Add("UM79");
-        Ok(allOk, "UM79.codex.randomArmoured.onlyArmouredTook4.exact1hit.unarmouredHeroUntouched.singleOwnerOnce", sample + bad);
+        Ok(allOk, "UM79.codex.randomArmoured.onlyArmouredTookNet3FromRaw4.exact1hit.unarmouredHeroUntouched.singleOwnerOnce", sample + bad);
         Ok(chosen.Count >= 2, "UM79.random.variedAcrossSeeds", "distinctChosen=" + string.Join(",", chosen.ToArray()));
     }
 
