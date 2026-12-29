@@ -277,8 +277,10 @@ public static class B474_BattleSwapOrder_Assert
                   $"B5 ★★ 两张卡拿的正是对方点击前那一档队列（被点 {qb0}→{qf0b} · 旧前台 {qf0}→{qb0b}）—— 前后角色对调，不是把谁提到新档");
             Check(b0.ArtOverdraw && !a0.ArtOverdraw,
                   "B6 ★ 第一帧：压框权同步交接（被点卡 ArtOverdraw=true、旧前台 ArtOverdraw=false —— 原版 `SetImageOverDraw` 那两句在补间之前）");
-            Check(!b0.TooltipsEnabled && a0.TooltipsEnabled,
-                  "B6b ★ 第一帧：tooltip 开关同步交接（被点卡 TooltipsEnabled=true、旧前台 false —— 原版 `ChangeCardPosition` 两条 `ToggleTooltips` 在补间之前）");
+            // ⚠️ 2026-12-29 主对话首跑订正（断言笔误，非产品）：`b0` = 被点卡 = 新前台、`a0` = 旧前台；产品 `a.TooltipsEnabled=false; b.TooltipsEnabled=true;` 正确。
+            //   旧断言布尔写反（`!b0 && a0`）与文案/产品相反；A9 已证点击前 a0=true,b0=false，B6 同用 b0 true/a0 false 已过。改为正向断言并打印两值。
+            Check(b0.TooltipsEnabled && !a0.TooltipsEnabled,
+                  $"B6b ★ 第一帧：tooltip 开关同步交接（被点卡 b0 TooltipsEnabled={b0.TooltipsEnabled} 应为 true、旧前台 a0 TooltipsEnabled={a0.TooltipsEnabled} 应为 false —— 原版 `ChangeCardPosition` 两条 `ToggleTooltips` 在补间之前）");
             Near(b0.Tint.r, CardFan.BackTint.r, 0.01f,
                  "B7 ★ 第一帧着色起点：被点卡（新前台）从它原来的相关卡色 `CardFan.BackTint` 0.65 起步（目标前台白 1.0）—— 方向 0.65→1");
             Near(a0.Tint.r, CardFan.FrontTint.r, 0.01f,
