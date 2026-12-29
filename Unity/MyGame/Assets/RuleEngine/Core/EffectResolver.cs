@@ -21408,14 +21408,14 @@ namespace RuleEngine
             /// <summary>`325 / 340 / 380 / 480`：本趟不管（各自有别的归属，见头注释 ③）。</summary>
             OwnLane = 2,
             /// <summary>其余 `ca &gt;= 0`：它的效果应由**正文 op** 承担；本趟没有 op ⇒ **真缺口**（出声）。</summary>
-            BodyOp = 3,
+            BodyOp = 3, VfxOnly = 4,   // 🆕 会话473·B14：VfxOnly = `ca 3 doOnlyVfx`（原版只 PlayAnim+日志后 return，规则层空效果，不是缺口；见 StructuredAbility_DoOnlyVfx.cs）
         }
 
         /// <summary>`chosenAbility` → 本趟支别。纯函数（自检直接调，⛔ 不需要战场）。</summary>
         public static TriggerRowKind TriggerRowKindOf(int ca)
         {
             if (ca < 0) return TriggerRowKind.Unknown;      // `-1` = 未知；`0 = drawCard` 是**合法真值**，⛔ 别折成未知
-            if (ca == 320) return TriggerRowKind.FollowUp;
+            if (ca == 3) return TriggerRowKind.VfxOnly; if (ca == 320) return TriggerRowKind.FollowUp;   // 🆕 会话473·B14：3=doOnlyVfx（原版 AbilityLogic__PlayAbility.c:1456-1458 只日志后 return）
             if (ca == 325 || ca == 340 || ca == 380 || ca == 480) return TriggerRowKind.OwnLane;
             return TriggerRowKind.BodyOp;
         }
@@ -21442,7 +21442,7 @@ namespace RuleEngine
                 if (r == null) continue;
                 switch (TriggerRowKindOf(r.Ca))
                 {
-                    case TriggerRowKind.Unknown:                     // ④ 未知 ⇒ 改前行为
+                    case TriggerRowKind.Unknown: case TriggerRowKind.VfxOnly: fired += RunStructuredDoOnlyVfxRow(u, triggerNumber, r); continue;   // ④ 未知⇒改前行为（Run 内 Ca!=3 返 0）｜🆕 会话473·B14：ca3 仅表现/空效果 ⇒ 结构化计数、不结算、不出声（形状漂移回落旧路 NoteTriggerRowKindGap）
                     case TriggerRowKind.OwnLane: if (r.Ca == 480) { fired += RunHighlightBloodThirstRow(ctx, owner, u, -1, TargetsAffectedOfRow(u.Card, r), targetCard ?? actingCard); continue; }   // ③ 本趟不管（`480` 除外）｜✅ 已复刻（2026-11-04 · B142_E24 · 判据 `AbilityLogic__PlayAbility.c:1960-1972`）：取目标表**第一个**发 `SendHighlightBloodThirstAction`。`row: -1` 是**故意的** —— 这是**触发行**（`triggerAbilityIndices`）不是主动能力行，传 `r.Lg` 会让 `ActiveRowOpsOf` 误捡同下标的主动 op 当目标集
                         continue;
                     case TriggerRowKind.FollowUp:                    // ③ `320`：走已有执行器
