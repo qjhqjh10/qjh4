@@ -2829,7 +2829,7 @@ namespace RuleEngine
             ctx.CardPlaySource = card;
             var tacticScratch = new BattleEvent(); List<BattleEvent> _tacGroupScratches = new List<BattleEvent>(); int[] _tacGroupOfOp = null; { var _tacGs = SplitPaidGroupsWithMap(ops, out _tacGroupOfOp); for (int _gi = 0; _gi < _tacGs.Count; _gi++) _tacGroupScratches.Add(new BattleEvent()); } try   // 🔴 2026-11-04（B141 · W9b · SAN-04 残余②）：整条正文结算时接住第一个目标，供下面 600/605 两拍「先算后贴」；⚠️ 与 `try` 同一行 = 本文件零行数变化（账落点密）｜✅ 已复刻（2026-11-04 · B141 · TriggerAbilities.c:59/207/231）　🔴 2026-11-05（B143-W1 · B141-SAN04-TACTIC）：**再加一组「按付费组」的 scratch** —— 组边界只认 `SplitPaidGroups`（同一份判据），`_tacGroupOfOp[i]` = 第 i 条 op 属于第几组
             {
-                ResolveWithTriggerTargetSink(ctx, tacticScratch, () => RuleCore.RunTacticBodyOpsWithDamageHealOwner(ctx, p, card, ops, chosen, unresolved, paidFlags, _tacGroupScratches, _tacGroupOfOp));
+                ResolveWithTriggerTargetSink(ctx, tacticScratch, () => RuleCore.RunTacticBodyOpsWithDrawDeckOwner(ctx, p, card, ops, chosen, unresolved, paidFlags, _tacGroupScratches, _tacGroupOfOp));
                            // 🆕 v29（`X6` · 口径乙）：战术 / 防御卡的正文 = 原版 `TriggerAbilities(0, …)`
                            // 那一跳（`RawCardScript__OnCardPlayedWithTarget.c:40`）⇒ `trigger 0` = `ThisCardPlayed`。
                            // 🔴 2026-11-05（B143-W1 · B141-SAN04-TACTIC）：把「哪条 op 属于哪一组」交给 `ResolveOps` —— 它逐 op 把目标记进**那一组**的 scratch（⛔ 没有把正文切开重算：那样会清 6 个代词/计数槽 + 破 `InsteadSkips` 跨组配对，见报告 §一）
