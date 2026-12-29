@@ -544,7 +544,14 @@ public static class B473_DrawDeck_Wave2_Assert
                 seen.Add(p); cursorsOk &= c == 1;
             }
             Ok(cursorsOk && seen.Count >= 2, "EDGE." + id + ".acrossSeeds.notFixedTopOrBottom", "distinct=" + seen.Count + " picks=[" + string.Join(",", seen.OrderBy(x => x, StringComparer.Ordinal)) + "]");
-            Ok(!seen.Contains(isSpellId(id) ? "K_T2" : "K_D2") || !seen.Contains(isSpellId(id) ? "K_T0" : "K_D0"), "EDGE." + id + ".acrossSeeds.coversMoreThanOnePosition", "picks=[" + string.Join(",", seen.OrderBy(x => x, StringComparer.Ordinal)) + "]");
+            // 跨种子不变量（只强化、不降阈值）：12 个 seed 的每次随机结果都必须落在合法合格候选集内，且「候选表首位(顶) / 中间 / 末位(底)」三种位置都能出现。
+            // 候选取自牌库顶→底：K_T2 是顶位候选、K_T1 中间、K_T0 底位候选（Daemon 同为 D2/D1/D0）。三个位置全覆盖 = 随机性良好；旧版「不能同时含顶与底」的布尔在全覆盖时反红，是断言写反了（首次主树实跑读数 picks=[K_T0,K_T1,K_T2] / [K_D0,K_D1,K_D2]）。
+            string topId = isSpellId(id) ? "K_T2" : "K_D2", midId = isSpellId(id) ? "K_T1" : "K_D1", botId = isSpellId(id) ? "K_T0" : "K_D0";
+            var legalIds = new HashSet<string>(StringComparer.Ordinal) { topId, midId, botId };
+            bool allLegal = seen.Count > 0 && seen.All(x => legalIds.Contains(x));
+            bool topSeen = seen.Contains(topId), midSeen = seen.Contains(midId), botSeen = seen.Contains(botId);
+            Ok(allLegal && topSeen && midSeen && botSeen, "EDGE." + id + ".acrossSeeds.allLegalAndAllPositionsReachable",
+               "picks=[" + string.Join(",", seen.OrderBy(x => x, StringComparer.Ordinal)) + "] legal=[" + topId + "," + midId + "," + botId + "] covered top/mid/bottom=" + topSeen + "/" + midSeen + "/" + botSeen + " allLegal=" + allLegal);
         }
     }
 
