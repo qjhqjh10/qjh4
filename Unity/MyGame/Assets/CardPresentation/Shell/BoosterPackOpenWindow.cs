@@ -1429,11 +1429,18 @@ namespace CardPresentation
 
         /// <summary>播这一档的粒子（原版 `ChangeState(3)` 里 `Instantiate(contentByRarities[i].particles, card.transform)`）。
         /// 🔴 **只出声、不静默**：效果库没生成 / 里没有这一条时打警告并**记下来**（自检也看这个列表）。</summary>
+        // 🆕 会话478（SHELL-SHOP-013/014 残余）：翻牌粒子必须活在窗口的整个生命周期里。
+        //   原版 `Instantiate(contentByRarities[rarity].particles, card.transform)` 没有 AnimFXController，
+        //   从不按 clip 时长自毁；Rarity3/4 的 `Glow lingering`（loop=true）翻完仍亮，直到开包窗/卡被销毁。
+        //   旧码传 -1 让 `WarpforgeEffectPlayer.AutoLifetime()` 按 RarityFxLifetime（= 翻牌 clip 0.667/1.167s）
+        //   到点 Destroy —— 实测 trace：Rarity2 特效 4 颗粒子在点后 ≈0.685s 整个消失，常亮描边从未存在。
+        //   这里给一个远超窗口寿命的显式寿命：非循环粒子照自己的 duration/lifetime 自然结束，循环的留到关窗随父件销毁。
+        const float FlipFxKeepAliveSeconds = 3600f;
         void PlayCardFx(int i)
         {
             if (Cards == null || i >= Cards.Length) return;
             string fx = CardFxFor(RarityInt(Cards[i]));
-            var player = WarpforgeVFX.WarpforgeEffectPlayer.Play(fx, VfxAnchors[i], Vector3.zero, 1f, -1f);
+            var player = WarpforgeVFX.WarpforgeEffectPlayer.Play(fx, VfxAnchors[i], Vector3.zero, 1f, FlipFxKeepAliveSeconds);
             if (player == null)
             {
                 Debug.LogWarning("[BoosterPack] 第 " + (i + 1) + " 张的翻牌粒子 `" + fx + "` **没播出来**"
@@ -1441,7 +1448,35 @@ namespace CardPresentation
                                  + "要么 `BoosterPackExporter.Run` 还没跑过。这一格会**只有卡、没有粒子**。");
                 return;
             }
+            // 🔶 自己设计（非原版队列号）：原版粒子走 UI 透明管线；本工程所有自建层共用一条透明队列，
+            //   背景 = QShade(3122)、第 i 格卡面 = QCard+i*CardStride+2。粒子 prefab 自带 queue=3000 ⇒ 画在
+            //   背景**之前**被整块盖住（实测 trace：4 颗 Rarity2 粒子 playing=true/count>0/visible=true 却屏上无光，
+            //   只剩 SDF 硬描边）。与 `LiftPackParticles` 同一手法：每颗渲染器换实例材质、把队列提到**本格卡面
+            //   之上、下一格之下**（q0+3，与角标同档；≤ 3146 < QHint 3148）。不新造全局档位、不碰资产原件。
+            int fxQueue = QCard + i * CardStride + 3;
+            int fxLifted = LiftFlipFx(player.transform, fxQueue);
+            Debug.Log("[BoosterPack] 翻牌粒子 `" + fx + "` 队列提到 " + fxQueue + "（本格卡面 " + (fxQueue - 1)
+                      + " 之上 · 下一格之下）renderers=" + fxLifted + " · 显式寿命 " + FlipFxKeepAliveSeconds.ToString("F0") + " s（随窗销毁）");
             PlayedFx.Add(fx);
+        }
+
+        /// <summary>把一次翻牌特效子树里的粒子渲染器提到指定透明队列（见 <see cref="PlayCardFx"/>）。
+        /// 与 <see cref="LiftPackParticles"/> 同口径：必须 `new Material(...)`，不改共享资产。</summary>
+        static int LiftFlipFx(Transform root, int queue)
+        {
+            if (root == null) return 0;
+            int n = 0;
+            var rs = root.GetComponentsInChildren<ParticleSystemRenderer>(true);
+            for (int k = 0; k < rs.Length; k++)
+            {
+                var r = rs[k];
+                if (r == null || r.sharedMaterial == null) continue;
+                var m = new Material(r.sharedMaterial);
+                m.renderQueue = queue;
+                r.sharedMaterial = m;
+                n++;
+            }
+            return n;
         }
 
         /// <summary>4 个开卡包粒子 prefab 的名字。**判据 = `CardInBoosterPack.contentByRarities[]` 逐条实读**
