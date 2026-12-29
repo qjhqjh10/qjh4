@@ -307,6 +307,8 @@ namespace RuleEngine
             // 🆕 会话477 · W8：带 ability 级闸门的纯 addTrait（白名单 10 行；闸可判定才认领，Reject 认领并 0 效果，Unsupported 落回既有链）。
             int gtFired;
             if (TryExecuteStructuredGatedTraitKeyword(ctx, carrier, keyword, chosen, out gtFired)) return gtFired;
+            // 🆕 会话477 · W6 B05-A：控制/离场（stun 3 + destroy 3 + recall 1；自己的严格形状闸；命中即返回，不落旧任何族）。
+            if (StructuredControlClaimsKeyword(carrier.Card, keyword, chosen)) return ExecuteStructuredControlKeyword(ctx, carrier, keyword, chosen);
             // 🆕 会话476 · B11-A：active 固定直伤（duty/ferocity 4 行；自己的严格形状闸；命中即返回，不落旧任何族）。
             if (StructuredActiveDamageOwnsKeyword(carrier.Card, keyword)) return ExecuteStructuredActiveDamageKeyword(ctx, carrier, keyword, chosen);
             StructuredPilotPlan plan;
@@ -342,6 +344,7 @@ namespace RuleEngine
             // 🆕 会话469 · B02：白名单 15 例未命中 ⇒ 交伤害/治疗族数值触发入口（自己的严格形状闸；不归它管的卡返回 0）。
             // 会话474 · B03 波1：属性/费用数值增益族（自己的严格形状闸；未命中返回 0 再交 B02）。
             // 会话475 · B03 波2：限时 addStats 族（先问本波 owner；未命中/漂移返回 false 再落波1；各自严格形状闸、互斥）。
+            // 🆕 会话477 · W6 B05-A：本族 7 行全在关键词/战术通道（rally/codex/teleport/strike + tactic），无数值触发行；此处不插入，保持原链。
             // 🆕 会话476 · B04 W2：仅 Keyword==null 的 addTrait 兵种行（SW10 trigger195）；关键词触发的行不在此认领。
             if (StructuredTraitBuffOwnsTriggerNumber(carrier.Card, triggerNumber)) return ExecuteStructuredTraitBuffTrigger(ctx, carrier, triggerNumber, acting, target);
             if (StructuredTimedStatBuffOwnsTriggerNumber(carrier.Card, triggerNumber)) return ExecuteStructuredTimedStatBuffTrigger(ctx, carrier, triggerNumber, acting, target);

@@ -360,7 +360,8 @@ namespace RuleEngine
                 RunStructuredSpecialBuffTacticBody(ctx, p, card, chosen, "结构化B04W5·" + (card != null ? (card.Id ?? card.Name) : "?") + "·tactic");
                 return;
             }
-            RunTacticBodyOpsWithManaHandBuffOwner(ctx, p, card, inst, ops, chosen, unresolvedSink, paidFlags, groupSinks, groupOfOp);
+            // 会话477合入：未命中本族先让 W6 Control 外层（其再转 ManaHand -> Trait -> Timed -> Cost -> 波1 -> B06 -> B02 -> 旧路）。
+            RunTacticBodyOpsWithControlOwner(ctx, p, card, inst, ops, chosen, unresolvedSink, paidFlags, groupSinks, groupOfOp);
         }
 
         // ==========================================================================================
