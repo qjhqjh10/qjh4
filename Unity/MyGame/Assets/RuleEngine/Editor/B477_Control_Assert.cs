@@ -236,11 +236,14 @@ public static class B477_Control_Assert
         if (carrier == null || ally == null || foe == null || card == null) return false;
         UnitState tgt = chooseWarlord ? os.Warlord : foe;
         string before = Stats(tgt);
+        // 首跑回填（会话477 主对话）：敌督军实池夹具是 3/3/0/30/40（Health=30、MaxHealth=40，NewBattle 给督军 +10 上限），
+        // 原断言把 MaxHealth 写成 30 ⇒ DA35 目标已真晕(IsStunned=True raw=1)仍被误判红。改为逐格对比**施加前基线**，不写死夹具血量/投影。
+        int bAtk = tgt.Attack, bRng = tgt.RangedAttack, bArm = tgt.Armor, bHp = tgt.Health, bMax = tgt.MaxHealth;
         int allyRaw0 = KwRaw(ally, "stun"), foeRaw0 = KwRaw(foe, "stun");
         bool fired = RuleCore.FireTriggerAtForTest(ctx, carrier, "rally", 0, 1, tgt);
         RuleCore.PumpActionQueues(ctx);
         string after = Stats(tgt);
-        bool targetHit = tgt != null && tgt.IsStunned && KwRaw(tgt, "stun") == 1 && tgt.Health == (chooseWarlord ? 30 : 20) && tgt.MaxHealth == (chooseWarlord ? 30 : 20) && tgt.Attack == (chooseWarlord ? 3 : 4) && tgt.RangedAttack == (chooseWarlord ? 3 : 5);
+        bool targetHit = tgt != null && tgt.IsStunned && KwRaw(tgt, "stun") == 1 && tgt.Health == bHp && tgt.MaxHealth == bMax && tgt.Armor == bArm && tgt.Attack == bAtk && tgt.RangedAttack == bRng && !tgt.StunnedAtStartOfTurn;
         bool bystandersOk;
         if (chooseWarlord) bystandersOk = foe.IsAlive && KwRaw(foe, "stun") == foeRaw0 && !foe.IsStunned && ally.IsAlive && KwRaw(ally, "stun") == 0;
         else bystandersOk = ally.IsAlive && KwRaw(ally, "stun") == allyRaw0 && os.Warlord.IsAlive && !os.Warlord.IsStunned && KwRaw(os.Warlord, "stun") == 0;
@@ -355,24 +358,31 @@ public static class B477_Control_Assert
         ResetCounters();
         var card = Get(pool, "ASH13");
         var ctx = Ctx(pool, 4776); var ps = ctx.Players[0]; var os = ctx.Players[1];
-        var ash = PlaceReady(ctx, 0, 0, card);
-        var mate = PlaceReady(ctx, 0, 1, Body("B477_ASH13_MATE_NEXT_SLOT", 2, 6, 7));
+        // 首跑回填（会话477 主对话）：原夹具把两张友军摆在 slot0/slot1 = 左翼**最外两格**（左翼连续段应从贴督军的 slot3 起），
+        // IsContiguous=false ⇒ BoardSlots.RemoveAt 走「有洞只清本格」降级，队友不会补位；那是夹具违反连续无洞模型，不是 DoReturn 缺口。
+        // 改为合法连续布置：ASH13 在左翼最内 slot3，mate 在外侧一格 slot2；回手后 mate 应内移到 slot3、slot2 空出。
+        var ash = PlaceReady(ctx, 0, 3, card);
+        var mate = PlaceReady(ctx, 0, 2, Body("B477_ASH13_MATE_NEXT_SLOT", 2, 6, 7));
         var bystander = PlaceReady(ctx, 1, 1, Body("B477_ASH13_CHOSEN_BYSTANDER", 6, 1, 9));
         if (ash == null || mate == null || bystander == null || card == null) return false;
         var inst = ash.Instance;
-        // 运行时附加物：脆弱 2 层 + 失明式 stun + 掉 2 血 —— 回手走 ResetToValuesInHand(true) 必须清回卡面。
+        // 运行时附加物：脆弱 2 层 + stun + 掉血至 1 —— 回手走 ResetToValuesInHand(true) 必须清回卡面。
         ash.AddKeyword("vulnerable", 2); ash.AddKeyword("stun", 1); ash.Health = 1;
-        bool fired = RuleCore.FireTriggerAtForTest(ctx, ash, "strike", 0, 0, bystander); // 点定的是别人：ta20 self 不受影响
+        bool fired = RuleCore.FireTriggerAtForTest(ctx, ash, "strike", 0, 3, bystander); // 点定的是别人：ta20 self 不受影响
         RuleCore.PumpActionQueues(ctx);
-        bool boardOk = !BoardHas(ctx, 0, ash) && ctx.Players[0].Board[0] == mate && ctx.Players[0].Board[1] == null; // 外侧补位：slot1 的 mate 内移到 slot0
+        bool boardOk = !BoardHas(ctx, 0, ash) && ReferenceEquals(ctx.Players[0].Board[3], mate) && ctx.Players[0].Board[2] == null; // 外侧 mate(slot2) 朝督军内移到 slot3
         bool handOk = HasInst(ps.Hand, inst) && ReferenceEquals(inst, ash.Instance) && ps.Hand.Count == 1 && !HasInst(ps.Discard, inst);
+        // 首跑回填：回手 ResetToValuesInHand(true) 逐句照原版 ⑥：先按卡面重新挂 Keywords（Waystone/Stealth/Strike 三条），
+        // 再**显式摘掉 stealth(70)**（ResetToValuesInHand.c:138-156；引擎 UnitState.cs:2658）⇒ 回手后的 Warp Spider 是 2 个关键词
+        // （waystone+strike），不是 3 个。原断言拿它跟 card.Keywords.Count(3) 比是断言错，产品走的是既有唯一重置原语。
         bool resetOk = ash.Health == card.Health && ash.Health == ash.MaxHealth && ash.Attack == card.Attack && ash.RangedAttack == card.RangedAttack
-            && !ash.Has("vulnerable") && !ash.Has("stun") && !ash.IsStunned && !ash.StunnedAtStartOfTurn && ash.Keywords.Count == card.Keywords.Count;
-        bool others = mate.IsAlive && ReferenceEquals(ctx.Players[0].Board[0], mate) && mate.Health == 7 && bystander.IsAlive && !bystander.IsStunned && ReferenceEquals(ctx.Players[1].Board[1], bystander);
+            && !ash.Has("vulnerable") && !ash.Has("stun") && !ash.IsStunned && !ash.StunnedAtStartOfTurn
+            && ash.Has("waystone") && ash.Has("strike") && !ash.Has(KeywordTable.Stealth) && ash.Keywords.Count == card.Keywords.Count - 1;
+        bool others = mate.IsAlive && ReferenceEquals(ctx.Players[0].Board[3], mate) && mate.Health == 7 && bystander.IsAlive && !bystander.IsStunned && ReferenceEquals(ctx.Players[1].Board[1], bystander);
         bool ok = fired && OnlyCtl(1) && boardOk && handOk && resetOk && others;
         if (ok) Covered.Add("ASH13");
         Ok(ok, "POS.ASH13.keyword.strike.t580.ta20.selfRecallToOwnerHand.sameInstance.resetToCardValues.boardCompacted",
-           "fired=" + fired + " boardOk=" + boardOk + " handOk=" + handOk + " resetOk=" + resetOk + " ash{" + Stats(ash) + "} kwN=" + ash.Keywords.Count + "/" + card.Keywords.Count + " mate=" + Stats(mate) + " bystander=" + Stats(bystander) + " " + Counters());
+           "fired=" + fired + " boardOk=" + boardOk + " handOk=" + handOk + " resetOk=" + resetOk + " ash{" + Stats(ash) + "} kwN=" + ash.Keywords.Count + "/" + card.Keywords.Count + " hasWaystone=" + ash.Has("waystone") + " hasStrike=" + ash.Has("strike") + " hasStealth=" + ash.Has(KeywordTable.Stealth) + " slot3IsMate=" + ReferenceEquals(ctx.Players[0].Board[3], mate) + " slot2Null=" + (ctx.Players[0].Board[2] == null) + " mate=" + Stats(mate) + " bystander=" + Stats(bystander) + " " + Counters());
         return ok;
     }
 
@@ -537,14 +547,14 @@ public static class B477_Control_Assert
     {
         ResetCounters();
         var card = Get(pool, "ASH13"); var ctx = Ctx(pool, 4795); var ps = ctx.Players[0];
-        var ash = PlaceReady(ctx, 0, 0, card);
+        var ash = PlaceReady(ctx, 0, 3, card);   // 左翼贴督军的合法连续格（与正例同口径，避免有洞夹具）
         if (ash == null || card == null) { Ok(false, "EDGE.ASH13.handFull.fixture", "null"); return; }
         int limit = ctx.Vars.handLimit;
         for (int i = 0; i < limit; i++) ps.Hand.Add(ctx.NewInstance(Body("B477_ASH13_FILLER_" + i, 1, 1, 1)));
         var fill0 = ps.Hand[0]; var fillLast = ps.Hand[limit - 1];
         var inst = ash.Instance;
-        bool fired = RuleCore.FireTriggerAtForTest(ctx, ash, "strike", 0, 0, null); RuleCore.PumpActionQueues(ctx);
-        bool boardGone = !BoardHas(ctx, 0, ash) && ctx.Players[0].Board[0] == null;
+        bool fired = RuleCore.FireTriggerAtForTest(ctx, ash, "strike", 0, 3, null); RuleCore.PumpActionQueues(ctx);
+        bool boardGone = !BoardHas(ctx, 0, ash) && ctx.Players[0].Board[3] == null;
         bool handStillFull = ps.Hand.Count == limit && ReferenceEquals(ps.Hand[0], fill0) && ReferenceEquals(ps.Hand[limit - 1], fillLast) && !HasInst(ps.Hand, inst);
         bool toDiscard = HasInst(ps.Discard, inst);
         bool ok = fired && OnlyCtl(1) && boardGone && handStillFull && toDiscard;
