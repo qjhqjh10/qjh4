@@ -58,6 +58,12 @@ namespace RuleEngine
             // 🔴 原版 `iVar2 == 3`（不是 >=）—— 第 4、5 张不再触发。
             if (ctx.CardsPlayedInTurn != 3) return;
 
+            // 🆕 B466（会话466）：环境卡附魔模板（spellType200）的 trigger 15 行 —— 走 `EnchantmentExecutor_B466.cs` 的逐 ability 三态闸 + 既有
+            //   `RunEnchantmentLogicRows`（actingCardCriteria / boardCriteria.playerTurn 按原版 `CanTriggerAbility` 判）。场上确有这类模板时
+            //   本方法接管并 return（⛔ 不再走下面 OffensiveCardData 的旧路：旧路把 2 条 ability 的 4 行全部执行、无 acting/board 闸）。
+            //   场上没有任何 trigger15 环境模板（旧夹具只设 OffensiveEnvSO、未挂模板）⇒ 继续走旧路，行为逐字不变。
+            if (RuleB466ThirdCardDispatch(ctx, playedBySeat, playedCard)) return;
+
             int seat = ctx.OffensiveSeat;
             if (seat < 0 || seat > 1) return;      // -1 = 这一局没选进攻卡（空卡那一路）
 

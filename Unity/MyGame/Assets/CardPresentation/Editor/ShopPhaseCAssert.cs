@@ -136,11 +136,11 @@ public static class ShopPhaseCAssert
     static bool HasLegendary(CardDef[] cards)
     {
         if (cards == null) return false;
-        for (int i = 0; i < cards.Length; i++) if (BoosterPackOpenWindow.RarityInt(cards[i]) >= 4) return true;
+        for (int i = 0; i < cards.Length; i++) if (BoosterPackOpenWindow.RarityInt(cards[i]) == 4) return true;   // 会话466：Special=5 不是传奇
         return false;
     }
 
-    static bool IsLegendary(CardDef c) { return BoosterPackOpenWindow.RarityInt(c) >= 4; }
+    static bool IsLegendary(CardDef c) { return BoosterPackOpenWindow.RarityInt(c) == 4; }   // 会话466：Special=5 不是传奇
 
     /// <summary>把 `_ours_Wallet` 的旧档直接写进隔离目录（独立于被测 `Wallet.Save`，用 `SaveCenter.Set` 落一份合成旧档）。</summary>
     static void WriteLegacyWallet(string dir, params WalletEntry[] entries)

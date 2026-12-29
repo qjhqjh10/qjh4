@@ -10226,7 +10226,7 @@ namespace RuleEngine
                 //    `BroadcastPersistentWhen` 是 `break`），而且**改动之前它们也是照跑不误的**
                 //    （它们排在棋盘跳前面）⇒ 加一个 `return` 会**悄悄改掉**那条既有行为。
             }
-            if (atkType > 0) FireMobOrRegimentOnSameSide(ctx, actor, atkType, boardIncludesPending); if (kind == WhenEventKind.EarnedSkull || kind == WhenEventKind.Die) RunWhenEventActiveEnvManaRows(ctx, kind, who); if (kind == WhenEventKind.EarnedSkull) RunWhenSkullActiveEnvAbilityRows(ctx, who);   // 🔴 2026-10-28（B89-E3b · 账 L645）：原版 `ResolveUnitAttacked.c:126-146` 的「同方**其余**卡各跑自己的 Mob(300)/Regiment(301)」那一支（攻击者本人被 `:31` 那一支 return 掉）；载荷 = 上面推出的 `atkType`
+            if (atkType > 0) FireMobOrRegimentOnSameSide(ctx, actor, atkType, boardIncludesPending); if (kind == WhenEventKind.EarnedSkull || kind == WhenEventKind.Die) RunWhenEventActiveEnvManaRows(ctx, kind, who); if (kind == WhenEventKind.EarnedSkull) RunWhenSkullActiveEnvAbilityRows(ctx, who); if (kind == WhenEventKind.Play || kind == WhenEventKind.Deploy) RunEnvB466OnPlayOrDeploy(ctx, kind, who, card, subject, actingCard);   // 🔴 2026-10-28（B89-E3b · 账 L645）：原版 `ResolveUnitAttacked.c:126-146` 的「同方**其余**卡各跑自己的 Mob(300)/Regiment(301)」那一支（攻击者本人被 `:31` 那一支 return 掉）；载荷 = 上面推出的 `atkType`
             // ---- ③ 非棋盘那四条跳（原版第 3 跳：手牌）------------------------------------
             // 🔴 **它们必须【仍然】与「自家场上有没有单位」无关**（这一条一字未改，只是次序挪到棋盘之后）：
             //   这一族的监听者**不在棋盘上**（挂在玩家身上 / 在弃牌堆里 / 躺在手牌里），

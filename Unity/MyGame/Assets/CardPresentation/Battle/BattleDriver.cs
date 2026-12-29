@@ -32563,7 +32563,7 @@ namespace CardPresentation
                         // 🆕 **2026-10-17（`N32`）**：三条日常任务的**真口径**由引擎侧三格计数提供
                         //   （`DamageToEnemyWarlord / AttacksDeclared / RangedAttacksDeclared`，
                         //   落点 = `RuleCore.ApplyDamage` 的督军那一格 + `DeclareAttack` 过完三道闸之后）。
-                        DailyData.UpdateChallengeProgress(Ctx.Winner == _me + 1, Ctx.DamageToEnemy[_me], Ctx.TroopsPlayed[_me],   // 🔴 2026-10-29（`B95_WBD` · 账 489）：**只留这一句** —— 原版这一拍叫 `MissionEvent.UpdateChallengeProgress(payload)`；⛔ **别再补一句 `OnBattleEnd`**（两句都在 = **双记**，进度会涨两倍）。本方法在 `Shell/DailyData.cs` 里就是 `OnBattleEnd` 的名字对齐转发
+                        try { ToastNotifications.PushProgressionSilence(); DailyData.UpdateChallengeProgress(Ctx.Winner == _me + 1, Ctx.DamageToEnemy[_me], Ctx.TroopsPlayed[_me],   // 🔴 2026-10-29（`B95_WBD` · 账 489）：**只留这一句** —— 原版这一拍叫 `MissionEvent.UpdateChallengeProgress(payload)`；⛔ **别再补一句 `OnBattleEnd`**（两句都在 = **双记**，进度会涨两倍）。本方法在 `Shell/DailyData.cs` 里就是 `OnBattleEnd` 的名字对齐转发 · 🆕 会话468：从这里到 `RecFinish` 的整段本地进度记账包在 `try { PushProgressionSilence(); … } finally { PopProgressionSilence(); }` 里 —— 数据照写/照落盘，但原版没有的右下角进度飘窗（成就/收藏点数/升级/任务完成）一律不弹不排、不建控制器
                                               _foeSkullCount,
                                               (int)Ctx.PlayMode,
                                               Ctx.DamageToEnemyWarlord[_me],
@@ -32580,7 +32580,7 @@ namespace CardPresentation
                         // 🆕 2026-09-27：**录像也在这一处收尾**（用户当天拍板「做，我们需要录像」）——
                         // 原版 `BattleManager.SaveMatchWinner` 也是结算时才把录制交上去。
                         // ⚠️ 顺序要紧：`RecFinish` 会把录像文件名挂到**刚写的那条**对局记录上（`AttachReplay`）。
-                        RecFinish(HeroDisplayName(me), HeroDisplayName(foe));
+                        RecFinish(HeroDisplayName(me), HeroDisplayName(foe)); } finally { ToastNotifications.PopProgressionSilence(); }   // 🆕 会话468：无论正常返回还是抛异常都还原静音；记账/录像/XP 数据写入本身未改
                     }
                 }
             }
@@ -32763,8 +32763,8 @@ namespace CardPresentation
 
             // 🔴 **2026-10-06（A148）**：第 3 个实参 = **已达成档数**
             //   （= 原版 `BattleScoreManager.GetSkullCount()`，与 HUD 那个 `x N` 同源、同一格字段）。
-            //   最低生命照旧传进去 —— 它现在**只**喂面板副标题那行字（原版那行字我们没查到出处，
-            //   是我们自加的说明，见 `EndPanel.Show` 的 `<param>`）。
+            //   最低生命仍照旧传进去 —— 会话468 起它只是保留实参：旧版曾拿它拼面板副标题（原版那行字没查到出处，
+            //   实为我们自加）；那条自加副标题已按用户口径整行移除，见 `EndPanel.Show` 的 `<param>` —— 面板不再绘制。
             // 🆕 2026-10-16（`T06` · 战斗 BGM）：**结算这两拍**
             //   （原版 `BattleFinished` → `FinishMatch()` **回 Low、5 s**；
             //    `_CloseBattleDoors` → `EndBattleDoors.SetupDoor` → `FadeOut()` **2 s 静音**）。
@@ -32773,7 +32773,7 @@ namespace CardPresentation
             //   听感上 = 直接 2 s 淡出（如实记；⛔ 不是把 `FinishMatch` 漏了）。
             if (_music != null) _music.FinishMatch();
             _endPanel.Show(Ctx.Winner, _me, _foeSkullCount, Ctx.Turn, Ctx.ForfeitedBy,
-                           _foeWarlordMinHp == int.MaxValue ? -1 : _foeWarlordMinHp,   // 🔴 2026-11-02（`B120_W2` · B-5）就地订正：不知道时传 **-1 = 不编数**（`EndPanel.Show` 的 `minFoeWarlordHealth` 语义 + `EndPanel.cs:658-660`「没传就只说回合数」）。改前印 **30** —— 遭遇局起始生命 20 ⇒ **印错数**；原版 `EndBattlePanel` 子树**零文字**，这一行本来就是我们自加的（`EndPanel._sub` 的 doc），⛔ 不许替它编一个数
+                           _foeWarlordMinHp == int.MaxValue ? -1 : _foeWarlordMinHp,   // 🔴 2026-11-02（`B120_W2` · B-5）曾把「不知道」的哨兵由 30 改成 -1（不编数）。🆕 会话468：自加副标题整行已删（原版 `EndBattlePanel` 子树没有这行说明），本实参只为不改调用形状而保留，面板不再绘制它；⛔ 不许借它把自造说明画回来
                            // 🆕 2026-10-18（A940 收尾）：教程那两个「跳过正常结算演出」的开关
                            // （`TutorialStage +0x60/+0x70`；判据与那条「读数点本地拿不到」的缺口
                            //  写在 `EndPanel.Show` 的 `<param name="skipSequence">` 上）

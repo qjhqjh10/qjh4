@@ -4108,7 +4108,15 @@ public static class ArenaBuilder
         foreach (var r in EditorSceneManager.GetActiveScene().GetRootGameObjects())
             RestoreInactiveCardBodies(r.transform, mf.scene);
         Directory.CreateDirectory(ScenesDir); ApplySceneRenderAndBakeSettings(mf);
-        EditorSceneManager.SaveScene(scene, ScenePath(mf.scene)); PatchLightmapEditorSettings(ScenePath(mf.scene));   // 🆕 B139_H：烘焙四格按原版落 YAML（必须在 SaveScene 之后）
+        EditorSceneManager.SaveScene(scene, ScenePath(mf.scene));
+        // ✅ 已复刻（2026-12-29 · B466-BG06 · 修 `RuleEngineTest` 红 D1）：存盘后连同环境光三格一起落**原版 13 场逐字同值**的规范串
+        //   （`patchAmbient: true` ⇒ `AmbientEquatorYaml / AmbientGroundYaml / SubtractiveShadowYaml`）。
+        //   🔴 为什么不能只靠上面 `ApplySceneRenderAndBakeSettings` 里的 `RenderSettings.*`：清单 `ambient.equator/ground/subtractiveShadow`
+        //   是 **6 位小数**（0.325472 / 0.586205 / 0.589623 / 0.636792 / 0.727594），经 float32 落盘后比原版
+        //   （0.3254717 / 0.5862051 / 0.5896226 / 0.6367924 / 0.7275943）差 **2–10 ULP** —— 其余 12 场盘上是原版 7 位串，
+        //   只有 2026-11-05 重建成最新生成器的 `battlearena3` 吃到了清单的 6 位值 ⇒ 断言按原版串精确比就红。
+        //   ⛔ 不要为此改清单（JSON）或放宽断言：原版三色 13/13 逐字同值，生成物按原版写回才是真修。与 `BattleScene.cs:254` 同一条路。
+        PatchLightmapEditorSettings(ScenePath(mf.scene), true);   // 🆕 B139_H：烘焙四格（+ B466-BG06：环境光三格）按原版落 YAML（必须在 SaveScene 之后）
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
 
@@ -5746,6 +5754,8 @@ public static class ArenaBuilder
             sr.sortingOrder  = e.sortOrder;
             sr.sortingLayerID = e.sortLayer;
             sr.drawMode      = (SpriteDrawMode)Mathf.Clamp(e.drawMode, 0, 3);
+            // ✅ 已复刻（2026-12-29 · B466-BG06）：`SpriteRenderer` 也是 `Renderer`，原版 13 场 `!u!212` 全部 `m_StitchLightmapSeams: 0` ⇒ 显式写 0（别靠默认值）。
+            SetStitchLightmapSeamsOff(sr);
             // 🔴 2026-10-27（B9_W59ARENA）：`m_Size` 原来**根本没建**（JSON 里的 `size` 字段一直没被使用）。
             //   Sliced/Tiled 下它才是真正的四边形尺寸（Simple 下 Unity 忽略它）——
             //   原版 `sororitas` 的 3 个 `Bottom Filler *` 是 `m_DrawMode = 2` 且 `m_Size` 不是默认 (1,1)
@@ -6721,8 +6731,9 @@ public static class ArenaBuilder
     //     ⚠️ **这四格不在 bundle 里**（原版包内 `LightmapSettings` 资产只有运行时字段，
     //     `m_LightmapEditorSettings` 是编辑器专用、被剥离）⇒ 判据只能取原版场景 YAML（同 B139-Y）；
     //     13/13 同值 ⇒ 常量 + 此处注明出处。
-    //   · 每个 `MeshRenderer` 的 `m_StitchLightmapSeams = 0`（原版 13 场 **1206 个** + `Battle.unity` 18 个全是 0；
-    //     Unity 新建 Renderer 默认是 **1** ⇒ 不写就差这一格）。见 `ApplyRendererParams`。
+    //   · 每个 `MeshRenderer` / `ParticleSystemRenderer` 的 `m_StitchLightmapSeams = 0`（原版 13 场 **1206 个** + `Battle.unity` 18 个全是 0；
+    //     Unity 新建 Renderer 默认是 **1** ⇒ 不写就差这一格）。见 `ApplyRendererParams` / `ApplyParticleRendererParams` → `SetStitchLightmapSeamsOff`。
+    //     🆕 B466-BG06：原版 `!u!199 ParticleSystemRenderer` 也逐场全是 0；旧 12 场是 0、arena3 重建后 46 颗是 1 ⇒ 已统一进 `SetStitchLightmapSeamsOff`。
     public static void ApplySceneRenderAndBakeSettings(Manifest mf)
     {
         if (mf == null) return;
@@ -6763,7 +6774,9 @@ public static class ArenaBuilder
         int n = 0;
         var want = new Dictionary<string, string>
         {
-            // ✅ B140-WF · B139-N1：三格环境光只在 `patchAmbient` 时进表（13 场 arena 那侧由清单写 RenderSettings，⛔ 不重复写）
+            // ✅ B140-WF · B139-N1：三格环境光只在 `patchAmbient` 时进表。
+            // 🆕 B466-BG06：13 场 arena 现在也传 `true`（`BuildSceneTail`）—— 清单 `ambient.*` 只有 6 位小数，直接走 `RenderSettings` 会差 2–10 ULP；
+            //   存盘后由本方法写成原版 7 位规范串（与 `Battle.unity` 同路）。⛔ 别再改回只靠清单。
             { "m_BakeBackend", BakeBackendValue.ToString() }, { "m_PVRSampleCount", PvrSampleCountValue.ToString() },
             { "m_PVRFilteringGaussRadiusIndirect", GaussIndirectValue.ToString() }, { "m_PVRFilteringGaussRadiusAO", GaussAOValue.ToString() },
         };
@@ -6805,7 +6818,7 @@ public static class ArenaBuilder
     /// <para>`m_RenderingLayerMask`：原版 battlearena1 `Scenario` 子树 31 个可比渲染器里 **26 个 = All(4294967295)**、
     /// 5 个 = 1；我们原来一律落 Unity 默认 1。`m_LightProbeUsage`：原版 **13 个 = 1(BlendedProbes)**、18 个 = 0，
     /// 我们原来一律 0。`m_SortingOrder`：原版 **1 个 = 1**（`Particles/Battle/TinyExplosion_Far/Shockwave`），我们 0。
-    /// `m_StitchLightmapSeams`：原版 13 场 1206 个渲染器**全是 0**（Unity 新建默认 1）。</para>
+    /// `m_StitchLightmapSeams`：原版 13 场 1206 个渲染器**全是 0**（Unity 新建默认 1；B466-BG06 起走共享的 `SetStitchLightmapSeamsOff`）。</para>
     /// <para>⚠️ `stitchLightmapSeams` **没有公开 API** ⇒ 只能走 `SerializedObject`（同 `SpriteMeshType` 那条路）。</para></summary>
     static void ApplyRendererParams(MeshRenderer mr, MeshEntry e)
     {
@@ -6814,19 +6827,32 @@ public static class ArenaBuilder
                               : (e.renderingLayerMask > uint.MaxValue ? uint.MaxValue : (uint)e.renderingLayerMask);
         mr.lightProbeUsage = (LightProbeUsage)Mathf.Clamp(e.lightProbeUsage, 0, 4);
         mr.sortingOrder = e.sortingOrder;
-        var so = new SerializedObject(mr);
+        SetStitchLightmapSeamsOff(mr);
+    }
+
+    /// <summary>✅ 已复刻（2026-12-29 · B466-BG06）：把任意 `Renderer` 的 `m_StitchLightmapSeams` 写回原版的 0。
+    /// <para>判据 = 原版 13 个 `Battle Arena *.unity`（`d:/2/tools/assetripper_out/ExportedProject/Assets/Data/Scenes/Battle Scenarios/`）
+    /// 逐场实读：`!u!23 MeshRenderer` / `!u!137 SkinnedMeshRenderer` / `!u!199 ParticleSystemRenderer` /
+    /// `!u!212 SpriteRenderer` / `!u!120 LineRenderer` 带着这一格的**全部是 0**（例：`Battle Arena 3.unity` 的
+    /// `ParticleSystemRenderer &1780`：`m_StitchLightmapSeams: 0`）。Unity 6 新建 `MeshRenderer` 与 `ParticleSystemRenderer`
+    /// 默认是 **1** ⇒ 只在 `MeshRenderer` 上写不够：旧 12 场 PSR 是 0，而 2026-11-05 重建的 arena3 **46 颗 PSR 全落回 1**
+    /// （`B144_R2_Light_Assert` D1 的 `m_StitchLightmapSeams: 1` 命中就是这 46 颗 `!u!199`，46 颗 `!u!23` 早已是 0）。</para>
+    /// <para>⚠️ `stitchLightmapSeams` 没有公开 API ⇒ 只能走 `SerializedObject`（同 `SpriteMeshType` 那条路）。</para></summary>
+    static void SetStitchLightmapSeamsOff(Renderer rend)
+    {
+        if (rend == null) return;
+        var so = new SerializedObject(rend);
         var p = so.FindProperty("m_StitchLightmapSeams");
         if (p == null)
         {
             if (!_warnedStitchSeams)
             {
                 _warnedStitchSeams = true;
-                Debug.LogWarning("[Arena] `MeshRenderer.m_StitchLightmapSeams` 属性不存在 ⇒ 没法照原版写 0（Unity 版本变了？）");
+                Debug.LogWarning("[Arena] `" + rend.GetType().Name + ".m_StitchLightmapSeams` 属性不存在 ⇒ 没法照原版写 0（Unity 版本变了？）");
             }
             return;
         }
-        p.boolValue = false;                       // 原版 13 场 + Battle.unity 全部是 0
-        so.ApplyModifiedPropertiesWithoutUndo();
+        if (p.boolValue) { p.boolValue = false; so.ApplyModifiedPropertiesWithoutUndo(); }   // 原版 13 场 + Battle.unity 全部是 0
     }
     static bool _warnedStitchSeams;
 
@@ -6851,6 +6877,9 @@ public static class ArenaBuilder
         if (p.lightProbeUsage != 0)
             rend.lightProbeUsage = (LightProbeUsage)Mathf.Clamp(p.lightProbeUsage, 0, 4);
         if (p.sortingOrder != 0) rend.sortingOrder = p.sortingOrder;
+        // ✅ 已复刻（2026-12-29 · B466-BG06）：`ParticleSystemRenderer` 也是 `Renderer`，新建默认 `m_StitchLightmapSeams = 1`；
+        //   原版 13 场 `!u!199` 全是 0（arena3 46/46）。⛔ 别只靠 `ApplyRendererParams`（那只覆盖 MeshRenderer）⇒ 这里同写 0。
+        SetStitchLightmapSeamsOff(rend);
     }
 
     /// <summary>🆕 2026-11-04（`B139_H` · 审计 8-01）：**在 `SaveOrReuse` 之前**把推断出来的混合先写进
@@ -7298,6 +7327,7 @@ public static class ArenaBuilder
             var so = new SerializedObject(lr);
             SetSerializedBool(so, "m_ApplyActiveColorSpace", e.applyActiveColorSpace);
             so.ApplyModifiedPropertiesWithoutUndo();
+            SetStitchLightmapSeamsOff(lr);   // ✅ 已复刻（2026-12-29 · B466-BG06）：原版 13 场 `!u!120 LineRenderer` 的 `m_StitchLightmapSeams` 全是 0 ⇒ 显式写 0
             var mat = ResolveLineMaterial(e, dir, matFallback);
             if (mat != null) lr.sharedMaterial = mat;
             nLine++;

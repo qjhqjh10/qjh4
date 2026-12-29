@@ -1810,7 +1810,12 @@ namespace CardPresentation
             if (n == "rim") return 39;
             if (n == "Melee Attack Container") return 60;
             if (n == "Range Attack Container") return 61;
-            if (n == "Armour Container") return 50;
+            // 🆕 会话466（SHELL-SHOP-015 余项）：护甲**数值层**必须严格高于护甲**盾底板**。
+            //   原来这里给 `Armour Container` 的也是 50，与下面的 `armourIcon`（原版 `pedestal_icon_armor` 盾底板）
+            //   同号 ⇒ 同队列同 sortingOrder 又退回距离排序，和会话461之前数值被底板盖住是同一类缺陷；
+            //   带护甲的卡（例：GSC26 畸变体超形态 armour=2，2026-12-28 run10 trace 实测两个渲染器 sort 都是 50）
+            //   一旋转就可能翻序。底板保持 50，数值文字独占 64（> Cost 63，仍 < EffectSortingOrder 70）。
+            if (n == "Armour Container") return 64;
             if (n == "Health Container") return 62;
             if (n == "Cost Container") return 63;
             if (n.StartsWith("badgePlate")) return 40;
@@ -1820,6 +1825,10 @@ namespace CardPresentation
             if (n.StartsWith("stat")) return 60;
             return -1;  // 未列名的层（VFX / 血痕 / 3D 卡体…）：**不动它的 sortingOrder**（保持原值/默认）
         }
+
+        /// <summary>自检读口（会话466 · `B466_CardFaceStability_Assert`）：某一层名拿到的确定性层号。
+        /// 只读转发 <see cref="SortingOrderFor"/>（判据只留那一处）；未列名的层返回 −1（= 不定序）。</summary>
+        public static int LayerSortingOrderForTest(string layerName) { return SortingOrderFor(layerName); }
 
         /// <summary>把**这一层**的队列设成这张卡当前那一段（建层当场调一次 —— 免得「建出来之后
         /// 还没被布局摆过」的那段时间里它是默认 3000）。
@@ -2006,7 +2015,7 @@ namespace CardPresentation
         //     `m_SortingOrder` 0/1/155 在排内部层序，硬盖章会把层序压平）。
 
         /// <summary>卡上特效在本卡队列段内的**排序基准号**（判据见上面那段）。
-        /// 必须 &gt; 卡面最高层号（`SortingOrderFor` 的上限 60，数值层），且远小于 `BoardLayout.MarkerQ`
+        /// 必须 &gt; 卡面最高层号（`SortingOrderFor` 的上限 64，护甲数值层；会话466 前为 60），且远小于 `BoardLayout.MarkerQ`
         /// （3100）与 `CardWinBox.QEffect`（3020）—— 那两个是**卡之外**的东西。</summary>
         public const int EffectSortingOrder = 70;
 

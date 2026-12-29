@@ -2541,7 +2541,7 @@ namespace CardPresentation
         /// <para>触发点 = <see cref="OnBattleEnd"/>（原版 = `BattleManager__FinishedProcessingMatchResult`
         /// → `Missions.UpdateMissionProgress`，`grep -rl Missions__UpdateMissionProgress` 命中它）。</para></summary>
         static void TryShowMissionToast(int dailyIndex)
-        {
+        { if (ToastNotifications.ProgressionSilent) return;   // 🆕 会话468：战斗结算静音域内**不排**任务完成飘窗（连编辑期告警也不出；任务进度/落盘照旧）
             int idx = dailyIndex;
             // 闸 = **编辑期闸**（同族理由见 `TrySchedulePopup` 那段 🔶）；⚠️ **不吃** 2026-11-03 的总开关（任务飘窗是原版行为）。
             // ⚠️ **出声**；🔴 ⛔ 别改用 `SchedulingAllowed`（它带 `AutoPopupEnabled`，2026-11-03 只关自动弹窗）

@@ -5,7 +5,7 @@
 //    A-1  小屏档手牌【间距】要 ×1.365（`GetPosition.c:63-70` + `PlayerHand__Initialize.c`）· 横向跨度上限**不乘**
 //    A-8  小屏档【悬停缩放】×1.365、【悬停抬起量】不乘（`CardScript__ShowCardInHand.c:38-79,108-135`）
 //    A-10 `SpellDragAimYOffset` 原版 0.2 **世界单位** = 2.9673 px ⇒ 我们 0.027475（`VarsDesktop.json` + 相机算式）
-//    B-5  结算面板副标题：不知道最低生命时传 **-1 = 不编数**（`EndPanel.cs:658-660`；原版那子树零文字）
+//    B-5  结算面板无自加副标题（🆕 会话468 新口径）：`SubText` 恒空、子树无 `end_sub`；投降仍由 Outcome/ResultText 显示（原版那子树零说明文字）
 //    B-6  疲劳横幅 0.5 s 要挂在**伤害演完之后**（`_ResolveFatigue`：`ShowError` → `DealMultiDamage` → `WaitForSeconds(0.5)`）
 //    C-1  教程开局要播 `BattleHudShowNoHand`（`_TutorialStartSequence_d__592__MoveNext.c:283`）
 //    F-1  单位语音：**无混音组（走 Master）+ 音效滑块音量 + `SoundFx <= 0` 整族不播**
@@ -16,7 +16,7 @@
 //  🧨 A-1：把 `hl.maxLayoutSizeSmallScreen = _handScaleBaseMaxSpan;` 改回 `* m` ⇒ A1-c 红（字段变 0.69615）。
 //  🧨 A-8：把 `hl.hoverLift = _handScaleBaseHoverLift;` 改回 `* m` ⇒ A8-b 红（607 px）；把 `hoverScale` 不乘 ⇒ A8-a 红。
 //  🧨 A-10：把常量改回 `0.2f` ⇒ A10 红（21.6 px）。
-//  🧨 B-5：把调用点改回 `? 30 :` ⇒ B5 红（源码切片里出现 `30`）。
+//  🧨 B-5：把自加副标题建回来（`end_sub` 节点 / `_sub.SetText`）或让 `SubText` 非空 ⇒ B5 红（源码 + 活面板读数）。
 //  🧨 B-6：把 0.5 s 挪回 `beatGap` 之后（事件**起播前**）⇒ B6-b/B6-c 同时红
 //           （起播间隔多 0.5，而队尾相对量少 0.5 —— 两个方向**不可能同时**满足）。
 //  🧨 C-1：删掉 `_hudAnim.Play(BattleHudAnim.ShowNoHandClip)` ⇒ C1 红（`CurrentClipName` 不是它）。
@@ -26,8 +26,8 @@
 // ============================ 覆盖边界（如实记）============================
 //  · **不跑 Unity 帧循环**：批处理 `Application.isPlaying == false` ⇒ `BattleHudAnim.Play` 直接落终态，
 //    C1 只断「播的是**哪一条**」，「1 s 的滑动过程」由 `BattleScene` 的 E-C 那组几何断言覆盖（⛔ 不重复）。
-//  · **B-5 只验调用点**：`EndPanel.Show` 的 `-1 ⇒ 只印回合数` 已在它自己的 doc 里（`EndPanel.cs:658-660`），
-//    本件不再驱动一次真结算（那要打完整局）；源码切片只钉「调用点传的是 -1，不是 30」。
+//  · **B-5（会话468 改写）**：验源码结构（`EndPanel` 不建 `end_sub`/Label/SetText，`SubText` 恒 null；调用点照旧喂 Winner/ForfeitedBy/skipSequence）
+//    + 宿主活 driver 的 `End` 真面板（`SubText` 为空、整棵子树含 inactive 无 `end_sub`）。投降的 Outcome/ResultText 实跑由 `BattleScene` §12 验。
 //  · **F-1 没有出声验证**（批处理 `Time.time` 恒 0、`AudioSetup.PlayCheck` 要 Play 模式）：只验**路由 + 音量实参 + 闸**。
 //  · **A-1 的阈值断言按 16:9 算**：宿主若不是 16:9，`A1-b` 的前提那条会先红（⛔ 不是静默跳过）。
 //  · 本件会 `Begin` / `BeginTutorial` 换局 ⇒ **接在宿主聚合行的【最后一跳】**（其后没有断言读对局状态）；
@@ -73,7 +73,7 @@ public static class B120_W2_Assert
         RunSmallScreenHand(driver);
         RunSpellAimOffset(driver);
         RunUnitVoice(driver);
-        RunEndPanelSubtitleSource();
+        RunEndPanelNoSubtitle(driver);
         RunFatigueOrder(driver);
         RunTutorialHudSlideIn(driver);
         RunW2b(driver);
@@ -234,28 +234,58 @@ public static class B120_W2_Assert
     }
 
     // ==================================================================
-    //  B-5 · 结算面板副标题「不知道就不编数」（调用点：传 -1）
+    //  B-5 · 结算面板没有自加副标题（🆕 会话468 新口径）
+    //   原版 `EndBattlePanel` 子树零说明文字 ⇒ 旧版自加的「N 回合 / 敌方战将最低生命 X / 投降」
+    //   白色小字已整件删除：不建 GameObject、不建 Label、不显示。`SubText` 只是历史兼容读口，恒 null。
     // ==================================================================
-    static void RunEndPanelSubtitleSource()
+    static void RunEndPanelNoSubtitle(BattleDriver driver)
     {
-        Debug.Log(Prefix + "--- B-5 · 结算副标题：不知道最低生命 ⇒ -1（不编数） ---");
+        Debug.Log(Prefix + "--- B-5 · 结算面板无自加副标题（SubText 恒空 / 无 end_sub 节点） ---");
+        string esrc = ReadAsset("CardPresentation/Battle/EndPanel.cs");
+        Check(!string.IsNullOrEmpty(esrc), "（前提）读得到 `EndPanel.cs` 源码（下面四条是源码结构断言）");
+        if (!string.IsNullOrEmpty(esrc))
+        {
+            Check(!esrc.Contains("\"end_sub\""), "★ B5 EndPanel.cs 不再出现 `end_sub` 节点名（旧的自加副标题已删）"
+                                                + "｜🧨 把 `MakeText(... \"end_sub\" ...)` 建回来 ⇒ 本行红");
+            Check(!esrc.Contains("_sub") && !esrc.Contains("Label _title, _sub"),
+                  "★ B5' 自加副标题的字段 / Label / SetText 整段已删（不建空物体、不留空标签）"
+                + "｜🧨 加回 `Label _sub` 或 `_sub.SetText(...)` ⇒ 本行红");
+            Check(esrc.Contains("public string SubText { get { return null; } }"),
+                  "★ B5'' `SubText` 兼容读口恒为 null（探针/旧自检读到的不是任何自造文案）");
+            Check(esrc.Contains("if (_title != null) _title.SetText(ResultText);")
+                  && esrc.Contains("Outcome = winner == 3 ? EndOutcome.Draw"),
+                  "★ B5'''-a 标题与结局判定仍在（只删副标题，不动 Outcome / ResultText / 标题）");
+        }
         string src = ReadAsset("CardPresentation/Battle/BattleDriver.cs");
-        Check(!string.IsNullOrEmpty(src), "（前提）读得到 `BattleDriver.cs` 源码（下面两条是源码切片断言）");
-        if (string.IsNullOrEmpty(src)) return;
-        int i = src.IndexOf("_endPanel.Show(", StringComparison.Ordinal);
-        Check(i >= 0, "（前提）找得到 `_endPanel.Show(` 那个调用点");
-        if (i < 0) return;
-        // 🔴 2026-11-03（`B124-W28`）：原来这里切的是**固定 700 字**窗口 —— 本轮就地改判：
-        //    `-1` 那行的判据说明一长（250 字），`skipSequence:` 就被挤出了 700 字窗口 ⇒ 前提假红
-        //    （切到的根本不是同一个调用）。改成「截到**配对的 `)`**」，与注释长短无关。
-        string slice = CallSlice(src, i);
-        Check(slice.Contains("int.MaxValue ? -1 :"),
-              "★ B5 「最低生命未知」时传 **-1**（= `EndPanel.Show` 的「只说回合数、不编数」语义，`EndPanel.cs:658-660`）"
-            + "｜🧨 改回 `? 30 :` ⇒ 本行红");
-        Check(!slice.Contains("int.MaxValue ? 30 :"),
-              "★ B5' 调用点里**不再出现 `? 30 :`**（遭遇局起始生命 20 ⇒ 印 30 是错数）");
-        Check(slice.Contains("skipSequence: TutorialSkipsNormalEnd()"),
-              "（前提）这一刀没切错方法（`skipSequence:` 仍在切片里 —— 它就是同一个 `Show(` 调用）");
+        Check(!string.IsNullOrEmpty(src), "（前提）读得到 `BattleDriver.cs` 源码（下面三条是源码切片断言）");
+        if (!string.IsNullOrEmpty(src))
+        {
+            int i = src.IndexOf("_endPanel.Show(", StringComparison.Ordinal);
+            Check(i >= 0, "（前提）找得到 `_endPanel.Show(` 那个调用点");
+            if (i >= 0)
+            {
+                string slice = CallSlice(src, i);
+                Check(slice.Contains("Ctx.Winner") && slice.Contains("Ctx.ForfeitedBy"),
+                      "★ B5'-a 结算仍把 Winner/ForfeitedBy 等喂给面板（副标题删除不影响胜负/投降结局参数）");
+                Check(slice.Contains("skipSequence: TutorialSkipsNormalEnd()"),
+                      "（前提）这一刀没切错方法（`skipSequence:` 仍在切片里 —— 它就是同一个 `Show(` 调用）");
+            }
+        }
+        // 运行期：宿主给的是活 driver ⇒ 直接读它建出来的那块真面板（含 inactive 子树）
+        var end = driver != null ? driver.End : null;
+        Check(end != null, "（前提）活 driver 的 `End` 结算面板在位（否则运行期两条无面板可读）");
+        if (end != null)
+        {
+            Check(string.IsNullOrEmpty(end.SubText),
+                  $"★ B5'''' `EndPanel.SubText` 为空（实得 `{end.SubText ?? "<null>"}`）—— 旧版这里会是「N 回合 …」自造说明"
+                + "｜🧨 让 SubText 再吐字 ⇒ 本行红");
+            int subNodes = 0;
+            foreach (var t in end.GetComponentsInChildren<Transform>(true))
+                if (t != null && t.name == "end_sub") subNodes++;
+            Check(subNodes == 0,
+                  $"★ B5''''-b 真面板整棵子树（含 inactive）里 `end_sub` 节点数 = 0（实得 {subNodes}）"
+                + "｜🧨 把自加副标题节点建回来 ⇒ 本行红");
+        }
     }
 
     // ==================================================================

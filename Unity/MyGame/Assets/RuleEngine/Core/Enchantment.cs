@@ -946,6 +946,7 @@ namespace RuleEngine
         /// </summary>
         static bool HasAboutToAttackAbility(CardDef card)
         {
+            if (card != null && card.SpellType == SpellTypeOffensiveCard) return false;   // 🆕 B466 Round2：环境卡附魔模板的 trigger280（GOF50 Dust Storm）由 `RuleCore.TryEnvB466AboutToAttackCancel` 按原版 CheckUnitsCancellingAttack+ResolveCancelAttack 处理；旧的两个 FindCancelAttack 只认池卡正文/白名单附魔，不把模板当作「无正文的280」误取消
             if (card == null) return false;
             int presence = card.AbilityTriggerPresence(TriggerNameAboutToAttack);
             if (presence >= 0) return presence == 1;
@@ -1835,8 +1836,11 @@ namespace RuleEngine
             if (envCard.SpellType != SpellTypeOffensiveCard) return 0;
             if (owner != 0 && owner != 1) return 0;
             var rows = GrantedEnchantmentRowsOf(envCard);
-            if (rows == null || rows.Count == 0) return 0;      // 见 doc：这里**故意**不出声
             string who = by ?? envCard.Name;
+            // 🆕 B466 Round3：raw 环境卡自身 `trigger0 → chosenAbility 0 drawCard`（SOR62 Raging Storm：双方各抽1，不挂附魔；原版动态 oracle 已证）。
+            //   只有 SOR62 这一行 ca0（全 39 张 env 卡扫描）；其它卡本调用返回 0。放在 rows 空早退之前，保证「不进挂载表」的 ca0 卡也能被执行。
+            int ownDraw = RuleCore.RunOwnDrawCardEnvRowsOfCard(ctx, envCard, owner, TriggerThisCardPlayed, who);
+            if (rows == null || rows.Count == 0) return ownDraw;      // 见 doc：挂载表为空（或只有 ca0/ca60 等非挂载行）
             int ok = 0, badTa = 0, badBuff = 0, badCarrier = 0, missingTmpl = 0;
             // 同一次里 `(模板, buffType, 载体)` 相同的行只挂一次：`SW62 First Light` 有 120 / 130 两行、
             // 模板同一个，但**载体不同** ⇒ 两件都要挂（按载体去重，不是按模板去重）。
@@ -1897,7 +1901,7 @@ namespace RuleEngine
             else if (badTa + badBuff + badCarrier + missingTmpl > 0)
                 ctx.Log($"{who}：环境卡「{envCard.Name}」这一跳**一件都没挂上**（载体不明 {badTa} · "
                       + $"buffType 不对 {badBuff} · 载体取不到 {badCarrier} · 模板缺失 {missingTmpl}）");
-            return ok;
+            return ok + ownDraw;   // 🆕 B466 Round3：raw ca0 drawCard 的成功抽牌数也计入返回值（RunAbilityOfAnotherCard 以 >0 判「这一步生效」）
         }
 
         /// <summary>某一方的督军（`PlayerState.Warlord`）。取不到返回 `null`，⛔ 不造一个假的。</summary>

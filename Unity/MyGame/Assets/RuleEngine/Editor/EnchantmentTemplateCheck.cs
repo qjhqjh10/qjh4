@@ -1043,26 +1043,49 @@ public static class EnchantmentTemplateCheck
             }
         }
 
-        // ---- I6 · 反面：`ca 60` / `ca 0` 那三张**一件都不挂**（数据侧已剔）----
+        // ---- I6 · 反面：`ca 60` / `ca 0` 那三张**一件附魔都不挂**（数据侧已剔出挂载表）----
+        //   🆕 会话466 B466 Round3 更新（原版动态 oracle）：SOR62 Raging Storm 的 raw 环境卡 `abilities[0](trigger0).logic[0]`
+        //   是 `chosenAbility 0 drawCard · playersAffected 0 Both` —— 原版 ApplyEnvEffect 调它 ⇒ **双方各抽1张、不挂任何附魔**
+        //   （oracle: P0 手7→8 牌库25→24，activeEnchantments P0/P1 皆空）。`RunGrantedEnvAbility` 现在把这类「不产生 AddEffect」的
+        //   ca0 行交给既有 `RunDrawCardRowOfEnchantment` 执行，故返回值 = 挂载件数(0) + 抽牌结算数(2：owner 与 1-owner 各一次 Draw 尝试，
+        //   空牌库时该侧走既有疲劳规则、仍计一次结算) —— **返回值不再等于附魔件数**。本节改用两侧督军 `ActiveEnchantments.Count`
+        //   前后实测来验「挂 0 件」；ASH59 / SW63 的 ca60 buffMana 仍不在本钩子（由 RunOwnManaBuffRowsOfCard 负责），返回 0。
         {
             var ctx = EnvFixture(20261304);
             var w0 = ctx.Players[0].Warlord;
             var w1 = ctx.Players[1].Warlord;
             if (Ok(w0 != null && w1 != null, "I6 前提：夹具两侧督军都在位"))
             {
-                int total = 0;
-                string[] ids = { "SOR62", "ASH59", "SW63" };
+                int e0a = w0.Instance.ActiveEnchantments.Count, e1a = w1.Instance.ActiveEnchantments.Count;
+                var sor62 = CardDatabase.FindById(env, "SOR62");
+                int deck0Before = ctx.Players[0].Deck.Count, deck1Before = ctx.Players[1].Deck.Count;
+                int hand0Before = ctx.Players[0].Hand.Count, hand1Before = ctx.Players[1].Hand.Count;
+                int sorRet = sor62 == null ? 99 : Enchantments.RunGrantedEnvAbility(ctx, sor62, 1, w1, "E25fixture");
+                int e0b = w0.Instance.ActiveEnchantments.Count, e1b = w1.Instance.ActiveEnchantments.Count;
+                int hand0After = ctx.Players[0].Hand.Count, hand1After = ctx.Players[1].Hand.Count;
+                Ok(sor62 != null && sorRet == 2 && e0b == e0a && e1b == e1a && e0b == 0 && e1b == 0,
+                   $"★ I6 `SOR62`（ca 0 drawCard）经 `RunGrantedEnvAbility` ⇒ 返回 **{sorRet}**（期望 2 = Both 两侧各一次抽牌结算；不是挂载件数）"
+                 + $" 且两侧督军 ActiveEnchantments 前后 = {e0a}/{e1a} → {e0b}/{e1b}（期望 0/0 → 0/0：**一件附魔都不挂**）"
+                 + " —— 🧨 把并表闸去掉 ⇒ SOR62 会挂出 1 件 ef43a236（原版动态 oracle：enchP [] enchE []）；🧨 把 ca0 行接成挂载或漏执行 ⇒ 返回/件数不符");
+                // 夹具牌库实况（只记录、供核对抽牌/疲劳规则）：EnvFixture 用单张督军开局的起手/牌库由 NewBattle 决定；
+                // 返回 2 的口径是「两侧各结算一次 Draw」——牌库非空 ⇒ 手+1/牌库-1；牌库空 ⇒ 既有疲劳（不凭空造牌）。
+                Ok(hand0After - hand0Before <= 1 && hand1After - hand1Before <= 1 && hand0After >= hand0Before && hand1After >= hand1Before,
+                   $"★ I6（同族）SOR62 两侧手牌增量各 ≤1 且不为负（实得 P0 {hand0Before}→{hand0After}、P1 {hand1Before}→{hand1After}；"
+                 + $"夹具牌库 before P0={deck0Before} P1={deck1Before}）—— 每侧至多一次抽牌结算，空牌库走既有疲劳而不是造牌");
+                int totalOther = 0;
+                string[] ids = { "ASH59", "SW63" };
                 for (int i = 0; i < ids.Length; i++)
                 {
                     var d = CardDatabase.FindById(env, ids[i]);
-                    if (d == null) { total += 99; continue; }
-                    total += Enchantments.RunGrantedEnvAbility(ctx, d, 1, w1, "E25fixture");
+                    if (d == null) { totalOther += 99; continue; }
+                    totalOther += Enchantments.RunGrantedEnvAbility(ctx, d, 1, w1, "E25fixture");
                 }
-                Ok(total == 0,
-                   $"★ I6 `SOR62`（ca 0 drawCard）/ `ASH59` / `SW63`（ca 60 buffMana）三张挂上去共 **{total}** 件（期望 0；99 = 表里找不到该卡）"
-                 + " —— 🧨 把并表那段 `chosenAbility` 闸去掉 ⇒ 这 3 张会各挂 1 件（原版这两支不产生 `AddEffect`）");
-                Ok(w0.Instance.ActiveEnchantments.Count == 0 && w1.Instance.ActiveEnchantments.Count == 0,
-                   "★ I6（同族）两侧督军身上都还是 0 条");
+                Ok(totalOther == 0,
+                   $"★ I6 `ASH59` / `SW63`（ca 60 buffMana）经本钩子返回共 **{totalOther}**（期望 0；99 = 表里找不到该卡）"
+                 + " —— 原版 ca60 走 AddManaBuff 不产生 AddEffect（且由 RunOwnManaBuffRowsOfCard 负责）⇒ 挂载表与 ca0 draw 钩子都不碰");
+                Ok(w0.Instance.ActiveEnchantments.Count == e0b && w1.Instance.ActiveEnchantments.Count == e1b && w0.Instance.ActiveEnchantments.Count == 0 && w1.Instance.ActiveEnchantments.Count == 0,
+                   $"★ I6（同族）三张调用后两侧督军身上都还是 0 条（实得 P0 {w0.Instance.ActiveEnchantments.Count} / P1 {w1.Instance.ActiveEnchantments.Count}；"
+                 + "SOR62=一次性抽牌效果不挂附魔；ASH59/SW63 ca60 无 AddEffect）");
             }
         }
 

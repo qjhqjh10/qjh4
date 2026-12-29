@@ -767,9 +767,10 @@ namespace RuleEngine
                         }
                     }
                 }
-                if (!added) return;
+                if (!added) { RuleCore.RunEnvB466WhileInPlayRefresh(ctx); return; }   // 🆕 B466：环境模板 trigger20/240 的常驻层（同一「先摘后重挂」窗口；无模板时零行为）
             }
             ctx.Log("光环：重算 4 轮还有新增 —— 疑似**光环互相引用成环**，已按最后一轮的结果停下");
+            RuleCore.RunEnvB466WhileInPlayRefresh(ctx);   // 🆕 B466：四轮上限路径同样收尾重挂环境模板常驻层
         }
 
         /// <summary>

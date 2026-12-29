@@ -719,7 +719,7 @@ namespace CardPresentation
         /// <summary>≡ 原版 `ToastNotificationController.ShowNotification(context)`。
         /// 先走 handler 表（`TryShowNotification` 原文），没有 handler 才自己弹。</summary>
         public static bool ShowNotification(Context ctx)
-        {
+        { if (ProgressionSilent) return false;   // 🆕 会话468：战斗结算本地进度静音（不 Ensure/Build、不排队、不出声）
             var t = Ensure();
             if (t == null)
             {
@@ -740,7 +740,7 @@ namespace CardPresentation
         /// <summary>≡ 原版 `ScheduleNotification(context)`（`MenuActions.QueueAction` 那一跳）。
         /// 入队，下一次 `Step`/`Update` 开头排空 —— **不是立刻弹**。</summary>
         public static bool ScheduleNotification(Context ctx)
-        {
+        { if (ProgressionSilent) return false;   // 🆕 会话468：静音域内不排队（也就不会在之后延迟弹出）
             var t = Ensure();
             if (t == null)
             {
@@ -784,7 +784,7 @@ namespace CardPresentation
         /// 数据源 = `Shell/DailyData.cs`（本地有：`Desc` / `Progress` / `Target` / `RewardArt` / `RewardText`）。
         /// 越界 / 数据为空 ⇒ 出声 + false（⛔ 不编一条假任务）。</summary>
         public static bool ShowMission(int dailyIndex)
-        {
+        { if (ProgressionSilent) return false;   // 🆕 会话468：静音域内连下标/文案告警也不出，直接没有这条飘窗
             if (dailyIndex < 0)
             {
                 Debug.LogWarning($"[ToastNotifications] `ShowMission({dailyIndex})`：下标非法 ⇒ 不弹。");
@@ -845,7 +845,7 @@ namespace CardPresentation
         /// <summary>原版 `ToastNotificationMission.Initialize(object obj)`（见上面的逐句）。
         /// 返回：真的弹了 ⇒ true。⚠️ 2026-10-29（B97_DAILY）：`ModifyLocalization` 已接上，与原版差异清零。</summary>
         public static bool InitializeMissionToast(object obj, MissionInfoDisplay[] infoDisplays = null)
-        {
+        { if (ProgressionSilent) return false;   // 🆕 会话468：静音域内任务飘窗初始化直接返回 false（不弹、不出声）
             if (obj == null) return false;                                   // 原版：`obj == null` ⇒ 直接 return（**不**关自己）
             var ctx = obj as Context?;                                       // 原版：`!(obj is ToastNotificationContext)` ⇒ return
             if (!ctx.HasValue) return false;
@@ -887,7 +887,7 @@ namespace CardPresentation
         /// 我们的等级是**本地算出来的**，只有一个口 ⇒ 实参只用来**对账**（不一致就出声），不参与印字
         /// （⛔ 不许让调用点成为第二个数字来源）。</para></summary>
         public static bool ShowCollectionLevelUp(int level)
-        {
+        { if (ProgressionSilent) return false;   // 🆕 会话468：静音域内不弹升级飘窗、也不出实参对账告警
             int have = CardTierConfig.PlayerLevel;
             if (level > 0 && level != have)
                 Debug.LogWarning("[ToastNotifications] `ShowCollectionLevelUp(" + level + ")` 的实参与本地算出的等级 "
@@ -1545,7 +1545,7 @@ namespace CardPresentation
         /// <param name="grantedXp">本次获得的收藏经验（原版 = `RewardService` 累加回包里的 `RewardInfo.grantedXp`）。
         /// ⛔ 传 0 也可以（原版不判 0，照样弹「+0」）；要「没变就不弹」请在**调用方**判，别在这里加闸。</param>
         public static bool ShowGrantedXpToast(int grantedXp)
-        {
+        { if (ProgressionSilent) return false;   // 🆕 会话468：静音域内不弹「+N 收藏点数」、也不出词条告警
             const string Key = "MenuCollection/Toast/CollectorPoints";
             string fmt = Loc.T(Key);
             if (string.IsNullOrEmpty(fmt) || fmt == Key)
@@ -1627,6 +1627,44 @@ namespace CardPresentation
             if (q == null) return false;
             var mr = q.GetComponent<MeshRenderer>();
             return mr != null && mr.sharedMaterial != null && mr.sharedMaterial.HasProperty("_Color");
+        }
+
+        // ============================================================ 战斗结算本地进度静音（🆕 会话468 · 🔶 自己设计（非原版）：离线本地模拟的进度飘窗在结算时不显示）
+        // 用户口径（会话468）：原版离线版战斗结束时**不会**在右下角弹「成就达成 / +N 收藏点数 / 收藏升级 / 任务完成」这类东西
+        //   ⇒ 这些本地模拟飘窗在**战斗结算的本地进度记账块**里一律不显示、不排队、不建控制器；**所有数据写入/落盘照旧**。
+        // 用法：`PushProgressionSilence()` … `try/finally` … `PopProgressionSilence()`（BattleDriver 结算），
+        //   或 `using (ToastNotifications.ProgressionSilence()) { … }`。深度计数 ⇒ 可重入/可嵌套，外层退完才恢复。
+        // 范围只包进度记账这一段：作用域外（RewardEvent / 开包 / 主菜单任务活动 / 既有自检）的飘窗行为一个字不改。
+        static int _progressionSilenceDepth;
+
+        /// <summary>true = 正在「战斗结算本地进度」静音作用域里（见 <see cref="PushProgressionSilence"/>）。</summary>
+        public static bool ProgressionSilent { get { return _progressionSilenceDepth > 0; } }
+
+        /// <summary>当前静音嵌套深度（自检读口；0 = 正常，飘窗照旧）。</summary>
+        public static int ProgressionSilenceDepth { get { return _progressionSilenceDepth; } }
+
+        /// <summary>进入静音（重入安全：计数 +1）。范围内 <see cref="ShowNotification"/> / <see cref="ScheduleNotification"/> 及任务/收藏族入口立即返回 false。</summary>
+        public static void PushProgressionSilence() { _progressionSilenceDepth++; }
+
+        /// <summary>退出静音（计数 −1，下限 0）。必须与 <see cref="PushProgressionSilence"/> 配对；多出来的 Pop 不会把计数拖成负数。</summary>
+        public static void PopProgressionSilence() { if (_progressionSilenceDepth > 0) _progressionSilenceDepth--; }
+
+        /// <summary>同一作用域的 `using` 形状：`using (ToastNotifications.ProgressionSilence()) { … }`；Dispose 幂等且只退自己那一层。</summary>
+        public static IDisposable ProgressionSilence()
+        {
+            PushProgressionSilence();
+            return new ProgressionSilenceScope();
+        }
+
+        sealed class ProgressionSilenceScope : IDisposable
+        {
+            bool _done;
+            public void Dispose()
+            {
+                if (_done) return;
+                _done = true;
+                PopProgressionSilence();
+            }
         }
     }
 }

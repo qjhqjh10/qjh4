@@ -104,7 +104,7 @@ namespace CardPresentation
         }
 
         static void Fire(string achievementId, int tier)
-        {
+        { if (ToastNotifications.ProgressionSilent) return;   // 🆕 会话468：战斗结算静音域内不排跨档提示（进度/最高档早已写入；不刷「没排上」告警）
             string text = ToastText(achievementId, tier);
             string icon = MedalArtOf(tier);
             FiredCount++;

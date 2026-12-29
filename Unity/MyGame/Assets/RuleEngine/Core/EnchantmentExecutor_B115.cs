@@ -234,6 +234,11 @@ namespace RuleEngine
             if (tn < 0) return 0;                                     // 认不出名字 ⇒ 不猜（数值路同口径）
             var textOps = e.Card.TriggerOps(triggerName);
             if (textOps != null && textOps.Count > 0) return 0;       // 正文已跑过 ⇒ ⛔ 别再跑数据行（双发）
+            // 🆕 B466（会话466）：环境卡附魔模板（spellType200）自有 trigger 的关键词派发改走 `EnchantmentExecutor_B466.cs` 的三态闸口
+            //   （ability 级 acting/target/board 真值闸 + chanceOfHappening + ca30/40 收尾；行仍交本文件 `RunEnchantmentLogicRows`）。
+            //   非环境模板 / 其它 trigger 逐字旧行为。
+            if (e.Card.SpellType == Enchantments.SpellTypeOffensiveCard && EnvB466InterceptsKeyword(tn))
+                return RunEnvB466KeywordRows(ctx, e, carrier, owner, slot, tn, triggerName, actingCard, targetCard);
             return RunEnchantmentLogicRows(ctx, e, carrier, owner, slot, tn, triggerName, actingCard, targetCard);
         }
 

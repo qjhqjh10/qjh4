@@ -2307,7 +2307,7 @@ namespace RuleEngine
             //   疲劳那一支也是这么单独处理督军的，见 `MoveDeckTopToHand`）。
             GrantPrayEnchantmentFaith(ctx, ctx.Active, ctx.Players[ctx.Active].Warlord);
 
-            ResolveAtTurn(ctx, "turn_start");
+            ResolveAtTurn(ctx, "turn_start"); RunEnvB466TurnStartPass(ctx);
             if (ctx.IsOver) return; ManaBuffProcess.AddPsychicReactor(ctx, ctx.Active); /* 🆕 2026-11-02（`B116_W41` · `ENG-07` `psyker`(620)/`reactor`(625)）：原版 `CardScript__OnTurnStart.c:177`/`:218` 那两跳 —— 只扫**行动方**（侧别守卫 `:101-103`）⇒ 造 `ManaBuff{psychicMana=1}`/`{plasmaMana=1}` 并交给 `Process`；🔴 原版 `BattleManager__ProcessManaBuff.c:27-49` **一次都不读**那两个 flag ⇒ 净效果恒零（死支照抄，18·0）。⛔ 别做成「回合开始 +N 灵能」。池内 0 张带这两个 trait ⇒ 零行为变化。判据/红线 → `Core/ManaBuffDeadBranch_B116W41.cs` 文件头 */ { var tq = new List<UnitState>(); for (int tp = 0; tp < ctx.Players.Length; tp++) { var tb = ctx.Players[tp].Board; for (int ts = 0; ts < BoardSpec.Size; ts++) { var tu = tb[ts]; if (tu == null || !tu.IsAlive) continue; if ((tu.Has("transient") || (tu.Card != null && tu.Card.CardTraitsKnown && tu.Card.HasDefaultTrait("transient", out _))) && !tu.HasRemovedTrait("transient")) tq.Add(tu); } } for (int ti = 0; ti < tq.Count; ti++) { int to, tsl; if (!FindUnit(ctx, tq[ti], out to, out tsl)) continue; ctx.Log($"{tq[ti].Name} 带 `transient`（短暂的）⇒ 回合开始被摧毁（原版 `CardScript__OnTurnStart.c:257` → `BattleManager.DestroyUnit(…, priority 1, deathType = ability(20))`）"); tq[ti].Health = 0; CleanupDeaths(ctx, to, tsl, actingCard: tq[ti], deathType: UnitDeathType.Ability, actionTarget: tq[ti]); } if (ctx.IsOver) return; }      // 触发段能打死督军（`your troops take 1 damage` 那类） ｜ 🆕 2026-11-01（`B115_S7` · ENG-07 `transient`(455)）：**原版 `CardScript__OnTurnStart.c:257` 的那一跳** —— 状态闸 `cardState ∈ {2,0xf,3,0x11}`（= 在场，`p.Board` 天然满足）∧ `HasCurrentTrait(0x1c7)` ⇒ `DestroyUnit(this, this, priority 1, deathType = ability(20))`；**原版没有侧别守卫**（`:257` 只查状态，不像 `:106/:113/:120/:125` 那样查 `param_2 == isPlayer`）⇒ **双方都扫**。位置 = `ResolveAtTurn("turn_start")`（原版 `:137+` 触发段）**之后**、`BroadcastActivateMinions/TurnStarted`（原版 `_NextTurn:384/:385`）**之前**，与原版 `:137 → :257 → :263(Landing)` 同序。⚠️ 已知近似：原版 transient 那一跳在**逐卡** `OnTurnStart` 里、排在 talent(`:160`)/psyker(`:175`) **之后**；我们这两段在更后面（既有结构），暂不可观测（池内 0 张）。⚠️ `keywords` 列的真值需在 `CardDef.Prefixes` 登记 `transient`（不在本笔白名单）——今天走 `cardTraits` 列（`HasDefaultTrait` 的 `TraitKeyOf` 回退到小写净名）即可达
             // 🆕 2026-10-26（`E11RC` · 账行 818 `CardScript.OnTurnStarted`）：原版
             //   `_NextTurn_d__395__MoveNext.c:385` 的 `BroadcastTurnStarted`（trigger 160）排在
@@ -2626,7 +2626,7 @@ namespace RuleEngine
             // 放在「本回合限时增益到期」**之后**、**能量清零与再生之前** ——
             // 和 `rule_core.gd:2010-2024`（`_expire_temp_buffs(true)` → `_at_turn_effects("end")`
             // → `energy = 0` → Regeneration）的相对次序一致。
-            EmitTurnEndCourtesy(ctx); ResolveAtTurn(ctx, "turn_end"); EmitTurnEndResolution(ctx);   // 🔴 2026-10-28（`B89-E2b` · 账 `L815`）：原版 `CardScript__OnTurnEnd.c` 的逐卡段序 = `:64 Courtesy(43)` → `:72 TurnEnd(40)` → `:80 Resolution(45)`（后两条只给「本回合行动方」那一侧）⇒ 这两跳按原版**前后夹住** `turn_end`。⚠️ 原版是**逐卡**跑这一串、我们整段按 trigger 分趟（既有口径），次序等价、跨卡的相对次序不同（池内这两族 0 张 ⇒ 今天不可观测）
+            EmitTurnEndCourtesy(ctx); ResolveAtTurn(ctx, "turn_end"); EmitTurnEndResolution(ctx); RunEnvB466TurnEndPass(ctx);   // 🔴 2026-10-28（`B89-E2b` · 账 `L815`）：原版 `CardScript__OnTurnEnd.c` 的逐卡段序 = `:64 Courtesy(43)` → `:72 TurnEnd(40)` → `:80 Resolution(45)`（后两条只给「本回合行动方」那一侧）⇒ 这两跳按原版**前后夹住** `turn_end`。⚠️ 原版是**逐卡**跑这一串、我们整段按 trigger 分趟（既有口径），次序等价、跨卡的相对次序不同（池内这两族 0 张 ⇒ 今天不可观测）
 
             // ---- 再生 X：**每回合结束时**治疗 X（规则书 :201「每回合结束时治疗 X」）----
             //      🔴 **2026-10-09（`A1135`）**：这一段原来排在下面「残骸摧毁」与「眩晕/失明闸门摘除」
@@ -6591,7 +6591,7 @@ namespace RuleEngine
             //    今天的可达性仍然是 **0 张卡**（卡池没有附魔列、`abouttoattack` 0 命中）。
             if (!forced && TryCancelAttackByUnits(ctx, p, atkSlot, tgtP, ref tgtSlot, ref cancelTargetLocal)) return RuleCodes.OK; if (!forced && TryCancelAttackByOwnAboutToAttack(   // 🆕 B142_E2（2026-11-04）：**单位取消攻击**放在这儿 = 原版 `_ResolveAttack…:531` 的位置（早于 `:601` 迷彩、早于攻击动画里的 `attacksTurn++`）—— 真 = 这一记**被取消**（一点伤害都不出、不吃配额、不失隐身/迷彩）；重定向那一支返回 false（目标已就地改掉、照打）
                     ctx, p, atkSlot, attacker, ctx.Players[tgtP].Board[tgtSlot]))
-                return RuleCodes.OK;
+                return RuleCodes.OK; if (!forced && TryEnvB466AboutToAttackCancel(ctx, p, atkSlot, tgtP, tgtSlot)) return RuleCodes.OK;   // 🆕 B466 Round2：环境模板 trigger280（GOF50 Dust Storm）原版 CheckUnitsCancellingAttack→ResolveCancelAttack→ca236 AddRedirectedAttack；只有过闸（单次25%掷）才取消原攻击并已同步排好重定向攻击
 
             // 攻击者消耗：**达到配额上限才疲劳** —— 我们自己的 `rule_core.gd:4255`（旁证、非权威）：
             // `attacks_turn += 1; if attacks_turn >= atk_limit: exhausted = true`

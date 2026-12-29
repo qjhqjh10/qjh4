@@ -244,8 +244,12 @@ public static class B141_W34_Assert
         Check(peSrc.Contains("wb.HighlightKey = TabHoverKey;"), "B12b 5-14 悬停色真的写进 `WindowButton`");
 
         // ---- B13/B14 · 5-18 ----
-        Check(bpSrc.Contains("v.SetOutline(BoosterRarityColor(RarityInt(Cards[i])))"),
-              "B13 5-18 开包建卡那一路真的把稀有度色打到 `Card Highlight And Shadow` 的 `_Outline` 上");
+        // 🆕 会话466（SHELL-COLL-009）：写法由 `BoosterRarityColor(...)` 改为 `BoosterRarityOutlineColor(...)` ——
+        //   原版翻牌那一拍 `ToggleHighlight(on:1, face, instant:1)` 是把稀有度 RGB 的 α 直接写成 1.0
+        //   （SO 里的 α .667/.639 只在 Initialize 初写，随后被 ChangeState(1) 归零）。判的还是同一条接线：
+        //   开包建卡那一路把稀有度色打到 `Card Highlight And Shadow` 的 `_Outline` 上。
+        Check(bpSrc.Contains("v.SetOutline(BoosterRarityOutlineColor(RarityInt(Cards[i])))"),
+              "B13 5-18 开包建卡那一路真的把稀有度色打到 `Card Highlight And Shadow` 的 `_Outline` 上（会话466：α=1 的原版终态）");
         Check(!bpSrc.Contains("Mathf.Clamp01(BoosterRarityColor"),
               "B14 5-18 稀有度色**没有**被 Clamp（原版 r = 1.282163 必须原样）");
 

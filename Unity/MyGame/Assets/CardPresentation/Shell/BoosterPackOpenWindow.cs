@@ -802,10 +802,13 @@ namespace CardPresentation
                     // ✅ 已复刻（2026-11-04 · B141-W34 · 5-18）：原版 `CardInBoosterPack.Initialize` 在**翻牌之前**
                     //   就把这张卡的 `Card Highlight And Shadow` 的 `_Outline` 染成稀有度色
                     //   （判据链见 `BoosterRarityColors` 那段头注）⇒ 翻开后那张卡自带一圈稀有度色的软光/影。
-                    //   ⚠️ 原版那一跳是 `instant = 1`（`ChangeHighlightColor(color, 0, 1, 0)`），我们走
-                    //   `CardView.SetOutline` 的 **0.2 s 补间**（= `CardHighlight.OutlineAnimTime`，本工程既有口径）
-                    //   ⇒ **如实标为差异**：翻了牌之后 0.2 s 内由透明渐变到该色，终值一致。
-                    v.SetOutline(BoosterRarityColor(RarityInt(Cards[i])));
+                    //   🆕 会话466（SHELL-COLL-009）：颜色必须走 `BoosterRarityOutlineColor` —— 原版翻牌开始那一拍
+                    //   `ToggleHighlight(on:1, face, instant:1)` 把 `_Outline.a` 直接写成 **1.0**；稀有度枚举由修正后的
+                    //   `RarityInt` 给出（common=1 → Common 暗蓝、special=5 → Special 红橙，旧码两者都错落 None 白）。
+                    //   ⚠️ 原版那两跳都是 `instant = 1`（`ChangeHighlightColor(..., 0, 1, 0)` 后由 ChangeState(3) 的
+                    //   ToggleHighlight 点亮），我们走 `CardView.SetOutline` 的 **0.2 s 补间**（= `CardHighlight.OutlineAnimTime`）。
+                    //   本调用发生在建卡时（卡面还隐藏），补间在点牌之前早跑完 ⇒ 翻开时已是终值；如实保留为工程既有口径。
+                    v.SetOutline(BoosterRarityOutlineColor(RarityInt(Cards[i])));
                 }
                 else Debug.LogError("[BoosterPack] 第 " + (i + 1) + " 格的 `CardView` 建不出来");
             }
@@ -1548,19 +1551,29 @@ namespace CardPresentation
             return ArmyOfArt(o.Art);
         }
 
-        /// <summary>稀有度串 → 原版那个整数档（`contentByRarities[].rarity` / `card.rarity`）。
-        /// 判据：`contentByRarities` 的分组是 `0/1 · 2 · 3 · 4/5`，
-        /// 而 `BoosterPackOpenWindow.Initialize` 判「包里有传奇」用的是 `card.rarity == **4**`
-        /// ⇒ **4 = legendary**；`CardRarityColorsSO.colors[]` 里 rarity 4 是橙色、3 紫、2 绿，逐档对上。</summary>
+        /// <summary>稀有度串 → 原版 `CardRarity` 枚举整数（= `card.rarity` = `contentByRarities[].rarity`）。
+        /// 判据（一手）：`d:/2/tools/decomp_full/SupportMethods__GetCardRarityFromInt.c` =
+        /// `Enum.TryParse&lt;CardRarity&gt;(card.rarity.ToString())`；`dump.cs` 的
+        /// `enum CardRarity { None=0, Common=1, Rare=2, Epic=3, Legendary=4, Special=5 }`；
+        /// `CardInBoosterPack__Initialize.c:63` 把 `GetCardRarityFromInt` 的结果同时喂给
+        /// `CardRarityColorsSO.GetColor`、`contentByRarities` 查表与音频/粒子分组（`0/1 → Rarity 1` 等）。
+        /// 🔴 会话466 订正（SHELL-COLL-009）：旧实现把 common / special 都落到 **0 (None)** ⇒
+        ///   ① `BoosterRarityColor(0)` = None 白 α1：普通卡会把 SDF `_Outline` 染成**不透明白**（原版 Common 是暗蓝）；
+        ///   ② Special 卡拿不到 colors[5]（红橙），且粒子 / 音效 / 翻牌 clip 被错分到 Rarity1 / Normal。
+        /// ⚠️ 下游逐处核过：`CardFxFor` / `WindowSounds.BoosterRarityCue` 的 `&lt;=1`、`BoosterPackAnim.KindForRarity`
+        ///   的 `3 || 5` 已按原版分组写好；「有传奇」判定统一收成 `== 4`（Special=5 不再冒充传奇 ——
+        ///   `BoosterOpenLedger.AnyLegendary` 与既有 `ShopPhaseCAssert` 同步改）。</summary>
         public static int RarityInt(CardDef c)
         {
             if (c == null) return 0;
             switch (c.Rarity)
             {
+                case "common": return 1;
                 case "rare": return 2;
                 case "epic": return 3;
                 case "legendary": return 4;
-                default: return 0;                       // common / special（special 是**卡框档位**、不是稀有度）
+                case "special": return 5;
+                default: return 0;                       // None / 认不出 ⇒ 枚举 0
             }
         }
 
@@ -1569,7 +1582,9 @@ namespace CardPresentation
         //  pid `764426219195092032`，本包只被 5 份 `CardInBoosterPack.cardRarityColors` 引用）的 `colors[0..5]` 逐字现读。
         //  ⚠️ **⛔ 别和 `Core/RarityColors.cs` 那张表混**：那份服务的是**卡牌行**（`CardUIDisplayColorsSO`，
         //  pid -2272266055686004801），与本表**两个用途**（判据见 `RarityColors.cs` 文件头注）。
-        //  用法（`CardInBoosterPack__Initialize.c:63`）：`SupportMethods.GetCardRarityFromInt(card.rarity)`
+        //  ✅ 已复刻（2026-11-04 · B141-W34 · 5-18）：原版 `CardInBoosterPack.Initialize` 在**翻牌之前**
+        //  就把这张卡的 `Card Highlight And Shadow` 的 `_Outline` 染成稀有度色（判据链见 `BoosterRarityColors` 那段头注）。
+        //  用法（`d:/2/tools/decomp_full/CardInBoosterPack__Initialize.c:63`）：`SupportMethods.GetCardRarityFromInt(card.rarity)`
         //  → `CardRarityColorsSO.GetColor(so, rarity)` → **`Card2DController.ChangeHighlightColor(color, 0, instant:1, 0)`**
         //  ⇒ `param_3 == 0` 那一支取 `+0x48` = 字段 `highlightAndShadowColorChanger` = 节点 **`Card Highlight And Shadow`**
         //  的 `UIImageMaterialColorChanger`，`DoColorChange(..., propId = *(this+0x84), ...)`；而 `Card2DController..ctor`
@@ -1577,10 +1592,16 @@ namespace CardPresentation
         //  ⇒ **落点 = 那张 SDF 层的 `_Outline`**，我们的等价物 = `CardView.SetOutline(color)`。
         //  ⚠️ **原样保留两个异常值**（`B131` B11：Common/rarity1 的 **α = 0**、Legendary/rarity4 的 **r = 1.282 > 1**）——
         //  不 clamp、不改写（铁律 18·0：需要拍板的一律照原版）。
-        //  ❓ **档位口径未见闭合**：`CardRarity` 枚举是 `None 0 · Common 1 · Rare 2 · Epic 3 · Legendary 4 · Special 5`，
-        //  而本窗数据侧只有 `card.rarity` 整数（`0/1` 都算 common 那一档）。我们 `CardDef.Rarity` 是字符串、
-        //  `RarityInt` 把 common 落成 **0** ⇒ **`colors[1]`（Common，α=0）这一档从我们的数据里走不到**。
-        //  如实记在这里，⛔ 不拿猜测补一个映射。
+        //  🆕 会话466（SHELL-COLL-009 · `CardInBoosterPack__ChangeState.c` + `Card2DController__ToggleHighlight.c` 实读）：
+        //  上面那一步**不是终态**。`Initialize` 末尾 `ChangeState(1)`（`:52/:55`）对正面与卡背各调一次
+        //  `ToggleHighlight(on:0, …, instant:1)` ⇒ 把两面 `_Outline.a` 都写成 **0**（RGB 保留稀有度色）；
+        //  玩家点牌进入 `ChangeState(3)`（`:149/:152`）时：卡背 `ToggleHighlight(0, isCardback:1, instant:0)` 淡出到 0，
+        //  **正面 `ToggleHighlight(1, isCardback:0, instant:1)`** —— `ToggleHighlight.c` 里新色的高 32 位是
+        //  `CONCAT44((float)param_2, (int)puVar3[1])`，即 **RGB 取材质当前值、α 直接取 `on`（= 1.0）**，`instant=1`
+        //  `DoColorChange` 走 `Material.SetColor` 立即落值 ⇒ **翻开后正面 SDF 描边的真值 = 稀有度 RGB + α 1.0**
+        //  （不是 SO 里给初始化用的 α .667/.639；HDR r=1.282 仍原样）。
+        //  所以 ① `RarityInt` 必须按枚举给 1..5（旧码 common/special→0 会拿错表项：白/白），
+        //       ② 真正写进正面的颜色走 `BoosterRarityOutlineColor`（α=1），不直接拿 `CardRarityColorsSO` 的 α。
         public static readonly Color[] BoosterRarityColors =
         {
             /* 0 None      */ new Color(1f, 1f, 1f, 1f),
@@ -1597,6 +1618,21 @@ namespace CardPresentation
         {
             if (rarity < 0 || rarity >= BoosterRarityColors.Length) rarity = 0;
             return BoosterRarityColors[rarity];
+        }
+
+        /// <summary>翻开后正面 `Card Highlight And Shadow` 的 `_Outline` 最终色（🆕 会话466 · SHELL-COLL-009）。
+        /// <para>**不是**直接返回 `BoosterRarityColor`：原版 `CardInBoosterPack__ChangeState.c:152` 在翻牌开始那一拍调
+        /// `ToggleHighlight(on:1, isCardback:0, instant:1)`；`Card2DController__ToggleHighlight.c` 取材质当前 `_Outline`
+        /// 的 RGB，把 α 写成 `(float)on` = **1.0**，`UIImageMaterialColorChanger__DoColorChange` 在 instant 时不走补间、
+        /// 直接 `Material.SetColor` ⇒ 翻开后正面描边 = **稀有度 RGB + α 1.0**（SO 里的 α .667/.639 只用于 Initialize 的初始写入，
+        /// 随后被 `ChangeState(1)` 归零，翻开时又被 `on` 覆盖）。</para>
+        /// <para>⚠️ RGB 原样（含 Legendary r=1.282163&gt;1 不 clamp）；索引必须是 `CardRarity` 枚举值
+        /// （1 Common / 2 Rare / 3 Epic / 4 Legendary / 5 Special / 0 None），由 <see cref="RarityInt"/> 给出。</para></summary>
+        public static Color BoosterRarityOutlineColor(int rarity)
+        {
+            var c = BoosterRarityColor(rarity);
+            c.a = 1f;                                     // 原版 ToggleHighlight(on:1) 的直接取值
+            return c;
         }
 
         /// <summary>摇这一包。规则来自**原版自己的出厂文案**（`Booster Pack Ultramarines` SO 的

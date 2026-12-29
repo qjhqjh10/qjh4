@@ -617,12 +617,22 @@ namespace RuleEngine
         /// （`TRUTH_RARITY = {1: common, 2: rare, 3: epic, 4: legendary, 5: special}`，
         ///  旁证 = 宝石色 hue 186/122/279/42/15 的官方卡框图 `{1..5}_40k_cardframe_rarity_*.png`）。
         /// 认不出 ⇒ `null`（判不了；⛔ 不猜成 `None = 0` —— 0 会让 `EqualOrLower` 全过）。
+        /// 🆕 2026-12-29（会话467 · GSC45 A51/A52）：**显式写成 `"None"` 的卡是真值 `CardRarity.None = 0`，不是「认不出」**
+        /// —— 生成器 `工具/gen_cards_engine.py` 的 `TRUTH_RARITY_WITH_NONE = {0: "None", …}`（2026-12-27 会话457 订正）
+        /// 把那 4 张 GSC 隐藏破坏卡（Improvised Barricade / Poisoned Supplies / Jammed Communications / Cult Propaganda，
+        /// 原版 `cardRarity = 0`）的 rarity 直落 `"None"`。原版 `FilterMethods__CheckIfRawCardMeetsCriteria.c:58-60`
+        /// 把这个整数（`rawCardData+0x28`）原样交给 `MeetsStatCriteria(cardStat=rarity, 0, statFilter, option, 0)`
+        /// （`FilterMethods__MeetsStatCriteria.c:7-8/32`：`bVar1 = true; if (option != 0) {…} return bVar1` ⇒ `option == 0` 直接 `true`），
+        /// `None(0)` 是合法枚举成员、照常参与比较。此前这里只认五档 ⇒ `"None"` 落 `null` ⇒ `MatchesRawCard` 整条判不了
+        /// ⇒ GSC45 `handBuff`（`spellType=230` 只命中这 4 张）一张都贴不上。⛔ 仍只认 `"none"` 这个明确枚举名；
+        /// 空串 / 其它认不出的写法照旧 `null`（不拿 0 顶）。
         /// </summary>
         internal static int? RarityOf(CardDef c)
         {
             if (c == null) return null;
             switch ((c.Rarity ?? "").Trim().ToLowerInvariant())
             {
+                case "none": return 0;      // `CardRarity.None = 0`（原版合法枚举 · 4 张 GSC 隐藏破坏卡的真值）
                 case "common": return 1;
                 case "rare": return 2;
                 case "epic": return 3;

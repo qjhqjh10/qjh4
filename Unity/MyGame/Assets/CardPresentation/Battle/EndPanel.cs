@@ -190,13 +190,13 @@ namespace CardPresentation
                 return t == null ? "" : Loc.T(t);
             }
         }
-        /// <summary>副标题那行（`N 回合   敌方督军最低生命 X` / 投降时是另一种写法）。自检读它。</summary>
-        public string SubText { get { return _sub != null ? _sub.Text : null; } }
+        /// <summary>历史兼容读口（探针/自检仍读它）：结算面板**没有**自加副标题 —— 原版 `EndBattlePanel` 子树零说明文字，这里恒为 null。</summary>
+        public string SubText { get { return null; } }
 
         /// <summary>开门视频那层（自检用）。</summary>
         public BattleDoors Doors { get { return _doors; } }
 
-        /// <summary>内容层（标题 / 副标题 / 骷髅）是不是露着的（自检用）。</summary>
+        /// <summary>内容层（标题 / 骷髅）是不是露着的（自检用）。</summary>
         public bool ContentVisible { get { return _content != null && _content.gameObject.activeSelf; } }
 
         /// <summary>🔴 **结算后的出口闸门**（= 原版 `BattleManager.matchFinishedAndWaitingToLeave`，`+0x510`）：
@@ -217,7 +217,7 @@ namespace CardPresentation
         /// 都返回**世界单位** ⇒ 自检读回那两条一个字不用改）。
         /// ⛔ **一个件只许在一边**（要么旧 quad、要么 uGUI）—— 本批**全部在 uGUI 这边**。</summary>
         HudPiece _dim;
-        Label _title, _sub;
+        Label _title;
         readonly HudPiece[] _skulls = new HudPiece[DeckRules.SkullThresholds.Length];
         HudPiece _skullPlate;
         /// <summary>骷髅那一行的**容器**（原版 `SkullsHolder`）—— 三个骷髅是它的子节点，
@@ -341,7 +341,7 @@ namespace CardPresentation
             }
             else Debug.LogError("[EndPanel] 压暗层没建出来（`CardArt.Solid()` 取不到）⇒ 结算界面后面会透出棋盘");
 
-            // 内容层：标题 / 副标题 / 骷髅都挂这下面。
+            // 内容层：标题 / 骷髅都挂这下面。
             // 开门视频在播的时候**整层藏起来**（原版那段视频自己就带 VICTORY/DEFEAT/DRAW 字样，
             // 见抽帧 `资料/战斗规格/战斗重建_0827/video_check_0828/frames/Victory_1_8.png`）——
             // 不藏的话我们的标题会叠在视频的字上，同一个词出现两遍。
@@ -377,7 +377,7 @@ namespace CardPresentation
             //    加上开门视频之后更必须下移：徽章正片占着屏幕中央（抽帧见
             //    `资料/战斗规格/战斗重建_0827/video_check_0828/frames/Victory_1_8.png`），
             //    留在上方会正好糊在徽章上。
-            //    所以标题/副标题/骷髅统一挪到 **y ≥ 730**，贴着原版那个锚点带。
+            //    所以标题/骷髅统一挪到 **y ≥ 730**，贴着原版那个锚点带。
             //
             // 🔴 **2026-10-16（`T09` 批 2）**：`Label.Create(...)` + `Content(px,py)` → **`HudCanvas.MakeText(...)`**。
             //    · **单位 = 设计 px**（⛔ 不是世界单位 —— 喂错**小到看不见、不报错**，见 `T09` §五·补⑨ 四）；
@@ -391,9 +391,9 @@ namespace CardPresentation
             _title = HudCanvas.MakeText(_content, "", 0f, 280f, 6, Color.white,
                                         new Vector2(0.5f, 0.5f), BattleDoors.ZContent, "end_title", face: TmpFont.Face.Cjk);
             // 🔶 自己设计（非原版）：结算面板的「胜利/失败」标题 `end_title` —— 原版 `EndBattlePanel` 子树里只有 `RatingText`/`Quantity` 两颗 TMP（2026-11-06 现读 `Battle Arena 1.unity`），胜负字在**开门视频**里 ⇒ 判据为空，只能自定：保留 Cjk 面 + 位置 (0,280)。调度台 2026-11-06 裁定（沿用 A1024③ 的「判不出⇒保持 Cjk」）
-            _sub = HudCanvas.MakeText(_content, "", 0f, -190f, 2, new Color(0.8f, 0.8f, 0.85f),
-                                      new Vector2(0.5f, 0.5f), BattleDoors.ZContent, "end_sub", face: TmpFont.Face.Cjk);
-            // 🔶 自己设计（非原版）：同上的副标题 `end_sub` —— 原版无对应节点、判据为空 ⇒ 自定：保留 Cjk 面 + 位置 (0,−190)。调度台 2026-11-06 裁定（同上）
+            // 🚫 自加副标题已整行移除（会话468 用户口径：原版没有的不要做）：旧版这里 `MakeText` 建了一颗 y=−190 的
+            //    灰白小字（回合数 / 敌方战将最低生命 / 投降时写谁投的）。现在**不创建 GameObject、不创建 Label、不显示**；
+            //    原版 `EndBattlePanel` 子树里没有这一件；⛔ 别再以任何名义加回这行或空标签。
 
             // 🔴 **2026-10-24（`B-26`）新增原版那一级：`EndBattlePanel/AllRewardsHolder`**
             //    · **序列化真值 = `ap (0, −260)` · `sd 100×100` · 中心锚/枢轴**
@@ -590,12 +590,12 @@ namespace CardPresentation
         /// 那些**只在「敌方督军生命变化」信号里置位**的标志，开局一个都没置）⇒ 这个数**必须由调用方给**
         /// （`BattleDriver._foeSkullCount`），面板**不许再拿生命反推** —— 反推在遭遇局开局会多出一颗
         /// （起始生命 15/20 ⇒ `SkullsFor(20) = 1`，而原版那时是 0）。</param>
-        /// <param name="rounds">打了几个回合。</param>
+        /// <param name="rounds">打了几个回合（保留参数；旧的自加副标题已删，面板不再显示它）。</param>
         /// <param name="forfeitedBy">谁投降的（`BattleContext.ForfeitedBy`，`-1` = 正常打完）。
-        /// 投降和「督军倒下」是**两种结局**（原版 `BattleResult.Forfeit`），副标题得说清是哪种。</param>
-        /// <param name="minFoeWarlordHealth">敌方督军降到过的最低生命（`-1` = 不知道）。⚠️ **只用于副标题
-        /// 那行字** —— 原版 `EndBattlePanel` 子树里**没有**这行说明，**它是我们自加的**（如实标着）；
-        /// 与骷髅数**不再是同一件事**（2026-10-06 起拆开）。</param>
+        /// 投降和「督军倒下」是**两种结局**（原版 `BattleResult.Forfeit`）；本参数仍收下保持调用形状，不再绘制说明行（旧副标题已删）。</param>
+        /// <param name="minFoeWarlordHealth">敌方督军降到过的最低生命（`-1` = 不知道）。⚠️ 旧版只拿它拼一条自加副标题；
+        /// 那行字（连同回合数 / 投降说明）已按用户口径整行移除 —— 原版 `EndBattlePanel` 子树里没有它；
+        /// 本参数只为不改调用形状而保留，`Show` 一个字都不画；与骷髅数无关（2026-10-06 起拆开）。</param>
         /// <param name="skipSequence">🆕 2026-10-18（A940 收尾）：**跳过「正常结算演出」那一段**
         /// （= 原版 `TutorialStage.skipNormalBattleEndOnVictory` / `…OnDefeat`
         ///  —— **字段偏移 / 判据**：`d:/2/tools/il2cpp_out/dump.cs:42066`（`+0x60`）与 `:42068`（`+0x70`），
@@ -624,18 +624,18 @@ namespace CardPresentation
                     : (winner == myIndex + 1 ? EndOutcome.Victory : EndOutcome.Defeat);
 
             // ⚠️ **先激活再写文字** —— 反过来的话 `Label.SetText` 在未激活的物体上跑，
-            //    字形网格没重建，标题/副标题/评分全是空白（截图才发现）
+            //    字形网格没重建，标题/评分全是空白（截图才发现）
             SetVisible(true);
 
             // 🔴 **2026-10-16（`T09` 批 2）**：两条都加了**空判** —— `HudCanvas.MakeText`（= `Label.CreateUgui`）
             //    在拿不到 TMP 字体时**返回 null**（出声，⛔ 不退化成点阵），而原来 `Label.Create` 恒非 null。
             if (_title != null) _title.SetText(ResultText);   // = `Loc.T(Battle/BattleEnd/*)`，中文档印中文
-            // ⚠️ 副标题那行**是我们自加的**（原版 `EndBattlePanel` 子树里没有它）。
+            // 🚫 旧版这里有一行**自加副标题**（回合数 / 敌方战将最低生命 / 投降说明）—— 会话468 已按用户口径整行移除（原版没有，不建不画）。
             //    🔴 **2026-10-18（第十二轮 · W6）补判据**：原版**有**三块战报统计的键 ——
             //    `Battle/BattleEnd/DamageDone` · `Battle/BattleEnd/Tactics` · `Battle/BattleEnd/TroopsDead`
             //    （`d:/2/tools/il2cpp_out/stringliteral.json` `0x4285268/0x4285368/0x4285460`）——
-            //    但它们是**三个「标签 + 数值」的统计格**，**不是**我们这行「N 回合　敌方战将最低生命 X」；
-            //    我们这行的形状原版没有对应件 ⇒ **仍按「我们自加」如实标**（⛔ 别拿那三条硬套）。
+            //    但它们是**三个「标签 + 数值」的统计格**，**不是**旧版那行自造说明「N 回合　敌方战将最低生命 X」；
+            //    那行的形状原版没有对应件 ⇒ 已删；⛔ 别拿那三条硬套，也别把旧行加回来。
             //    🔴🔴 **2026-10-18（第十五轮 · `G5`）：那三个格的宿主本批查了一遍 —— 本地取不到。**
             //    方法体判据齐（`decomp_full/BattleEndPlayerData__Setup.c`，
             //    `BattleEndPlayerData` = TypeDefIndex 532，字段 `troopsText`(0x58) / `tacticsText`(0x60) /
@@ -652,12 +652,12 @@ namespace CardPresentation
             //      （按铁律 11 记 **要做**，判据已抄在本段；**先做哪一步** → 先找到/进真 Play 看到那件 prefab）。
             //    ⚠️ 同族的 `EndBattlePanel` 子树（13 个战场场景里都有）里**没有**这三个格
             //      （它只有 `Background` / `Video Image` / `AllRewardsHolder`）⇒ ⛔ 别在结算面板上硬加。
-            if (_sub != null)
-                _sub.SetText(forfeitedBy >= 0
-                             ? $"{rounds} 回合   " + (forfeitedBy == myIndex ? "我方投降" : "对方投降")
-                             : (minFoeWarlordHealth >= 0
-                                ? $"{rounds} 回合   敌方战将最低生命 {minFoeWarlordHealth}"
-                                : $"{rounds} 回合"));  // 没传最低生命（-1）就只说回合数，**不编一个数出来**
+            // 🚫 不再拼任何副标题（会话468 用户口径：原版没有的不要做）—— 以下旧代码整段删除，只留说明：
+            //    · `rounds` / `forfeitedBy` / `minFoeWarlordHealth` 三个实参仍照原签名收下（调用方与历史自检不改）；
+            //    · 旧版这里写回合数、敌方战将最低生命、投降时写谁投的整段已删，面板上不出现这些字；
+            //    · 投降与正常战败的区分仍由 `Outcome`（+ 原版胜负视频/标题 `ResultText`）承载 —— 只删说明行，不动结局判定；
+            //    · 标题、骷髅行、开门视频、奖励/评分行、压暗层一个字没改；`SubText` 兼容读口恒为 null。
+            //    ↑ 上面只改绘制，不碰下方任何原版行为。
 
             // 🔴 **未点亮的骷髅 = 【根本不显示】**，而且 **0 个的时候整行（连底板）都藏起来** ——
             //    原版 `EndBattleDoors__ShowRewards.c:55` `skullHolderObj.SetActive(0 < skullsObtained)`

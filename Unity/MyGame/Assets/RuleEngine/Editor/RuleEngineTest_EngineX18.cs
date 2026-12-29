@@ -452,10 +452,21 @@ public static partial class RuleEngineTest
     //  ★ 灭自证：
     //    · 9b = 只领 1 个节点 ⇒ **不动**（防「一开局就满」/「领一个涨一次」）；
     //    · 9g = 把进度重置（模拟重开游戏）后再全通一次 ⇒ **仍 +1**（改成 `AddAchievementValue` ⇒ 变 +2 ⇒ 红）。
+    //
+    //  ⚠️ 2026-12-29（会话467 · X18-9 六红）：本段验的是**成就**（全通 ⇒ `Ach_16` SET 到 1、幂等、重置进度不动成就），
+    //    不是战役点经济。2026-12-27 N-07 起 `Claim` 基础档**真扣点**（照原版 `OnCollect`）：
+    //    UM 47 格 Cost 合计 33100（沿一条全通路径 16100；同见 `B99G2_Assert.SectionC` 的 N-07 注释），
+    //    而 `ResetForTest()` 还原的初始余额只有 `Points = 9999`（🔶 本地近似；原版余额来自服务端存档）。
+    //    ⇒「从干净起手态直接白领 47 格」这个旧前提已过期：9999 下旧 `ClaimAllCampaignBase` 只领到 23 格、
+    //      余 199 点买不起下一格 UM24（Cost 700）⇒ 末节点 `UM47` 没领到 ⇒ `Ach_16` 不动。**不是** `Claim` /
+    //      `NotifyCampaignCompletionIfAllClaimed` 坏了。照 `B99G2_Assert.SectionC/D` 的同一做法，用测试缝
+    //      `SetPointsForTest` 给足点数（只改内存、不落盘；每次 `ResetForTest()` 都把余额还原成 9999 ⇒ 重置后要再给），
+    //      下面所有断言与预期值一字不改。
     // ==================================================================================================
     static void X18T9CompleteCampaign()
     {
         CampaignData.ResetForTest();
+        CampaignData.SetPointsForTest(1000000);   // 🆕 N-07：基础档领取真扣点（全 47 格合计 33100 > 初始 9999）⇒ 自检给足余额，才走得到「全领」
         int b16 = ProfileData.AchievementValue(ProfileData.IdAchCompleteCampaign);
 
         // ---- ① 没领全 ⇒ 不涨（★ 最重要的一条）----
@@ -475,6 +486,7 @@ public static partial class RuleEngineTest
 
         // ---- ③ 幂等：模拟「重开游戏」（战役进度归零）再全通一次 ⇒ 仍是 +1 ----
         CampaignData.ResetForTest();
+        CampaignData.SetPointsForTest(1000000);   // 🆕 N-07：`ResetForTest()` 把余额也还原成 9999 ⇒ 第二次全领前同样给足（只改内存）
         Check(ProfileData.AchievementValue(ProfileData.IdAchCompleteCampaign), b16 + 1,
               "X18-9e（前提）重置战役进度**不动**成就（成就自己落在 `profile.json` 里，不依赖战役存档）");
         int claimed2 = ClaimAllCampaignBase();

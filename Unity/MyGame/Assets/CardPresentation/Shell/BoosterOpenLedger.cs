@@ -269,7 +269,9 @@ namespace CardPresentation
         static bool AnyLegendary(CardDef[] defs)
         {
             if (defs == null) return false;
-            for (int i = 0; i < defs.Length; i++) if (BoosterPackOpenWindow.RarityInt(defs[i]) >= 4) return true;
+            // 🆕 会话466：`RarityInt` 按原版 `CardRarity` 枚举给值（Special = 5）；「传奇」只认 Legendary = 4
+            //   （旧写 `>= 4` 在 Special 被正确映射成 5 之后会把 Special 误记成传奇命中）。
+            for (int i = 0; i < defs.Length; i++) if (BoosterPackOpenWindow.RarityInt(defs[i]) == 4) return true;
             return false;
         }
 

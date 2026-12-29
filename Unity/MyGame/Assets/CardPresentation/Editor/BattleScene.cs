@@ -19298,7 +19298,7 @@ public static class BattleScene
 
         // ---- 12. 投降（原版 `BattleResult.Forfeit`；2026-09-12 用户点名要的）----
         // ⚠️ 走的是**公开方法** `BattleDriver.Forfeit()`（按键那条路只是临时入口，
-        //    原版没找到投降按钮）。断言四件事：判负、记下是谁投的、结算面板出得来、副标题说清是投降。
+        //    原版没找到投降按钮）。断言：判负、记下是谁投的、结算面板出得来（Defeat + 标题文案非空）、面板**没有**自加副标题。
         void __RunCoreSec_L19244() {
             var drv = Object.FindObjectOfType<BattleDriver>();
             // 🔴 **A195**：原来是 `if (drv != null)`、**没有 `else`** ⇒ 找不到 driver 时下面整节（含 ★ 判据）静默跳过、
@@ -19319,10 +19319,10 @@ public static class BattleScene
                       "投降时我方督军还活着（不是被打死的）");
                 var end2 = drv.End;
                 Check(end2 != null && end2.Visible, "结算面板弹出来了");
-                Check(end2 != null && end2.Outcome == EndPanel.EndOutcome.Defeat,
+                Check(end2 != null && end2.Outcome == EndPanel.EndOutcome.Defeat && !string.IsNullOrEmpty(end2.ResultText),
                       $"结算状态 = `Defeat`，文案「{(end2 == null ? "<无面板>" : end2.ResultText)}」");
-                Check(end2 != null && end2.SubText != null && end2.SubText.Contains("投降"),
-                      $"副标题写明是投降（现在：`{(end2 == null ? "<无面板>" : end2.SubText)}`）");
+                Check(end2 != null && string.IsNullOrEmpty(end2.SubText)
+                      && !System.Array.Exists(end2.GetComponentsInChildren<Transform>(true), t => t != null && t.name == "end_sub"), $"★ 原版无自加副标题：`SubText` 为空且整棵子树无 `end_sub`（现在 SubText=`{(end2 == null ? "<无面板>" : end2.SubText ?? "<null>")}`）；投降仍由 Outcome=Defeat/ResultText 显示");
                 // 结算面板的**层序**：内容要盖在卡上面、压暗要盖住所有卡（含手牌）。
                 // ⚠️ 这两条都踩过：压暗原来在 z=0，而手牌在 z 0~0.24（更远）→ 手牌整排没被压暗、
                 //    亮着从面板底下透出来。截图一眼能看出来，断言能防它再犯。
@@ -19363,20 +19363,20 @@ public static class BattleScene
                     Check(c1.Winner == 0, "（客机那一局·投降前）对局进行中");
                     c1.Players[1].Warlord.Health = 30;
 
-                    // 🔴 **`A2008`**：下面那条断的是**中文**「我方」—— 副标题在 `Forfeit()` 那一刻
-                    //   按**当时语档**生成 ⇒ 英文档下会红（行为是对的，判据脆）。本格显式钉中文、用完还原。
+                    // 🆕 会话468：旧版这里断言自加副标题写「我方投降」—— 该副标题已按用户口径删除（原版没有那行字）。
+                    //    现在改断：Outcome=Defeat + ResultText 非空（座位没翻错由面板结局承载，下面仍钉中文语档、验完还原）。
                     var langWasFf = Loc.Current;
                     Loc.RestoreForTest(AvailableLanguages.Chinese);
                     drv.Forfeit();
 
                     Check(c1.ForfeitedBy == 1, "★ 客机视角：投降记的是**座位 1**（`_me` 那一方）");
                     Check(c1.Winner == 1, "★ 客机视角：座位 0 胜（绝对座位，不翻）");
-                    Check(drv.End != null && drv.End.Outcome == EndPanel.EndOutcome.Defeat,
+                    Check(drv.End != null && drv.End.Outcome == EndPanel.EndOutcome.Defeat && !string.IsNullOrEmpty(drv.End.ResultText),
                           $"★ 客机视角：我（座位 1）投降 ⇒ 面板状态 = **`Defeat`**"
                           + $"（实得「{(drv.End == null ? "<无面板>" : drv.End.Outcome.ToString())}」/ 文案「{(drv.End == null ? "<无面板>" : drv.End.ResultText)}」）");
-                    Check(drv.End != null && drv.End.SubText != null && drv.End.SubText.Contains("我方"),
-                          $"★ 副标题说的是**我方**投降（现在：`{(drv.End == null ? "<无面板>" : drv.End.SubText)}`）"
-                          + "（`EndPanel` 按 `forfeitedBy == myIndex` 判的，所以这一条同时在验座位没翻错）");
+                    Check(drv.End != null && string.IsNullOrEmpty(drv.End.SubText)
+                          && !System.Array.Exists(drv.End.GetComponentsInChildren<Transform>(true), t => t != null && t.name == "end_sub"),
+                          $"★ 客机视角投降：面板只有原版结果状态/标题，无自加副标题 `end_sub`、`SubText` 为空（现在：`{(drv.End == null ? "<无面板>" : drv.End.SubText ?? "<null>")}`）");
                     Loc.RestoreForTest(langWasFf);       // `A2008`：还原语档
                     Shot(cam, "16b_投降结算_客机视角");
 
@@ -19615,8 +19615,8 @@ public static class BattleScene
                     + $" = `Loc.T({SettingsPanel.ResignTerm})`（当前语档 {Loc.Current}）");
                 Check(Loc.HasAnyTerm(SettingsPanel.ResignTerm),
                       $"★（坑表 #18）`Loc` 表里**真有** `{SettingsPanel.ResignTerm}`");
-                // ⚠️ 战斗日志与结算副标题（`RuleCore.Forfeit` / `EndPanel`）**仍然是中文** ——
-                //    它们不属于这次改的这处 UI，等「彻底的完全翻译」那一轮一起过。
+                // ⚠️ 战斗日志（`RuleCore.Forfeit`）**仍然是中文** —— 结算副标题已按会话468删除（原版没有那行字）；
+                //    战斗日志不属于这次改的这处 UI，等「彻底的完全翻译」那一轮一起过。
 
                 Check(drv.SettingsBtnReady, "右上角设置按钮：贴图是 `UI_Settings_Icon`、命中矩形认自己");
                 Check(drv.SimulateOpenSettings() && sp.Visible, "点设置按钮 → 面板打开");
