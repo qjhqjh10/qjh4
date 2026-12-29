@@ -211,6 +211,17 @@ public static class B476_TraitBuff_Assert
         }
         return n;
     }
+    static int OwnedOldTimedBuffs(UnitState u)
+    {
+        if (u == null || u.TempBuffs == null) return 0;
+        int n = 0;
+        for (int i = 0; i < u.TempBuffs.Count; i++)
+        {
+            var b = u.TempBuffs[i];
+            if (b != null && !string.IsNullOrEmpty(b.Src) && b.Src.StartsWith("B03W2|", StringComparison.Ordinal)) n++;
+        }
+        return n;
+    }
     static Dictionary<string, int> KwMap(UnitState u)
     {
         var d = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -275,7 +286,15 @@ public static class B476_TraitBuff_Assert
     static bool CheckObs(Obs o, string keyword, string expiry)
     {
         if (o == null || o.U == null) return false;
-        if (!StatsSame(o)) return false;
+        // 原版 blind(975)：AddEffect case3 置 +0x120=1（近战攻击型）；本引擎 AddKeyword→SyncKeywordState:1244 同跳，且
+        // UnitState.RangedAttack 投影 ProjectRangeAttack:1961-1964 `if (IsBlind) return 0;`（原版 get_CurrentRangeAttack 同口径）。
+        // ⇒ 命中 blind 的活跃期：Attack/Armor/Hp/Max 不变、IsBlind 真、RangedAttack 读数 0（是真实规则投影，不是测试放宽）；到期摘词后投影回基准。
+        bool statsOk;
+        if (o.Hit && keyword == "blind")
+            statsOk = o.U.Attack == o.Atk && o.U.IsBlind && o.U.RangedAttack == 0 && o.U.Armor == o.Arm && o.U.Health == o.Hp && o.U.MaxHealth == o.Max;
+        else
+            statsOk = StatsSame(o);
+        if (!statsOk) return false;
         var exp = new Dictionary<string, int>(o.Kw, StringComparer.Ordinal);
         if (o.Hit) { int cur; exp.TryGetValue(keyword, out cur); exp[keyword] = cur + o.Add; }
         if (!KwEq(exp, KwMap(o.U))) return false;
@@ -651,19 +670,20 @@ public static class B476_TraitBuff_Assert
         ResetCounters();
         var card = Get(pool, r.Id); var ctx = Ctx(pool, 1306); var ps = ctx.Players[0]; var os = ctx.Players[1];
         var ally = PlaceReady(ctx, 0, 2, Body("B476_TL51_ALLY", 4, 4, 20));
-        var ea = PlaceReady(ctx, 1, 2, Body("B476_TL51_ENEMY_A", 3, 3, 20));
-        var eb = PlaceReady(ctx, 1, 3, Body("B476_TL51_ENEMY_B", 5, 5, 20));
+        var ea = PlaceReady(ctx, 1, 2, Body("B476_TL51_ENEMY_A", 2, 5, 20));     // 近战2 < 远程5 ⇒ 自动攻击型=远程(2)，被 Blind 后应改近战(1) 且远程投影0
+        var eb = PlaceReady(ctx, 1, 3, Body("B476_TL51_ENEMY_B", 3, 6, 20));
         var already = PlaceReady(ctx, 1, 1, Body("B476_TL51_ALREADY_BLIND", 2, 7, 20));
+        int eaType0 = ea.CurrentAttackType, ebType0 = eb.CurrentAttackType;
         already.AddKeyword("blind", 1); os.Warlord.AddKeyword("blind", 1);     // 夹具：已盲者被 excludeTrait 排除
         var obs = ObsN(r.TraitKey, r.Add, "ally", ally, false, "enemyA(eligible)", ea, true, "enemyB(eligible)", eb, true, "enemyAlreadyBlind(excluded)", already, false, "enemyWarlordAlreadyBlind(excluded)", os.Warlord, false, "ownW", ps.Warlord, false);
-        bool preRaw = RawOf(already, "blind") == 1 && RawOf(os.Warlord, "blind") == 1;
+        bool preRaw = RawOf(already, "blind") == 1 && RawOf(os.Warlord, "blind") == 1 && eaType0 != UnitState.AttackTypeMelee && ebType0 != UnitState.AttackTypeMelee;
         var inst = ctx.NewInstance(card); ps.Hand.Add(inst);
         int code = RuleCore.PlayCard(ctx, 0, 0, -1, null); RuleCore.PumpActionQueues(ctx);
         bool discardExact; bool paid = PaidAndGone(ctx, ps, inst, code, card == null ? -99 : card.Cost, out discardExact);
-        bool blindSideEffect = ea.CurrentAttackType == UnitState.AttackTypeMelee && eb.CurrentAttackType == UnitState.AttackTypeMelee;
+        bool blindSideEffect = ea.CurrentAttackType == UnitState.AttackTypeMelee && eb.CurrentAttackType == UnitState.AttackTypeMelee && ea.RangedAttack == 0 && eb.RangedAttack == 0 && ea.Attack == 2 && eb.Attack == 3;
         bool applied = card != null && preRaw && paid && OnlyTrait(1) && AllObs(obs, r.TraitKey, "perm") && blindSideEffect;
-        Ok(applied, "TL51.ToxicMiasma.tactic.realPlay.ta10.enemiesWithoutBlind.maxTargets2.randomAllHitWhenTwoEligible.excludeTrait.blindSetsMeleeAttackType",
-           "code=" + code + " energy=" + ps.Energy + "/" + (card == null ? -99 : 10 - card.Cost) + " discard=" + ps.Discard.Count + " " + Counters() + " eaAtkType=" + ea.CurrentAttackType + " ebAtkType=" + eb.CurrentAttackType + " || " + ObsDetail(obs, r.TraitKey, "perm"));
+        Ok(applied, "TL51.ToxicMiasma.tactic.realPlay.ta10.enemiesWithoutBlind.maxTargets2.randomAllHitWhenTwoEligible.excludeTrait.blindMakesRangedUnitsMeleeAndZeroesRangeProjection",
+           "code=" + code + " energy=" + ps.Energy + "/" + (card == null ? -99 : 10 - card.Cost) + " discard=" + ps.Discard.Count + " " + Counters() + " eaAtkType=" + eaType0 + "->" + ea.CurrentAttackType + " ebAtkType=" + ebType0 + "->" + eb.CurrentAttackType + " eaAtk/Rng=" + ea.Attack + "/" + ea.RangedAttack + " ebAtk/Rng=" + eb.Attack + "/" + eb.RangedAttack + " || " + ObsDetail(obs, r.TraitKey, "perm"));
         Covered.Add(r.Id);
     }
 
@@ -820,16 +840,17 @@ public static class B476_TraitBuff_Assert
         var card = Get(pool, r.Id); var ctx = Ctx(pool, 1323); var ps = ctx.Players[0]; var os = ctx.Players[1];
         var carrier = PlaceReady(ctx, 0, 2, card);
         var ally = PlaceReady(ctx, 0, 3, Body("B476_UM16_ALLY", 4, 4, 20));
-        var ea = PlaceReady(ctx, 1, 2, Body("B476_UM16_ENEMY_ELIGIBLE", 3, 3, 20));
+        var ea = PlaceReady(ctx, 1, 2, Body("B476_UM16_ENEMY_ELIGIBLE", 2, 5, 20));   // 近战2 < 远程5 ⇒ 自动攻击型=远程(2)
         var eb = PlaceReady(ctx, 1, 3, Body("B476_UM16_ENEMY_ALREADY_BLIND", 5, 5, 20));
+        int eaType0 = ea.CurrentAttackType;
         eb.AddKeyword("blind", 1); os.Warlord.AddKeyword("blind", 1);
         var obs = ObsN(r.TraitKey, r.Add, "carrier", carrier, false, "ally", ally, false, "enemyEligible", ea, true, "enemyAlreadyBlind(excluded)", eb, false, "ownW", ps.Warlord, false, "enemyWarlordAlreadyBlind(excluded)", os.Warlord, false);
-        bool pre = RawOf(eb, "blind") == 1 && RawOf(os.Warlord, "blind") == 1 && RawOf(ea, "blind") == 0;
+        bool pre = RawOf(eb, "blind") == 1 && RawOf(os.Warlord, "blind") == 1 && RawOf(ea, "blind") == 0 && eaType0 != UnitState.AttackTypeMelee;
         bool fired = FireKw(ctx, carrier, r.Keyword, null); RuleCore.PumpActionQueues(ctx);
-        bool blindSideEffect = ea.CurrentAttackType == UnitState.AttackTypeMelee;
+        bool blindSideEffect = ea.CurrentAttackType == UnitState.AttackTypeMelee && ea.RangedAttack == 0 && ea.Attack == 2;
         bool applied = card != null && pre && fired && OnlyTrait(1) && AllObs(obs, r.TraitKey, r.Expiry) && blindSideEffect;
-        Ok(applied, "UM16.SergeantAllectius.codex145.ca30.ta10.randomEnemyWithoutBlind.maxTargets1.excludeTrait.blindOnlyEligible.setsMeleeAttackType",
-           "fired=" + fired + " " + Counters() + " || " + ObsDetail(obs, r.TraitKey, r.Expiry) + " eaAtkType=" + ea.CurrentAttackType);
+        Ok(applied, "UM16.SergeantAllectius.codex145.ca30.ta10.randomEnemyWithoutBlind.maxTargets1.excludeTrait.blindMakesRangedEnemyMeleeAndZeroesRangeProjection",
+           "fired=" + fired + " " + Counters() + " || " + ObsDetail(obs, r.TraitKey, r.Expiry) + " eaAtkType=" + eaType0 + "->" + ea.CurrentAttackType + " eaAtk/Rng=" + ea.Attack + "/" + ea.RangedAttack);
         Covered.Add(r.Id);
     }
 
@@ -933,15 +954,16 @@ public static class B476_TraitBuff_Assert
         var card = Get(pool, r.Id); var ctx = Ctx(pool, 1329); var ps = ctx.Players[0]; var os = ctx.Players[1];
         var carrier = PlaceReady(ctx, 0, 2, card);
         var ally = PlaceReady(ctx, 0, 3, Body("B476_UM2_ALLY", 4, 4, 20));
-        var tgt = PlaceReady(ctx, 1, 2, Body("B476_UM2_CHOSEN_ENEMY", 3, 3, 20));
+        var tgt = PlaceReady(ctx, 1, 2, Body("B476_UM2_CHOSEN_ENEMY", 2, 5, 20));   // 近战2 < 远程5 ⇒ 自动攻击型=远程(2)，被 Blind 后应改近战(1) 且 IsBlind⇒远程投影0
         var eb = PlaceReady(ctx, 1, 3, Body("B476_UM2_OTHER_ENEMY", 5, 5, 20));
         if (carrier == null || tgt == null) { Ok(false, "positive.UM2.fixture", "null unit"); return; }
+        int tgtType0 = tgt.CurrentAttackType;
         var obs = ObsN(r.TraitKey, r.Add, "chosenEnemy", tgt, true, "otherEnemy", eb, false, "carrier", carrier, false, "ally", ally, false, "ownW", ps.Warlord, false, "foeW", os.Warlord, false);
         bool fired = FireKw(ctx, carrier, r.Keyword, tgt); RuleCore.PumpActionQueues(ctx);
-        bool applied = card != null && fired && OnlyTrait(1) && AllObs(obs, r.TraitKey, "start") && tgt.CurrentAttackType == UnitState.AttackTypeMelee && tgt.Has("blind");
+        bool applied = card != null && fired && OnlyTrait(1) && tgtType0 != UnitState.AttackTypeMelee && AllObs(obs, r.TraitKey, "start") && tgt.CurrentAttackType == UnitState.AttackTypeMelee && tgt.Has("blind") && tgt.RangedAttack == 0 && tgt.Attack == 2;
         bool held = SurvivesUntilOwnerNextTurnStart(ctx, 0, () => AllObs(obs, r.TraitKey, "start"), () => CheckExpired(obs[0], r.TraitKey) && AllObs(new[] { obs[1], obs[2], obs[3], obs[4], obs[5] }, r.TraitKey, "perm"));
-        Ok(applied && held, "UM2.OctavioInfiltrator.rally0.keywordDispatch.ca30.ta30.chosenEnemy.blind.untilCasterNextTurnStart.heldThroughEnemyTurn.exactRevert",
-           "fired=" + fired + " " + Counters() + " || " + ObsDetail(obs, r.TraitKey, "start") + " targetAtkType=" + tgt.CurrentAttackType + " held=" + held);
+        Ok(applied && held, "UM2.OctavioInfiltrator.rally0.keywordDispatch.ca30.ta30.chosenEnemy.blindMakesRangedEnemyMeleeAndZeroesRangeProjection.untilCasterNextTurnStart.heldThroughEnemyTurn.exactRevert",
+           "fired=" + fired + " " + Counters() + " || " + ObsDetail(obs, r.TraitKey, "start") + " targetAtkType=" + tgtType0 + "->" + tgt.CurrentAttackType + " held=" + held);
         Covered.Add(r.Id);
     }
 
@@ -962,7 +984,7 @@ public static class B476_TraitBuff_Assert
         var card = Get(pool, "TAU35"); var ctx = Ctx(pool, 1401); var ps = ctx.Players[0];
         var carrier = PlaceReady(ctx, 0, 2, card);
         var tgt = PlaceReady(ctx, 1, 2, Body("B476_TAU35_REPEAT_TARGET", 4, 4, 20));
-        var c0 = ObserveN("carrier", carrier, false, 0, "markerlight"); var t0 = ObserveN("target", tgt, false, 0, "markerlight");
+        var c0 = ObserveN("carrier", carrier, false, 0, "markerlight"); var t0 = ObsN("target", 3, "markerlight", tgt, true)[0];   // 基线先拍：Hit=true，期望首拍 raw0+3 / rec0+3
         bool f1 = FireKw(ctx, carrier, "rally", tgt); RuleCore.PumpActionQueues(ctx);
         bool after1 = f1 && OnlyTrait(1) && CheckObs(t0, "markerlight", "perm") && RawOf(tgt, "markerlight") == 3 && RecCount(tgt, "markerlight") == 1 && RecValueAtTiming(tgt, "markerlight", 0) == 3 && StatsSame(t0);
         bool f2 = FireKw(ctx, carrier, "rally", tgt); RuleCore.PumpActionQueues(ctx);
@@ -1083,13 +1105,14 @@ public static class B476_TraitBuff_Assert
         EndAndPump(ctx);              // P0 回合结束（此时尚无 buff）
         BeginAndPump(ctx);            // P1 回合开始
         bool p1 = ctx.Active == 1 && CheckObs(baseT, "blast", "perm");
+        var active = ObsN("target", 1, "blast", t, true)[0];     // 必须在施加前拍基线（Hit=true：raw0+1 / rec0+1）
         bool accepted = RuleCore.StructuredTraitBuffApplyProbeForTest(ctx, t, 350, 1, 1, 0, "blastDuringEnemyTurn");
-        var active = ObsN("target", 1, "blast", t, true)[0];
-        bool during = accepted && ctx.Active == 1 && OnlyTrait(0) && CheckObs(active, "blast", "end") && t.KwValue("blast") == 1 && RecCount(t, "blast") == 1 && RecValueAtTiming(t, "blast", 1) == 1;
+        int duringRaw = RawOf(t, "blast"), duringRec = RecCount(t, "blast"), duringBuffs = OwnedTraitBuffs(t), duringRecVal = RecValueAtTiming(t, "blast", 1);
+        bool during = accepted && ctx.Active == 1 && OnlyTrait(0) && CheckObs(active, "blast", "end") && t.KwValue("blast") == 1 && duringRec == 1 && duringRecVal == 1;
         EndAndPump(ctx);              // P1（敌方）回合末：双方场上 untilEndOfTurn 全撤
         bool expired = ctx.Active == 0 && CheckExpired(baseT, "blast") && OnlyTrait(0);
         Ok(p1 && during && expired, "PROBE.untilEndOfTurn.obtainedDuringEnemyTurn.expiresAtThatEnemyTurnEnd.notCasterOwned",
-           "p1=" + p1 + " accepted=" + accepted + " during=" + during + " afterEnemyTurnEnd active=" + ctx.Active + " raw=" + RawOf(t, "blast") + " recCount=" + RecCount(t, "blast") + " buffs=" + OwnedTraitBuffs(t) + " " + Counters());
+           "p1=" + p1 + " accepted=" + accepted + " during=" + during + " duringRaw=" + duringRaw + " duringRec=" + duringRec + " duringRecVal=" + duringRecVal + " duringBuffs=" + duringBuffs + " afterEnemyTurnEnd active=" + ctx.Active + " raw=" + RawOf(t, "blast") + " recCount=" + RecCount(t, "blast") + " buffs=" + OwnedTraitBuffs(t) + " " + Counters());
     }
 
     // helper 探针：残骸只放行 buffType90 addTraitRemnant / 带生命增减的 addStats；addTrait(3) 对残骸整条拒收、零写账。
@@ -1154,8 +1177,8 @@ public static class B476_TraitBuff_Assert
         var carrier2 = PlaceReady(ctx2, 0, 2, tau71);
         int tauAtk0 = carrier2 == null ? -999 : carrier2.Attack;
         bool fired2 = RuleCore.FireTriggerAtForTest(ctx2, carrier2, "rally", 0, 2); RuleCore.PumpActionQueues(ctx2);
-        Ok(tau71 != null && carrier2 != null && fired2 && OnlyOld("timed", 1) && carrier2.Attack == tauAtk0 + 3 && OwnedTraitBuffs(carrier2) == 1,
-           "REG.keywordPath.fallsThroughW2ToB03W2Timed.TAU71.rally.timedOnce.traitZero", "fired=" + fired2 + " " + Counters() + " carrierAtk=" + tauAtk0 + "->" + (carrier2 == null ? -1 : carrier2.Attack) + " expect +3");
+        Ok(tau71 != null && carrier2 != null && fired2 && OnlyOld("timed", 1) && carrier2.Attack == tauAtk0 + 3 && OwnedOldTimedBuffs(carrier2) == 1 && OwnedTraitBuffs(carrier2) == 0,
+           "REG.keywordPath.fallsThroughW2ToB03W2Timed.TAU71.rally.timedOnce.traitZero", "fired=" + fired2 + " " + Counters() + " carrierAtk=" + tauAtk0 + "->" + (carrier2 == null ? -1 : carrier2.Attack) + " expect +3 legacyTimedBuffs=" + (carrier2 == null ? -1 : OwnedOldTimedBuffs(carrier2)) + " w2Buffs=" + (carrier2 == null ? -1 : OwnedTraitBuffs(carrier2)));
 
         ResetCounters();
         var bl20 = Get(pool, "BL20");
@@ -1164,8 +1187,8 @@ public static class B476_TraitBuff_Assert
         int bl20Rng0 = carrier3 == null ? -999 : carrier3.RangedAttack;
         var foe3 = PlaceReady(ctx3, 1, 2, Body("B476_REG_BL20_FOE", 5, 5, 20));
         bool fired3 = RuleCore.FireTriggerByNumberForTest(ctx3, carrier3, 60, 0, 2, actingCard: foe3, targetCard: carrier3); RuleCore.PumpActionQueues(ctx3);
-        Ok(bl20 != null && carrier3 != null && fired3 && OnlyOld("timed", 1) && carrier3.RangedAttack == bl20Rng0 + 1 && OwnedTraitBuffs(carrier3) == 1,
-           "REG.numericPath.fallsThroughW2ToB03W2Timed.BL20.trigger60.timedOnce.traitZero", "fired=" + fired3 + " " + Counters() + " carrierRng=" + bl20Rng0 + "->" + (carrier3 == null ? -1 : carrier3.RangedAttack) + " expect +1");
+        Ok(bl20 != null && carrier3 != null && fired3 && OnlyOld("timed", 1) && carrier3.RangedAttack == bl20Rng0 + 1 && OwnedOldTimedBuffs(carrier3) == 1 && OwnedTraitBuffs(carrier3) == 0,
+           "REG.numericPath.fallsThroughW2ToB03W2Timed.BL20.trigger60.timedOnce.traitZero", "fired=" + fired3 + " " + Counters() + " carrierRng=" + bl20Rng0 + "->" + (carrier3 == null ? -1 : carrier3.RangedAttack) + " expect +1 legacyTimedBuffs=" + (carrier3 == null ? -1 : OwnedOldTimedBuffs(carrier3)) + " w2Buffs=" + (carrier3 == null ? -1 : OwnedTraitBuffs(carrier3)));
 
         var am4 = Get(pool, "AM4");
         Ok(am4 != null && RuleCore.StructuredCostBuffOwnsKeywordForTest(am4, "rally") && !W2OwnsAny(am4), "REG.costOwnerStillOwnsAM4.rally.notW2", "am4=" + (am4 != null));
