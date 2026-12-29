@@ -68,6 +68,18 @@ public static class B473_DamageHeal_Wave4_Assert
         return ctx;
     }
 
+    /// <summary>多回合夹具（会话474 主对话首跑两条红的修正）：`Ctx` 把双方牌库清空 ⇒ 后续 BeginTurn 从空牌库抽牌会吃既有疲劳伤害
+    /// （主树实跑读数：每次空抽扣 5 血），污染督军 HP 断言。这里在进回合前给**双方牌库垫白板牌**（无正文/无触发/不参与任何判定），
+    /// 只隔离「抽牌疲劳」这一项混杂；AM67/TAU6 的 1 点/2 点伤害语义与断言阈值一律不放宽。</summary>
+    static BattleContext CtxWithBlankDecks(List<CardDef> pool, int seed, int each = 24)
+    {
+        var ctx = Ctx(pool, seed);
+        var blank = new CardDef("B473W4_BLANK_DECK", "BlankDeckCard", "unit", "", "common", "Test", 1, 0, 1, 0);
+        for (int p = 0; p < 2; p++)
+            for (int i = 0; i < each; i++) ctx.Players[p].Deck.Add(ctx.NewInstance(blank));
+        return ctx;
+    }
+
     /// <summary>推进到 P0 的第一个回合（Turn=1 ∧ Active=0），与 RuleEngineTest.ToP1Turn(ctx,1) 同一口径。</summary>
     static void EnterFirstTurn(BattleContext ctx)
     {
@@ -112,8 +124,9 @@ public static class B473_DamageHeal_Wave4_Assert
         carrier = null;
         if (ctx == null || card == null || ps == null) return -999;
         ps.Hand.Add(ctx.NewInstance(card));
+        int handIndex = ps.Hand.Count - 1;       // 垫牌夹具会让手牌里已有抽到的白板牌 ⇒ 打出刚追加的 AM67，不写死下标 0
         int landed = -1;
-        int code = RuleCore.PlayCard(ctx, 0, 0, 0, out landed);
+        int code = RuleCore.PlayCard(ctx, 0, handIndex, 0, out landed);
         RuleCore.PumpActionQueues(ctx);
         carrier = landed >= 0 ? OnBoardAt(ps, landed) : null;
         return code;
@@ -340,31 +353,33 @@ public static class B473_DamageHeal_Wave4_Assert
 
         // ---- A：P0 拥有 AM67；P1 场上只有督军（唯一合法目标 ⇒ 每次必打敌方督军 1）----
         ResetCounters();
-        var ctx = Ctx(pool, seed: 41);
+        var ctx = CtxWithBlankDecks(pool, seed: 41);   // 垫白板牌：P1 的 BeginTurn 不再吃空牌库疲劳伤害（AM67 两次各 1 点仍逐次核对）
         EnterFirstTurn(ctx);
         var ps = ctx.Players[0]; var os = ctx.Players[1];
         ps.Energy = 10;
         int w0 = WarlordHp(ctx, 0), w1 = WarlordHp(ctx, 1);
         UnitState carrier;
         int code = PlayAm67(ctx, card, ps, out carrier);
+        int energyAfterPlay = ps.Energy;            // EndTurn 会把能量清零 ⇒ 出牌后立刻取读数（改前在两次回合循环后才读，恒 0）
         int w4AfterPlay = W4Exec;
         RuleCore.EndTurn(ctx);                      // P0 自己的回合结束
         int w4OwnTurnEnd = W4Exec, w1a = WarlordHp(ctx, 1);
         RuleCore.BeginTurn(ctx);                    // 轮到 P1
         int w4AfterBegin = W4Exec;
-        bool activeIsP1 = ctx.Active == 1;
+        int activeAtP1Start = ctx.Active;           // 立刻取读数（改前在 P1 EndTurn 换边后才打印，显示的是 P0 的 0）
+        bool activeIsP1 = activeAtP1Start == 1;
         RuleCore.EndTurn(ctx);                      // P1 的回合结束（不是 AM67 主人的回合）
         int w4OppTurnEnd = W4Exec, w1b = WarlordHp(ctx, 1);
-        Ok(card != null && code == RuleCodes.OK && carrier != null && carrier.Card != null && carrier.Card.Id == "AM67" && ps.Energy == 9 && w4AfterPlay == 0
+        Ok(card != null && code == RuleCodes.OK && carrier != null && carrier.Card != null && carrier.Card.Id == "AM67" && energyAfterPlay == 9 && w4AfterPlay == 0
            && w4OwnTurnEnd == 1 && w1a == w1 - 1 && w4AfterBegin == 1 && activeIsP1 && w4OppTurnEnd == 2 && w1b == w1 - 2
            && WarlordHp(ctx, 0) == w0 && W3Exec == 0 && DhExec == 0 && PilotExec == 0,
            "AM67.eachTurn.ownerP0.firesAtOwnTurnEndAndOpponentTurnEnd.onceEach.exactly1PerTrigger",
-           "code=" + code + " energy=" + ps.Energy + " w4(play,ownEnd,afterBegin,oppEnd)=" + w4AfterPlay + "/" + w4OwnTurnEnd + "/" + w4AfterBegin + "/" + w4OppTurnEnd
-           + " oppW=" + w1a + "/" + w1b + "/" + w1 + " activeAfterBegin=" + ctx.Active + " ownW=" + WarlordHp(ctx, 0) + "/" + w0 + " carrier=" + (carrier == null ? -99 : carrier.Health) + "/" + (carrier == null ? -99 : carrier.MaxHealth));
+           "code=" + code + " energyAfterPlay=" + energyAfterPlay + " (finalEnergy=" + ps.Energy + ") w4(play,ownEnd,afterBegin,oppEnd)=" + w4AfterPlay + "/" + w4OwnTurnEnd + "/" + w4AfterBegin + "/" + w4OppTurnEnd
+           + " oppW=" + w1a + "/" + w1b + "/" + w1 + " activeAtP1Start=" + activeAtP1Start + " ownW=" + WarlordHp(ctx, 0) + "/" + w0 + " carrier=" + (carrier == null ? -99 : carrier.Health) + "/" + (carrier == null ? -99 : carrier.MaxHealth));
 
         // ---- B：P1 拥有 AM67（直接摆上场）；P0 回合结束时它照样触发，打 P0 侧（P0 场上只有督军 ⇒ 必中 P0 督军）----
         ResetCounters();
-        var c2 = Ctx(pool, seed: 42);
+        var c2 = CtxWithBlankDecks(pool, seed: 42);
         EnterFirstTurn(c2);
         var p2 = c2.Players[0]; var o2 = c2.Players[1];
         int w0b = WarlordHp(c2, 0), w1b2 = WarlordHp(c2, 1);
@@ -451,7 +466,7 @@ public static class B473_DamageHeal_Wave4_Assert
     {
         var drone = Get(pool, "TAU6");
         ResetCounters();
-        var ctx = Ctx(pool, seed: 77);
+        var ctx = CtxWithBlankDecks(pool, seed: 77);   // 垫白板牌：P1/P0 的 BeginTurn 不再吃空牌库疲劳（主树首跑：旧路2点+疲劳5=7、己方督军空抽掉5）
         EnterFirstTurn(ctx);
         var ps = ctx.Players[0]; var os = ctx.Players[1];
         int w0 = WarlordHp(ctx, 0), w1 = WarlordHp(ctx, 1);
