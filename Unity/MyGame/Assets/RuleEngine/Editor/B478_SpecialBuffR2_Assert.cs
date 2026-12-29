@@ -1,0 +1,357 @@
+// B478_SpecialBuffR2_Assert.cs — 会话478 · W5-R2「通用非环境附魔模板事件派发」Editor 断言（TAG [B478SB]）
+//
+// 被测产品：
+//   · Core/EnchantmentExecutor_B478.cs — 通用非环境模板（spellType0）派发：trigger31 TurnStartPlayer（BeginTurn 的 turn_start 段）
+//     + trigger190 OtherUnitSummoned（BroadcastWhenCore 的 Deploy 跳）；只派发 W5 白名单已放回行指向的模板。
+//   · Core/StructuredAbility_SpecialBuff.cs — 白名单放回 AM51、BL75 两行。
+// 断言全部走**真实整局路径**（RuleCore.NewBattle / BeginTurn / PlayCard / EndTurn / DeployFree / PumpActionQueues），不直调模板执行器冒充：
+//   AM51（trigger31 → ca70 summon AM5）：打出后挂到己方督军；敌方回合开始不召；下一个己方回合开始 +1 个 Shock Trooper（AM5）；再下一个己方回合 +1（永久模板）。
+//     反例：没打 AM51 的对照局跨 3 个回合 0 个；把同一模板手动挂到**敌方**督军 ⇒ 我方回合开始不召；该督军自己的回合开始才为其召 1 个。
+//   BL75（trigger190 → ca30 ta80 addTrait vulnerable 1）：打出后挂到己方督军；敌方部署 1 个单位 ⇒ 该单位获得 vulnerable 1；
+//     反例：之后己方部署单位不得（actingCardCriteria 只认敌方 minion）；没打 BL75 的对照局部署敌方单位不得。
+//   边界：未放回行 TAU42 的模板 `StructuredSpecialBuffTemplateDispatchEnabledForTest == false`；即使手动挂到督军上，部署事件也不得被 B478 派发（行数 0、新单位无 shield）—— 未放回行保持旧路，不半接管。
+// ⚠️ 本代理只跑 Roslyn 类型检查 + Python 静态自检，**未运行 Unity/Editor**；以下条数/结果均为静态推算，以主对话实跑日志为准。
+using System;
+using System.Collections.Generic;
+using RuleEngine;
+using UnityEngine;
+
+public static class B478_SpecialBuffR2_Assert
+{
+    const string Tag = "[B478SB]";
+    const string Am51Token = "44761bc257d1f1243ac5f6058459ede6";
+    const string Bl75Token = "b15f2dbd58f65b5468f4e0e483cf500a";
+    const string Tau42Token = "bfd9797b5365aa0429914f12ec4d6df2";
+
+    public static int Pass { get; private set; }
+    public static int Fail { get; private set; }
+    public static int Gap { get; private set; }
+
+    static void Ok(bool cond, string name, string detail = "")
+    {
+        if (cond) { Pass++; Debug.Log(Tag + " PASS " + name + (detail == "" ? "" : " | " + detail)); }
+        else { Fail++; Debug.LogError(Tag + " FAIL " + name + " | " + detail); }
+    }
+    static void Try(Action a, string section)
+    {
+        try { a(); }
+        catch (Exception e) { Ok(false, section + ".exception", e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace); }
+    }
+    static CardDef Get(List<CardDef> pool, string id)
+    {
+        if (pool == null) return null;
+        for (int i = 0; i < pool.Count; i++) if (pool[i] != null && pool[i].Id == id) return pool[i];
+        return null;
+    }
+    static void ResetCounters()
+    {
+        RuleCore.ResetStructuredPilotForTest();
+        RuleCore.ResetStructuredDamageHealForTest();
+        RuleCore.ResetStructuredDamageHealWave3ForTest();
+        RuleCore.ResetStructuredDamageHealWave4ForTest();
+        RuleCore.ResetStructuredDrawDeckForTest();
+        RuleCore.ResetStructuredStatCostBuffForTest();
+        RuleCore.ResetStructuredTimedStatBuffForTest();
+        RuleCore.ResetStructuredCostBuffForTest();
+        RuleCore.ResetStructuredTalentGrantForTest();
+        RuleCore.ResetStructuredTraitBuffForTest();
+        RuleCore.ResetStructuredActiveDamageForTest();
+        RuleCore.ResetStructuredManaHandBuffForTest();
+        RuleCore.ResetStructuredSpecialBuffForTest();
+        RuleCore.ResetGenericTemplateDispatchForTest();
+    }
+    static int SbExec { get { return RuleCore.StructuredSpecialBuffExecutionsForTest; } }
+    static int GenRows { get { return RuleCore.GenericTemplateRowsExecutedForTest; } }
+    static int TraitExec { get { return RuleCore.StructuredTraitBuffExecutionsForTest; } }
+    static int TimedExec { get { return RuleCore.StructuredTimedStatBuffExecutionsForTest; } }
+    static int ScbExec { get { return RuleCore.StructuredStatCostBuffExecutionsForTest; } }
+    static int CostExec { get { return RuleCore.StructuredCostBuffExecutionsForTest; } }
+    static int DhExec { get { return RuleCore.StructuredDamageHealExecutionsForTest; } }
+    static int PilotExec { get { return RuleCore.StructuredPilotExecutionsForTest; } }
+    static int DrawExec { get { return RuleCore.StructuredDrawDeckExecutionsForTest; } }
+    static int TgExec { get { return RuleCore.StructuredTalentGrantExecutionsForTest; } }
+    static bool OldStructuredZero() { return TraitExec == 0 && TimedExec == 0 && ScbExec == 0 && CostExec == 0 && DhExec == 0 && PilotExec == 0 && DrawExec == 0 && TgExec == 0; }
+    static string Cnt() { return "w5sb=" + SbExec + " b478rows=" + GenRows + " trait=" + TraitExec + " timed=" + TimedExec + " scb=" + ScbExec + " cost=" + CostExec + " dh=" + DhExec + " pilot=" + PilotExec + " draw=" + DrawExec + " tg=" + TgExec; }
+
+    static readonly string[] PadNames = new string[6];
+    static CardDef Pad(int p, int i)
+    {
+        return new CardDef("B478_PAD_" + p + "_" + i, "Pad", "unit", "", "common", "Test", 1, 0, 1, 0);
+    }
+    static CardDef Troop(string id, string name, string faction)
+    {
+        return new CardDef(id, name, "unit", "", "common", faction, 1, 1, 1, 0);
+    }
+    /// <summary>合成督军（atk3/rng3/hp30/arm3）+ 真卡池；双方牌库各垫 6 张白板防疲劳；Energy=10/10。</summary>
+    static BattleContext NewCtx(List<CardDef> pool, int seed)
+    {
+        // 与 RuleEngineTest.HeroOf 同形：subtype 必须给 "Warlord"（否则督军会掉进「未给兵种」的保留类；B477 的 PlayCard-only 夹具不需要，这里要跑真回合）。
+        var d0 = new List<CardDef> { new CardDef("B478_HERO0", "Hero0", "hero", "", null, "AstraMilitarum", 0, 3, 30, 0, null, subtype: "Warlord") };
+        var d1 = new List<CardDef> { new CardDef("B478_HERO1", "Hero1", "hero", "", null, "Goff", 0, 3, 30, 0, null, subtype: "Warlord") };
+        var ctx = RuleCore.NewBattle(d0, d1, seed: seed, shuffle: false, cardPool: pool);
+        RuleCore.PumpActionQueues(ctx);
+        for (int p = 0; p < 2; p++)
+        {
+            ctx.Players[p].Hand.Clear(); ctx.Players[p].Deck.Clear(); ctx.Players[p].Discard.Clear();
+            ctx.Players[p].Energy = 10; ctx.Players[p].MaxEnergy = 10;
+            for (int i = 0; i < 6; i++) ctx.Players[p].Deck.Add(ctx.NewInstance(Pad(p, i)));
+        }
+        ctx.Active = 0;
+        return ctx;
+    }
+    static int CountOnBoard(BattleContext ctx, int owner, string name)
+    {
+        int n = 0;
+        var b = ctx.Players[owner].Board;
+        for (int s = 0; s < b.Length; s++) if (b[s] != null && b[s].Name == name) n++;
+        return n;
+    }
+    static UnitState FirstOnBoard(BattleContext ctx, int owner, string name)
+    {
+        var b = ctx.Players[owner].Board;
+        for (int s = 0; s < b.Length; s++) if (b[s] != null && b[s].Name == name) return b[s];
+        return null;
+    }
+    static int EnchCount(UnitState u, string token)
+    {
+        var inst = u != null ? u.Instance : null;
+        if (inst == null || inst.ActiveEnchantments == null) return 0;
+        int n = 0;
+        for (int i = 0; i < inst.ActiveEnchantments.Count; i++)
+        {
+            var e = inst.ActiveEnchantments[i];
+            if (e != null && e.Card != null && e.Card.Id == token) n++;
+        }
+        return n;
+    }
+    static int EffCount(UnitState u, string token, int buffType)
+    {
+        var inst = u != null ? u.Instance : null;
+        if (inst == null || inst.ActiveEffects == null) return 0;
+        int n = 0;
+        for (int i = 0; i < inst.ActiveEffects.Count; i++)
+        {
+            var e = inst.ActiveEffects[i];
+            if (e != null && e.EnchantmentCard != null && e.EnchantmentCard.Id == token && e.BuffType == buffType) n++;
+        }
+        return n;
+    }
+    static bool UntilFlag(UnitState u, string token, int buffType)
+    {
+        var inst = u != null ? u.Instance : null;
+        if (inst == null || inst.ActiveEffects == null) return false;
+        for (int i = 0; i < inst.ActiveEffects.Count; i++)
+        {
+            var e = inst.ActiveEffects[i];
+            if (e != null && e.EnchantmentCard != null && e.EnchantmentCard.Id == token && e.BuffType == buffType) return e.UntilEndOfTurn;
+        }
+        return false;
+    }
+    static int PersistentCount(BattleContext ctx, int owner, string triggerOrNull)
+    {
+        int n = 0;
+        if (ctx == null || ctx.PersistentEffects == null) return 0;
+        foreach (var pe in ctx.PersistentEffects)
+        {
+            if (pe == null || pe.Owner != owner) continue;
+            if (triggerOrNull != null && pe.Trigger != triggerOrNull) continue;
+            n++;
+        }
+        return n;
+    }
+    /// <summary>把真模板手动挂到某个督军实例（Enchantments.Attach 是唯一挂载口；只为「敌方载体 / 未放回模板」两类反例造态）。</summary>
+    static bool AttachTemplate(BattleContext ctx, int side, string token, out string why)
+    {
+        why = "";
+        var hero = ctx.Players[side].Warlord; var tmpl = ctx.FindEnchantmentTemplate(token);
+        if (hero == null || hero.Instance == null) { why = "no hero"; return false; }
+        if (tmpl == null) { why = "template not found: " + token; return false; }
+        var eff = Enchantments.Attach(ctx, hero.Instance, tmpl, buffType: Enchantments.BuffTypeEnchantment, source: "B478", acting: null, trait: "");
+        if (eff == null) { why = "Attach returned null"; return false; }
+        return true;
+    }
+    /// <summary>真实免费部署一个单位（走 DeployFree → BroadcastWhen(Deploy) → 撞 B478 的 trigger190 口）。返回落点 Board[slot] 的 UnitState。</summary>
+    static UnitState DeployTroop(BattleContext ctx, int side, string id, string name, out bool placed, out int slot)
+    {
+        var inst = ctx.NewInstance(Troop(id, name, side == 0 ? "Test" : "TestEnemy"));
+        placed = RuleCore.DeployFree(ctx, side, inst, out slot);
+        RuleCore.PumpActionQueues(ctx);
+        if (!placed || slot < 0 || slot >= ctx.Players[side].Board.Length) return null;
+        return ctx.Players[side].Board[slot];
+    }
+
+    // ------------------------------------------------------------------ DATA / 边界
+    static void SectionData(List<CardDef> pool)
+    {
+        Ok(pool != null && pool.Count >= 1142, "DATA.pool.loaded", "pool=" + (pool == null ? -1 : pool.Count));
+        Ok(CardAbilitiesTruth.IsLoaded && CardAbilitiesTruth.Count >= 1351, "DATA.truth.loaded", "count=" + CardAbilitiesTruth.Count);
+        var probe = NewCtx(pool, 47800);
+        var am = probe.FindEnchantmentTemplate(Am51Token); var bl = probe.FindEnchantmentTemplate(Bl75Token); var tau = probe.FindEnchantmentTemplate(Tau42Token);
+        bool enAm = RuleCore.StructuredSpecialBuffTemplateDispatchEnabledForTest(am);
+        bool enBl = RuleCore.StructuredSpecialBuffTemplateDispatchEnabledForTest(bl);
+        bool enTau = RuleCore.StructuredSpecialBuffTemplateDispatchEnabledForTest(tau);
+        bool enNull = RuleCore.StructuredSpecialBuffTemplateDispatchEnabledForTest(null);
+        var poolCard = Get(pool, "AM51");
+        bool enPool = RuleCore.StructuredSpecialBuffTemplateDispatchEnabledForTest(poolCard);
+        Ok(am != null && bl != null && tau != null && enAm && enBl && !enTau && !enNull && !enPool, "GATE.dispatchEnabled.onlyReleasedTemplates.AM51.BL75.notTAU42.notPoolCard",
+           "am=" + (am != null) + " enabled=" + enAm + " bl=" + (bl != null) + " enabled=" + enBl + " tau=" + (tau != null) + " enabled=" + enTau + " null=" + enNull + " poolCard=" + enPool);
+    }
+
+    // ------------------------------------------------------------------ AM51
+    static void SectionAm51Positive(List<CardDef> pool)
+    {
+        ResetCounters();
+        var ctx = NewCtx(pool, 47801);
+        var card = Get(pool, "AM51");
+        RuleCore.BeginTurn(ctx);                               // Turn 1 / P0
+        var ps0 = ctx.Players[0];
+        if (card == null) { Ok(false, "AM51.play.w5Owned.attachedToOwnWarlord", "AM51 missing"); return; }
+        var inst = ctx.NewInstance(card); ps0.Hand.Add(inst); ps0.Energy = 40; ps0.MaxEnergy = 40;
+        int idx = ps0.Hand.Count - 1;
+        int code = RuleCore.PlayCard(ctx, 0, idx, -1, null); RuleCore.PumpActionQueues(ctx);
+        var hero0 = ps0.Warlord;
+        bool paid = code == RuleCodes.OK && ps0.Energy == 40 - card.Cost && !ps0.Hand.Contains(inst);
+        bool attached = EnchCount(hero0, Am51Token) == 1 && EffCount(hero0, Am51Token, 12) == 1 && !UntilFlag(hero0, Am51Token, 12);
+        bool legacy0 = PersistentCount(ctx, 0, null) == 0;
+        Ok(paid && SbExec == 1 && OldStructuredZero() && attached && legacy0, "AM51.play.w5Owned.attachedToOwnWarlord.notLegacy",
+           "code=" + code + " paid=" + paid + " enc=" + EnchCount(hero0, Am51Token) + " eff12=" + EffCount(hero0, Am51Token, 12) + " until=" + UntilFlag(hero0, Am51Token, 12) + " oldPersistent0=" + legacy0 + " " + Cnt());
+        Ok(CountOnBoard(ctx, 0, "Shock Trooper") == 0 && CountOnBoard(ctx, 1, "Shock Trooper") == 0 && GenRows == 0, "AM51.onPlay.noImmediateSummon",
+           "p0=" + CountOnBoard(ctx, 0, "Shock Trooper") + " p1=" + CountOnBoard(ctx, 1, "Shock Trooper") + " " + Cnt());
+
+        RuleCore.EndTurn(ctx); RuleCore.BeginTurn(ctx);        // P1 的回合开始
+        Ok(CountOnBoard(ctx, 0, "Shock Trooper") == 0 && CountOnBoard(ctx, 1, "Shock Trooper") == 0 && GenRows == 0 && EnchCount(ps0.Warlord, Am51Token) == 1,
+           "AM51.enemyTurnStart.noSummonForOwner",
+           "p0=" + CountOnBoard(ctx, 0, "Shock Trooper") + " p1=" + CountOnBoard(ctx, 1, "Shock Trooper") + " enc=" + EnchCount(ps0.Warlord, Am51Token) + " " + Cnt());
+
+        RuleCore.EndTurn(ctx); RuleCore.BeginTurn(ctx);        // P0 的回合开始：应部署 1 个 Shock Trooper
+        var st = FirstOnBoard(ctx, 0, "Shock Trooper");
+        Ok(CountOnBoard(ctx, 0, "Shock Trooper") == 1 && CountOnBoard(ctx, 1, "Shock Trooper") == 0 && GenRows == 1 && EnchCount(ps0.Warlord, Am51Token) == 1,
+           "AM51.nextOwnTurnStart.deploysOneShockTrooper",
+           "p0=" + CountOnBoard(ctx, 0, "Shock Trooper") + " p1=" + CountOnBoard(ctx, 1, "Shock Trooper") + " enc=" + EnchCount(ps0.Warlord, Am51Token) + " " + Cnt());
+        Ok(st != null && st.Card != null && st.Card.Id == "AM5" && st.IsAlive && !st.IsRemnant, "AM51.summonedTrooper.isRealAM5ShockTrooper.aliveOnP0Board",
+           st == null ? "none" : "id=" + st.Card.Id + " name=" + st.Name + " hp=" + st.Health + " atk=" + st.Attack);
+
+        RuleCore.EndTurn(ctx); RuleCore.BeginTurn(ctx);        // P1 第二次回合开始：不再多
+        Ok(CountOnBoard(ctx, 0, "Shock Trooper") == 1 && CountOnBoard(ctx, 1, "Shock Trooper") == 0 && GenRows == 1, "AM51.secondEnemyTurnStart.noExtraSummon",
+           "p0=" + CountOnBoard(ctx, 0, "Shock Trooper") + " p1=" + CountOnBoard(ctx, 1, "Shock Trooper") + " " + Cnt());
+
+        RuleCore.EndTurn(ctx); RuleCore.BeginTurn(ctx);        // P0 第二次回合开始：永久模板 → 再 +1
+        Ok(CountOnBoard(ctx, 0, "Shock Trooper") == 2 && CountOnBoard(ctx, 1, "Shock Trooper") == 0 && GenRows == 2 && EnchCount(ps0.Warlord, Am51Token) == 1 && EffCount(ps0.Warlord, Am51Token, 12) == 1,
+           "AM51.secondOwnTurnStart.deploysAgain.templatePermanent",
+           "p0=" + CountOnBoard(ctx, 0, "Shock Trooper") + " p1=" + CountOnBoard(ctx, 1, "Shock Trooper") + " enc=" + EnchCount(ps0.Warlord, Am51Token) + " eff12=" + EffCount(ps0.Warlord, Am51Token, 12) + " " + Cnt());
+    }
+
+    static void SectionAm51Negative(List<CardDef> pool)
+    {
+        // 对照：没打 AM51 ⇒ 跨 3 个回合双方都 0 个 Shock Trooper，派发口 0 行。
+        ResetCounters();
+        {
+            var ctx = NewCtx(pool, 47802);
+            RuleCore.BeginTurn(ctx);
+            RuleCore.EndTurn(ctx); RuleCore.BeginTurn(ctx);
+            RuleCore.EndTurn(ctx); RuleCore.BeginTurn(ctx);
+            RuleCore.EndTurn(ctx); RuleCore.BeginTurn(ctx);
+            int a = CountOnBoard(ctx, 0, "Shock Trooper"), b = CountOnBoard(ctx, 1, "Shock Trooper");
+            Ok(a == 0 && b == 0 && GenRows == 0 && SbExec == 0, "AM51.control.noTemplate.noSummonAcrossTurns", "p0=" + a + " p1=" + b + " " + Cnt());
+        }
+        // 反例：模板挂在**敌方**督军 ⇒ 我方回合开始不派发（trigger31 只认当前行动方自己的卡）。
+        ResetCounters();
+        {
+            var ctx = NewCtx(pool, 47803);
+            string why;
+            bool att = AttachTemplate(ctx, 1, Am51Token, out why);
+            RuleCore.BeginTurn(ctx);                           // P0 回合开始
+            bool mineTurnNo = CountOnBoard(ctx, 0, "Shock Trooper") == 0 && CountOnBoard(ctx, 1, "Shock Trooper") == 0 && GenRows == 0;
+            Ok(att && mineTurnNo && EnchCount(ctx.Players[1].Warlord, Am51Token) == 1, "AM51.opponentWarlordCarrier.notFiredOnMyTurnStart",
+               "attached=" + att + " why=" + why + " p0=" + CountOnBoard(ctx, 0, "Shock Trooper") + " p1=" + CountOnBoard(ctx, 1, "Shock Trooper") + " " + Cnt());
+            RuleCore.EndTurn(ctx); RuleCore.BeginTurn(ctx);    // P1 自己的回合开始：应为 P1 召 1 个
+            Ok(CountOnBoard(ctx, 1, "Shock Trooper") == 1 && CountOnBoard(ctx, 0, "Shock Trooper") == 0 && GenRows == 1, "AM51.manualEnemyCarrier.firedOnItsOwnTurnStart.forP1",
+               "p0=" + CountOnBoard(ctx, 0, "Shock Trooper") + " p1=" + CountOnBoard(ctx, 1, "Shock Trooper") + " " + Cnt());
+        }
+    }
+
+    // ------------------------------------------------------------------ BL75
+    static void SectionBl75(List<CardDef> pool)
+    {
+        ResetCounters();
+        var ctx = NewCtx(pool, 47810);
+        var card = Get(pool, "BL75");
+        RuleCore.BeginTurn(ctx);                               // Turn 1 / P0
+        var ps0 = ctx.Players[0];
+        if (card == null) { Ok(false, "BL75.play.w5Owned.attachedToOwnWarlord", "BL75 missing"); return; }
+        var inst = ctx.NewInstance(card); ps0.Hand.Add(inst);
+        int idx = ps0.Hand.Count - 1;
+        int code = RuleCore.PlayCard(ctx, 0, idx, -1, null); RuleCore.PumpActionQueues(ctx);
+        var hero0 = ps0.Warlord;
+        bool paid = code == RuleCodes.OK && ps0.Energy == 10 - card.Cost && !ps0.Hand.Contains(inst);
+        bool attached = EnchCount(hero0, Bl75Token) == 1 && EffCount(hero0, Bl75Token, 12) == 1 && !UntilFlag(hero0, Bl75Token, 12);
+        bool legacy0 = PersistentCount(ctx, 0, null) == 0;
+        Ok(paid && SbExec == 1 && OldStructuredZero() && attached && legacy0, "BL75.play.w5Owned.attachedToOwnWarlord.notLegacy",
+           "code=" + code + " paid=" + paid + " enc=" + EnchCount(hero0, Bl75Token) + " eff12=" + EffCount(hero0, Bl75Token, 12) + " oldPersistent0=" + legacy0 + " " + Cnt());
+
+        bool placed; int slot;
+        var enemy = DeployTroop(ctx, 1, "B478_ENEMY_TROOP", "Enemy Troop", out placed, out slot);
+        bool vuln = enemy != null && enemy.Has("vulnerable");
+        int kv = enemy != null ? enemy.KwValue("vulnerable") : -1;
+        Ok(placed && enemy != null && vuln && kv == 1 && GenRows == 1 && !hero0.Has("vulnerable"), "BL75.enemyTroopDeployed.gainsVulnerable1",
+           "placed=" + placed + " slot=" + slot + " vuln=" + vuln + " kw=" + kv + " heroVuln=" + (hero0 != null && hero0.Has("vulnerable")) + " " + Cnt());
+
+        bool placed2; int slot2;
+        var own = DeployTroop(ctx, 0, "B478_OWN_TROOP", "Own Troop", out placed2, out slot2);
+        Ok(placed2 && own != null && !own.Has("vulnerable") && GenRows == 1 && enemy != null && enemy.Has("vulnerable"), "BL75.friendlyTroopDeployed.noVulnerable.gateActingEnemyOnly",
+           "placed=" + placed2 + " ownVuln=" + (own != null && own.Has("vulnerable")) + " enemyStillVuln=" + (enemy != null && enemy.Has("vulnerable")) + " " + Cnt());
+
+        // 对照：没打 BL75 ⇒ 部署敌方部队不得 Vulnerable，派发口 0 行。
+        ResetCounters();
+        {
+            var c2 = NewCtx(pool, 47811);
+            RuleCore.BeginTurn(c2);
+            bool pl; int sl;
+            var en2 = DeployTroop(c2, 1, "B478_ENEMY_TROOP", "Enemy Troop", out pl, out sl);
+            bool v2 = en2 != null && en2.Has("vulnerable");
+            Ok(pl && en2 != null && !v2 && GenRows == 0 && SbExec == 0, "BL75.control.noTemplate.enemyDeploy.noVulnerable", "placed=" + pl + " vuln=" + v2 + " " + Cnt());
+        }
+    }
+
+    // ------------------------------------------------------------------ 未放回模板不派发（TAU42 边界）
+    static void SectionGateUnreleased(List<CardDef> pool)
+    {
+        ResetCounters();
+        var ctx = NewCtx(pool, 47820);
+        RuleCore.BeginTurn(ctx);
+        string why;
+        bool att = AttachTemplate(ctx, 0, Tau42Token, out why);
+        bool pl; int sl;
+        var own = DeployTroop(ctx, 0, "B478_TAU_DRONE_LIKE", "Not A Real Drone Probe", out pl, out sl);
+        bool anyShield = own != null && own.Has("shield");
+        Ok(att && pl && own != null && GenRows == 0 && !anyShield && SbExec == 0, "GATE.TAU42.templateAttachedButRowNotReleased.noGenericDispatch",
+           "attached=" + att + " why=" + why + " placed=" + pl + " shield=" + anyShield + " " + Cnt());
+    }
+
+    public static void Run()
+    {
+        Pass = 0; Fail = 0; Gap = 0;
+        try
+        {
+            var pool = CardDatabase.Load();
+            CardAbilitiesTruth.WarmUp();
+            if (pool == null || pool.Count == 0) { Ok(false, "host.pool.missing"); return; }
+            ResetCounters();
+            Try(delegate { SectionData(pool); }, "DATA");
+            Try(delegate { SectionAm51Positive(pool); }, "AM51_POS");
+            Try(delegate { SectionAm51Negative(pool); }, "AM51_NEG");
+            Try(delegate { SectionBl75(pool); }, "BL75");
+            Try(delegate { SectionGateUnreleased(pool); }, "GATE");
+        }
+        catch (Exception e)
+        {
+            Ok(false, "host.exception", e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace);
+        }
+        finally
+        {
+            ResetCounters();
+            Gap = 0;
+            Debug.Log(Tag + " TOTAL pass=" + Pass + " fail=" + Fail + " gap=" + Gap);
+        }
+    }
+}

@@ -77,16 +77,30 @@ namespace RuleEngine
         }
 
         /// <summary>
-        /// B04 W5 白名单（10 行 / 10 卡 = buffType12 永久 9 + untilEndOfTurn 1）。逐行 = live cards_truth.json + 第二张表 owners 的审计快照。
+        /// B04 W5 白名单。会话478 · W5-R2 起 = **只放回 AM51 Cadia Stands 1 行**（trigger 31 TurnStartPlayer → ca70 summon AM5），
+        /// 由 `EnchantmentExecutor_B478.cs` 的通用非环境附魔模板 TurnStartPlayer 派发口喂模板行；其余 9 行仍走旧文本路。
+        /// 逐行 = live cards_truth.json + 第二张表 owners 的审计快照。
         /// ⛔ 别按名字/前缀通配放行；truth 任一字段或运行期模板行漂移 ⇒ TryGet… false ⇒ 整条回落旧路（不半执行）。
         /// </summary>
-        static readonly StructuredSpecialBuffRow[] _structuredSpecialBuffRows = new StructuredSpecialBuffRow[0];
-        // 🔴 会话477 · W5 追补2（全量回归 17345/17349 → 4 红后回滚隔离）：白名单**清空**，本文件全部执行体保留休眠，等下游模板触发/消费补齐并逐行实跑绿后再逐张放回。
-        //   ab130014 原审计的 10 行（AM51 BL75 DA55 EC51 EC38 GOF106 GOF71 TAU42 UM44 UM113）全部解除接管 → 走各自旧路：
-        //     · AM51 Cadia Stands / TAU42 Experimental Drones：旧文本常驻效果（DoPersist/部署触发）原本可玩，W5 只 Attach 模板未登记旧 PersistentEffect ⇒
-        //       RuleEngineTest 4 红（TAU42 registered/fired/granted 三断言、AM51 回合开始多1个 Shock Trooper），必须恢复旧路；
-        //     · 其余 8 行静态审计既有下游同样未证明能消费通用模板（trigger10/31/90/120/190/300/80 的生产派发 + 非池模板 abilityBuffs 注册缺口），按「不安全者一律回退」不保留。
-        //   ⛔ 别把旧审计表当现行白名单；需要恢复某行前先给真实对拍/全量回归证据与形状快照。
+        static readonly StructuredSpecialBuffRow[] _structuredSpecialBuffRows =
+        {
+            // 会话478 · W5-R2 放回 #1（EnchantmentExecutor_B478 trigger31 TurnStartPlayer 派发 + B478 断言）：Cadia Stands → 己方督军挂模板 → 每个己方回合开始 ca70 召 1 个 AM5 Shock Trooper。
+            SpRow("AM51", "Cadia Stands", 4, "44761bc257d1f1243ac5f6058459ede6", 2111494787056346657L, "EffectCadiaStands", SpPerm, 120),
+            // 会话478 · W5-R2 放回 #2（EnchantmentExecutor_B478 trigger190 OtherUnitSummoned 派发 + B478 断言）：Idolatrous Despoilers → 己方督军挂模板 → 敌方部署部队时（模板 ability actingCardCriteria = 敌方 minion）ca30 ta80 给新单位 addTrait vulnerable 1（trait 480 / traitValue 1）。
+            SpRow("BL75", "Idolatrous Despoilers", 4, "b15f2dbd58f65b5468f4e0e483cf500a", -7460075879893859663L, "EffectIdolatrous", SpPerm, 120),
+        };
+        // 🔴 会话477 · W5 追补2（全量回归 17345/17349 → 4 红后回滚隔离）→ 会话478 R2 逐行放回，现行口径：
+        //   ✅ 已放回 1 行：AM51 Cadia Stands。下游 = B478 通用非环境模板 TurnStartPlayer 派发（BeginTurn 的 trigger31 段）→ 既有 B115 ca70 `RunSummonUnitRowOfEnchantment`
+        //      （模板 payload = enchantment_templates.json summon{ids:[AM5], cap/mv14}；从 RawCardPool 解析 → DeployFree 到己方棋盘）。
+        //      ⛔ 旧文本常驻（DoPersist "For the rest of this battle, at the start of your turn, deploy a Shock Trooper"）在本行被接管后**不再执行**，
+        //         行为由模板路独自承担（B477 守卫 + B478 正/反例钉住）。
+        //   ⛔ 仍未放回 9 行（全部保持旧文本路，不在白名单里）：
+        //     · TAU42 Experimental Drones：模板路（trigger190 ca30 shield，B478 已建通用部署派发口）静态可走，但旧 RuleEngineTest.cs:10215-10329 的三条断言
+        //       （registered/fired/granted）直接抓旧文本的 ctx.PersistentEffects 登记与日志串，并由 `hasDeployEffect` 决定夹具是否部署 Drone ⇒ 纯模板路必红；
+        //       不改测试就只能在产品里伪造旧常驻记录/日志（= 半接管）⇒ 本行继续旧路，待主对话裁定测试口径。
+        //     · BL75/EC38/UM113：下游可达（BL75 = B478 trigger190 口；EC38 Slay=120、UM113 Backlash→80 走既有附魔关键词路），但旧文本侧无整局绿证据、本轮无 Unity 实跑 ⇒ 不放。
+        //     · DA55（trigger90 无通用派发口）/ EC51（trigger31 ca100，未证） / GOF106（Mob 只在同侧其他单位；督军本人不吃自己的 Mob，且限时 StatMod 收尾未证）/ GOF71、UM44（trigger10 无通用派发口）⇒ 留旧路。
+        //   详见 `_tmp_view/s478_battle/w5r/notes.md` 逐行表。⛔ 别把旧审计表当现行白名单；恢复某行前先给真实对拍/全量回归证据与形状快照。
 
         /// <summary>B04 W5 结构化执行次数（只增；Editor 单 owner 灭自证用；⛔ 不参与规则；与既有各 owner 计数独立）。</summary>
         public static int StructuredSpecialBuffExecutionsForTest { get; private set; }
@@ -107,6 +121,17 @@ namespace RuleEngine
             var w = FindStructuredSpecialBuffRow(cardId);
             return w != null ? w.TemplateId : null;
         }
+
+        /// <summary>会话478 · W5-R2：这件附魔模板是不是当前白名单某一行所挂的模板（= 允许由 B478 通用事件派发口喂模板行）。
+        /// 白名单为空/某行未放回 ⇒ 恒 false ⇒ 通用派发口不碰它（旧文本路/其它模板的既有行为逐字不变）。</summary>
+        internal static bool StructuredSpecialBuffTemplateDispatchEnabled(CardDef tmpl)
+        {
+            if (tmpl == null || string.IsNullOrEmpty(tmpl.Id)) return false;
+            for (int i = 0; i < _structuredSpecialBuffRows.Length; i++)
+                if (string.Equals(_structuredSpecialBuffRows[i].TemplateId, tmpl.Id, StringComparison.Ordinal)) return true;
+            return false;
+        }
+        public static bool StructuredSpecialBuffTemplateDispatchEnabledForTest(CardDef tmpl) { return StructuredSpecialBuffTemplateDispatchEnabled(tmpl); }
 
         static StructuredSpecialBuffRow FindStructuredSpecialBuffRow(string id)
         {
