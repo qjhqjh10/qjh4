@@ -1,4 +1,12 @@
-// ArtOverflow.shader — 大图档「原版 CardImage 单层」的等价物（`_artFront` 专用）。
+// ArtOverflow.shader — 大图档「原版 CardImage 单层」的等价物（**框下 `_art` 专用**；会话475 现状）。
+//
+// 会话475 现行分工（大图档 ∧ 单位卡；`Core/CardView.cs` 的 `ArtFullBoardMesh` / `BigArtScreenScale` 上方订正）：
+//   · 几何：`_art`（框下）与 `_artFront`（框上）共用**未裁整板**（ArtBoard × BigArtScreenScale、中心 Front 局部 −0.044、全幅 UV 0..1）—— 原版放大后不裁几何。
+//   · 材质：框下 `_art` 挂本 shader（`_ClampOn=1` + BIG `_ClampUv`）⇒ 矩形内 α 顶到 1、整幅不透明；
+//           框上 `_artFront` 挂 `CardPresentation/CardSprite`（直通贴图真 α，预乘混合）⇒ 只有贴图 α>0 的剑/光环/肩甲/披风剪影压在卡框上
+//           （等价原版 CardFrame 上的 SoftMaskScript：MaskArea=CardImage、AlphaMask=sprite.texture、FlipAlphaMask=1 把框在剪影处挖空）。
+//   · 原版只有一层 CardImage（先画，在框下），框自己被立绘 alpha 挖空；D4 用「框下 ArtOverflow 填内 + 框上真α剪影」复现同一可见结果。
+//   ⚠️ 框下 `_art` 在矩形外也按本算式保留贴图 α（与原版单层一致）；因 `_artFront` 同时画剪影，`_artFront` 真α 叠加处半透明边缘略比单层厚（亚像素级残差，见 notes）。
 //
 // 判据（一手，原版反编译/反汇编，全文见 CardView.ClampRangeSmall 的 doc 与 资料/普查产出_1024d/X1_三处判据补查.md）：
 //   原版 `CardImage`（Image + 材质 `Card Image Overflow`，shader `Everguild/Card ImageUI`）只有**一层** RGBA：

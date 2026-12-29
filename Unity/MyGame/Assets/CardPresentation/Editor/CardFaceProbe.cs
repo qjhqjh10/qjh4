@@ -2021,13 +2021,16 @@ public static class CardFaceProbe
         //   矩形内顶 α 改由 ArtOverflow 材质的 `_ClampUv` 做）⇒ 参考网格一律按 0 建。倍率门控的判据不变。
         // 🆕 2026-12-29（会话 473 再订正）：① 大图档前景网格 `clampKind 0`（整张立绘、不几何裁到 BIG 矩形）；
         //   ② 单位卡大图的屏上倍率/中心抬升 = 原版真机实测的 `BigArtScreenScale` / `BigArtScreenDy`（不是 1.27×我们的板）。
-        var u127 = CardView.ArtMeshForTest(artU, CardView.BigArtScreenScale, null, false, 0, 1f, CardView.BigArtScreenDy);
+        // 🆕 2026-12-30（会话475）：单位卡大图生产网格 = **未裁整板** `ArtFullBoardMesh(art, BigArtScreenScale, 1, BigArtScreenDy=0)`；
+        //   旧参考 `ArtMeshForTest(artU, BigArtScreenScale, null,false,0,1,BigArtScreenDy)` 是 473 裁到卡体矩形再反算 UV 的近似（会切掉剑尖）⇒ 换成未裁整板参考。
+        //   战术/防御仍走旧 `ArtMeshInFrame`（非单位卡行为不变）；「1.27 参考」用 `BigArtScale=1.27`（= `DebugDisableBigArtScaleGate` 打开时 `ArtScaleFor` 的值）。
+        var u127 = CardView.ArtFullBoardMeshForTest(artU, CardView.BigArtScreenScale, 1f, CardView.BigArtScreenDy);
         var u100 = CardView.ArtMeshForTest(artU, 1f, null, false, 0);
-        var t127 = CardView.ArtMeshForTest(artT, CardView.BigArtScreenScale, null, false, 0,
+        var t127 = CardView.ArtMeshForTest(artT, CardView.BigArtScale, null, false, 0,
                                            CardView.TacticArtScale, CardView.TacticArtDy);
         var t100 = CardView.ArtMeshForTest(artT, 1f, null, false, 0,
                                            CardView.TacticArtScale, CardView.TacticArtDy);
-        var d127 = CardView.ArtMeshForTest(artD, CardView.BigArtScreenScale, null, false, 0,
+        var d127 = CardView.ArtMeshForTest(artD, CardView.BigArtScale, null, false, 0,
                                            CardView.TacticArtScale, CardView.TacticArtDy);
         var d100 = CardView.ArtMeshForTest(artD, 1f, null, false, 0,
                                            CardView.TacticArtScale, CardView.TacticArtDy);

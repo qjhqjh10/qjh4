@@ -11538,6 +11538,55 @@ namespace CardPresentation
             return m;
         }
 
+        // ==================================================================
+        //  🆕 2026-12-30（会话475）**未裁整板** —— 原版大图单位卡 `CardImage` 的真实几何
+        // ==================================================================
+        // 原版只有一块 `CardImage` 方板（RectTransform 2.7484²、pivot 居中、Front 局部 y −0.044），
+        // ChangeState(Big) 只把 localScale 乘 1.27；**没有任何 Mask/RectMask 把几何裁进卡体**。
+        // 矩形内由 `_Clamp_Range`（`_art` 的 ArtOverflow `_ClampUv`）把贴图 α 顶到 1；矩形外沿用贴图自己的 α
+        // （`art_um47.png` 的 alpha 仅覆盖剑/光环/肩甲/披风等越框剪影）⇒ 剑尖自然伸出卡体上沿并在框上可见
+        // （原版靠 CardFrame 上的 SoftMaskScript：MaskArea=CardImage、AlphaMask=sprite.texture、FlipAlphaMask=1 把框在剪影处挖空；
+        //  D4 用同一张贴图的 `_artFront`（CardSprite 真 α）压在框上等价实现）。
+        // 我们此前 `ArtMeshInFrame` 无条件把板夹进 Front 局部 ±Width/2×±Height/2 并反算 UV ⇒ 丢掉板外圈顶点与 UV，剑尖被平切。
+        // 本函数只给「大图档 ∧ 单位卡」用：几何 = `ArtBoard` 原样（尺寸 aw/ah × ArtCoverMargin × artScale，中心 cy=ArtUnitY+typeDy），
+        // UV = 全幅 0..1（不再按裁剪反算）。板尺寸/中心仍只走 `ArtBoard` 一份（与 `ArtUvAt`/`FrameMesh` uv2 同源）。
+        // ⚠️ 缓存单独一份字典：旧的 `ArtMeshInFrame` 条目（裁剪后 + 反算 UV）绝不能被这里复用，反之亦然。
+        static readonly Dictionary<int, Mesh> _artBoardMeshCache = new Dictionary<int, Mesh>();
+
+        /// <summary>会话475：**未裁整板**网格（BL/BR/TR/TL、UV=(0,0)(1,0)(1,1)(0,1)、绕板心居中）。仅大图单位卡生产路径使用。</summary>
+        static Mesh ArtFullBoardMesh(Texture2D art, float artScale, float typeScale = 1f, float typeDy = 0f)
+        {
+            int aspectKey = (art != null && art.height > 0)
+                ? Mathf.RoundToInt(art.width / (float)art.height * 1000f) : 0;
+            int key = unchecked(aspectKey * 486187739 + Mathf.RoundToInt(artScale * 10000f) * 7919);
+            key = unchecked(key * 397 + Mathf.RoundToInt(typeScale * 10000f));
+            key = unchecked(key * 397 + Mathf.RoundToInt(typeDy * 10000f));
+            Mesh cached;
+            if (_artBoardMeshCache.TryGetValue(key, out cached) && cached != null) return cached;
+
+            ArtBoard(art, artScale, out float w, out float h, out float cy, typeScale, typeDy);
+            var m = new Mesh { name = "CardArtFullBoard" };
+            m.vertices = new[]
+            {
+                new Vector3(-w * 0.5f, cy - h * 0.5f, 0f), new Vector3(w * 0.5f, cy - h * 0.5f, 0f),
+                new Vector3(w * 0.5f, cy + h * 0.5f, 0f),  new Vector3(-w * 0.5f, cy + h * 0.5f, 0f),
+            };
+            m.uv = new[]
+            {
+                new Vector2(0f, 0f), new Vector2(1f, 0f),
+                new Vector2(1f, 1f), new Vector2(0f, 1f),
+            };
+            m.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+            m.RecalculateBounds();
+            _artBoardMeshCache[key] = m;
+            return m;
+        }
+
+        /// <summary>自检用（会话475）：**未裁整板**参考网格（与生产 `ArtFullBoardMesh` 同一函数）。
+        /// `typeScale/typeDy` 不传 = 单位卡口径（1 / 0）。</summary>
+        public static Mesh ArtFullBoardMeshForTest(Texture2D art, float artScale, float typeScale = 1f, float typeDy = 0f)
+            => ArtFullBoardMesh(art, artScale, typeScale, typeDy);
+
         /// <summary>自检用：原版 `_Clamp_Range` 换算到**这张立绘 PNG 的局部 UV**（判据见 `ArtClampUv01`）。
         /// 返回 false = 这张图不在实测两族里（**没套硬矩形**，别读成通过）。</summary>
         public static bool ArtClampWindowForTest(Texture2D art, bool big, out Vector4 uv01)
@@ -12541,14 +12590,36 @@ namespace CardPresentation
         // 预测视在板 ≈478×729 px / 0.712 px/纹素（原版实测 475×725 / 0.705–0.708，差 <1%）。⇒ 没有 0.828 倍的运行时缩水；
         // 「以卡体为窗裁放大板 + 反算 UV」才是 meshBounds 恒等于卡体的原因，S 在裁剪区仍近似线性有效。y 向残余（旧记 +0.191）
         // 与裁剪后「视在中心」的口径有关，尚未用投影到屏的探针复现，故保留实测常量与 r3 已验收观感（详见 `_tmp_view/s474_res/notes.md`）。
+        // 🔴 **2026-12-30（会话475）复核订正 —— 第三轮那条「圆心/中心抬升 D=0.039」是拿被裁后的可见框读数反推出来的**：
+        //   ① 原版 `CardImageController.ChangeState(Big)`（`d:/2/tools/decomp_full/CardImageController__ChangeState.c` BIG 支）
+        //      只把 `localScale` 写成 `originalImageScale × bigSizeMultiplier`（三轴同乘；raw 反编译 `fVar14/fVar8/fVar7` 都是乘 `*(float*)(this+0x20)`），
+        //      **不动 `localPosition`**；`SetImage` 首次记下的 `orignalImagePosition` = prefab 的 `CardImage.localPosition`（Front 局部 y **−0.044**；
+        //      `CardUI.prefab` RectTransform `m_AnchoredPosition {0,−0.044}`，pivot (0.5,0.5) ⇒ 绕中心放大后中心仍是 −0.044）。
+        //      `CardScalesByCardType.asset`：`Minion(0)→1`、`Hero(10)→1`、`Tactic(20)→0.61` ⇒ 单位卡 `originalImageScale=(1,1,1)`，Big 目标 = ×1.27。
+        //   ② 1600×900 稳态截图连续亚像素配准（把 `art_um47.png` 的 RGB 按 (s,tx,ty) 双线性重采样后与截图做 NCC；正面胸甲/左臂/腹部/脸四块 NCC≥0.998）：
+        //      · 原版 `o01_orig_current.png`：s=**0.71281** px/纹素、tx=**560.59**、ty=**27.98**（四块均值，逐块 s 0.7124–0.7132）
+        //      · D4 最终 `c03_cards_detail_final.png`：s=**0.71281**、tx=**560.87**、ty=**19.60**
+        //      ⇒ 两者 px/纹素相同（<0.02%）；D4 只是整幅高 8.38px、右 0.27px（忽略不计）。`0.039×208.66=8.14px` 正是 `Dy=0.039` 抬起的量。
+        //      ⇒ **Dy 归零**（原版中心不随放大移动）。按模型反推：`F_D=208.66`、`F_O=209.11` px/卡单位；S=1.224 下 3.498603×208.66/1024=**0.71291**
+        //      px/纹素，与实测 0.71281 差 0.014% ⇒ **S 保持 1.224**。原版 prefab 名义值 `1.27/1.04=1.22115`（板高 3.490468）比 1.224 小 0.233%（整高≈1.7px），
+        //      但在测量噪声内且 1.224 的屏上 px/纹素与原版逐块同值，不改成名义值。
+        //   ③ 结构根因不在常量：`ArtMeshInFrame` 无条件把立绘板几何裁进 Front 局部 `[−Width/2,Width/2]×[−Height/2,Height/2]`
+        //      （会话473 注释自称「近似」「仍只保留卡体矩形收边」）；原版 `CardImage` 的那张 Image **从不裁几何**：只有一块放大的方板，
+        //      shader `_Clamp_Range` 只在 UV 矩形内把 α 顶到 1（`mad_sat`），矩形外沿用贴图 alpha（`art_um47.png` 的 alpha 只在剑/光环/肩甲/披风为实）
+        //      ⇒ 剑尖/肩甲是板自身的像素自然伸到卡体上沿之外。D4 把网格裁到卡体后，这些顶点连同 UV 被直接丢掉 → 剑尖在矩形边被直线切平。
+        //   ④ 会话475 起：大图档 **单位卡**（`bigState && d.isUnit`）的 `_artFront` 与框下 `_art` 共用 `ArtFullBoardMesh`（= `ArtBoard` 整块 ×S + 全幅 UV 0..1，**不裁**）；
+        //      `_art` 挂 `ArtOverflow` + BIG `_ClampUv` 负责矩形内不透明与框下内容，`_artFront` 用默认 `CardSprite` 真 alpha 把同一块板的剪影压在框上。
+        //      非单位卡、useOverDraw=false、BigCardOverdraw=false、小卡仍走原有 `ArtMeshInFrame` 路径不动。
         public const float BigArtScreenScale = 1.224f;
-        public const float BigArtScreenDy = 0.039f;
+        /// <summary>单位卡大图中心相对 Front 局部基准 <see cref="ArtUnitY"/>（−0.044）的附加抬升 = **0**。
+        /// 原版放大绕 pivot 居中、不改 localPosition；早先的 0.039 是裁剪后可见框造成的 8.1px 误抬（见上方会话475订正）。</summary>
+        public const float BigArtScreenDy = 0f;
 
         /// <summary>大图档前景层的实际缩放（单位卡 = 屏上实测的 <see cref="BigArtScreenScale"/>；其余仍走 <see cref="ArtScaleFor"/>）。</summary>
         static float ArtFrontScaleFor(CardData d, bool bigState)
             => (d.isUnit && bigState) ? BigArtScreenScale : ArtScaleFor(d, bigState);
 
-        /// <summary>大图档前景层的中心 y：单位卡在大图档抬到实测的 +0.189（= −0.044 + <see cref="BigArtScreenDy"/>）。</summary>
+        /// <summary>大图档前景层的中心 y：单位卡维持原版 prefab 的 Front 局部 −0.044（= `ArtUnitY` + `BigArtScreenDy`=0），不抬高。</summary>
         static float ArtFrontBigDyFor(CardData d, float dy) => d.isUnit ? dy + BigArtScreenDy : dy;
 
         /// <summary>`_art`（底层完整插图）的硬矩形档位 —— **恒 0（不套）**，单位卡与战术/防御卡一视同仁。
@@ -12612,15 +12683,29 @@ namespace CardPresentation
         /// 旧版这里传 `clampKind: 2` 会把前景网格（连同 UV）缩进 BIG 矩形 ⇒ 剑尖/肩甲被一条直线硬切
         /// （用户报的「大图插图超出卡框就被截掉了」）。现在大图档：`clampKind: 0`（不裁），倍率照旧
         /// `ArtScaleFor(d, true)`；「矩形内顶到不透明」改由材质 `_ClampUv` 在片元里做（`ArtOverflow.shader`）。
-        /// 网格仍只保留 `ArtMeshInFrame` 那条通用的**卡体矩形**收边（原版可见范围同样是卡体矩形内）。</para>
+        /// ⚠️ **会话475 再订正**：上面「仍只保留卡体矩形收边（原版可见范围同样是卡体矩形内）」**错了** —— 原版卡体矩形外仍保留贴图 α 的剪影
+        /// （剑尖/光环/肩甲），且 `ArtMeshInFrame` 的几何裁切会把最顶端那截顶点/UV 真丢掉（`art_um47.png` alpha≥128 顶到纹素 y=5，越出卡体上沿）。
+        /// 现在**大图单位卡**（`bigState && d.isUnit`）整条走 <see cref="ArtFullBoardMesh"/>：未裁整板 ×<see cref="BigArtScreenScale"/>、中心
+        /// <see cref="ArtUnitY"/>（+0）、全幅 UV 0..1；矩形内不透明由框下 `_art` 的 ArtOverflow `_ClampUv` 做，越框剪影由 `_artFront` 的贴图 α 压框。
+        /// </para>
         /// <para>小图档那支不动：`frameTex` + `clipWindow: !d.isUnit` + `clampKind: 1`（opt-in `UseFrontLayer` / 补间回缩用）。
+        /// 非单位卡的大图档支也不动（仍旧 `ArtMeshInFrame`，不是未裁整板）。</para>
         /// <para>🆕 2026-10-24（`E9`）：卡型倍率/偏移（非单位卡 `0.61` / `+0.5`）两支都传。</para></summary>
         static Mesh ArtFrontMeshFor(CardData d, Texture2D artTex, Texture2D frameTex, bool bigState, float dy)
-            => bigState
+        {
+            // 🆕 2026-12-30（会话475）：**大图档 ∧ 单位卡** → 原版真实几何 = 未裁整板（ArtFullBoardMesh，全幅 UV）。
+            //   原版 CardImage 从不裁几何；矩形内 α→1 由框下 `_art` 的 ArtOverflow `_ClampUv` 做，矩形外由贴图 α 决定
+            //   （`_artFront` 以 CardSprite 真 α 压在框上 = 原版 SoftMask 把框在剪影处挖空的等价）。见 BigArtScreenScale 上方订正。
+            //   ⛔ 这里不能再走 ArtMeshInFrame：它会把板裁到 Front 局部 ±W/2×±H/2 并丢掉越框顶点/UV ⇒ 剑尖平切。
+            //   非单位卡（战术/防御）bigState 支照旧（旧 ArtMeshInFrame 路径，行为逐顶点不变）；小图档两支也照旧。
+            if (bigState && d.isUnit)
+                return ArtFullBoardMesh(artTex, ArtFrontScaleFor(d, true), ArtTypeScaleFor(d), ArtFrontBigDyFor(d, dy));
+            return bigState
                 ? ArtMeshInFrame(artTex, ArtFrontScaleFor(d, true), null, false, 0, null,
                                  ArtTypeScaleFor(d), ArtFrontBigDyFor(d, dy))
                 : ArtMeshInFrame(artTex, ArtScaleFor(d, false), frameTex, clipWindow: !d.isUnit, clampKind: 1,
                                  clampRange: null, typeScale: ArtTypeScaleFor(d), typeDy: dy);
+        }
 
         const string ArtOverflowShaderName = "CardPresentation/ArtOverflow";
 
@@ -12724,9 +12809,11 @@ namespace CardPresentation
             bool bigState = BigImageState;
             var amf = _art.GetComponent<MeshFilter>();
             bool bigUnder = bigState && _artFront != null;   // 会话 473：大图档框下 `_art` 用大图实测几何（与前景同一块）
+            // 🆕 2026-12-30（会话475）：大图档框下 `_art` 与 `_artFront` 共用**同一份** `ArtFrontMeshFor` 网格。
+            //   单位卡 = `ArtFullBoardMesh` 未裁整板（旧码这里直接调 `ArtMeshInFrame` 会把 `_art` 也裁成卡体矩形，
+            //   即使前景修好，框下底层仍缺越框像素）；非单位卡仍是旧 `ArtMeshInFrame` 那一支（逐顶点不变）。
             if (amf != null) amf.sharedMesh = bigUnder
-                ? ArtMeshInFrame(_artTexBuilt, ArtFrontScaleFor(_builtData, true), null, false, 0, null,
-                                 ArtTypeScaleFor(_builtData), ArtFrontBigDyFor(_builtData, ArtDyFor(_builtData)))
+                ? ArtFrontMeshFor(_builtData, _artTexBuilt, _frameTex, bigState, ArtDyFor(_builtData))
                 : ArtLayerMeshFor(_builtData, _artTexBuilt, _frameTex, bigState, ArtDyFor(_builtData));
             if (_frame != null)
             {
@@ -12859,7 +12946,11 @@ namespace CardPresentation
             // 结构取**目标那一支**：单位卡两支的 `clipWindow` 都是 false ⇒ 只有倍率与矩形在动。
             // 🆕 2026-12-29（会话 473）：网格**不再几何裁到 `_Clamp_Range`**（原版只提升 α、不裁画面，且几何裁会切掉
             //    外溢剪影）。矩形改为在材质里连续插值（模拟原版 `DOColor(_Clamp_Range)`）：贴图局部 uv 的小→大之间按 kk 取值。
-            var mesh = ArtMeshInFrame(_artTexBuilt, scale,
+            // 🆕 2026-12-30（会话475）：补间中间态同样走**未裁整板**（原版 `DOScale` 只缩 transform，不会越缩越被卡体裁平）。
+            //   补间只在单位卡走（`ApplyBigStateAxes` 的入口闸 `_builtData.isUnit`）；非单位仍走旧的 `ArtMeshInFrame`。
+            var mesh = _builtData.isUnit
+                ? ArtFullBoardMesh(_artTexBuilt, scale, ArtTypeScaleFor(_builtData), dyK)
+                : ArtMeshInFrame(_artTexBuilt, scale,
                                       null,
                                       clipWindow: false,
                                       clampKind: 0,

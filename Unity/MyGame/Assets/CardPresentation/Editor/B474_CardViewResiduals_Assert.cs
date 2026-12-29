@@ -1,9 +1,10 @@
 // B474_CardViewResiduals_Assert.cs — 会话474 · `Core/CardView.cs` 两项残余的**源码/常量级**守卫（只读，不建窗、不跑游戏）
 //
-//   R3（已改）：`[CardView][BigArtProbe]` 一次性诊断日志默认不再刷 —— 只在显式环境变量 `WF_BIGART_PROBE=1`（或 `true`）时打；
-//                大图几何常量 `BigArtScreenScale=1.224f` / `BigArtScreenDy=0.039f` **保持不动**（r3 最终观感已验收；
-//                会话474 只读复核把「0.828×运行时缩放」归因为 1600×900 实拍屏 px ↔ 1920×1080 设计 px 的换算混用，
-//                详见 `_tmp_view/s474_res/notes.md`；没有经过真 Player 复测之前不改常量/公式）。
+//   R3（已改）：`[CardView][BigArtProbe]` 一次性诊断日志默认不再刷 —— 只在显式环境变量 `WF_BIGART_PROBE=1`（或 `true`）时打。
+//                ⚠️ **会话475 订正旧 R3c/R3d**：474 曾把 `BigArtScreenDy=0.039` 锁住；475 读到原版 `ChangeState(Big)` 只乘 localScale 不改位置
+//                （中心留 Front 局部 −0.044），且 1600×900 截图逐块亚像素配准：原版 ty=27.98、D4 最终 ty=19.60（D4 高 8.38px ≈ 0.039×208.66），
+//                px/纹素同为 0.71281 ⇒ **Dy 改 0、Scale 保持 1.224**；同时大图单位卡改用未裁整板 `ArtFullBoardMesh`（见 B475）。
+//                R3d 的预期板中心从 −0.005 订正为 −0.044（板尺寸不变），不再把 `ArtMeshInFrame` 的裁后 bounds 当产品读数。
 //   R2（未改，留观）：小卡（收藏张牌/异画格 `CardView.Create(cellT,data,"CollectionCard_i")`，默认 `CardUse.Standard`）
 //                `_bigImage=false` + `UseFrontLayer` 出厂 false ⇒ `Build` 里 `_artFront` 条件不成立（不建前景抠图层）。
 //                `SetHoverHighlight` 只写 SDF 软光/影层材质的 `_Outline` 颜色，不切层、不动网格/队列。故当前树没有能让
@@ -65,18 +66,22 @@ public static class B474_CardViewResiduals_Assert
                   $"R3b 非注释代码里 `[CardView][BigArtProbe]` 的 `Debug.Log` **恰一处**（行 {iLog + 1}，非注释 {nLog} 处）且在闸后 {iLog - iGateCond} 行内 ⇒ 未设 `WF_BIGART_PROBE=1` 时整段不打；"
                 + "🧨 把条件删掉/把 Debug.Log 挪出 if ⇒ 行序或计数 ⇒ 红");
 
-            // ---- R3c：常量保持（r3 已验收观感；根因分析见 notes，未复测不改）----
-            Check(CardView.BigArtScreenScale == 1.224f && CardView.BigArtScreenDy == 0.039f,
-                  $"R3c 大图经验常量保持 `BigArtScreenScale=1.224f` / `BigArtScreenDy=0.039f`（实得 {CardView.BigArtScreenScale}f / {CardView.BigArtScreenDy}f）"
-                + " —— 会话474 只读分析未做真机复测，⛔ 不改已验收 r3 的观感");
+            // ---- R3c：常量 —— ⚠️ 会话475 按原版 prefab + 1600×900 像素配准订正（旧锁 1.224/0.039 是裁剪后可见框的近似口径）----
+            //   原版 `ChangeState(Big)` 只乘 localScale（×1.27），不动 localPosition（中心维持 Front 局部 −0.044）；
+            //   实测 D4 最终 e000a812 的立绘整幅比原版高 8.38px，而 0.039×208.66=8.14px ⇒ Dy 应为 0（不是 0.039）。
+            //   缩放实测与原版同 px/纹素（0.71281 vs 0.71281）⇒ S=1.224 保持。详见 `_tmp_view/s475_bigart/notes.md`。
+            Check(CardView.BigArtScreenScale == 1.224f && CardView.BigArtScreenDy == 0f,
+                  $"R3c 大图常量 = `BigArtScreenScale=1.224f` / `BigArtScreenDy=0f`（会话475 订正；实得 {CardView.BigArtScreenScale}f / {CardView.BigArtScreenDy}f）"
+                + " —— 旧锁的 0.039 是裁剪后可见框反推的误抬（D4 实测高 8.38px = 0.039×F）");
             // 仅用公共常量做几何复核（不需建卡）：671×1024 单位卡在最终常量下 ArtBoard = 1.8727×S 宽、2.8583×S 高、中心 y=−0.044+D
             float wBoard = 2.7484f * (671f / 1024f) * 1.04f * CardView.BigArtScreenScale;
             float hBoard = 2.7484f * 1.04f * CardView.BigArtScreenScale;
             float cy = -0.044f + CardView.BigArtScreenDy;
             bool finalOutsideWH = wBoard > CardView.Width && hBoard > CardView.Height
                                   && cy - hBoard * 0.5f < -CardView.Height * 0.5f && cy + hBoard * 0.5f > CardView.Height * 0.5f;
-            Check(finalOutsideWH && Mathf.Abs(wBoard - 2.2925f) < 0.001f && Mathf.Abs(hBoard - 3.4986f) < 0.001f && Mathf.Abs(cy + 0.005f) < 1e-5f,
-                  $"R3d 最终常量下的板：宽 {wBoard:F4} × 高 {hBoard:F4}、中心 y={cy:F4} 卡单位 —— 宽>卡体 {CardView.Width}、高>卡体 {CardView.Height} ⇒ `ArtMeshInFrame` 会把网格裁到卡体矩形（= r3 真日志 `meshBounds=2.0927x3.3313@y0`）并反算 UV，属**窗口化裁剪**而非运行时缩水");
+            Check(finalOutsideWH && Mathf.Abs(wBoard - 2.2925f) < 0.001f && Mathf.Abs(hBoard - 3.4986f) < 0.001f && Mathf.Abs(cy + 0.044f) < 1e-5f,
+                  $"R3d 订正后板：宽 {wBoard:F4} × 高 {hBoard:F4}、中心 y={cy:F4}（Front 局部）卡单位 —— 宽>卡体 {CardView.Width}、高>卡体 {CardView.Height}、中心在 −0.044（原版 prefab）"
+                + "；会话475 起大图单位卡走 `ArtFullBoardMesh` 保留整块板（旧 `ArtMeshInFrame` 的 `meshBounds=2.0927x3.3313@y0` 是几何裁切近似，已弃用）；S=1.224 的整高比原版名义 2.7484×1.27 仅 +0.233%（屏上 px/纹素实测同值）");
 
             // ---- R2：小卡默认不建前景抠图层 ----
             Check(!CardView.UseFrontLayer,

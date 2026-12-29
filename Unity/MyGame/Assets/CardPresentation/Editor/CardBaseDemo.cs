@@ -1470,8 +1470,10 @@ public static class CardBaseDemo
 
             // ---------------- 单位卡（池内 `useOverDraw` = 1）----------------
             var uv = CardView.Create(goU.transform, udata, goU.name, CardFace.Full, null, CardUse.ZoomWindow);
-            // 会话 473：单位卡大图前景 = 实测屏上倍率 + 中心抬升（见 CardView.BigArtScreenScale / BigArtScreenDy）
-            var u127 = CardView.ArtMeshForTest(uv.ArtLayerTexture, CardView.BigArtScreenScale, null, false, 0, 1f, CardView.BigArtScreenDy);
+            // 🆕 2026-12-30（会话475）：单位卡大图前景 = **未裁整板** `ArtFullBoardMesh`（×BigArtScreenScale、中心 ArtUnitY+BigArtScreenDy=0）。
+            //   旧参考 `ArtMeshForTest(..., BigArtScreenScale, null,false,0,1f,BigArtScreenDy)` 是 473 的「裁到卡体矩形后反算 UV」近似
+            //   （本身就会丢掉越框剑尖）⇒ 旧近似口径按原版 prefab 真值更新，产品用 ArtFullBoardMeshForTest 同一函数比。
+            var u127 = CardView.ArtFullBoardMeshForTest(uv.ArtLayerTexture, CardView.BigArtScreenScale, 1f, CardView.BigArtScreenDy);
             var u100 = CardView.ArtMeshForTest(uv.ArtLayerTexture, 1f, uv.FrameTexture, false, 1);
             Check(!MeshSame(u127, u100),
                   "★ 前提：单位卡「×1.27 + 大图档」与「1.0 + 小图档」两份参考网格**彼此不同**");
