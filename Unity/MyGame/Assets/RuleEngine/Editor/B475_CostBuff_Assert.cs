@@ -580,15 +580,16 @@ public static class B475_CostBuff_Assert
            "TAU20.newDroneInHandWhileInPlay.discountedImmediately.freshNonDroneUntouched",
            "freshMarker cost=" + RuleCore.CostOf(ctx, 0, fresh) + "/" + (marker.Cost - 1) + " freshNon=" + RuleCore.CostOf(ctx, 0, freshNon));
 
-        // 第二张 Piranha：两来源各 −1（gun 2→1→0 夹 0；guard 1→0→0；fresh 2→1；nonDrone 仍 3）。
+        // 第二张 Piranha：两来源各 −1（gun 2−2→0 夹 0；guard 1−2→0 夹 0；fresh Marker 印2 同时吃两张 Piranha 的 −1 ⇒ 2−2→0 夹 0；nonDrone 仍 3）。
+        // ⚠️ fresh 在只有第一张 Piranha 时实测 2→1；第二张 Piranha 是**第二个来源**，各挂一条 GrantTag 光环记录（首跑实得 auras=2、fresh=0、cost=2）。原版 `EntityScript__get_CurrentCost.c:30-92` = clamp0(印价 + Σ costChange)，两张不同 enchantingCard 的 extrinsic 记录各自 −1、相加后夹 0。⛔ 不是只算最后一个来源的 2→1。
         ResetCounters();
         int code2 = RuleCore.PlayCard(ctx, 0, HandIndex(ctx, 0, p2), FreeSlot(ctx, 0));
         RuleCore.PumpActionQueues(ctx);
         int slot2 = SlotOfInstance(ctx, 0, p2);
         bool twoOk = code2 == RuleCodes.OK && slot2 >= 0 && ps.Energy == 20 - 2 * card.Cost
-            && RuleCore.CostOf(ctx, 0, gunI) == 0 && RuleCore.CostOf(ctx, 0, guardI) == 0 && RuleCore.CostOf(ctx, 0, fresh) == 1 && RuleCore.CostOf(ctx, 0, nonDrone) == 3
+            && RuleCore.CostOf(ctx, 0, gunI) == 0 && RuleCore.CostOf(ctx, 0, guardI) == 0 && RuleCore.CostOf(ctx, 0, fresh) == 0 && RuleCore.CostOf(ctx, 0, nonDrone) == 3
             && CountDroneAuras(ctx, 0) == 2 && ScbExec == 0 && PilotExec == 0 && DrawExec == 0;
-        Ok(twoOk, "TAU20.twoSources.stackMinus2.gun2to0.clamp0.guardStays0.fresh2to1.nonDroneStill3",
+        Ok(twoOk, "TAU20.twoSources.stackMinus2.gun2to0.clamp0.guardStays0.freshMarker2to0clamp0.nonDroneStill3",
            "code=" + code2 + " energy=" + ps.Energy + " gun=" + RuleCore.CostOf(ctx, 0, gunI) + " guard=" + RuleCore.CostOf(ctx, 0, guardI) + " fresh=" + RuleCore.CostOf(ctx, 0, fresh) + " nonDrone=" + RuleCore.CostOf(ctx, 0, nonDrone) + " auras=" + CountDroneAuras(ctx, 0) + " " + Counters());
 
         // 实际扣费：折到 0 的 Gun Drone 在能量 0 时仍可打出，实付 0、扣后仍 0、进棋盘、本族光环记录仍在。
