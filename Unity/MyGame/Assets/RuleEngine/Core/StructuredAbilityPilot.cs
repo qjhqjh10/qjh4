@@ -303,17 +303,23 @@ namespace RuleEngine
         /// <summary>关键词队列体内调用：只有 FireTriggerAt 已确认归结构化才进入。返回实际成功的动作数。</summary>
         internal static int ExecuteStructuredPilotKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen)
         {
+            if (carrier == null) return 0;
             StructuredPilotPlan plan;
-            if (carrier == null || !TryGetStructuredPilotPlan(carrier.Card, out plan) || !StructuredPilotKeywordMatchesPlan(keyword, plan)) return 0;
-            return RunStructuredPilotPlan(ctx, carrier, plan, chosen, carrier, "结构化·" + plan.CardId + "·" + keyword);
+            if (TryGetStructuredPilotPlan(carrier.Card, out plan) && StructuredPilotKeywordMatchesPlan(keyword, plan))
+                return RunStructuredPilotPlan(ctx, carrier, plan, chosen, carrier, "结构化·" + plan.CardId + "·" + keyword);
+            // 🆕 会话469 · B02：白名单 15 例未命中 ⇒ 交伤害/治疗族入口（自己的严格形状闸；不归它管的卡返回 0，与原行为一致）。
+            return ExecuteStructuredDamageHealKeyword(ctx, carrier, keyword, chosen);
         }
 
         /// <summary>数值触发队列体内调用：只有 triggerNumber == 该卡 truth 行的 trigger 才进入（462 的 0 与 463 的 560/80/120/301/580 同一判据）。</summary>
         internal static int ExecuteStructuredPilotTrigger(BattleContext ctx, UnitState carrier, int triggerNumber, UnitState acting, UnitState target)
         {
+            if (carrier == null) return 0;
             StructuredPilotPlan plan;
-            if (carrier == null || !TryGetStructuredPilotPlan(carrier.Card, out plan) || plan.TriggerNumber != triggerNumber) return 0;
-            return RunStructuredPilotPlan(ctx, carrier, plan, target, acting, "结构化·" + plan.CardId + "·trigger" + triggerNumber);
+            if (TryGetStructuredPilotPlan(carrier.Card, out plan) && plan.TriggerNumber == triggerNumber)
+                return RunStructuredPilotPlan(ctx, carrier, plan, target, acting, "结构化·" + plan.CardId + "·trigger" + triggerNumber);
+            // 🆕 会话469 · B02：白名单 15 例未命中 ⇒ 交伤害/治疗族数值触发入口（自己的严格形状闸；不归它管的卡返回 0）。
+            return ExecuteStructuredDamageHealTrigger(ctx, carrier, triggerNumber, acting, target);
         }
     }
 }

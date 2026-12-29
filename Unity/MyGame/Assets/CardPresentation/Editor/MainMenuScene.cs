@@ -2641,7 +2641,7 @@ public static class MainMenuScene
             var gmRoot = menu.Find("GameModes");
             CheckTrue(gmRoot != null, "（前提）`GameModes` 子树在");
             float[] gmx = { 205f, 760f, 1315f, 1870f, 1315f, 2425f, 2425f };
-            float[] gmy = { 182.8f, 182.8f, 182.8f, 182.8f, 617.2f, 182.8f, 182.8f };
+            float[] gmy = { 182.8f, 182.8f, 182.8f, 182.8f, 617.2f, 182.8f, 617.2f };   // 会话469订正：卡5练习=col4row0顶182.8；卡6播放教程=col4row1顶617.2（与 gmh/exRow、456报告最终七卡一致；旧值182.8是改序前残留）
             float[] gmh = { 848.8f, 848.8f, 414.4f, 848.8f, 414.4f, 414.4f, 414.4f };
             int gmCount = 0; bool gmGoldenOk = true;
             for (int gi = 0; gi < MainMenuRuntime.GoldenCardCountForTest; gi++)
@@ -10103,9 +10103,14 @@ public static class MainMenuScene
                     //   原版 `TimerDisplay__UpdateTimer.c` 取不到目标时刻是 `return;` 静默、`RankingDisplay__Initialize` 也只在 `dateTime.HasValue` 时才 `Initialize`
                     //   ⇒ 本地无赛季结束时刻（服务端 LiveOps）⇒ **节点恒建、无值那一下 `SetActive(false)` 整棵藏**（🔴 `B150` 裁定① 就地订正：原写「整棵不建」**已过期** —— 原版节点在 prefab 里永远在）；⛔ 印 `--` 是**我们做了、原版没有**的（反向清单 §五 #1）。
                     CheckTrue(rkContent != null, "（前提·不静默）`Ranked Division Info/Content` 建出来了");
-                    CheckTrue(rkTimer != null && !rkTimer.gameObject.activeSelf,
-                              "★ 无截止时刻 ⇒ `Ranked Division Info/Content/Timer` **建了但整棵藏**（原版 `SetActive(false)`；`TimerDisplay__UpdateTimer.c` 的 `return;` 只解释「不写字」）"
-                            + "｜🧨 整棵不建 / 照旧显示 / 印 `--` ⇒ 本条红；灭自证那一半（设 `RankTimerDeadline` ⇒ 必须建出来且露）在 `B99A4Assert` ③b-③d");
+                    // 会话469（SHELL-COLL-002 · A-01 原版动态）：非活动倒计时 ⇒ Content/Timer 露出明文赛季截止日期（钟图标+「2027年2月28日」）。
+                    var rkTimerTxt = rkTimer != null ? rkTimer.Find("Timer") : null;
+                    var rkTimerLb = rkTimerTxt != null ? rkTimerTxt.GetComponent<Label>() : null;
+                    CheckTrue(rkTimer != null && rkTimer.gameObject.activeSelf && rkTimerLb != null
+                              && rkTimerLb.Text == MainMenuRuntime.GoldenDateText(LocalRankedLedger.SeasonEndMs),
+                              "★[469] 经典/排位窗 `Content/Timer` **在且露明文赛季截止日期**（原版动态 s455 orig 20；期望「"
+                            + MainMenuRuntime.GoldenDateText(LocalRankedLedger.SeasonEndMs) + "」实得「" + (rkTimerLb != null ? rkTimerLb.Text : "<null>") + "」）"
+                            + "｜🧨 整行藏 / 倒计时 `结束于：` / `--` ⇒ 红；设 `RankTimerDeadline` 的真倒计时覆盖在 `B99A4Assert` ③b–③d");
                     CheckTrue(rk.transform.Find("Timer") == null,
                               "**排位窗根上没有 `Timer`**（`Transform.Find` = **只看直接子件**；⚠️ 别退回递归的 `FindChild` —— 那会命中 `Content/Timer` 这颗**孙件**，2026-10-22 之前就是这么假红的）");
                 }
@@ -11924,11 +11929,18 @@ public static class MainMenuScene
                     // ⚠️ 下面用 `Transform.Find`（只找直接子件）：`FindChild` 是 `GetComponentsInChildren(true)`（含自己 + 搜整棵子树）
                     //   ⇒ 拿 `"Timer"` 去问那颗 `Timer` 组会**命中它自己**（名字就叫 `Timer`），文字那一条会静默量错节点。
                     var tmr = dvContent != null ? dvContent.Find("Timer") : null;
+                    var tmrLblNode = tmr != null ? tmr.Find("Timer") : null;
+                    var tmrLbl = tmrLblNode != null ? tmrLblNode.GetComponent<Label>() : null;
+                    string dvWantDate = MainMenuRuntime.GoldenDateText(LocalRankedLedger.SeasonEndMs);
                     CheckTrue(dvContent != null, "（前提·不静默）`Ranked Division Info/Content` 建出来了");
-                    CheckTrue(dvContent != null && tmr != null && !tmr.gameObject.activeSelf,
-                              "★ 无截止时刻 ⇒ `Content/Timer` **建了但整棵藏**（`Timer Icon` / 文字跟着一起藏；原版 `SetActive(false)`，节点在 prefab 里永远在）"
-                            + "｜🧨 整棵不建 / 照旧显示（那行露出「结束于：」或 `--`）⇒ 本条红");
-                    CheckTrue(FindChild(dvContent, "Timer Icon") != null && FindChild(tmr, "Timer Icon") != null && !tmr.gameObject.activeSelf, "（独立读数·递归 `FindChild`）`Content` **整棵子树**里**找得到** `Timer Icon`（且确实挂在 `Timer` 下），但 `Timer` 整棵是关的 ⇒ 不是「挪到更深一层偷偷建」、也不是「节点被删」");
+                    // 会话469（SHELL-COLL-002 · A-01 原版动态）：实例③同一扇 RankedEventWindow ⇒ 非活动倒计时显示钟图标+明文赛季截止「2027年2月28日」，不再整棵藏。
+                    CheckTrue(dvContent != null && tmr != null && tmr.gameObject.activeSelf && tmrLbl != null && tmrLbl.Text == dvWantDate,
+                              "★[469] `Content/Timer` **在且露明文赛季截止日期**（原版动态 s455 orig 20；期望「" + dvWantDate + "」实得 active="
+                            + (tmr != null && tmr.gameObject.activeSelf) + " text=" + (tmrLbl != null ? tmrLbl.Text : "<null>") + "）"
+                            + "｜🧨 整棵不建 / 整行藏 / 倒计时 `结束于：` / `--` ⇒ 本条红");
+                    CheckTrue(FindChild(dvContent, "Timer Icon") != null && FindChild(tmr, "Timer Icon") != null && tmr.gameObject.activeSelf && tmrLbl != null && tmrLbl.Text == dvWantDate,
+                              "（独立读数·递归 `FindChild`）`Content` 整棵子树里 `Timer Icon` 找得到且挂在 `Timer` 下，`Timer` 整棵可见、文字为明文赛季截止日期「" + dvWantDate + "」"
+                            + "｜实得 active=" + (tmr != null && tmr.gameObject.activeSelf) + " text=" + (tmrLbl != null ? tmrLbl.Text : "<null>") + "｜🧨 退回整行藏 / 倒计时 / `--` ⇒ 红");
                     CheckTrue(FindChild(dvContent, "RankedSealStep") != null,
                               "（对照）`Content` 底下的**其它件照旧在**（阶梯 `RankedSealStep` 仍找得到 ⇒ 不是整块被删来换绿）");
                     CheckTrue(FindChild(dvContent, "DivisionText") != null && FindChild(dvContent, "DivisionImage") != null,
@@ -16144,8 +16156,27 @@ public static class MainMenuScene
                 float sx1 = 0f, sy1 = 0f, sx2 = 0f, sy2 = 0f, dx1 = 0f, dy1 = 0f, dx2 = 0f, dy2 = 0f;
                 bool okSub = okBand && RenderedRect(FindChild(mcard, "Timer Prefix"), out sx1, out sy1, out sx2, out sy2)
                             && RenderedRect(FindChild(mcard, "Timer Text"), out dx1, out dy1, out dx2, out dy2);
-                CheckTrue(okSub && sy1 > ty2 - 0.5f && sy1 > by1 + 52f && dy2 <= by2 + 1.5f && dx2 <= bx2 + 0.5f,
-                          "★ 「结束于：」前缀与日期整行落在标题下方、仍在暗带内（行顶 ≈ 暗带顶 + 61.73，中文/英文均不溢出卡底右缘）");
+                bool subOk = okSub && sy1 > ty2 - 0.5f && sy1 > by1 + 52f && dy2 <= by2 + 1.5f && dx2 <= bx2 + 0.5f;
+                // 会话469：打印四项判据的实读值（判据语义未放宽；本行只是诊断，便于区分主菜单卡自身排版与窗口日期改动）。
+                // 会话469 f5 追加只读读数：两颗 Label 的**生效字号 px**（`FontPxNow`，含 TMP autosize 收敛结果）与 `WorldW×108`
+                //   原版 prefab 两颗都开 autosize：未接上时前缀 FontPxNow=42.95 / 日期=40；接上后前缀受行框高 40.729 约束≈31.5、日期受框宽 198.9886 约束缩小。
+                var pLb = FindChild(mcard, "Timer Prefix") != null ? FindChild(mcard, "Timer Prefix").GetComponentInChildren<Label>(true) : null;
+                var dLb = FindChild(mcard, "Timer Text") != null ? FindChild(mcard, "Timer Text").GetComponentInChildren<Label>(true) : null;
+                string fitInfo = " | fit: prefixFontPx=" + (pLb != null ? pLb.FontPxNow.ToString("F2") : "n/a")
+                               + " prefixW=" + (pLb != null ? (pLb.WorldW * 108f).ToString("F2") : "n/a")
+                               + " dateFontPx=" + (dLb != null ? dLb.FontPxNow.ToString("F2") : "n/a")
+                               + " dateW=" + (dLb != null ? (dLb.WorldW * 108f).ToString("F2") : "n/a")
+                               + " tmpMinMax: prefix=" + (pLb != null ? pLb.FontSizeMin.ToString("F3") + "~" + pLb.FontSizeMax.ToString("F3") : "n/a")
+                               + " date=" + (dLb != null ? dLb.FontSizeMin.ToString("F3") + "~" + dLb.FontSizeMax.ToString("F3") : "n/a");
+                Debug.Log("[Menu][f5diag] okSub=" + okSub + " prefix(top=" + sy1.ToString("F2") + ",left=" + sx1.ToString("F2") + ",right=" + sx2.ToString("F2") + ",bottom=" + sy2.ToString("F2") + ")"
+                          + " title(top=" + ty1.ToString("F2") + ",bottom=" + ty2.ToString("F2") + ") band(top=" + by1.ToString("F2") + ",bottom=" + by2.ToString("F2") + ",right=" + bx2.ToString("F2") + ")"
+                          + " date(top=" + dy1.ToString("F2") + ",bottom=" + dy2.ToString("F2") + ",right=" + dx2.ToString("F2") + ")"
+                          + " | need: prefixTop>" + (ty2 - 0.5f).ToString("F2") + " && >" + (by1 + 52f).ToString("F2") + ", dateBottom<=" + (by2 + 1.5f).ToString("F2") + ", dateRight<=" + (bx2 + 0.5f).ToString("F2")
+                          + fitInfo);
+                CheckTrue(subOk,
+                          "★ 「结束于：」前缀与日期整行落在标题下方、仍在暗带内（行顶 ≈ 暗带顶 + 61.73，中文/英文均不溢出卡底右缘）"
+                        + "｜实读 prefixTop=" + sy1.ToString("F2") + " prefixBottom=" + sy2.ToString("F2") + " titleBottom=" + ty2.ToString("F2") + " dateBottom=" + dy2.ToString("F2")
+                        + " dateRight=" + dx2.ToString("F2") + " bandTop=" + by1.ToString("F2") + " bandBottom=" + by2.ToString("F2") + " bandRight=" + bx2.ToString("F2"));
             }
             CheckTrue(FindChild(mcard, "Timer Text") != null && TextOf(FindChild(mcard, "Timer Text")) == MainMenuRuntime.GoldenDateText(MainMenuRuntime.GoldenEnd2099Ms),
                       "★ 日期 = 2099年12月31日（Tutorial endDate 4102444800000 的显示日；写进 Timer Text 的静态日期，⛔ 不挂相对倒计时组件）");

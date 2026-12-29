@@ -64,8 +64,8 @@ public static class B97W6Assert
 
     /// <summary>底下那条 Counter 占掉的高度 = `Counter.m_AnchorMax.y` × 格高 = **38.272 px**。</summary>
     static float CounterH { get { return OrigCounterMaxY * CollectionWindow.CardsCellH; } }
-    /// <summary>卡体渲染高 = 格高 − 条 = **345.728 px**（`CollectionWindow.CardsCardRect` 同一条几何）。</summary>
-    static float CardVisualH { get { return CollectionWindow.CardsCellH - CounterH; } }
+    /// <summary>会话469（原版动态）：卡体渲染高 = **整格 384 px**（`CollectionWindow.CardsCardRect` 现返回整格；旧 345.728 作废）。</summary>
+    static float CardVisualH { get { return CollectionWindow.CardsCellH; } }
     /// <summary>方叉边长 = 1.75 卡单位 ÷ 3.3313 卡单位 × 卡体渲染高 345.728 = **181.62 px**。
     /// ⛔ 期望值不从实现的 `side` / `pxPerUnit` 读 —— 这里只用原版 prefab 的两个卡单位比值 × 本页卡体渲染高。</summary>
     static float ExpectSidePx { get { return OrigBanUnits / OrigCardUnits * CardVisualH; } }
@@ -155,8 +155,8 @@ public static class B97W6Assert
                 Near(rr.H, ExpectSidePx, 0.5f, "方叉实绘高 = 181.62 px");
                 var cell = win.CardsScroll != null ? win.CardsScroll.Shift(CollectionWindow.CardsCellRect(0))
                                                    : CollectionWindow.CardsCellRect(0);
-                // 卡心 y = 格心 − 条高/2（卡体 = 格 − 条，见 `CollectionWindow.CardsCardRect`）
-                float cardCy = cell.CY - CounterH * 0.5f;
+                // 会话469：卡体 = 整格 ⇒ 卡心 y = 格心（旧「格心 − 条高/2」作废）
+                float cardCy = cell.CY;
                 Near(rr.CX, cell.CX, 0.5f, "方叉中心 x = 卡心 x（= 格中心 x）");
                 Near(rr.CY, cardCy, 0.5f, "方叉中心 y = 卡心 y（格心 − 条高/2 ≈ " + cardCy.ToString("F2") + "）");
                 Tr(q.RenderQueue > 3000, "图标渲染队列 > 卡(3000)（实际 " + q.RenderQueue + "）");

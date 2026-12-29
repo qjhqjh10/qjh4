@@ -166,6 +166,10 @@ namespace CardPresentation
         /// <summary>有传奇时的背景色 = `BoosterPackBackground.thereIsALegendaryCardbackgroundColor`。
         /// ⚠️ 红分量 **&gt;1**（原版就是 HDR 值，不是抄错）。</summary>
         static readonly Color BgLegendary = new Color(1.513579f, 0.459480f, 0f, 1f);
+        /// <summary>🆕 会话469（SHELL-SHOP-012 余项）：Nebula 材质**取不到 / shader 不支持**时的纯色回退色。
+        /// 出处 = 原版实拍 idle 底幕左区 (20,250)-(280,800) 均值 RGB(45.5,5.3,55.2)/255（`报告/会话461` §8.5，Gamma 显示口径）。
+        /// 只在原版 Nebula 挂不上时生效（正常 Player 走不到）；替代此前保留的出厂白底（`BgNormal` 白），不伪装成 Nebula、不改任何 Nebula 参数。</summary>
+        public static readonly Color NebulaFallbackColor = new Color(45.5f / 255f, 5.3f / 255f, 55.2f / 255f, 1f);
 
         /// <summary>`Booster Animation Parent`（100×100，中心 = 屏心）。</summary>
         static readonly PxRect AnchorR = new PxRect(910f, 490f, 1010f, 590f);
@@ -284,6 +288,8 @@ namespace CardPresentation
         public readonly Transform[] SlotNodes = new Transform[5];
         public readonly GameObject[] BackNodes = new GameObject[5];
         public readonly GameObject[] FaceNodes = new GameObject[5];
+        /// <summary>🆕 会话469：每格 `2DCard` 里的 `CardView`（翻开激活后立刻 `RestampAfterActivationNow`，消掉 TMP 子网格退回队列 3000 的那一帧）。</summary>
+        public readonly CardView[] FaceViews = new CardView[5];
         public readonly GameObject[] UpBadges = new GameObject[5];
         public readonly GameObject[] NewBadges = new GameObject[5];
         public readonly GameObject[] BanIcons = new GameObject[5];
@@ -550,14 +556,14 @@ namespace CardPresentation
 
         public void Build()
         {
-            MenuDraw.ClearChildren(transform);
+            MenuDraw.ClearChildren(transform); ResetFlickerProbe();
             OpenedFromRealContainer = false; OpenedContainerId = null; OpenedSeed = 0; OpenFailureReason = null;   // 🆕 会话445：每次重建归零严格开包读口
             MissingArt.Clear();
             PlayedFx.Clear();
             TimeAlive = 0f;
             HelperHidden = true;                 // `OnEnable`：一进来把 `Tap to discover` 关掉
             for (int i = 0; i < 5; i++) { Opened[i] = false; SlotNodes[i] = null; BackNodes[i] = null;
-                                          FaceNodes[i] = null; UpBadges[i] = null; NewBadges[i] = null;
+                                          FaceNodes[i] = null; FaceViews[i] = null; UpBadges[i] = null; NewBadges[i] = null;
                                           BanIcons[i] = null; SlotHits[i] = null; VfxAnchors[i] = null; }
             DiscoverNode = null; CloseNode = null; CloseSurfaceHit = null; BgQuad = null;
             BackgroundNebulaActive = false;
@@ -789,6 +795,7 @@ namespace CardPresentation
                 var v = CardView.Create(faceGo.transform, cd, "CardUI");
                 if (v != null)
                 {
+                    FaceViews[i] = v;   // 🆕 会话469：SwapToFace 激活后立刻重盖（见 CardView.RestampAfterActivationNow）
                     v.gameObject.SetActive(true);
                     v.SetPose(MenuDraw.Local(faceGo.transform, cx - w * 0.5f, cy - h * 0.5f,
                                              cx + w * 0.5f, cy + h * 0.5f),
@@ -1036,6 +1043,11 @@ namespace CardPresentation
             _swapped[i] = true;
             if (BackNodes[i] != null) BackNodes[i].SetActive(false);
             if (FaceNodes[i] != null) FaceNodes[i].SetActive(true);
+            // 🆕 会话469（SHELL-SHOP-015）：`SetActive(true)` 返回时子件 TMP 的 OnEnable 已跑完；当场重盖，
+            //   否则带 `<sprite>` 子网格的文字（关键词图标）会在**可见的第一帧**退回材质队列 3000（trace s111），
+            //   下一帧才被 Update 的挂起重盖拉回整卡队列（s112）。只重建 + 盖队列/层号，不改显示逻辑。
+            var fv = FaceViews[i];
+            if (fv != null) fv.RestampAfterActivationNow();
         }
 
         /// <summary>`FinishedOpeningAnimEvent` + `ResetContentAnimation`：旋转/缩放/位移归零、补角标、
@@ -1479,7 +1491,7 @@ namespace CardPresentation
         {
             if (_nativePocActive) return;   // 会话462：原生 PoC 宿主自走原版 AnimationEvent/计时；旧自建时钟（含兜底日志）整条不跑。默认 false 时等价于原单行。
             if (_nebulaRtCam != null && _nebulaRT != null) { try { _nebulaRtCam.Render(); } catch { } }
-            AddTime(Time.deltaTime); Tick(Time.deltaTime); Advance(Time.deltaTime);
+            AddTime(Time.deltaTime); Tick(Time.deltaTime); Advance(Time.deltaTime); FlickerProbeTick();
         }
 
         // ============================================================ 数据：这一包是哪 5 张
@@ -1751,9 +1763,32 @@ namespace CardPresentation
         static AnimationCurve _bgC1, _bgC2;
         static bool _nebulaWarned;
 
-        /// <summary>🆕 会话457：底幕是否已换成原版 Nebula 材质（自检/诊断读口；false = 保留原白底 quad）。</summary>
+        /// <summary>🆕 会话457：底幕是否已换成原版 Nebula 材质（自检/诊断读口；false = 未用 Nebula，见 <see cref="BackgroundNebulaFallbackActive"/>）。</summary>
         public bool BackgroundNebulaActive { get; private set; }
-        /// <summary>🆕 会话457：当前底幕材质 shader 名（诊断读口；白底时是 `Sprites/Default`）。</summary>
+        /// <summary>🆕 会话469：Nebula 不可用、已走 <see cref="NebulaFallbackColor"/> 纯色回退（诊断读口；正常 Player=false）。</summary>
+        public bool BackgroundNebulaFallbackActive { get; private set; }
+        bool _nebulaFallbackLogged;
+
+        /// <summary>🆕 会话469（SHELL-SHOP-012 余项）：Nebula 挂不上时的**纯色回退**（不是 Nebula 的替代品，只是不再用出厂白底）。
+        /// · 常态（白 tint）：把 Sprites/Default 的 `_Color` 设为 <see cref="NebulaFallbackColor"/>（原版 idle 实拍左区均值）。
+        /// · 传奇橙 tint（`BgLegendary`，HDR）不是白 ⇒ 原样保留原版配置色，不编造未采过的传奇底幕均值。
+        /// · 只写 BgQuad 自己的材质颜色，不碰 Nebula 材质/参数；一行日志出声。</summary>
+        void ApplyNebulaSolidFallback(string why)
+        {
+            if (BgQuad == null) return;
+            Color tint = BgQuad.Tint;
+            bool plain = tint.r > 0.999f && tint.g > 0.999f && tint.b > 0.999f && tint.a > 0.999f;
+            if (plain) BgQuad.SetTint(NebulaFallbackColor);
+            BackgroundNebulaFallbackActive = true;
+            if (!_nebulaFallbackLogged)
+            {
+                _nebulaFallbackLogged = true;
+                Debug.LogWarning("[BoosterPack][NEB] 回退：原版 Nebula 不可用（" + why + "）⇒ 底幕纯色 "
+                    + (plain ? "NebulaFallbackColor=" + NebulaFallbackColor + "（原版 idle 实拍均值 45.5,5.3,55.2）" : "保留传奇 tint=" + tint)
+                    + "；不是 Nebula 渲染，仅避免白底。");
+            }
+        }
+        /// <summary>🆕 会话457：当前底幕材质 shader 名（诊断读口；未换成 Nebula 时是 `Sprites/Default`）。</summary>
         public string BackgroundShaderName
         {
             get
@@ -1774,14 +1809,14 @@ namespace CardPresentation
         ///   （字节 = assetripper 原件，meta 沿用导出设置 sRGBTexture:0 线性数据、Noise mip0 / Ripple mip1，GUID 另发避免与 _shared 冲突）。
         /// · 染色：Nebula 没有 `_Color` ⇒ 切到 ImageQuad 顶点色通道（`SetVertexTintChannel(true)`），`TintOf` 读回仍是该色；
         ///   常态白不改变，传奇橙由顶点色乘进原版 shader（原版就是 Image.color → 顶点色）。
-        /// · 任何一步取不到 / shader 不支持 ⇒ **保留原白底**并出声一次（⛔ 不崩溃、不出粉红屏）。
+        /// · 任何一步取不到 / shader 不支持 ⇒ `ApplyNebulaSolidFallback` 改用实测均值纯色回退并出声一次（⛔ 不崩溃、不出粉红屏；不再保留出厂白底）。
         /// · 后续 `AnimateUIMaterialProperty.Attach` 克隆的就是这份 Nebula 材质 ⇒ `_Distort_Scale/_Distort_Strength` 由 no-op 变生效。</summary>
         void TryUseOriginalNebula()
         {
-            BackgroundNebulaActive = false;
+            BackgroundNebulaActive = false; BackgroundNebulaFallbackActive = false;
             if (BgQuad == null) return;
             Material mat;
-            if (!BoosterPackAssets.TryCloneBoosterBackgroundMaterial(out mat) || mat == null) return;
+            if (!BoosterPackAssets.TryCloneBoosterBackgroundMaterial(out mat) || mat == null) { ApplyNebulaSolidFallback("材质克隆失败"); return; }
             var sh = mat.shader;
             if (sh == null || !sh.isSupported)
             {
@@ -1789,8 +1824,9 @@ namespace CardPresentation
                 {
                     _nebulaWarned = true;
                     Debug.LogWarning("[BoosterPack] 原版 Nebula shader 在本平台不可用（"
-                                     + (sh != null ? sh.name : "<null>") + "）⇒ 底幕保留白底。");
+                                     + (sh != null ? sh.name : "<null>") + "）⇒ 底幕改用实测均值色回退（见 ApplyNebulaSolidFallback）。");
                 }
+                ApplyNebulaSolidFallback("shader 不可用");
                 return;
             }
             // 🔴 会话460：按原版材质 m_TexEnvs GUID 反查出的真贴图（不是 Nebula Content / Nebula Shape）。
@@ -1810,7 +1846,8 @@ namespace CardPresentation
             var mr = BgQuad.GetComponent<MeshRenderer>();
             if (mr == null)
             {
-                Debug.LogWarning("[BoosterPack] 背景 quad 上没有 `MeshRenderer` ⇒ 原版 Nebula 材质挂不上（保留白底）。");
+                Debug.LogWarning("[BoosterPack] 背景 quad 上没有 `MeshRenderer` ⇒ 原版 Nebula 材质挂不上（改用实测均值色回退）。");
+                ApplyNebulaSolidFallback("背景缺 MeshRenderer");
                 return;
             }
             Color tint = BgQuad.Tint;                       // 先读旧材质上的色（白 / 传奇橙）
@@ -2510,5 +2547,159 @@ namespace CardPresentation
         /// <summary>自检读口（`Editor/B142_E55_Assert.cs` 用）：把 <see cref="EnsureArmyTexts"/> 的产出交出去。
         /// ⛔ 生产路径不走它（生产 = `BuildVisualItemLayer` 里那一句 `EnsureArmyTexts(go.transform)`）。</summary>
         public static TMPro.TextMeshPro[] EnsureArmyTextsForTest(Transform root) { return EnsureArmyTexts(root); }
+
+        // ══════════════════════════════════════════════════════════════════════════════
+        //  🆕 会话469（SHELL-SHOP-015）· 翻牌/待机期间卡面渲染器的**只读**闪烁诊断（默认关：env `WF_BOOSTER_FLICKER_PROBE=1`）
+        //
+        //  用途：用户复验「翻开后数值/图标还在闪」，归档帧未复现 ⇒ 下一次真 Player 裸跑时逐帧回答：
+        //    · 有没有哪颗卡面渲染器的 enabled/层级激活、sortingOrder、sharedMaterial.renderQueue、
+        //      sharedMaterial 实例 ID 在翻开后**变过**（CHANGE / APPEAR 行，带卡格 + 层路径 + 前后值）；
+        //    · 有没有哪颗 FaceViews[i] 下的启用渲染器，其材质队列 ≠ 本格卡面队列 `q0+2`（QUEUE-MISMATCH 行）；
+        //      （真机证据：trace_flip3 s111 关键词 `<sprite>` 子网格退回 3000、s112 才被重盖 ⇒ 本探针应抓得到同类回退）
+        //    · 同队列同 sortingOrder 的可见层有哪些（TIES 行，仅在集合变化时打一行；TMP 主网格/子网格同号属预期，列出来供排除）。
+        //  ⛔ 全程只读 `sharedMaterial` / `renderer.enabled` / `sortingOrder` / 层级 active，不读 `.material`、
+        //     不写材质/层号/文本、不建对象；开关关时 `FlickerProbeTick` 第一行就 return。
+        //  一行口径：`[BoosterFlicker] CHANGE|APPEAR|QUEUE-MISMATCH|TIES|ARMED ...`；正常稳定时只有 ARMED 一行。
+        // ══════════════════════════════════════════════════════════════════════════════
+        struct FlickerSnap { public bool on; public int sort, queue, matId; public string mat; }
+        static int _flickerProbeEnv = -1;
+        public static bool FlickerProbeEnabled()
+        {
+            if (_flickerProbeEnv < 0)
+                _flickerProbeEnv = System.Environment.GetEnvironmentVariable("WF_BOOSTER_FLICKER_PROBE") == "1" ? 1 : 0;
+            return _flickerProbeEnv == 1;
+        }
+        public static void ResetFlickerProbeEnvForTest() { _flickerProbeEnv = -1; }
+        Dictionary<MeshRenderer, FlickerSnap> _flickerPrev;
+        bool _flickerArmed;
+        string _flickerTieSig;
+        int _flickerFrame, _flickerChanges, _flickerAppear, _flickerMismatchLogs;
+
+        void ResetFlickerProbe()
+        {
+            _flickerPrev = null; _flickerArmed = false; _flickerTieSig = null;
+            _flickerFrame = 0; _flickerChanges = 0; _flickerAppear = 0; _flickerMismatchLogs = 0;
+        }
+
+        static string FlickerLayerPath(Transform t, Transform slot)
+        {
+            var parts = new List<string>(10);
+            var cur = t; int guard = 0;
+            while (cur != null && cur != slot && guard++ < 24) { parts.Add(cur.name); cur = cur.parent; }
+            parts.Reverse();
+            return parts.Count == 0 ? (t != null ? t.name : "?") : string.Join("/", parts.ToArray());
+        }
+
+        int FlickerSlotOf(Transform t)
+        {
+            if (t == null) return -1;
+            for (int k = 0; k < 5; k++) if (SlotNodes[k] != null && (t == SlotNodes[k] || t.IsChildOf(SlotNodes[k]))) return k;
+            return -1;
+        }
+
+        /// <summary>只读逐帧诊断主体（`Update` 末尾调；默认关）。判定与输出格式见上方块注释。</summary>
+        void FlickerProbeTick()
+        {
+            if (!FlickerProbeEnabled()) return;
+            if (_nativePocActive || _cardsNode == null || Cards == null) return;
+            var list = _cardsNode.GetComponentsInChildren<MeshRenderer>(true);
+            if (list == null || list.Length == 0) return;
+            if (_flickerPrev == null) { _flickerPrev = new Dictionary<MeshRenderer, FlickerSnap>(Mathf.Max(64, list.Length * 2)); _flickerArmed = false; _flickerTieSig = null; }
+            _flickerFrame++;
+            float now = Time.unscaledTime;
+            int onCount = 0;
+            for (int i = 0; i < list.Length; i++)
+            {
+                var mr = list[i];
+                if (mr == null) continue;
+                var sm = mr.sharedMaterial;
+                var cur = new FlickerSnap
+                {
+                    on = mr.enabled && mr.gameObject.activeInHierarchy,
+                    sort = mr.sortingOrder,
+                    queue = sm != null ? sm.renderQueue : -1,
+                    matId = sm != null ? sm.GetInstanceID() : 0,
+                    mat = sm != null ? sm.name : "<null>",
+                };
+                if (cur.on) onCount++;
+                FlickerSnap prev;
+                if (_flickerPrev.TryGetValue(mr, out prev))
+                {
+                    if (prev.on != cur.on || prev.sort != cur.sort || prev.queue != cur.queue || prev.matId != cur.matId)
+                    {
+                        _flickerChanges++;
+                        if (_flickerChanges <= 600)
+                        {
+                            int slot = FlickerSlotOf(mr.transform);
+                            Debug.Log("[BoosterFlicker] CHANGE f=" + _flickerFrame + " t=" + now.ToString("F3") + " UI" + (slot + 1) + " "
+                                + FlickerLayerPath(mr.transform, slot >= 0 ? SlotNodes[slot] : null)
+                                + " on " + (prev.on ? 1 : 0) + "→" + (cur.on ? 1 : 0) + " sort " + prev.sort + "→" + cur.sort
+                                + " queue " + prev.queue + "→" + cur.queue + " mat '" + prev.mat + "'#" + prev.matId + "→'" + cur.mat + "'#" + cur.matId);
+                        }
+                    }
+                }
+                else if (_flickerArmed)
+                {
+                    _flickerAppear++;
+                    if (_flickerAppear <= 200)
+                    {
+                        int slot = FlickerSlotOf(mr.transform);
+                        Debug.Log("[BoosterFlicker] APPEAR f=" + _flickerFrame + " t=" + now.ToString("F3") + " UI" + (slot + 1) + " "
+                            + FlickerLayerPath(mr.transform, slot >= 0 ? SlotNodes[slot] : null)
+                            + " on=" + (cur.on ? 1 : 0) + " sort=" + cur.sort + " queue=" + cur.queue + " mat='" + cur.mat + "'#" + cur.matId);
+                    }
+                }
+                _flickerPrev[mr] = cur;
+            }
+
+            // ① 翻开的卡面：启用渲染器的材质队列必须 = 本格整卡队列（`CardFan.SetCardQueue(v, q0 + 2)`）。
+            for (int i = 0; i < 5; i++)
+            {
+                var fv = FaceViews[i]; if (fv == null) continue;
+                int expect = QCard + i * CardStride + 2;
+                foreach (var mr in fv.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (mr == null || !mr.enabled || !mr.gameObject.activeInHierarchy) continue;
+                    var sm = mr.sharedMaterial; int q = sm != null ? sm.renderQueue : -1;
+                    if (q == expect) continue;
+                    _flickerMismatchLogs++;
+                    if (_flickerMismatchLogs <= 600)
+                        Debug.Log("[BoosterFlicker] QUEUE-MISMATCH f=" + _flickerFrame + " t=" + now.ToString("F3") + " UI" + (i + 1) + " "
+                            + FlickerLayerPath(mr.transform, SlotNodes[i]) + " queue=" + q + " expected=" + expect + " sort=" + mr.sortingOrder
+                            + " mat='" + (sm != null ? sm.name : "<null>") + "'");
+                }
+            }
+
+            // ② 同队列同 sortingOrder 的可见层（透明排序平局组）。
+            var groups = new SortedDictionary<string, List<string>>(System.StringComparer.Ordinal);
+            for (int i = 0; i < list.Length; i++)
+            {
+                var mr = list[i]; if (mr == null) continue;
+                FlickerSnap sn; if (!_flickerPrev.TryGetValue(mr, out sn) || !sn.on) continue;
+                string key = sn.queue + "/" + sn.sort;
+                List<string> g; if (!groups.TryGetValue(key, out g)) { g = new List<string>(4); groups[key] = g; }
+                int slot = FlickerSlotOf(mr.transform);
+                g.Add("UI" + (slot + 1) + ":" + FlickerLayerPath(mr.transform, slot >= 0 ? SlotNodes[slot] : null));
+            }
+            var sig = new System.Text.StringBuilder();
+            foreach (var kv in groups)
+            {
+                if (kv.Value.Count < 2) continue;
+                sig.Append('[').Append(kv.Key).Append(" = ").Append(string.Join(" + ", kv.Value.ToArray())).Append("] ");
+            }
+            string tieSig = sig.ToString();
+            if (tieSig != _flickerTieSig)
+            {
+                _flickerTieSig = tieSig;
+                Debug.Log("[BoosterFlicker] TIES f=" + _flickerFrame + " t=" + now.ToString("F3") + " " + (tieSig.Length == 0 ? "<none>" : tieSig));
+            }
+
+            if (!_flickerArmed)
+            {
+                _flickerArmed = true;
+                Debug.Log("[BoosterFlicker] ARMED f=" + _flickerFrame + " t=" + now.ToString("F3") + " renderers=" + list.Length + " on=" + onCount
+                    + " cards=" + Cards.Length + " (read-only; poll every Update; env WF_BOOSTER_FLICKER_PROBE=1)");
+            }
+        }
     }
 }

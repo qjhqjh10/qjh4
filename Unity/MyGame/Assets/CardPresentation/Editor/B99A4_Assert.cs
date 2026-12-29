@@ -131,9 +131,14 @@ namespace CardPresentation
                 C(col1 != null, "③（前提）`Ranked Division Info` 建出来了（`BuildLeftColumn` 跑过）");
                 var content1 = col1 != null ? col1.Find("Content") : null;
                 C(content1 != null, "③（前提）`Ranked Division Info/Content` 建出来了（`RankedDivisionInfo.Build` 的产出）");
-                C(content1 != null && content1.Find("Timer") != null && !content1.Find("Timer").gameObject.activeSelf,
-                  "★ ③a 无截止时刻 ⇒ **`Content/Timer` 节点在、`activeSelf == false`**（`B150` 裁定①：原版无值是 `SetActive(false)`，⛔ 不是不建）"
-                + "｜🧨 把闸写死成「建出来就一直露」⇒ 本条红；改回 `Compose(prefix, \"--\")` ⇒ 屏上又出现 `--`");
+                // 会话469（SHELL-COLL-002 · A-01 原版动态）：无活动倒计时覆盖 ⇒ 显示明文赛季截止日期「2027年2月28日」（钟图标+日期），不再整行藏。
+                var tm1 = content1 != null ? content1.Find("Timer") : null;
+                var tm1Lb = tm1 != null ? tm1.Find("Timer") : null;
+                string wantSeasonDate = MainMenuRuntime.GoldenDateText(LocalRankedLedger.SeasonEndMs);
+                C(tm1 != null && tm1.gameObject.activeSelf && tm1Lb != null && tm1Lb.GetComponent<Label>() != null
+                  && tm1Lb.GetComponent<Label>().Text == wantSeasonDate,
+                  "★ ③a[469] 无活动倒计时 ⇒ `Content/Timer` **在且露**，文案 = 明文赛季截止「" + wantSeasonDate + "」（原版动态 s455 orig 20 钟图标+日期）"
+                + "｜实得 active=" + (tm1 != null && tm1.gameObject.activeSelf) + " text=" + (tm1Lb != null && tm1Lb.GetComponent<Label>() != null ? tm1Lb.GetComponent<Label>().Text : "<null>") + "｜🧨 退回整行藏/倒计时 `结束于：`/`--` ⇒ 红");
 
                 // ---- 有截止时刻（灭自证：闸写死恒假 ⇒ 下面三条红）----
                 RankedEventWindow.RankTimerDeadline = System.DateTime.Now.AddHours(3);

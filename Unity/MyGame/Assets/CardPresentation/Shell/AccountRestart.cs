@@ -63,6 +63,11 @@ namespace CardPresentation
                     FileName = exe, Arguments = sb.ToString(), UseShellExecute = false,
                     WorkingDirectory = Environment.CurrentDirectory
                 };
+                // 🆕 会话469 r3（仅诊断桥 · 最小接线）：**真正 spawn 之前**先让旧进程关闭 WfD4Agent 的 8770 监听/已接受连接。
+                //   不改重启流程/身份/存档：只多这一句（Agent 未启用/Editor/未监听时为空操作）。为什么必须在这里：Windows Winsock 句柄默认可继承，
+                //   父还开着监听时 Process.Start 起的子进程会继承该 socket；父退出后 netstat 仍见 LISTENING 属已退父 PID（P_acct2_a.log），
+                //   子进程自己 bind 永远冲突。先关后 spawn ⇒ 子进程无幽灵句柄可继承，可直接 bind；60 s 后台重试仍保留兜底。
+                try { WfReplicaAgent.StopForHandoff(); } catch (Exception) { }
                 Process np = Process.Start(psi);
                 if (np == null) { reason = "process-start-returned-null"; SpawnFailures++; LastOutcome = reason; return false; }
                 bool exitedEarly = false;

@@ -16080,6 +16080,21 @@ namespace CardPresentation
             SetQueue(_queue); _enableRestampPending = false;   // 🆕 2026-11-02（`B118-W2`）：盖完就清挂起位（⛔ 别让下一帧白跑一遍）
         }
 
+        /// <summary>🆕 会话469（SHELL-SHOP-015）：**激活已完成之后**调用方立刻收口，不等下一帧 `Update`。
+        /// <para>🔴 真机证据（`_tmp_view/s461_d4run10/trace_flip3.jsonl`，开包第 3 格 GSC26 翻开那一拍）：
+        /// `SetActive(true)` 当帧子件 TMP 的 `<sprite>` 子网格渲染器 `keywords/New Game Object` 的
+        /// `sharedMaterial.renderQueue` 是 **3000**（s111），比整张卡的队列 3135 低 ⇒ 关键词图标这一帧
+        /// 排到卡面之下；下一帧 `Update → RestampQueuesAfterEnable` 才盖回 3135（s112）。
+        /// `OnEnable` 里不能当场盖（父件先于子件 TMP、真正的重建在 `Canvas.willRenderCanvases`），
+        /// 但 `SetActive(true)` **返回之后**子件 `OnEnable` 已经跑完：此时 `ForceMeshUpdate` 会清掉脏位并立即
+        /// 重建，再 `SetQueue` 就能让**第一帧渲染**用正确的材质/队列/层号。只读重建 + 重盖，不改任何口径。</para>
+        /// <para>⚠️ 只在「整卡刚从关到开」之后调（开包 `SwapToFace`）；普通布局刷新仍走 `SetQueue`。</para></summary>
+        public void RestampAfterActivationNow()
+        {
+            if (!_built) return;
+            RestampQueuesAfterEnable();
+        }
+
         // ==================================================================
         //  🆕 2026-11-02（`B118-W2` · `B117-R73`）「重新启用后自动重盖」的挂起位
         //  （追加在类尾：`CardView.cs` 在账里有 A 行落点，最深 `:15640` ⇒ 这里之后没有落点）

@@ -32,9 +32,14 @@
 //     在线状态未知 ⇒ `Online=false, Status=0`（归一后 Disconnected(1)：他人状态点透明、自己仍按原版「自己恒绿」）。
 //     `badgeId==""` / `badgeTier==0` 由既有 `NormalizeAllianceGroup` 按 D4 默认徽章兜底（与原版默认奖杯回落同口径）。
 //   · 已知服务端边界（如实记，不伪装）：
-//       ① `alliance.state` 只回**收到**的 pending 邀请、**不回已发出的邀请列表**；本桥只在内存里跟踪本会话经本桥发出的邀请
-//          （`invitation.id` 用于取消/按钮文案）。重启/换号后旧的外发邀请不再显示为「已邀请」，也无法在本机取消——再次调用邀请时服务端按
-//          （团, 目标）去重返回同一条 pending（不会重复通知）；取消需先重新邀请拿到 invitationId。⛔ 不持久化、不写离线存档。
+//       ① `alliance.state.invitations` 只回**收到**的 pending 邀请；🆕 会话469：新服务端在同一响应**纯追加** `sentInvites` =
+//          本 actor 作为邀请人（fromPid）发出、仍 pending 的外发邀请摘要（仅本人可见，按 createdAtMs 升序）。本桥把它水合/对账进
+//          内存映射 `_sent`（`invitationId` 用于取消/按钮文案）⇒ 重启、重连、换设备后仍显示「已邀请」并能取消；
+//          服务器不再列出的旧映射（已接受/已拒绝/已过期/已被撤回/团已解散）按服务器权威移除；取消 Ack 前不清在途那条、邀请 Ack 前
+//          不提前点亮。**旧服务端（无 `sentInvites` 键）**：行为逐字同旧——只在内存跟踪本会话经本桥发出的邀请，重启后不能取消，
+//          再次邀请时服务端按（团, 目标）去重返回同一条 pending（`already:true`）。⛔ 仍不持久化、不写离线存档/PlayerPrefs。
+//          边界：`sentInvites` 只列 fromPid == 本人的记录；若另一版主已发出同团同目标邀请，本人再邀会得到 `already:true` + 对方的邀请，
+//          该条在下次 `alliance.state` 对账时会按 `sentInvites` 规则移除（按钮回到「邀请」，再点仍幂等 `already:true`，不会重复发邀请）。
 //       ② 服务器邀请形状不含被邀团的 memberCount/badge/region；本桥用 `alliance.list` 的同一 groupId 快照补全（真实值）。
 //          目录尚未到达时该邀请行成员数为 0 ⇒ 既有 `FillInvitations` 过滤（MemberCount>0）会暂时隐藏，目录到达后自动出现。
 //       ③ 服务器联盟没有 privacy 字段（均开放加入）：云模式建盟选 Private、或把当前盟改 Private ⇒ 诚实 Fail，不假装成功。
@@ -117,12 +122,32 @@ namespace CardPresentation
             public long expiresAtMs;
         }
 
+        /// <summary>🆕 会话469：`alliance.state.sentInvites[]` 的一项（服务器 `_invite_public` 全字段 + `invitationId` 别名）。
+        /// 只列「本 actor 作为邀请人（fromPid）发出、sweep 后仍 pending」的联盟邀请；旧服务端没有该字段。</summary>
+        [Serializable]
+        public class SentInviteDto
+        {
+            public string invitationId;
+            /// <summary>= invitationId（服务器同一值）；留作兼容直接复用 `_invite_public` 形状。</summary>
+            public string id;
+            public string groupId;
+            public string groupName;
+            public string fromPid;
+            public string targetPid;
+            public string targetName;
+            public string state;
+            public long createdAtMs;
+            public long expiresAtMs;
+        }
+
         [Serializable]
         public class StateDto
         {
             public bool ok;
             public GroupDto current;
             public InvitationDto[] invitations;
+            /// <summary>🆕 会话469（纯追加 · 可选）：旧服务端响应没有这个键 ⇒ JsonUtility 留 null；是否「服务端带此字段」以原始 JSON 键为准（见 ApplySentInvitesFromState），不靠数组是否为 null 猜。</summary>
+            public SentInviteDto[] sentInvites;
             public long rev;
             public long serverTime;
         }
@@ -204,6 +229,7 @@ namespace CardPresentation
         sealed class SentInvite
         {
             public string InvitationId, GroupId, TargetId, TargetName;
+            public long CreatedAtMs, ExpiresAtMs;
         }
 
         sealed class PendingOp
@@ -449,7 +475,8 @@ namespace CardPresentation
                 _stateLoaded = true;
                 _stateOkCount++;
                 if (dto.rev > _lastAppliedRev) _lastAppliedRev = dto.rev;
-                PruneSentForCurrent();
+                // 🆕 会话469：新服务端带 `sentInvites` ⇒ 以它水合/对账外发映射（重启后可取消）；旧服务端无此键 ⇒ 沿用旧的仅本会话 Prune。
+                if (!ApplySentInvitesFromState(dto, r.ResponseJson)) PruneSentForCurrent();
                 RebuildOverlayAndApply(false);
                 return;
             }
@@ -717,7 +744,7 @@ namespace CardPresentation
             return null;
         }
 
-        /// <summary>用当前 wire 快照拼出 D4 形态的叠加态（当前盟 + 客服目录 + 收到 pending 邀请 + 本会话跟踪的外发邀请）。</summary>
+        /// <summary>用当前 wire 快照拼出 D4 形态的叠加态（当前盟 + 客服目录 + 收到 pending 邀请 + 跟踪中的外发邀请：新服务端由 `sentInvites` 水合，旧服务端仅本会话 ack 跟踪）。</summary>
         static SocialData.AllianceStateDto BuildOverlay()
         {
             var st = new SocialData.AllianceStateDto { Schema = 1 };
@@ -797,6 +824,85 @@ namespace CardPresentation
             }
             for (int i = _sent.Count - 1; i >= 0; i--)
                 if (_sent[i] == null || !string.Equals(_sent[i].GroupId, curId, StringComparison.Ordinal)) _sent.RemoveAt(i);
+        }
+
+        /// <summary>原始 JSON 顶层是否带某个键（容忍逗号/冒号旁空白；跳过字符串值里被反斜杠转义的同名文本）。用于区分「旧服务端没有 sentInvites 键」与「新服务端明确给了空数组」。</summary>
+        static bool JsonHasTopLevelKey(string json, string key)
+        {
+            if (string.IsNullOrEmpty(json) || string.IsNullOrEmpty(key)) return false;
+            string needle = "\"" + key + "\"";
+            int from = 0;
+            while (from < json.Length)
+            {
+                int idx = json.IndexOf(needle, from, StringComparison.Ordinal);
+                if (idx < 0) return false;
+                from = idx + needle.Length;
+                if (idx > 0 && json[idx - 1] == '\\') continue;       // \"sentInvites\" 是字符串内容，不是键
+                int p = from;
+                while (p < json.Length && (json[p] == ' ' || json[p] == '\t' || json[p] == '\r' || json[p] == '\n')) p++;
+                if (p < json.Length && json[p] == ':') return true;
+            }
+            return false;
+        }
+
+        static SentInvite FindSentIn(List<SentInvite> list, string invitationId)
+        {
+            if (list == null || string.IsNullOrEmpty(invitationId)) return null;
+            for (int i = 0; i < list.Count; i++)
+                if (list[i] != null && string.Equals(list[i].InvitationId, invitationId, StringComparison.Ordinal)) return list[i];
+            return null;
+        }
+
+        /// <summary>🆕 会话469：用 `alliance.state.sentInvites`（服务器权威 · 仅本人外发 pending）水合/对账内存映射 `_sent`。
+        /// 返回 false = 旧服务端响应（原始 JSON 无 `sentInvites` 键，调用方沿用旧 PruneSentForCurrent；`_sent` 不被本函数改动）。
+        /// 返回 true 时 `_sent` 重建为「当前盟 + 服务器仍列为 pending」的条目，并遵守既有 ack 口径：
+        ///   · 已接受/已拒绝/已过期/已撤回/团已解散的旧映射不在列表里 ⇒ 移除（不重复显示）；
+        ///   · 取消在途（`_pending.Kind==cancelInvite`）：即使服务器快照已先不含该条，也保留到 Ack/失败结算（Ack 前不乐观切回「邀请」）；
+        ///   · 邀请在途（`_pending.Kind==invite`）：服务器已先落库但 Ack 尚未到时，不把这条新邀请提前点亮（Ack 后才切到「已邀请」）；
+        ///   · 与当前盟无关的历史外发（已离盟/被踢者自己发出的）不跟踪（与旧 PruneSentForCurrent 同口径，且此时也无取消权限）。</summary>
+        static bool ApplySentInvitesFromState(StateDto dto, string rawJson)
+        {
+            if (dto == null || !JsonHasTopLevelKey(rawJson, "sentInvites")) return false;
+            var fresh = new List<SentInvite>();
+            string curId = IsRealGroup(dto.current) ? dto.current.id : null;
+            long serverNow = dto.serverTime;
+            string cancelInFlight = _pending != null && _pending.Kind == KindCancelInvite ? (_pending.InvitationId ?? "") : "";
+            bool inviteInFlight = _pending != null && _pending.Kind == KindInvite;
+            string inviteGroup = inviteInFlight ? (_pending.GroupId ?? "") : "";
+            string inviteTarget = inviteInFlight ? (_pending.TargetPid ?? "") : "";
+            if (curId != null && dto.sentInvites != null)
+            {
+                for (int i = 0; i < dto.sentInvites.Length; i++)
+                {
+                    var s = dto.sentInvites[i];
+                    if (s == null) continue;
+                    string id = !string.IsNullOrEmpty(s.invitationId) ? s.invitationId : s.id;
+                    if (string.IsNullOrEmpty(id)) continue;
+                    string state = (s.state ?? "").Trim().ToLowerInvariant();
+                    if (state.Length > 0 && state != "pending") continue;                 // 非 pending 一律不显示（服务器已过滤，这里再兜一层）
+                    if (s.expiresAtMs > 0 && serverNow > 0 && s.expiresAtMs <= serverNow) continue;   // 已过期（按响应 serverTime）
+                    string gid = !string.IsNullOrEmpty(s.groupId) ? s.groupId : curId;
+                    if (!string.Equals(gid, curId, StringComparison.Ordinal)) continue;     // 只跟踪当前盟
+                    if (FindSentIn(fresh, id) != null) continue;                            // 去重
+                    if (inviteInFlight && FindSentByInvitationId(id) == null
+                        && string.Equals(gid, inviteGroup, StringComparison.Ordinal)
+                        && string.Equals(s.targetPid ?? "", inviteTarget ?? "", StringComparison.Ordinal))
+                        continue;                                                           // 本次邀请 Ack 前不提前点亮（Ack 处理里写入并随后对账）
+                    fresh.Add(new SentInvite
+                    {
+                        InvitationId = id, GroupId = gid, TargetId = s.targetPid ?? "", TargetName = s.targetName ?? "",
+                        CreatedAtMs = s.createdAtMs, ExpiresAtMs = s.expiresAtMs,
+                    });
+                }
+            }
+            if (!string.IsNullOrEmpty(cancelInFlight) && curId != null && FindSentIn(fresh, cancelInFlight) == null)
+            {
+                var held = FindSentByInvitationId(cancelInFlight);
+                if (held != null && string.Equals(held.GroupId ?? "", curId, StringComparison.Ordinal)) fresh.Add(held);
+            }
+            _sent.Clear();
+            _sent.AddRange(fresh);
+            return true;
         }
 
         // ============================================================ 写命令：公共部件
@@ -1038,6 +1144,8 @@ namespace CardPresentation
                     entry.GroupId = gid;
                     entry.TargetId = !string.IsNullOrEmpty(inv.targetPid) ? inv.targetPid : (op.TargetPid ?? "");
                     entry.TargetName = !string.IsNullOrEmpty(inv.targetName) ? inv.targetName : (op.TargetName ?? "");
+                    entry.CreatedAtMs = inv.createdAtMs;
+                    entry.ExpiresAtMs = inv.expiresAtMs;
                     string st = (inv.state ?? "").Trim().ToLowerInvariant();
                     if (st.Length > 0 && st != "pending")
                     {
@@ -1465,7 +1573,7 @@ namespace CardPresentation
             }
             if (hit == null || string.IsNullOrEmpty(hit.InvitationId))
             {
-                Debug.LogWarning(LogPrefix + "cancelInvite：本会话未跟踪到该目标的待处理邀请（服务器不提供外发邀请列表；重启前发出的邀请无法在本机取消）");
+                Debug.LogWarning(LogPrefix + "cancelInvite：未跟踪到该目标的待处理外发邀请（可能已接受/已拒绝/已过期/已被撤回；新服务端按 alliance.state.sentInvites 对账，旧服务端仅在内存跟踪本会话发出的邀请）");
                 return Fail("没有找到可以取消的邀请。");
             }
             var op = new PendingOp { OpId = NewOpId(), Kind = KindCancelInvite, WireOp = SocialCloudOps.AllianceCancelInvite, InvitationId = hit.InvitationId, GroupId = hit.GroupId ?? st.Current.Id, TargetPid = hit.TargetId, TargetName = hit.TargetName };

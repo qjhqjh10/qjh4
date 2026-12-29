@@ -49,6 +49,17 @@ namespace CardPresentation
         public bool ShowInviteButton;
         public bool HasBeenInvited;
 
+        // ---- 会话469：自有云好友快照（🔶 自设计公开资料：只来自自有云 `friends.list` 下发的 profile 四字段；离线/云未启用时恒 false/空）----
+        /// <summary>本次快照是否取到了自有云好友公开档案（= 云在线 ∧ 好友叠加生效 ∧ 该 pid 在云好友列表里且有下发的 profile）。</summary>
+        public bool CloudProfileAvailable;
+        public string CloudName = "";
+        public string CloudAvatarId = "";
+        public string CloudTitleId = "";
+        public string CloudBorderId = "";
+        public bool CloudOnline;
+        public bool CloudGuest;
+        public string CloudLastSeenAt = "";
+
         public string FriendStatusText
         {
             get
@@ -72,6 +83,18 @@ namespace CardPresentation
         /// 与排行榜行（会话453 起 `OpenReusing`）都会带上本机实际保存的对方资料；其余仍由服务器提供的字段如实标注不可得。</summary>
         public const string OfflineBoundaryNote = "离线资料：这里只显示本机存档里实际保存的对方信息；原版其余资料由服务器下发，离线不可得、不伪造。";
         public const string OfflineUnavailableText = "离线不可得（原版由服务器提供）";
+        /// <summary>会话469（🔶 自拟边界文案）：云好友快照存在时替代离线边界说明 —— 只声明服务器确实下发的四字段，其余页仍如实标缺。</summary>
+        public const string CloudBoundaryNote = "公开资料：来自自有云好友列表下发的公开档案快照（名字/头像/称号/边框）；其余资料由服务器提供，本窗不伪造。";
+        public const string CloudUnavailableText = "自有云快照未包含此字段（原版由服务器提供）";
+
+        /// <summary>会话469：好友公开档案一行摘要（只呈现服务器实际下发的 id；空 = 未设置，不猜显示名）。</summary>
+        public static string CloudIdentitySummary(OfflineProfileSnapshot s)
+        {
+            if (s == null || !s.CloudProfileAvailable) return "";
+            return "头像：" + (string.IsNullOrEmpty(s.CloudAvatarId) ? "未设置" : s.CloudAvatarId)
+                 + " · 称号：" + (string.IsNullOrEmpty(s.CloudTitleId) ? "未设置" : s.CloudTitleId)
+                 + " · 边框：" + (string.IsNullOrEmpty(s.CloudBorderId) ? "未设置" : s.CloudBorderId);
+        }
 
         /// <summary>最近一次由本口开出的资料窗与其快照（自检/探针读口）。</summary>
         public static PlayerProfileWindow LastOpenedWindow { get; private set; }
@@ -122,6 +145,31 @@ namespace CardPresentation
                     }
                 }
             }
+
+            // ②-b 会话469：自有云好友公开档案快照（仅云在线 ∧ 好友叠加生效；⛔ 离线/默认关 ReadCloudFriend 恒 false ⇒ 以下字段不变、旧行为零变化）
+            try
+            {
+                string lookupPid = s.PlayerId ?? "";
+                if (lookupPid.Length == 0 && !string.IsNullOrEmpty(name))
+                {
+                    string resolved;
+                    if (SocialCloudFriendsBridge.TryResolveCloudPidByName(name, out resolved)) lookupPid = resolved ?? "";
+                }
+                SocialCloudFriendsBridge.CloudFriendInfo ci;
+                if (lookupPid.Length > 0 && SocialCloudFriendsBridge.TryGetCloudFriend(lookupPid, out ci) && ci != null)
+                {
+                    s.CloudProfileAvailable = true;
+                    s.CloudName = ci.ProfileName ?? "";
+                    s.CloudAvatarId = ci.AvatarId ?? "";
+                    s.CloudTitleId = ci.TitleId ?? "";
+                    s.CloudBorderId = ci.BorderId ?? "";
+                    s.CloudOnline = ci.Online;
+                    s.CloudGuest = ci.Guest;
+                    s.CloudLastSeenAt = ci.LastSeenAt ?? "";
+                    if (string.IsNullOrEmpty(s.PlayerId)) s.PlayerId = ci.Pid ?? lookupPid;
+                }
+            }
+            catch (Exception e) { UnityEngine.Debug.LogWarning("[SocialProfile] 读取自有云好友快照失败：" + e.GetType().Name); }
 
             // ③ 合成样例识别（种子好友/种子联盟成员一律明示；用户自己本地加的好友也属本地模拟来源）
             string id = s.PlayerId ?? "";
@@ -219,7 +267,7 @@ namespace CardPresentation
                 if (noteT != null)
                 {
                     var noteLb = noteT.GetComponent<Label>();
-                    if (noteLb != null) noteLb.SetText(OfflineBoundaryNote);
+                    if (noteLb != null) noteLb.SetText(s.CloudProfileAvailable ? CloudBoundaryNote : OfflineBoundaryNote);
                 }
                 int q = PlayerProfileWindow.QPageBase + i * 10 + 3;
                 if (i == 0) BuildProfilePage(page, s, q);
@@ -248,23 +296,38 @@ namespace CardPresentation
             var r = PageRectOf(0);
             float cx = r.CX, cy = r.CY;
             float x1 = cx - 630f, x2 = cx + 630f, top = cy + 150f, w = x2 - x1;
-            var card = MenuDraw.Node(page, "OfflineProfileCard", new PxRect(x1, top, x2, top + 170f));
+            bool cloud = s.CloudProfileAvailable;     // 会话469：云好友公开档案快照（离线/默认关恒 false ⇒ 以下走原离线卡逐字不变）
+            var card = MenuDraw.Node(page, "OfflineProfileCard", new PxRect(x1, top, x2, top + (cloud ? 212f : 170f)));
             var head = Line(card, new PxRect(x1, top, x2, top + 40f),
-                            "离线可用资料（本机存档" + (s.IsOfflineSample ? " · 离线样例" : " · 本地模拟") + "）", Gold,
+                            cloud ? "公开资料（自有云好友快照）" : ("离线可用资料（本机存档" + (s.IsOfflineSample ? " · 离线样例" : " · 本地模拟") + "）"), Gold,
                             "OfflineProfileHeading", 34f, q, true);
             if (head != null) head.SetRenderQueue(q);
 
             string idText = string.Format(Loc.T("PlayerProfile/PlayerIdDisplay"), string.IsNullOrEmpty(s.PlayerId) ? "—" : s.PlayerId);
             Line(card, new PxRect(x1, top + 46f, x2, top + 84f), idText, Color.white, "OfflineProfilePlayerId", 32f, q + 1, true);
-            Line(card, new PxRect(x1, top + 86f, x2, top + 124f), "本机好友状态：" + s.FriendStatusText, Color.white, "OfflineProfileFriendStatus", 32f, q + 1, true);
-            string allianceText = s.IsSameAllianceMember
-                ? "所在联盟：" + (s.AllianceName ?? "") + " · " + (s.AllianceRole ?? "")
-                : "所在联盟：离线未记录（原版由服务器公开）";
-            Line(card, new PxRect(x1, top + 126f, x2, top + 164f), allianceText, Color.white, "OfflineProfileAlliance", 32f, q + 1, true);
+            if (cloud)
+            {
+                string cloudStatus = s.CloudOnline ? "Connected（在线）" : "Disconnected（离线）";
+                if (s.CloudGuest) cloudStatus += " · 访客账号";
+                Line(card, new PxRect(x1, top + 86f, x2, top + 124f), "云端好友状态：" + cloudStatus, Color.white, "OfflineProfileFriendStatus", 32f, q + 1, true);
+                Line(card, new PxRect(x1, top + 126f, x2, top + 164f), CloudIdentitySummary(s), Color.white, "CloudProfileIdentity", 32f, q + 1, true);
+                string cloudAlliance = s.IsSameAllianceMember
+                    ? "所在联盟：" + (s.AllianceName ?? "") + " · " + (s.AllianceRole ?? "")
+                    : "所在联盟：自有云好友快照未包含";
+                Line(card, new PxRect(x1, top + 166f, x2, top + 204f), cloudAlliance, Color.white, "OfflineProfileAlliance", 32f, q + 1, true);
+            }
+            else
+            {
+                Line(card, new PxRect(x1, top + 86f, x2, top + 124f), "本机好友状态：" + s.FriendStatusText, Color.white, "OfflineProfileFriendStatus", 32f, q + 1, true);
+                string allianceText = s.IsSameAllianceMember
+                    ? "所在联盟：" + (s.AllianceName ?? "") + " · " + (s.AllianceRole ?? "")
+                    : "所在联盟：离线未记录（原版由服务器公开）";
+                Line(card, new PxRect(x1, top + 126f, x2, top + 164f), allianceText, Color.white, "OfflineProfileAlliance", 32f, q + 1, true);
+            }
 
             if (!s.ShowInviteButton) return;
             // ---- 原版 `ProfileTab.inviteToAllianceButton`：文字随 HasBeenInvited 在官方两条词条间切换 ----
-            float bw = 460f, bh = 68f, bx1 = cx - bw * 0.5f, bx2 = cx + bw * 0.5f, by1 = top + 184f, by2 = by1 + bh;
+            float bw = 460f, bh = 68f, bx1 = cx - bw * 0.5f, bx2 = cx + bw * 0.5f, by1 = top + (cloud ? 226f : 184f), by2 = by1 + bh;
             var br = new PxRect(bx1, by1, bx2, by2);
             var btn = MenuDraw.Node(page, "InviteToAllianceButton", br);
             Texture2D faceTex = CardArt.MenuUi("40k_general_bt_yellow");
@@ -329,10 +392,20 @@ namespace CardPresentation
             float cx = r.CX, cy = r.CY;
             float x1 = cx - 630f, x2 = cx + 630f, top = cy + 150f;
             string term, what;
+            bool cloud = s.CloudProfileAvailable;
+            bool cloudHasValue = false;
             switch (pageIdx)
             {
-                case 1: term = "PlayerProfile/Avatar"; what = s.AvatarArt != null && s.AvatarArt.Length > 0 ? ("本机存档记录的对方头像资源名：" + s.AvatarArt + "（离线样例数据）") : "对方已装备的头像与头像框保存在服务器，本机没有记录。"; break;
-                case 2: term = "PlayerProfile/Title"; what = "对方已装备的称号保存在服务器，本机没有记录。"; break;
+                case 1:
+                    term = "PlayerProfile/Avatar";
+                    if (cloud) { cloudHasValue = true; what = "自有云快照记录的头像：" + (string.IsNullOrEmpty(s.CloudAvatarId) ? "未设置" : s.CloudAvatarId); }
+                    else what = s.AvatarArt != null && s.AvatarArt.Length > 0 ? ("本机存档记录的对方头像资源名：" + s.AvatarArt + "（离线样例数据）") : "对方已装备的头像与头像框保存在服务器，本机没有记录。";
+                    break;
+                case 2:
+                    term = "PlayerProfile/Title";
+                    if (cloud) { cloudHasValue = true; what = "自有云快照记录的称号：" + (string.IsNullOrEmpty(s.CloudTitleId) ? "未设置" : s.CloudTitleId) + " · 边框：" + (string.IsNullOrEmpty(s.CloudBorderId) ? "未设置" : s.CloudBorderId); }
+                    else what = "对方已装备的称号保存在服务器，本机没有记录。";
+                    break;
                 case 3: term = "PlayerProfile/BattleLog"; what = "对方的战斗记录保存在服务器，本机没有记录（不伪造战绩）。"; break;
                 case 4: term = "PlayerProfile/Trophies"; what = "对方的成就/奖杯进度保存在服务器，本机没有记录。"; break;
                 default: term = "PlayerProfile/CurrentRank"; what = "对方的段位与评级保存在服务器，本机没有记录（不伪造数值）。"; break;
@@ -340,8 +413,10 @@ namespace CardPresentation
             var card = MenuDraw.Node(page, "OfflineProfileCard", new PxRect(x1, top, x2, top + 130f));
             var head = Line(card, new PxRect(x1, top, x2, top + 44f), Loc.T(term), Gold, "OfflineProfileHeading", 36f, q, true);
             if (head != null) head.SetRenderQueue(q);
-            Line(card, new PxRect(x1, top + 50f, x2, top + 96f), "离线边界：" + what, Color.white, "OfflineProfileBoundary", 32f, q + 1, true);
-            Line(card, new PxRect(x1, top + 96f, x2, top + 128f), "（" + OfflineUnavailableText + "）", new Color(0.78f, 0.78f, 0.78f, 1f), "OfflineProfileUnavailable", 28f, q + 1, true);
+            string prefix = cloudHasValue ? "自有云快照：" : (cloud ? "自有云快照边界：" : "离线边界：");
+            Line(card, new PxRect(x1, top + 50f, x2, top + 96f), prefix + what, Color.white, "OfflineProfileBoundary", 32f, q + 1, true);
+            if (!cloudHasValue)
+                Line(card, new PxRect(x1, top + 96f, x2, top + 128f), "（" + (cloud ? CloudUnavailableText : OfflineUnavailableText) + "）", new Color(0.78f, 0.78f, 0.78f, 1f), "OfflineProfileUnavailable", 28f, q + 1, true);
         }
     }
 }

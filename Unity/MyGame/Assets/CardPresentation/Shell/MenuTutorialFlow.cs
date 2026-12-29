@@ -71,9 +71,25 @@ namespace CardPresentation
 
         static bool IsCompleted(int i)
         {
-            var k = DoneKey(MenuTutorialStages.At(i));
-            bool done;   // 新档（DemoData.tutorialsCompleted）优先；旧档（Prefs）**只读兜底**（迁移期，写永远只写新档）
-            return k != null && (DemoDataStore.TryGetTutorial(k, out done) ? done : PlayerPrefs.GetInt(k, 0) != 0);
+            return ReadDoneKey(DoneKey(MenuTutorialStages.At(i)));
+        }
+
+        /// <summary>完成位读口（<c>IsCompleted</c> 与 <see cref="IsStageCompleted"/> 共用这一条，⛔ 别在调用点另写一份）。
+        /// 新档 <c>DemoData.tutorialsCompleted</c> 优先（随 <c>profiles/&lt;activeKey&gt;</c> 档走，写口恒为 <see cref="MarkCompleted"/>；**显式 false 也优先于旧 Prefs 兜底**）；
+        /// 旧 PlayerPrefs 兜底自会话469 起按活动产品档隔离（<see cref="TutorialPrefScope"/>）：guest 首次读且分档键不存在时把旧全局键一次性迁入 guest 分档键；
+        /// 账号档只读自己的分档键，绝不继承旧全局键/游客档/其他账号。</summary>
+        static bool ReadDoneKey(string k)
+        {
+            if (k == null) return false;
+            // ⚠️ `DemoDataStore.TryGetTutorial(k, out found)` 的**返回值 = 这一格的值**，`out` 才是「有没有这一格（found）」。
+            //   会话469 r1（B469 D12 红）实测订正：此前写 `if (TryGetTutorial(k, out done)) return done;` 把 out 当值、返回值当 found ⇒
+            //   随档 DemoData 里**显式 false** 的格子（found=true, value=false）被当成「没有」而回落旧 PlayerPrefs（=1）⇒ 已完成。
+            //   正确口径：只要随档 DemoData 有这一格，就由它说了算（true/false 都优先，⛔ 显式 false 不再回落 Prefs）；真的没有这一格（found=false）才走旧 Prefs 分档兜底。
+            bool found;
+            bool value = DemoDataStore.TryGetTutorial(k, out found);
+            if (found) return value;
+            bool migrated; string usedKey;
+            return TutorialPrefScope.GetIntWithGuestLegacyMigration(k, 0, out migrated, out usedKey) != 0;
         }
 
         static void MarkCompleted(int i)
@@ -222,10 +238,12 @@ namespace CardPresentation
         /// <summary>读存档并进入第一个「未完成且条件未满足」的阶段（= 原版 `_DelayedPLayTutorial_d__13__MoveNext`）。</summary>
         public void StartFlow()
         {
-            if (PlayerPrefs.GetInt(PrefSkip, 0) != 0)
+            bool skipMigrated; string skipKey;
+            if (TutorialPrefScope.GetIntWithGuestLegacyMigration(PrefSkip, 0, out skipMigrated, out skipKey) != 0)
             {
                 _active = false;
-                Debug.Log("[MenuTutorial] 整条链已被标记为跳过（`" + PrefSkip + "`）⇒ 不启动");
+                Debug.Log("[MenuTutorial] 整条链已被标记为跳过（`" + skipKey + "`）⇒ 不启动"
+                        + (skipMigrated ? "（本次由旧全局键一次性迁入 guest 分档键）" : ""));
                 return;
             }
             int first = FirstPlayableStage();
@@ -241,9 +259,10 @@ namespace CardPresentation
 
             // 🔴 出声，不静默：存档位置是我们的等价物，不是原版的远端 profile。
             Debug.Log("[MenuTutorial] 菜单侧 FTUE 已启动（原版 `TutorialManager` 的 `FlowTutorialStage` 链，"
-                    + "顺序 = `stages[]` 序列化数组序）。进度存 `PlayerPrefs[\"" + PrefDonePrefix
-                    + "<stageID>\"]` —— 形状照原版 `TutorialV2SaveData.StageSaveData { stageId, isCompleted }`，"
-                    + "但原版落**远端 profile**（`PlayerDataManager.UploadTutorialV2SaveData`），本仓没有后端 ⇒ "
+                    + "顺序 = `stages[]` 序列化数组序）。完成位主存 `DemoData.tutorialsCompleted`（键 = `" + PrefDonePrefix
+                    + "<stageID>`，随活动档存档走）；旧 `PlayerPrefs` 兜底键在当前作用域 = `"
+                    + TutorialPrefScope.KeyForActiveProfile(PrefDonePrefix) + "<stageID>`（活动档 = " + TutorialPrefScope.ActiveProfileKey()
+                    + "；原版落**远端 profile** `PlayerDataManager.UploadTutorialV2SaveData`，本仓没有后端 ⇒ "
                     + "存储位置是**本地等价物**（行为一样：按 stageId 记住哪些做完了）。");
         }
 
@@ -375,8 +394,8 @@ namespace CardPresentation
         /// <para>⚠️ 原版那个入口只由设置/测试触发，**可读语料里 0 调用点**；我们的入口见 `Update` 的快捷键。</para></summary>
         public void SkipAll()
         {
-            PlayerPrefs.SetInt(PrefSkip, 1);
-            Debug.LogWarning("[MenuTutorial] 整条 FTUE 被跳过（= 原版 `TutorialManager.ForceCompleteAll` 的等价物）");
+            TutorialPrefScope.SetInt(PrefSkip, 1);   // 会话469：按活动产品档写（WfProfile.<activeKey>.WfMenuTutorial.Skipped；Editor 旧宿主仍是原逻辑键）
+            Debug.LogWarning("[MenuTutorial] 整条 FTUE 被跳过（= 原版 `TutorialManager.ForceCompleteAll` 的等价物；跳过位键 `" + TutorialPrefScope.KeyForActiveProfile(PrefSkip) + "`）");
             FinishAll();
         }
 
@@ -389,16 +408,23 @@ namespace CardPresentation
 
         static void DeleteAllProgress()
         {
-            // 旧档（Prefs）：每个 stageId 一个完成位，逐个删（迁移期清干净，别让旧值影响新逻辑）
+            // 会话469：完成位/跳过位的 PlayerPrefs 键按活动产品档隔离（见 TutorialPrefScope）。
+            //   · Editor 旧宿主：删原逻辑键（=旧行为）
+            //   · 产品 guest 档：删 guest 分档键 + 旧全局键（旧全局键是历史单档数据，归 guest 所有；一并清掉才不会「重置后又被迁移回来」）
+            //   · 产品账号档：只删该账号自己的分档键，⛔ 不碰设备级旧键（可能是 guest / 其他档尚未迁移的历史值）
             for (int i = 0; i < MenuTutorialStages.Count; i++)
             {
                 var k = DoneKey(MenuTutorialStages.At(i));
-                if (k != null) PlayerPrefs.DeleteKey(k);
+                if (k != null) TutorialPrefScope.DeleteForActiveProfile(k);
             }
+            TutorialPrefScope.DeleteForActiveProfile(PrefSkip);
             DemoDataStore.ResetTutorial();   // = 原版 `DemoData.ResetTutorial`（换新字典 + gameAfterTutorialPlayed=false；账 511）
-            PlayerPrefs.DeleteKey(PrefStageLegacy);
-            PlayerPrefs.DeleteKey(PrefDoneLegacy);
-            PlayerPrefs.DeleteKey(PrefSkip);
+            // v1 旧键（PrefStageLegacy / PrefDoneLegacy）只读于历史清档、无读者：仅旧宿主或 guest 档清；账号档不碰
+            if (TutorialPrefScope.ShouldTouchLegacyGlobals)
+            {
+                PlayerPrefs.DeleteKey(TutorialPrefScope.LegacyKey(PrefStageLegacy));
+                PlayerPrefs.DeleteKey(TutorialPrefScope.LegacyKey(PrefDoneLegacy));
+            }
             PlayerPrefs.Save();
         }
 
@@ -412,9 +438,9 @@ namespace CardPresentation
         {
             if (skip)
             {
-                PlayerPrefs.SetInt(PrefSkip, 1);
+                TutorialPrefScope.SetInt(PrefSkip, 1);   // 会话469：按活动产品档写（同 SkipAll）
                 PlayerPrefs.Save();
-                Debug.LogWarning("[MenuTutorial] （调试口 `-wfskipftue`）整条 FTUE 标记为已跳过 —— 以后进主菜单都不再启动。");
+                Debug.LogWarning("[MenuTutorial] （调试口 `-wfskipftue`）整条 FTUE 标记为已跳过（键 `" + TutorialPrefScope.KeyForActiveProfile(PrefSkip) + "`）—— 以后进主菜单都不再启动。");
             }
             else
             {
@@ -1139,10 +1165,8 @@ namespace CardPresentation
         /// <para>语义 = 私有 <c>IsCompleted(i)</c>：新档优先、旧档兜底。⛔ 别在调用点自己再判一遍（两处写同一条规则）。</para></summary>
         public static bool IsStageCompleted(MenuTutorialStageDef d)
         {
-            var k = DoneKey(d);
-            if (k == null) return false;
-            bool done;
-            return DemoDataStore.TryGetTutorial(k, out done) ? done : PlayerPrefs.GetInt(k, 0) != 0;
+            // 会话469：旧 Prefs 兜底改走 ReadDoneKey → TutorialPrefScope（按活动产品档隔离；DemoData 仍是最先读的随档真源）。
+            return ReadDoneKey(DoneKey(d));
         }
 
         // ============================================================ 2026-10-29（B94_B18）追加在类尾
@@ -1300,5 +1324,86 @@ namespace CardPresentation
         /// <summary>指针指尖 = 目标中心 + offset。**y 取反**：原版 `TutorialPointerData.offset` 是目标本地 y 向上，
         /// 我们的设计像素 y 向下（`RefreshPointer` 里原来那句 `new Vector2(off.x, -off.y)`）。</summary>
         public static Vector2 PxPlusOffset(Vector2 p, Vector2 off) { return new Vector2(p.x + off.x, p.y - off.y); }
+    }
+
+    /// <summary>会话469 · 教程进度 PlayerPrefs 键的「活动产品档」作用域（<see cref="MenuTutorialFlow"/> 与 <see cref="WildcardTutorial"/> 的唯一键规则）。
+    /// <para>根因（真缺）：<c>WfMenuTutorial.Skipped</c> / <c>WfMenuTutorial.Done.*</c> / <c>WfWildcardTutorial.Done</c> 原来都是设备级全局键 ⇒
+    /// 账号 A 跳过/完成后回游客或换账号 B 会继承。产品档模式（<see cref="SaveRoot.ProfileModeActive"/>：真实 Player 恒真；Editor 自检仅 <c>ProductProfilesForTest</c> 强制）
+    /// 下，PlayerPrefs 键改为 <c>WfProfile.&lt;activeKey&gt;.&lt;逻辑键&gt;</c>。<c>activeKey</c> 的唯一真源 = <see cref="AccountIdentityStore.ActiveKey"/>
+    /// （<c>guest</c> / <c>acct-OFFLINE##########</c>，与 <c>profiles/&lt;activeKey&gt;</c> 目录同一把键，见 SaveRoot.Path → AccountIdentityStore.EnsureBoot）。
+    /// Editor 旧宿主（产品档模式关）仍用原逻辑键，既有自检/旧宿主行为不变。</para>
+    /// <para>迁移语义：旧全局键只在**活动档 = guest** 且分档键不存在、旧全局键存在时读一次：读出 → 写 guest 分档键 → 删旧全局键 → PlayerPrefs.Save + 一行日志。
+    /// 账号档从不读旧全局键、不删旧全局键（不继承游客/其他账号的历史设备级值；旧键留给 guest 自己来迁）。</para>
+    /// <para>🔶 自己设计（非原版 · 本地存储适配）：原版进度在远端 profile；两档 PlayerPrefs 键名是本仓适配。⛔ 生产代码不许碰 *OverrideForTest；仅自检把它们指到独立测试命名空间并在 finally 还原 null + 清测试键。</para></summary>
+    public static class TutorialPrefScope
+    {
+        /// <summary>产品档键前缀（最终键 = <c>WfProfile.</c> + activeKey + <c>.</c> + 原逻辑键）。</summary>
+        public const string ProfilePrefix = "WfProfile.";
+
+        /// <summary>仅自检：分档键前缀改写（null = 生产 <see cref="ProfilePrefix"/>）。</summary>
+        public static string ScopedPrefixOverrideForTest;
+        /// <summary>仅自检：旧全局键前缀改写（null = 生产空串，即原键名逐字不变）。</summary>
+        public static string LegacyPrefixOverrideForTest;
+
+        /// <summary>是否按产品档隔离键（真实 Player 恒真；Editor 旧宿主默认假 ⇒ 旧逻辑键）。</summary>
+        public static bool IsProductScoped { get { try { return SaveRoot.ProfileModeActive; } catch { return false; } } }
+
+        /// <summary>当前活动产品档键：<c>guest</c> 或 <c>acct-OFFLINE##########</c>（AccountIdentityStore.ActiveKey 已校验；异常/空回落 guest）。</summary>
+        public static string ActiveProfileKey()
+        {
+            string k = null;
+            try { k = AccountIdentityStore.ActiveKey; } catch { }
+            if (string.IsNullOrEmpty(k)) return AccountIdentityStore.GuestKey;
+            if (k == AccountIdentityStore.GuestKey) return k;
+            if (k.StartsWith("acct-", System.StringComparison.Ordinal) && AccountIdentityStore.ValidPid(k.Substring(5))) return k;
+            return AccountIdentityStore.GuestKey;
+        }
+
+        /// <summary>旧设备级全局键名（生产 = 原逻辑键；仅自检可加测试前缀）。</summary>
+        public static string LegacyKey(string logicalKey) { return (LegacyPrefixOverrideForTest ?? "") + logicalKey; }
+
+        /// <summary>某档的 PlayerPrefs 键名（生产 = <c>WfProfile.&lt;activeKey&gt;.&lt;logicalKey&gt;</c>）。</summary>
+        public static string ScopedKey(string logicalKey, string activeKey) { return (ScopedPrefixOverrideForTest ?? ProfilePrefix) + activeKey + "." + logicalKey; }
+
+        /// <summary>活动档实际读写用的键（产品档 = 分档键；Editor 旧宿主 = 旧逻辑键）。</summary>
+        public static string KeyForActiveProfile(string logicalKey) { return IsProductScoped ? ScopedKey(logicalKey, ActiveProfileKey()) : LegacyKey(logicalKey); }
+
+        /// <summary>清旧全局键（DeleteAllProgress）是否该动设备级 v1 旧键：旧宿主或 guest 档才动；账号档不动。</summary>
+        public static bool ShouldTouchLegacyGlobals { get { return !IsProductScoped || ActiveProfileKey() == AccountIdentityStore.GuestKey; } }
+
+        /// <summary>写活动档的键（写路径：SkipAll / SetSkippedForDebug / WildcardTutorial 完成位）。调用方自行 PlayerPrefs.Save。</summary>
+        public static void SetInt(string logicalKey, int value) { PlayerPrefs.SetInt(KeyForActiveProfile(logicalKey), value); }
+
+        /// <summary>读活动档整数（只读兜底 + guest 一次性迁移旧全局键）。<paramref name="usedKey"/> 回传实际读的键，<paramref name="migrated"/> = 本次是否做了旧→guest 迁移。</summary>
+        public static int GetIntWithGuestLegacyMigration(string logicalKey, int fallback, out bool migrated, out string usedKey)
+        {
+            migrated = false;
+            if (string.IsNullOrEmpty(logicalKey)) { usedKey = ""; return fallback; }
+            if (!IsProductScoped) { usedKey = LegacyKey(logicalKey); return PlayerPrefs.GetInt(usedKey, fallback); }
+            string active = ActiveProfileKey();
+            string scoped = ScopedKey(logicalKey, active);
+            usedKey = scoped;
+            if (PlayerPrefs.HasKey(scoped)) return PlayerPrefs.GetInt(scoped, fallback);
+            if (active != AccountIdentityStore.GuestKey) return fallback;        // 账号档：⛔ 绝不读旧全局键（不继承）
+            string legacy = LegacyKey(logicalKey);
+            if (!PlayerPrefs.HasKey(legacy)) return fallback;                     // 没有历史单档值 ⇒ 不建键、不写盘
+            int v = PlayerPrefs.GetInt(legacy, fallback);
+            PlayerPrefs.SetInt(scoped, v);
+            PlayerPrefs.DeleteKey(legacy);                                        // 只迁一次：旧键移除，后续只认 guest 分档键
+            PlayerPrefs.Save();
+            migrated = true;
+            Debug.Log("[TutorialPrefs] 旧全局键一次性迁移 → 档 guest：`" + logicalKey + "` = " + v + "（`" + legacy + "` → `" + scoped + "`；旧键已移除）");
+            return v;
+        }
+
+        /// <summary>删活动档的键：旧宿主删旧逻辑键；产品 guest 删 guest 分档键 + 旧全局键（旧键归 guest）；产品账号只删该账号分档键。调用方自行 Save。</summary>
+        public static void DeleteForActiveProfile(string logicalKey)
+        {
+            if (string.IsNullOrEmpty(logicalKey)) return;
+            if (!IsProductScoped) { PlayerPrefs.DeleteKey(LegacyKey(logicalKey)); return; }
+            string active = ActiveProfileKey();
+            PlayerPrefs.DeleteKey(ScopedKey(logicalKey, active));
+            if (active == AccountIdentityStore.GuestKey) PlayerPrefs.DeleteKey(LegacyKey(logicalKey));
+        }
     }
 }

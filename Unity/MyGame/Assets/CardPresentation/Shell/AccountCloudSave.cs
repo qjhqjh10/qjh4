@@ -132,6 +132,8 @@ namespace CardPresentation
         public const int PeriodicPullMs = 30000;
         public const int DefaultLogoutBudgetMs = 3000;
         public const int DefaultExitBudgetMs = 2500;
+        /// <summary>🆕 会话469：断网/5xx/429/408 瞬态退避上限（20 s → 40 s → 80 s → 160 s → 300 s 封顶）。</summary>
+        public const int MaxBackoffMs = 300000;
 
         // ---- 静态状态（主线程读写；网络回调只在主线程泵里执行）----
         static bool _installed;
@@ -188,6 +190,7 @@ namespace CardPresentation
         static long _nextReconcileAtMs;
         static long _nextPeriodicAtMs;
         static long _nextUploadAtMs;
+        static int _transientFailures;           // 🆕 会话469：连续瞬态失败计数（只影响退避间隔/日志频率；成功即清零）
 
         static LogoutRequest _logoutReq;
 
@@ -201,6 +204,8 @@ namespace CardPresentation
             public string BaseRoot = "";
             public int TimeoutMs = 8000;
             public string TokenFp = "";
+            /// <summary>🆕 会话469：请求发起时的云凭据代次（AccountSessionController.CloudSessionGeneration）。迟到的旧代次 401 不得阻塞新会话。</summary>
+            public long SessionGen;
         }
 
         sealed class LogoutRequest
@@ -336,6 +341,7 @@ namespace CardPresentation
             _suppressAutoSync = false; _suppressExitFlush = false; Interlocked.Exchange(ref _exitFlushStarted, 0);
             _scanWanted = true; _forceUploadNow = false; _localHashInit = false; _hasLocalContent = false; _localHash = "";
             _lastChangeAtMs = 0; _lastUploadAtMs = 0; _nextScanAtMs = 0; _nextReconcileAtMs = 0; _nextPeriodicAtMs = 0; _nextUploadAtMs = 0;
+            _transientFailures = 0;
             _logoutReq = null;
         }
 
@@ -478,6 +484,7 @@ namespace CardPresentation
                 a.BaseRoot = _testBaseRoot ?? "";
                 a.ProfileDir = AccountIdentityStore.ProfileDirForKey(a.BaseRoot, key);
                 a.TimeoutMs = 8000; a.TokenFp = Fp16(_testToken);
+                a.SessionGen = AccountSessionController.CloudSessionGeneration;
                 return true;
             }
             // 产品身份必须先过：游客 / 身份非法 ⇒ 不读任何令牌、不发任何请求。
@@ -497,6 +504,7 @@ namespace CardPresentation
             if (string.IsNullOrEmpty(a.ProfileDir)) return false;
             a.TimeoutMs = cfg.TimeoutMs > 0 ? cfg.TimeoutMs : 8000;
             a.TokenFp = Fp16(token);
+            a.SessionGen = AccountSessionController.CloudSessionGeneration;
             return true;
         }
 
@@ -505,7 +513,9 @@ namespace CardPresentation
             if (a == null) return false;
             AuthSnap now;
             if (!TryGetLiveAuth(out now)) return false;
-            return now.Pid == a.Pid && now.Key == a.Key && string.Equals(now.Token, a.Token, StringComparison.Ordinal);
+            // 🆕 会话469：令牌字符串 + 凭据代次都要一致。服务端 refresh 可能在同一秒签发出与旧令牌完全相同的字符串，
+            //   只看字符串会把「恢复前发出的旧请求之迟到 401」误当成新凭据被拒；代次一变即视为旧凭据的在途响应。
+            return now.Pid == a.Pid && now.Key == a.Key && string.Equals(now.Token, a.Token, StringComparison.Ordinal) && now.SessionGen == a.SessionGen;
         }
 
         // ============================================================ 公开生命周期 API
@@ -529,11 +539,46 @@ namespace CardPresentation
             _forceUploadNow = false;
             if (_unsupported || _majorError) { _unsupported = false; _majorError = false; }
             _blockedTokenFp = "";
+            _transientFailures = 0;
             _initialDone = false;
             _nextReconcileAtMs = now;
             _scanWanted = true; _nextScanAtMs = 0;
             _lastAction = why ?? "request";
         }
+
+        /// <summary>🆕 会话469：会话层已确认新凭据（Refresh 成功 / 同号热更新 / 新登录）时回调（主线程、在 Refresh 结果处理内）。
+        /// 职责：① 无条件清 auth_blocked 的令牌指纹（新凭据已确认可用，旧码只靠 fp 不等 ⇒ 同字符串轮换/迟到 401 永久卡死）；
+        ///       ② 若之前处于 auth_blocked / 有待传脏档 ⇒ 重新进入首轮对账（重扫本地→云端未变则带新代次上传），dirty 不丢；
+        ///       ③ 仅当调用方是真实安装态（或自检显式开启 RecoveryEnabledForTest 的注入态）才动作，不干扰隔离的纯 CloudSave 单测。</summary>
+        public static void OnSessionRecovered(string why, string pid)
+        {
+            try
+            {
+                if (!_injected && !_installed) return;
+                if (_injected && !AccountSessionController.RecoveryEnabledForTest) return;
+                if (!string.IsNullOrEmpty(pid))
+                {
+                    if (_injected) { if (!string.Equals(_testPid, pid, StringComparison.Ordinal)) return; }
+                    else if (!AccountIdentityStore.IsLoggedIn || !string.Equals(AccountIdentityStore.AccountPid, pid, StringComparison.Ordinal)) return;
+                }
+                bool wasBlocked = !string.IsNullOrEmpty(_blockedTokenFp) || _state == "auth_blocked";
+                string hadFp = FpShort(_blockedTokenFp);
+                _blockedTokenFp = "";
+                _transientFailures = 0;
+                _forceUploadNow = false;
+                _scanWanted = true; _nextScanAtMs = 0;
+                if (wasBlocked || _pendingUpload || !_initialDone)
+                {
+                    _initialDone = false; _nextReconcileAtMs = NowMs();
+                    if (_state == "auth_blocked" || _state == "local_only_no_session" || _state == "disabled") { _state = "reconciling"; _lastAction = "session-recovered:" + (why ?? ""); }
+                    NoteError("");
+                    _pendingUpload = true;
+                }
+                Log("SESSION-RECOVERED", "why=" + (why ?? "") + " clearedAuthBlocked=" + wasBlocked + (wasBlocked ? " oldFp=" + hadFp : "") + " ⇒ 已解阻并重新对账/续传本地脏档（gen=" + AccountSessionController.CloudSessionGeneration + "）");
+            }
+            catch (Exception e) { LogWarn("SESSION-RECOVERED-ERR", e.GetType().Name); }
+        }
+        static string FpShort(string fp) { return string.IsNullOrEmpty(fp) ? "" : fp.Substring(0, Math.Min(6, fp.Length)); }
 
         /// <summary>主线程每帧拍（由 AccountCloudSavePump 调用；Editor 自检手动 Tick）。</summary>
         public static void Tick(float unscaledDeltaSeconds)
@@ -548,6 +593,11 @@ namespace CardPresentation
                 }
                 if (_transport == null) return;
                 long now = NowMs();
+                // 🆕 会话469：先泵一把云会话恢复（启动/运行中断网 5xx 退避 Refresh；401 过期则明确转需重新登录）。自检注入默认不触发。
+                if (!_injected || AccountSessionController.RecoveryEnabledForTest)
+                {
+                    try { AccountSessionController.TickCloudRecovery(); } catch (Exception) { }
+                }
 
                 // 登出等待中的限时上行优先；同一时刻只允许一个同步网络操作。
                 if (_logoutReq != null) { TickLogout(now); return; }
@@ -648,6 +698,7 @@ namespace CardPresentation
             _scanWanted = true; _nextScanAtMs = 0;
             _lastChangeAtMs = now; _lastUploadAtMs = 0; _nextUploadAtMs = 0; _nextPeriodicAtMs = 0;
             _nextReconcileAtMs = now; _forceUploadNow = false;
+            _transientFailures = 0;
             Log("IDENTITY", "pid=" + auth.Pid + " key=" + auth.Key + " marker=" + (_marker != null ? ("rev" + _marker.rev) : "none"));
         }
 
@@ -655,6 +706,18 @@ namespace CardPresentation
         {
             _busy = false; _opKind = "";
         }
+
+        /// <summary>🆕 会话469：下一次瞬态失败的重试间隔（指数退避封顶）；每次调用记一次失败。</summary>
+        static long NextTransientDelayMs()
+        {
+            int n = _transientFailures < 0 ? 0 : _transientFailures;
+            if (_transientFailures < 8) _transientFailures++;
+            long d = (long)RegularTickMs << Math.Min(n, 4);
+            if (d > MaxBackoffMs) d = MaxBackoffMs;
+            return d;
+        }
+        static void ResetTransientBackoff() { _transientFailures = 0; }
+        public static int TransientFailuresForTest { get { return _transientFailures; } }
 
         /// <summary>轻量扫描：捕获核心包内容哈希并与 marker 比较。返回 false = 本轮读盘失败（退避，不当作变化）。</summary>
         static bool ScanLocal(AuthSnap auth, long now)
@@ -822,11 +885,22 @@ namespace CardPresentation
 
         static void BlockAuth(AuthSnap auth, int status, string err)
         {
+            // 🆕 会话469：迟到的旧凭据代次 401（恢复已完成/换号/登出）⇒ 忽略：不写 blocked、不通知恢复、不覆盖新会话状态；只安排一次重新对账。
+            long curGen = AccountSessionController.CloudSessionGeneration;
+            if (auth == null || auth.SessionGen != curGen)
+            {
+                Log("AUTH-401-STALE", "http=" + status + " err=" + (err ?? "") + " reqGen=" + (auth != null ? auth.SessionGen : -1) + " curGen=" + curGen + " ⇒ 旧凭据迟到 401 已忽略（不阻塞新会话）；安排重新对账");
+                _initialDone = false; _nextReconcileAtMs = NowMs(); _scanWanted = true; _nextScanAtMs = 0; _pendingUpload = true;
+                return;
+            }
             _blockedTokenFp = auth.TokenFp;
             _pendingUpload = false;
             NoteError(err ?? "unauthorized", status);
             SetState("auth_blocked", "auth");
-            LogWarn("AUTH-BLOCKED", "http=" + status + " err=" + (err ?? ""));
+            LogWarn("AUTH-BLOCKED", "http=" + status + " err=" + (err ?? "") + " gen=" + auth.SessionGen);
+            // 🆕 会话469：同一令牌被 /__saved4 判 401 ⇒ 通知会话层做一次受控恢复（Refresh 轮换→新凭据续传；新凭据仍 401→有界停止转需重登）。
+            //   本层不原地重放旧令牌；恢复成功由 OnSessionRecovered 按「代次」清 blocked 并续传，而不是只靠 fp 不等。
+            try { AccountSessionController.OnCloudTransportUnauthorized(auth.TokenFp, err, status, auth.SessionGen); } catch (Exception) { }
         }
 
         // ============================================================ 对账（初始 / 周期 / 409 / 重聚焦）
@@ -859,9 +933,10 @@ namespace CardPresentation
                 FinishBusy();
                 NoteError(fo.Err, fo.Status);
                 SetState("backoff", why);
-                if (!_initialDone) _nextReconcileAtMs = now + RegularTickMs;
-                else _nextPeriodicAtMs = now + RegularTickMs;
-                Log("BACKOFF", "GET transient err=" + fo.Err + " http=" + fo.Status + " retryMs=" + RegularTickMs);
+                long retryMs = NextTransientDelayMs();
+                if (!_initialDone) _nextReconcileAtMs = now + retryMs;
+                else _nextPeriodicAtMs = now + retryMs;
+                Log("BACKOFF", "GET transient err=" + fo.Err + " http=" + fo.Status + " attempt=" + _transientFailures + " retryMs=" + retryMs + "（指数退避；本地档不动）");
                 return;
             }
             if (fo.Kind == FetchKind.Rejected || fo.Kind == FetchKind.BadResponse)
@@ -869,6 +944,7 @@ namespace CardPresentation
                 FinishBusy();
                 NoteError(fo.Err, fo.Status);
                 SetState("error", why);
+                ResetTransientBackoff();
                 // 400/畸形：下个周期再试，不覆盖本地
                 if (!_initialDone) _nextReconcileAtMs = now + RegularTickMs; else _nextPeriodicAtMs = now + RegularTickMs;
                 return;
@@ -893,6 +969,8 @@ namespace CardPresentation
                 {
                     FinishBusy();
                     _initialDone = true; _pendingUpload = false;
+                    ResetTransientBackoff();
+                    try { AccountSessionController.NotifyCloudSaveHealthy(); } catch (Exception) { }
                     _nextPeriodicAtMs = now + PeriodicPullMs;
                     SetState(_marker == null ? "clean_empty" : "clean", why);
                     return;
@@ -953,6 +1031,8 @@ namespace CardPresentation
                 WriteMarker(auth, m);
                 FinishBusy();
                 _initialDone = true; _pendingUpload = false; _unsupported = false; NoteError("");
+                ResetTransientBackoff();
+                try { AccountSessionController.NotifyCloudSaveHealthy(); } catch (Exception) { }
                 _lastChangeAtMs = now; _nextPeriodicAtMs = now + PeriodicPullMs;
                 SetState("clean", why);
                 return;
@@ -1134,6 +1214,8 @@ namespace CardPresentation
                     WriteMarker(auth, m);
                     FinishBusy();
                     _initialDone = true; _pendingUpload = false; _unsupported = false; _majorError = false; NoteError("");
+                    ResetTransientBackoff();
+                    try { AccountSessionController.NotifyCloudSaveHealthy(); } catch (Exception) { }
                     _lastUploadAtMs = t; _lastChangeAtMs = t; _nextUploadAtMs = 0; _nextPeriodicAtMs = t + PeriodicPullMs;
                     // 不把当前本地 hash 强行改写成快照 hash：上传期间若又有写入，下个扫描会看到差异并保持 dirty。
                     _scanWanted = true; _nextScanAtMs = 0;
@@ -1145,6 +1227,7 @@ namespace CardPresentation
                 FinishBusy();
                 if (po.Kind == PutKind.Conflict)
                 {
+                    ResetTransientBackoff();
                     NoteError("conflict", po.Status);
                     _initialDone = false; _nextReconcileAtMs = t + 300; _pendingUpload = true;
                     SetState("reconciling", "409");
@@ -1156,10 +1239,11 @@ namespace CardPresentation
                 if (po.Kind == PutKind.Forbidden) { _majorError = true; NoteError("forbidden", po.Status); SetState("error", why); if (done != null) done(4); return; }
                 if (po.Kind == PutKind.Transient)
                 {
-                    NoteError(po.Err, po.Status); _pendingUpload = true; _nextUploadAtMs = t + RegularTickMs;
-                    if (!_initialDone) _nextReconcileAtMs = t + RegularTickMs;
+                    long retryMs = NextTransientDelayMs();
+                    NoteError(po.Err, po.Status); _pendingUpload = true; _nextUploadAtMs = t + retryMs;
+                    if (!_initialDone) _nextReconcileAtMs = t + retryMs;
                     SetState("backoff", why);
-                    LogWarn("UPLOAD-BACKOFF", why + " err=" + po.Err + " http=" + po.Status + "（本地 dirty 保留）");
+                    LogWarn("UPLOAD-BACKOFF", why + " err=" + po.Err + " http=" + po.Status + " attempt=" + _transientFailures + " retryMs=" + retryMs + "（本地 dirty 保留）");
                     if (done != null) done(2);
                     return;
                 }
@@ -1708,7 +1792,10 @@ namespace CardPresentation
             if (req == null || req.Finished) return;
             if (_busy)
             {
-                if (!req.UploadStarted && now - req.StartMs > req.BudgetMs) FinishLogout(req, false, "budget-timeout-waiting-inflight");
+                // 🆕 会话469 修复：上传已发出但传输挂住/慢于预算时也必须按预算收口（旧码只对「等前一个操作」判超时，
+                //   UploadStarted=true 后死等回调，而 PUT 超时 15 s 远大于登出预算 3 s ⇒ UI 卡在「正在保存云端存档…」）。
+                //   超时只放行登出，不取消/不丢本地脏档；迟到响应过了鉴权门控会被丢弃（若服务端其实已收下，则下次对账按内容 hash 对齐）。
+                if (now - req.StartMs > req.BudgetMs) FinishLogout(req, false, req.UploadStarted ? "budget-timeout-upload-inflight" : "budget-timeout-waiting-inflight");
                 return; // 在途自动操作完成后再继续（若登出已超时放行，迟到响应由鉴权门控丢弃）
             }
             if (req.UploadStarted) return;

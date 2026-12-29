@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -61,9 +62,9 @@ def jread(path):
         return json.load(f)
 
 
-def run_cli(*args, timeout=90):
+def run_cli(*args, timeout=90, env=None):
     p = subprocess.run([sys.executable, "-I", "-X", "utf8", TOOL] + [str(a) for a in args],
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, env=env)
     return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
 
 
@@ -151,6 +152,7 @@ class MockProbe:
         self.mode = "normal"          # normal | bad_json | ok_false
         self.requests = []
         self.last_body = None
+        self.delay = 0.0              # >0：模拟主线程卡住/迟到响应（测客户端超时分类）
         self.pid = 41001 if kind == "oracle" else 52002
         me = self
 
@@ -181,6 +183,8 @@ class MockProbe:
                     op = req.get("op", "")
                     args = req.get("args") or {}
                     me.requests.append({"op": op, "args": args})
+                    if me.delay:
+                        time.sleep(me.delay)
                     if me.mode == "bad_json":
                         self._send(b'{"ok": true, "nodes": [ this is not json')
                         return
@@ -993,6 +997,278 @@ def t32_agent_tree_display_new_and_old(tmp):
 
 
 # ════════════════════════════════════════════════════════════════════════
+# 会话469 · SHELL-TEST-006 审计加固（v1.1.1）的正/负例；全部合成/mock，不连真实进程
+# ════════════════════════════════════════════════════════════════════════
+def t33_port_env_defaults_and_cli_override(tmp):
+    with MockProbe("oracle") as o, MockProbe("replica") as r:
+        env = dict(os.environ)
+        env[wf.ORACLE_PORT_ENV] = str(o.port)
+        env[wf.REPLICA_PORT_ENV] = str(r.port)
+        rc, so, se = run_cli("ping", env=env)
+        expect(rc == 0, "env-only ping should reach both mocks: rc=%s stdout=%s stderr=%s" % (rc, so, se))
+        expect("[oracle ] REACHABLE ok=true pid=41001 port=%d" % o.port in so, "oracle line should carry env port %d: %s" % (o.port, so))
+        expect("[replica] REACHABLE ok=true pid=52002 port=%d" % r.port in so, "replica line should carry env port %d: %s" % (r.port, so))
+        expect("verdict: BOTH_OK" in so and se == "", "env ping verdict=%r stderr=%r" % (so, se))
+        expect(o.requests == [{"op": "sys.ping", "args": {}}] and r.requests == [{"op": "ping", "args": {}}], "env ping requests=%r/%r" % (o.requests, r.requests))
+        # CLI 参数优先于 env：env 故意指向两个已关闭端口（连接会被立即拒绝），显式参数仍须连上 mock
+        c1, c2 = free_closed_port(), free_closed_port()
+        env2 = dict(os.environ)
+        env2[wf.ORACLE_PORT_ENV] = str(c1)
+        env2[wf.REPLICA_PORT_ENV] = str(c2)
+        rc2, so2, se2 = run_cli("ping", "--oracle-port", o.port, "--replica-port", r.port, "--timeout", "3", env=env2)
+        expect(rc2 == 0 and "verdict: BOTH_OK" in so2, "CLI --*-port must override env: rc=%s stdout=%s stderr=%s" % (rc2, so2, se2))
+        expect(len(o.requests) == 2 and len(r.requests) == 2, "CLI override should hit mocks again: %r/%r" % (o.requests, r.requests))
+    saved = {k: os.environ.get(k) for k in (wf.ORACLE_PORT_ENV, wf.REPLICA_PORT_ENV)}
+    try:
+        os.environ[wf.ORACLE_PORT_ENV] = " 9123 "
+        os.environ[wf.REPLICA_PORT_ENV] = "9124"
+        a = wf.build_parser().parse_args(["ping"])
+        expect(a.oracle_port == 9123 and a.replica_port == 9124, "parser defaults should read env (stripped): %r/%r" % (a.oracle_port, a.replica_port))
+        a2 = wf.build_parser().parse_args(["ping", "--oracle-port", "9999"])
+        expect(a2.oracle_port == 9999 and a2.replica_port == 9124, "explicit --oracle-port should beat env: %r/%r" % (a2.oracle_port, a2.replica_port))
+        for bad in ("abc", "0", "-1", "65536", "12.5", "", "   "):
+            os.environ[wf.ORACLE_PORT_ENV] = bad
+            a3 = wf.build_parser().parse_args(["ping"])
+            expect(a3.oracle_port == wf.DEFAULT_ORACLE_PORT, "invalid env %r must fall back to default, got %r" % (bad, a3.oracle_port))
+        os.environ[wf.REPLICA_PORT_ENV] = "not-a-port"
+        expect(wf.build_parser().parse_args(["ping"]).replica_port == wf.DEFAULT_REPLICA_PORT, "invalid replica env must fall back to default")
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    return "env WF_AGENT_PORT/WF_D4_AGENT_PORT drive defaults; CLI --oracle-port/--replica-port override env; invalid env falls back"
+
+
+def t34_scalar_bool_vs_number_strict(tmp):
+    def c(ov, rv):
+        return wf._cmp_scalar_number("fontSize", ov, rv, 0.05, "fontSize")
+    for v in (True, False):
+        e = c(v, v)
+        expect(e["status"] == "equal" and e["oracle"] is v and e["replica"] is v and e["tolerance"] == 0.0, "bool==bool must stay equal: %r" % e)
+    for ov, rv in ((True, 1), (False, 0), (True, 1.0), (False, 0.0), (True, False)):
+        e = c(ov, rv)
+        expect(e["status"] == "diff", "bool %r vs %r must NOT be equal (Python == would conflate): %r" % (ov, rv, e))
+        expect(e["delta"] is None and e["tolerance"] is None and "布尔严格" in e["reason"] and "不与 0/1" in e["reason"], "bool diff entry=%r" % e)
+    # raw 入口防线一致：_as_number 不把 JSON bool 当数值（故正常 raw 路径里标量数值字段根本不会收到 bool）
+    expect(wf._as_number(True) is None and wf._as_number(False) is None, "_as_number must reject bool")
+    # 数值规则未被波及
+    e = c(12, 13)
+    expect(e["status"] == "diff" and e["tolerance"] == 0.0 and e["delta"] == 1, "int strict unchanged: %r" % e)
+    e = c(12.0, 12.04)
+    expect(e["status"] == "equal" and abs(e["delta"] - 0.04) < 1e-9 and e["tolerance"] == 0.05, "float tolerance unchanged: %r" % e)
+    return "scalar compare: bool only equals bool; True vs 1 / False vs 0 / True vs 1.0 -> diff; int strict & float tol unchanged"
+
+
+def t35_alignment_enum_int_and_name(tmp):
+    table = {257: "TopLeft", 258: "Top", 260: "TopRight", 513: "Left", 514: "Center", 516: "Right", 1025: "BottomLeft",
+             1032: "BottomJustified", 2049: "BaselineLeft", 2050: "Baseline", 4098: "Midline", 8194: "Capline",
+             8224: "CaplineGeoAligned", 65535: "Converted", 514.0: "Center", "514": "Center", " Center ": "Center"}
+    for k, v in table.items():
+        expect(wf._norm_alignment(k) == v, "_norm_alignment(%r) -> %r, want %r" % (k, wf._norm_alignment(k), v))
+    expect(wf._norm_alignment(True) is None and wf._norm_alignment(None) is None and wf._norm_alignment(514.5) is None and wf._norm_alignment("") is None, "bad alignment inputs must normalize to None")
+    expect(wf._norm_alignment(99999) == "99999" and wf._norm_alignment("99999") == "99999", "unknown numeric enum kept as decimal string")
+    # 正例：原版可选 raw 只给整型枚举（alignmentInt/fontStyleInt），复刻给名字+整型 → 同一枚举归一后 equal，rc0
+    on = [onode("Canvas"), onode("Canvas/T", text="字", font={"alignmentInt": 514, "fontStyleInt": 3})]
+    rn = [rnode("Canvas"), rnode("Canvas/T", text="字", font={"alignment": "Center", "alignmentInt": 514, "fontStyle": "Bold, Italic", "fontStyleInt": 3})]
+    x = diff_fixture(tmp, "t35_int_vs_name", on, rn)
+    rep = x["report"]
+    expect(x["rc"] == 0 and rep["verdict"] == "EQUAL", "int enum vs name should be EQUAL: rc=%s verdict=%s diffs=%r" % (x["rc"], rep["verdict"], rep.get("diffs")))
+    f = node_by_key(rep, "Canvas/T")["fields"]
+    expect(f["fontAlignment"]["status"] == "equal" and f["fontAlignment"]["oracle"] == "Center" and f["fontAlignment"]["replica"] == "Center", "alignment=%r" % f["fontAlignment"])
+    expect(f["fontStyle"]["status"] == "equal" and f["fontStyle"]["oracle"] == "Bold, Italic" and f["fontStyle"]["replica"] == "Bold, Italic", "style=%r" % f["fontStyle"])
+    expect(rep["counts"]["equal"] == 5 and rep["counts"]["diff"] == 0 and rep["counts"]["unavailable"] == 0, "counts=%r" % rep["counts"])
+    # 负例：原版整型 TopLeft + Bold，复刻 Center + Bold, Italic → 必须仍是两个硬 diff（不是被归一吞掉）
+    on2 = [onode("Canvas"), onode("Canvas/T", text="字", font={"alignmentInt": 257, "fontStyleInt": 1})]
+    rn2 = [rnode("Canvas"), rnode("Canvas/T", text="字", font={"alignment": "Center", "alignmentInt": 514, "fontStyle": "Bold, Italic", "fontStyleInt": 3})]
+    y = diff_fixture(tmp, "t35_int_mismatch", on2, rn2)
+    rep2 = y["report"]
+    got = {d["field"]: d for d in rep2["diffs"]}
+    expect(y["rc"] == 1 and rep2["verdict"] == "DIFF" and set(got) == {"fontStyle", "fontAlignment"}, "mismatch rc=%s diffs=%r" % (y["rc"], sorted(got)))
+    expect(got["fontAlignment"]["oracle"] == "TopLeft" and got["fontAlignment"]["replica"] == "Center" and "不一致" in got["fontAlignment"]["reason"], "alignment diff=%r" % got["fontAlignment"])
+    expect(got["fontStyle"]["oracle"] == "Bold" and got["fontStyle"]["replica"] == "Bold, Italic", "style diff=%r" % got["fontStyle"])
+    return "alignmentInt/fontStyleInt normalize to TMPro enum names (514->Center, 3->'Bold, Italic'); real mismatch TopLeft/Bold vs Center/'Bold, Italic' still DIFF"
+
+
+def t36_text_cap_truncation_not_equal(tmp):
+    t120 = "x" * 120
+    t119 = "x" * 119
+    # 真实形状：D4 探针 text.Length > 120 ? Substring(0,120) : text ⇒ raw 里最多 120 字符，120 可能是「正好」也可能是「被截断」
+    on = [onode("Canvas"), onode("Canvas/T", text=t120)]
+    rn = [rnode("Canvas"), rnode("Canvas/T", text=t120)]
+    a = diff_fixture(tmp, "t36_at_cap", on, rn)
+    rep = a["report"]
+    expect(a["rc"] == 3 and rep["verdict"] == "PARTIAL", "at-cap equal-looking text must not yield EQUAL/rc0: rc=%s verdict=%s" % (a["rc"], rep["verdict"]))
+    e = node_by_key(rep, "Canvas/T")["fields"]["text"]
+    expect(e["status"] == "unavailable" and e["oracle"] == t120 and e["replica"] == t120 and e["delta"] is None and e["tolerance"] is None, "at-cap entry=%r" % {k: e[k] for k in ("status", "delta", "tolerance")})
+    expect("representation" in e["reason"] and "截断上限" in e["reason"] and "无法证明" in e["reason"] and "120" in e.get("note", ""), "at-cap reason/note=%r / %r" % (e["reason"], e.get("note")))
+    expect(rep["counts"]["unavailable"] == 1 and rep["counts"]["by_field"]["text"]["unavailable"] == 1 and rep["counts"]["by_field"]["text"]["equal"] == 0 and rep["counts"]["equal"] == 2 and rep["counts"]["diff"] == 0, "at-cap counts=%r" % rep["counts"])
+    expect("截断上限" in a["md"] and "不可比摘要" in a["md"], "md should list truncation-cap unavailable")
+    # 负例/边界：119 字符未被截断 → 仍正常 equal，rc0
+    on1 = [onode("Canvas"), onode("Canvas/T", text=t119)]
+    rn1 = [rnode("Canvas"), rnode("Canvas/T", text=t119)]
+    b = diff_fixture(tmp, "t36_below_cap", on1, rn1)
+    eb = node_by_key(b["report"], "Canvas/T")["fields"]["text"]
+    expect(b["rc"] == 0 and b["report"]["verdict"] == "EQUAL" and eb["status"] == "equal" and b["report"]["counts"]["equal"] == 3, "below-cap equal rc=%s entry=%r counts=%r" % (b["rc"], eb, b["report"]["counts"]))
+    # 原版更长（123 字）而复刻 raw 只有前 120 → 仍按逐字 diff 报告并带截断提示，rc1
+    on2 = [onode("Canvas"), onode("Canvas/T", text=t120 + "ZZZ")]
+    c = diff_fixture(tmp, "t36_diff_at_cap", on2, rn)
+    repc = c["report"]
+    ec = node_by_key(repc, "Canvas/T")["fields"]["text"]
+    expect(c["rc"] == 1 and repc["verdict"] == "DIFF" and ec["status"] == "diff" and ec["oracle"] == t120 + "ZZZ" and ec["replica"] == t120, "diff-at-cap rc=%s entry=%r" % (c["rc"], {k: ec.get(k) for k in ("status", "oracle", "replica")}))
+    expect("文本逐字不等" in ec["reason"] and "长度 原版=123 复刻=120" in ec["reason"] and "截断上限" in ec.get("note", ""), "diff-at-cap reason/note=%r / %r" % (ec["reason"], ec.get("note")))
+    # --trim：原版 120 字+尾随空格、复刻 raw 120 字 → trim 后当前串相同，但复刻仍在截断上限 → unavailable（不得借 trim 判 equal）
+    on3 = [onode("Canvas"), onode("Canvas/T", text=t120 + "   ")]
+    d = diff_fixture(tmp, "t36_trim_at_cap", on3, rn, extra=["--trim"])
+    ed = node_by_key(d["report"], "Canvas/T")["fields"]["text"]
+    expect(d["rc"] == 3 and ed["status"] == "unavailable" and ed.get("trim_applied") is True and ed["oracle"] == t120 and ed["replica"] == t120, "trim-at-cap rc=%s entry=%r" % (d["rc"], {k: ed.get(k) for k in ("status", "oracle", "replica", "trim_applied")}))
+    return "text at 120-char replica cap -> unavailable/PARTIAL rc3 (not false EQUAL); 119 chars EQUAL rc0; longer-oracle still DIFF rc1; --trim at cap stays unavailable"
+
+
+def t37_tail8_ambiguity_is_partial_not_missing(tmp):
+    DEEP = "A/B/C/D/E/F/G/Leaf"
+    # 原版 PathOfGo 只取末 8 段；depth=10 的 raw.path 就是这 8 段（PathOfGo 截断后的形态）
+    on = [onode("Canvas"), onode(DEEP, depth=10, id="odeep", text="深层标题")]
+    rn = [rnode("Canvas"), rnode("P/" + DEEP, text="深层标题"), rnode("Q/" + DEEP, text="深层标题")]
+    x = diff_fixture(tmp, "t37_amb_two_replicas", on, rn)
+    rep = x["report"]
+    c = rep["counts"]
+    expect(x["rc"] == 3 and rep["verdict"] == "PARTIAL", "tail8 ambiguity is unresolved alignment -> PARTIAL rc3, got rc=%s verdict=%s counts=%r" % (x["rc"], rep["verdict"], {k: c[k] for k in ("diff", "missing_oracle", "missing_replica", "ambiguous", "equal")}))
+    expect(c["diff"] == 0 and c["missing_oracle"] == 0 and c["missing_replica"] == 0 and c["hard_mismatches"] == 0, "tail8 ambiguity must not be reported as hard missing: %r" % {k: c[k] for k in ("diff", "missing_oracle", "missing_replica", "hard_mismatches")})
+    expect(c["ambiguous"] == 3 and c["equal"] == 1 and c["unavailable"] == 0 and len(rep["diffs"]) == 0, "counts=%r" % {k: c[k] for k in ("ambiguous", "equal", "unavailable")})
+    expect(rep["missing_oracle"] == [] and rep["missing_replica"] == [], "ambiguous nodes must not appear in missing lists: %r / %r" % (rep["missing_oracle"], rep["missing_replica"]))
+    nn = c["nodes"]
+    expect(nn["aligned"] == 1 and nn["missing_oracle"] == 0 and nn["missing_replica"] == 0 and nn["ambiguous_oracle"] == 1 and nn["ambiguous_replica"] == 2, "nodes=%r" % nn)
+    expect(len(rep["ambiguous_oracle"]) == 1 and len(rep["ambiguous_replica"]) == 2, "ambiguous lists sizes=%d/%d" % (len(rep["ambiguous_oracle"]), len(rep["ambiguous_replica"])))
+    ao = rep["ambiguous_oracle"][0]
+    expect(ao["side"] == "oracle" and ao["ambiguous_key"] == DEEP and ao["group_size"] == 3 and ao["path"] == DEEP and ao.get("stage") == "tail8_suffix" and "tail8_suffix" in ao["reason"], "ambiguous_oracle rec=%r" % ao)
+    ar = sorted(rep["ambiguous_replica"], key=lambda r: r["path"])
+    expect([r["path"] for r in ar] == ["P/" + DEEP, "Q/" + DEEP] and all(r["side"] == "replica" and r["ambiguous_key"] == r["path"] and r["group_size"] == 3 and r.get("stage") == "tail8_suffix" for r in ar), "ambiguous_replica recs=%r" % ar)
+    al = rep["alignment"]
+    expect(al["tail_fallback_enabled"] is True and al["tail_fallback_matched"] == 0 and al["tail_fallback_ambiguous"] == 1 and al["rules_matched"]["tail8_suffix"] == 0, "alignment=%r" % {k: al[k] for k in ("tail_fallback_enabled", "tail_fallback_matched", "tail_fallback_ambiguous", "rules_matched")})
+    expect(any("记 ambiguous" in w for w in rep["warnings"]), "warnings should say ambiguous/no pairing: %r" % rep["warnings"])
+    expect("PARTIAL" in x["md"] and "未能对齐的歧义节点" in x["md"] and "tail8_suffix" in x["md"] and DEEP in x["md"], "md should list tail8 ambiguous detail")
+    # 负例：复刻侧没有该后缀的节点 → 真缺失仍是 missing_replica → DIFF rc1
+    y = diff_fixture(tmp, "t37_real_missing", [onode("Canvas"), onode(DEEP, depth=10, id="odeep", text="深层标题")], [rnode("Canvas")])
+    repy = y["report"]
+    expect(y["rc"] == 1 and repy["verdict"] == "DIFF" and [m["key"] for m in repy["missing_replica"]] == [DEEP] and repy["ambiguous_oracle"] == [] and repy["ambiguous_replica"] == [] and repy["counts"]["ambiguous"] == 0 and repy["counts"]["hard_mismatches"] == 1, "real absence must stay DIFF/missing_replica: rc=%s missing=%r amb=%r" % (y["rc"], [m["key"] for m in repy["missing_replica"]], repy["ambiguous_oracle"] + repy["ambiguous_replica"]))
+    # 负例：--no-tail-fallback 显式关闭兜底 → 不进入歧义判定，按原口径 missing（DIFF rc1）
+    z = diff_fixture(tmp, "t37_no_fallback", on, rn, extra=["--no-tail-fallback"])
+    repz = z["report"]
+    expect(z["rc"] == 1 and repz["verdict"] == "DIFF" and repz["alignment"]["tail_fallback_enabled"] is False and repz["counts"]["ambiguous"] == 0 and repz["counts"]["missing_replica"] == 1 and repz["counts"]["missing_oracle"] == 2, "no-tail-fallback should keep raw missing semantics: rc=%s counts=%r" % (z["rc"], {k: repz["counts"][k] for k in ("ambiguous", "missing_replica", "missing_oracle")}))
+    # 共用同一个复刻节点的两个原版截断候选（7 段可能的截断名 + 8 段）：双方都不配对、同属一组 ambiguous（不是 missing）
+    SHORT = "B/C/D/E/F/G/Leaf"
+    on2 = [onode("Canvas"), onode(DEEP, depth=10, id="odeep1", text="深层一"), onode(SHORT, depth=11, id="odeep2", text="深层二")]
+    rn2 = [rnode("Canvas"), rnode("P/" + DEEP, text="深层一")]
+    w = diff_fixture(tmp, "t37_amb_shared_replica", on2, rn2)
+    repw = w["report"]
+    cw = repw["counts"]
+    expect(w["rc"] == 3 and repw["verdict"] == "PARTIAL" and cw["ambiguous"] == 3 and cw["hard_mismatches"] == 0 and cw["missing_oracle"] == 0 and cw["missing_replica"] == 0, "shared-replica ambiguity rc=%s verdict=%s counts=%r" % (w["rc"], repw["verdict"], {k: cw[k] for k in ("ambiguous", "missing_oracle", "missing_replica", "hard_mismatches")}))
+    expect(sorted(a["ambiguous_key"] for a in repw["ambiguous_oracle"]) == sorted([DEEP, SHORT]) and all(a["group_size"] == 3 for a in repw["ambiguous_oracle"]), "oracle side ambiguous=%r" % repw["ambiguous_oracle"])
+    expect(len(repw["ambiguous_replica"]) == 1 and repw["ambiguous_replica"][0]["path"] == "P/" + DEEP and repw["ambiguous_replica"][0]["group_size"] == 3, "replica side ambiguous=%r" % repw["ambiguous_replica"])
+    expect(repw["alignment"]["tail_fallback_ambiguous"] == 2 and repw["alignment"]["tail_fallback_matched"] == 0, "two ambiguous suffix candidates expected: %r" % repw["alignment"])
+    return "tail8 ambiguous candidates -> ambiguous (PARTIAL rc3, hard=0, missing=0, group_size=3) for 1-vs-2 and shared-replica 2-vs-1; real absence & --no-tail-fallback stay DIFF rc1"
+
+
+def t38_ignore_clone_path_is_clone_specific(tmp):
+    on = [onode("Canvas"), onode("Canvas/Item", sprite="plain-oracle"), onode("Canvas/Item (Clone)", sprite="clone-oracle")]
+    gr_plain = {"en": True, "color": "1,1,1,1", "sprite": "plain-D4", "mat": "UI"}
+    gr_clone = {"en": True, "color": "1,1,1,1", "sprite": "clone-D4", "mat": "UI"}
+    rn = [rnode("Canvas"), rnode("Canvas/Item", gr=dict(gr_plain)), rnode("Canvas/Item (Clone)", gr=dict(gr_clone))]
+    plain = diff_fixture(tmp, "t38_plain", on, rn)
+    expect(plain["rc"] == 1 and sorted(d["key"] for d in plain["report"]["diffs"]) == ["Canvas/Item", "Canvas/Item (Clone)"] and all(d["field"] == "sprite" for d in plain["report"]["diffs"]), "without spec both plain+clone sprite diffs expected: %r" % plain["report"]["diffs"])
+    # 正例：规则显式点名 Canvas/Item (Clone) → 只忽略克隆节点；模板 Canvas/Item 的真 sprite 差异必须保留 → DIFF rc1
+    spec = {"ignore": [{"id": "clone-only", "path": "Canvas/Item (Clone)", "field": "sprite", "reason": "clone placeholder only"}]}
+    sp = os.path.join(tmp, "t38_clone.spec.json")
+    jwrite(sp, spec)
+    x = diff_fixture(tmp, "t38_clone_specific", on, rn, extra=["--spec", sp])
+    rep = x["report"]
+    rule = rep["spec_applied"]["ignore_rules"][0]
+    expect(rule.get("clone_specific") is True and rule["pattern"] == "Canvas/Item (Clone)" and rule["hits_fields"] == 1 and rule["hits_by_field"] == {"sprite": 1} and rule["hits_nodes"] == 0, "clone-specific rule rec/hits=%r" % rule)
+    expect(x["rc"] == 1 and rep["verdict"] == "DIFF", "plain template diff must survive: rc=%s verdict=%s diffs=%r" % (x["rc"], rep["verdict"], rep.get("diffs")))
+    expect(len(rep["diffs"]) == 1 and rep["diffs"][0]["key"] == "Canvas/Item" and rep["diffs"][0]["field"] == "sprite" and rep["diffs"][0]["oracle"] == "plain-oracle" and rep["diffs"][0]["replica"] == "plain-D4", "surviving diff=%r" % rep["diffs"])
+    expect(len(rep["ignored_fields"]) == 1 and rep["ignored_fields"][0]["key"] == "Canvas/Item (Clone)" and rep["ignored_fields"][0]["oracle"] == "clone-oracle" and rep["ignored_fields"][0]["replica"] == "clone-D4", "ignored_fields=%r" % rep["ignored_fields"])
+    bf = rep["counts"]["by_field"]["sprite"]
+    expect(bf["diff"] == 1 and bf["ignored"] == 1 and bf["equal"] == 0 and rep["counts"]["diff"] == 1 and rep["counts"]["ignored"] == 1, "sprite counts=%r" % bf)
+    clone_f = node_by_key(rep, "Canvas/Item (Clone)")["fields"]["sprite"]
+    plain_f = node_by_key(rep, "Canvas/Item")["fields"]["sprite"]
+    expect(clone_f["status"] == "ignored" and clone_f["rule_id"] == "clone-only" and plain_f["status"] == "diff", "clone=%r plain=%r" % (clone_f["status"], plain_f["status"]))
+    # 负向边界/向后兼容：不带 (Clone) 的规则仍按 L1 规范化（剥 Clone）匹配模板+克隆两节点 → spec 显式要求，两条都被忽略
+    sp2 = os.path.join(tmp, "t38_normalized.spec.json")
+    jwrite(sp2, {"ignore": [{"id": "normalized-both", "path": "Canvas/Item", "field": "sprite", "reason": "explicit normalized path covers both"}]})
+    y = diff_fixture(tmp, "t38_normalized_both", on, rn, extra=["--spec", sp2])
+    rep2 = y["report"]
+    rule2 = rep2["spec_applied"]["ignore_rules"][0]
+    expect(rule2.get("clone_specific") is False and rule2["pattern"] == "Canvas/Item" and rule2["hits_by_field"] == {"sprite": 2} and rule2["hits_fields"] == 2, "normalized rule hits=%r" % rule2)
+    expect(y["rc"] == 3 and rep2["verdict"] == "PARTIAL" and rep2["counts"]["diff"] == 0 and rep2["counts"]["ignored"] == 2 and sorted(i["key"] for i in rep2["ignored_fields"]) == ["Canvas/Item", "Canvas/Item (Clone)"], "normalized rule rc=%s verdict=%s counts=%r ignored=%r" % (y["rc"], rep2["verdict"], {k: rep2["counts"][k] for k in ("diff", "ignored", "ambiguous")}, [(i["key"], i["field"]) for i in rep2["ignored_fields"]]))
+    expect(rep2["ignored_fields"][0]["field"] == "sprite" and rep2["ignored_fields"][1]["field"] == "sprite" and rep2["counts"]["by_field"]["sprite"]["ignored"] == 2 and rep2["counts"]["by_field"]["sprite"]["equal"] == 0, "only the two sprite diffs are ignored; color/alpha/material oracle-missing stay unavailable -> PARTIAL: %r" % rep2["counts"]["by_field"]["sprite"])
+    # Clone 写法大小写/空格/反斜杠都算显式点名；普通路径不算
+    for pat in ("Canvas/Item(Clone)", "Canvas\\Item (clone)", "Root/a (CLONE)/b"):
+        expect(wf._pattern_explicit_clone(pat) is True, "pattern %r should be clone-specific" % pat)
+    for pat in ("Canvas/Item", "Canvas/ItemClone", "Canvas/Item (Clone) extra"):
+        expect(wf._pattern_explicit_clone(pat) is False, "pattern %r should stay normalized" % pat)
+    return "ignore path with explicit (Clone) hits only clone node (template sprite diff survives -> DIFF rc1, hits=1); path without (Clone) stays L1-normalized both (2 sprite diffs ignored -> PARTIAL rc3, other unavailable fields untouched)"
+
+
+def t39_material_props_nonfinite_safe(tmp):
+    def reject_const(c):
+        raise ValueError("report JSON contains non-standard constant: %s" % c)
+    # 负例：原版 material.props._A 含 NaN（Python json 默认接受该非标准字面量）→ 非有限数组值被丢弃，不再产出 delta=nan / 崩 Markdown；
+    # 同参数袋里有限参数 _B 的真差异仍必须被抓到 → DIFF rc1、delta=1、reason 指 $.props._B。
+    on = [onode("Canvas"), onode("Canvas/M", material={"name": "M", "props": {"_A": [0.0, float("nan")], "_B": 1.0}})]
+    rn = [rnode("Canvas"), {"name": "M", "path": "Canvas/M", "active": True, "c": ["RectTransform", "MeshRenderer"],
+                               "mr": {"mat": "M (Instance)", "matBase": "M", "shader": "S", "queue": 3000,
+                                      "inst": {"name": "M (Instance)", "baseName": "M", "shader": "S", "queue": 3000, "kw": "",
+                                               "props": {"_A": [0.0, 1.0], "_B": 2.0}}}}]
+    x = diff_fixture(tmp, "t39_drop_nonfinite", on, rn)
+    rep = x["report"]
+    expect(x["rc"] == 1 and rep["verdict"] == "DIFF", "finite prop mismatch must still DIFF: rc=%s verdict=%s" % (x["rc"], rep["verdict"]))
+    e = node_by_key(rep, "Canvas/M")["fields"]["material"]
+    expect(e["status"] == "diff" and e["delta"] == 1.0 and e["tolerance"] == wf.DEFAULT_TOLERANCES["material"] and "$.props._B" in e["reason"], "material entry=%r" % {k: e.get(k) for k in ("status", "delta", "tolerance", "reason")})
+    expect(e["oracle"]["props"] == {"_B": 1.0} and "_A" not in e["oracle"]["props"], "non-finite prop _A must be dropped from oracle canonical value: %r" % e["oracle"])
+    expect(e["replica"]["props"] == {"_A": [0.0, 1.0], "_B": 2.0}, "replica finite props kept: %r" % e["replica"])
+    expect(e["compared_keys"] == ["name", "props"] and e["props_compared_keys"] == ["_B"] and e["props_one_sided_keys"] == {"oracle": [], "replica": ["_A"]}, "compared/one-sided=%r / %r / %r" % (e["compared_keys"], e.get("props_compared_keys"), e.get("props_one_sided_keys")))
+    js_text = open(x["json_path"], encoding="utf-8").read()
+    expect("NaN" not in js_text and "Infinity" not in js_text, "report JSON must not contain NaN/Infinity literals")
+    rep_strict = json.loads(js_text, parse_constant=reject_const)
+    expect(rep_strict["counts"]["diff"] == 1 and rep_strict["verdict"] == "DIFF", "strict reparse counts=%r" % rep_strict["counts"]["diff"])
+    expect("$.props._B" in x["md"] and "material" in x["md"] and '"props":{"_B":1.0}' in x["md"], "md should render material diff row: %s" % x["md"][-1200:])
+    # 正例：唯一含 NaN 的参数被剔除后，原版规范化材质只剩可比的 name → 与复刻同名 equal（不再 nan 崩/不再写 NaN）；报告仍为严格 JSON
+    on2 = [onode("Canvas"), onode("Canvas/M", material={"name": "M", "props": {"_A": [float("nan"), 0.0]}})]
+    rn2 = [rnode("Canvas"), {"name": "M", "path": "Canvas/M", "active": True, "c": ["RectTransform", "MeshRenderer"],
+                                "mr": {"matBase": "M", "shader": "S", "queue": 3000,
+                                       "inst": {"baseName": "M", "shader": "S", "queue": 3000, "kw": "", "props": {"_A": [1.0, 0.0]}}}}]
+    y = diff_fixture(tmp, "t39_only_nonfinite", on2, rn2)
+    rep2 = y["report"]
+    ey = node_by_key(rep2, "Canvas/M")["fields"]["material"]
+    expect(y["rc"] == 0 and rep2["verdict"] == "EQUAL" and ey["status"] == "equal" and ey["oracle"] == {"name": "M"} and ey["compared_keys"] == ["name"] and ey["one_sided_keys"] == {"oracle": [], "replica": ["shader", "renderQueue", "keywords", "props"]}, "only-nonfinite rc=%s verdict=%s entry=%r" % (y["rc"], rep2["verdict"], {k: ey.get(k) for k in ("status", "oracle", "compared_keys", "one_sided_keys")}))
+    js2 = open(y["json_path"], encoding="utf-8").read()
+    expect("NaN" not in js2 and "Infinity" not in js2, "report JSON must stay strict when raw had NaN")
+    json.loads(js2, parse_constant=reject_const)
+    # 直接单测：_fmt_small 非有限值不抛（以前 NaN: ValueError cannot convert float NaN to integer）；_norm_props 逐参数过滤
+    expect(wf._fmt_small(float("nan")) == "nan" and wf._fmt_small(float("inf")) == "inf" and wf._fmt_small(float("-inf")) == "-inf", "_fmt_small non-finite")
+    expect(wf._fmt_small(1.5) == "1.5" and wf._fmt_small(2.0) == "2" and wf._fmt_small(0.0) == "0", "_fmt_small finite formatting unchanged")
+    expect(wf._norm_props({"a": [1.0, float("inf")], "b": float("nan"), "c": [1, 2], "d": True, "e": "x"}) == {"c": [1, 2], "d": True, "e": "x"}, "per-key non-finite filtering: %r" % wf._norm_props({"a": [1.0, float("inf")], "b": float("nan"), "c": [1, 2], "d": True, "e": "x"}))
+    return "NaN/Infinity in material.props dropped per-key; finite _B diff still detected (delta=1, $.props._B), markdown ok, report JSON strict (no NaN tokens); _fmt_small(nan) safe"
+
+
+def t40_ping_timeout_classified(tmp):
+    with MockProbe("oracle") as o, MockProbe("replica") as r:
+        r.delay = 1.5
+        t0 = time.time()
+        rc, so, se = run_cli("ping", "--oracle-port", o.port, "--replica-port", r.port, "--timeout", "0.3")
+        dt = time.time() - t0
+        expect(rc == 2, "slow replica must be nonzero rc, got %s stdout=%s stderr=%s" % (rc, so, se))
+        expect("[oracle ] REACHABLE ok=true pid=41001" in so, "oracle still ok: %s" % so)
+        expect(("[replica] UNREACHABLE port=%d op=ping" % r.port) in so and "kind=timeout" in so and "no response within" in so, "timeout classification missing: %s" % so)
+        expect("verdict: ONE_OR_MORE_FAILED" in so and "BOTH_OK" not in so, "verdict must not claim both ok: %s" % so)
+        expect(dt < 1.3, "client should give up near --timeout 0.3s, not wait for the 1.5s mock (took %.2fs)" % dt)
+        expect(len(r.requests) == 1, "request should still have reached mock once: %r" % r.requests)
+        return "slow side -> kind=timeout rc=2 in %.2fs (not waiting for 1.5s mock); other side still REACHABLE; verdict ONE_OR_MORE_FAILED" % dt
+
+
+# ════════════════════════════════════════════════════════════════════════
 # main
 # ════════════════════════════════════════════════════════════════════════
 TESTS = [
@@ -1028,6 +1304,15 @@ TESTS = [
     t30_new_fields_both_sides_compare,
     t31_new_fields_mismatches_detected,
     t32_agent_tree_display_new_and_old,
+    # 会话469 · SHELL-TEST-006 审计加固（v1.1.1）
+    t33_port_env_defaults_and_cli_override,
+    t34_scalar_bool_vs_number_strict,
+    t35_alignment_enum_int_and_name,
+    t36_text_cap_truncation_not_equal,
+    t37_tail8_ambiguity_is_partial_not_missing,
+    t38_ignore_clone_path_is_clone_specific,
+    t39_material_props_nonfinite_safe,
+    t40_ping_timeout_classified,
 ]
 
 

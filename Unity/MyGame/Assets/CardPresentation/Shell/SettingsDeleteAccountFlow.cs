@@ -51,11 +51,43 @@ namespace CardPresentation
             string text = string.Format(fmt, ProfileData.PlayerName);
             DisplayDeleteAccountMessage(win, text, TermConfirmButton, TermCancelButton, ok =>
             {
-                if (!ok) return;                       // 取消 ⇒ 什么都不发生（窗已经关掉了，见下）
-                Debug.LogWarning("[Settings] 「Delete account」已确认 —— 原版接下来打 PlayFab 删号（DeactivateAccountProcess → CloudScript）；"
-                                 + "离线无服务器（🔶）⇒ 只出官方连接失败提示，不伪装进度/结局，不动本地账号");
-                ShowOfflineUnavailable(win);
+                if (!ok) { Debug.Log("[Settings] 「Delete account」已取消（未发任何请求、未改任何本地状态）"); return; }   // 取消 ⇒ 什么都不发生（窗已经关掉了，见下）
+                OnDeleteConfirmed(win);
             });
+        }
+
+        /// <summary>🆕 会话469：自有云账号是否走「游戏内不支持自助删号」的拦截文案。纯状态判定（测试可断言）。</summary>
+        public static bool SelfCloudDeleteBlocked
+        {
+            get
+            {
+                try { return ShouldBlockSelfCloudDelete(AccountGuestPolicy.Active, SocialCloudRuntime.Enabled, AccountIdentityStore.IsLoggedIn); }
+                catch (System.Exception) { return false; }
+            }
+        }
+
+        /// <summary>纯函数：产品两档生效 ∧ 自有云启用 ∧ 已登录账号 ⇒ 走自有云拦截文案（其余照原版离线 PlayFab 失败提示）。</summary>
+        public static bool ShouldBlockSelfCloudDelete(bool productActive, bool cloudEnabled, bool loggedIn)
+        {
+            return productActive && cloudEnabled && loggedIn;
+        }
+
+        /// <summary>🆕 会话469：自有云账号已登录时确认删号的明确失败提示（🔶 自设计文案：自有云未提供自助删号 op；不伪装进度/结局）。</summary>
+        public const string SelfCloudDeleteBlockedMessage = "当前自有云账号暂不支持在游戏内自助删除；账号未被删除，本地存档也未改动。如需注销请联系管理员。";
+
+        /// <summary>🆕 会话469：确认删号后的统一分流（原版离线 PlayFab 路径 vs 自有云账号拦截路径）；两种都绝不改本地身份/存档。</summary>
+        public static void OnDeleteConfirmed(SettingsWindow win)
+        {
+            if (SelfCloudDeleteBlocked)
+            {
+                Debug.LogWarning("[Settings] 「Delete account」已确认，但当前为自有云登录账号：自有云无自助删号接口 ⇒ 拦截并明确提示；账号/令牌/本地档均未改动");
+                if (win != null && win.Manager != null) win.Manager.ShowPopUp(SelfCloudDeleteBlockedMessage, Loc.T("MainMenu/General/OK"), null);
+                else Debug.LogWarning("[Settings] Delete account 自有云拦截态：" + SelfCloudDeleteBlockedMessage);
+                return;
+            }
+            Debug.LogWarning("[Settings] 「Delete account」已确认 —— 原版接下来打 PlayFab 删号（DeactivateAccountProcess → CloudScript）；"
+                             + "离线无服务器（🔶）⇒ 只出官方连接失败提示，不伪装进度/结局，不动本地账号");
+            ShowOfflineUnavailable(win);
         }
 
         /// <summary>原版 `AccountTab.DisplayDeleteAccountMessage(confirmationText, confirmationPopupButtonString,

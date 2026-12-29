@@ -8,6 +8,12 @@
 //   D 关闭 ChatPanel（ChatPreviewClicked 已把预览收起）⇒ OnPanelClosed 刷新预览 ⇒ 在线入口重新 visible（空态圆图标）；可再次点开。
 //   E 再次打开并收到云消息（假回包 id=100 bob）⇒ 并入本地表、预览两行按云消息显示（第 1 行 bob、第 2 行隐藏）；再关窗入口仍 visible 且仍是最新云消息（无离线样例）。
 //   F 登出 ⇒ 回旧离线行为：原表全量（样例+已落盘云历史）可见；把本地消息清空后 UpdateChatPreviews ⇒ 隐藏（旧「0 条 ⇒ 不 Show」不变）。
+//
+// 🔴 会话469 · SHELL-COLL-004 定性（审计注，不改期望）：报告456 的「跳过 IsSampleMessage」已在会话458 撤回（`MainMenuRuntime.UpdateChatPreviews` 取数循环不再调 IsSampleMessage）；
+//   会话462 的产品口径由 `AccountGuestPolicy` 承担，但只在真实 Player（`ProfileModeActive=true`）启用，Editor 旧宿主默认 `Active=false`；
+//   本文件未开 `ProductProfilesForTest`、且 `ResetForTest()` 允许旧种子 ⇒ A/F 的「离线样例可见、可点」与当前 Editor 模式产品一致，仍成立、不改。
+//   真实消息/云消息路径（B/C/D/E：云在线空态只显圆图标、云消息到达后两行=bob、关窗恢复）照旧逐条断言、未放宽。
+//   真实 Player 游客隐藏/账号常驻属会话462新口径，不在本旧文件断言范围（由账号/游客自检覆盖）。
 using System;
 using System.Collections.Generic;
 using System.IO;

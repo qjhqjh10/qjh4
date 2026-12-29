@@ -249,6 +249,23 @@ namespace CardPresentation
             return false;
         }
 
+        /// <summary>🆕 会话469（N-05 残留修复）：把旧变体容器条整理成「喂给开包窗」的那一份 —— 只补展示身份，不动库存/账本/原始行。
+        /// <para>根因证据：原版 4 个传奇变体的 ShopContainer `cardArmy` 字段是 0（`booster_tables.json` 实读）；`BoosterPackOpenWindow.ArmyOfOffer`
+        /// 对真实条只看 `ContainerArmy &gt; 0`，否则回落主图名表 `ArmyOfArt(o.Art)`。`Booster Pack Legendary Ultramarines Expansion` 的立绘
+        /// `40K_shop_offer_booster_UM_Expansion_1`、`Booster Pack Legendary Goff Expansion` 的 `40K_shop_offer_booster_Ork_Expansion` 都不在那张表里
+        /// ⇒ `Army = null` ⇒ `CardArt.CardBack(null)` / `CardBackSdf(null)` 5 格全缺（白屏观感）、卡包 prefab 退回通用 Standard、armyText 回落「所有军队」、cue 退回 Standard。
+        /// （454 首行的普通 Expansion `cardArmy=10` 已由会话455的 `ArmyOfOffer` 权威枚举修好；本条补的是剩下的两个传奇扩展。）</para>
+        /// <para>修法：仅当原始 `ContainerArmy &lt;= 0` 时，用 `BoosterOfferShelf.DerivedCardArmy`（五槽官方 DropTableItem.army 的一致值）填**副本**的 ContainerArmy。
+        /// 原始 `TryGetOffer` 返回值不改；行数据 / 存档 / 库存 / 发卡逻辑一律不碰。</para></summary>
+        public static ShopOffer ResolveOpenOffer(ShopOffer offer)
+        {
+            if (offer.ContainerArmy > 0 || !offer.IsRealContainerOffer) return offer;
+            int derived = BoosterOfferShelf.DerivedCardArmy(offer.ContainerId);
+            if (derived <= 0) return offer;
+            offer.ContainerArmy = derived;
+            return offer;
+        }
+
         // ============================================================ 生命周期 / 挂载
 
         MainMenuSubmenuWindow _win;

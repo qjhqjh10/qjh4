@@ -1,7 +1,27 @@
-// B117_F14_Assert.cs — `UI-21`：**卡面文字比原版实拍大**（用户真机点名「文字压立绘」）
+// B117_F14_Assert.cs — `UI-21`：卡面字号（原为「卡面文字比原版实拍大」；**会话456 · A-01 已按原版真值订正期望**）
 //   执行代理 `F14` · 2026-11-03
 //
-// ============================ 判据（一手，逐像素量过）============================
+// ============================ 🔴 会话456 · A-01（2026-12-27）订正 ============================
+//   F14 当年拿一张 1581×887 的参考截图（卡宽 174px）量出「原版比 prefab 小 24%/22%」，
+//   把卡名名义 em / 上界 ×0.75、效果文字 ×0.78（`TitleEmOfCard 0.0570→0.04275`、
+//   `NameUnitBandMax 1.90→1.425`、`DescUnitBandMax 2.40→1.872`）。B117_WCARD 又按实跑读数
+//   二次校正成 1.595 / 1.560。**这两轮折减在会话456 全部撤销**：
+//     · 原版在跑的客户端动态采到的「张牌 / 风格 / 大图」字号是 prefab 真值那一档（13 张风格并排、
+//       正文更大且长句折两行），没有 F14 说的那 24%/22% 缩水；参考截图是小图缩放后的读数。
+//     · `Core/CardView.cs` 已恢复 prefab 真值：`TitleEmOfCard=0.0570`（名义 19pt ⇒ 1.8988）、
+//       `NameUnitBandMax=1.90`、`DescUnitBandMax=2.40`（战术 1.90 / Big 2.40·2.60）、`FitsBox` 只判纵向。
+//   ⇒ 本文件原来断言「卡名 6.4%–7.3%、正文墨高 3.7%–4.5%」是**按已作废折减写死的期望**，A-01 后必红。
+//   **新期望怎么来（不猜）**：同一把尺子（下面 `CjkMetrics`）在同一张夹具 `Uriel Ventris` 上的
+//   历史实跑读数（`_tmp_view/s443_accept/CollectionScene.log` 等 `B117F14/WCARD` 合计行）——
+//     · 折减后 `fontSize=1.595`：卡名单字 advance `0.1436` 卡单位 ÷ 卡宽 `2.0927` = **6.86%**（线性斜率 4.3009%/fs）
+//     · 折减后 `fontSize=1.560`：效果行墨迹高 `0.1372` 卡单位 ÷ 卡高 `3.3313` = **4.12%**（线性斜率 2.6410%/fs）
+//   字号↔读数严格线性（TMP 字形度量 ∝ fontSize）；恢复到 prefab 真值上限后：
+//     · 卡名 fs=1.90（单行纵向装得下 ⇒ `FitToBox` 快路顶到上界）⇒ 0.1436×1.90/1.595 = 0.17106 ÷2.0927 = **8.17%**
+//     · 正文 fs=2.40（同上，单行装得下 ⇒ 顶到上界）⇒ 0.1372×2.40/1.560 = 0.21108 ÷3.3313 = **6.34%**
+//   （F14 头注写的「改前 9.09% / 5.05%」是截图/理论估算，与真实 `CjkMetrics` 实跑不符 —— 以实跑线性外推为准；
+//     原版运行期 TMP 精确分辨率读数未采，本带按「同一尺子上界读数 ± 原容差」取：见下面两个常量。）
+//
+// ============================ 历史判据（F14 · 2026-11-03；已作废，仅存档）============================
 //   · **原版实拍**（`C:/Users/qjh36/Desktop/warpforge参考图/卡组编辑界面参考.png`，1581×887；
 //     卡宽 **174 px**，由卡框竖线 301..306 / 469..474 现测；卡高 = 174 × 3.3313/2.0927 = **276 px**）：
 //       · 卡名「单字 advance / 卡宽」= **6.86%**（`伊莱亚克·泽菲尔刃` 的 8 个汉字逐字间距）
@@ -20,13 +40,18 @@
 //     原版 autosize，**装得下时会一路涨到 max**，只改名义字号（em 常量）根本不会变小。
 //
 // ============================ 断言（量【渲染出来的墨迹】，⛔ 不是比字号常量）============================
+//   🔴 会话456 · A-01 起（期望已订正，仍量同两个渲染量、同一张夹具、同一把 `CjkMetrics`）：
 //   ① **卡名**：TMP 里**汉字字形的前进宽**（`characterInfo[].xAdvance` 换算到卡单位）÷ `CardView.Width`
-//      ∈ **[6.4%, 7.3%]**。改前 9.09% ⇒ 红；改后 6.81% ⇒ 绿。
+//      ∈ **[7.72%, 8.62%]**（中心 8.174% = 上界 1.90 的线性读数；±0.45 个百分点 = F14 原带宽）。
 //   ② **效果文字**：汉字字形的**渲染墨迹高**（`characterInfo[].vertex_TL/BL` 的并集换算到卡单位）÷
-//      `CardView.Height` ∈ **[3.7%, 4.5%]**。改前 ~5.05% ⇒ 红；改后 ~3.95% ⇒ 绿。
-//   ③ **灭自证**：把 `TitleEmOfCard` / `NameUnitBandMax`（或 desc 那一对）改回 0.0570 / 1.90（2.40），
-//      ①② 各自越出上界 ⇒ 必红。⚠️ 若只改 em 常量、不改 band max，① 甚至会**纹丝不动**（见上面那条
-//      autosize 说明）—— 所以两条都必须落在正确的那一对量上。
+//      `CardView.Height` ∈ **[5.94%, 6.74%]**（中心 6.336% = 上界 2.40 的线性读数；±0.4 个百分点 = F14 原带宽）。
+//   ③ **灭自证（A-01 方向已翻转）**：把 `NameUnitBandMax` / `DescUnitBandMax` 改回 F14 的折减
+//      1.425 / 1.872 ⇒ 读数回落实跑过的 6.13% / 4.94%，两条都跌出下界 ⇒ 必红；
+//      改回 B117_WCARD 的 1.595 / 1.560 ⇒ 6.86% / 4.12%，同样跌出下界 ⇒ 必红（`_tmp_view/s443_accept/CollectionScene.log` 的旧读数即这些值）。
+//      只改名义 em 不改 band max 时结果仍由 bandMax 定（见 `FitToBox` 快路）—— 灭自证与 `B117_WCARD_Assert` 的
+//      `title.fontSize == 1.90 / desc.fontSize == 2.40` 两条一起把 bandMax 钉在 prefab 真值上。
+//   ⚠️ 这两条是「我们这套 Asar/Pragati 在 prefab 真值上限下的渲染读数」；原版运行期 TMP 分辨率精确读数未采，
+//      所以判据 = prefab `m_fontSizeMax`（19 / 24 pt）+ 同尺子历史实跑线性外推，不是拿原版像素重标。
 //
 // 夹具 = **真卡** `Uriel Ventris`（真机截图里那张「乌拉尔·文特里斯特」，卡名 9 字 / 正文 1 行
 //   「才能：舰队之主」；`BattleDriver.ToCardData` 会把它解析成中文并按 `CardFace.Full` 建卡面）。
@@ -49,10 +74,14 @@ public static class B117F14_Assert
 {
     const string P = "B117F14 ";
 
-    /// <summary>卡名「单字 advance / 卡宽」的合格带 —— 原版实拍 6.86%，取 ±0.45 个百分点。</summary>
-    public const float NameRatioMin = 0.064f, NameRatioMax = 0.073f;
-    /// <summary>效果行「墨迹高 / 卡高」的合格带 —— 原版实拍 4.12%，取 ±0.4 个百分点。</summary>
-    public const float DescRatioMin = 0.037f, DescRatioMax = 0.045f;
+    /// <summary>卡名「单字 advance / 卡宽」的合格带 —— **会话456 · A-01 订正**：prefab 真值上界 1.90 的线性读数
+    /// 8.174%（实测标定：fs1.595→0.1436/2.0927=6.86%，∝fs），取 ±0.45 个百分点 ⇒ [7.72%, 8.62%]。
+    /// 旧带 [6.40%, 7.30%]（F14 折减 1.425/1.595 的实拍读数）已作废。</summary>
+    public const float NameRatioMin = 0.0772f, NameRatioMax = 0.0862f;
+    /// <summary>效果行「墨迹高 / 卡高」的合格带 —— **A-01 订正**：prefab 真值上界 2.40 的线性读数
+    /// 6.336%（实测标定：fs1.560→0.1372/3.3313=4.12%，∝fs），取 ±0.4 个百分点 ⇒ [5.94%, 6.74%]。
+    /// 旧带 [3.70%, 4.50%]（F14 折减 1.872/1.560 的实拍读数）已作废。</summary>
+    public const float DescRatioMin = 0.0594f, DescRatioMax = 0.0674f;
 
     static int _pass, _fail;
     public static int Pass { get { return _pass; } }
@@ -122,15 +151,15 @@ public static class B117F14_Assert
                   $"UI-21 ① 卡名「单字 advance / 卡宽」= **{nameRatio * 100f:F2}%** ∈"
                 + $" [{NameRatioMin * 100f:F2}%, {NameRatioMax * 100f:F2}%]"
                 + $"（实测 advance {nameAdv:F4} 卡单位 · 卡宽 {CardView.Width:F4} · {nameN} 个汉字）"
-                + "｜判据 = 原版**实拍** 6.86%（prefab 那个 9.08% 比 shipped 大 24%，按铁律 4 采实拍）"
-                + "｜🧨 把 `TitleEmOfCard`/`NameUnitBandMax`（或 `…Zoom` / Big 那两档）改回 0.0570/1.90 ⇒ 9.09% ⇒ 红");
+                + "｜判据 = **会话456 · A-01 恢复 prefab 真值**（`NameUnitBandMax` 1.90 / 名义 em 0.0570）；中心 8.174% = 同尺子实测 fs1.595→6.86% 按字号线性外推到 1.90"
+                + "｜🧨 把 `NameUnitBandMax` 改回 F14 折减 1.425 ⇒ ≈6.13%、改回 WCARD 1.595 ⇒ 6.86% ⇒ 都跌破下界 ⇒ 红");
 
             Check(descRatio >= DescRatioMin && descRatio <= DescRatioMax,
                   $"UI-21 ② 效果文字「墨迹高 / 卡高」= **{descRatio * 100f:F2}%** ∈"
                 + $" [{DescRatioMin * 100f:F2}%, {DescRatioMax * 100f:F2}%]"
                 + $"（实测墨迹高 {descInk:F4} 卡单位 · 卡高 {CardView.Height:F4} · {descN} 个汉字）"
-                + "｜判据 = 原版**实拍** 4.12%（prefab 那档比 shipped 大 22%，按铁律 4 采实拍）"
-                + "｜🧨 把 `DescUnitBandMax`（或 `DescTacticBandMax` / `Desc*BigBandMax`）改回 2.40 / 1.90 / 2.60 ⇒ 5.05% ⇒ 红");
+                + "｜判据 = **会话456 · A-01 恢复 prefab 真值**（`DescUnitBandMax` 2.40 / 名义 em 0.2355）；中心 6.336% = 同尺子实测 fs1.560→4.12% 按字号线性外推到 2.40"
+                + "｜🧨 把 `DescUnitBandMax` 改回 F14 折减 1.872 ⇒ ≈4.94%、改回 WCARD 1.560 ⇒ 4.12% ⇒ 都跌破下界 ⇒ 红");
         }
         catch (System.Exception e)
         {

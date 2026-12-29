@@ -92,6 +92,8 @@ namespace CardPresentation
     /// 用轮询做**等价订阅**（只在值变化的那一拍触发迁移，不会重复弹指针）。</summary>
     public class WildcardTutorial : MonoBehaviour
     {
+        /// <summary>逻辑键名（旧设备级全局键）。会话469 起：产品档模式（真实 Player）下实际 PlayerPrefs 键由 <see cref="TutorialPrefScope"/> 映射为
+        /// <c>WfProfile.&lt;activeKey&gt;.WfWildcardTutorial.Done</c>（guest / acct-&lt;pid&gt; 各一份；Editor 旧宿主仍直接用本键）。</summary>
         public const string PrefDone = "WfWildcardTutorial.Done";
 
         // 词条（原版 `LocalizationManager.GetTermTranslation` 的两个 key）
@@ -117,9 +119,19 @@ namespace CardPresentation
         bool _hadFilter, _hadOwned, _primed;
         bool _pointerShown;
 
-        /// <summary>本机有没有做过（= 原版 `state == End` 的持久化等价）。</summary>
-        public static bool IsDone { get { return PlayerPrefs.GetInt(PrefDone, 0) == 1; } }
-        public static void ResetProgressForTest() { PlayerPrefs.DeleteKey(PrefDone); }
+        /// <summary>本档有没有做过（= 原版 `state == End` 的持久化等价）。会话469：读活动产品档的键（见 <see cref="TutorialPrefScope"/>）；
+        /// guest 首次读且分档键不存在时把旧全局键 <see cref="PrefDone"/> 一次性迁入 guest 分档键；账号档绝不继承旧全局键/游客档/其他账号。</summary>
+        public static bool IsDone
+        {
+            get
+            {
+                bool migrated; string usedKey;
+                return TutorialPrefScope.GetIntWithGuestLegacyMigration(PrefDone, 0, out migrated, out usedKey) == 1;
+            }
+        }
+
+        /// <summary>清活动档的完成位（自检/调试点名口）。会话469：产品档下只清当前档（guest 连同旧全局键一起清；账号档不碰设备级旧键/其他档）。</summary>
+        public static void ResetProgressForTest() { TutorialPrefScope.DeleteForActiveProfile(PrefDone); PlayerPrefs.Save(); }
 
         /// <summary>起一次（已经做过 ⇒ 返回 null，**不重启** = 原版 `state == End` 那一支）。</summary>
         public static WildcardTutorial TryStart(Transform root, IWildcardTutorialBindings bindings)
@@ -197,9 +209,9 @@ namespace CardPresentation
                 HidePointer();
                 _bindings.SetFilterOn(false);      // 原版 `filterToggle.isOn = false`
                 ShowPointerFor(WildcardTutorialStep.End);
-                PlayerPrefs.SetInt(PrefDone, 1);
+                TutorialPrefScope.SetInt(PrefDone, 1);   // 会话469：写活动产品档的键（真实 Player = WfProfile.<activeKey>.WfWildcardTutorial.Done）
                 PlayerPrefs.Save();
-                Debug.Log("[WildcardTutorial] Owned 已关 ⇒ state = End（固定位文案 `" + TermStep2 + "`）；已记完成");
+                Debug.Log("[WildcardTutorial] Owned 已关 ⇒ state = End（固定位文案 `" + TermStep2 + "`）；已记完成（键 `" + TutorialPrefScope.KeyForActiveProfile(PrefDone) + "`）");
             }
         }
 

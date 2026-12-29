@@ -164,9 +164,14 @@ public static class Alliance454Layout_Assert
                 }
                 if (entries.Count >= 1)
                 {
-                    Tr(Box(entries[0], out ox1, out oy1, out ox2, out oy2), "S1⑨ 公开行量得到");
-                    Near(oy1, 507.29f, Tol, "S1⑨ 公开首行顶 = 新视口顶 507.29（行跟着视口走，没留在 337.29）");
-                    Near(oy2, 507.29f + 110f, Tol, "S1⑨ 公开首行底 = 617.29");
+                    // ⛔ 这里量的是【公开首行】，必须写进独立局部量：`ox1/oy1/ox2/oy2` 此刻还装着 S1⑤ 量到的
+                    //    `Open Alliances` 根（447.29→1079.77），下面 S1⑩「区间距 25」、S1⑪「两区都在屏内（公开区 …）」读的是根。
+                    //    旧写法复用 `out oy1/oy2` ⇒ 根顶被首行顶 507.29 顶掉 ⇒ S1⑩ 算成 507.29−422.29=85.00 假红、
+                    //    S1⑪ 把首行底 617.29 当成公开区底（恒 ≤1079.77 的假绿）。夹具/根几何本来就对（S1⑤ 447.29 已 ✓）。
+                    float fx1, fy1, fx2, fy2;
+                    Tr(Box(entries[0], out fx1, out fy1, out fx2, out fy2), "S1⑨ 公开行量得到");
+                    Near(fy1, 507.29f, Tol, "S1⑨ 公开首行顶 = 新视口顶 507.29（行跟着视口走，没留在 337.29）");
+                    Near(fy2, 507.29f + 110f, Tol, "S1⑨ 公开首行底 = 617.29");
                 }
                 // 两区不相交 + 不出界（硬不变量，按量到的框算）
                 Tr(iy2 < oy1 - Tol, $"S1⑩ ★ 邀请区底 {iy2:F2} < 公开区顶 {oy1:F2} ⇒ 两区不相交");
@@ -355,8 +360,14 @@ public static class Alliance454Layout_Assert
             if (view != null)
             {
                 // 走「已在屏上的窗户收到 7 条邀请」这条动态路：故意**不**走 `ShowJoin()`，由 `RefreshFromSocialData` → `FillInvitations` 自己排版。
+                // 🔴 会话469（SHELL-TEST-003）：`Rating` 不能再留空串 —— 生产投影 `SocialData.AllianceRuntime.ProjectAllianceStateToSocialData`
+                //    恒写 `Rating = g.Rating.ToString()`（int 0 ⇒ "0"，非空）；空串会让 `RowTexts` 的 `Ranking Value` Label 文案为空 ⇒
+                //    TMP 对空串/未生成网格的 `textBounds` 是未初始化哨兵 `k_LargePositive/NegativeVector2 = ±2.1474836e9`（局部单位），
+                //    × `PxPerWorld` 108 ⇒ `NodeRectPx` 照实带出 ±231,928,200,000 px 的假矩形 ⇒ 旧断言拿它和按钮求交必「相交」= 6 条假红
+                //    （S3④b·行[0..3] + S3·行0/行1），且「实测渲染矩形非退化 463856500000×463856500000」是假绿。
+                //    这里给真实非空分值（137…959，三位数）：Ranking Value 真的排出墨迹，六条不相交检查才测的是东西。
                 for (int i = 0; i < 7; i++)
-                    SocialData.Invitations.Add(new SocialData.Invitation { Name = "Bulk Invite " + (i + 1), Region = "Global", Members = i + 1, MemberMax = 20, Rating = "" });
+                    SocialData.Invitations.Add(new SocialData.Invitation { Name = "Bulk Invite " + (i + 1), Region = "Global", Members = i + 1, MemberMax = 20, Rating = (137 * (i + 1)).ToString() });
                 view.RefreshFromSocialData();
                 C(view.VisibleInvitationCountForTest, 7, "S3① 可见邀请数 = 7");
                 var invNode = Find(view.transform, "Invitations");
@@ -626,7 +637,15 @@ public static class Alliance454Layout_Assert
         Tr(all, $"{tag}：Image tint = 原版 m_Color ({want.r:F4},{want.g:F4},{want.b:F4},{want.a:F2})（实得 {got.r:F4},{got.g:F4},{got.b:F4},{got.a:F2}；Reject 旧代码漏 tint ⇒ 落灰）");
     }
 
-    /// <summary>Button Text 的原版 TMP 自适应档：min 12 / max 44 / base 12（邀请 36.65 与公开 44 都落这一档）。</summary>
+    /// <summary>Button Text 的原版 TMP 自适应档：min 12 / max 44 / base 12（画布 px；邀请 36.65 与公开 44 都落这一档）。
+    /// <para>🔴 **读口口径（会话469 · SHELL-TEST-003 定性）**：`Label.FontSizeMin/Max/Base` 回的是 D4 世界档 TMP 的
+    /// **内部 fontSize 单位**（`TmpFont.EmPerFontSize = 0.1` em/fontSize × `PxPerWorld = 108` px/世界单位 ⇒ ×10.8 才是设计 px），
+    /// 不是原版 prefab 的 `m_fontSizeMin/Max/Base` 那个画布 px。实测原始 1.11 / 4.07 / 1.11 折回 = 12.0 / 44.0 / 12.0 px，
+    /// 与 `RowButton(..., fontPx, autoMaxPx: 44f, autoBasePx: 12f)` → `Label.SetAutoFitBox(minPx 12, maxPx 44, basePx 12)`
+    /// 写进去的原版真值一致（`SetAutoFitBox` 的 max = cur×maxPx/nomPx、nomPx = cur×0.1×108）。</para>
+    /// <para>⛔ 不把期望改成 1.11/4.07：那会把实现内部尺子写进判据、真改坏字号也未必察觉；用实例口
+    /// `FontSizeToPxNow(x, ActualFace)` 折回设计 px 再与原版 12/44/12 比（同既有断言 B108 `FontSizeToPxNow(…FontSizeMin…)`、
+    /// B121 `FontSizeToPxNow(FontSizeBase…)` 的口径）。语义与容差 0.05 px 一个字没放宽。</para></summary>
     static void CheckButtonText(Transform btn, string tag)
     {
         var t = btn != null ? btn.Find("Button Text") : null;
@@ -634,9 +653,13 @@ public static class Alliance454Layout_Assert
         var lb = t != null ? t.GetComponent<Label>() : null;
         Tr(lb != null, tag + "：`Button Text` 挂着 Label");
         if (lb == null) return;
-        Near(lb.FontSizeMin, 12f, 0.05f, tag + "：TMP `m_fontSizeMin` = 12");
-        Near(lb.FontSizeMax, 44f, 0.05f, tag + "：TMP `m_fontSizeMax` = 44");
-        Near(lb.FontSizeBase, 12f, 0.05f, tag + "：TMP `m_fontSizeBase` = 12（自适应二分起点）");
+        float rawMin = lb.FontSizeMin, rawMax = lb.FontSizeMax, rawBase = lb.FontSizeBase;
+        float minPx = lb.FontSizeToPxNow(rawMin, lb.ActualFace);
+        float maxPx = lb.FontSizeToPxNow(rawMax, lb.ActualFace);
+        float basePx = lb.FontSizeToPxNow(rawBase, lb.ActualFace);
+        Near(minPx, 12f, 0.05f, tag + "：TMP `m_fontSizeMin` = 12 px（内部 fontSize " + rawMin.ToString("R") + " 单位折设计 px = " + minPx.ToString("F2") + "）");
+        Near(maxPx, 44f, 0.05f, tag + "：TMP `m_fontSizeMax` = 44 px（内部 fontSize " + rawMax.ToString("R") + " 单位折设计 px = " + maxPx.ToString("F2") + "）");
+        Near(basePx, 12f, 0.05f, tag + "：TMP `m_fontSizeBase` = 12 px（自适应二分起点；内部 fontSize " + rawBase.ToString("R") + " 单位折设计 px = " + basePx.ToString("F2") + "）");
     }
 
     static bool ColorNear(Color a, Color b, float eps)
@@ -644,8 +667,26 @@ public static class Alliance454Layout_Assert
         return Mathf.Abs(a.r - b.r) <= eps && Mathf.Abs(a.g - b.g) <= eps && Mathf.Abs(a.b - b.b) <= eps && Mathf.Abs(a.a - b.a) <= eps;
     }
 
+    /// <summary>量到的「真实墨迹框」与 TMP 未初始化哨兵的坐标量级分界（画布 px）。
+    /// TMP 对空串/未生成网格给 `k_LargePositive/NegativeVector2 = ±2.1474836e9`（局部单位）；
+    /// `NodeRectPx` 的 TMP 路径乘 `PxPerWorld = 108` ⇒ 实测 ±231,928,200,000 px（2.319282e11）。
+    /// 画布只有 1920×1080，合法墨迹到不了 1e8 px ⇒ 只用来识别哨兵，⛔ 不把哨兵当真实矩形去求交。</summary>
+    const float InkSentinelPx = 1e8f;
+
+    static bool InkIsSentinel(float x1, float y1, float x2, float y2)
+    {
+        return Mathf.Max(Mathf.Max(Mathf.Abs(x1), Mathf.Abs(y1)), Mathf.Max(Mathf.Abs(x2), Mathf.Abs(y2))) > InkSentinelPx;
+    }
+
     /// <summary>🆕 第二轮核心回归：行里的文字/图标**实测渲染矩形**（`MenuCheck.NodeRectPx` · LabelNode 口径）不得与按钮矩形相交。
-    /// 调用的按钮必须是该行最左的按钮（邀请行 Join / 公开行 Generic）；其余按钮在它右边且互不重叠 ⇒ 一并覆盖。</summary>
+    /// 调用的按钮必须是该行最左的按钮（邀请行 Join / 公开行 Generic）；其余按钮在它右边且互不重叠 ⇒ 一并覆盖。
+    /// <para>🔴 会话469（SHELL-TEST-003）：空串 Label 没有字形墨迹，TMP 对它给未初始化 `textBounds` 哨兵 ±2.147e9 局部单位
+    /// （×108 ⇒ ±231,928,200,000 px）。`SelfCheckTextMetrics.RenderedRect` / `NodeRectPx` 的契约是照实带出、哨兵由调用方自理
+    /// （见其文件头「空串时 textBounds 是 TMP 的哨兵 ⇒ 那是量法没生效」）。旧断言把哨兵框当真实墨迹：
+    /// 「非退化 463856500000×463856500000」是假绿、随后与按钮求交必相交 ⇒ 6 条假红。现在分三档：
+    /// ① 空文案（生产 `RowTexts` 对空 rating 就画一个空 Label，与原版 TMP 空串一样什么都不画）⇒ 无墨迹，不参与几何相交；
+    /// ② 非空文案却量到哨兵 ⇒ 真·没排出来，显式报红（不静默放过）；
+    /// ③ 正常墨迹 ⇒ 仍要求非退化 + 不与按钮相交，语义/阈一个字不放宽。</para></summary>
     static void CheckTextsClearOfButton(Transform row, float bx1, float by1, float bx2, float by2, string tag)
     {
         string[] names = { "Members Header", "Member Count", "Ranking Header", "Ranking Value", "Icon", "Title", "Region" };
@@ -659,6 +700,19 @@ public static class Alliance454Layout_Assert
             bool ok = MenuCheck.NodeRectPx(t, MenuCheck.RectCenterMode.LabelNode, out x1, out y1, out x2, out y2);
             Tr(ok, $"{tag}：`{names[i]}` 实测渲染矩形量得到");
             if (!ok) continue;
+            var lb = t.GetComponentInChildren<Label>(true);
+            if (lb != null && string.IsNullOrEmpty(lb.Text))
+            {
+                // 空串 = 没有可画的字形 ⇒ 不可能压住按钮。不把它算作「量到真实墨迹」，也不拿哨兵去判非退化/相交。
+                Tr(true, $"{tag}：`{names[i]}` 文案为空串 ⇒ 无字形墨迹（空 Label 的 TMP textBounds 是未初始化哨兵，不是墨迹），不与按钮相交");
+                measured++;
+                continue;
+            }
+            if (InkIsSentinel(x1, y1, x2, y2))
+            {
+                Tr(false, $"{tag}：`{names[i]}` 文案非空（\"{lb.Text}\"）却量到 TMP 未初始化哨兵框 ({x1:F1},{y1:F1})-({x2:F1},{y2:F1}) ⇒ 文字没有排出来，不能算通过");
+                continue;
+            }
             Tr(x2 > x1 + 0.01f && y2 > y1 + 0.01f, $"{tag}：`{names[i]}` 实测渲染矩形非退化（{x2 - x1:F2}×{y2 - y1:F2}）");
             measured++;
             bool hit = x1 < bx2 - 0.05f && x2 > bx1 + 0.05f && y1 < by2 - 0.05f && y2 > by1 + 0.05f;

@@ -441,13 +441,18 @@ namespace CardPresentation
             MenuDraw.Rect(tm, Tex("WF_icon_clock"), new PxRect(TmrIcL, TmrIcT, TmrIcR, TmrIcB), "Timer Icon", QArt);
             string prefix = Loc.T("Event_Description/General/EndsInPlusOrangeTime");
             var txR = new PxRect(TmrTxL, TmrTxT, TmrTxR, TmrTxB);
-            var tx = MenuDraw.Text(tm, txR, TimerDisplay.Compose(prefix, ""), Color.white, "Timer", 38f, QText,
+            // 🆕 会话469（SHELL-COLL-002 · A-01 动态）：原版小冲突窗经典式左列同经典窗 = 钟图标 + 明文赛季截止
+            //   「2027年2月28日」（`s455_orig/golden/21_orig_skirmish_window.png`；s456 复刻此处空白）。
+            //   复用本地正式赛季截止 + 模式卡同一日期格式；ClassicTimerDeadline 仅作真·活动倒计时覆盖口（默认 null ⇒ 显示日期）。
+            string seasonDate = MainMenuRuntime.GoldenDateText(LocalRankedLedger.SeasonEndMs);
+            var tx = MenuDraw.Text(tm, txR, classicTimerVisible ? TimerDisplay.Compose(prefix, "") : seasonDate, Color.white, "Timer", 38f, QText,
                                    face: TmpFont.Face.LatinCardBody);
             if (tx == null) { if (!classicTimerVisible) tm.gameObject.SetActive(false); return; }   // 建不出来 ⇒ `TimerDisplay.Attach` 会自己出声，这里不再补一句（节点仍按原版建出来并藏）
             // 字号四格 = 原版 `38 / 10 / 38 / 38`（本窗与 V2 同档）。⚠️ `SetAutoFitBox` 内部会 `SetWrapWidth` ⇒ 紧跟一句还原**原版折行 0**
             tx.SetAutoFitBox(LayoutSpace.Px(txR.W), LayoutSpace.Px(txR.H), 10f, 38f, 38f); tx.SetWrapping(false); tx.SetSmallScreenFontSizes(38f, 10f);   // ✅ 已复刻（2026-11-04 · B142-E74 · 判据 `B90_N2_小屏字号实例.tsv`：`Ranked Division Info ▸ Content ▸ Timer/Timer` = 38/10）
             if (classicTimerVisible) TimerDisplay.Attach(tx, () => ClassicTimerDeadline, prefix, "遭遇战窗（非活动期）经典式左列 Timer",
-                                "小冲突的结束时刻由服务端下发，本地没有"); else tm.gameObject.SetActive(false);
+                                "小冲突的结束时刻由服务端下发，本地没有");
+            else tm.gameObject.SetActive(true);   // 会话469：无活动倒计时 ⇒ 明文赛季截止日期（原版动态长相）
         }
 
         /// <summary>本窗「是排位还是非排位」= 本地唯一真值 `RankedData.IsRanked`（与 `RankedEventWindow.RankedMode` 同一格）。
@@ -504,11 +509,10 @@ namespace CardPresentation
 
         void ApplyClassicToggleState(Label unranked, Label ranked)
         {
-            // 真实状态 = `RankedData.IsRanked` ⇒ 亮的那一颗就是当前模式（⛔ 不是随便挑一个颜色）。
-            var on = Color.white;
-            var off = new Color(1f, 1f, 1f, 0.45f);
-            if (unranked != null) unranked.SetColor(ClassicRankedMode ? off : on);
-            if (ranked != null) ranked.SetColor(ClassicRankedMode ? on : off);
+            // 🔴 会话469（SHELL-COLL-002 · A-01 动态）：原版小冲突窗两字「未排名」「排名」均为白色（s455 orig 21_orig_skirmish_window.png）；
+            //    旧实现自设 off α0.45 压暗未选中项 ⇒ 删除，两字恒白。选中态仍由旋钮 sprite/位置（SetClassicRankedToggle）表达。
+            if (unranked != null) unranked.SetColor(Color.white);
+            if (ranked != null) ranked.SetColor(Color.white);
         }
 
         /// <summary>按 `RankedData.IsRanked` 重刷开关粒贴图 + 两行字明暗（= 排位窗 `SetRankedToggle` 的同款；
@@ -1177,7 +1181,10 @@ namespace CardPresentation
         /// 注释就写着这句）⇒ 那一行**整棵不建**（先例 = `X4`：`Editor/MainMenuScene.cs` 的「无倒计时 ⇒ 整行不建」）。
         /// ⇒ ⛔ 印 `--` 是**我们做了原版没有的**，本批已去掉。判据 → `判据/B99_R3b_施工单_其余按文件.md` §2·4。</para>
         /// <para>将来接上 FastMode 活动数据时，**只改这一格**（返回那个 `endDate`）⇒ 下面那一支自动恢复建行。</para></summary>
-        static System.DateTime? ClassicTimerDeadline { get { return null; } }
+        /// <summary>🆕 会话469（SHELL-COLL-002 · A-01）：经典式左列 `Content/Timer` 在**无活动倒计时覆盖**时显示明文赛季截止日期
+        /// （原版动态 `s455_orig/golden/21_orig_skirmish_window.png`：钟图标 +「2027年2月28日」，与经典窗/模式卡同源）。
+        /// 本字段仅作真·活动倒计时覆盖口（默认 null）；赛季截止/格式走 `LocalRankedLedger.SeasonEndMs` + `MainMenuRuntime.GoldenDateText`。</summary>
+        static System.DateTime? ClassicTimerDeadline = null;
 
         // ============================================================ 界面 #5（B99_A6 · 2026-10-30 · 追加在类尾）
         /// <summary>**活动期**那颗 `Timer`（`BuildTimer`）的结束时刻 = **在期 FastMode 活动实例的 `endDate`**；

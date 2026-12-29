@@ -326,6 +326,28 @@ namespace CardPresentation
             return outp;
         }
 
+        /// <summary>🆕 会话469（N-05 残留）：旧官方容器行 `cardArmy` 为 0 时（原版 4 个传奇变体 SO 如此），
+        /// 用该容器 5 个槽位指向的官方 `DropTableItem.army` 推「这一包装的是哪个阵营」：五槽必须**全部**给出同一个非 0 值才采用，否则返回 0（不猜）。
+        /// 实读证据（`booster_tables.json`）：Booster Pack Legendary Ultramarines / Legendary Ultramarines Expansion → 五槽 army 全 10（Ultramarines）；
+        /// Legendary Goff / Legendary Goff Expansion → 全 20（Goff）；其余 7 个官方容器 row.army 本就非 0 且与掉落表一致。
+        /// ⚠️ 仅供「开包窗展示身份」（卡背/SDF/卡包 prefab/armyText/cue）派生；不改写 <see cref="Build"/> 产出的 `ContainerArmy`（仍是原版行值，`ShopPhaseBAssert` PHB-01 逐行对 row.army）。</summary>
+        public static int DerivedCardArmy(string containerId)
+        {
+            BoosterContainerRow row;
+            if (string.IsNullOrEmpty(containerId) || !BoosterTables.TryGetContainer(containerId, out row) || row == null) return 0;
+            if (row.army > 0) return row.army;
+            if (row.slots == null || row.slots.Length == 0) return 0;
+            int army = 0;
+            for (int i = 0; i < row.slots.Length; i++)
+            {
+                BoosterDropTableRow t;
+                if (!BoosterTables.TryGetDropTable(row.slots[i], out t) || t == null || t.army <= 0) return 0;
+                if (army == 0) army = t.army;
+                else if (army != t.army) return 0;       // 五槽阵营不一致 ⇒ 推不出单一阵营，不硬塞
+            }
+            return army;
+        }
+
         /// <summary>把官方说明词条（含 `<br>`/`<b>` 标签）清成 `BoosterInfoPopup.Descripton` 可排的纯文本（保留换行）。</summary>
         public static string CleanOfficialText(string s)
         {

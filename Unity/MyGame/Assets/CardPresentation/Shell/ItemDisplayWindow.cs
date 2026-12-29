@@ -208,34 +208,42 @@ namespace CardPresentation
         /// <para>⚠️ 查不到的每一格都**出声**（红线：不许静默失败），⛔ 不拿别的字顶（尤其不拿 lore 顶 Description）。</para></summary>
         public static Context ForCardback(string cardbackName)
         {
-            // 🔴 `Amount = 1` 是**原版的实参**：`CardbackCollectionTab__OnItemSelected.c` 造的是
-            //    `ItemDisplayWindowContext(item, 1)`（不是我们挑的默认值；同一个 ctor 在抽屉那一路
-            //    `ItemDrawer<object>__HandlePointerClick.c` 里传的是抽屉自己的 `+0x40 = quantity`）。
-            // ⚠️ `ShowAmount` 留 **false**：这一件的抽屉是 `Cardback Drawer`，它的 `Content/Label`
-            //    （数量/名字那一行）`m_IsActive = 0`（2026-10-31 prefab 现读：
-            //    `Label_-8075592410334473988` active=False，里面 `Quantity_` 虽挂着 TMP 文本 `'2'`）
-            //    ⇒ 原版 `ItemDrawer<object>.Draw` 会把 `amount.ToString()` 写进那颗 TMP，但**整行不画**
-            //    ⇒ 物品窗里看不到数量（同族判据也写在 `Shell/ItemDrawerCosmetic.cs` 的 `Cardback` doc 里）。
+            // 兼容旧调用（按图名）：同图重复 SO 只能取到首条；收藏格请走下面的条目重载。
+            var it = CardbackTable.Find(cardbackName);
+            if (it != null) return ForCardback(it);
             var c = new Context { ArtName = cardbackName, Title = "", Description = null, Type = null, Army = null, Lore = null, Amount = 1, ShowAmount = false };
             c.Art = CardArt.Cosmetic(cardbackName);
             if (c.Art == null)
                 Debug.LogWarning("[ItemDisplay] 卡背图取不到：`" + cardbackName + "`（`Resources/Art/cardbacks/` 里没有）"
                                + " ⇒ `Item Holder` **这一格不画**");
+            Debug.LogWarning("[ItemDisplay] `Resources/Cardbacks.json` 里没有卡背 `" + cardbackName + "`"
+                           + " ⇒ 阵营/uniqueId 都取不到：标题用反推名、Description / Lore / 风味底图**全空**");
+            c.Title = ReverseName(cardbackName);
+            return c;
+        }
 
-            var it = CardbackTable.Find(cardbackName);
-            if (it == null)
-            {
-                Debug.LogWarning("[ItemDisplay] `Resources/Cardbacks.json` 里没有卡背 `" + cardbackName + "`"
-                               + " ⇒ 阵营/uniqueId 都取不到：标题用反推名、Description / Lore / 风味底图**全空**");
-                c.Title = ReverseName(cardbackName);
-                return c;
-            }
-
+        /// <summary>🆕 会话469（SHELL-COLL-002）：**按卡背条目**建 Context（原版 `CardbackCollectionTab.OnItemSelected(item)`
+        /// 把被点那一格的 SO 条目原样传入）。标题/描述/Lore/Army 全取自 `it`（`so` / `uniqueId` / `army`），
+        /// 不再用图名合并到同图首条 SO —— 美容品页 10 个同图重复格各自打开自己的资料。</summary>
+        public static Context ForCardback(CardbackTable.Item it)
+        {
+            if (it == null) return DefContext();
+            // 🔴 `Amount = 1` 是**原版的实参**：`CardbackCollectionTab__OnItemSelected.c` 造的是
+            //    `ItemDisplayWindowContext(item, 1)`（不是我们挑的默认值；同一个 ctor 在抽屉那一路
+            //    `ItemDrawer<object>__HandlePointerClick.c` 里传的是抽屉自己的 `+0x40 = quantity`）。
+            // ⚠️ `ShowAmount` 留 **false**：这一件的抽屉是 `Cardback Drawer`，它的 `Content/Label`
+            //    （数量/名字那一行）`m_IsActive = 0`（2026-10-31 prefab 现读）⇒ 物品窗里看不到数量。
+            string artName = it.name ?? "";
+            var c = new Context { ArtName = artName, Title = "", Description = null, Type = null, Army = null, Lore = null, Amount = 1, ShowAmount = false };
+            c.Art = CardArt.Cosmetic(artName);
+            if (c.Art == null)
+                Debug.LogWarning("[ItemDisplay] 卡背图取不到：`" + artName + "`（`Resources/Art/cardbacks/` 里没有）"
+                               + " ⇒ `Item Holder` **这一格不画**");
             c.Army = it.army;
             // 原版 `CosmeticItemCardback.LocalizedName` = I2(`"Cardbacks/" + nameTextReference`)。
             // ⚠️ 我们这一行只有 `so`（= 原版 m_Name；56/243 与 nameTextReference 不同）⇒ 见文件头那条。
             c.Title = Loc.BulkOr("Cardbacks/" + it.so, ReverseName(it.so));
-            // 🆕 452（同轮订正）：6 张赛季排位奖励卡背用原版真实键 `Item_Description/CardbackSeasson` —— 该键在官方 13 语言表里有全部官方译文，`Loc.T` 直接取官方（⛔ 不再手写自拟覆盖）；其余 227 张仍是官方 Generic。
+            // 🆕 452：6 张赛季排位奖励卡背用原版真实键 `Item_Description/CardbackSeasson`；其余官方 Generic。
             string dTerm = IsSeasonRewardCardback(it.so) ? DescSeasonTerm : DescTerm;
             c.Description = Loc.HasAnyTerm(dTerm) ? Loc.T(dTerm) : null;
             if (c.Description == null)

@@ -87,6 +87,8 @@ namespace CardPresentation
         public const int MaxReplayRawBytes = 128 * 1024 * 1024;
         public const int MaxCoreEntries = 512;
         public const int MaxReplayEntries = 50;
+        /// <summary>🆕 会话469：单个 bundle 打包时读入内存的原始字节硬顶（读文件前先看 FileInfo.Length，超限不分配、不读入）。</summary>
+        public const long MaxBundleRawBytes = 64L * 1024 * 1024;
 
         // ---- 核心：明确纳入的顶层文件 ----
         static readonly string[] CoreExactFiles =
@@ -346,13 +348,34 @@ namespace CardPresentation
             try { all = D4CloudPolicy.EnumerateReplayFiles(profileDir); }
             catch (Exception e) { return Fail(cap, "enumerate_failed", e.GetType().Name); }
             if (all.Count == 0) return cap;
+            // 🆕 会话469：单局文件本身超过原始字节硬顶 ⇒ 永远装不下，先从候选里剔除（不读入内存、也不拖累其它较旧回放）。
+            for (int i = all.Count - 1; i >= 0; i--)
+            {
+                try
+                {
+                    string rf = Path.Combine(profileDir, all[i].Replace('/', Path.DirectorySeparatorChar));
+                    if (!File.Exists(rf) || new FileInfo(rf).Length > D4CloudPolicy.MaxBundleRawBytes) all.RemoveAt(i);
+                }
+                catch (Exception) { all.RemoveAt(i); }
+            }
+            if (all.Count == 0) return cap;
             int keep = Math.Min(all.Count, D4CloudPolicy.MaxReplayEntries);
             if (all.Count > keep) all.RemoveRange(keep, all.Count - keep);
             // 从全部能装的候选开始，超预算就丢最旧再重试（≤50，量小；确保永远优先保留最新）
             while (all.Count > 0)
             {
                 D4BundleCapture one = Capture(profileDir, accountPid, savedAtUtcMs, D4CloudPolicy.BundleReplays, all, D4CloudPolicy.MaxZipBytes);
-                if (!one.Ok) return one;
+                if (!one.Ok)
+                {
+                    // 🆕 会话469：压缩后超 MaxZipBytes / 原始字节超顶 = 体积超预算（不是损坏）⇒ 丢最旧的一局再试，
+                    //   旧码在这里直接返回失败 ⇒ 只要最新的若干局合起来超过 1.4 MB，整个回放包就永远不上传（核心仍传）。
+                    if (string.Equals(one.ErrorCode, "too_large", StringComparison.Ordinal) || string.Equals(one.ErrorCode, "too_large_raw", StringComparison.Ordinal))
+                    {
+                        all.RemoveAt(all.Count - 1);
+                        continue;
+                    }
+                    return one;
+                }
                 int wire = one.Base64 != null ? one.Base64.Length : 0;
                 if (wire <= maxWireChars) return one;
                 all.RemoveAt(all.Count - 1);
@@ -399,6 +422,10 @@ namespace CardPresentation
                 try
                 {
                     if (!File.Exists(full)) continue;
+                    // 🆕 会话469：先看文件长度再决定读不读 —— 单局回放异常大（或总量超顶）时不 File.ReadAllBytes 整份进内存。
+                    long flen = new FileInfo(full).Length;
+                    if (flen < 0 || raw + flen > D4CloudPolicy.MaxBundleRawBytes)
+                        return Fail(cap, "too_large_raw", (raw + Math.Max(0L, flen)).ToString(CultureInfo.InvariantCulture));
                     data = File.ReadAllBytes(full);
                 }
                 catch (Exception e)
@@ -407,7 +434,7 @@ namespace CardPresentation
                     return Fail(cap, "read_failed", Path.GetFileName(rel) + ":" + e.GetType().Name);
                 }
                 raw += data.Length;
-                if (raw > 64L * 1024 * 1024) return Fail(cap, "too_large_raw", raw.ToString(CultureInfo.InvariantCulture));
+                if (raw > D4CloudPolicy.MaxBundleRawBytes) return Fail(cap, "too_large_raw", raw.ToString(CultureInfo.InvariantCulture));
                 entries.Add(new D4BundleEntry { path = rel, size = data.Length, sha256 = Sha256Hex(data) });
                 blobs.Add(data);
             }

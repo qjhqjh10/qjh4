@@ -226,14 +226,31 @@ namespace CardPresentation
         /// <paramref name="owned"/> 缺省 true = D4 全解锁口径（OnlyIfOwned 203 条也全部列出）。</summary>
         public static string[] CollectionNames(bool owned = true)
         {
+            var items = CollectionItems(owned);
+            var res = new List<string>(items.Count);
+            for (int i = 0; i < items.Count; i++) res.Add(items[i].name);
+            return res.ToArray();
+        }
+
+        /// <summary>🆕 会话469（SHELL-COLL-002·美容品重复格）：与 <see cref="CollectionNames"/> **同一过滤、同一显示序**的整条列表
+        /// （243 条含同图重复 SO，每条保留自己的 `so` / `uniqueId` / `army` / `rarity`）。
+        /// 原版 `CardbackCollectionTab.OnItemSelected(item)` 把被点那一格的 SO 原样交给 `ItemDisplayWindowContext(item,1)`；
+        /// 旧实现只把**图名**字符串带到点击回调、`ItemDisplayWindow.ForCardback(name)` 只能按图名 `Find` 取首条 SO ⇒
+        /// 10 个同图重复格（如 `Cardback_All_Closed alpha` 与 `Cardback_All_Ranked`）资料窗永远显示排在前面的那条。
+        /// 收藏格一律用本列表按**下标/条目**走；⛔ 别再用按名 `Find` 替条目身份。
+        /// <paramref name="owned"/> 缺省 true = D4 全解锁口径。</summary>
+        public static List<Item> CollectionItems(bool owned = true)
+        {
             EnsureLoaded();
-            var res = new List<string>(_all.Length);
+            var res = new List<Item>(_all.Length);
             for (int i = 0; i < _all.Length; i++)
             {
                 Item it = _all[i];
-                if (IsShownInCollection(it, owned)) res.Add(it.name);
+                if (IsShownInCollection(it, owned)) { res.Add(it); continue; }
+                // ShowOnlyIfOwned + 未拥有：只有这一档会被 owned 过滤；其它隐藏档原版 Where 也不列。
+                // （保留 IsShownInCollection 单判据；此分支只为说明 owned=false 时 40 条 Show 仍列出。）
             }
-            return res.ToArray();
+            return res;
         }
 
         /// <summary>收藏页全解锁口径下的条目总数（= `CollectionNames().Length`；现读 **243**）。</summary>

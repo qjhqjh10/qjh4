@@ -222,7 +222,13 @@ namespace CardPresentation
 
             string prefix = Loc.T("Event_Description/General/EndsInPlusOrangeTime");
             var txR = new PxRect(TmrTxL, TmrTxT, TmrTxR, TmrTxB);
-            var tx = MenuDraw.Text(tm, txR, TimerDisplay.Compose(prefix, ""), Color.white, "Timer", 38f, QText,
+            // 🆕 会话469（SHELL-COLL-002 · A-01 动态对拍）：原版经典窗左下是**钟图标 + 明文赛季截止日期**「2027年2月28日」，
+            //   不是「结束于：xx天」倒计时。原版动态 `_tmp_view/s455_orig/golden/20_orig_classic_window.png`（s452 同）逐像素可见。
+            //   本地已有正式赛季截止 `LocalRankedLedger.SeasonEndMs`（=2027-03-01T00:00Z）与既有官方日期格式
+            //   `MainMenuRuntime.GoldenDateText`（模式卡同一口径：UTC零点显示前一天 ⇒ 2027年2月28日 / en 2027-02-28）。
+            //   `RankTimerDeadline` 仍只作「真·活动倒计时」覆盖口：有值才走 TimerDisplay.Attach；无值显示赛季截止日期（不再整行藏）。
+            string seasonDate = MainMenuRuntime.GoldenDateText(LocalRankedLedger.SeasonEndMs);
+            var tx = MenuDraw.Text(tm, txR, RankTimerDeadline.HasValue ? TimerDisplay.Compose(prefix, "") : seasonDate, Color.white, "Timer", 38f, QText,
                                    face: TmpFont.Face.LatinCardBody);
             if (tx == null) { if (!RankTimerDeadline.HasValue) tm.gameObject.SetActive(false); return; }   // 建不出来 ⇒ `Attach` 会自己出声，这里不再补一句（节点仍按原版建出来并藏）
             // 字号四格 = 原版 `38 / 10 / 38 / 38`（`menu_dump … --depth 6` 现读）。
@@ -230,7 +236,8 @@ namespace CardPresentation
             tx.SetAutoFitBox(LayoutSpace.Px(txR.W), LayoutSpace.Px(txR.H), 10f, 38f, 38f);
             tx.SetWrapping(false); tx.SetSmallScreenFontSizes(38f, 10f);   // ✅ 已复刻（2026-11-04 · B142-E74 · 判据 `B90_N2_小屏字号实例.tsv`：`{RankedEventWindow,RankedEventWindowV2} ▸ Ranked Division Info ▸ Content ▸ Timer/Timer` = 38/10）
             if (RankTimerDeadline.HasValue) TimerDisplay.Attach(tx, () => RankTimerDeadline, prefix, "排位窗段位块 Timer",
-                                "赛季结束时刻由服务端 LiveOps 事件下发，本地没有"); else tm.gameObject.SetActive(false);   // 无值 ⇒ 建完立刻藏（⛔ 不是不建；`B150` 裁定①）
+                                "赛季结束时刻由服务端 LiveOps 事件下发，本地没有");
+            else tm.gameObject.SetActive(true);   // 会话469：无活动倒计时 ⇒ 明文赛季日期（原版动态长相）
         }
 
         /// <summary>`40k_menu_bt`：**47×47 · border (10,10,10,10)**（`Sprite/*.json` 实测）。</summary>
@@ -328,11 +335,11 @@ namespace CardPresentation
 
         void ApplyToggleState(Label unranked, Label ranked)
         {
-            // 照 `RankedData.IsRanked` 的真实状态把两行文字的颜色分开（亮的那个 = 当前模式）。
-            var on = Color.white;
-            var off = new Color(1f, 1f, 1f, 0.45f);
-            if (unranked != null) unranked.SetColor(RankedMode ? off : on);
-            if (ranked != null) ranked.SetColor(RankedMode ? on : off);
+            // 🔴 会话469（SHELL-COLL-002 · A-01 动态）：原版动态 `s455_orig/golden/20_orig_classic_window.png`、
+            //    `21_orig_skirmish_window.png` 两字「未排名」「排名」**都是白色**；原版 `ToggleDisplay.Setup` 只换 sprite/位移，
+            //    从不改 TMP 颜色。旧实现自设 off α0.45 把未选中项压暗（s456 复刻「排名」暗灰）⇒ 已删，两字恒白。
+            if (unranked != null) unranked.SetColor(Color.white);
+            if (ranked != null) ranked.SetColor(Color.white);
         }
 
         protected override string TrophyIconArt { get { return "40k_ranking_icon_trophy_Plus"; } }

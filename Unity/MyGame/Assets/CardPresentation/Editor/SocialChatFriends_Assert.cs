@@ -15,6 +15,16 @@
 //   F 好友页：三状态行真渲染；Add 成功入库/行出现/落盘/重载仍在；非法/重复/本人 → 官方 InvalidName；离线目录查无 → CantFind；
 //            三枚行内钮 = 真人资料窗 / 带 id 的挑战弹窗 / 官方三键删除确认（取消不删、确认删除并重载不返）。
 //   B 红点：ChallengeData.AddPending/RemovePending 即时刷新 FriendsBadge；Friends 键组件 Recount 后 CurrentCount/TargetFade 正确。
+//
+// 🔴 会话469 · SHELL-COLL-004 定性（审计子代理只读产品代码后注，不改任何期望）：
+//   · 账本 COLL-004 / 报告456 写的「UpdateChatPreviews 跳过 IsSampleMessage 合成样例」**已被会话458 撤回**
+//     （`Shell/MainMenuRuntime.cs:3895`：取数循环只筛 `Channel=="Global"`，同行注释明写「撤回会话456的样例过滤」，文件内已无 IsSampleMessage 调用；游客早退闸在 `:3882`）；
+//     会话462 又加产品口径 `AccountGuestPolicy`：真实 Player（`SaveRoot.ProfileModeActive=true`）游客态聊天入口整块隐藏（含样例），登录账号态零未读也常驻圆图标；
+//     生产新档默认**不播**合成种子（`SocialOfflineStore.SampleSeedsEnabled`：仅 `WF_REPLICA_SOCIAL_SEEDS=1` 或 Editor `ResetForTest()` 的 `_seedForceForTest` 才播）。
+//   · 本文件是 Editor 自检旧宿主：不设 `SaveRoot.ProductProfilesForTest` ⇒ `AccountGuestPolicy.Active=false`（旧的 Editor 行为），且 `ResetForTest()` 强制允许播种
+//     ⇒ 新档仍有 2 条 Global 样例，`UpdateChatPreviews` 在当前产品下仍会取到它们并 `ShowChatPreview()`。所以下面 S0.5 / S3「样例点亮气泡、两行=Vesper/Orin、点开 ChatPanel」
+//     等期望**与当前 Editor 模式产品逐条一致、仍成立、不改**；真实消息/云消息的断言也未放宽。
+//   · 真实 Player 的新口径（游客隐藏 / 账号常驻）不由此文件覆盖，由账号/游客自检（`AccountGuestP0_Assert` 等）负责；若要让本文件跑产品两档，须显式开产品模式并整段重写夹具，不是订正旧期望。
 using System;
 using System.Collections.Generic;
 using System.IO;

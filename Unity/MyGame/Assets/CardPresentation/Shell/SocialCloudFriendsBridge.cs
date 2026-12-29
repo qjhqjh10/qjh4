@@ -1264,8 +1264,8 @@ namespace CardPresentation
         // ============================================================ pid 校验 / 错误文案 / 小工具
 
         /// <summary>🔶 是否是可交给自有云的真实 pid 形状：非空、去空白后 ≤64、无控制字符，且不是本地合成 id
-        /// （`offline-*` / `offline_*` / `wf-seed*` / `wf-demo*` / `wf-sample*` / `seed-*` / `legacy-*`）。
-        /// ⚠️ 只是形状判据（与 `SocialCloudDuelBridge.IsResolvableCloudPid` 同口径）；存在性由服务端 friends.add 校验（404 unknown_player）。</summary>
+        /// （`offline-*` / `offline_*` / `wf-seed*` / `wf-demo*` / `wf-sample*` / `seed-*` / `legacy-*` / `local-player`）。
+        /// ⚠️ 只是形状判据（与 `SocialCloudDuelBridge.IsResolvableCloudPid` / `SocialCloudAllianceBridge.IsCloudPlayerPid` 同口径）；存在性由服务端 friends.add 校验（404 unknown_player）。</summary>
         public static bool IsCloudPid(string pid)
         {
             if (string.IsNullOrEmpty(pid)) return false;
@@ -1281,6 +1281,7 @@ namespace CardPresentation
             if (low.StartsWith("wf-sample", StringComparison.Ordinal)) return false;
             if (low.StartsWith("seed-", StringComparison.Ordinal)) return false;
             if (low.StartsWith("legacy-", StringComparison.Ordinal)) return false;
+            if (low == "local-player") return false;
             return true;
         }
 

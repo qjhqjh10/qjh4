@@ -31,10 +31,26 @@ namespace CardPresentation
         static WfReplicaAgent _inst;
         TcpListener _srv;
         Thread _accept;
-        int _port;
-        bool _on;
+        volatile int _port;
+        volatile bool _on;
         long _seq;
         float _t0;
+        // ── 会话469（463-OBS-1 · 仅诊断桥）：受控重启时旧进程仍占端口 ⇒ 新进程首次 bind 失败后在后台线程有限重试。
+        //    不改 AccountRestart 握手；不阻塞主线程；成功即止；日志只在首次失败 / 重试成功 / 最终放弃各一行（不刷屏）。
+        //    🔴 r2 真 Player 实测（P_acct1_c.log）：旧父进程 Application.Quit 后 Unity 真正退出/释放端口 > 12 s（14 s 时旧父已退、新子进程还在），
+        //       12 s 窗口太短 ⇒ 加长到 60 s（500 ms × 120 次）；另在 OnApplicationQuit 提前 Stop 监听 socket（仅诊断桥），双保险。
+        //    🔴 r3 真 Player 实测（P_acct2_a.log）：窗口加到 60 s 后子进程仍 `gave up after 120 retries / 60579ms`，旧父 pid312 已退但 netstat 仍
+        //       `127.0.0.1:8770 LISTENING PID 312`（+CLOSE_WAIT/ESTABLISHED 归 312）—— **Windows Winsock 句柄默认可继承**：父还在监听时
+        //       Process.Start 起的子进程继承了父的监听/已接受 socket 句柄，父退出后"幽灵句柄"仍绑住端口，子进程自己永远 bind 冲突。
+        //       ⇒ 治本：`AccountRestart.TryRelaunch` 在真正 `Process.Start` **之前**调 `WfReplicaAgent.StopForHandoff()`：先 Stop 监听、停 AcceptLoop、
+        //       关闭全部已接受连接并 `_srv=null`，子进程就无从继承这些句柄；60 s 后台重试仍保留作兜底。
+        public const int BindRetryIntervalMs = 500;     // 重试间隔 500 ms（250–500 ms 档）
+        public const int BindRetryWindowMs = 60000;     // 最迟约 60 s 放弃：覆盖 Unity 慢退出（实测 >14 s）+ 受控重启观察窗，留足余量
+        public const int BindRetryAttempts = BindRetryWindowMs / BindRetryIntervalMs;   // 120 次
+        readonly object _srvGate = new object();
+        volatile bool _destroyed;
+        /// <summary>已接受、仍在处理/等待处理的客户端连接（受 TcpClient 默认可继承句柄影响，handoff 前必须一并 Close；见 StopForHandoff）。</summary>
+        readonly ConcurrentDictionary<TcpClient, byte> _clients = new ConcurrentDictionary<TcpClient, byte>();
         sealed class Job { public string Op; public Dictionary<string, object> Args; public string Reply; public readonly ManualResetEventSlim Done = new ManualResetEventSlim(false); }
         readonly ConcurrentQueue<Job> _q = new ConcurrentQueue<Job>();
 
@@ -56,19 +72,145 @@ namespace CardPresentation
             _t0 = Time.realtimeSinceStartup;
             int port = DefaultPort;
             try { string ps = Environment.GetEnvironmentVariable(EnvPort); if (!string.IsNullOrEmpty(ps)) port = int.Parse(ps.Trim(), Inv); } catch { }
-            try
+            string firstErr;
+            if (TryListen(port, out firstErr))
             {
-                _srv = new TcpListener(IPAddress.Loopback, port);
-                _srv.Start();
-                _port = port; _on = true;
-                _accept = new Thread(AcceptLoop) { IsBackground = true, Name = "wf-d4-agent" };
-                _accept.Start();
                 Debug.Log("[WfD4Agent] listening http://127.0.0.1:" + port + "/ ops=ping,ui.tree,booster.roots,booster.snap,booster.rec.start/stop/status,quit");
+                return;
             }
-            catch (Exception e) { Debug.LogWarning("[WfD4Agent] bind failed port=" + port + " " + e.GetType().Name + ": " + e.Message); }
+            // 会话469：首次失败不再放弃 —— 后台线程每 BindRetryIntervalMs 重试，至多 BindRetryAttempts 次（~BindRetryWindowMs）。
+            Debug.LogWarning("[WfD4Agent] bind failed port=" + port + " " + (firstErr ?? "unknown") + " ⇒ 后台每 " + BindRetryIntervalMs + "ms 重试，至多 " + BindRetryAttempts + " 次 / ~" + BindRetryWindowMs + "ms（旧进程受控重启退出释放端口后即可接管；不阻塞主线程）");
+            var retry = new Thread(delegate() { BindRetryLoop(port, firstErr); }) { IsBackground = true, Name = "wf-d4-agent-bind-retry" };
+            retry.Start();
         }
 
-        void OnDestroy() { if (_inst == this) _inst = null; StopRec(); try { if (_srv != null) _srv.Stop(); } catch { } _on = false; }
+        /// <summary>会话469：尝试在 127.0.0.1:port 起监听并起 AcceptLoop 线程。成功 ⇒ _srv/_port/_on 已发布并返回 true；失败 ⇒ err 非空、不发布半成品状态。
+        /// 与 <see cref="OnDestroy"/> 共用 _srvGate：OnDestroy 先置 _destroyed ⇒ 迟到的 bind 成功会被立刻 Stop、不再起线程。</summary>
+        bool TryListen(int port, out string err)
+        {
+            err = null;
+            TcpListener srv = null;
+            try
+            {
+                srv = new TcpListener(IPAddress.Loopback, port);
+                srv.Start();
+            }
+            catch (Exception e)
+            {
+                err = e.GetType().Name + (e.Message != null ? ": " + e.Message : "");
+                try { if (srv != null) srv.Stop(); } catch { }
+                return false;
+            }
+            Thread accept;
+            lock (_srvGate)
+            {
+                if (_destroyed) { try { srv.Stop(); } catch { } err = "destroyed"; return false; }
+                _srv = srv; _port = port; _on = true;
+                accept = new Thread(AcceptLoop) { IsBackground = true, Name = "wf-d4-agent" };
+                _accept = accept;
+            }
+            try { accept.Start(); }
+            catch (Exception e)
+            {
+                err = "accept_start " + e.GetType().Name + ": " + e.Message;
+                lock (_srvGate) { _on = false; }
+                try { srv.Stop(); } catch { }
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>会话469：后台重试绑定（只诊断桥用；主线程不等待）。每 <see cref="BindRetryIntervalMs"/> ms 试一次、至多 <see cref="BindRetryAttempts"/> 次；
+        /// 成功 ⇒ 一行带 retry #n / 耗时的 listening 日志并止；全部失败 ⇒ 只在最后一行 warning。OnDestroy ⇒ 最多 50 ms 内退出。
+        /// 不碰 WF_D4_AGENT=0 / WF_D4_AGENT_PORT 解析与所有 op 契约（监听成功后仍是同一个 AcceptLoop / HandleClient / Dispatch）。</summary>
+        void BindRetryLoop(int port, string firstErr)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            string lastErr = firstErr;
+            for (int attempt = 1; attempt <= BindRetryAttempts; attempt++)
+            {
+                int slept = 0;
+                while (slept < BindRetryIntervalMs)
+                {
+                    if (_destroyed) return;
+                    int slice = Math.Min(50, BindRetryIntervalMs - slept);
+                    Thread.Sleep(slice);
+                    slept += slice;
+                }
+                if (_destroyed) return;
+                string err;
+                if (TryListen(port, out err))
+                {
+                    Debug.Log("[WfD4Agent] listening http://127.0.0.1:" + port + "/ ops=ping,ui.tree,booster.roots,booster.snap,booster.rec.start/stop/status,quit"
+                            + "（port bind retry #" + attempt + " 成功，耗时 " + sw.ElapsedMilliseconds + "ms；首次失败 " + (firstErr ?? "unknown") + "）");
+                    return;
+                }
+                if (_destroyed) return;
+                if (!string.IsNullOrEmpty(err)) lastErr = err;
+            }
+            Debug.LogWarning("[WfD4Agent] bind failed port=" + port + " gave up after " + BindRetryAttempts + " retries / " + sw.ElapsedMilliseconds + "ms last=" + (lastErr ?? "unknown") + "（仅诊断桥未启用；游戏/存档不受影响）");
+        }
+
+        /// <summary>会话469 r3（仅诊断桥 · 受控重启交接）：由 <see cref="AccountRestart.TryRelaunch"/> 在**真正 `Process.Start` 之前**调用（旧父进程仍活着时）。
+        /// Windows 上 Winsock socket 句柄默认可继承：父还开着 8770 监听/已接受连接时拉起子进程 ⇒ 子进程继承这些句柄，父退出后端口仍被占（netstat 显示
+        /// LISTENING 属已退出的父 PID），子进程自己永远 bind 不上。这里在 spawn 前把本进程 Agent 的监听 socket Stop、`_srv=null`、停 AcceptLoop（有界 join）、
+        /// 关闭全部已接受连接、置 `_destroyed` 让后台重试线程退出 ⇒ 子进程无从继承。幂等；不碰 AccountRestart 流程/游戏/存档/其它 socket。
+        /// 返回 false = 本进程没有 Agent 实例（WF_D4_AGENT=0 / Editor / 尚未启动）；调用后旧进程不再服务 Agent（随后即 Application.Quit）。</summary>
+        public static bool StopForHandoff()
+        {
+            WfReplicaAgent inst = _inst;
+            if (inst == null) return false;
+            try { return inst.StopListening(true); } catch { return false; }
+        }
+
+        /// <summary>会话469 r2/r3（仅诊断桥）：停监听。`handoffLog=true` 只在受控重启交接时打一行证据日志。幂等。</summary>
+        void OnApplicationQuit() { StopListening(false); }
+
+        bool StopListening(bool handoffLog)
+        {
+            TcpListener srv; Thread accept; int port; bool hadSrv; bool alreadyStopped;
+            lock (_srvGate)
+            {
+                alreadyStopped = _destroyed && _srv == null && _accept == null;
+                _destroyed = true; _on = false;
+                srv = _srv; _srv = null;            // 只关闭本 Agent 的监听；清引用防后续误用
+                accept = _accept; _accept = null;
+                port = _port; hadSrv = srv != null;
+            }
+            try { if (srv != null) srv.Stop(); } catch { }     // 关监听 socket（内核句柄引用计数 -1；无其它进程/子进程继承时端口即刻释放）
+            // 等 AcceptLoop 真正退出（_on=false + srv.Stop 后应立刻 break；有界 500 ms，绝不长阻塞主线程），再扫一遍已接受连接，关掉竞态窗口里刚 accept 的。
+            if (accept != null && !ReferenceEquals(accept, Thread.CurrentThread))
+            {
+                try { if (accept.IsAlive) accept.Join(500); } catch { }
+            }
+            int closed = CloseAcceptedClients();
+            if (handoffLog)
+                Debug.Log("[WfD4Agent] StopForHandoff：监听 socket 已关闭（port=" + port + " listening=" + (hadSrv ? "closed" : "none") + "，已接受连接关闭 " + closed + " 个，后台重试停止）；旧进程不再服务 Agent，新子进程可直接 bind 8770（无幽灵句柄可继承）");
+            return !alreadyStopped;
+        }
+
+        /// <summary>关闭并移除全部已接受客户端连接（StopHandoff / OnApplicationQuit / OnDestroy）；HandleClient 收尾也会自行移除。</summary>
+        int CloseAcceptedClients()
+        {
+            int n = 0;
+            try
+            {
+                foreach (var kv in _clients)
+                {
+                    TcpClient c = kv.Key; byte gone;
+                    if (c != null && _clients.TryRemove(c, out gone)) { try { c.Close(); } catch { } n++; }
+                }
+            }
+            catch { }
+            return n;
+        }
+
+        void OnDestroy()
+        {
+            if (_inst == this) _inst = null;
+            StopRec();
+            StopListening(false);
+        }
 
         // ───────────────────────── IPC 线程 ─────────────────────────
         void AcceptLoop()
@@ -76,8 +218,11 @@ namespace CardPresentation
             while (_on)
             {
                 TcpClient c = null;
-                try { c = _srv.AcceptTcpClient(); } catch { break; }
-                try { ThreadPool.QueueUserWorkItem(HandleClient, c); } catch { try { c.Close(); } catch { } }
+                try { TcpListener srv = _srv; if (srv == null) break; c = srv.AcceptTcpClient(); } catch { break; }
+                _clients[c] = 0;
+                if (!_on || _destroyed) { byte gone; if (_clients.TryRemove(c, out gone)) { try { c.Close(); } catch { } } break; }
+                try { ThreadPool.QueueUserWorkItem(HandleClient, c); }
+                catch { byte gone; if (_clients.TryRemove(c, out gone)) { try { c.Close(); } catch { } } }
             }
         }
 
@@ -130,7 +275,7 @@ namespace CardPresentation
                 Send(ns, reply);
             }
             catch (Exception e) { try { Send(c.GetStream(), "{\"ok\":false,\"error\":\"io:" + Esc(e.GetType().Name) + "\"}"); } catch { } }
-            finally { try { c.Close(); } catch { } }
+            finally { byte gone; _clients.TryRemove(c, out gone); try { c.Close(); } catch { } }
         }
 
         static int IndexOf(byte[] b, byte[] pat) { for (int i = 0; i + pat.Length <= b.Length; i++) { bool ok = true; for (int k = 0; k < pat.Length; k++) if (b[i + k] != pat[k]) { ok = false; break; } if (ok) return i; } return -1; }
@@ -499,7 +644,12 @@ namespace CardPresentation
             try { sb.Append(",\"visible\":").Append(r.isVisible ? "true" : "false"); } catch { }
             try { sb.Append(",\"bounds\":{\"c\":").Append(V3(r.bounds.center)).Append(",\"s\":").Append(V3(r.bounds.size)).Append('}'); } catch { }
             var mf = r.GetComponent<MeshFilter>(); if (mf != null && mf.sharedMesh != null) sb.Append(",\"mesh\":").Append(Q(mf.sharedMesh.name)).Append(",\"verts\":").Append(mf.sharedMesh.vertexCount);
-            try { var mi = r.material; if (mi != null) sb.Append(",\"inst\":").Append(MatJson(mi)); } catch { }
+            // 🆕 会话469（只读采证）：这里原来写 `var mi = r.material;` —— `Renderer.material` 在**每次快照**都给
+            //   每颗渲染器 new 一份实例并替换 `sharedMaterial`（trace 里名字从 `… (q3125)` 变成 `… (Instance)`；
+            //   基于旧材质引用的 DOTween，如 `CardView.SetOutline`，会静默写到不再渲染的那一份上；TMP 重建后
+            //   也会被再次实例化，污染「材质实例是否被换过」的观察）。改读 `sharedMaterial`：字段契约不变
+            //   （`mr.inst` 仍是 name/baseName/shader/queue/kw/props 的对象），但不再触发实例化、不改渲染器状态。
+            try { if (m != null) sb.Append(",\"inst\":").Append(MatJson(m)); } catch { }
             sb.Append('}'); return sb.ToString();
         }
         string MatJson(Material m)
@@ -507,7 +657,10 @@ namespace CardPresentation
             var sb = new StringBuilder(); sb.Append("{\"name\":").Append(Q(m.name)).Append(",\"baseName\":").Append(Q(MatBaseName(m.name))).Append(",\"shader\":").Append(Q(m.shader != null ? m.shader.name : "<null>")).Append(",\"queue\":").Append(m.renderQueue);
             try { sb.Append(",\"kw\":").Append(Q(string.Join(",", m.shaderKeywords ?? new string[0]))); } catch { }
             sb.Append(",\"props\":{");
-            string[] floats = { "_ExplodeRange", "_InflateDistance", "_MatCapIntensity", "_Intensity_Multiplier", "_StarsIntensity", "_StarScale", "_Stars_Movement", "_Stars_Quantity", "_Stars_Twirl", "_Twirl_Force_UV_1", "_Twirl_Force_UV_2", "_Twirl_Force_UV_3", "_Distort_Scale", "_Distort_Strength", "_AlphaClip", "_Cutoff", "_Smoothness", "_Glossiness", "_Cull", "_ZWrite", "_Surface", "_SrcBlend", "_DstBlend", "_FaceDilate", "_OutlineWidth", "_GradientScale", "_ScaleRatioA", "_Outline" };
+            // 🆕 会话469：float 表里原来混着 `_Outline`（它是 Color，在下面的 cols 表里按 `col:_Outline` 读）——
+            //   `GetFloat("_Outline")` 每次都让 Unity 打一条 "doesn't have a float or range property '_Outline'"
+            //   噪声（PK461J.log 大量重复），且从未产出 `_Outline` 浮点键。删除；`col:_Outline` 仍在、契约不变。
+            string[] floats = { "_ExplodeRange", "_InflateDistance", "_MatCapIntensity", "_Intensity_Multiplier", "_StarsIntensity", "_StarScale", "_Stars_Movement", "_Stars_Quantity", "_Stars_Twirl", "_Twirl_Force_UV_1", "_Twirl_Force_UV_2", "_Twirl_Force_UV_3", "_Distort_Scale", "_Distort_Strength", "_AlphaClip", "_Cutoff", "_Smoothness", "_Glossiness", "_Cull", "_ZWrite", "_Surface", "_SrcBlend", "_DstBlend", "_FaceDilate", "_OutlineWidth", "_GradientScale", "_ScaleRatioA" };
             bool f = true; foreach (string p in floats) { try { if (m.HasProperty(p)) { if (!f) sb.Append(','); f = false; sb.Append(Q(p)).Append(':').Append(N(m.GetFloat(p))); } } catch { } }
             string[] cols = { "_Color", "_BaseColor", "_EmissionColor", "_ExplodeColor", "_Color_UV1_Top", "_Color_UV2_Top", "_Color_UV3_Top", "_Color_UV1_Bottom", "_Color_UV2_Bottom", "_Color_UV3_Bottom", "_Stars_Mask_SmoothStep", "_Outline", "_FaceColor" };
             foreach (string p in cols) { try { if (m.HasProperty(p)) { if (!f) sb.Append(','); f = false; sb.Append(Q("col:" + p)).Append(':').Append(Col(m.GetColor(p))); } } catch { } }

@@ -2493,6 +2493,9 @@ namespace CardPresentation
             bool hasOffer = false;
             try { hasOffer = ShopLegacyInventoryEntry.TryGetOffer(containerId, out offer); }
             catch (System.Exception e) { hasOffer = false; Debug.LogWarning("[Shop][LegacyInventory] 读旧官方容器条异常：" + e.GetType().Name + "：" + e.Message); }
+            // 🆕 会话469（N-05 残留）：旧官方传奇变体行原版 cardArmy=0 ⇒ 开包窗 Army 落 null（CardBack(null)/SDF null/通用 Standard 卡包/armyText 所有军队）。
+            //   喂给开包窗前用副本补齐派生阵营（五槽 DropTableItem.army 一致值；证据见 ShopLegacyInventoryEntry.ResolveOpenOffer）。库存/账本/发卡不动。
+            if (hasOffer) offer = ShopLegacyInventoryEntry.ResolveOpenOffer(offer);
             if (have <= 0 || !hasOffer || !offer.IsRealContainerOffer || !string.Equals(offer.ContainerId, containerId, System.StringComparison.Ordinal))
             {
                 LegacyOpenRefusals++;

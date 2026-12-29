@@ -11782,7 +11782,7 @@ public static class B143W4_E74Stations
     {
         const string path = "Ranked Division Info/Content/Timer/Timer";
         B142E74_Assert.CheckStation(root, path, 38f, 10f, "SkirmishEventWindow ▸ 经典式左列 Timer");
-        B142E74_Assert.CheckHidden(root, "Ranked Division Info/Content/Timer", "SkirmishEventWindow ▸ 经典式左列 Timer");   // ⚠️ 藏的是**父件** `Timer`（产品 `SkirmishEventWindow.cs:408` 的 `tm.gameObject.SetActive(false)`）；`path` 那一条指向同名**文字子件**、它自己的 activeSelf 仍是 true ⇒ ⛔ 别拿 `path` 断藏（`B150` #1）
+        B142E74_Assert.CheckVisible(root, "Ranked Division Info/Content/Timer", "SkirmishEventWindow ▸ 经典式左列 Timer（会话469：原版动态显示明文赛季截止日期，整行可见）");   // 会话469 订正：旧 CheckHidden（无值整行藏）已被原版动态 s455 orig 21 推翻e)`）；`path` 那一条指向同名**文字子件**、它自己的 activeSelf 仍是 true ⇒ ⛔ 别拿 `path` 断藏（`B150` #1）
         B142E74_Assert.CheckTimerPositiveControl("Skirmish Timer 同组件（有值半）");
     }
 

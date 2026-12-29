@@ -11,6 +11,15 @@ raycastTarget、blocksRaycasts、fontSize/fontSizeMin/fontSizeMax/fontStyle/font
 原版当前 ui.tree 不发的字段仍 unavailable，不制造 diff；原版 raw 若未来/自定义带可选 font/material/color/alpha/raycastTarget/
 blocksRaycasts/cg，适配器会容错读取并在两端都有值时直接比较。
 
+v1.1.1（会话469 · SHELL-TEST-006 审计加固，CLI/raw 形状/schema 不变）：
+  · --oracle-port/--replica-port 真正读取 help 里写明的 env WF_AGENT_PORT / WF_D4_AGENT_PORT（CLI 参数仍优先；非法 env 回落默认）。
+  · fontAlignment：TMPro TextAlignmentOptions 的 alignmentInt/数字串按官方枚举名归一（514→"Center"），不再与复刻的枚举名假 diff。
+  · 标量数值比较：布尔不再与 0/1 等同（严格只有 bool==bool 才 equal）。
+  · text：复刻 text 达到探针 120 字符截断上限时，即使两端当前串相等也只记 unavailable（无法证明被截掉的尾部一致），不再给假 EQUAL。
+  · tail8 后缀兜底歧义：涉及歧义的节点改记 ambiguous（PARTIAL rc3，不再误报成 missing → 假 DIFF）；唯一命中仍正常配对。
+  · spec ignore 的 path 选择器：显式写了 "(Clone)" 后缀时按保留 Clone 的路径精确匹配（只命中克隆节点，不再连带吞掉同名模板节点）。
+  · material.props：非有限浮点（NaN/Infinity，Python json 会放行）一律不当有效参数；Markdown 数字格式对非有限值不再崩。
+
 用法（python -I -X utf8 D:/4/Unity/工具/wf_pair_diff.py <子命令> ...）：
   ping  同时问两端进程/场景，报告端口可达性；任一端不可达 -> 退出码 2
   pull  --out DIR         从两端各拉 ui.tree 存 oracle_raw.json / replica_raw.json / meta.json
@@ -43,7 +52,7 @@ import urllib.request
 from collections import OrderedDict, defaultdict
 
 TOOL_NAME = "wf_pair_diff.py"
-TOOL_VERSION = "1.1.0"
+TOOL_VERSION = "1.1.1"
 META_SCHEMA = "wf-pair-diff/meta/1"
 REPORT_SCHEMA = "wf-pair-diff/report/1"
 PING_SCHEMA = "wf-pair-diff/ping/1"
@@ -62,8 +71,23 @@ ORACLE_PATH_ANCESTOR_CAP = 8    # 原版 UiNavProbe.PathOfGo：for (i = 0; i < 8
 ORACLE_MAX_NODES = 20000
 ORACLE_MAX_DEPTH = 24
 DEFAULT_MAX_ROWS = 200
+ORACLE_PORT_ENV = "WF_AGENT_PORT"        # 与 E:/warpforge AgentBridgeProbe.cs 的 EnvPort 同名
+REPLICA_PORT_ENV = "WF_D4_AGENT_PORT"    # 与 D4 WfReplicaAgent.cs / wf_d4_agent.py 的 EnvPort 同名
+REPLICA_TEXT_CAP = 120                   # WfReplicaAgent.Node：text.Length > 120 ? Substring(0,120) : text
 
 SIDES = ("oracle", "replica")
+
+
+def _env_port(name, default):
+    """读端口 env（help 承诺的口径）；未设/空/非整数/越界 → 回落默认端口。CLI --*-port 仍最优先。"""
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        n = int(raw.strip())
+    except ValueError:
+        return default
+    return n if 1 <= n <= 65535 else default
 PING_OP = {"oracle": "sys.ping", "replica": "ping"}
 PING_FIELDS = {
     "oracle": ("pid", "port", "scene", "fps"),
@@ -524,6 +548,19 @@ _FONT_STYLE_CANON = {"normal": "Normal"}
 for _bit, _nm in _FONT_STYLE_NAMES:
     _FONT_STYLE_CANON[_nm.casefold()] = _nm
 
+# TMPro TextAlignmentOptions 官方枚举值（本仓库 PackageCache com.unity.ugui TMP_Text.cs / 反编译 TextAlignmentOptions.cs 均核对）。
+# D4 探针对同一枚举同时发 alignment(名字) 与 alignmentInt(整数)；可选原版 raw 若只给 alignmentInt，必须按同一张表归一成枚举名，
+# 否则 "514" 与 "Center" 会被逐字比成假 diff。
+_ALIGNMENT_NAMES = {
+    257: "TopLeft", 258: "Top", 260: "TopRight", 264: "TopJustified", 272: "TopFlush", 288: "TopGeoAligned",
+    513: "Left", 514: "Center", 516: "Right", 520: "Justified", 528: "Flush", 544: "CenterGeoAligned",
+    1025: "BottomLeft", 1026: "Bottom", 1028: "BottomRight", 1032: "BottomJustified", 1040: "BottomFlush", 1056: "BottomGeoAligned",
+    2049: "BaselineLeft", 2050: "Baseline", 2052: "BaselineRight", 2056: "BaselineJustified", 2064: "BaselineFlush", 2080: "BaselineGeoAligned",
+    4097: "MidlineLeft", 4098: "Midline", 4100: "MidlineRight", 4104: "MidlineJustified", 4112: "MidlineFlush", 4128: "MidlineGeoAligned",
+    8193: "CaplineLeft", 8194: "Capline", 8196: "CaplineRight", 8200: "CaplineJustified", 8208: "CaplineFlush", 8224: "CaplineGeoAligned",
+    65535: "Converted",
+}
+
 
 def _norm_font_style(v):
     """TMPro FontStyles（[Flags]）→ 规范字符串 'Normal' / 'Bold, UpperCase' …；int 位掩码或枚举名串都收。"""
@@ -563,13 +600,23 @@ def _norm_font_style(v):
 
 
 def _norm_alignment(v):
+    """TextAlignmentOptions → 官方枚举名。接受枚举名字符串（原样去空白）、整数/整值浮点/数字串（查 _ALIGNMENT_NAMES）。
+    未知数值保留十进制串（两端都未知数值仍可相等；与名字无法互证时按 diff 暴露，不猜）。"""
     if isinstance(v, bool) or v is None:
         return None
     if isinstance(v, str):
         s = v.strip()
-        return s or None
+        if not s:
+            return None
+        if re.fullmatch(r"-?\d+", s):
+            return _ALIGNMENT_NAMES.get(int(s), s)
+        return s
     if isinstance(v, (int, float)):
-        return str(int(v)) if float(v).is_integer() else str(v)
+        if isinstance(v, float):
+            if not math.isfinite(v) or not v.is_integer():
+                return None
+            v = int(v)
+        return _ALIGNMENT_NAMES.get(v, str(v))
     return None
 
 
@@ -598,6 +645,19 @@ def _norm_keywords(v):
     return sorted(set(parts))
 
 
+def _prop_list_ok(x):
+    """材质参数数组值：只收 数值(有限)/字符串 的平铺列表；NaN/±Infinity（Python json 默认放行的非标准字面量）不是有效参数值。"""
+    for y in x:
+        if isinstance(y, bool):
+            return False
+        if isinstance(y, (int, float)):
+            if isinstance(y, float) and not math.isfinite(y):
+                return False
+        elif not isinstance(y, str):
+            return False
+    return True
+
+
 def _norm_props(v):
     if not isinstance(v, dict):
         return None
@@ -613,7 +673,7 @@ def _norm_props(v):
                 out[str(k)] = x
         elif isinstance(x, str):
             out[str(k)] = x.strip()
-        elif isinstance(x, list) and all(isinstance(y, (int, float, str)) and not isinstance(y, bool) for y in x):
+        elif isinstance(x, list) and _prop_list_ok(x):
             out[str(k)] = list(x)
     return out or None
 
@@ -1081,8 +1141,12 @@ def _compile_ignore_rules(raw_rules, nopts):
         pat_raw = r.get(sel)
         if not isinstance(pat_raw, str) or pat_raw == "":
             raise SpecError("bad_spec", "spec.ignore[%d].%s must be a non-empty string" % (i, sel))
+        clone_specific = False
         if sel == "path":
-            pat = full_norm(pat_raw, nopts)
+            # 显式写了 "(Clone)" 后缀（任一段）的 path 规则按「保留 Clone」的 L2 形态精确匹配：
+            # 否则 full_norm 会把规则里的 (Clone) 抹掉，连带命中同名模板节点 → 吞掉模板的真差异。
+            clone_specific = _pattern_explicit_clone(pat_raw)
+            pat = norm_level_keepclone_ws(pat_raw, nopts) if clone_specific else full_norm(pat_raw, nopts)
         elif sel == "path_glob":
             pat = pat_raw.replace("\\", "/").strip()
         else:
@@ -1104,7 +1168,7 @@ def _compile_ignore_rules(raw_rules, nopts):
             raise SpecError("bad_spec", "spec.ignore[%d].side must be oracle/replica/both" % i)
         reason = r.get("reason") if isinstance(r.get("reason"), str) and r.get("reason") else "(spec 未写 reason)"
         rules.append({"id": rid, "selector": sel, "pattern": pat, "raw_pattern": pat_raw, "fields": fields,
-                      "side": side, "reason": reason,
+                      "side": side, "reason": reason, "clone_specific": clone_specific,
                       "_hits_nodes": 0, "_hits_fields": 0, "_hits_by_field": {}})
     return rules
 
@@ -1301,12 +1365,29 @@ def _rule_candidates(node, nopts):
     return vals
 
 
+def _pattern_explicit_clone(pat_raw):
+    """path 规则原文是否显式写了段尾 (Clone)（大小写/空格容忍，同 CLONE_SUFFIX_RE）。"""
+    for seg in (pat_raw or "").replace("\\", "/").split("/"):
+        s = seg.strip()
+        if s and CLONE_SUFFIX_RE.search(s):
+            return True
+    return False
+
+
 def _rule_matches_node(rule, node, nopts):
     if rule["side"] != "both" and rule["side"] != node["side"]:
         return False
     cands = _rule_candidates(node, nopts)
     sel, pat = rule["selector"], rule["pattern"]
     if sel == "path":
+        if rule.get("clone_specific"):
+            # 规则点名了克隆节点：只和保留 Clone 标记的形态比（原始 path / L2 keep-clone），不碰 L1 剥掉 Clone 的候选
+            rawp = node.get("path") or ""
+            clone_cands = {rawp.replace("\\", "/"), norm_level_keepclone_ws(rawp, nopts)}
+            for k in (node.get("key"), node.get("effective_key")):
+                if k and CLONE_SUFFIX_RE.search(k.split("/")[-1] or ""):
+                    clone_cands.add(k)
+            return pat in clone_cands
         return pat in cands
     if sel == "path_glob":
         return any(fnmatch.fnmatchcase(c, pat) for c in cands if c)
@@ -1334,9 +1415,10 @@ def _entry(status, o_val, r_val, delta=None, tolerance=None, reason="", **extra)
 
 def _cmp_scalar_number(name, ov, rv, tol, tol_name):
     if isinstance(ov, bool) or isinstance(rv, bool):
-        if ov is rv or ov == rv:
+        # 布尔严格：只有两端都是 bool 且同值才 equal；True 与 1 / False 与 0 是不同类型（Python 里 == 会误判相等）。
+        if isinstance(ov, bool) and isinstance(rv, bool) and ov is rv:
             return _entry("equal", ov, rv, 0, 0.0, "")
-        return _entry("diff", ov, rv, None, None, "%s 类型/值不一致（布尔严格）" % name)
+        return _entry("diff", ov, rv, None, None, "%s 类型/值不一致（布尔严格，不与 0/1 数值等同）" % name)
     if isinstance(ov, int) and isinstance(rv, int):
         delta = abs(ov - rv)
         if ov == rv:
@@ -1470,10 +1552,17 @@ def evaluate_field(field, o, r, cfg):
         if cfg["text_trim"]:
             a, b = a.strip(), b.strip()
             extra["trim_applied"] = True
-        if isinstance(b, str) and len(rt) >= 120:
-            extra["note"] = "复刻 text 长度=%d，达到 WfReplicaAgent 的 120 字符截断上限" % len(rt)
-        if a == b:
+        # WfReplicaAgent.Node：text.Length > 120 ? Substring(0,120) : text ⇒ 探针给出的复刻串长度 >=120 时无法区分
+        # 「原文正好 120 字」与「原文更长、尾部被截掉」。此时两端当前串相等也不能判 equal（尾部可能不同）→ representation unavailable。
+        at_cap = isinstance(rt, str) and len(rt) >= REPLICA_TEXT_CAP
+        if at_cap:
+            extra["note"] = "复刻 text 长度=%d，达到 WfReplicaAgent 的 %d 字符截断上限（尾部可能已被截掉）" % (len(rt), REPLICA_TEXT_CAP)
+        if a == b and not at_cap:
             return _entry("equal", a, b, None, None, "", **extra)
+        if a == b:
+            return _entry("unavailable", a, b, None, None,
+                          "representation: 两端当前 text 相同，但复刻 text 长度=%d 已达 %d 字符截断上限；被截掉的尾部是否一致无法证明 → 不判 equal/diff" % (len(rt), REPLICA_TEXT_CAP),
+                          **extra)
         why = _text_diff_reason(a, b)
         if extra.get("note"):
             why += "；注意：" + extra["note"]
@@ -1812,15 +1901,17 @@ def build_report(oracle_obj, replica_obj, cfg, source_info, capture_params):
     # ---- tail-8 fallback for oracle paths truncated by PathOfGo (depth>=8) ----
     tail_matched = 0
     tail_ambiguous = 0
+    tail_amb_o_nodes = []      # 参与 tail8 歧义的 oracle 候选节点（未配对 → 记 ambiguous，不是 missing）
+    tail_amb_r_nodes = []
+    cand_o = {}
+    deg_o = defaultdict(list)   # oracle eff key -> replica nodes
+    deg_r = defaultdict(list)   # replica id -> oracle keys
     if cfg["tail_fallback"]:
         unmatched_o = [n for n in oracle_nodes if n["key"] is not None and id(n) not in matched_o and n["effective_key"] not in alias_conflict_keys]
         unmatched_r = [n for n in replica_nodes if n["key"] is not None and id(n) not in matched_r]
-        cand_o = {}
         for n in unmatched_o:
             if _possibly_truncated_oracle(n):
                 cand_o[n["effective_key"]] = n
-        deg_o = defaultdict(list)   # oracle eff key -> replica nodes
-        deg_r = defaultdict(list)   # replica id -> oracle keys
         if cand_o:
             for rn in unmatched_r:
                 segs = rn["key"].split("/")
@@ -1841,8 +1932,41 @@ def build_report(oracle_obj, replica_obj, cfg, source_info, capture_params):
                 tail_matched += 1
             else:
                 tail_ambiguous += 1
+                tail_amb_o_nodes.append(on)
+                tail_amb_r_nodes.extend(rlist)
         if tail_ambiguous:
-            warnings.append("tail8 后缀兜底有 %d 个原版截断候选在复刻侧命中多个/被多个候选共用，未配对（不按顺序猜）" % tail_ambiguous)
+            warnings.append("tail8 后缀兜底有 %d 个原版截断候选在复刻侧命中多个/被多个候选共用：涉及节点记 ambiguous、不配对（不按顺序猜）" % tail_ambiguous)
+
+    tail_amb_o_ids = set(id(n) for n in tail_amb_o_nodes)
+    tail_amb_r_ids = set(id(n) for n in tail_amb_r_nodes)
+    tail_group_sizes = {}
+    if tail_amb_o_ids or tail_amb_r_ids:
+        # 歧义是「未决对齐」，不是缺失：把相互牵连的 oracle 截断候选 / 复刻节点并成一组，组大小 = 连通分量节点数
+        seen_comp = set()
+        for start in tail_amb_o_nodes + tail_amb_r_nodes:
+            if id(start) in seen_comp:
+                continue
+            stack = [start]
+            local = set()
+            comp = []
+            while stack:
+                cur = stack.pop()
+                if id(cur) in local:
+                    continue
+                local.add(id(cur))
+                comp.append(cur)
+                if cur.get("side") == "oracle":
+                    for nb in deg_o.get(cur.get("effective_key"), []):
+                        if id(nb) not in local:
+                            stack.append(nb)
+                else:
+                    for s in deg_r.get(id(cur), []):
+                        nb = cand_o.get(s)
+                        if nb is not None and id(nb) not in local:
+                            stack.append(nb)
+            seen_comp |= local
+            for cur in comp:
+                tail_group_sizes[id(cur)] = len(comp)
 
     # ---- ignore rule pre-check for missing nodes & pairs ----
     rules = cfg["ignore_rules"]
@@ -1938,6 +2062,8 @@ def build_report(oracle_obj, replica_obj, cfg, source_info, capture_params):
     for n in oracle_nodes:
         if n["key"] is None or id(n) in matched_o:
             continue
+        if id(n) in tail_amb_o_ids:
+            continue      # tail8 歧义未决：记 ambiguous，不算「仅原版有」
         if n["effective_key"] in alias_conflict_keys:
             continue
         rule = whole_rule_for_pair(n, None)
@@ -1953,6 +2079,8 @@ def build_report(oracle_obj, replica_obj, cfg, source_info, capture_params):
     for n in replica_nodes:
         if n["key"] is None or id(n) in matched_r:
             continue
+        if id(n) in tail_amb_r_ids:
+            continue      # tail8 歧义未决：记 ambiguous，不算「仅复刻有」
         rule = whole_rule_for_pair(None, n)
         if rule is not None:
             _hit_node(rule)
@@ -1974,6 +2102,21 @@ def build_report(oracle_obj, replica_obj, cfg, source_info, capture_params):
 
     ambiguous_oracle = amb_list(oracle_nodes, "oracle")
     ambiguous_replica = amb_list(replica_nodes, "replica")
+    # tail8 后缀兜底的歧义：原版截断候选 / 复刻节点未配对但并非缺失 → 并入 ambiguous（不计 hard，verdict 至少 PARTIAL）
+    for n in tail_amb_o_nodes:
+        ambiguous_oracle.append({"side": "oracle", "ambiguous_key": n["effective_key"], "group_size": tail_group_sizes.get(id(n), 2),
+                                 "path": n["path"], "name": n["name"],
+                                 "reason": "tail8_suffix: 原版 depth>=8 截断路径的末 8 段后缀在复刻侧命中多个节点/被多个节点共用，未配对（不按顺序猜）",
+                                 "stage": "tail8_suffix"})
+    seen_tail_r = set()
+    for n in tail_amb_r_nodes:
+        if id(n) in seen_tail_r:
+            continue
+        seen_tail_r.add(id(n))
+        ambiguous_replica.append({"side": "replica", "ambiguous_key": n["key"], "group_size": tail_group_sizes.get(id(n), 2),
+                                  "path": n["path"], "name": n["name"],
+                                  "reason": "tail8_suffix: 复刻节点键的后缀命中多个原版截断候选/被多个候选共用，未配对（不按顺序猜）",
+                                  "stage": "tail8_suffix"})
     nodes_out["ambiguous_oracle"] = len(ambiguous_oracle)
     nodes_out["ambiguous_replica"] = len(ambiguous_replica)
     missing_oracle.sort(key=lambda r: (r["root"].casefold(), r["key"]))
@@ -1996,7 +2139,7 @@ def build_report(oracle_obj, replica_obj, cfg, source_info, capture_params):
     counts["by_field"] = by_field
     counts["nodes"] = nodes_out
     counts["note"] = ("顶层 equal/diff/unavailable 只统计对齐节点的字段；missing_oracle/missing_replica 含字段级缺失 + 节点级缺失；"
-                      "ignored 含字段级忽略 + 整节点忽略；ambiguous 为规范化撞名/别名冲突未能对齐的节点数（不计入 hard）。")
+                      "ignored 含字段级忽略 + 整节点忽略；ambiguous 为规范化撞名/别名冲突/tail8 后缀歧义未能对齐的节点数（不计入 hard；使其至少 PARTIAL）。")
 
     truncated = bool(capture_params.get("oracle_truncated")) or bool(capture_params.get("replica_truncated"))
     if capture_params.get("oracle_truncated"):
@@ -2004,7 +2147,8 @@ def build_report(oracle_obj, replica_obj, cfg, source_info, capture_params):
     if capture_params.get("replica_truncated"):
         warnings.append("复刻 ui.tree 达到 max_nodes 上限（D4 无 truncated 字段；count>=max_nodes 推断），快照可能不完整")
     if tail_ambiguous:
-        warnings.append("tail8 有歧义候选 %d 个" % tail_ambiguous)
+        warnings.append("tail8 后缀兜底歧义候选 %d 个：涉及 oracle=%d / replica=%d 个节点记 ambiguous（未配对，不计 missing）"
+                        % (tail_ambiguous, len(tail_amb_o_nodes), len(set(id(n) for n in tail_amb_r_nodes))))
 
     hard = counts["hard_mismatches"]
     if hard > 0:
@@ -2034,6 +2178,7 @@ def build_report(oracle_obj, replica_obj, cfg, source_info, capture_params):
     for rule in rules:
         ignored_rules_out.append(OrderedDict([("id", rule["id"]), ("selector", rule["selector"]), ("pattern", rule["raw_pattern"]),
                                               ("fields", rule["fields"]), ("side", rule["side"]), ("reason", rule["reason"]),
+                                              ("clone_specific", bool(rule.get("clone_specific"))),
                                               ("hits_nodes", rule["_hits_nodes"]), ("hits_fields", rule["_hits_fields"]),
                                               ("hits_by_field", rule["_hits_by_field"])]))
     ignored_fields_flat = []
@@ -2143,6 +2288,8 @@ def _fmt_small(x):
     if isinstance(x, int):
         return str(x)
     if isinstance(x, float):
+        if not math.isfinite(x):      # NaN/Infinity：不能 int(x)（ValueError/OverflowError），照实写出
+            return repr(x)
         if x == int(x) and abs(x) < 1e15:
             return str(int(x)) if abs(x) >= 1 else ("%.1f" % x if x != 0 else "0")
         return "%.6g" % x
@@ -2425,7 +2572,7 @@ def render_markdown(report, max_rows=DEFAULT_MAX_ROWS):
     L.append("")
     amb = report["ambiguous_oracle"] + report["ambiguous_replica"]
     if amb:
-        L.append("### 规范化撞名（不按出现顺序配对）")
+        L.append("### 未能对齐的歧义节点（规范化撞名 / 别名冲突 / tail8 后缀歧义；不按出现顺序配对，不计入 missing）")
         L.append("")
         rows = [(a["side"], _fmt_value(a.get("ambiguous_key")), a.get("group_size"), a.get("path"), a.get("reason")) for a in amb[:max_rows]]
         L += _md_table(("side", "撞名键", "同组节点数", "原始 path", "原因"), rows)
@@ -2833,8 +2980,10 @@ def _max_rows(v):
 
 def build_parser():
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--oracle-port", type=_port, default=DEFAULT_ORACLE_PORT, help="原版离线 mod AgentBridgeProbe 端口（默认 8767；env WF_AGENT_PORT 可改）")
-    common.add_argument("--replica-port", type=_port, default=DEFAULT_REPLICA_PORT, help="D4 WfReplicaAgent 端口（默认 8770；env WF_D4_AGENT_PORT 可改）")
+    oracle_default = _env_port(ORACLE_PORT_ENV, DEFAULT_ORACLE_PORT)
+    replica_default = _env_port(REPLICA_PORT_ENV, DEFAULT_REPLICA_PORT)
+    common.add_argument("--oracle-port", type=_port, default=oracle_default, help="原版离线 mod AgentBridgeProbe 端口（默认 8767；env WF_AGENT_PORT 可改，非法值回落 8767；本参数优先于 env）")
+    common.add_argument("--replica-port", type=_port, default=replica_default, help="D4 WfReplicaAgent 端口（默认 8770；env WF_D4_AGENT_PORT 可改，非法值回落 8770；本参数优先于 env）")
     common.add_argument("--timeout", type=_pos_float, default=DEFAULT_TIMEOUT, help="单次 HTTP 超时秒（默认 35；原版主线程排队上限 30 s）")
 
     p = argparse.ArgumentParser(prog="wf_pair_diff.py", description="原版(8767) ↔ D4 复刻(8770) 双端即停即比只读 CLI（wf-pair-diff）",

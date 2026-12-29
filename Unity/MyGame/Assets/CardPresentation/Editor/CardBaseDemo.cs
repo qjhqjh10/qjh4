@@ -2464,18 +2464,23 @@ public static class CardBaseDemo
     ///  · **数值格**：`Melee Attack Container` apos (−0.836, −1.190) · `m_SizeDelta` **0.4 × 0.4**
     ///    ⇒ 容器上沿 y01 = **0.7972**（`CardView.StatBandTop01`）。
     ///
-    /// **四条断言，每条都写明怎么才能红（灭自证）**
-    ///  ⓪ 两档中心 = 原版两个矩形的中心（0.7323 / 0.7876）—— 🧨 把 `UnitDescAt`/`TacticDescAt` 改掉 ⇒ 红。
-    ///  ① **渲染字墨宽 ≤ 版面框宽** —— 🧨 删掉 `FitsBox` 的宽度判据 / 让 TMP 不折行 ⇒ 红。
-    ///     ⚠️ 量的是**网格顶点**（字墨），⛔ 不是 `textBounds` ——「字号对而溢出」是这工程的常客，
-    ///     只比字号或行盒照样全绿（`AutoFitBox` 那个老坑）。
-    ///  ② **字墨整块落在对称预算里**（上不压阵营行、下不越下门）—— 🧨 把预算改回 `avail01`（0.547 卡单位）
-    ///     而中心不动 ⇒ 长文字那张的下沿越门 ⇒ 红。
+    /// **断言（会话456 · A-01 订正；每条写明怎么才能红）**
+    ///  ⓪ 两档中心 = 原版两个矩形的中心（0.7323 / 0.7876）；**预算 = 原版固定矩形整框高**（单位 0.7616、战术 0.7898 卡单位；
+    ///     不再被旧数值门/阵营行门夹到 0.1098/0.1272，也不再随 showsArmy 变）—— 🧨 把 `UnitDescAt`/`TacticDescAt` 改掉，
+    ///     或把旧 `StatBandTop01` 夹逼加回 `FaceDescBand01` ⇒ 红。
+    ///  ① **渲染字墨宽 ≤ 版面框宽 ×1.02** —— A-01 起 `FitsBox` 只判纵向，横向靠 TMP `SetWrapWidth` 折行；
+    ///     🧨 让折行层不折行 / 折行宽失效 ⇒ 红。量的是网格顶点（字墨）。
+    ///  ①′ **字号结果落在原版 autosize 带 [0.10, 2.40]（单位）/ [0.10, 1.90]（战术）且落 0.005 网格** ——
+    ///     🧨 把上界改回旧折减 1.560 / 1.235（或字号越带/离网格）⇒ 红。旧「必须 < 名义」口径已作废（原版装得下会涨到上界）。
+    ///  ② **字墨整块落在原版固定矩形内**（中心 ± 整框半高，容差 0.005 y01）—— 🧨 字号越界 / 拟合把文字顶出矩形 ⇒ 红。
     ///  ③ **字墨块中心 = 原版矩形中心（容差 0.02 卡面高）** —— 🧨 把 `Fill(..., bottomAlign: true)` 改回来
-    ///     ⇒ 中心下移 ≈0.05 卡面高 ⇒ 红。**这条是本笔的主判据。**
-    ///  ④ **单位卡：字墨下沿 ≤ 数值容器上沿（0.7972）** —— 🧨 同上，下沿对齐时下沿在 0.834 ⇒ 红。
-    ///  ⚠️ 四条各吃一个独立来源（框尺寸 / 对称预算 / 矩形中心 / 容器上沿）⇒「把实现与期望一起改回去」
-    ///    满足不了；期望值全走 `CardView` 的公开 accessor（注释里钉着 prefab 字段），断言里不抄数值。
+    ///     ⇒ 中心下移 ≈0.05 卡面高 ⇒ 红。
+    ///  ④ **单位卡：效果文字框 = 原版 `DescTextUnit` 整框，底边 0.8466 > 数值容器上沿 0.7972（不再向数值格让位）** ——
+    ///     🧨 把旧 `StatBandTop01 - 0.01` 数值门加回 ⇒ 框底 ≈0.7871 ⇒ 红。旧「字墨下沿 ≤ 0.7972」口径（实测文字须让着数字）
+    ///     是折减年代的权宜，原版动态张牌正文更大且与原版固定矩形共存 ⇒ 作废；字墨下沿只记录。
+    ///  ⑥⑦ **态 4（战术卡）**：⑥ 阵营行层建着但 **不印**（A-01：原版各态都不激活 ArmyText）；⑦ 字墨整块落在原版
+    ///     `DescTacticSmall` 固定矩形（中心 0.7595 ± 0.6264/2/3.3313）内 —— 旧「压阵营行/不越 0.834 兵种门下门」作废。
+    ///  ⚠️ 期望值全走 `CardView` 的公开 accessor 或注释里钉着的原版 prefab 字段；改产品判据必须同步改这里并写依据。
     static void AssertFaceTextFit()
     {
         // ---- ⓪ 判据自检：两档的中心 = 原版两个矩形的中心（prefab apos + 父链 −0.7745）----
@@ -2485,9 +2490,16 @@ public static class CardBaseDemo
         Check(Mathf.Abs(cu - 0.7323f) < 1e-3f && Mathf.Abs(ct - 0.7876f) < 1e-3f,
               $"⓪ 两档的块中心 = 原版矩形的中心（单位 {cu:F4} 应 0.7323 · 战术 {ct:F4} 应 0.7876）"
             + "｜🧨 改 `UnitDescAt` / `TacticDescAt` ⇒ 红");
-        Check(bu > 0.05f && bu < 0.35f && bt > 0.05f && bt < 0.35f,
-              $"⓪ 对称预算是个合理的高度（单位 {bu:F4} · 战术 {bt:F4} 卡面高；合理区间 0.05~0.35）"
-            + "｜🧨 把预算写成 0 或写成整块矩形高 ⇒ 红");
+        // 🔴 会话456 · A-01：预算不再是旧「对称让位/数值门」夹出来的 0.1098/0.1272，而是**原版固定矩形的整框高**
+        //   （单位 DescTextUnit 0.7616 卡单位 = 0.2286 y01；战术 DescTextTactic 0.7898 = 0.2371 y01）。
+        //   `hasRace` / `showsArmy` 两档返回同一个原版矩形（阵营行各面都不印，见 FaceShowsArmy）。
+        float buFull, btFull; CardView.FaceDescBand01(true, false, true, out cu, out buFull);
+        CardView.FaceDescBand01(false, false, true, out ct, out btFull);
+        Check(Mathf.Abs(bu - 0.7616f / CardView.CardUnitH) < 1e-3f && Mathf.Abs(bt - 0.7898f / CardView.CardUnitH) < 1e-3f
+              && Mathf.Abs(bu - buFull) < 1e-6f && Mathf.Abs(bt - btFull) < 1e-6f,
+              $"⓪ 预算 = **原版整框高**（单位 {bu:F4} 应 0.7616/3.3313=0.2286 · 战术 {bt:F4} 应 0.7898/3.3313=0.2371；"
+            + $"带/不带兵种行 / 带不带 showsArmy 同值 {buFull:F4}/{btFull:F4}）"
+            + "｜🧨 把旧 `StatBandTop01` 数值门/阵营行让位夹逼加回 `FaceDescBand01` ⇒ 落回 0.1098/0.1272 ⇒ 红");
 
         Check(TmpFont.Available, "★ 前提：字体资产取得到 —— 取不到 `keywords` 那层根本不建，下面几条全假绿");
         if (!TmpFont.Available) return;
@@ -2561,8 +2573,13 @@ public static class CardBaseDemo
                 //    真机溢出的两种可能（fit 没跑 / fit 只量行盒）在这里一眼分得开：
                 //    `fontSize == 名义` **且** 字墨宽 > 版面框 ⇒ 是「fit 没跑」；`已缩` 但字墨仍越框 ⇒ 是「只量行盒」。
                 float nomFs = isUnit ? CardView.KeywordFontSize : CardView.TacticKeywordFontSize;
-                Debug.Log($"{P}[X1] `{c.name}`：fontSize {t.fontSize:F3} / 名义 {nomFs:F3}"
-                        + $"（{(Mathf.Abs(t.fontSize - nomFs) < 1e-3f ? "**未缩**" : "已缩")}）"
+                // 🔴 会话456 · A-01：原版 TMP autosize 的带 = prefab `[m_fontSizeMin, m_fontSizeMax]` ÷10。
+                //   单位 `DescTextUnit` 1/24 ⇒ [0.10, 2.40]；战术 `DescTextTactic` / `DescTacticSmall` 1/19 ⇒ [0.10, 1.90]。
+                //   装得下 ⇒ 字号升到上界（可 > 名义）；装不下才沿 0.005 网格往回收。旧口径「必须 < 名义」是折减年代的产物，已作废。
+                float bandHi = isUnit ? v.DescBandMaxForTest : CardView.BandMaxForTest("DescTactic");
+                float bandLo = 0.10f;
+                Debug.Log($"{P}[X1] `{c.name}`：fontSize {t.fontSize:F3} / 名义 {nomFs:F3} / 带 [{bandLo:F2},{bandHi:F3}]"
+                        + $"（{(Mathf.Abs(t.fontSize - bandHi) <= 0.006f ? "**=上界**" : (Mathf.Abs(t.fontSize - nomFs) < 1e-3f ? "=名义" : "已收"))}）"
                         + $" · 字墨宽 {inkW:F4} · 版面框宽 {box.x:F4}");
                 float top01 = 0.5f - iy1 / CardView.Height;
                 float bot01 = 0.5f - iy0 / CardView.Height;
@@ -2572,90 +2589,94 @@ public static class CardBaseDemo
 
                 Check(lines >= c.needLines,
                       $"{tag} ★ 前提：至少 {c.needLines} 行 —— 行数不够时 ②③④ 量不到折行后的块（态 4 那档 ②③④ 本就跳过，只要 ≥1 行）");
-                // ★ **2026-10-25（`X16`）**：**「生产 fit 真的缩过字号」** —— 这是真机那一格溢出的**直接**判别式
-                //   （`X1` 已查实：`FitsBox` 靠 `ForceMeshUpdate` 量 `textBounds`，而它在**未激活**对象上早退
-                //    ⇒ 新建/池化那条路上字号**一次都不缩** ⇒ 正文按名义字号印出去、越框 16~19%）。
-                //   实测（2026-10-25 本轮）：5 张全部**已缩**（1.306/1.988/1.089/1.988/1.411 vs 名义 2.355/1.900）。
-                //   ⚠️ 这条是 ⑤ 那一组**都不管**的那一半（⑤ 管「图标溢出行盒」，不管「fit 到底跑没跑」）。
-                Check(t.fontSize < nomFs - 1e-3f,
-                      $"{tag} ★ 生产 fit 真的缩过字号（{t.fontSize:F3} < 名义 {nomFs:F3}）"
-                    + "｜🧨 `FitsBox` 退回「只 `ForceMeshUpdate`」（未激活时早退、量到上一档/0）⇒ 字号停在名义 ⇒ 红"
-                    + "（= 2026-10-25 真机「正文未缩 ⇒ 越框 16~19%」那一支）");
+                // ★ **会话456 · A-01 订正**（原 `X16` 口径「生产 fit 真的缩过字号 t.fontSize < 名义」已过期）：
+                //   原版 TMP autosize 是「从 min 起、装得下就涨到 `m_fontSizeMax`、涨不下才沿网格缩」，所以正确不变量是
+                //   **结果落在本层原版带 [0.10, bandHi] 内、且落 0.005 网格**（bandHi 本身被钉在 prefab 真值 2.40 / 1.90）。
+                //   旧折减年代（上界 1.560 / 1.235）几乎每张都被压到名义以下，才写成「必须 < 名义」；A-01 后短/中等文字
+                //   会**顶到上界甚至放大**（如 2.40 > 名义 2.355），旧口径会把「复刻对了」判成红。
+                //   防「越框 / 旧折减」由这条 + ①字墨宽≤框 + ②纵向落在矩形内 + `B117_WCARD` 的 fs==1.90/2.40 一起守：
+                //   字号停在旧折减上界（1.560/1.235 或 1.872…）或越出新带 ⇒ 这里直接红；`[X1]` 日志同时打出 fs/名义/带，便于实跑区分「=上界」与「已收」。
+                //   ⚠️ 读数若恰为名义（2.355 / 1.900）不等于「fit 没跑」：它可能是 autosize 在网格上收到的那一档 ⇒ 只记账，由 `TextNeedsRefit` 与实测行盒是否装得下判死。
+                Check(t.fontSize >= bandLo - 1e-3f && t.fontSize <= bandHi + 1e-3f && OnAutoSizeGrid(t.fontSize)
+                      && Mathf.Abs(bandHi - (isUnit ? 2.40f : 1.90f)) < 1e-3f,
+                      $"{tag} ★ 生产 fit 结果落在原版 autosize 带内且落 0.005 网格（fs {t.fontSize:F3} ∈ [{bandLo:F2}, {bandHi:F3}]；名义 {nomFs:F3}；网格 {CardView.AutoSizeGrid:F3}）"
+                    + "｜会话456 · A-01：`m_fontSizeMax` 恢复 prefab 真值（DescTextUnit 24pt⇒2.40 · DescTextTactic 19pt⇒1.90），装得下顶到上界/装不下沿网格收"
+                    + "｜🧨 旧折减上界 1.560/1.235 写回 ⇒ bandHi 不等于 2.40/1.90 ⇒ 红；字号越带或不在网格 ⇒ 红");
                 // ---- ① 渲染字墨宽 ≤ 版面框宽（量网格顶点，不量行盒）----
                 Check(inkW <= box.x * 1.02f,
                       $"{tag} ① 字墨宽 {inkW:F4} ≤ 版面框宽 {box.x:F4} 卡单位（余量 {(box.x - inkW):F4}）"
-                    + "｜🧨 让 TMP 不折行 / 删 `FitsBox` 的宽度判据 ⇒ 红");
+                    + "｜会话456 · A-01：`FitsBox` 只判纵向，横向由 TMP 按 `SetWrapWidth(版面框宽)` 折行（不再用自设 `FitToWidth`/`ClampToInk` 按字墨回缩）"
+                    + "｜🧨 `keywords` 层改成不折行 / `SetWrapWidth` 失效 / 描边膨胀失控 ⇒ 红");
                 // ---- ② 整块落在对称预算里 ----
                 if (!smallDesc)
                 Check(top01 >= bandCenter - half - 0.005f && bot01 <= bandCenter + half + 0.005f,
                       $"{tag} ② 字墨纵向 {top01:F4}..{bot01:F4} 落在区间 "
-                    + $"{(bandCenter - half):F4}..{(bandCenter + half):F4}（预算 ±{half:F4}）内"
-                    + "｜🧨 预算改回 `avail01`（更大）而中心不动 ⇒ 长文字那张越门 ⇒ 红");
+                    + $"{(bandCenter - half):F4}..{(bandCenter + half):F4}（= 原版 DescTextUnit 固定矩形 · 整框高 ±{half:F4} y01；容差 0.005）内"
+                    + "｜会话456 · A-01：中心=矩形中心、预算=整框高 ⇒ 字墨须落在原版矩形内"
+                    + "｜🧨 字号越上界 / 拟合把文字顶出矩形 / 中心偏移 ⇒ 红");
                 // ---- ③ 块中心 = 原版矩形中心 ----
-                //   ⚠️ 态 4 例外：那一档原版中心是 **0.7595**（`DescTacticSmall`），而且中文折两行时
-                //   生产会**往下让**（`ClampDescBelowArmy`）⇒ 中心不再等于任何固定值 ⇒ 改由 ⑥⑦ 钉。
+                //   ⚠️ 态 4 例外：那一档原版是另一个节点 `DescTacticSmall`（中心 0.7595、框高 0.6264 卡单位），
+                //   不是 `TacticDescAt` 0.7876 ⇒ ②③ 在那一档跳过，由 ⑥⑦ 按 `DescTacticSmall` 自己的几何钉
+                //   （会话456 · A-01：阵营行不印 ⇒ `ClampDescBelowArmy` no-op，中心固定 = 0.7595）。
                 if (!smallDesc)
                 Check(Mathf.Abs(mid01 - cen.y) <= 0.02f,
                       $"{tag} ③ ★ 字墨块中心 y01 {mid01:F4} = 原版矩形中心 {cen.y:F4}"
                     + $"（差 {Mathf.Abs(mid01 - cen.y):F4} ≤ 0.02）"
                     + "｜🧨 `Fill(..., bottomAlign: true)`（下沿对齐，2026-09 那版）⇒ 中心下移 ≈0.05 ⇒ 红");
-                // ---- ④ 单位卡：不压数值格 ----
-                //   ⚠️ 非单位卡（战术/防御）**没有数值格**（`Build` 里那几层由 `d.isUnit` 门控）
-                //   ⇒ `FaceDescBand01` 对它们不加这道门，④ 也不该对它们断（否则是给一条生产上不存在的规则发断言）。
+                // ---- ④ 单位卡（会话456 · A-01 订正：旧「字墨下沿 ≤ 数值容器上沿 StatBandTop01」作废）----
+                //   原版 `DescTextUnit` 是固定矩形 152.74×76.16 px @中心 y01 0.7323 ⇒ 底边 = 0.7323 + 0.1143 = **0.8466**，
+                //   本来就伸到数值容器上沿（`StatBandTop01` = 0.7972）以下；原版 autosize 只按这块矩形自己的高度收，
+                //   并不会为数值格/阵营行让位。旧口径把整框夹到 0.1098 y01（仅原版 48%，中心+半预算=0.7871 < 0.7972），
+                //   正是张牌正文被压成一行小字的另一半根因（报告/会话456 §三）。⇒ ④ 改钉「恢复后的框底就是原版矩形底、不再被数值门夹」。
+                //   实测字墨下沿 `bot01` 只打进日志（不再对数值门发断言）；非单位卡没有数值格，仍跳过。
                 if (isUnit)
-                    Check(bot01 <= CardView.StatBandTop01 + 1e-3f,
-                          $"{tag} ④ ★ 字墨下沿 {bot01:F4} ≤ 数值容器上沿 {CardView.StatBandTop01:F4}"
-                        + "（原版 `Melee Attack Container` 0.4×0.4 @(−0.836,−1.190) 的上沿）"
-                        + "｜🧨 下沿对齐那版的下沿在 0.834 ⇒ 红");
-                // ---- ⑥⑦ 🔴 2026-10-25（`E` · P0）：**态 4 的两条几何关系**（用户并排比抓到的叠字）----
-                //  ⑥ 阵营行**底边** ≤ 效果文字**顶边**（y01 都从卡顶算：底边的 y01 更大）
-                //  ⑦ 效果文字**底边** ≤ 兵种行那道门（`RaceDescBottom01` 0.834，留 0.005 容差）
-                //  ⚠️ 两条都量**字墨**（`InkBoxCardLocal`）；生产 `ClampDescBelowArmy` 夹的是**行盒**
-                //     （比字墨更保守）⇒ 这里过不了就一定是生产真的没夹住。
+                {
+                    float bandBottom = bandCenter + half;
+                    Debug.Log($"{P}[A01] `{c.name}`：字墨下沿 {bot01:F4} · 数值容器上沿 {CardView.StatBandTop01:F4} · 原版 DescTextUnit 矩形底 {bandBottom:F4}（仅记录）");
+                    Check(Mathf.Abs(bandBottom - 0.8466f) < 1e-3f && bandBottom > CardView.StatBandTop01 + 0.03f,
+                          $"{tag} ④ ★ 新口径：单位卡效果文字框底 {bandBottom:F4} = 原版 `DescTextUnit` 矩形底 0.7323 + 0.7616/2/3.3313 ≈ 0.8466 > 数值容器上沿 {CardView.StatBandTop01:F4}"
+                        + $"（框不再向数值格让位；本张字墨下沿 {bot01:F4} 仅记录）"
+                        + "｜🧨 把旧 `StatBandTop01 - 0.01` 数值门夹回 `FaceDescBand01` ⇒ 框底掉回 ≈0.7871 ⇒ 红");
+                }
+                // ---- ⑥⑦ 🔴 会话456 · A-01 订正：态 4（战术卡 + 兵种行）的旧两条几何断言作废 ----
+                //   旧口径（2026-10-25 `E` · `F5`）：假设阵营行亮着，要求「⑥ 阵营行底边 ≤ 效果文字顶边」且
+                //   「⑦ 效果文字底边 ≤ 兵种行门 0.834」，由 `ClampDescBelowArmy` 往下让/缩字号来保证。
+                //   A-01 起原版 truth = `CardTextsController` 170 实例从不激活 `ArmyText*` ⇒ `FaceShowsArmy` 恒假：
+                //     · `_army` 层仍照建照填（`ArmyText` 可读），但 `ArmyShown == false`；`ClampDescBelowArmy` 首句
+                //       `!army.gameObject.activeSelf ⇒ return` 成为 no-op ⇒ 不会有「让位/缩号」，也不再需要躲阵营行。
+                //     · 态 4 仍走原版 `DescTacticSmall` 节点：固定矩形 **160×62.6409 px**（0.6264 卡单位）、中心 y01 **0.7595**、
+                //       `m_enableAutoSizing=1`、`m_fontSizeMin/Max = 1/19`（`bundle_battleprefabs_vfxandmisc_assets_all` 实读，
+                //       见 `CardView.TacticDescSmallAt/TacticDescSmallH`）；文字以该矩形中心对齐、装不下沿 0.005 网格收。
+                //   ⇒ ⑥ 改为钉「阵营行建着但不印」；⑦ 改为钉「字墨整块落在原版 `DescTacticSmall` 矩形内」（旧 0.834 兵种门下门作废）。
                 if (smallDesc)
                 {
                     var ta = LayerTmp(v.transform, "army");
-                    Check(ta != null && v.ArmyShown,
-                          $"{tag} ★ 前提：态 4 的阵营行建出来且印着（否则 ⑥ 是空断言）");
-                    float ax0, ax1, ay0, ay1;
-                    if (ta != null && v.ArmyShown && InkBoxCardLocal(inkFrame, ta, out ax0, out ax1, out ay0, out ay1))
-                    {
-                        float armyBot01 = 0.5f - ay0 / CardView.Height;   // 行墨**下沿**（y01，更大）
-                        Check(armyBot01 <= top01 + 2e-3f,
-                              $"{tag} ⑥ ★ 阵营行底边 {armyBot01:F4} ≤ 效果文字顶边 {top01:F4}"
-                            + "（差 " + (top01 - armyBot01).ToString("F4") + "；负 = 叠字）"
-                            + "｜🧨 删掉 `ClampDescBelowArmy` 的「往下让」⇒ 中文两行那张立刻红（实测叠 ≈0.037）");
-                    }
-                    Check(bot01 <= 0.834f + 5e-3f,
-                          $"{tag} ⑦ ★ 效果文字底边 {bot01:F4} ≤ 兵种行门 0.8340"
-                        + "｜🧨 只往下让、不缩字号（两行中文装不下时）⇒ 底边越门 ⇒ 红");
+                    Check(ta != null && !v.ArmyShown,
+                          $"{tag} ★ ⑥ 新口径（A-01）：态 4 的阵营行层仍建着、填着字，但**不印**（`ArmyShown=false`）"
+                        + "｜原版各态都不激活 ArmyText；`ClampDescBelowArmy` 因此在隐藏层上早退（no-op）"
+                        + "｜🧨 把 `FaceShowsArmy` 的 Full 档改回 true ⇒ 又印出彩色阵营行 ⇒ 红");
+                    const float SmallCenter01 = 0.7595f;                       // 原版 `DescTacticSmall` 中心（0.5+(0.7745+0.0901)/3.3313）
+                    float smallHalf01 = 0.6264f / CardView.CardUnitH * 0.5f;   // 原版 160×62.6409 px ⇒ 高 0.6264 卡单位 /2 /3.3313
+                    Check(top01 >= SmallCenter01 - smallHalf01 - 0.005f && bot01 <= SmallCenter01 + smallHalf01 + 0.005f,
+                          $"{tag} ⑦ 新口径（A-01）：字墨纵向 {top01:F4}..{bot01:F4} 落在原版 `DescTacticSmall` 固定矩形 "
+                        + $"{(SmallCenter01 - smallHalf01):F4}..{(SmallCenter01 + smallHalf01):F4} 内（中心 {SmallCenter01:F4} ± 半高 {smallHalf01:F4} y01，容差 0.005）"
+                        + "｜原版 autosize 只按这块矩形自己的高度收（1/19 pt ⇒ 上界 1.90），不为已不存在的阵营行/旧 0.834 兵种门下门让位"
+                        + "｜🧨 把旧 `ClampDescBelowArmy` 的自设让位/缩号重新生效，或字号越上界顶出矩形 ⇒ 红");
+                    Debug.Log($"{P}[A01] `{c.name}`（态4 DescTacticSmall）：fs {t.fontSize:F3} · {lines} 行 · 字墨顶 {top01:F4} 底 {bot01:F4} · 旧 0.834 门已废（仅记录）");
                 }
 
                 Object.DestroyImmediate(v.gameObject);
             }
 
-            // ---- ⑤ 图标行「行盒 vs 字墨」—— 生产 fit 必须按**字墨**收（🔴 2026-10-25 `X1`；`X16` 重钉前提）----
-            //   为什么要这一条：`FitsBox` 只判 `t.textBounds`（**行盒** = `origin`…`xAdvance`／`ascender`…`descender`，
-            //   见 `TMP_Text.cs` 的 `GetTextBounds`），而 `<sprite>` 的**四边形**是按
-            //   `metrics.width/height × currentElementScale` 画的（`TextMeshPro.cs:2860-2871`）
-            //   ⇒ 「行盒装得下」≠「**看得见的字**装得下」。上面 ①~④ 量的是**字墨**、生产 fit 量的却是行盒。
-            //   夹具 = 真卡（`Marneus Calgar`）的正文换成**一串 `<sprite>`** + 两个字。
-            //
-            //   🔴 **2026-10-25（`X16`）更正 `X1` 的一条前提（铁律 5）**：原来 ⑤-① 要求
-            //   「名义字号下**字墨宽 > 版面框宽**」，本轮实测 **1.4317 ≤ 1.5274 ⇒ 前提不成立 ⇒ 红**。
-            //   读源码后确认这**不是**「夹具被修好了」，而是那条前提**对任何折行层都达不到**：
-            //     · `keywords` 层是**折行**的（`Fill(..., wrap: true, descH, ...)`），TMP 按 `widthOfTextArea`
-            //       折行（`TMP_Text.cs:4483`）⇒ 每行的**前进宽**天然 ≤ 版面框；
-            //     · sprite 的**前进宽**（`TMP_Text.cs:4648`）与**四边形宽**（`TextMeshPro.cs:2871`）乘的是
-            //       **同一个** `currentElementScale`（`:4157/:4165`），而本资产的 glyph
-            //       `m_Width = m_HorizontalAdvance = 80`（`m_GlyphTable` 现读）⇒ 字墨宽**不会**超框。
-            //   ⇒ 前提改钉**竖向**（sprite 真正溢出的那一维，也是 `ClampToInk` 存在的理由）：
-            //     `elementAscentLine` 只到 `ascentLine × spriteScale`（`:4165`），而四边形高 =
-            //     `metrics.height × currentElementScale` = **1.65 ×** 那个 ascender（本资产 glyph `m_Scale = 1.65`）。
-            //   ⚠️ **宽度这一维的判别式在别处**：上面每张真卡的「生产 fit 真的缩过字号」＋ ①（字墨宽 ≤ 框）。
-            //   🧨 改坏法（本组）：删掉 `FitToBox` 里的 `ClampToInk(...)` ⇒ 字墨那一档不再收、只剩行盒
-            //      （若它在生产上确实在收 —— 见本报告「没查清」那一格，本轮没跑 Unity 判不了）；
-            //      把 `InkBox` 的槽号写死 `[0]` ⇒ 图标顶点串到 0 号槽 ⇒ 量出的字墨偏小 ⇒ 红。
+            // ---- ⑤ 图标行「行盒 vs 字墨」（夹具 = `Marneus Calgar` 正文换成 8 枚 `<sprite>` + `才能`）----
+            //   🔴 **会话456 · A-01**：`FitsBox` 只判纵向行盒，自设 `ClampToInk`（按字形顶点字墨再缩字号）与 `FitToWidth` 已下线。
+            //   ⇒ 本组不再是「生产 fit 必须按字墨收」的判别式（旧注释作废）；保留的是两条**仍应按原版成立**的不变量：
+            //     ⑤-② 折行后**生产 fit 的可见字墨宽**仍 ≤ 版面框宽 ×1.02（TMP 按 `SetWrapWidth` 折行；sprite 前进宽=四边形宽）；
+            //     ⑤-① 把字号退回名义值后字墨宽仍 ≤ 框（折行把它兜住）；⑤-①′ sprite 四边形高 = 1.65× 行盒 ascender
+            //          ⇒ 名义字号下**字墨高 > 行盒高**（这是原版 TMP/该 sprite 资产的固有事实；原版 autosize 只看行盒，不把它当越框）。
+            //   🧨 改坏法：把 `keywords` 层改成不折行 / `SetWrapWidth` 失效 ⇒ ⑤-②/⑤-① 红；把 sprite glyph `m_Scale` 改回 1 ⇒ ⑤-①′ 红；
+            //      把 `InkBox` 槽号写死 `[0]` ⇒ 图标顶点串槽 ⇒ 字墨读数失真。
+            //   ⚠️ 原版运行期是否对这些图标行另做裁切未采；这里只断我们这套渲染器的既有不变量，实跑读数见日志。
             if (CardIcons.SpriteAsset != null && CardIcons.SpriteAsset.spriteCharacterTable != null
                 && CardIcons.SpriteAsset.spriteCharacterTable.Count > 0)
             {
@@ -2685,13 +2706,12 @@ public static class CardBaseDemo
                         Check(InkBoxCardLocal(iframe, it, out ix0, out ix1, out iy0, out iy1),
                               "★ 前提：图标夹具量到了可见字墨");
                         float fitInkW = ix1 - ix0;
-                        // ⚠️ **本条的界限（如实标注，2026-10-25 `X16`）**：`keywords` 层**折行** ⇒ 每行前进宽 ≤ 版面框
-                        //   （头注释有 `TMP_Text.cs` 行号），所以「把 fit 整段跳过」**不会**让本行红（名义字号下也装得下）。
-                        //   它挡的是「生产 fit **收不进去**」（`ClampToInk` 收敛/traps 那一档）＋真正的排版回归。
+                        // ⚠️ 本条挡的是「折行宽度被改坏 / sprite 宽前进失效 / 描边膨胀失控」；A-01 起 `ClampToInk` 已不参与，
+                        //   所以它不再是「按字墨回缩」的判别式 —— 只是折行后可见字墨宽仍应落回版面框（2% 容差吸收浮点与描边外扩）。
                         Check(fitInkW <= iboxW * 1.02f,
-                              $"⑤-② ★ 生产 fit 后**字墨**宽 {fitInkW:F4} ≤ 版面框宽 {iboxW:F4} 卡单位（含 8 枚 `<sprite>`）"
-                            + "｜🧨 生产 fit 收不进框（`ClampToInk` 的收敛坏掉 / 折行宽度被改坏）⇒ 红；"
-                            + "  ⛔ 它**不是** `ClampToInk` 的判别式 —— 折行层名义字号下本来就装得下（见本行上注）");
+                              $"⑤-② ★ A-01 口径下生产 fit 后**字墨**宽 {fitInkW:F4} ≤ 版面框宽 {iboxW:F4} 卡单位（含 8 枚 `<sprite>`，容差 2%）"
+                            + "｜🧨 `keywords` 层不折行 / `SetWrapWidth` 宽度传错 / sprite 前进宽异常 ⇒ 红；"
+                            + "  ⛔ A-01 起 `ClampToInk` 已下线，本条不再声称是该函数的判别式");
                         // ① 再把字号退回**名义值**量一遍 —— 一条回归证据 + 一条竖向前提（🔴 2026-10-25 `X16` 重钉）
                         it.fontSize = CardView.KeywordFontSize;
                         TmpFont.GenerateLayout(it);
@@ -2714,12 +2734,11 @@ public static class CardBaseDemo
                                 + $"（字墨宽 {nomInkW:F4} ≤ 版面框 {iboxW:F4}，余量 {(iboxW - nomInkW):F4}）"
                                 + "｜🧨 `keywords` 层改成不折行 ⇒ 红（折行把它兜在这里了，见本组头注释）");
                             // ---- ①-b ★ **前提（竖向）**：名义字号下「字墨高 > 行盒高」----
-                            //   这才是 `<sprite>` 真正溢出的那一维，也是 `ClampToInk` 存在的理由：
-                            //   `elementAscentLine` 只到 `ascentLine × spriteScale`（`TMP_Text.cs:4165`），
+                            //   这是 `<sprite>` 四边形越高过行盒 ascender 的原版固有事实（旧 `ClampToInk` 当年的动机；A-01 已下线该函数，
+                            //   原版 autosize 只看行盒）：`elementAscentLine` 只到 `ascentLine × spriteScale`（`TMP_Text.cs:4165`），
                             //   而四边形高 = `metrics.height × currentElementScale`（`TextMeshPro.cs:2860-2871`）
                             //   = 1.65 × 那个 ascender（本资产 glyph 的 `m_Scale = 1.65`）。
-                            //   🧨 把 glyph 的 `m_Scale` 改回 1（图标与行盒等高）⇒ 红 —— 那时 ⑤ 对 `ClampToInk`
-                            //      就真的没有判别力了，应当把这一组整段说明改掉，而不是删断言。
+                            //   🧨 把 glyph 的 `m_Scale` 改回 1（图标与行盒等高）⇒ ⑤-①′ 前提不成立 ⇒ 红。
                             Check(nomInkH > nomBoxH + 1e-3f,
                                   $"⑤-①′ ★ 前提：名义字号下**字墨高** {nomInkH:F4} > **行盒高** {nomBoxH:F4}"
                                 + $"（差 {nomInkH - nomBoxH:F4}；sprite 的四边形高 = metrics.height × elemScale，"
@@ -2835,19 +2854,27 @@ public static class CardBaseDemo
         }
     }
 
-    /// <summary>`X17`（2026-10-25）：量一张卡的**两处字墨**（卡名 + 效果文字）是否都收进各自的版面框，各配一条灭自证。
-    /// <para>为什么抽出来：断言 ⑥（未激活父链下建）与 ⑦（手牌档 + 手牌缩放）要用**同一把尺子** ——
-    /// 两处各写一份迟早不一致（`CLAUDE.md` 那条老坑）。</para>
-    /// <para>🔴🔴 **2026-10-25（`X17` 第三轮）：宽度一律用 `CardView.InkBoxLocal`（= 生产那一个口，文字自己局部系）**。
-    /// 上一轮自检自己算一份、还把四角**变换到 `FaceContentRoot` 系**再取 min/max，于是出现
-    /// 「生产判『够了』、自检量到 1.6178」这种**同一张卡两个数**。而 `maxWidth`（`NameBoxW` / `DescBoxW`）
-    /// 是**文字自己系**里的量（`sizeDelta` 就在那个系里）⇒ 宽度必须在同一个系里比。
-    /// `Front` 系那份（`InkBoxCardLocal`）**只留给位置类断言 ①②③④（y01）**，这里仅把它**打出来记账**，
-    /// 让下一趟能一眼看出「两个系到底差多少」。</para>
-    /// <para>🔴 **这里【不】调用任何补排 / 重拟合**（不调 `RefitTextForTest`）：量之前只 `ForceMeshUpdate()`
-    /// —— 那一步只把网格推上去、**不改字号**。否则就成了「用补排去救测量」，把要验的东西验没了。</para>
-    /// <para>⚠️ 容差 **1.005**：按字墨收（`FitToWidth` 新口径）/ `ClampToInk`（slack 0.998）都保证
-    /// `墨 ≤ 框`，1.005 只吸收浮点；上一轮「只按行盒收」时实测越框 **1.1%**，仍会被这条抓住。</para></summary>
+    /// <summary>TMP autosize 的结果必须落在 `0.005` 量化网格上（原版 `(int)(fontSize*20+0.5)/20` ÷10；网格从 `CardView.AutoSizeGrid` 来）。</summary>
+    static bool OnAutoSizeGrid(float fs)
+    {
+        float g = CardView.AutoSizeGrid;
+        return Mathf.Abs(fs - Mathf.Round(fs / g) * g) < 1e-3f;
+    }
+
+    /// <summary>把字号拟合进版面框。**返回真 = 这一次量到了可用版面**（`X17` 2026-10-25 新加的返回值）。
+    /// <para>🔴 **会话456 · A-01（2026-12-27）重定本检查的口径**（旧「两处字墨都必须收进框 + 字号必须 < 名义 + 横向按字墨回缩」已过期）：
+    /// 原版 TMP autosize 只判**纵向行盒高**（`TMP_Text.cs:3044`），不按横向/字墨收字号；`Core/CardView.cs` 恢复了 prefab 真值上界
+    /// （卡名 19pt⇒1.90、单位正文 24pt⇒2.40、战术正文 19pt⇒1.90）并下线了自设 `FitToWidth` / `ClampToInk`。因此：
+    ///   ① **不折行的卡名**：拟合结果 = 纵向装得下 ⇒ 字号顶到 `NameBandMaxForTest`（原版上界，1.90），且落 0.005 网格、在带 [0.10, 上界] 内。
+    ///      **横向字墨可以超过名义框**（原版 `overflow` 语义；如 ⑥ 的 12 字中文长名在 1.90 下宽约 2.07 卡单位 vs 名义框 1.60）——
+    ///      旧断言「卡名字墨宽 ≤ 名义框 ×1.005」只对自设 `FitToWidth` 成立，现改为**记录**宽度、不再拿它判红。
+    ///   ② **折行的效果文字**：结果落在原版带 [0.10, 单位 2.40 / 战术 1.90] 内且落 0.005 网格（可顶到上界 > 名义，也可沿网格收小）；
+    ///      行盒高 ≤ 生产同一个 `descH`（`FaceDescBand01` 给的预算 × `Height`，容差 1.002 同 `FitsBox`）；
+    ///      横向由 TMP `SetWrapWidth` 保证**每行前进宽 `textInfo.lineInfo[i].length` ≤ 版面框宽**（原版 wrap 语义）——
+    ///      旧「可见字墨宽 ≤ 框 ×1.005」依赖 `ClampToInk` 再收一刀字墨，A-01 后不再成立/不再要求（描边外扩使可见顶点略超前进宽是原版就有）。
+    ///   ③ 仍保留 `InkBoxLocal` 量测作为**前提**并打日志（可见字墨量得到、数值合理），只是不再把「墨 ≤ 框」当判据。
+    /// <para>⚠️ 这里【不】调用任何补排/重拟合；量之前只 `ForceMeshUpdate()`（不改字号）。两个夹具（⑥ `Varius, Lord Kakophonist`、⑦ `Roboute Guilliman`）都是单位卡；
+    /// 若将来喂战术卡，态 4 的 `DescTacticSmall` 框高按 0.6264 卡单位算（与生产一致）。</para></summary>
     static void CheckInkFitsCase(CardView v, string tag)
     {
         if (v == null) { Check(false, $"{tag} ★ 前提：卡建出来了"); return; }
@@ -2867,12 +2894,17 @@ public static class CardBaseDemo
             if (gotL && lsz.x > 0f)
             {
                 float nameW = CardView.UiNameBoxWidth(cd.isUnit);
-                Debug.Log($"{P}[X17] {tag} · 卡名：fontSize {tn.fontSize:F3} · 字墨宽(文字自己系) {lsz.x:F4}"
-                        + $" · 卡名框宽 {nameW:F4} · 〔Front 系宽 {(gotF ? (a1 - a0).ToString("F4") : "n/a")}（仅记账）〕");
-                Check(lsz.x <= nameW * 1.005f,
-                      $"{tag} 卡名字墨宽 {lsz.x:F4} ≤ 卡名框宽 {nameW:F4}（容差 0.5%）"
-                    + "｜🧨 `FitToWidth` 退回裸 `ForceMeshUpdate`（未激活时量到 0、不缩）、"
-                    + "或退回**只按行盒**收（字形墨迹仍越 ~1.1%）、或把「量不到」当「够了」⇒ 红");
+                float nameBandHi = v.NameBandMaxForTest;
+                Debug.Log($"{P}[A01] {tag} · 卡名：fontSize {tn.fontSize:F3} · 上界 {nameBandHi:F3} · 字墨宽(文字自己系) {lsz.x:F4}"
+                        + $" · 名义框宽 {nameW:F4} · 宽/框 {lsz.x / Mathf.Max(1e-6f, nameW):F4}（超框 = 原版不横向收号，仅记录）"
+                        + $" · 〔Front 系宽 {(gotF ? (a1 - a0).ToString("F4") : "n/a")}（仅记账）〕");
+                // A-01 新口径：卡名不折行、autosize 只判纵向 ⇒ 单行卡名在 1.90 下纵向装得下，字号必顶到 prefab 上界。
+                // （若哪天某夹具的名字纵向都装不下而被缩，FS 会 < 上界 ⇒ 这条红 = 前提/夹具变了，看日志实测值。）
+                Check(Mathf.Abs(tn.fontSize - nameBandHi) <= 0.006f && OnAutoSizeGrid(tn.fontSize)
+                      && Mathf.Abs(nameBandHi - 1.90f) < 1e-3f,
+                      $"{tag} ★ 卡名 autosize = prefab 上界 {nameBandHi:F3}（实测 fs {tn.fontSize:F3}；名义 {v.NameFontSize:F4}；落 0.005 网格；容差 ±0.005）"
+                    + "｜会话456 · A-01：`NameTextUnit` 19pt⇒1.90，纵向装得下就顶到上界；不再被自设 `FitToWidth` 按横向/字墨压低"
+                    + $"｜🧨 把卡名改回旧折减 1.425 / 1.595 ⇒ fs≈1.425/1.595 ⇒ 红；⛔ 旧「字墨宽 {lsz.x:F4} ≤ 框 {nameW:F4}×1.005」对长名不再成立（见 [A01] 日志），已作废");
             }
         }
 
@@ -2890,14 +2922,39 @@ public static class CardBaseDemo
             {
                 float boxW = CardView.DescBoxSize(cd.isUnit).x;
                 float nom = cd.isUnit ? CardView.KeywordFontSize : CardView.TacticKeywordFontSize;
-                Debug.Log($"{P}[X17] {tag} · 效果文字：fontSize {tk.fontSize:F3} / 名义 {nom:F3}"
-                        + $" · 字墨宽(文字自己系) {lsz.x:F4} · 版面框宽 {boxW:F4}"
+                float bandLo = 0.10f;
+                float bandHi = cd.isUnit ? v.DescBandMaxForTest : CardView.BandMaxForTest("DescTactic");
+                bool hasRace = CardView.FaceShowsRace(cd);
+                float fbC, fbB; CardView.FaceDescBand01(cd.isUnit, hasRace, out fbC, out fbB);
+                bool smallDesc = !cd.isUnit && hasRace;                         // 态 4 用原版 DescTacticSmall（160×62.6409px ⇒ 0.6264 卡单位）
+                float descH = smallDesc ? 0.6264f : Mathf.Max(0.2f, fbB * CardView.Height);
+                // ---- 行盒高（生产 FitsBox 的唯一判据）----
+                float lineBoxH = tk.textBounds.size.y;
+                // ---- 每行前进宽（原版 TMP 折行语义：SetWrapWidth 后 lineInfo[i].length ≤ 框宽）----
+                var ti = tk.textInfo;
+                int lineN = ti != null ? ti.lineCount : 0;
+                float worstAdv = 0f; bool advRead = ti != null && ti.lineInfo != null && ti.lineInfo.Length > 0;
+                if (advRead)
+                    for (int li = 0; li < lineN && li < ti.lineInfo.Length; li++)
+                        if (ti.lineInfo[li].length > worstAdv) worstAdv = ti.lineInfo[li].length;
+                Debug.Log($"{P}[A01] {tag} · 效果文字：fontSize {tk.fontSize:F3} / 名义 {nom:F3} / 带 [{bandLo:F2},{bandHi:F3}]"
+                        + $" · 行盒高 {lineBoxH:F4} / 预算 {descH:F4} · 最长行前进宽 {worstAdv:F4} / 版面框宽 {boxW:F4}（{lineN} 行）"
+                        + $" · 可见字墨宽(文字自己系) {lsz.x:F4}（仅记录，旧 0.5% 硬判据作废）"
                         + $" · 〔Front 系宽 {(gotF ? (a1 - a0).ToString("F4") : "n/a")}（仅记账）〕");
-                Check(tk.fontSize < nom - 1e-3f,
-                      $"{tag} 效果文字字号**被缩过**（{tk.fontSize:F3} < 名义 {nom:F3}）"
-                    + "｜🧨 去掉拟合 / 让 `FitsBox` 把「量不到」当「装得下」⇒ 停在名义 ⇒ 红");
-                Check(lsz.x <= boxW * 1.005f,
-                      $"{tag} 效果文字字墨宽 {lsz.x:F4} ≤ 版面框宽 {boxW:F4}（容差 0.5%）");
+                Check(tk.fontSize >= bandLo - 1e-3f && tk.fontSize <= bandHi + 1e-3f && OnAutoSizeGrid(tk.fontSize)
+                      && Mathf.Abs(bandHi - (cd.isUnit ? 2.40f : 1.90f)) < 1e-3f,
+                      $"{tag} ★ 效果文字 autosize 结果在原版带内且落 0.005 网格（fs {tk.fontSize:F3} ∈ [{bandLo:F2}, {bandHi:F3}]；名义 {nom:F3}；"
+                    + (Mathf.Abs(tk.fontSize - bandHi) <= 0.006f ? "顶到上界 = 原版放大" : "在上界以下 = 原版按网格收号") + "）"
+                    + "｜会话456 · A-01：旧口径「字号必须 < 名义（被缩过）」作废 —— 原版装得下就升到 `m_fontSizeMax`（单位 2.40 > 名义 2.355；战术 1.90）"
+                    + "｜🧨 上界写回旧折减 1.560/1.235 或字号越带/离网格 ⇒ 红");
+                Check(lineBoxH <= descH * 1.002f + 1e-4f,
+                      $"{tag} ★ 效果文字行盒高 {lineBoxH:F4} ≤ 生产预算 descH {descH:F4} ×1.002（容差同 `FitsBox`）"
+                    + "｜会话456 · A-01：`FitsBox` 只判纵向行盒（原版 `TextMeshPro.cs:3044`），装不下时字号沿网格收到装得下为止"
+                    + "｜🧨 去掉拟合 / `FitsBox` 把「量不到」当「装得下」⇒ 行盒按上界印出超框 ⇒ 红");
+                Check(advRead && lineN > 0 && worstAdv > 1e-4f && worstAdv <= boxW * 1.002f + 1e-4f,
+                      $"{tag} ★ 效果文字每行前进宽 ≤ 折行框宽（实测最长行 {worstAdv:F4} ≤ 版面框 {boxW:F4} ×1.002；{lineN} 行）"
+                    + "｜会话456 · A-01：横向由原版式 TMP `SetWrapWidth(版面框宽)` 负责，不再靠 `FitToWidth`/`ClampToInk` 缩字号"
+                    + "｜🧨 `keywords` 层改成不折行 / 折行宽写错 ⇒ 红");
             }
         }
     }

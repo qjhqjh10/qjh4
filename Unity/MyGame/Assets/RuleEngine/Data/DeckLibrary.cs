@@ -125,8 +125,31 @@ namespace RuleEngine
             bool existed = System.IO.File.Exists(DeckStore.Path) || (ReadLegacyText != null && CentralSaveExists != null && CentralSaveExists());
             var list = ReadDecksThroughHooks(out note, out detail, out current);
             if (list != null) lib._decks.AddRange(list);
+            // 🆕 会话469（SHELL-COLL-002 · A-01）：**只在「真·首次无档」**按原版离线新玩家模板播 2 套起始卡组（详见类尾）。
+            //   已有文件（哪怕 0 套/损坏）或钩子报中央档存在 ⇒ 绝不覆盖、不重播；批处理自检默认不触发（见类尾闸）。
+            bool seededStarters = false;
+            if (list != null && list.Count == 0 && !existed && note == DeckStore.LoadNote.NoSaveFile && StarterSeedGateOpen())
+            {
+                var starters = StarterDecksFromOriginalTemplate();
+                lib._decks.AddRange(starters);
+                lib._current = 0;
+                bool wrote = lib.Save();
+                if (wrote)
+                {
+                    seededStarters = true;
+                    note = DeckStore.LoadNote.None; detail = null; current = 0;
+                    UnityEngine.Debug.Log("[DeckLibrary] 首次无档 ⇒ 按原版离线新玩家模板播种 " + starters.Count + " 套起始卡组（"
+                        + starters[0].Name + " / " + starters[1].Name + "），已落盘");
+                }
+                else
+                {
+                    UnityEngine.Debug.LogWarning("[DeckLibrary] 首次无档起始卡组播种后落盘失败：" + (lib.LastError ?? "(无原因)"));
+                    lib._current = -1;
+                }
+            }
             // 「上次在编辑哪一套」也存了 —— 重新打开还停在那一套上
             if (list != null && list.Count > 0) lib._current = (current >= 0 && current < list.Count) ? current : 0;   lib.ApplyCurrentDeckKey();   // ✅ 2026-11-04 · B141 · UI-05 D6：`CurrentDeck`（卡组 id 字符串）优先于 payload 里的旧 `current:int`（原版 `PlayerDataManager.cs:11472`）
+            if (seededStarters) { lib._current = 0; lib.LastLoadCode = DeckStore.LoadNote.None; lib.LastLoadIssue = DeckLoadIssue.None; lib.LastError = null; return lib; }
             // 🔴 **2026-10-18（`G3`）**：类型走 `ClassifyLoad`（**不看汉字**）。
             // 🔴 **2026-10-18（`G8`）**：上面那个 `detail` 现在**是诊断串**（不是给人看的中文句子），
             //    `ClassifyLoad` 的判据照旧**只**看「有没有话」+「文件在不在」两件结构性的事
@@ -867,6 +890,72 @@ namespace RuleEngine
                 UnityEngine.Debug.LogWarning("[DeckLibrary] 读 `" + what + "` 抛了（" + e.GetType().Name + ": " + e.Message + "）⇒ 当作没有");
                 return null;
             }
+        }
+
+        // ══════════════════════════════════════════════════════════════════════════════════════
+        //  🆕 会话469（SHELL-COLL-002 · A-01 动态对拍）：原版离线**新玩家模板**的 2 套起始卡组
+        //
+        //  证据（只读）：`E:/warpforge/05_工具/server/dist/wf_server/state_template/README.md`
+        //    「模板内容 = 全新玩家：2 套基础卡组（Offline Saim-Hann / 马涅乌思·卡尔加）」；
+        //    `state_template/player_state.json.decks[0..1]`（原版离线假服务端首启写给全新玩家的种子）。
+        //  原版动态 oracle 的经典/小冲突窗中部显示的就是这类起始卡组；D4 干净档原先 0 套 ⇒ 两窗只剩空态。
+        //
+        //  ⛔ 只走「真·首次无档」：`Load()` 里要求 文件不存在(existed=false) ∧ note==NoSaveFile ∧ 读到 0 套。
+        //     已有档（含 0 套空库/损坏档）一律原样，不覆盖、不补播、不合并；已有卡组不动。
+        //  ⛔ 默认只在**真 Player**（非 batchmode、未注入 `DeckStore.OverridePath`）触发 ⇒ 155 处 Editor 自检的
+        //     「临时路径刚删过 ⇒ 空库」夹具零变化。自检要验播种可设 `ForceSeedStartersForTest=true` + 临时 OverridePath。
+        //  ⚠️ 数值全部逐条照抄模板：不增删卡、不改名字/hero/defense/id；模板无第二套 defenseCard ⇒ D4 DefensiveId 留 null。
+        //     模板 `cardback` = 原版 uniqueId `10a1e3f4c77c0491196b655ad4d7d72d`，D4 `PlayerDeck.CardbackId` 存图名
+        //     ⇒ 映射为 `Cardback_UM_Campaign_Free`（`Resources/Cardbacks.json` 中该 uniqueId 唯一对应条目）。
+        // ══════════════════════════════════════════════════════════════════════════════════════
+
+        /// <summary>生产默认 true（仅真 Player 生效，见闸）；自检可关。</summary>
+        public static bool AutoSeedStarterDecks = true;
+        /// <summary>自检专用：强制打开首次播种闸（配合临时 `DeckStore.OverridePath`，用完还原 false）。</summary>
+        public static bool ForceSeedStartersForTest = false;
+
+        /// <summary>首次播种闸：真 Player（非批处理、未注入 OverridePath）或自检强制。</summary>
+        public static bool StarterSeedGateOpen()
+        {
+            if (ForceSeedStartersForTest) return true;
+            if (!AutoSeedStarterDecks) return false;
+            if (!string.IsNullOrEmpty(DeckStore.OverridePath)) return false;
+            return !UnityEngine.Application.isBatchMode;
+        }
+
+        static List<string> RepeatIds(params object[] idAndCount)
+        {
+            var l = new List<string>();
+            for (int i = 0; i + 1 < idAndCount.Length; i += 2)
+            {
+                string id = (string)idAndCount[i]; int n = (int)idAndCount[i + 1];
+                for (int k = 0; k < n; k++) l.Add(id);
+            }
+            return l;
+        }
+
+        /// <summary>原版离线新玩家模板的 2 套起始卡组（纯内存构造，每次新对象；逐字段照抄见上方证据）。</summary>
+        public static List<PlayerDeck> StarterDecksFromOriginalTemplate()
+        {
+            var a = new PlayerDeck("Offline Saim-Hann", "ASH1", "ASH55",
+                RepeatIds("ASH46", 2, "ASH84", 2, "ASH83", 2, "ASH34", 1, "ASH45", 2, "ASH47", 2, "ASH81", 2, "ASH48", 2,
+                          "ASH71", 2, "ASH21", 2, "ASH42", 1, "ASH39", 2, "ASH77", 2, "ASH64", 2, "ASH36", 2, "ASH72", 1, "ASH40", 1),
+                0)
+            {
+                DeckId = "offline-deck-saimhann",
+                CardbackId = "Cardback_UM_Campaign_Free",
+                DeckArmy = "SaimHann",
+            };
+            var b = new PlayerDeck("马涅乌思·卡尔加", "UM46", null,
+                RepeatIds("UM1", 2, "UM110", 2, "UM2", 2, "UM61", 2, "UM32", 2, "UM41", 2, "UM89", 2, "UM73", 2, "UM109", 2,
+                          "UM31", 2, "UM33", 2, "UM112", 2, "UM60", 1, "UM66", 2, "UM42", 2, "UM6", 1),
+                0)
+            {
+                DeckId = "142ccc80-985c-4c08-b81d-99e3f7adc2da",
+                CardbackId = "Cardback_UM_Campaign_Free",
+                DeckArmy = "Ultramarines",
+            };
+            return new List<PlayerDeck> { a, b };
         }
     }
 

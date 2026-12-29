@@ -2829,10 +2829,10 @@ namespace RuleEngine
             ctx.CardPlaySource = card;
             var tacticScratch = new BattleEvent(); List<BattleEvent> _tacGroupScratches = new List<BattleEvent>(); int[] _tacGroupOfOp = null; { var _tacGs = SplitPaidGroupsWithMap(ops, out _tacGroupOfOp); for (int _gi = 0; _gi < _tacGs.Count; _gi++) _tacGroupScratches.Add(new BattleEvent()); } try   // 🔴 2026-11-04（B141 · W9b · SAN-04 残余②）：整条正文结算时接住第一个目标，供下面 600/605 两拍「先算后贴」；⚠️ 与 `try` 同一行 = 本文件零行数变化（账落点密）｜✅ 已复刻（2026-11-04 · B141 · TriggerAbilities.c:59/207/231）　🔴 2026-11-05（B143-W1 · B141-SAN04-TACTIC）：**再加一组「按付费组」的 scratch** —— 组边界只认 `SplitPaidGroups`（同一份判据），`_tacGroupOfOp[i]` = 第 i 条 op 属于第几组
             {
-                ResolveWithTriggerTargetSink(ctx, tacticScratch, () => ResolveOps(ctx, p, null, ops, chosen, out unresolved, sourceCard: card, paidOut: paidFlags,
+                ResolveWithTriggerTargetSink(ctx, tacticScratch, () => RuleCore.RunTacticBodyOpsWithDamageHealOwner(ctx, p, card, ops, chosen, unresolved, paidFlags, _tacGroupScratches, _tacGroupOfOp));
                            // 🆕 v29（`X6` · 口径乙）：战术 / 防御卡的正文 = 原版 `TriggerAbilities(0, …)`
                            // 那一跳（`RawCardScript__OnCardPlayedWithTarget.c:40`）⇒ `trigger 0` = `ThisCardPlayed`。
-                           abilityFamilyCard: card, abilityFamilyTrigger: "ThisCardPlayed", groupSinks: _tacGroupScratches, groupOfOp: _tacGroupOfOp));   // 🔴 2026-11-05（B143-W1 · B141-SAN04-TACTIC）：把「哪条 op 属于哪一组」交给 `ResolveOps` —— 它逐 op 把目标记进**那一组**的 scratch（⛔ 没有把正文切开重算：那样会清 6 个代词/计数槽 + 破 `InsteadSkips` 跨组配对，见报告 §一）
+                           // 🔴 2026-11-05（B143-W1 · B141-SAN04-TACTIC）：把「哪条 op 属于哪一组」交给 `ResolveOps` —— 它逐 op 把目标记进**那一组**的 scratch（⛔ 没有把正文切开重算：那样会清 6 个代词/计数槽 + 破 `InsteadSkips` 跨组配对，见报告 §一）
 
                 // 🆕 2026-10-24（引擎线 `J2` · 战斗线 `W64` `B-30`）：**效果 470（`showCardsWindow`）**。
                 //   原版那一条 `abilityLogic` 排在「正文（这批卡回到牌库 / 降费）」**之后**
@@ -21122,7 +21122,7 @@ namespace RuleEngine
                 ctx.Log($"⚠️ trigger 数值 {triggerNumber} 不在 `AbilityTriggerNumberOfName` 里 ⇒ 这条触发不结算（⛔ 不猜）");
                 return false;
             }
-            bool pilotOwned = RuleCore.StructuredPilotOwnsTriggerNumber(u.Card, triggerNumber); var ops = pilotOwned ? null : u.Card.TriggerOpsByNumber(triggerNumber); int _enchFired = FireEnchantmentAbilitiesByNumber(ctx, u, triggerNumber, tn, owner, slot, actingCard, targetCard); if (!pilotOwned && (ops == null || ops.Count == 0)) { int _caFired = FireTriggerRowsByChosenAbility(ctx, u, triggerNumber, owner, slot, actingCard, targetCard, bodyLayerSuppressed); return _caFired > 0 || _enchFired > 0; }   // 🆕 v47（`B114_W9` · 账 `B-211` 派发口）：`ca`（原版 `AbilityLogic.chosenAbility`）的**第一个消费者** —— **只在正文 op 为空时**按行种别兜底 / 出声；正文 op 非空时逐字不变（⛔ 把 chosenAbility 再跑一遍 = 打两次）。判据与三档理由 → 文件尾 `FireTriggerRowsByChosenAbility` 的头注释。⚠️ 同一物理行（本文件有账落点按行号引用，铁律 18·b）
+            bool pilotOwned = RuleCore.StructuredPilotOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredDamageHealOwnsTriggerNumber(u.Card, triggerNumber); var ops = pilotOwned ? null : u.Card.TriggerOpsByNumber(triggerNumber); int _enchFired = FireEnchantmentAbilitiesByNumber(ctx, u, triggerNumber, tn, owner, slot, actingCard, targetCard); if (!pilotOwned && (ops == null || ops.Count == 0)) { int _caFired = FireTriggerRowsByChosenAbility(ctx, u, triggerNumber, owner, slot, actingCard, targetCard, bodyLayerSuppressed); return _caFired > 0 || _enchFired > 0; }   // 🆕 v47（`B114_W9` · 账 `B-211` 派发口）：`ca`（原版 `AbilityLogic.chosenAbility`）的**第一个消费者** —— **只在正文 op 为空时**按行种别兜底 / 出声；正文 op 非空时逐字不变（⛔ 把 chosenAbility 再跑一遍 = 打两次）。判据与三档理由 → 文件尾 `FireTriggerRowsByChosenAbility` 的头注释。⚠️ 同一物理行（本文件有账落点按行号引用，铁律 18·b）
             // 🔴 2026-10-31（`B109_E6` · 判据 `RawCardScript__TriggerAbilities.c:49-197`、派发 `:184-186`）：原版的**内联附魔趟** —— 载体自己那趟之后，对每件附魔逐条 ability 再派一遍（载体 = thisCard、能力属于附魔卡）；⛔ 别在 `ops == null` 时就 return（那正是本缺口）；⛔ 别在这里执行 `chosenAbility` 数据行（效果已达 `ApplyDamageCore:9067` / `GrantPrayEnchantmentFaith:1636`，重复 = 双发）
             return EnqueueAbility(ctx, TriggerLaneOfCard(u.Card, tn),
                 u.Name + "·trigger#" + triggerNumber,

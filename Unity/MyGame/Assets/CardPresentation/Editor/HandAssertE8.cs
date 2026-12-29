@@ -419,35 +419,26 @@ public static class HandAssertE8
         var barRect = CollectionWindow.CardsCounterRect(cell);
         float barH = cell.y2 - barRect.y1;             // 张数条占掉的高度（原版锚点 `CardsCntMaxY`）= 38.272
 
+        // 🔴 会话469（SHELL-COLL-002 · A-01 原版动态新采）再次订正：整格才是原版（B117 的「格−条」已证伪）
         Check(Mathf.Abs(cardRect.x1 - cell.x1) < 1e-3f && Mathf.Abs(cardRect.y1 - cell.y1) < 1e-3f
-              && Mathf.Abs(cardRect.x2 - cell.x2) < 1e-3f && Mathf.Abs(cardRect.y2 - (cell.y2 - barH)) < 1e-3f,
-              $"★① 卡体**位置框 = 整格去掉底下那条张数**（`CardsCardRect(cell)`：左/右/上沿==格、下沿==条顶 {cell.y2 - barH:F3}：{cardRect}）"
-            + "｜判据 = prefab `Collection Card/Content/Counter` 的 `m_AnchorMax.y = 0.09966714`（条顶距格底）＋ 原版实拍（卡框金属底边露在红条之上）"
-            + "｜🧨 改回 `return cell;`（2026-10-25 那版）⇒ 卡底压条 38.272 px ⇒ 红");
+              && Mathf.Abs(cardRect.x2 - cell.x2) < 1e-3f && Mathf.Abs(cardRect.y2 - cell.y2) < 1e-3f,
+              $"★①[469] 卡体位置框 = **整格**（CardsCardRect(cell)：四沿==格 {cardRect}）｜判据 = 原版动态 s452/s455 orig 11_cards.png"
+            + " 宝石中心 y419.5/标题行 301…315 与整格模型吻合；B117「下沿=条顶」作废");
 
-        // ---- ② 卡体**渲染高** = **卡位高** = 格高 − 条顶（缩放走 `CollectionWindow.CardsCardScale`，与卡组编辑窗同一条式子）----
-        //   `scale = (CardsCellH − CardsCounterH) ÷ (CardView.Height × 108)` ⇒ 渲染高 = `CardView.Height × 108 × scale`
-        //   = `384 − 0.09966714 × 384` = **345.728 px**（判据 = 原版 `/Counter` 的 `m_AnchorMax.y`，⛔ 不是我们自己的常量）。
-        //   ⚠️ `×108` 是「卡单位 → 设计 px」的换算，⛔ 别把它当成我们另外挑的数。
+        // ---- ② 卡体渲染高 = 整格 384 px（StyleCellH/(H×108) 同式） ----
         float cardPx = CardView.Height * 108f * CollectionWindow.CardsCardScale;
-        CheckClose(cardPx, 345.728f, 0.05f,
-                   "★② 卡体渲染高 = **345.728 px**（= 格高 384 − 条顶 38.272；与卡组编辑窗 `DeckRuntime.Pool` 的 `CardH = CellH − CounterH` 同式）"
-                 + "｜🧨 按整格 × 150/512 反解（2026-10-25 那版）⇒ 卡高变 374.77 ⇒ 红");
+        CheckClose(cardPx, 384f, 0.05f,
+                   "★②[469] 卡体渲染高 = **384 px**（整格）｜原版 CollectionCard 对格子 sizeDelta.y 等比缩放；旧 345.728 作废");
 
-        CheckClose(cell.H - cardPx, 38.272f, 0.05f,
-                   "★②b 卡高与格高的差 = **38.272 px**（= 条顶距；卡顶贴格顶、这段**全在下方**，⛔ 不是上下各一半）"
-                 + "｜判据 = prefab `Collection Card/Content/Counter` 的 `m_AnchorMax.y = 0.09966714`（条顶距格底）"
-                 + "｜🧨 卡撑满整格 ⇒ 差 0 ⇒ 红");
+        CheckClose(cell.H - cardPx, 0f, 0.05f,
+                   "★②b[469] 卡高与格高的差 = 0（卡撑满满格；旧 B117 期望 38.272 作废）");
 
-        // ---- ③ 卡底**正好落在条顶**（压条 0）—— 🔴 **这才是原版长相** ----
-        //   卡位 = 格子去掉底下那条张数 ⇒ 卡底离格底 = 条顶距 38.272（卡顶贴格顶）
-        //   ⇒ 卡底越过条顶 = 38.272 − 38.272 = **0**（实拍：卡框金属底边完整露在红条之上）。
-        float bottomGap = cell.H - cardPx;             // 卡顶贴格顶 ⇒ 这段全在下方
-        float overlap = barH - bottomGap;              // 卡底越过「条顶」多少
-        CheckClose(overlap, 0f, 0.2f,
-                   $"★③ 卡底压进张数条 **{overlap:F2} px**（条高 {barH:F2} − 卡底距格底 {bottomGap:F2}）"
-                 + " —— 🔴 **卡底与条顶严丝合缝**（判据 = 原版实拍：卡框金属底边露在红条之上 ＋ prefab `/Counter` 上锚点）"
-                 + "｜🧨 把卡位改回整格（2026-10-25 那版）⇒ 重叠变 33.66 ⇒ 红");
+        // ---- ③ 卡底 = 格底，伸入红条区 = 条顶距 38.272 ----
+        float bottomGap = cell.H - cardPx;             // 0
+        float overlap = barH - bottomGap;              // 卡底越过「条顶」多少 = barH
+        CheckClose(overlap, barH, 0.2f,
+                   $"★③[469] 卡底伸入张数条区 **{overlap:F2} px**（= 条顶距 {barH:F2}）—— 原版动态：宝石/框底与红条重叠；"
+                 + "旧 B117 期望 0 作废");
     }
 
     // ==================================================================
@@ -837,20 +828,32 @@ public static class HandAssertE8
                 + "｜🧨 上一格若因为「量的是缓存」而绿，这一格会红");
 
             // ★H-3 生产口径（真卡 · 真 `CardFace.Hand` · 激活档）
-            // 🔴 **2026-11-02（`B117-FIXD`）就地订正（铁律 5）**：本条原口径 = 「字号**只缩不放**（fs ≤ 名义 `NameFontSize`）」——
-            //   **已过期**：本波（`UI-21`）把卡名那一层的自适应带上限改成原版 prefab 的 **`NameUnitBandMax = 1.595`**，
-            //   而名义 `NameFontSize` 是 **1.4241** ⇒ **带上限本来就在名义之上**，短卡名拟合到 bandMax 是原版行为
-            //   （TMP `m_fontSizeMin/m_SizeMax` 就是「可以往上放大到 max」）。拿旧口径断 = 把「复刻对了」判成红。
-            //   ⇒ 真正该守的不变量 = **拟合结果落在原版那条带 [min, max] 里**（越上限才是缺陷）。
-            Check(v.TitleText.fontSize <= v.NameBandMaxForTest * 1.001f,
-                  $"★ X19-H3a 卡名字号落在原版自适应带内：fs {v.TitleText.fontSize:F4} ≤ bandMax {v.NameBandMaxForTest:F4}"
-                + "｜🧨 `FitToWidth` 越 `m_fontSizeMax` 还往上放 ⇒ 红");
-            Check(backInk.x <= nameBox * 1.001f,
-                  $"★ X19-H3b 卡名不越框：墨 {backInk.x:F4} ≤ 框 {nameBox:F4}"
-                + "｜🔴 这一格**红 = 真机那条「卡名越框」在批处理里也复现了**（是本组要抓的缺陷，不是本组写错）");
-            Check(inkD.x <= descBox * 1.001f,
-                  $"★ X19-H3c 效果文字不越**宽**：墨 {inkD.x:F4} ≤ 折行宽 {descBox:F4}"
-                + "｜🔴 红了就是真机 `b14_B_hand_zoom.png` 那条在批处理里复现（同上，是真发现）");
+            // 🔴 **会话456 · A-01（2026-12-27）重定口径**：prefab 真值上界已恢复（卡名 `NameUnitBandMax` 1.90、单位正文 `DescUnitBandMax` 2.40），
+            //   自设 `FitToWidth`（按横向/字墨缩字号）与 `ClampToInk`（按字形顶点再收字号）**全部下线**；原版 TMP autosize 只判纵向行盒。
+            //   因此旧的「卡名字墨宽 ≤ 名义框」「效果文字字墨宽 ≤ 框」两条**横向收进框**断言不再对应原版行为（改为记录 + 原版 wrap/字距判据）。
+            //   H3a/H3b 改为：卡名 autosize 顶到 prefab 上界 1.90、落 0.005 网格（不再被自设拟合器横向压低）；宽可超名义框（原版 overflow 语义）。
+            //   H3c 改为：折行层每行**前进宽** `textInfo.lineInfo[i].length` ≤ 折行框宽（TMP `SetWrapWidth` 语义）；可见字墨宽只记录。
+            float titleBandHi = v.NameBandMaxForTest;
+            bool titleOnGrid = Mathf.Abs(v.TitleText.fontSize - Mathf.Round(v.TitleText.fontSize / CardView.AutoSizeGrid) * CardView.AutoSizeGrid) < 1e-3f;
+            Check(v.TitleText.fontSize <= titleBandHi * 1.001f && Mathf.Abs(titleBandHi - 1.90f) < 1e-3f && titleOnGrid,
+                  $"★ X19-H3a 卡名字号落在原版自适应带内并顶上上界：fs {v.TitleText.fontSize:F4} ≤ bandMax {titleBandHi:F4}（prefab 19pt；名义 {v.NameFontSize:F4}；网格{CardView.AutoSizeGrid:F3}）"
+                + "｜会话456 · A-01：装得下就升到 `m_fontSizeMax`（1.90 > 名义 1.8988），不再被 `FitToWidth` 压回名义/横向缩小"
+                + "｜🧨 把上界改回旧折减 1.425 / 1.595 或字号越带/离网格 ⇒ 红");
+            Check(backInk.x > 0f && Mathf.Abs(v.TitleText.fontSize - titleBandHi) <= 0.006f,
+                  $"★ X19-H3b 卡名不受横向回缩：autosize 仍在上界 {titleBandHi:F3}（fs {v.TitleText.fontSize:F4}）；字墨宽 {backInk.x:F4} vs 名义框 {nameBox:F4}"
+                + $"（宽/框 {backInk.x / Mathf.Max(1e-6f, nameBox):F4}，超框 = 原版只判纵向不管横向的 overflow 语义，仅记录）"
+                + "｜会话456 · A-01：自设 `FitToWidth`/`ClampToInk` 已下线，旧「墨 ≤ 名义框 ×1.001」作废"
+                + "｜🧨 又有自设横向缩号（fs < 上界）/ 越上界 ⇒ 红");
+            var handTi = v.KeywordsText.textInfo;
+            int handLineN = handTi != null ? handTi.lineCount : 0;
+            float handWorstAdv = 0f; bool handAdvRead = handTi != null && handTi.lineInfo != null && handTi.lineInfo.Length > 0;
+            if (handAdvRead)
+                for (int li = 0; li < handLineN && li < handTi.lineInfo.Length; li++)
+                    if (handTi.lineInfo[li].length > handWorstAdv) handWorstAdv = handTi.lineInfo[li].length;
+            Check(handAdvRead && handLineN > 0 && handWorstAdv > 1e-4f && handWorstAdv <= descBox * 1.002f + 1e-4f,
+                  $"★ X19-H3c 效果文字每行前进宽 ≤ 折行框宽：最长行 {handWorstAdv:F4} ≤ {descBox:F4} ×1.002（{handLineN} 行）｜字墨宽 {inkD.x:F4} 仅记录"
+                + "｜会话456 · A-01：横向由原版式 `SetWrapWidth` 折行负责（旧「可见字墨宽 ≤ 框 ×1.001」依赖 `ClampToInk`，已作废）"
+                + "｜🔴 红了 = 折行宽度没生效 / 行前进宽真的越框（产品缺陷证据，不是放宽）");
             Check(inkD.y <= descH * 1.02f,
                   $"★ X19-H3d 效果文字不越**高**：墨高 {inkD.y:F4} ≤ 预算 {descH:F4}"
                 + "｜判据 = 生产同一个 `FaceDescBand01` 预算（⛔ 断言里不另算一份）");

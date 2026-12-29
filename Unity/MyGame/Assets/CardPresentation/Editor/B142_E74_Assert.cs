@@ -237,6 +237,16 @@ public static class B142E74_Assert
               "★ `" + what + "`：无值/无活动 ⇒ 节点在、`activeSelf == false`（原版 `SetActive(false)`）｜实得 activeSelf=" + t.gameObject.activeSelf);
     }
 
+    /// <summary>🆕 会话469：E74 站点「节点在且可见」档（Skirmish 经典式左列 Timer 现在显示原版明文赛季截止日期，不再整行藏）。</summary>
+    public static void CheckVisible(Transform root, string path, string what)
+    {
+        Transform t = root != null && !string.IsNullOrEmpty(path) ? root.Find(path) : null;
+        Check(t != null, "（前提）`" + what + "`：`" + path + "` **应该在树上** —— 找不到 ⇒ 红");
+        if (t == null) return;
+        Check(t.gameObject.activeSelf,
+              "★ `" + what + "`：无活动倒计时 ⇒ 节点在、`activeSelf == true`（原版动态明文赛季截止日期）｜实得 activeSelf=" + t.gameObject.activeSelf);
+    }
+
     /// <summary>「有值」半的**同组件**探针：`TimerDisplay.Attach(Now+3h)` ⇒ `activeSelf == true` 且文本真的被写出来。
     /// <para>⚠️ Skirmish 窗级「有值」本机不可达（`ClassicTimerDeadline` 是恒 null 的只读口；`TimerDeadline` 被 `ActiveEventDeadline()` 覆写），
     /// 所以这一半钉在**同一个 `TimerDisplay` 组件**上（判据同 `B99A4Assert` ①d）。</para></summary>

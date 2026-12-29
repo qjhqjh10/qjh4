@@ -68,6 +68,21 @@ namespace CardPresentation
         public const long GoldenEnd2099Ms = 4102444800000L;   // 2100-01-01T00:00:00Z → 显示 2099年12月31日
         public const int GoldenCardCount = 7;
 
+        // 底部「结束于：🕐 日期」行 / 暗带 —— 原版 `Base Game Mode Container 1x1` prefab 实读的静态几何与 TMP 档（会话469 f5）。
+        //   判据/负例 → `Editor/B469_MainMenuGoldenFooter_Assert.cs`；运行时实读 → `Editor/MainMenuScene.cs` 的 f5。
+        public const float GoldenFooterBandH = 105.8657f;          // TextDarkening 高（m_SizeDelta.y 105.8657）
+        public const float GoldenFooterBandBottomInset = 2.6f;     // 暗带底距卡底（贴底）
+        public const float GoldenFooterRowTopOffset = 61.73f;      // Timer With Time Description 顶 − TextDarkening 顶
+        public const float GoldenFooterRowH = 40.729f;             // 行框高（= Timer Description m_SizeDelta.y）
+        public const float GoldenFooterDescWMax = 184.9563f;       // 行宽 424.7056 − 时钟 40.7607 − 日期框 198.9886
+        public const float GoldenFooterClockW = 40.7607f;          // Clock Icon 框宽（高 40.7604）
+        public const float GoldenFooterDateW = 198.9886f;          // Timer Text 框宽
+        public const float GoldenFooterDateTopDy = -2.40f;         // Timer Text 顶 = 行顶 − 2.40（prefab 实读 741.83 − 744.22）
+        public const float GoldenFooterDateH = 45.5207f;           // Timer Text 框高（底 = 顶 + 45.5207）
+        // TMP autosize 档（m_fontSize / m_fontSizeMin / m_fontSizeMax / m_fontSizeBase）：前缀与日期都开 autosize。
+        public const float GoldenFooterDescFs = 42.95f, GoldenFooterDescMinPx = 18f, GoldenFooterDescMaxPx = 44f, GoldenFooterDescBasePx = 45f;
+        public const float GoldenFooterDateFs = 40f, GoldenFooterDateMinPx = 10f, GoldenFooterDateMaxPx = 40f, GoldenFooterDateBasePx = 30f;
+
         struct GoldenCardSpec
         {
             public string Name, Kind, Art, FixedTitle;
@@ -257,7 +272,7 @@ namespace CardPresentation
             }
 
             // ---- ② TextDarkening：贴底纯黑带（原版 m_Color a=0.6117647 · 高 105.8657 · 底缩 2.6 · 左右缩 2.0）----
-            const float bandH = 105.8657f, bandBottom = 2.6f;
+            const float bandH = GoldenFooterBandH, bandBottom = GoldenFooterBandBottomInset;
             float by2 = r.y2 - bandBottom, by1 = by2 - bandH;
             float bx1 = Mathf.Max(r.x1 + 2.0f, cx1), bx2 = Mathf.Min(r.x2 - 2.0f, cx2);
             if (bx2 - bx1 > 0.01f)
@@ -272,31 +287,56 @@ namespace CardPresentation
             if (titleLb != null) MenuDraw.AlignLeft(titleLb, titleR);
 
             // ---- ④ 底部「结束于：🕐 日期」行（原版 Timer With Time Description 几何：行顶 = 暗带顶 + 61.73）----
-            float rowTop = by1 + 61.73f;
-            const float timerRowH = 40.729f, descWMax = 184.9563f, clockW = 40.7607f, timerW = 198.9886f;
+            // 🔴 会话469 f5（原版依据 → `d:/2/新解包资源/assets_full/bundle_menus_assets_all` 的 `Base Game Mode Container 1x1` 原封 JSON）：
+            //   ① 两颗 TMP 都序列化了 **autosize**：`Timer Description`（前缀，`EverguildTextMeshPro`）fs42.95 · auto[18~44] · base45 ·
+            //      白 · Left/Midline · 折行=1 · 框高 40.729 · 挂 `ContentSizeFitterMinMax`(HorizontalFit=PreferredSize · clampWidth · widthMin0 · widthMax291.22)；
+            //      `Timer Text`（日期）fs40 · auto[10~40] · base30 · 灰0.737 · Left/Midline · 折行=1 · 框 198.9886×45.5207。
+            //   ② 🔴 旧码给 `MenuDraw.Text` 的 `wrapPx` 传 0 ⇒ `TextCore` 的 `SetWrapWidth/SetAutoFitBox` 分支根本没走
+            //      ⇒ 两颗字都按 max 字号硬画。中文走 Noto 回退：行盒 ≈1.2933×字号（`TmpFont.EmPerFontSize`/`SetGlyphHeight` 口径）
+            //      ⇒ 前缀行盒 55.54 > 行框高 40.729、日期行盒 51.73 > 框高 45.5207 且字宽 263.25 > 框宽 198.9886。
+            //      原版实拍（`_tmp_view/s456_orig/orig_home_final_initial.png` vs `_tmp_view/s462_run/shots/m1_home.png`，同为 1600×900）：
+            //        前缀汉字墨高 22px对30px（≈0.733 = 40.729/55.54 高度受限），日期整行宽 160px对197px（≈0.81 宽度受限）
+            //      ⇒ 原版确实被 TMP autosize 缩小后才放进框/暗带。D4 在标称字号下量到的 `textBounds` 墨迹没越出卡，但那是「没缩」放大的字。
+            //   ③ 另：旧码 `dateR` 下边写成 `rowTop + 45.5207`（把框高又加在行顶上）⇒ 框高 47.9207、中心比 prefab 低 1.196px。
+            //      prefab 实读 Timer Text 命中 `Timer With Time Description` 的相对几何：顶 = 行顶 − 2.39（dump 741.83 − 744.22），
+            //      高 45.5207 ⇒ **底 = 顶 + 45.5207 = rowTop + 43.1207**（在整行框底 1025.59 下方 3.93、暗带底 1029 上方 1.01）。
+            float rowTop = by1 + GoldenFooterRowTopOffset;
+            const float timerRowH = GoldenFooterRowH, descWMax = GoldenFooterDescWMax, clockW = GoldenFooterClockW, timerW = GoldenFooterDateW;
+            const float descFs = GoldenFooterDescFs, descMinPx = GoldenFooterDescMinPx, descMaxPx = GoldenFooterDescMaxPx, descBasePx = GoldenFooterDescBasePx;
+            const float dateFs = GoldenFooterDateFs, dateMinPx = GoldenFooterDateMinPx, dateMaxPx = GoldenFooterDateMaxPx, dateBasePx = GoldenFooterDateBasePx;
+            const float dateTopDy = GoldenFooterDateTopDy, dateH = GoldenFooterDateH;
             float tx0 = r.x1 + 13f;
             var subInk = new Color(0.737f, 0.737f, 0.737f, 1f);
             var descR = new PxRect(tx0, rowTop, tx0 + descWMax, rowTop + timerRowH);
-            var endsLb = MenuDraw.Text(root, descR, Loc.T("Event_Description/General/EndsIn"), Color.white, "Timer Prefix", 42.95f, QText,
-                                      0f, 18f, 44f, 45f, clip: clip, face: TmpFont.Face.LatinCardBody);
+            var endsLb = MenuDraw.Text(root, descR, Loc.T("Event_Description/General/EndsIn"), Color.white, "Timer Prefix", descFs, QText,
+                                      0f, descMinPx, descMaxPx, descBasePx, clip: clip, face: TmpFont.Face.LatinCardBody);
             float descW = descWMax;
             if (endsLb != null)
             {
+                // 先量**标称字号**下的自然宽（不 shrink），供 Clock Icon 的排位用；随后立刻按 prefab 开 autosize。
                 endsLb.SetWrapping(false);
                 endsLb.ForceRelayout();
-                float natW = endsLb.WorldW * 108f;              // 原版 ContentSizeFitter(PreferredSize) 现量（与 BuildModeCard 同一条路）
-                if (natW > 1f) descW = Mathf.Clamp(natW, 0f, descWMax);
-                MenuDraw.AlignLeft(endsLb, new PxRect(tx0, rowTop, tx0 + descW, rowTop + timerRowH));
+                float natW = endsLb.WorldW * 108f;
+                // 原版 `Timer Description` 的宽 = `ContentSizeFitter(PreferredSize)` 记下的 preferred width。TMP autosize 起点 =
+                // Clamp(base45, min18, max44) = **44**；D4 在标称 42.95 量得 natW，按字号线性折算到 44 即该 preferred width
+                // （它比 shrink 后墨宽大：原版实拍中文时钟相对卡左 ≈142.9px@1600、旧码算得 139.7px ⇒ 原版 descW≈158 design，旧 154.62）。
+                // Clock Icon 锚在 `Timer Description` 右缘（anchor(1,.5) pivot(0,.5) ap0）、Timer Text 再锚在 Clock 右缘 ⇒ 用这条宽排。
+                if (natW > 1f) descW = Mathf.Clamp(natW * (descMaxPx / descFs), 0f, descWMax);
+                // 原版 autosize：宽给足 descWMax（≥preferred ⇒ 不触发折行/不夹宽），高 = 原版框高 40.729 ⇒ 只受框高约束。
+                endsLb.SetAutoFitBox(LayoutSpace.Px(descWMax), LayoutSpace.Px(timerRowH), descMinPx, descMaxPx, descBasePx);
+                // ⚠️ 对齐必须排在 autosize 之后（重排后宽度才定）；⛔ 不要在这里再 SetWrapping(false)：原版 m_TextWrappingMode = 1(Normal)。
+                MenuDraw.AlignLeft(endsLb, descR);
             }
             float clockX1 = tx0 + descW;
             var clockR = new PxRect(clockX1, rowTop - 0.02f, clockX1 + clockW, rowTop + 40.7404f);
             Texture2D clockTex = CardArt.MenuUi("WF_icon_clock");
             if (clockTex != null) MenuDraw.Rect(root, clockTex, clockR, "Timer Icon", QText, new Color(0.7372f, 0.7372f, 0.7372f, 1f), false, clip);
             float timerX1 = clockX1 + clockW;
-            var dateR = new PxRect(timerX1, rowTop - 2.40f, timerX1 + timerW, rowTop + 45.5207f);
-            var dateLb = MenuDraw.Text(root, dateR, GoldenDateText(spec.EndUtcMs), subInk, "Timer Text", 40f, QText,
-                                       0f, 10f, 40f, 30f, clip: clip, face: TmpFont.Face.LatinCardBody);
-            if (dateLb != null) { dateLb.SetWrapping(false); MenuDraw.AlignLeft(dateLb, dateR); }
+            var dateR = new PxRect(timerX1, rowTop + dateTopDy, timerX1 + timerW, rowTop + dateTopDy + dateH);
+            // wrapPx = 原版框宽 timerW、auto[10~40] base30 ⇒ MenuDraw.TextCore 走 SetWrapWidth + SetAutoFitBox（TMP 原生二分缩字号到放进框）。
+            var dateLb = MenuDraw.Text(root, dateR, GoldenDateText(spec.EndUtcMs), subInk, "Timer Text", dateFs, QText,
+                                       timerW, dateMinPx, dateMaxPx, dateBasePx, clip: clip, face: TmpFont.Face.LatinCardBody);
+            if (dateLb != null) MenuDraw.AlignLeft(dateLb, dateR);
 
             // ---- ⑤ Border：原版 40k_square_border 九宫（13px ÷ ppuMul5 = 2.6px · 灰 0.33962 · UI Additive · 不填心）----
             var borderTex = CardArt.MenuUi("40k_square_border");

@@ -66,6 +66,10 @@ namespace CardPresentation
             public long updatedSeq;
             public string respondedAt;
             public string resolvedBy;
+            // 会话469：服务器 `_duel_public` 实际还下发毫秒字段（expiresAtMs = 有效期真源）⇒ 收进 DTO 供本地到期看门狗用（JsonUtility 忽略缺字段）。
+            public long createdAtMs;
+            public long expiresAtMs;
+            public long respondedAtMs;
         }
 
         [Serializable]
@@ -137,6 +141,7 @@ namespace CardPresentation
             public string Id, FromPid, ToPid, FromName, ToName, Mode, State, ExpiresAt, CreatedAt, ResolvedBy;
             public bool PlayFirst;
             public long UpdatedSeq;
+            public long CreatedAtMs, ExpiresAtMs;
 
             public static InvitationView From(InvitationDto d)
             {
@@ -154,8 +159,27 @@ namespace CardPresentation
                 v.ExpiresAt = d.expiresAt ?? "";
                 v.ResolvedBy = d.resolvedBy ?? "";
                 v.UpdatedSeq = d.updatedSeq;
+                v.CreatedAtMs = d.createdAtMs;
+                v.ExpiresAtMs = d.expiresAtMs;
                 return v;
             }
+
+            /// <summary>会话469：从当前视图派生一条终态/临时终态（不改原对象）。本地到期看门狗用，resolvedBy = <see cref="LocalTtlResolver"/>。</summary>
+            public InvitationView CloneAs(string state, string resolvedBy, long updatedSeq)
+            {
+                return new InvitationView
+                {
+                    Id = Id, FromPid = FromPid, ToPid = ToPid, FromName = FromName, ToName = ToName, Mode = Mode, State = state ?? "",
+                    ExpiresAt = ExpiresAt, CreatedAt = CreatedAt, ResolvedBy = resolvedBy ?? "", PlayFirst = PlayFirst, UpdatedSeq = updatedSeq,
+                    CreatedAtMs = CreatedAtMs, ExpiresAtMs = ExpiresAtMs,
+                };
+            }
+        }
+
+        /// <summary>会话469：断线/降级/异常 Reset 时本地已放弃、但服务器上可能仍 pending 的外发邀请（重连后自动补 duel.cancel，并按真实终态告知）。</summary>
+        sealed class AbandonedOutgoing
+        {
+            public string Id, OwnerPid, TargetName, Mode;
         }
 
         /// <summary>一条在途的“点模式发起挑战”：先解析 pid（可能异步），再做 duel.send；只有 ack ok 才激活。</summary>
@@ -175,6 +199,20 @@ namespace CardPresentation
         static readonly Dictionary<string, PracticeChallenge> _pendingById = new Dictionary<string, PracticeChallenge>(StringComparer.Ordinal);
         static readonly HashSet<string> _respondInFlight = new HashSet<string>(StringComparer.Ordinal);
         static readonly HashSet<string> _cancelSentIds = new HashSet<string>(StringComparer.Ordinal);
+
+        // ============================================================ 🔶 会话469：断线清理 + 本地到期看门狗（自己设计 · 非原版 · 服务器相关）
+        /// <summary>本地到期看门狗：服务器 `inbox` 每拍已 sweep 过期，正常 ≤2 s 就会推 expired 终态；本看门狗只兜「终态迟迟没到」。
+        /// 判定用服务器时间（`inbox.serverTime` 校正的偏移）比较 `expiresAtMs`，加宽限 <see cref="LocalExpiryGraceMs"/>；本地收口标记 <see cref="LocalTtlResolver"/>，
+        /// 收到服务器权威终态时仍会覆盖并如实提示（见 ApplyInvitation）。</summary>
+        public const long LocalExpiryGraceMs = 1500L;
+        public const string LocalTtlResolver = "local_ttl";
+        static long _serverOffsetMs;                 // serverTime - localNow（最近一次 inbox 成功回包校正）
+        static bool _serverClockSynced;              // 只有成功收到带 serverTime 的 inbox 回包后才启用本地看门狗（避免用未校正的本地时钟误判到期）
+        static int _localExpiryCount;
+        static int _abandonedResolvedCount;
+        static readonly List<AbandonedOutgoing> _abandoned = new List<AbandonedOutgoing>();
+        static readonly Dictionary<string, AbandonedOutgoing> _abandonedById = new Dictionary<string, AbandonedOutgoing>(StringComparer.Ordinal);
+        static readonly Dictionary<string, AbandonedOutgoing> _cancelMeta = new Dictionary<string, AbandonedOutgoing>(StringComparer.Ordinal);   // 已发 duel.cancel 的 id → 对手名/模式（回包终态提示用）
 
         static PendingSend _inFlightSend;
         static string _activeOutInvitationId;
@@ -243,6 +281,14 @@ namespace CardPresentation
         public static bool WaitingOpponentShown { get { return _waitingPopup != null && _waitingPopup.CurrentState != WindowState.Closed; } }
         /// <summary>会话454（只读诊断）：等待窗对应的邀请 id（没弹 = null/空）。</summary>
         public static string WaitingOpponentInvitationId { get { return _waitingPopupInvitationId ?? ""; } }
+        /// <summary>会话469（只读诊断）：本地到期看门狗累计收口的邀请数（外发 + 收到各算一条）。</summary>
+        public static int LocalExpiryCount { get { return _localExpiryCount; } }
+        /// <summary>会话469（只读诊断）：当前仍未收口的「断线前放弃、待重连撤回对账」外发邀请数。</summary>
+        public static int AbandonedOutgoingCount { get { return _abandoned.Count; } }
+        /// <summary>会话469（只读诊断）：放弃的外发邀请累计按服务器终态收口的条数。</summary>
+        public static int AbandonedResolvedCount { get { return _abandonedResolvedCount; } }
+        /// <summary>会话469（只读诊断）：最近一次 inbox 成功校正出的服务器时钟偏移（毫秒）。</summary>
+        public static long ServerOffsetMs { get { return _serverOffsetMs; } }
 
         // ============================================================ Unity 启动（默认关 ⇒ 不建对象；只在 Enabled 时挂隐藏泵）
 
@@ -309,17 +355,22 @@ namespace CardPresentation
                         ClearCloudOwnedLocalState(sessionRestarted ? "session_restarted" : "session_changed");
                     }
                     ResetSessionScoped();
+                    // 会话469：断线前放弃的外发邀请只对「同一账号 pid」在重连后补撤回；换了账号 ⇒ 丢弃不属于当前账号的跟踪（不发他人邀请的 cancel）。
+                    PruneAbandonedForPid(pid);
                     _wasOnline = true;
                     _sessionPid = pid;
                     _lastBeatCount = beatCount;
                     _pollTimer = 0f;
                     Debug.Log(LogPrefix + "session online pid=" + pid + " ⇒ cursor=0，开始 duel.inbox 轮询");
+                    FlushAbandonedOutgoing(pid);     // 🔶 会话469：重连清理 —— 断线/降级时本地已放弃的邀请，向服务器补 duel.cancel（结果以服务器终态为准）
                 }
                 _lastBeatCount = beatCount;
+                CheckLocalDeadlines();               // 🔶 会话469：本地到期看门狗（正常由 inbox 的服务器 expired 终态先收口；这里只兜底）
                 _pollTimer -= deltaSeconds;
                 if (!_inboxInFlight && _pollTimer <= 0f)
                 {
                     _pollTimer = PollIntervalSeconds;
+                    FlushAbandonedOutgoing(pid);     // 🔶 会话469：上一轮补撤回未确认（传输失败）的待清理邀请随轮询节奏重试
                     PollInbox();
                 }
             }
@@ -358,13 +409,17 @@ namespace CardPresentation
             _lastResolvedInvitationId = null; _lastResolvedState = null;
             _inboxPollCount = 0; _pollOkCount = 0; _pollFailCount = 0; _sendCount = 0; _respondCount = 0; _cancelCount = 0;
             _incomingAdded = 0; _outgoingResolved = 0;
+            _serverOffsetMs = 0; _serverClockSynced = false; _localExpiryCount = 0; _abandonedResolvedCount = 0;
+            _abandoned.Clear(); _abandonedById.Clear(); _cancelMeta.Clear();
             _pump = null;
         }
 
         // ============================================================ pid 解析（真实云 pid 才发；合成 id 一律不发）
 
         /// <summary>是否是可交给自有云的真实 pid 候选：非空、去空白后 ≤64、无控制字符、且不是本地合成样例 id
-        /// （`offline-*` / `offline_*` / `wf-seed*` / `wf-demo*` / `wf-sample*`）。⚠️ 只是形状判据；最终存在性由服务端 duel.send 校验（404 unknown_recipient 会回退离线边界）。</summary>
+        /// （`offline-*` / `offline_*` / `wf-seed*` / `wf-demo*` / `wf-sample*` / `seed-*` / `legacy-*` / `local-player`）。
+        /// 会话469：与 `SocialCloudFriendsBridge.IsCloudPid` / `SocialCloudAllianceBridge.IsCloudPlayerPid` 对齐（此前缺后三项，本地样例 id `seed-*`/`legacy-*` 会被误当云 pid 发 duel.send）。
+        /// ⚠️ 只是形状判据；最终存在性由服务端 duel.send 校验（404 unknown_recipient 会回退离线边界）。</summary>
         public static bool IsResolvableCloudPid(string pid)
         {
             if (string.IsNullOrEmpty(pid)) return false;
@@ -378,6 +433,9 @@ namespace CardPresentation
             if (low.StartsWith("wf-seed", StringComparison.Ordinal)) return false;     // wf-seed-*
             if (low.StartsWith("wf-demo", StringComparison.Ordinal)) return false;
             if (low.StartsWith("wf-sample", StringComparison.Ordinal)) return false;
+            if (low.StartsWith("seed-", StringComparison.Ordinal)) return false;
+            if (low.StartsWith("legacy-", StringComparison.Ordinal)) return false;
+            if (low == "local-player") return false;
             return true;
         }
 
@@ -759,6 +817,8 @@ namespace CardPresentation
                 return;
             }
             _pollOkCount++;
+            // 会话469：用服务器回包的 serverTime 校正本地时钟（本地到期看门狗只认服务器时基）。
+            if (resp.serverTime > 0) { _serverOffsetMs = resp.serverTime - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); _serverClockSynced = true; }
             int applied = 0;
             if (resp.invitations != null)
             {
@@ -794,11 +854,17 @@ namespace CardPresentation
             }
 
             InvitationView existing;
-            if (_known.TryGetValue(view.Id, out existing) && existing != null)
+            bool hadExisting = _known.TryGetValue(view.Id, out existing) && existing != null;
+            if (hadExisting)
             {
                 if (existing.State != "pending")
                 {
-                    // 终态不可翻转：重复回显 / 迟到的旧 pending 一律忽略（不重复 toast、不重复入队）
+                    // 会话469：本地到期看门狗先落的临时终态（resolvedBy=local_ttl）不是权威 ⇒ 服务器终态仍可覆盖并如实提示；
+                    // 其它终态不可翻转：重复回显 / 迟到的旧 pending 一律忽略（不重复 toast、不重复入队）。
+                    if (!string.Equals(existing.ResolvedBy, LocalTtlResolver, StringComparison.Ordinal) || view.State == "pending")
+                        return;
+                    _known[view.Id] = view;
+                    NoteAuthoritativeAfterLocalTtl(view, existing, own, source);
                     return;
                 }
                 if (view.State == "pending")
@@ -823,7 +889,10 @@ namespace CardPresentation
                         _activeOutMode = string.IsNullOrEmpty(view.Mode) ? _activeOutMode : view.Mode;
                     return;
                 }
-                if (string.Equals(view.Id, _activeOutInvitationId, StringComparison.Ordinal)) ResolveOutgoing(view);
+                if (string.Equals(view.Id, _activeOutInvitationId, StringComparison.Ordinal)) { ResolveOutgoing(view); return; }
+                // 会话469：断线前已放弃（本地已回 Idle）的外发邀请 ⇒ 服务器终态到达时如实告知（尤其 accepted，不再静默吞掉）。
+                AbandonedOutgoing orphan;
+                if (_abandonedById.TryGetValue(view.Id, out orphan)) { ResolveAbandonedInvite(orphan, view.State, "inbox"); return; }
                 // 非当前活动邀请的终态：历史或尚未 ack 的孤儿回显 ⇒ 静默记录；ack 到达时再按 _known 终态结算
                 return;
             }
@@ -939,14 +1008,18 @@ namespace CardPresentation
             _activeOutMode = null; _activeOutTargetName = null; _activeOutTargetPid = null; _activeOutPlayFirst = false;
         }
 
-        /// <summary>`ChallengeManager.Reset()` 调：丢弃本地云端活动邀请跟踪（不自动发 duel.cancel；⛔ 不发网络）。</summary>
+        /// <summary>`ChallengeManager.Reset()` 调：丢弃本地云端活动邀请跟踪（⛔ 此处不发网络）。
+        /// 会话469：若重置时仍有未到终态的活动外发邀请（异常 Reset，非正常撤回/终态路径 —— 那两条会先清空活动 id），
+        /// 先记入「已放弃」表；下一次在线 Tick 会补发一次 duel.cancel 并按服务器终态收口（断线清理），不再直接遗忘成幽灵邀请。</summary>
         public static void NotifyChallengeManagerReset()
         {
             // 会话454：Reset 意味着本地决斗态整体作废 ⇒ 还在场的「等待对手...」窗一并收起（未点取消按钮的 Reset 支；正常终态/撤回已在各自入口先收）
             HideWaitingOpponent("ChallengeManager.Reset");
             if (!string.IsNullOrEmpty(_activeOutInvitationId))
             {
-                Debug.Log(LogPrefix + "ChallengeManager.Reset：丢弃本地云端邀约跟踪 id=" + _activeOutInvitationId + "（不自动发 duel.cancel）");
+                string id = _activeOutInvitationId;
+                RememberAbandoned(id, null);
+                Debug.Log(LogPrefix + "ChallengeManager.Reset：丢弃本地云端邀约跟踪 id=" + id + "（记入待重连清理；在线下一拍补 duel.cancel，⛔ 本方法内不发网络）");
                 _activeOutInvitationId = null;
                 ClearActiveOutMeta();
             }
@@ -959,8 +1032,10 @@ namespace CardPresentation
         {
             string id = (invitationId ?? "").Trim();
             if (id.Length == 0) return;
+            AbandonedOutgoing meta = null;
             if (string.Equals(_activeOutInvitationId, id, StringComparison.Ordinal))
             {
+                meta = new AbandonedOutgoing { Id = id, OwnerPid = OwnerOf(id), TargetName = _activeOutTargetName ?? "", Mode = _activeOutMode ?? "" };
                 _activeOutInvitationId = null;
                 ClearActiveOutMeta();
                 HideWaitingOpponent("本地撤回邀约 " + id);   // 会话454：撤回即收起等待窗（点窗上「取消」时 wrapper 已先关过 ⇒ 这里只清引用）
@@ -972,10 +1047,13 @@ namespace CardPresentation
             }
             if (!CloudOnlineNow)
             {
+                // 会话469：离线时用户点了取消 ⇒ 本地已复位但 cancel 发不出去；记入待清理，重连后自动补发并按服务器终态收口。
+                if (meta != null) RememberAbandonedMeta(meta, "本地撤回时离线");
                 _lastError = "cancel:offline";
-                Debug.LogWarning(LogPrefix + "duel.cancel 未发送：自有云不在线（id=" + id + "；本地状态已复位，服务端邀请将按 TTL 过期）");
+                Debug.LogWarning(LogPrefix + "duel.cancel 未发送：自有云不在线（id=" + id + "；本地状态已复位，重连后补撤回）");
                 return;
             }
+            if (meta != null) _cancelMeta[id] = meta;
             _cancelSentIds.Add(id);
             _cancelCount++;
             string body = JsonUtility.ToJson(new DuelCancelRequest { id = id });
@@ -990,6 +1068,10 @@ namespace CardPresentation
 
         static void OnCancelResult(string id, SocialCloudResult r)
         {
+            AbandonedOutgoing orphan;
+            _abandonedById.TryGetValue(id, out orphan);
+            AbandonedOutgoing meta;
+            _cancelMeta.TryGetValue(id, out meta);
             if (r != null && r.Success)
             {
                 var resp = ParseJson<InvitationResponseDto>(r.ResponseJson);
@@ -998,6 +1080,7 @@ namespace CardPresentation
                     var view = InvitationView.From(resp.invitation);
                     _known[id] = view;
                     Debug.Log(LogPrefix + "duel.cancel 已确认：id=" + id + " state=" + view.State + " already=" + resp.already + "（本地状态此前已复位）");
+                    if (orphan != null) ResolveAbandonedInvite(orphan, view.State == "pending" ? "cancelled" : view.State, "cancel_ack");
                 }
                 else
                 {
@@ -1007,8 +1090,255 @@ namespace CardPresentation
             }
             string code = r != null ? (string.IsNullOrEmpty(r.Code) ? "error" : r.Code) : "exception";
             _lastError = "cancel:" + code;
-            Debug.LogWarning(LogPrefix + "duel.cancel 未确认：id=" + id + " code=" + code + "（本地状态已复位；服务端邀请将按 TTL 过期）");
+            // 会话469：取消被拒若是「邀请已不在 pending」（duel_not_pending / duel_expired / invitation_not_found）⇒ 不是传输失败，
+            // 而是对方已接受/拒绝/已过期或已不存在：按服务器终态如实收口（发出方不能再被提示「撤回未送达，将按 TTL 过期」）。
+            string terminal = TerminalStateFromCancelError(code, r);
+            if (terminal.Length > 0)
+            {
+                InvitationView known;
+                _known.TryGetValue(id, out known);
+                InvitationView tv = BuildTerminalView(id, terminal, "server:" + code, known, orphan ?? meta);
+                tv.UpdatedSeq = Math.Max(tv.UpdatedSeq, (known != null ? known.UpdatedSeq : 0) + 1);
+                _known[id] = tv;
+                _cancelMeta.Remove(id);
+                if (orphan != null) { ResolveAbandonedInvite(orphan, terminal, "cancel_rejected:" + code); return; }
+                _lastResolvedInvitationId = id;
+                _lastResolvedState = terminal;
+                _outgoingResolved++;
+                string who = tv.TargetName();
+                string modeName = ModeDisplay(tv.Mode);
+                string notice;
+                switch (terminal)
+                {
+                    case "accepted": notice = "「" + who + "」已接受你的" + modeName + "挑战（自有云信令；联机对局开局暂缓）"; Toast(notice); break;
+                    case "declined": notice = "「" + who + "」拒绝了你的" + modeName + "挑战（自有云信令）"; Toast(notice); break;
+                    case "expired": notice = "给「" + who + "」的" + modeName + "挑战邀请已过期，未撤回（自有云信令）"; Toast(notice); break;
+                    default: notice = "给「" + who + "」的" + modeName + "挑战邀请已是终态 " + terminal + "（自有云信令）"; Toast(notice); break;
+                }
+                Debug.Log(LogPrefix + "duel.cancel 被服务器按终态拒绝（id=" + id + " code=" + code + " state=" + terminal + "）⇒ 不是撤回成功、也不是传输失败；已按服务器终态收口：" + notice);
+                return;
+            }
+            Debug.LogWarning(LogPrefix + "duel.cancel 未确认：id=" + id + " code=" + code + "（本地状态已复位；服务端邀请将按 TTL 过期，重连后按终态对账）");
+            if (orphan != null)
+            {
+                // 重连清理的撤回未确认（超时/网络/5xx）：保留待清理项，允许下一轮轮询节拍重试。
+                _cancelSentIds.Remove(id);
+                _cancelMeta.Remove(id);
+                Debug.LogWarning(LogPrefix + "重连清理 duel.cancel 未确认（id=" + id + " code=" + code + "）⇒ 保留待清理项，" + PollIntervalSeconds + "s 后随轮询重试，并按 inbox 服务器终态对账");
+                return;
+            }
             ToastError("撤回邀请未送达服务器（" + code + "）；本地已复位（自有云信令）");
+        }
+
+        /// <summary>duel.cancel 的语义错误码 → 服务器终态；非终态（超时/网络/401/5xx/其他）返回 ""。优先用错误信封里的 `state`（social_v2.py ApiError.extra 顶层字段）。</summary>
+        static string TerminalStateFromCancelError(string code, SocialCloudResult r)
+        {
+            string c = (code ?? "").Trim().ToLowerInvariant();
+            string srvState = "";
+            try
+            {
+                if (r != null && !string.IsNullOrEmpty(r.ResponseJson))
+                {
+                    var err = ParseJson<InvitationResponseDto>(r.ResponseJson);
+                    if (err != null && !string.IsNullOrEmpty(err.state)) srvState = err.state.Trim().ToLowerInvariant();
+                }
+            }
+            catch (Exception) { }
+            if (c == "duel_expired") return "expired";
+            if (c == "duel_not_pending")
+            {
+                if (srvState == "accepted" || srvState == "declined" || srvState == "cancelled" || srvState == "expired") return srvState;
+                return "closed";
+            }
+            if (c == "invitation_not_found") return "expired";
+            return "";
+        }
+
+        static string TargetName(this InvitationView v)
+        {
+            if (v == null) return "";
+            if (!string.IsNullOrEmpty(v.ToName)) return v.ToName;
+            if (!string.IsNullOrEmpty(v.ToPid)) return v.ToPid;
+            return "";
+        }
+
+        static InvitationView BuildTerminalView(string id, string state, string resolvedBy, InvitationView known, AbandonedOutgoing meta)
+        {
+            InvitationView tv = known != null
+                ? known.CloneAs(state, resolvedBy, known.UpdatedSeq)
+                : new InvitationView { Id = id ?? "", State = state ?? "", ResolvedBy = resolvedBy ?? "" };
+            tv.State = state ?? "";
+            tv.ResolvedBy = resolvedBy ?? "";
+            if (meta != null)
+            {
+                if (string.IsNullOrEmpty(tv.ToName)) tv.ToName = meta.TargetName ?? "";
+                if (string.IsNullOrEmpty(tv.Mode)) tv.Mode = meta.Mode ?? "";
+                if (string.IsNullOrEmpty(tv.FromPid)) tv.FromPid = meta.OwnerPid ?? "";
+            }
+            return tv;
+        }
+
+        static string OwnerOf(string id)
+        {
+            if (!string.IsNullOrEmpty(id))
+            {
+                InvitationView v;
+                if (_known.TryGetValue(id, out v) && v != null && !string.IsNullOrEmpty(v.FromPid)) return v.FromPid;
+            }
+            return _sessionPid ?? CurrentPid();
+        }
+
+        // ============================================================ 🔶 会话469：放弃的外发邀请（断线清理 / 异常 Reset / 离线取消）
+
+        static void RememberAbandoned(string id, string ownerPid)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            string owner = !string.IsNullOrEmpty(ownerPid) ? ownerPid : OwnerOf(id);
+            RememberAbandonedMeta(new AbandonedOutgoing { Id = id, OwnerPid = owner, TargetName = _activeOutTargetName ?? "", Mode = _activeOutMode ?? "" }, "放弃");
+        }
+
+        static void RememberAbandonedMeta(AbandonedOutgoing meta, string why)
+        {
+            if (meta == null || string.IsNullOrEmpty(meta.Id) || _abandonedById.ContainsKey(meta.Id)) return;
+            if (string.IsNullOrEmpty(meta.OwnerPid)) meta.OwnerPid = OwnerOf(meta.Id);
+            _abandoned.Add(meta);
+            _abandonedById[meta.Id] = meta;
+            Debug.LogWarning(LogPrefix + "邀请 " + meta.Id + "（对手 " + (meta.TargetName ?? "") + " · " + (meta.Mode ?? "") + "）记入待重连清理（" + why + "）：重连后若仍是同一账号 pid 将补发 duel.cancel，并按服务器终态收口");
+        }
+
+        /// <summary>重连换了账号：丢掉不属于当前 pid 的待清理项（⛔ 不拿新账号的令牌去取消旧账号的邀请）。</summary>
+        static void PruneAbandonedForPid(string pid)
+        {
+            if (_abandoned.Count == 0) return;
+            for (int i = _abandoned.Count - 1; i >= 0; i--)
+            {
+                var a = _abandoned[i];
+                if (a == null) { _abandoned.RemoveAt(i); continue; }
+                if (string.Equals(a.OwnerPid, pid, StringComparison.Ordinal)) continue;
+                _abandoned.RemoveAt(i);
+                _abandonedById.Remove(a.Id);
+                Debug.LogWarning(LogPrefix + "待清理邀请 " + a.Id + " 属于旧账号 pid=" + (a.OwnerPid ?? "<空>") + "，当前 pid=" + pid + " ⇒ 丢弃跟踪（不跨账号撤回；原邀请由服务器 TTL 过期）");
+            }
+        }
+
+        /// <summary>重连后对同一账号的待清理外发邀请补发 duel.cancel（每 id 只发一次）。</summary>
+        static void FlushAbandonedOutgoing(string pid)
+        {
+            if (_abandoned.Count == 0 || !CloudOnlineNow) return;
+            var copy = new List<AbandonedOutgoing>(_abandoned);
+            for (int i = 0; i < copy.Count; i++)
+            {
+                var a = copy[i];
+                if (a == null || !string.Equals(a.OwnerPid, pid, StringComparison.Ordinal)) continue;
+                if (_cancelSentIds.Contains(a.Id)) continue;
+                _cancelMeta[a.Id] = a;
+                _cancelSentIds.Add(a.Id);
+                _cancelCount++;
+                string body = JsonUtility.ToJson(new DuelCancelRequest { id = a.Id });
+                Debug.Log(LogPrefix + "duel.cancel → id=" + a.Id + "（🔶 会话469 重连清理：断线前已放弃的邀请，向服务器补撤回；终态以回包/inbox 为准，不开局）");
+                string id = a.Id;
+                try { SocialCloudRuntime.Post(SocialCloudOps.DuelCancel, body, delegate(SocialCloudResult r) { OnCancelResult(id, r); }); }
+                catch (Exception e)
+                {
+                    Debug.LogWarning(LogPrefix + "duel.cancel（重连清理）派发异常 " + e.GetType().Name + "（id=" + id + "）");
+                    OnCancelResult(id, null);
+                }
+            }
+        }
+
+        /// <summary>放弃的外发邀请按服务器终态收口（来自 cancel 回包 / cancel 拒绝里的 state / 重连 inbox 终态）。幂等：已收口则忽略。</summary>
+        static void ResolveAbandonedInvite(AbandonedOutgoing orphan, string state, string source)
+        {
+            if (orphan == null || !_abandonedById.ContainsKey(orphan.Id)) return;
+            _abandonedById.Remove(orphan.Id);
+            _abandoned.Remove(orphan);
+            _cancelMeta.Remove(orphan.Id);
+            _cancelSentIds.Remove(orphan.Id);
+            _abandonedResolvedCount++;
+            _lastResolvedInvitationId = orphan.Id;
+            _lastResolvedState = state;
+            _outgoingResolved++;
+            string who = orphan.TargetName ?? "";
+            string modeName = ModeDisplay(orphan.Mode);
+            Debug.Log(LogPrefix + "放弃的外发邀请 " + orphan.Id + "（对手 " + who + " · " + (orphan.Mode ?? "") + "）经 " + source + " 收口 → " + state + "（重连清理；不开局）");
+            if (state == "accepted")
+            {
+                string notice = "「" + who + "」已接受你的" + modeName + "挑战（自有云信令；联机对局开局暂缓）";
+                Toast(notice);
+                Debug.Log(LogPrefix + "放弃后仍被接受的邀请已如实告知：" + notice);
+            }
+            else if (state == "declined")
+            {
+                Toast("「" + who + "」拒绝了你的" + modeName + "挑战（自有云信令）");
+            }
+        }
+
+        // ============================================================ 🔶 会话469：本地到期看门狗（只兜底；服务器终态优先）
+
+        /// <summary>用服务器时基（`inbox.serverTime` 校正）比较 `expiresAtMs`。仅处理仍 pending 的活动外发邀请与收到的挂起邀请；本地收口标 `resolvedBy=local_ttl`。</summary>
+        static void CheckLocalDeadlines()
+        {
+            if (!CloudOnlineNow) return;
+            if (!_serverClockSynced) return;     // 尚未用 inbox.serverTime 校正 ⇒ 不拿未校正的本地时钟判服务器邀请到期
+            long nowServer = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + _serverOffsetMs;
+            string active = _activeOutInvitationId;
+            if (!string.IsNullOrEmpty(active))
+            {
+                InvitationView v;
+                if (_known.TryGetValue(active, out v) && v != null && v.State == "pending" && v.ExpiresAtMs > 0 && nowServer >= v.ExpiresAtMs + LocalExpiryGraceMs)
+                {
+                    var tv = v.CloneAs("expired", LocalTtlResolver, v.UpdatedSeq);
+                    _known[active] = tv;
+                    _localExpiryCount++;
+                    Debug.LogWarning(LogPrefix + "本地到期看门狗（外发）：邀请 " + active + " expiresAtMs=" + v.ExpiresAtMs + " 服务器时基≈" + nowServer
+                                     + " 已过有效期 +" + LocalExpiryGraceMs + "ms 仍未收到服务器终态 ⇒ 本地按 expired 收口并收起等待窗（后续以 inbox 服务器终态为准）");
+                    ResolveOutgoing(tv);
+                }
+            }
+            if (_pendingById.Count > 0)
+            {
+                List<string> due = null;
+                foreach (var kv in _pendingById)
+                {
+                    InvitationView v;
+                    if (kv.Value == null || !_known.TryGetValue(kv.Key, out v) || v == null || v.State != "pending") continue;
+                    if (v.ExpiresAtMs <= 0 || nowServer < v.ExpiresAtMs + LocalExpiryGraceMs) continue;
+                    if (due == null) due = new List<string>();
+                    due.Add(kv.Key);
+                }
+                if (due == null) return;
+                for (int i = 0; i < due.Count; i++)
+                {
+                    string id = due[i];
+                    InvitationView v; PracticeChallenge c;
+                    if (!_pendingById.TryGetValue(id, out c) || c == null) continue;
+                    if (!_known.TryGetValue(id, out v) || v == null || v.State != "pending") continue;
+                    var tv = v.CloneAs("expired", LocalTtlResolver, v.UpdatedSeq);
+                    _known[id] = tv;
+                    _localExpiryCount++;
+                    RemoveLocalPending(id);
+                    string notice = "「" + (c.PlayerName ?? "") + "」的" + ModeDisplay(c.ModeKey) + "挑战邀请已过期（自有云信令）";
+                    Toast(notice);
+                    Debug.LogWarning(LogPrefix + "本地到期看门狗（收到）：邀请 " + id + " expiresAtMs=" + v.ExpiresAtMs + " 服务器时基≈" + nowServer
+                                     + " 已过有效期 +" + LocalExpiryGraceMs + "ms 仍未收到服务器终态 ⇒ 本地按 expired 收口、移出挂起队列：" + notice);
+                }
+            }
+        }
+
+        /// <summary>本地看门狗先落的 local_ttl 临时终态被服务器权威终态覆盖时：记录；若权威终态不是 expired 或对方已接受/拒绝则如实提示。</summary>
+        static void NoteAuthoritativeAfterLocalTtl(InvitationView view, InvitationView provisional, bool own, string source)
+        {
+            Debug.Log(LogPrefix + "收到服务器权威终态覆盖本地到期看门狗的临时终态：id=" + view.Id + " 本地=" + provisional.State + " → 服务器=" + view.State + "（source=" + source + "）");
+            if (!own) return;
+            if (view.State == "accepted")
+            {
+                string notice = "「" + view.TargetName() + "」已接受你的" + ModeDisplay(view.Mode) + "挑战（自有云信令；联机对局开局暂缓）";
+                Toast(notice);
+            }
+            else if (view.State == "declined")
+            {
+                Toast("「" + view.TargetName() + "」拒绝了你的" + ModeDisplay(view.Mode) + "挑战（自有云信令）");
+            }
         }
 
         // ============================================================ 收到方：接受 / 拒绝（只回执，⛔ 不调用 TryChallengeMatchStart）
@@ -1245,6 +1575,9 @@ namespace CardPresentation
             {
                 string id = _activeOutInvitationId;
                 string who = _activeOutTargetName;
+                string mode = _activeOutMode;
+                // 会话469：本地放弃 ≠ 服务器已取消；记入待清理，重连（同一 pid）后补 duel.cancel 并按服务器终态如实告知。
+                RememberAbandonedMeta(new AbandonedOutgoing { Id = id, OwnerPid = OwnerOf(id), TargetName = who ?? "", Mode = mode ?? "" }, "会话离线/换号：" + reason);
                 _activeOutInvitationId = null;
                 ClearActiveOutMeta();
                 bool settled = ChallengeManager.CloudSettleOutgoing(id, reason);

@@ -54,6 +54,23 @@ namespace CardPresentation
         /// <summary>本次提交的账号名（仅用于回包 Name 为空时的回退显示；⛔ 不存密码）。</summary>
         string _cloudLoginSubmittedName = "";
         string _cloudRegisterSubmittedName = "";
+        /// <summary>🆕 会话469：本次登录提交前是否释放过旧账号（A）的在线云会话（A→B 直换 / 同号重登）；失败时须还原 A。</summary>
+        bool _cloudSwitchPrevReleased;
+
+        /// <summary>🆕 会话469：登录/预取/提交任一步失败时还原切号前的旧账号云会话（只还原一次；没有暂存则无操作）。</summary>
+        void CloudRollbackDirectSwitchIfNeeded(string why)
+        {
+            if (!_cloudSwitchPrevReleased) return;
+            _cloudSwitchPrevReleased = false;
+            try
+            {
+                AccountSessionController.RollbackDirectAccountSwitch(delegate(bool ok)
+                {
+                    Debug.Log("[Settings][SocialCloud] 直换/重登失败（" + (why ?? "") + "）⇒ 旧账号云会话还原=" + ok + "（产品身份与本地档从未切换）");
+                });
+            }
+            catch (Exception e) { Debug.LogWarning("[Settings][SocialCloud] 还原旧账号云会话异常：" + e.GetType().Name); }
+        }
 
         // ============================================================ 入口（由 SettingsWindow.cs 的 `if (SocialCloudRuntime.Enabled)` 小分支调用）
 
@@ -123,10 +140,16 @@ namespace CardPresentation
 
             _cloudLoginInFlight = true;
             _cloudLoginSubmittedName = name;
+            _cloudSwitchPrevReleased = false;
             BeginLoginWaiting();   // 原版等待态：白字 TryingToLogin + 齿轮亮 + 两输入框与登录钮不可交互
             Debug.Log("[Settings][SocialCloud] 🔶 account.login -> 请求在途（nameLen=" + name.Length + "）；TickLoginWait 已暂停离线 0.6s 收尾");
             try
             {
+                // 🆕 会话469 · A→B 直换（不经游客）：运行时不接受在线态再 Login（already_online）。
+                //   已登录账号 A 时先把 A 的运行时令牌暂存内存并释放 A 的云会话（产品身份 A 的本地档/保管箱都不动）；
+                //   新账号登录成功由 AcceptLogin 提交切换；任一步失败 → CloudRollbackDirectSwitchIfNeeded 还原 A。
+                if (AccountGuestPolicy.Active && AccountIdentityStore.IsLoggedIn && !string.IsNullOrEmpty(name))
+                    _cloudSwitchPrevReleased = AccountSessionController.BeginDirectAccountSwitch();
                 // 回调可能在 Login 内同步到达（本地拒绝/假传输）；闸已先置 true 且等待态已亮。
                 SocialCloudRuntime.Login(name, pw, CloudOnLoginResult);
             }
@@ -136,6 +159,7 @@ namespace CardPresentation
                 _cloudLoginSubmittedName = "";
                 LoginShowMessage(CloudMsgOffline, Color.red);
                 Debug.LogWarning("[Settings][SocialCloud] 🔶 account.login 派发异常 " + e.GetType().Name + " -> 离线失败提示，窗保持打开、未写账号态");
+                CloudRollbackDirectSwitchIfNeeded("dispatch-exception");
             }
         }
 
@@ -306,6 +330,7 @@ namespace CardPresentation
                                 string msg = plan != null && !string.IsNullOrEmpty(plan.ErrorMessage) ? plan.ErrorMessage : "云端存档暂时读不到，账号未切换，请稍后重试";
                                 Debug.LogWarning("[Settings][SocialCloud] 云存档预取未通过 code=" + code + " ⇒ 保持原身份/原档，回滚本次新云会话");
                                 try { SocialCloudRuntime.Logout(); } catch (Exception) { }   // 尚未写 DPAPI 令牌/身份；只撤运行时新会话
+                                CloudRollbackDirectSwitchIfNeeded("prepare-plan-" + code);
                                 try { if (this != null) LoginShowMessage(msg, Color.red); } catch (Exception) { }
                                 return;
                             }
@@ -314,6 +339,7 @@ namespace CardPresentation
                             {
                                 Debug.LogWarning("[Settings][SocialCloud] 云存档预取后提交登录异常：" + e.GetType().Name);
                                 try { SocialCloudRuntime.Logout(); } catch (Exception) { }
+                                CloudRollbackDirectSwitchIfNeeded("commit-exception");
                                 try { if (this != null) LoginShowMessage("登录切换失败，已保持原身份，请稍后重试", Color.red); } catch (Exception) { }
                             }
                         });
@@ -323,6 +349,7 @@ namespace CardPresentation
                         _cloudLoginInFlight = false;
                         Debug.LogWarning("[Settings][SocialCloud] 云存档预取派发异常：" + e.GetType().Name + " ⇒ 保持原身份/原档");
                         try { SocialCloudRuntime.Logout(); } catch (Exception) { }
+                        CloudRollbackDirectSwitchIfNeeded("prepare-dispatch-exception");
                         LoginShowMessage("云端存档暂时读不到，账号未切换，请稍后重试", Color.red);
                     }
                     return;
@@ -341,6 +368,7 @@ namespace CardPresentation
                 {
                     LoginShowMessage("云游客会话不是账号登录，请使用玩家名与密码登录", Color.red);
                     try { SocialCloudRuntime.Logout(); } catch { }
+                    CloudRollbackDirectSwitchIfNeeded("guest-result");
                     return;
                 }
                 string errMsg;
@@ -348,9 +376,13 @@ namespace CardPresentation
                 if (outcome == AccountLoginOutcome.Failed)
                 {
                     Debug.LogWarning("[Settings][SocialCloud] account.login 成功回包但账号未切换：" + (errMsg ?? "?") + " ⇒ 保持原身份/原档");
+                    CloudRollbackDirectSwitchIfNeeded("accept-failed");
                     LoginShowMessage(string.IsNullOrEmpty(errMsg) ? "登录失败，请稍后重试" : errMsg, Color.red);
                     return;
                 }
+                // 🆕 会话469：新账号已提交（或同号热更新）⇒ 清掉直换暂存（旧账号内存令牌不留）。
+                AccountSessionController.ClearDirectAccountSwitch();
+                _cloudSwitchPrevReleased = false;
                 string cloudTag = plan == null ? "" : (plan.AppliedCloud ? ("；云存档已应用 rev=" + plan.Rev + " files=" + plan.FileCount + (string.IsNullOrEmpty(plan.BackupName) ? "" : (" 旧本地备份=" + plan.BackupName))) : (plan.CloudHadSave ? "；云存档已预取" : "；云端无档（新账号档，不复制游客档）"));
                 Debug.Log("[Settings][SocialCloud] account.login 成功：pid=" + (r.Pid ?? "") + " guest=" + r.IsGuest + " outcome=" + outcome
                           + (outcome == AccountLoginOutcome.Restarting ? "（身份已提交，受控重启/手动重开兜底）" : "（同号热更新或自检模式）") + cloudTag);
@@ -380,6 +412,7 @@ namespace CardPresentation
             }
             bool transport = CloudIsTransportFailure(r);
             string msg = CloudAuthFailureMessage(r, false);
+            CloudRollbackDirectSwitchIfNeeded("login-failed:" + code);
             LoginShowMessage(msg, Color.red);
             Debug.LogWarning("[Settings][SocialCloud] 🔶 account.login 失败：code=" + code + " http=" + http + " mode=" + mode + (transport ? " -> 无法连接自有云，离线游客回退（未写账号态）" : " -> 被拒绝（未写账号态）"));
         }

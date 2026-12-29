@@ -63,14 +63,15 @@ public static class PoolCardGridAssertE6
     const float OrigCardBodyY1 = 6.2f, OrigCardBodyY2 = 505.8f;   // `2DCard` y ⇒ 高 499.70
     /// <summary>卡位高 ÷ 格高 = **1 − 0.09966714 = 0.90033**（`/Counter` 的 `m_AnchorMax.y` = 条顶 ⇒ 卡位 = 格减条顶）。</summary>
     /// <summary>⚠️ `2DCard` 的 499.70/512 = 0.9760 是**含投影外框**占格高的比，⛔ 不能当可见卡高（2026-10-25 那版就是拿它当卡框）。</summary>
-    const float OrigCardBoxRatio = 1f - OrigCntMaxY;   // 0.90033
+    // 🔴 会话469（SHELL-COLL-002 · A-01 原版动态）订正：卡体 = 整格（原 1−OrigCntMaxY=0.90033 已作废；s452/s455 orig 宝石中心 y419.5 吻合整格）
+    const float OrigCardBoxRatio = 1f;   // 整格
     /// <summary>卡体渲染宽 ÷ 格宽 = 原版 `2DCard` 的宽高比（x 18→332 ÷ y 6.2→505.8 = 314 ÷ 499.6）× 卡位高 ÷ 格宽 ⇒ **≈0.8278**（实测卡体 0.8274，差 0.0004 来自 `CardView` 宽高比的第 4 位）。</summary>
     const float OrigCardWRatio = ((OrigCardBodyX2 - OrigCardBodyX1) / (OrigCardBodyY2 - OrigCardBodyY1)) * OrigCardBoxRatio * OrigCellH / OrigCellW;   // 0.8278
     /// <summary>卡底距格底 = 条顶距 = `0.09966714 × 384` = **38.272px**（卡顶贴格顶、卡底贴条顶）。</summary>
-    const float OrigCardBottomGap = OrigCntMaxY * OrigCellH;   // 38.272
+    const float OrigCardBottomGap = 0f;   // 会话469：整格 ⇒ 卡底=格底（旧 38.272 作废）
     /// <summary>卡底**压进张数条**的高度 = 卡底(条顶) − 条顶 = **0** —— 原版实拍：卡框金属底边完整露在红条之上。
     /// 🧨 判别式：卡位若退回整格（2026-10-25 那版）⇒ 本文件 ②/③ 全红。</summary>
-    const float OrigCardOverlap = 0f;                         // 0（卡底正好落在条顶）
+    const float OrigCardOverlap = OrigCntMaxY * OrigCellH;   // 会话469：卡底伸入 CounterH=38.272（原版动态重叠）
     /// <summary>比值容差：**必须窄** —— 「按整格」那版会给宽比 0.8969 / 高比 0.9760（本版 0.8274 / 0.90033）
     /// 两者差 0.070 / 0.076 ⇒ 容差 0.005 只吸收取整与 `CardView` 宽高比的第 5 位。</summary>
     const float RatioTol = 0.005f;
@@ -132,8 +133,8 @@ public static class PoolCardGridAssertE6
         //   🧨 灭自证：把 `CardsCardRect` 改回 `return cell;`（2026-10-25 那版）⇒ 本条下沿回格底 ⇒ 红；
         //      只把卡缩小而位置框仍整格（卡心在格心）⇒ ③ 的「卡底 = 条顶」同样红。两条**结构互斥**，不可能一起改绿。
         //   卡心随位置框落在卡位中心（= 格心 − 条顶/2）—— `SetPose` 按这块框摆，⛔ 别再按整格算。
-        MenuCheck.True(s, Mathf.Abs(cardR.y1 - c0.y1) < 1e-3f && Mathf.Abs(cardR.y2 - (c0.y2 - OrigCounterH)) < 1e-3f,
-                       "★ 卡块位置框的**上沿 = 格上沿、下沿 = 条顶**（= 格高 − 张数条；⛔ 不是 2026-10-25 那版「整格」）");
+        MenuCheck.True(s, Mathf.Abs(cardR.y1 - c0.y1) < 1e-3f && Mathf.Abs(cardR.y2 - c0.y2) < 1e-3f,
+                       "★[469] 卡块位置框 = **整格**（上沿 = 格上沿、下沿 = 格底；原版动态订正，旧 B117「下沿=条顶」作废）");
 
         // ---------------------------------------------------------------- ③ 活对象（只在有窗口时）
         if (win == null) return;

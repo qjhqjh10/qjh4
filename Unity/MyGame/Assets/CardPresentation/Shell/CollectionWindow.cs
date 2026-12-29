@@ -286,10 +286,21 @@ namespace CardPresentation
         /// <para>⇒ 这里回到 `W11` 那条几何（**不是**退回 W11 的错缩放 —— 缩放见 `RebuildCardsCells`，
         /// 取 `(CardsCellH − CardsCounterH) ÷ (CardView.Height × 108)`，与 `DeckRuntime.Pool.CardScale` **同一条**）。
         /// ⛔ 别再把这一句改回 `return cell;`：那会让卡底压进红条 33.6px（真机 2026-11-03 实证）。</para>
-        /// <para>判据全文 → `资料/完全复刻/判据/B117-GC_界面四条.md` §GC-2 ＋ `判据/B117-WCOLL_收藏卡格.md`。</para></summary>
+        /// <para>判据全文 → `资料/完全复刻/判据/B117-GC_界面四条.md` §GC-2 ＋ `判据/B117-WCOLL_收藏卡格.md`。</para>
+        /// <para>🔴 **会话469（SHELL-COLL-002 · A-01 动态对拍复核）再次订正**：上面 B117 的「卡位 = 格 − 条」**不是原版**。
+        /// 原版动态两次独立新采（`_tmp_view/s452_accept/orig/11_cards.png` 16:00 与 `_tmp_view/s455_orig/golden/11_orig_张牌.png` 21:42，
+        /// 均原版二进制 + 假服务端、1600×900）逐像素一致：第一行中央稀有度宝石亮绿像素框 = **x381…401 · y410…429**（中心 391,419.5），
+        /// 第二行 = y730…749（行距 320.0）；反推原版卡体缩放 = 格高满高（卡心 = 格心 y≈289.9 屏），红条 `Counter` 与卡框底**重叠**、
+        /// 宝石压在条的上沿之上，**不是**「金属底边完整露在红条之上」。B117 依据的是一张静态参考截图（还带滤镜/缩放不确定性）。
+        /// 会话457 复刻最终 Player（DLL 10a4d5ff…）同场景宝石中心 = (391,392.5)：比原版高 **27px**，宽度 19 vs 21px ⇒ 卡体小 ~10%。
+        /// 原版 `CollectionCard.OnRectTransformDimensionsChange`（`d:/2/tools/decomp_full/CollectionCard__OnRectTransformDimensionsChange.c`）
+        /// 对**格子 RectTransform** 的 `sizeDelta.y` 做等比缩放，从未减去 Counter；原版同一 `Collection Card` 预制体同时用于张牌页与风格页，
+        /// 而风格页 `RebuildStyleCells` 一直按整格 384 反解缩放、实拍与原版对齐（标题白像素行 orig 440…462 vs rep 442…464）。
+        /// ⇒ 张牌页卡位/缩放回到**整格**（与风格页、原版两页同一口径）。`Counter` 的锚点/矩形**一个像素都未动**（`CardsCounterRect` 不变）。
+        /// 断言 → `Editor/B469_CollectionDiff_Assert.cs`（A 组）；旧 B117/PoolCardGridE6/HandE8/B97W6 的「格−条」期望同批按原版动态订正。</para></summary>
         public static PxRect CardsCardRect(PxRect cell)
         {
-            return new PxRect(cell.x1, cell.y1, cell.x2, cell.y2 - CardsCounterH);
+            return new PxRect(cell.x1, cell.y1, cell.x2, cell.y2);
         }
 
         // ============================================================ 🆕 2026-12-27（会话452 续）· 卡面「可升级」高亮
@@ -1968,19 +1979,19 @@ namespace CardPresentation
             for (int i = parent.childCount - 1; i >= 0; i--) DestroySafe(parent.GetChild(i).gameObject);
             CosmoCells.Clear();
 
-            var names = FilteredCosmoNames();
-            for (int i = 0; i < names.Length; i++)
+            var entries = FilteredCosmoItems();
+            for (int i = 0; i < entries.Count; i++)
             {
                 var r = CosmoScroll.Shift(CosmoCellRect(i));
                 if (!CosmoScroll.Intersects(r)) continue;
                 var cell = Node(parent, "CollectionCosmetic_" + i, r);
-                // 🔴 **2026-10-17（界面线 T25）**：名字先落成局部量 —— 下面那颗命中区的闭包要它。
-                //    `for (int i …)` 的 `i` **整轮共用一个变量**（点的时候循环早跑完了），
-                //    直接把 `names[i]` 写进 lambda = **永远点到最后一张**（静默错一张）。
-                var cbName = names[i];
+                // 会话469：按**条目**建格/点击（同图重复 SO 各自一条）；cbName 仅作图/几何键（同图同图），
+                // 身份走 cbEntry（so/uniqueId）。闭包捕局部 cbEntry，不捕循环变量 i。
+                var cbEntry = entries[i];
+                var cbName = cbEntry.name;
                 // 一格两层（**照原版兄弟序**）：底 = `Cardback Shadow SDF`（距离场，比卡背本体大一圈）、
                 // 面 = 卡背本体。两层**各自一个渲染队列**（`QPageSdf` < `QPageRow`）—— 见梯子那段的注释。
-                var tex = CardArt.Cosmetic(names[i]);
+                var tex = CardArt.Cosmetic(cbEntry.name);
                 Material hoverMat = null;      // 🆕 N70 P0-5：卡背悬停要拨的那颗 SDF 材质（`_Outline.a`）
                 if (tex != null)
                 {
@@ -1988,7 +1999,7 @@ namespace CardPresentation
                     //   `/…/Cardback Shadow SDF` = **-42.5,-70.87,337.5,550.8**（相对卡背格 250×405）、
                     //   锚点 (-0.17,-0.185)-(1.18,1.175)（**拉伸**）、pivot (.5,.5)、`Simple + preserveAspect`、`act=T`。
                     //   ⇒ 在格子坐标里就是「左 −42.5、下 −70.87、右 337.5、上 550.8」。
-                    var sdfTex = CardArt.CosmeticSdf(names[i]);
+                    var sdfTex = CardArt.CosmeticSdf(cbEntry.name);
                     var sdfBase = CardView.CardbackSdfMaterialBase();
                     if (sdfTex != null && sdfBase != null)
                     {
@@ -2039,7 +2050,7 @@ namespace CardPresentation
                         }
                     }
                     else if (sdfTex == null)
-                        Debug.LogWarning("[Collection] 卡背 SDF 取不到：" + names[i] + "_sdf"
+                        Debug.LogWarning("[Collection] 卡背 SDF 取不到：" + cbEntry.name + "_sdf"
                                        + "（跑 `工具/import_original_art.py --only-cardback-sdf --apply` 补）");
 
                     // 🔴 同上：卡背本体也走公共件（**整块在视口外 ⇒ 连节点都不建**，同原版 `RectMask2D` 的命中语义）
@@ -2062,7 +2073,7 @@ namespace CardPresentation
                 }
                 else
                 {
-                    Debug.LogWarning("[Collection] 卡背取不到：" + names[i]);
+                    Debug.LogWarning("[Collection] 卡背取不到：" + cbEntry.name);
                 }
                 // 🔴 **2026-10-17（界面线 T25）**：这里原来 `NotifyNotBuilt(...)`（「原版点它开哪个窗，普查标了「不确定」」）
                 //    —— **判据当天已定**：原版 `CardbackCollectionTab__OnItemSelected.c` = 构造
@@ -2073,8 +2084,9 @@ namespace CardPresentation
                 var cbHit = AddHit(cell, "Hit", r, QPageRow,
                        // 🆕 2026-10-25（R13）：同一条「列表忙就不选」（原版那道闸在 `CollectionDisplay<T>.Select`，
                        // 四个页签共用 ⇒ 卡背页也吃它）。判据 → `ListBusy`。
+                       // 🆕 会话469：按被点那一格的条目开资料（原版 OnItemSelected(item)）；不再按图名合并到首 SO。
                        () => { if (ListBusy(CosmoScroll)) return;
-                               WindowsManager.OpenItemDisplay(ItemDisplayWindow.ForCardback(cbName)); });
+                               WindowsManager.OpenItemDisplay(ItemDisplayWindow.ForCardback(cbEntry)); });
                 // 🆕 N70 P0-5：原版 `CollectionCosmetic.HoverHighlight` = 材质颜色 alpha 0.2s 补到 1/0。
                 AttachOutlineHover(cbHit, hoverMat); DisableClickSound(cbHit);   // 原版 `Collection Cosmetic.onClickSound = null` ⇒ **不响**
                 CosmoCells.Add(cell);
@@ -2165,24 +2177,43 @@ namespace CardPresentation
         /// 用 `HashSet&lt;string&gt;` 合并（会把 All_Ranked 等 10 格吞掉）。</summary>
         public static string[] FilteredCosmoNames()
         {
+            var items = FilteredCosmoItems();
+            var names = new string[items.Count];
+            for (int i = 0; i < items.Count; i++) names[i] = items[i].name;
+            return names;
+        }
+
+        /// <summary>🆕 会话469（SHELL-COLL-002）：`FilteredCosmoNames` 的**条目版**（同一过滤、同一原版显示序）。
+        /// 美容品格必须按**条目**（`CardbackTable.CollectionItems`）建与点击：同图重复 SO 各有自己的 `so/uniqueId`，
+        /// 原版 `OnItemSelected(item)` 传的就是被点那一格；只带图名会把 10 个重复格合并到首条 SO 的资料。</summary>
+        public static List<CardbackTable.Item> FilteredCosmoItems()
+        {
             var f = CosmoState.Filter;
-            string[] all = CardbackTable.CollectionNames(true);      // 原版收藏页序（243，含同图重复）
-            // 🔴 **2026-10-25（多选筛选）**：阵营**集合非空 ⇒ 并集**（原来只读单值 `Faction`，
-            //   多选接上之后单值字段是空的 ⇒ 这里不跟着改就会「点了筛不动」）。
-            //   顺序仍按源集合的原始序（= 原版收藏页序；同一阵营的重复项原样保留）。
+            var all = CardbackTable.CollectionItems(true);      // 原版收藏页序（243，含同图重复条目）
+            // 🔴 多选阵营非空 ⇒ 并集；顺序仍按源集合（原版收藏序），重复项原样保留。
             if (f.Factions != null && f.Factions.Count > 0)
             {
                 var want = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
                 foreach (var fac in f.Factions) if (!string.IsNullOrEmpty(fac)) want.Add(fac);
-                var outp = new List<string>();
-                for (int i = 0; i < all.Length; i++)
+                var outp = new List<CardbackTable.Item>();
+                for (int i = 0; i < all.Count; i++)
                 {
-                    var a = CardbackTable.ArmyOf(all[i]);          // 同图重复 SO 逐对核过阵营一致
-                    if (a != null && want.Contains(a)) outp.Add(all[i]);
+                    var it = all[i]; var a = it != null ? it.army : null;
+                    if (a != null && want.Contains(a)) outp.Add(it);
                 }
-                return outp.ToArray();
+                return outp;
             }
-            return CardbackTable.NamesFor(f.Faction, all);
+            if (!string.IsNullOrEmpty(f.Faction))
+            {
+                var outp = new List<CardbackTable.Item>();
+                for (int i = 0; i < all.Count; i++)
+                {
+                    var it = all[i]; var a = it != null ? it.army : null;
+                    if (a != null && string.Equals(a, f.Faction, System.StringComparison.OrdinalIgnoreCase)) outp.Add(it);
+                }
+                return outp;
+            }
+            return all;
         }
 
         /// <summary>🆕 A11：卡背页改完筛选 ⇒ 回到顶部 + 重设滚动区高 + 重画卡背格 + 重算空态。
@@ -2778,13 +2809,23 @@ namespace CardPresentation
                 BuildWatch.CellPhase("④ `SetFace` + `SetHighlight`（`SetFace` 是空操作）");
                 StyleCells.Add(v.transform);
                 _styleUsed.Add(v);
+                // 🆕 会话469（SHELL-COLL-002 · A-01 动态对拍）：风格页每格也有 `x{拥有数}` 红条底图（原版 `Collection Card/Content/Counter`）。
+                //   原版动态 `_tmp_view/s455_orig/golden/13_orig_风格.png`（s452 同）：七张风格卡下方全部有 `x7` 红条，
+                //   `Counter/Text (TMP)` 白像素行 y542…553 · x384…397（第 1 格）；结构 = 张牌页同位置 +789…? 视口上移量：
+                //   风格视口 y1 287.67 − 张牌视口 y1 155.9 = 131.77 设计 px → ×0.8333 = 109.8 屏 px；张牌页同字 x7 y432…443 +109.8 ≈ 541.8…552.8 ✓。
+                //   原版 `CardCollectionDisplay.SetCell`（`decomp_full/CardCollectionDisplay__SetCell.c:53-66`）对**每个** CollectionCard
+                //   都 `GetOwnedCount(card)` → `string.Format("x{0}")` → `CollectionCardCounter.Set`；风格页用的是同一个
+                //   `CardCollectionDisplay<T>`/`Collection Card`（`RebuildStyleCells` 头注自己也写着「用的是同一个 cell prefab」）。
+                //   ⇒ 复用张牌页同一个 `BuildCardsCounter`（同一份底图/锚点/字号/置灰）；显示的是该异画对应原卡的拥有数
+                //   （原版动态：张牌页 x7 与风格页 x7 同值）。旧注释「本页没有张数条」是早期误判，已作废。
+                BuildCardsCounter(cellT, i, r, card);
                 BuildCardsUpgradeHighlight(cellT, i, r, card);   // 🆕 452：异画格同族（可升级才叠；立绘/命中不变）
                 // 🆕 2026-10-23（`C3`）：异画格与卡池格同一颗 punch（原版同一个 `CollectionCard.SelectedHighlight`）。
                 var aHit = AddHit(parent, "AltArtHit_" + a.CardId, r, QPageRow,
                                   // 🆕 2026-10-25（R13）：同一条「列表忙就不选」（判据 → `ListBusy`）。
                                   () => { if (ListBusy(StyleScroll)) return; PunchCardCell(cellT); OpenCardDetail(card, a.Style); }, clickCue: CardClickCue);   // 🆕 会话452：风格页入口 ⇒ 大图初始即该异画（原版 `AlternateArtCardCollectionTab.OnItemSelected` → `ShowCard(异画卡)`）
                 AttachCardHover(aHit, v);      // 🆕 N70 P0-5：悬停描边 0.2s（同卡牌格）
-                BuildWatch.CellPhase("⑤ 命中区（`AddHit`；本页**没有**张数条）");
+                BuildWatch.CellPhase("⑤ 命中区（`AddHit`；张数条见上方 BuildCardsCounter · 会话469 起本页有）");
                 // 🆕 **2026-10-24（A18）**：入场动画 —— 与卡池页**同一条实现**（原版两页的格子都是
                 //   `CollectionCard` ⇒ `AnimateIn` 也是同一个方法；只有 `firstShow` 各自一份）。
                 if (animateIn)
@@ -7126,8 +7167,11 @@ namespace CardPresentation
         /// **同一条式子** —— 两页共用一份口径，⛔ 别再各写一个数（那正是 2026-10-25 分家的由来）。</para>
         /// <para>桌面 = `345.7278 ÷ 359.7804` = **0.960938**；小屏（格与条同时 ×1.5）**同值**。</para>
         /// <para>判据 → `资料/完全复刻/判据/B117-GC_界面四条.md` §GC-2 ＋ `判据/B117-WCOLL_收藏卡格.md`；
-        /// 断言 → `Editor/B117_WCOLL_Assert.cs`（`★②`）。</para></summary>
-        public static float CardsCardScale { get { return (CardsCellH - CardsCounterH) / (CardView.Height * 108f); } }
+        /// 断言 → `Editor/B117_WCOLL_Assert.cs`（已按会话469订正）。</para>
+        /// <para>🔴 **会话469（SHELL-COLL-002）订正**：改为**整格高**反解 —— 原版两页同一 `Collection Card` 预制体、同一 `OnRectTransformDimensionsChange`
+        /// （`localScale = sizeDelta.y × initialCardScale(150) ÷ initialHeight(512)`，sizeDelta.y = 格高）；桌面 = `384 ÷ (3.3313×108)` = **1.067323**，
+        /// 与风格页 `StyleCellH / (CardView.Height × 108f)` 逐位相同；小屏同值。旧 `(CellH−CounterH)` 值 0.960938 已证偏小（应验 → `B469_CollectionDiff_Assert` A）。</para></summary>
+        public static float CardsCardScale { get { return CardsCellH / (CardView.Height * 108f); } }
 
         // ============================================================ 🆕 2026-11-03（`B121-C1` · 收藏窗审计修复）
         //   本节全部**追加在类尾**：本文件 100+ 条账按 `文件:行号` 引用，新增成员一律放这里（CLAUDE.md §三）。

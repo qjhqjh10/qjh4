@@ -91,6 +91,23 @@ namespace CardPresentation
         public const string PriceButtonArt = "40K_button";
         public const string AvailableTerm = "MenuShop/Available";
 
+        // ---- 🆕 会话469（SHELL-SHOP-001 残留 · 454 观察）：价钮诊断计数 ----
+        //   454 N05 日志里 49 条「`40K_button` 取不到」/29 条「价钮命中区没建出来」全部发生在横滚重建时
+        //   **只露出一部分的格**上：`win.Rect` / `MenuDraw.Hit` 对被 `ViewportClip` 裁掉的矩形返回 null，
+        //   旧码把「被视口裁掉」误报成「贴图取不到 / 命中区建失败」。`40K_button` 实际一直在（同帧邻格照画）。
+        //   现在只把真缺图 / 真坏节点计进 `*Warnings` 并出声；裁切跳过计进 `*ClippedOutSkips`，不刷日志。
+        public static int PriceBgBuilt { get; private set; }
+        public static int PriceHitBuilt { get; private set; }
+        public static int PriceBgClippedOutSkips { get; private set; }
+        public static int PriceHitClippedOutSkips { get; private set; }
+        public static int PriceArtMissingWarnings { get; private set; }
+        public static int PriceHitBrokenWarnings { get; private set; }
+        public static void ResetDiagnosticsForTest()
+        {
+            PriceBgBuilt = 0; PriceHitBuilt = 0; PriceBgClippedOutSkips = 0; PriceHitClippedOutSkips = 0;
+            PriceArtMissingWarnings = 0; PriceHitBrokenWarnings = 0;
+        }
+
         // ---- 渲染队列（页内 3020–3033；Catalog 只在别的页用，不共页）----
         // 🆕 会话445（同 SHELL-SHOP-002）：价签内部严格分层 底图(3029) < 币种小图(3030) < 价格文字(3031) < 透明整卡命中(3032) < 价钮命中(3033)；
         //   旧码 icon 与 text 同在 3030（非遮挡，但把文字提一档后层次与 Catalog 一致、自检可统一断「图标高于底图且低于文字」）。
@@ -226,9 +243,22 @@ namespace CardPresentation
                 var pr = Map(cellRect, PriceButtonRect);
                 var pdr = Map(cellRect, PriceDisplayRect);
                 var priceBtn = MainMenuSubmenuWindow.Node(nbParent, "Price Display Button", pr);
-                var genericQ = win.Rect(priceBtn, PriceButtonArt, pr, "Generic UI Button", QOfferPriceBg, PriceButtonTint, true);
-                if (genericQ == null)
+                // 🆕 会话469：`win.Rect` 返回 null 有两档 —— ① `Art(PriceButtonArt)` 真取不到；② 贴图在，但本格只露出一部分、
+                //   价钮底图按 `keepAspect` 内接后的绘制框整块落在 `ViewportClip` 外 ⇒ `MenuDraw.Rect` 返回 null（原版 RectMask2D 同样不画）。
+                //   旧码把 ② 也报成「`40K_button` 取不到 ⇒ 缺底图」⇒ 每次横滚重建刷一批假告警。现在先单独取图：真缺才出声，裁切只计数。
+                var priceTex = win.Art(PriceButtonArt);
+                ImageQuad genericQ = null;
+                if (priceTex == null)
+                {
+                    PriceArtMissingWarnings++;
                     Debug.LogWarning("[Shop][BoosterOfferCell] 第 " + (idx + 1) + " 格 `" + o.Name + "` 的价格钮底图 `" + PriceButtonArt + "` 取不到 ⇒ 缺底图（不拿别的图顶替）");
+                }
+                else
+                {
+                    genericQ = win.DrawRect(priceBtn, priceTex, pr, "Generic UI Button", QOfferPriceBg, PriceButtonTint, true);
+                    if (genericQ != null) PriceBgBuilt++;
+                    else PriceBgClippedOutSkips++;   // 贴图在、quad 没建 = 被视口裁掉（不是缺图）
+                }
                 Transform genericNode = genericQ != null ? genericQ.transform : MainMenuSubmenuWindow.Node(priceBtn, "Generic UI Button", pr);
                 var pdNode = MainMenuSubmenuWindow.Node(genericNode, "Price Display", pdr);
 
@@ -297,10 +327,20 @@ namespace CardPresentation
                                        () => { if (onPriceClick != null) onPriceClick(); },
                                        genericQ, PriceButtonArt, clickCue: WindowSounds.PurchaseCue);
                 var wb = hit != null ? hit.GetComponent<WindowButton>() : null;
-                if (wb == null)
-                    Debug.LogWarning("[Shop][BoosterOfferCell] 第 " + (idx + 1) + " 格 `" + o.Name + "` 的价钮命中区没建出来 ⇒ 价钮点不动");
+                if (hit == null)
+                {
+                    // 🆕 会话469：`MenuDraw.Hit` 只在 `R ∩ (V − pad)` 为空时返回 null ⇒ 本格只露出价钮以外的那一段，
+                    //   价钮布局框整块在射线裁切框外（原版 RectMask2D 的 `IsRaycastLocationValid` 同样点不到）⇒ 正常跳过，不报错。
+                    PriceHitClippedOutSkips++;
+                }
+                else if (wb == null)
+                {
+                    PriceHitBrokenWarnings++;
+                    Debug.LogWarning("[Shop][BoosterOfferCell] 第 " + (idx + 1) + " 格 `" + o.Name + "` 的价钮命中节点在、但缺 WindowButton ⇒ 价钮点不动");
+                }
                 else
                 {
+                    PriceHitBuilt++;
                     if (iconQ != null) wb.TintOn(iconQ);
                     if (priceBlocked) wb.SetSoftDisabled(true);   // 原版禁用灰材质（Greyscale）；下面 Interactable=false 是硬禁（A3/A4）
                     wb.Interactable = !priceBlocked;

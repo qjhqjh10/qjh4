@@ -218,15 +218,21 @@ public static class SkirmishWindowAssertE15
             //   ⇒ 无值态 = **建完立刻藏**；同族先例 `LeaderboardWindow.cs:1007`。⇒ 下面 A7/A7b/A7c 断「节点在 + 藏住」。
             var cContent = Find(colOff, "Content");
             CheckTrue(cContent != null, "（前提 · A7）段位块 `Content` 在（下面两条按它的直接子件查，⛔ 不递归）");
-            CheckTrue(cContent != null && DirectChild(cContent, "Timer") != null && !DirectChild(cContent, "Timer").gameObject.activeSelf,
-                      "★ A7 `Content/Timer`（= `RankingDisplay.timerDisplay`）**节点在、整棵藏** —— "
-                    + "原版 `TryOpen` 的 `timerDisplay.gameObject.SetActive(activationType != 0)`（⛔ 不是不建）"
-                    + "｜🧨 改成不建 / 建了不藏 ⇒ 红");
+            // 🆕 会话469（SHELL-COLL-002 · A-01 原版动态）：非活动倒计时 ⇒ Content/Timer 露出钟图标+明文赛季截止「2027年2月28日」
+            //   （s455_orig/golden/21_orig_skirmish_window.png；s456 复刻此处空白是缺陷）。旧「整棵藏」断言按原版真值同步。
+            var classicTimerNode = cContent != null ? DirectChild(cContent, "Timer") : null;
+            var classicTimerLbl = classicTimerNode != null ? DirectChild(classicTimerNode, "Timer") : null;
+            var classicTimerLabel = classicTimerLbl != null ? classicTimerLbl.GetComponent<Label>() : null;
+            string wantSeasonText = MainMenuRuntime.GoldenDateText(LocalRankedLedger.SeasonEndMs);
+            CheckTrue(classicTimerNode != null && classicTimerNode.gameObject.activeSelf && classicTimerLabel != null && classicTimerLabel.Text == wantSeasonText,
+                      "★ A7[469] `Content/Timer`（= `RankingDisplay.timerDisplay`）**在且露**，文案 = 原版明文赛季截止「" + wantSeasonText + "」"
+                    + "（实得 active=" + (classicTimerNode != null && classicTimerNode.gameObject.activeSelf) + " text=" + (classicTimerLabel != null ? classicTimerLabel.Text : "<null>") + "）"
+                    + "｜🧨 整行藏 / 倒计时 `结束于：` / `--` ⇒ 红");
             Check(CountNamed(colOff, "Timer"), 2,
-                  "★ A7b 经典式左列**有 `Timer` 节点**（2 = 父件 `Content/Timer` ＋ 它同名的文字子件，两者都在、只是关着）"
-                + "｜🧨 退回「无值整棵不建」⇒ 数成 0 ⇒ 红；⚠️ 与 B3（活动期那颗 `Timer` **在**）并排 ⇒ 闸不是「恒不建」");
+                  "★ A7b 经典式左列**有 `Timer` 节点**（2 = 父件 `Content/Timer` ＋ 它同名的文字子件，均在场可见）"
+                + "｜🧨 退回「整棵不建」⇒ 数成 0 ⇒ 红");
             Check(CountNamed(colOff, "Timer Icon"), 1,
-                  "★ A7c 那颗 `Timer Icon`（`WF_icon_clock`）**也在** —— 同一棵子树一起建、一起藏"
+                  "★ A7c 那颗 `Timer Icon`（`WF_icon_clock`）**也在且可见**（与文字同在）"
                 + "｜🧨 退回「整棵不建」⇒ 数成 0 ⇒ 红");
             CheckTrue(DirectChild(skOff.transform, "Timer") == null,
                       "★ A8 **活动倒计时那颗 `Timer` 不在**（非活动期没有活动可倒计时；"

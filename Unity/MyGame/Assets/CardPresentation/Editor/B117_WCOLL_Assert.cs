@@ -131,29 +131,27 @@ public static class B117_WCOLL_Assert
         CheckNear(cardR.x1, cell.x1, 1e-3f, "A1 卡块左沿 = 格左沿（横向不动）");
         CheckNear(cardR.x2, cell.x2, 1e-3f, "A2 卡块右沿 = 格右沿（横向不动）");
 
-        // ---- ★① 本条的**核心**：卡框底不许越过条顶 ----
-        float overlap = cardR.y2 - barTopY;      // > 0 = 卡底压进条里
-        Check(overlap <= 1e-2f,
-              "A3 ★① 卡框底 **不压条**：`CardsCardRect(cell).y2` = " + cardR.y2.ToString("F3")
-            + " ≤ 条顶 " + barTopY.ToString("F3") + "（差值 " + overlap.ToString("F3") + " px ≤ 0）"
-            + "｜判据 = 原版实拍（卡框金属底边完整露在红条之上）＋ 卡组编辑窗同一条几何"
-            + "｜🧨 退回 `CardsCardRect(cell) => cell` ⇒ 差值 = +" + (cell.H * OrigCntMaxY).ToString("F2")
-            + " px ⇒ 本条红");
+        // ---- ★① 会话469 按原版动态订正：卡体 = 整格，卡框底与红条**重叠** CounterH ----
+        float overlap = cardR.y2 - barTopY;      // > 0 = 卡底伸到条的区域里（原版如此）
+        CheckNear(overlap, cell.H * OrigCntMaxY, 0.02f,
+              "A3 ★①[469] 卡框底**伸入条区** = CounterH：`CardsCardRect(cell).y2` = " + cardR.y2.ToString("F3")
+            + " − 条顶 " + barTopY.ToString("F3") + " = " + overlap.ToString("F3") + " px"
+            + "｜判据 = 原版动态两次新采（s452/s455 orig 11_cards.png）宝石中心 y419.5、红条 y426…446 与卡框底重叠"
+            + "｜旧 B117 的「≤0 不压条」已作废");
 
-        // ---- ★①b 卡块高 = 格高 − 条顶（比值只由 prefab 上锚点决定）----
-        CheckNear(cardR.H / cell.H, OrigCardBoxRatio, 1e-4f,
-                  "A4 ★①b 卡块高 ÷ 格高 = **0.90033286**（= 1 − 原版 `/Counter` 的 `m_AnchorMax.y` 0.09966714）"
-                + "｜🧨 旧实现 = 1.0（整格）⇒ 红");
+        // ---- ★①b 卡块高 = 整格高（原版 CollectionCard 对格子 sizeDelta.y 等比缩放）----
+        CheckNear(cardR.H / cell.H, 1f, 1e-6f,
+                  "A4 ★①b[469] 卡块高 ÷ 格高 = **1.000000**（整格；风格页同一预制体也是整格）");
 
-        // ---- 前提：卡块上沿贴格上沿（与卡组编辑窗 `cellTop + CardH/2` 同一条摆放）----
+        // ---- 前提：卡块上沿贴格上沿 ----
         CheckNear(cardR.y1, cell.y1, 1e-3f,
-                  "A5 卡块上沿 = 格上沿（卡从格顶往下量 —— 与 `DeckRuntime.Pool` 的 `cellTop + CardH/2` 同一摆放）");
+                  "A5 卡块上沿 = 格上沿");
 
-        // ---- 卡块高 + 条顶 = 格高 ⇒ 中间没有缝、也没有溢出 ----
+        // ---- 卡块下沿 = 格底（比条顶低 CounterH；重叠即原版长相）----
         float barTopH = cell.y2 - barTopY;       // 条顶离格底多高
-        CheckNear(cardR.H + barTopH, cell.H, 1e-2f,
-                  "A6 卡块高 + 条顶距 = 格高（" + cardR.H.ToString("F3") + " + " + barTopH.ToString("F3")
-                + " = " + cell.H.ToString("F3") + "）⇒ 卡底与条顶**严丝合缝**，⛔ 不许改成「留一条缝」");
+        CheckNear(cardR.y2, cell.y2, 1e-3f,
+                  "A6[469] 卡块下沿 = 格底（" + cardR.y2.ToString("F3") + "）；条顶距格底 " + barTopH.ToString("F3")
+                + " = 原版 Counter 上锚点（条本身未动）");
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════
@@ -173,36 +171,31 @@ public static class B117_WCOLL_Assert
         // ---- 渲染高（px）= 卡高（卡单位）× 108 × 世界缩放 ----
         float cardPx = CardView.Height * 108f * cardScale;
 
-        // 判据值 = 格高 × (1 − 原版上锚点)，⛔ 不是 `CardsCounterH` 那个属性读回来（那是拿实现证明实现）
-        float wantPx = cellH * OrigCardBoxRatio;
+        // 会话469：判据值 = **整格高**（原版 CollectionCard.OnRectTransformDimensionsChange 对格子 sizeDelta.y 等比缩放；动态实拍宝石中心/标题行为证）
+        float wantPx = cellH;
         CheckNear(cardPx, wantPx, 0.05f,
-                  "B1 ★② 卡渲染高 = 格高 × 0.90033286 = **" + wantPx.ToString("F3") + " px**"
-                + "（判据 = 原版 `/Counter` 的 `m_AnchorMax.y` 0.09966714，⛔ 不是我们自己的常量）");
+                  "B1 ★②[469] 卡渲染高 = 整格高 = **" + wantPx.ToString("F3") + " px**"
+                + "（判据 = 原版动态 s452/s455 orig 11_cards.png：宝石中心 y419.5 · 标题行 301…315 · 反推 scale≈cellH/(H×108)）");
 
-        // ---- 与卡组编辑窗**同式**：该窗的卡高也是 `CellH − CounterH`（它的格同为 262.5×384）----
-        //   桌面档两窗的格高相同（prefab 同值 ×1）⇒ 同一个卡高、同一个缩放；
-        //   两窗各写一个数才是 2026-10-25 分家的根因，所以这条比的是**绝对值**。
-        float deckCardPx = cellH - OrigCntMaxY * cellH;   // = 345.728（原版锚点 × 同一格高）
-        CheckNear(cardPx, deckCardPx, 0.05f,
-                  "B2 ★② 与卡组编辑窗 `DeckRuntime.Pool` **同值**：卡高 = 格高 − 条顶 = "
-                + deckCardPx.ToString("F3") + " px（该窗 `m.CardH = CellH − CounterH`、`m.CardScale = CardH ÷ (H×108)`）"
-                + "｜🧨 收藏页单独按 `CellH × 150/512` 反解 ⇒ 374.77 px ⇒ 差 29.04 px ⇒ 本条红");
+        // ---- 与风格页同一预制体同一条式子（风格页一直按 StyleCellH 反解且实拍对齐原版）----
+        float stylePx = CardView.Height * 108f * (CollectionWindow.StyleCellH / (CardView.Height * 108f));
+        CheckNear(cardPx, stylePx, 0.05f,
+                  "B2 ★②[469] 与风格页同值：卡高 = 风格页卡高（整格）=" + stylePx.ToString("F3") + " px；"
+                + "旧 B117 的 CellH−CounterH=345.728（差 38.27px）已证偏小、游戏内宝石高 27px");
 
-        // ---- 灭自证（结构性）：旧公式给出的卡高**必然**越过条顶 ⇒ 「新式」与「旧式」不可能同时满足 A3 ----
-        float oldScale = cellH * OrigInitialCardScale / OrigInitialHeight / 108f;
+        // ---- 灭自证（结构性）：旧 B117 式子给出的卡高必然少一个 CounterH ----
+        float oldScale = (cellH - OrigCntMaxY * cellH) / (CardView.Height * 108f);
         float oldPx = CardView.Height * 108f * oldScale;
-        Check(oldPx - cardPx > 20f,
-              "B3 ★②b 旧公式（`格高 × 150/512 ÷ 108` ⇒ " + oldPx.ToString("F2") + " px）比现式高 "
-            + (oldPx - cardPx).ToString("F2") + " px ⇒ **两条式子结构互斥**："
-            + "旧式下卡底必压条、A3 必红（⛔ 别把这条当成「随便挑一个」）");
+        Check(cardPx - oldPx > 20f,
+              "B3 ★②b 旧 B117 档（格−条 ⇒ " + oldPx.ToString("F2") + " px）比现式矮 "
+            + (cardPx - oldPx).ToString("F2") + " px ⇒ 与整格不符");
 
-        // ---- 两档同值（小屏 = 格与条同时 ×1.5 ⇒ 比值不变；纯算术，⛔ 不动全局 `SmallScreenUI` 开关）----
+        // ---- 两档同值（小屏 = 格 ×1.5 ⇒ 缩放同比；纯算术）----
         float k = 1.5f;
-        float ratioD = (cellH * OrigCardBoxRatio) / (CardView.Height * 108f);
-        float ratioM = (cellH * k * OrigCardBoxRatio) / (CardView.Height * 108f);
+        float ratioD = cellH / (CardView.Height * 108f);
+        float ratioM = (cellH * k) / (CardView.Height * 108f);
         CheckNear(ratioM / ratioD, k, 1e-4f,
-                  "B4 两档缩放比 = **1.5**（小屏的格与条同时 ×1.5 ⇒ `CardsCardScale` 随之 ×1.5，"
-                + "比值不变；桌面 " + ratioD.ToString("F6") + " / 小屏 " + ratioM.ToString("F6") + "）");
+                  "B4 两档缩放比 = **1.5**（桌面 " + ratioD.ToString("F6") + " / 小屏 " + ratioM.ToString("F6") + "）");
         Debug.Log(Tag + " · B4 说明：本段是纯算术，未切 `SmallScreenUI` 全局开关（零副作用）");
     }
 
@@ -278,13 +271,11 @@ public static class B117_WCOLL_Assert
         float cardBottom = c0.y + rendH * 0.5f;
 
         CheckNear(c0.y, cardD.CY, 0.6f,
-                  "D2 ★ 活对象卡心 y = 卡块中心 " + cardD.CY.ToString("F2") + "（= 格心 "
-                + cellD.CY.ToString("F2") + " − 条顶/2）");
-        Check(cardBottom <= barD.y1 + 0.6f,
-              "D3 ★ 活对象卡底 " + cardBottom.ToString("F2") + " ≤ 条顶 " + barD.y1.ToString("F2")
-            + "（差 " + (cardBottom - barD.y1).ToString("F2") + " px）"
-            + "｜🧨 旧的整格反解 ⇒ 卡底 ≈ 格底 − 4.65 ⇒ 压条 33.6 px ⇒ 本条红");
+                  "D2 ★[469] 活对象卡心 y = 整格中心 " + cardD.CY.ToString("F2") + "（= 格心 " + cellD.CY.ToString("F2") + "）");
+        CheckNear(cardBottom - barD.y1, CollectionWindow.CardsCounterH, 0.9f,
+                  "D3 ★[469] 活对象卡底伸入条区 = CounterH（" + (cardBottom - barD.y1).ToString("F2")
+                + " vs " + CollectionWindow.CardsCounterH.ToString("F2") + " px）｜原版动态宝石/标题/红条重叠长相");
         CheckNear(rendH, cardD.H, 0.6f,
-                  "D4 ★ 活对象渲染高 " + cardD.H.ToString("F2") + " = 卡块高（卡正好铺满这条框，不溢出也不留缝）");
+                  "D4 ★ 活对象渲染高 " + cardD.H.ToString("F2") + " = 卡块高（整格，不缩到条上面）");
     }
 }

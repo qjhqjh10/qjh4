@@ -741,7 +741,7 @@ public static class ModeCards_Assert
             int[] exRow = { 0, 0, 0, 0, 1, 0, 1 };
             bool[] exTall = { true, true, false, true, false, false, false };
             float[] exX = { 205f, 760f, 1315f, 1870f, 1315f, 2425f, 2425f };
-            float[] exY = { 182.8f, 182.8f, 182.8f, 182.8f, 617.2f, 182.8f, 182.8f };
+            float[] exY = { 182.8f, 182.8f, 182.8f, 182.8f, 617.2f, 182.8f, 617.2f };   // 会话469订正：播放教程=col4 row1 ⇒ y=182.8+434.4=617.2（与上行 exRow[6]=1 自洽；旧182.8是456改序前残留，产品实读617.2正确）
             float[] exH = { 848.8f, 848.8f, 414.4f, 848.8f, 414.4f, 414.4f, 414.4f };
             bool rectOk = true, slotOk = true, oldSizeGone = true;
             for (int i = 0; i < 7; i++)

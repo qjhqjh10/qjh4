@@ -2,12 +2,15 @@
 //    执行代理 `B117-WCARD` · 2026-11-02 · 报告 → `资料/完全复刻/判据/B117-WCARD_卡面字号与场上层.md`
 //
 // ============================ 判据（一手） ============================
-//  ① `UI-21` 字号：**渲染尺寸 = autosize 上界 `bandMax`**（`FitToBox` 的快路 `Core/CardView.cs:5949`
-//     第一句就是 `t.fontSize = bandMax;`）⇒ **只改名义 em 不会动画面**。判据目标 = 原版**实拍**
-//     「卡名 单字 advance / 卡宽 = 6.86%」「效果行 墨迹高 / 卡高 = 4.12%」，
-//     量法与合格带见 `Editor/B117_F14_Assert.cs`（**本文件直接读它的 `NameRatioMin/Max` / `DescRatioMin/Max`**，
-//     ⛔ 不在第二处再抄一份带子）。`B117_F14` 的 ×0.75 / ×0.78 方向对、幅度不对（实跑 6.13% / 4.94%）
-//     ⇒ `B117_WCARD` 按「目标 ÷ 实测」再校正：卡名 ×1.1193（1.425 → **1.595**）、效果 ×0.8333（1.872 → **1.560**）。
+//  ① `UI-21` 字号：**渲染尺寸 = autosize 上界 `bandMax`**（`FitToBox` 的快路 `Core/CardView.cs:5943-5988`
+//     先把 `t.fontSize = bandMax` 试一遍，装得下就停在上界）⇒ **只改名义 em 不会动画面**。
+//     🔴 **会话456 · A-01（2026-12-27）**：`B117_F14` 的 ×0.75 / ×0.78 与 `B117_WCARD` 的二次折减
+//     （1.595 / 1.560）**全部作废** —— 那是拿一张缩放后的参考截图反推的；原版在跑客户端的动态张牌/风格
+//     是 prefab 真值字号。`Core/CardView.cs` 已恢复 `NameUnitBandMax=1.90`、`DescUnitBandMax=2.40`、
+//     名义 em 0.0570 / 0.2355。量法与合格带仍只在 `Editor/B117_F14_Assert.cs`（本文件直接读它的
+//     `NameRatioMin/Max` / `DescRatioMin/Max`，⛔ 不在第二处再抄一份带子）；那两条带已在 A-01 订正为
+//     「卡名 单字 advance / 卡宽 ∈ [7.72%, 8.62%]（中心 8.174%）」「效果行 墨迹高 / 卡高 ∈ [5.94%, 6.74%]（中心 6.336%）」，
+//     依据 = 同尺子历史实跑读数按字号线性外推（fs1.595→6.86%、fs1.560→4.12%）。
 //  ② `B117-53`：原版 inPlay 系把整棵 `2DCard` 关掉，其中 `Card Highlight And Shadow` 走
 //     `Card2DController.ToggleCardShadow(false)` = `_ShadowColor.a` **0.2 s 淡到 0**
 //     （`decomp_full/Card2DController__ToggleCardShadow.c`；`DAT_1834b2bb0` = `HIGHLIGHT_COLOR_CHANGE_TIME`
@@ -19,8 +22,8 @@
 //     本文件只钉 **CardView 侧的契约**（那边不在本代理白名单，改不了）。
 //
 // ============================ 灭自证（三条各有） ============================
-//  ① 除「比值落在带里」，还断 **`title.fontSize` / `keywords.fontSize` 就是新的 `bandMax`** ——
-//     只改名义 em（或把 band 改回 1.425 / 1.872）⇒ 这一条先红，比值也会跟着越带。
+//  ① 除「比值落在带里」，还断 **`title.fontSize` / `keywords.fontSize` 就是 prefab 真值的 `bandMax`（1.90 / 2.40）** ——
+//     只改名义 em ⇒ 字号仍由 bandMax 定（本条纹丝不动、比值基本不变）；把 band 改回旧折减 1.425/1.595 或 1.872/1.560 ⇒ 本条先红，比值也跌出新带（≈6.13%/6.86%、4.94%/4.12%）。
 //  ② 断「淡出走到 0.1 s 时 0 < `_shadowMul` < 1」——改成瞬写 0 / `SetActive(false)` ⇒ 中途读数就是 0 ⇒ 红；
 //     终态再断「那层节点**仍 active**」—— 改成关节点 ⇒ 红。
 //  ③ 断「关掉后 `HitEnabled` / 真 `BoxCollider2D.enabled` / `Contains` / `HitByCollider` 四者同时走」——
@@ -93,7 +96,7 @@ public static class B117_WCARD_Assert
     static void FontRun()
     {
         var pool = CardDatabase.Load();
-        var def = Find(pool, "Uriel Ventris");       // 与 `B117_F14_Assert` 同一张夹具（判据 6.86/4.12 就是它量出来的）
+        var def = Find(pool, "Uriel Ventris");       // 与 `B117_F14_Assert` 同一张夹具（6.86%/4.12% 及线性外推出的 8.174%/6.336% 都是它量出来的）
         Check(def != null, "① 前提：卡池里有 `Uriel Ventris`（`B117_F14` 的夹具卡）");
         if (def == null) return;
         var cd = BattleDriver.ToCardData(def, def.Faction);
@@ -120,13 +123,13 @@ public static class B117_WCARD_Assert
             Check(nameRatio >= B117F14_Assert.NameRatioMin && nameRatio <= B117F14_Assert.NameRatioMax,
                   $"① 卡名「单字 advance / 卡宽」= **{nameRatio * 100f:F2}%** ∈"
                 + $" [{B117F14_Assert.NameRatioMin * 100f:F2}%, {B117F14_Assert.NameRatioMax * 100f:F2}%]"
-                + $"（实测 advance {nAdv:F4} · 卡宽 {CardView.Width:F4} · {nN} 个汉字）｜判据 = 原版实拍 6.86%"
-                + "｜🧨 `NameUnitBandMax` 改回 1.425 ⇒ ≈6.13% ⇒ 红");
+                + $"（实测 advance {nAdv:F4} · 卡宽 {CardView.Width:F4} · {nN} 个汉字）｜判据 = 会话456 · A-01 恢复 prefab 真值 `NameUnitBandMax` 1.90（中心 8.174% = 实测 fs1.595→6.86% 按字号线性外推）"
+                + "｜🧨 `NameUnitBandMax` 改回 F14 折减 1.425 ⇒ ≈6.13%、改回 WCARD 折减 1.595 ⇒ 6.86% ⇒ 都红");
             Check(descRatio >= B117F14_Assert.DescRatioMin && descRatio <= B117F14_Assert.DescRatioMax,
                   $"① 效果文字「墨迹高 / 卡高」= **{descRatio * 100f:F2}%** ∈"
                 + $" [{B117F14_Assert.DescRatioMin * 100f:F2}%, {B117F14_Assert.DescRatioMax * 100f:F2}%]"
-                + $"（实测墨迹高 {dInk:F4} · 卡高 {CardView.Height:F4} · {dN} 个汉字）｜判据 = 原版实拍 4.12%"
-                + "｜🧨 `DescUnitBandMax` 改回 1.872 ⇒ ≈4.94% ⇒ 红");
+                + $"（实测墨迹高 {dInk:F4} · 卡高 {CardView.Height:F4} · {dN} 个汉字）｜判据 = 会话456 · A-01 恢复 prefab 真值 `DescUnitBandMax` 2.40（中心 6.336% = 实测 fs1.560→4.12% 按字号线性外推）"
+                + "｜🧨 `DescUnitBandMax` 改回 F14 折减 1.872 ⇒ ≈4.94%、改回 WCARD 折减 1.560 ⇒ 4.12% ⇒ 都红");
 
             // ---- 灭自证：渲染字号**就是**原版 autosize 上界（只改名义 em ⇒ 这里纹丝不动 ⇒ 红）----
             // 🔴 会话456 · A-01：上界恢复 prefab 真值 19/24 pt ÷10（旧折减 1.595 / 1.560 作废）。
@@ -171,7 +174,7 @@ public static class B117_WCARD_Assert
     {
         float got = CardView.BandMaxForTest(layer);
         Check(Mathf.Abs(got - want) < 1e-3f,
-              $"① `{layer}` autosize 上界 = {got:F4}（应 {want:F3}）｜判据 = F14 实跑反推（报告 §1·2）");
+              $"① `{layer}` autosize 上界 = {got:F4}（应 {want:F3}）｜判据 = 原版 prefab `m_fontSizeMax` ÷10（会话456 · A-01 恢复；19/24/26 pt ⇒ 1.90/2.40/2.60；旧折减值作废）");
     }
 
     // ---------------------------------------------------------------- ② 场上 2D 阴影

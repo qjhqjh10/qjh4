@@ -24,7 +24,8 @@ namespace CardPresentation
         {
             if (_acError == null) return;
             _acError.SetColor(AccountGuestPolicy.HintRed);
-            ShowAccountErrorText(AccountGuestPolicy.ConnectionHint);
+            // 会话469：正常两态仍是原版红字短句；仅云会话失效/重连中换成更明确的状态（登录过期需重登 / 网络不稳定重连中）。
+            ShowAccountErrorText(AccountSessionController.UiConnectionHint);
         }
 
         /// <summary>供探针/自检读当前账号页常驻/临时行文本。</summary>

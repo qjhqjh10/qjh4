@@ -66,6 +66,8 @@ namespace CardPresentation
 
         /// <summary>🔶 自己设计（非原版文案）：云端发送失败/未确认、回退本机回显时的明确边界提示（⛔ 不声称已送达云端）。</summary>
         public const string OfflineSendFallbackNotice = "离线边界：消息未送达云端，仅在本机回显。";
+        /// <summary>🔶 自己设计（会话469 · 非原版文案）：发送未确认期间登录态已切换（登出/401/换号）⇒ 旧账号的回退行不再回显到共用本地聊天表，如实提示。</summary>
+        public const string SessionChangedDropNotice = "登录状态已变化：这条未确认的云端消息不再在本机回显（自有云信令）。";
         /// <summary>🔶 自己设计（服务器相关）：`moderation.report.reason` 必填（1..500 字符）；原版聊天 UI 没有原因输入框（只发分析事件），这里给一个固定可读原因。</summary>
         public const string ReportReason = "Reported by user from chat.";
 
@@ -211,6 +213,8 @@ namespace CardPresentation
         public static int SendDispatchCount { get; private set; }
         public static int SendAckCount { get; private set; }
         public static int SendFallbackCount { get; private set; }
+        /// <summary>会话469（只读诊断）：发送未确认时登录身份已不是发送者（登出/401/换号）⇒ 不再把旧账号的回退行写进共用聊天表（跨账号隔离）。</summary>
+        public static int SessionChangedDropCount { get; private set; }
         public static int TranslateRequestCount { get; private set; }
         public static int TranslateFailCount { get; private set; }
         public static int TranslateSuccessCount { get; private set; }
@@ -1172,6 +1176,21 @@ namespace CardPresentation
             if (rec == null || rec.FallbackDone) return;
             rec.FallbackDone = true;
             rec.FallbacksSeen++;
+            // 🔶 会话469：跨账号隔离 —— 发送未确认期间登出/401/换号（运行时会话身份 pid 已不是发送者）⇒ ⛔ 不把旧账号的回退行写进共用聊天表
+            //   （否则新账号在线云视图会把 Source=CloudFallback 当本账号消息画出来）；只如实提示并记数。同一账号的降级仍保留 pid ⇒ 正常走下方本机回显。
+            string curPid = "";
+            try { var stNow = SocialCloudRuntime.Status; curPid = stNow != null ? (stNow.Pid ?? "") : ""; } catch (Exception) { curPid = ""; }
+            if (!string.IsNullOrEmpty(rec.OwnerPid) && !string.Equals(curPid, rec.OwnerPid, StringComparison.Ordinal))
+            {
+                SessionChangedDropCount++;
+                SendFallbackCount++;
+                string dropNotice = SessionChangedDropNotice;
+                ChatPanel.LastOfflineNotice = dropNotice;
+                try { MessageToast.Show(dropNotice, false); } catch (Exception) { }
+                Debug.LogWarning(LogPrefix + "chat.send 未获云端确认（channel=" + (rec.Channel ?? "") + "，" + why + " http=" + http + "）且登录态已切换（发送者 pid=" + rec.OwnerPid + " 当前 pid=" + (curPid.Length == 0 ? "<无>" : curPid)
+                                  + "）⇒ 不回显到共用聊天表、不参与当前账号对账；已提示：" + dropNotice);
+                return;
+            }
             long now = WallMs();
             string channel = rec.Channel ?? SocialCloudChannels.Global;
             bool alliance = string.Equals(channel, SocialCloudChannels.Alliance, StringComparison.Ordinal);
@@ -1493,7 +1512,7 @@ namespace CardPresentation
             _cloudTransSeq = 0;
             _reportSeq = 0;
             HistoryRequestCount = 0; HistoryPageCount = 0; HistoryImportedCount = 0; HistoryReconciledCount = 0;
-            SendDispatchCount = 0; SendAckCount = 0; SendFallbackCount = 0;
+            SendDispatchCount = 0; SendAckCount = 0; SendFallbackCount = 0; SessionChangedDropCount = 0;
             TranslateRequestCount = 0; TranslateFailCount = 0; TranslateSuccessCount = 0;
             ReportDispatchCount = 0; ReportOkCount = 0; ReportFailCount = 0;
         }

@@ -458,17 +458,36 @@ namespace CardPresentation
                 object cloudOn = StaticField(at, "_cloudOnline"), cloudName = StaticField(at, "_cloudName"), cloudPid = StaticField(at, "_cloudPid");
                 if (!HasField(at, "_registered")) unavailable.S("account.registered", "SettingsWindow.AccountState._registered field not found");
                 // 🆕 会话462：账号/离线游客产品两态只读快照（不含令牌/密码）。productLoggedIn 来自落盘 identity，cloudOnline 是瞬态云会话。
+                // 🆕 会话469：connectionHint 改读 AccountSessionController.UiConnectionHint —— 它就是账号页红字实际写入的文本
+                //   （SettingsWindow.RefreshAccount → AccountGuestUi.ApplyAccountConnectionHint → ShowAccountErrorText(UiConnectionHint)）。
+                //   两态常量 AccountGuestPolicy.ConnectionHint 只有 online/restoring 两态且仍返回它；账号档 retry_wait →「网络不稳定，正在重新连接…」、
+                //   relogin_required →「登录已过期，请重新登录」只有 UiConnectionHint 有。同组追加云会话状态机的只读快照（state/reason/计数），
+                //   只读 public 静态字段/getter，不触发任何加载、不写盘。
                 bool prodOn = false, prodLogged = false; string prodKey = "", prodPid = "", prodName = "", profDir = "", hint = "", lastAct = "", lastBoot = "", restartLast = "";
+                string cloudState = "", cloudReason = "";
+                int cloudAttempts = -1, cloudSuccesses = -1, cloudRelogin = -1;
                 try { prodOn = AccountGuestPolicy.Active; } catch { }
                 try { prodLogged = AccountIdentityStore.IsLoggedIn; prodKey = AccountIdentityStore.ActiveKey ?? ""; prodPid = AccountIdentityStore.AccountPid ?? ""; prodName = AccountIdentityStore.AccountName ?? ""; } catch { }
                 try { profDir = AccountSessionController.ActiveProfileDir ?? ""; } catch { }
-                try { hint = AccountGuestPolicy.ConnectionHint ?? ""; } catch { }
+                try { hint = AccountSessionController.UiConnectionHint ?? ""; } catch { }
                 try { lastAct = AccountSessionController.LastAction ?? ""; lastBoot = AccountSessionController.LastBootRestore ?? ""; restartLast = AccountRestart.LastOutcome ?? ""; } catch { }
+                try
+                {
+                    cloudState = AccountSessionController.CloudSessionState ?? "";
+                    cloudReason = AccountSessionController.CloudSessionReason ?? "";
+                    cloudAttempts = AccountSessionController.CloudRecoveryAttempts;
+                    cloudSuccesses = AccountSessionController.CloudRecoverySuccesses;
+                    cloudRelogin = AccountSessionController.CloudReloginRequired;
+                }
+                catch { }
                 ac.B("stateLoaded", loaded as bool? ?? false).B("registered", reg as bool? ?? false)
                   .S("email", email as string ?? "").S("playerId", id as string ?? "")
                   .B("cloudOnline", cloudOn as bool? ?? false).S("cloudName", cloudName as string ?? "").S("cloudPid", cloudPid as string ?? "")
                   .B("productProfilesActive", prodOn).B("productLoggedIn", prodLogged).S("activeProfileKey", prodKey)
                   .S("accountPid", prodPid).S("accountName", prodName).S("profileDir", profDir).S("connectionHint", hint)
+                  .S("connectionHintSource", "AccountSessionController.UiConnectionHint")
+                  .S("cloudSessionState", cloudState).S("cloudSessionReason", cloudReason)
+                  .I("cloudRecoveryAttempts", cloudAttempts).I("cloudRecoverySuccesses", cloudSuccesses).I("cloudReloginRequired", cloudRelogin)
                   .S("lastSessionAction", lastAct).S("lastBootRestore", lastBoot).S("lastRestartOutcome", restartLast);
                 st.Raw("account", ac.End());
             }

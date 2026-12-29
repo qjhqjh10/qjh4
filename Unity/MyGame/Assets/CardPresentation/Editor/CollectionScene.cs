@@ -5540,8 +5540,9 @@ public static class CollectionScene
                 //     卡体正好铺满这块卡位 ⇒ 卡心 = **卡位中心 = 格心 − 条顶/2** = 347.9 − 38.272/2 = 328.764。
                 //   ⛔ 别再改回 347.9（`CardsCardRect == cell` 那版，卡底会压条 38.272px）。
                 //   判据全文 → `Shell/CollectionWindow.cs` 的 `CardsCardRect` doc · `Editor/B117_WCOLL_Assert.cs` · `判据/B117-WCOLL_收藏卡格.md`。
-                CheckNear(MenuCheck.DesignPx(cc0).y, 328.764f, 1.5f,
-                          "第 1 格**卡块**中心 y = **328.764**（= 格心 347.9 − 条顶 38.272/2；卡底贴条顶）");
+                // 会话469（SHELL-COLL-002 · A-01 原版动态）：整格模型 —— 卡体=整格，卡心=格心 347.9（原版动态宝石中心 y419.5 吻合；旧 328.764 作废）
+                CheckNear(MenuCheck.DesignPx(cc0).y, 347.9f, 1.5f,
+                          "第 1 格**卡块**中心 y = **347.9**（= 格心；会话469 整格订正）");
             }
             // 🆕 **2026-10-24（`E6`）**：卡池小卡的**格子几何**逐条钉给原版
             //   （格/间距/列数/居中偏移 = 原版 RSR 序列化字段 + 反编译算法；卡体占比 = 卡位高比 0.90033、宽比 0.8274）。
@@ -5982,14 +5983,14 @@ public static class CollectionScene
                 CheckTrue(cv0 != null, "（前提）卡池里至少建出一张 `CardView`");
                 if (cv0 != null)
                 {
-                    float wantScale = (CollectionWindow.CardsCellH - CollectionWindow.CardsCounterH) / (CardView.Height * 108f);
+                    // 会话469：原版动态订正 —— 整格（旧 B117 的 (格高−条顶) 值 0.960938 已证偏小10%）
+                    float wantScale = CollectionWindow.CardsCellH / (CardView.Height * 108f);
                     CheckNear(cv0.BaseScale, wantScale, 1e-3f,
-                              $"★ 卡体缩放 = **(格高 − 条顶) ÷ (卡高 × 108)** = **{wantScale:F4}**"
-                            + "（与卡组编辑窗 `DeckRuntime.Pool.CardScale` 同一条式子；⛔ 不是 2026-10-25 那版的 `384×150/512 ÷108` = 1.0417）");
+                              $"★[469] 卡体缩放 = **格高 ÷ (卡高 × 108)** = **{wantScale:F4}**（与风格页整格反解同式）");
                     float cardH = CardView.Height * cv0.BaseScale * 108f;
-                    CheckNear(cardH / CollectionWindow.CardsCellH, 1f - 0.09966714f, 5e-3f,
-                              $"★ 卡体高 ÷ 格高 = **0.90033**（= 1 − 原版 `/Counter` 的 `m_AnchorMax.y`；实测 {cardH:F1}px）"
-                            + " —— 卡底**正好落在条顶**（压条 0；⛔ 不是 97.6% 那版压条 33.6px）");
+                    CheckNear(cardH / CollectionWindow.CardsCellH, 1f, 5e-3f,
+                              $"★[469] 卡体高 ÷ 格高 = **1.000**（整格；实测 {cardH:F1}px）"
+                            + " —— 原版动态：卡框底与红条重叠 CounterH；旧 0.90033 作废");
                 }
                 // 张数条：prefab `Content/Counter` 的 `Image.m_Color = (1,1,1,1)`、画在卡**之上**
                 {

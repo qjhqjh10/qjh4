@@ -291,9 +291,13 @@ def load_snapshot_file(path, ref_name=None, ref_key=None):
             screen_h = float(top["screen"]["height"])
         elif is_num(top.get("screenHeight")):
             screen_h = float(top["screenHeight"])
+        screen_w = None
+        if isinstance(top.get("screen"), dict) and is_num(top["screen"].get("width")):
+            screen_w = float(top["screen"]["width"])
         for n in nodes.values():
             n["_wf_rich"] = True
             n["_wf_screen_h"] = screen_h
+            n["_wf_screen_w"] = screen_w
     return nodes, top_unresolved, None
 
 
@@ -380,6 +384,7 @@ def load_spec(raw=None, raw_path=None):
     spec = {"tolerances": copy.deepcopy(DEFAULT_TOLERANCES), "timing": copy.deepcopy(DEFAULT_TIMING),
             "ignore": list(DEFAULT_IGNORE), "overrides": [], "allow_material_alias": [],
             "state_tolerances": copy.deepcopy(DEFAULT_STATE_TOLERANCES), "state_ignore": [], "state_overrides": [],
+            "allow_cjk_font_fallback": False,
             "raw": raw, "path": raw_path, "sha256": (sha256_file(raw_path) if raw_path else None)}
     if raw is None:
         return spec
@@ -455,6 +460,11 @@ def load_spec(raw=None, raw_path=None):
         if norm["abs"] is None and norm["rel"] is None:
             raise DiffError("spec.state_overrides[%d] 需要 abs/tol 或 rel" % i)
         spec["state_overrides"].append(norm)
+    # ---- 会话469：CJK 回退字体近似（NotoSerifCJK vs 原版 Pragati+回退）按设计方案 §七 必须「显式声明近似允许」 ----
+    acf = raw.get("allow_cjk_font_fallback", False)
+    if not isinstance(acf, bool):
+        raise DiffError("spec.allow_cjk_font_fallback 必须是布尔值")
+    spec["allow_cjk_font_fallback"] = acf
     return spec
 
 
@@ -902,6 +912,204 @@ def canonicalize_node(node, side, peer_node=None):
     return out
 
 
+# ------------------------------------------------------------------ 会话469：真双端 raw-rich 节点的「纯表示差异」归一化
+# 背景：s448 真双端 General（oracle=原版 uGUI/IL2CPP，replica=D4 自绘 Label/ImageQuad）equal93/diff36，逐条取证：
+#   ① 纯表示差异（可归一为 equal）：replica 自绘布局世界单位 vs 屏幕像素；UGUI Image.sprite/spriteTexture
+#      与自绘 ImageQuad.texture 的源贴图身份；UGUI 默认 UI 材质 vs 自绘默认 Sprites/Default；已知字体图集
+#      派生材质参数（仅显式 allow_cjk_font_fallback 时）。
+#   ② 测量对象不同（不得算 equal，记 unresolved）：renderQueue 跨栈绝对档；oracle TMP 布局框 vs replica Label
+#      字形外框估算；oracle uGUI fontSize(设计px) vs replica Label 内部 TMP fontSize 单位。
+#   只作用于 raw-rich 真实探针形态；合成 canonical 节点不受影响。equalize 规则在 JSON entry.normalization 留溯源。
+LAYOUT_WORLD_DESIGN_HEIGHT = 10.0      # LayoutSpace.cs：可见高度恒 10 世界单位（正交相机 orthoSize=5）
+CJK_FONT_APPROX_PAIR = ("Pragati-Regular SDF", "NotoSerifCJK-Regular SDF")
+KNOWN_FONT_ATLAS_PARAMS = {
+    "Pragati-Regular SDF": {"_GradientScale": 21.0, "_ScaleRatioA": 0.95238096, "_ScaleRatioB": 0.89285713, "_ScaleRatioC": 0.89285713,
+                            "_sharedMaterial": "Pragati-Regular Atlas Material"},
+    "NotoSerifCJK-Regular SDF": {"_GradientScale": 6.0, "_ScaleRatioA": 0.8333333, "_ScaleRatioB": 1.0, "_ScaleRatioC": 0.6770833,
+                                 "_sharedMaterial": "NotoSerifCJK-Regular SDF Material"},
+}
+ATLAS_DERIVED_MAT_KEYS = ("_GradientScale", "_ScaleRatioA", "_ScaleRatioB", "_ScaleRatioC")
+TMP_STYLE_MAT_KEYS = ("_FaceColor", "_OutlineColor", "_UnderlayColor", "_OutlineWidth", "_FaceDilate", "_OutlineSoftness")
+
+
+def _wf_add_note(node, path, rule, action, basis, raw_oracle=None, raw_replica=None, normalized=None, message=None):
+    if not isinstance(node, dict):
+        return
+    node.setdefault("_wf_norm", {})[path] = {"rule": rule, "action": action, "basis": basis, "raw_oracle": raw_oracle,
+                                             "raw_replica": raw_replica, "normalized": normalized, "message": message}
+
+
+def _wf_raw_comp(raw, typ):
+    if isinstance(raw, dict) and isinstance(raw.get("components"), list):
+        for c in raw["components"]:
+            if isinstance(c, dict) and c.get("type") == typ:
+                return c
+    return None
+
+
+def _wf_replica_layout_screen_rect(raw_r):
+    """识别 replica 自绘布局节点：screenRect 仍是 LayoutSpace 世界单位（未投影成像素）。
+
+    s448 General d3.window.area：replica rawWorld.center=[0.04416656,-0.03874993]、size=[10.62,7.025666]、lossyScale=[1,1,1]，
+    screenRect=[-5.265833,-3.551583,10.62,7.025666] == rawWorld 左下角+尺寸。LayoutSpace.cs：世界原点=屏幕中心、可见高恒 10
+    世界单位 ⇒ px/单位=screen_h/10=90。投影后 [326.075,137.3325,955.8,632.31] 与 oracle 实测 [326.077,137.329,955.795,632.313] 在 0.05px 内。
+    Label/ImageQuad 的 screenRect 已是投影像素（不与 rawWorld 世界数值重合）不命中；世界坐标真偏了投影后照常报 diff。
+    """
+    if not isinstance(raw_r, dict) or raw_r.get("screenRectEstimated") is not False:
+        return None
+    sr, rw = raw_r.get("screenRect"), raw_r.get("rawWorld")
+    if not _num_list(sr, 4) or not isinstance(rw, dict):
+        return None
+    cen, size, ls = rw.get("center"), rw.get("size"), rw.get("lossyScale")
+    if not _num_list(cen, 2) or not _num_list(size, 2) or not _num_list(ls, 3):
+        return None
+    if size[0] <= 0 or size[1] <= 0 or any(abs(float(v) - 1.0) > 1e-3 for v in ls[:3]):
+        return None
+
+    def near(a, b, scale):
+        return abs(float(a) - float(b)) <= 1e-3 * max(1.0, abs(float(scale)))
+
+    if not (near(sr[0], cen[0] - size[0] / 2.0, size[0]) and near(sr[1], cen[1] - size[1] / 2.0, size[1])
+            and near(sr[2], size[0], size[0]) and near(sr[3], size[1], size[1])):
+        return None
+    return [float(v) for v in sr[:4]]
+
+
+def _wf_vec_close(a, b, tol_rgb, tol_a=None):
+    if not (_num_list(a, 4) and _num_list(b, 4)):
+        return False
+    tol_a = tol_rgb if tol_a is None else tol_a
+    for i in range(4):
+        if abs(float(a[i]) - float(b[i])) > (tol_a if i == 3 else tol_rgb) + 1e-12:
+            return False
+    return True
+
+
+def apply_representation_normalizations(can_o, can_r, raw_o, raw_r, spec):
+    """对一对 raw-rich 节点做跨端表示归一化（只改 canonical 副本并留 _wf_norm；不改 raw 输入）。"""
+    if not (isinstance(raw_o, dict) and isinstance(raw_r, dict) and is_raw_rich_node(raw_o) and is_raw_rich_node(raw_r)):
+        return can_o, can_r
+    can_o, can_r = copy.deepcopy(can_o), copy.deepcopy(can_r)
+    tol_m = float(spec["tolerances"].get("material", 1.0 / 255.0))
+    tol_c = float(spec["tolerances"].get("color", 1.0 / 255.0))
+    tol_a = float(spec["tolerances"].get("alpha", 0.002))
+    # ---------- R1 replica 自绘布局世界单位 → 屏幕像素 ----------
+    local = _wf_replica_layout_screen_rect(raw_r)
+    sh, sw = raw_r.get("_wf_screen_h"), raw_r.get("_wf_screen_w")
+    ro_v = can_o.get("visible_raw") if isinstance(can_o.get("visible_raw"), dict) else {}
+    rr_v = can_r.get("visible_raw") if isinstance(can_r.get("visible_raw"), dict) else {}
+    if local is not None and is_num(sh) and is_num(sw) and float(sh) > 0 and _num_list(ro_v.get("rect"), 4) and _num_list(rr_v.get("rect"), 4):
+        H, W = float(sh), float(sw)
+        k = H / LAYOUT_WORLD_DESIGN_HEIGHT
+        old = list(rr_v["rect"])
+        x, y, w, h = local
+        x_bl, y_bl = W / 2.0 + x * k, H / 2.0 + y * k
+        new = [x_bl, H - (y_bl + h * k), w * k, h * k]
+        rr_v["rect"] = new
+        basis = "LayoutSpace.cs：正交相机 orthoSize=DesignHeight/2=5 ⇒ 可见高恒 10 世界单位；px/单位=screen_h/10=%g；屏幕中心=世界原点" % k
+        for i in range(4):
+            _wf_add_note(can_r, "visible_raw.rect[%d]" % i, "replica_layout_world_units_to_screen_px", "equalize", basis,
+                         raw_oracle=ro_v["rect"][i], raw_replica=old[i], normalized=new[i])
+    # ---------- R2 UGUI Image.sprite 身份 ↔ ImageQuad.texture（oracle spriteTexture 是打包图集名） ----------
+    o_img, r_quad = _wf_raw_comp(raw_o, "Image"), _wf_raw_comp(raw_r, "ImageQuad")
+    img_o = can_o.get("image") if isinstance(can_o.get("image"), dict) else None
+    img_r = can_r.get("image") if isinstance(can_r.get("image"), dict) else None
+    if o_img is not None and r_quad is not None and img_o is not None and img_r is not None:
+        osprite, otex, rtex = o_img.get("sprite"), o_img.get("spriteTexture"), r_quad.get("texture")
+        if (isinstance(osprite, str) and isinstance(otex, str) and osprite and otex and osprite != otex
+                and isinstance(rtex, str) and rtex == osprite and img_o.get("texture") == otex):
+            img_o["texture"] = osprite
+            _wf_add_note(can_o, "image.texture", "ugui_sprite_identity_vs_imagequad_texture", "equalize",
+                         "oracle UGUI Image：sprite=%r（源贴图身份）/ spriteTexture=%r（打包图集名）；replica ImageQuad 直接以源贴图名 %r 绘制 ⇒ 同一贴图，比源贴图身份" % (osprite, otex, rtex),
+                         raw_oracle=otex, raw_replica=rtex, normalized=osprite)
+    # ---------- R3 UGUI 默认 UI 材质/着色器 ↔ 自绘 ImageQuad 默认 Sprites/Default（贴图身份与 tint 已一致才生效） ----------
+    if o_img is not None and r_quad is not None and img_o is not None and img_r is not None:
+        om, rm = o_img.get("material"), r_quad.get("material")
+        if isinstance(om, dict) and isinstance(rm, dict):
+            on, osh, rn, rsh = om.get("name"), om.get("shader"), rm.get("name"), rm.get("shader")
+            same_tex = img_o.get("texture") is not None and img_o.get("texture") == img_r.get("texture")
+            if (on == "Default UI Material" and osh == "UI/Default" and rn == "Sprites/Default" and rsh == "Sprites/Default"
+                    and same_tex and _wf_vec_close(img_o.get("tint"), img_r.get("tint"), tol_c, tol_a)):
+                for fld, ov, rv in (("material", on, rn), ("shader", osh, rsh)):
+                    if img_o.get(fld) == ov and img_r.get(fld) == rv:
+                        img_r[fld] = ov
+                        _wf_add_note(can_r, "image." + fld, "ugui_default_ui_material_vs_imagequad_sprites_default", "equalize",
+                                     "oracle UGUI Image 用内置 Default UI Material/UI/Default；replica 自绘 ImageQuad 用内置 Sprites/Default 网格着色器；贴图身份与 tint 已一致 ⇒ 同一白模精灵绘制的渲染栈默认件，只接受这一对精确默认名",
+                                     raw_oracle=ov, raw_replica=rv, normalized=ov)
+    # ---------- R4 renderQueue：跨渲染栈绝对队列不可比（不判 equal，记 unresolved） ----------
+    def _raw_rq(raw):
+        v = raw.get("visible_raw")
+        return v.get("renderQueue") if isinstance(v, dict) else None
+    rq_o, rq_r = _raw_rq(raw_o), _raw_rq(raw_r)
+    if is_num(rq_o) and is_num(rq_r) and float(rq_o) != float(rq_r) and "renderQueue" in ro_v and "renderQueue" in rr_v:
+        _wf_add_note(can_o, "visible_raw.renderQueue", "cross_stack_render_queue_not_comparable", "not_comparable",
+                     "oracle uGUI 画布内各 Graphic 同用内置队列(3000)，先后由 hierarchy 决定；replica 自绘无层级排序，用绝对档（SettingsWindow.cs QShade 3130…QBadge 3136）。跨栈绝对数值不可直接比 ⇒ 未决（非 equal、非真实 UI 差异）；相对层级需同栈断言/截图",
+                     raw_oracle=rq_o, raw_replica=rq_r,
+                     message="renderQueue oracle=%s(replica=%s)：跨渲染栈绝对队列不可比（不等、不忽略）" % (rq_o, rq_r))
+    # ---------- R5 replica Label 的 screenRect 是实测字形外框估算，oracle 是 RectTransform 布局框 ----------
+    r_label = _wf_raw_comp(raw_r, "Label")
+    if r_label is not None and isinstance(can_o.get("text"), dict) and isinstance(can_r.get("text"), dict):
+        rw = raw_r.get("rawWorld")
+        est = raw_r.get("screenRectEstimated") is True or (isinstance(rw, dict) and "Label._tmpW" in str(rw.get("source", "")))
+        if est and _num_list(ro_v.get("rect"), 4) and _num_list(rr_v.get("rect"), 4):
+            orect, rrect = ro_v["rect"], rr_v["rect"]
+            for i in range(4):
+                _wf_add_note(can_o, "visible_raw.rect[%d]" % i, "replica_label_glyph_bounds_vs_ugui_layout_rect", "not_comparable",
+                             "oracle rect=TMP 所在 RectTransform 布局框(会被拉伸/对齐撑满容器)；replica screenRectEstimated=true，为 Label._tmpW/_tmpH 实测字形外框估算。测量对象不同（oracle w=%.3f vs replica w=%.3f），不可判 equal；位置/字宽真实缺陷应由渲染像素或 replica 自测断言把关" % (float(orect[2]), float(rrect[2])),
+                             raw_oracle=orect[i], raw_replica=rrect[i],
+                             message="Label rect[%d] oracle=%.4f(布局框) vs replica=%.4f(字形外框估算)：测量对象不同不可比" % (i, float(orect[i]), float(rrect[i])))
+    # ---------- R6 replica Label 内部 TMP 字号单位 vs oracle uGUI 画布设计 px ----------
+    if r_label is not None and is_num(r_label.get("fontSize")) and is_num(r_label.get("fontPxNow")):
+        to, tr = can_o.get("text"), can_r.get("text")
+        if isinstance(to, dict) and isinstance(tr, dict):
+            for fld in ("fontSize", "min", "max"):
+                if is_num(to.get(fld)) and is_num(tr.get(fld)):
+                    _wf_add_note(can_o, "text." + fld, "replica_label_tmp_units_vs_ugui_design_px", "not_comparable",
+                                 "oracle 报 uGUI TMP m_fontSize/Min/Max（画布设计 px，如 55/4/55）；replica 报自绘 Label 内部 TMP fontSize（Label.cs FontSizeToPxNow=fontSize×EmPerFontSize×PxPerWorld，raw fontPxNow=%s）；内部值→设计 px 还需窗口缩放（快照未暴露），不能通用硬编码倍率 ⇒ 未决（非 equal、不冒充真实字号差异）" % _vfmt(r_label.get("fontPxNow")),
+                                 raw_oracle=to.get(fld), raw_replica=tr.get(fld),
+                                 message="Label text.%s oracle=%s(设计px) vs replica=%s(内部TMP单位, fontPxNow=%s)：量纲不可通用换算，不可比" % (fld, _vfmt(to.get(fld)), _vfmt(tr.get(fld)), _vfmt(r_label.get("fontPxNow"))))
+    # ---------- R7 显式允许的 CJK 回退字体近似：NotoSerifCJK ≡ Pragati+回退（仅 spec.allow_cjk_font_fallback=true） ----------
+    if spec.get("allow_cjk_font_fallback") is True and r_label is not None and isinstance(can_o.get("font"), dict) and isinstance(can_r.get("font"), dict):
+        fo, fr = can_o["font"], can_r["font"]
+        if r_label.get("actualFace") == "Cjk" and fo.get("asset") == CJK_FONT_APPROX_PAIR[0] and fr.get("asset") == CJK_FONT_APPROX_PAIR[1]:
+            basis_font = "spec.allow_cjk_font_fallback=true：oracle Pragati-Regular SDF 遇汉字走工程 CJK 回退；replica 自绘 Label.ActualFace=Cjk 直接用 NotoSerifCJK-Regular SDF（设计 §七：CJK 回退 Noto 属已知近似，须显式声明才允许）"
+            fr["asset"] = fo["asset"]
+            _wf_add_note(can_r, "font.asset", "cjk_font_fallback_alias", "equalize", basis_font, raw_oracle=fo["asset"], raw_replica=CJK_FONT_APPROX_PAIR[1], normalized=fo["asset"])
+            for fld in ("sharedMaterial", "material"):
+                ov, rv = fo.get(fld), fr.get(fld)
+                if isinstance(ov, str) and isinstance(rv, str) and ov == KNOWN_FONT_ATLAS_PARAMS["Pragati-Regular SDF"]["_sharedMaterial"] and normalize_matname(rv) == KNOWN_FONT_ATLAS_PARAMS["NotoSerifCJK-Regular SDF"]["_sharedMaterial"]:
+                    fr[fld] = ov
+                    _wf_add_note(can_r, "font." + fld, "cjk_font_fallback_material_alias", "equalize", basis_font + "；材质名随字体图集：Pragati-Regular Atlas Material ↔ NotoSerifCJK-Regular SDF Material（仅这两个内置字体图集默认材质）", raw_oracle=ov, raw_replica=rv, normalized=ov)
+            if fo.get("shader") == "TextMeshPro/Distance Field" and fr.get("shader") == "TextMeshPro/Mobile/Distance Field":
+                fr["shader"] = fo["shader"]
+                _wf_add_note(can_r, "font.shader", "cjk_font_fallback_tmp_mobile_shader_variant", "equalize", basis_font + "；replica 自绘 Label 用 TMP Mobile/Distance Field 变体、oracle UGUI 用 Distance Field，同族距离场着色器 ⇒ 随字体别名一并归一", raw_oracle=fo["shader"], raw_replica="TextMeshPro/Mobile/Distance Field", normalized=fo["shader"])
+            mo, mr = can_o.get("mat"), can_r.get("mat")
+            if isinstance(mo, dict) and isinstance(mr, dict):
+                style_ok = True
+                for k in TMP_STYLE_MAT_KEYS:
+                    a, b = mo.get(k), mr.get(k)
+                    if a is None or b is None:
+                        continue
+                    if isinstance(a, list) and isinstance(b, list):
+                        if not _wf_vec_close(a, b, tol_c, tol_a):
+                            style_ok = False
+                    elif is_num(a) and is_num(b):
+                        if abs(float(a) - float(b)) > tol_m + 1e-12:
+                            style_ok = False
+                    elif a != b:
+                        style_ok = False
+                known_o, known_r = KNOWN_FONT_ATLAS_PARAMS["Pragati-Regular SDF"], KNOWN_FONT_ATLAS_PARAMS["NotoSerifCJK-Regular SDF"]
+                if style_ok:
+                    for k in ATLAS_DERIVED_MAT_KEYS:
+                        a, b = mo.get(k), mr.get(k)
+                        if not (is_num(a) and is_num(b)) or abs(float(a) - float(b)) <= tol_m:
+                            continue
+                        if abs(float(a) - known_o[k]) <= max(tol_m, 1e-4) and abs(float(b) - known_r[k]) <= max(tol_m, 1e-4):
+                            mr[k] = a
+                            _wf_add_note(can_r, "mat." + k, "cjk_font_fallback_atlas_derived_material", "equalize", basis_font + "；_GradientScale/_ScaleRatio* 是 TMP 字体图集的 SDF 梯度/尺度比（Pragati 21/.9524/.8929/.8929 vs Noto 6/.8333/1/.6771，s448 两端实读），非设计着色；仅当着色参数 _FaceColor/_OutlineColor/_UnderlayColor/_OutlineWidth/_FaceDilate/_OutlineSoftness 全一致且两端值均等于内置图集真值时才随字体别名归一", raw_oracle=a, raw_replica=b, normalized=a)
+    return can_o, can_r
+
+
 # ------------------------------------------------------------------ 字段比较
 def flatten_node(obj, prefix="", out=None):
     if out is None:
@@ -941,12 +1149,23 @@ def _field_entry(snap, key, path, o, r, diff, tol, rule, verdict, opresent=True,
 
 
 def compare_node_fields(snap_id, key, node_o, node_r, spec):
-    flat_o = flatten_node({k: v for k, v in node_o.items() if k != "key"})
-    flat_r = flatten_node({k: v for k, v in node_r.items() if k != "key"})
+    norm_o = node_o.get("_wf_norm") if isinstance(node_o.get("_wf_norm"), dict) else {}
+    norm_r = node_r.get("_wf_norm") if isinstance(node_r.get("_wf_norm"), dict) else {}
+    flat_o = flatten_node({k: v for k, v in node_o.items() if k not in ("key", "_wf_norm")})
+    flat_r = flatten_node({k: v for k, v in node_r.items() if k not in ("key", "_wf_norm")})
     paths = list(dict.fromkeys(list(flat_o.keys()) + list(flat_r.keys())))
     entries = []
     for path in paths:
         full = "%s.%s" % (key, path)
+        note = norm_o.get(path) or norm_r.get(path)
+        if note is not None and note.get("action") == "not_comparable":
+            ent = _field_entry(snap_id, key, path, flat_o.get(path), flat_r.get(path), None, None, note["rule"], "unresolved",
+                               path in flat_o, path in flat_r)
+            ent["message"] = note.get("message") or note.get("basis")
+            ent["normalization"] = {"rule": note["rule"], "action": "not_comparable", "basis": note.get("basis"),
+                                    "raw_oracle": note.get("raw_oracle"), "raw_replica": note.get("raw_replica")}
+            entries.append(ent)
+            continue
         if is_ignored(path, full, spec):
             entries.append(_field_entry(snap_id, key, path, flat_o.get(path), flat_r.get(path), None, None,
                                         "ignored_metadata", "ignored", path in flat_o, path in flat_r))
@@ -997,6 +1216,14 @@ def compare_node_fields(snap_id, key, node_o, node_r, spec):
         eq = same_type and o == r
         entries.append(_field_entry(snap_id, key, path, o, r, None, 0.0, "exact_value",
                                     "equal" if eq else "diff", True, True, "exact"))
+    # 归一化溯源：命中 equalize 规则的条目带 rule/raw_oracle/raw_replica/basis；只有真 equal 才换 rule 名
+    for ent in entries:
+        note = norm_o.get(ent.get("path")) or norm_r.get(ent.get("path"))
+        if note is not None and note.get("action") == "equalize":
+            ent["normalization"] = {"rule": note["rule"], "action": "equalize", "basis": note.get("basis"),
+                                    "raw_oracle": note.get("raw_oracle"), "raw_replica": note.get("raw_replica")}
+            if ent.get("verdict") == "equal":
+                ent["rule"] = note["rule"]
     return entries
 
 
@@ -1111,6 +1338,7 @@ def compare_state(state_o, state_r, spec):
                 else:
                     can_o = canonicalize_node(no, "oracle", peer_node=nr)
                     can_r = canonicalize_node(nr, "replica", peer_node=no)
+                    can_o, can_r = apply_representation_normalizations(can_o, can_r, no, nr, spec)
                     ne.extend(compare_node_fields(sid, key, can_o, can_r, spec))
             elif no is not None:
                 r = node_unresolved_reason(no)
@@ -3051,6 +3279,88 @@ def selftest():
         assert cinew["diff"] == 0 and cinew["missing_oracle"] == 0 and cinew["missing_replica"] == 0 and cinew["equal"] == 17, (cinew, co_i, cr_i)
         assert set(co_i["image"]) == {"texture", "tint", "material", "shader"}
         print("selftest[compat-oracle-adapter] PASS: 新版 oracle components 同构 TMP_Text 夹具 equal=%d diff=0；UGUI Image vs replica ImageQuad 取公共字段 equal=%d diff=0" % (cnew["equal"], cinew["equal"]))
+
+        # ---- 会话469：raw-rich 真双端表示归一化（正例=同形真值归一后 equal；负例=真差异/未知值不被吞） ----
+        def _norm_eval(co, cr, ro, rr, sp=None):
+            ro = dict(ro, _wf_rich=True); rr = dict(rr, _wf_rich=True)
+            a, b = apply_representation_normalizations(co, cr, ro, rr, sp or load_spec())
+            es = compare_node_fields("norm", co.get("key", "t"), a, b, sp or load_spec())
+            return {e["path"]: e for e in es}
+
+        # R1 面积 rect：replica LayoutSpace 世界单位 → px（90 px/单位 @1600x900）→ equal；世界坐标偏 1 单位 → 仍 diff
+        ar_o = {"key": "area", "visible_raw": {"rect": [326.07703, 137.32884, 955.79504, 632.3129]}}
+        ar_cr = {"key": "area", "visible_raw": {"rect": [-5.265833, 896.525917, 10.62, 7.025666]}}
+        ar_raw = {"screenRectEstimated": False, "screenRect": [-5.265833, -3.551583, 10.62, 7.025666],
+                  "rawWorld": {"center": [0.04416656, -0.03874993, 0], "size": [10.62, 7.025666], "lossyScale": [1, 1, 1]},
+                  "_wf_screen_h": 900.0, "_wf_screen_w": 1600.0}
+        e1 = _norm_eval(ar_o, ar_cr, {"visible_raw": {"renderQueue": None}}, ar_raw)
+        assert all(e1["visible_raw.rect[%d]" % i]["verdict"] == "equal" and e1["visible_raw.rect[%d]" % i]["rule"] == "replica_layout_world_units_to_screen_px" for i in range(4)), e1
+        assert abs(e1["visible_raw.rect[0]"]["diff"]) < 0.05 and e1["visible_raw.rect[0]"]["normalization"]["raw_replica"] == -5.265833
+        ar_raw_bad = copy.deepcopy(ar_raw)
+        ar_raw_bad["screenRect"][0] += 1.0
+        ar_raw_bad["rawWorld"]["center"][0] += 1.0
+        e1b = _norm_eval(ar_o, ar_cr, {"visible_raw": {"renderQueue": None}}, ar_raw_bad)
+        assert e1b["visible_raw.rect[0]"]["verdict"] == "diff" and abs(e1b["visible_raw.rect[0]"]["diff"]) > 89, e1b["visible_raw.rect[0]"]
+        print("selftest[norm-layout-units] PASS: replica 自绘布局世界单位 ×(screen_h/10=90 px) → 4 条 rect equal（规则留溯源）；replica 世界坐标真偏 1 单位 → +90px diff 仍报警")
+
+        # R2/R3 贴图身份 + 默认材质：atlas/spriteTexture vs ImageQuad.texture、Default UI Material/UI/Default vs Sprites/Default；R4 renderQueue 不可比
+        im_co = {"key": "close", "visible_raw": {"renderQueue": 3000},
+                 "image": {"texture": "sactx-0-4096x2048-BC7-0_GeneralUI Atlas-7a9721b1", "tint": [1.0, 1.0, 1.0, 1.0], "material": "Default UI Material", "shader": "UI/Default"}}
+        im_cr = {"key": "close", "visible_raw": {"renderQueue": 3133},
+                 "image": {"texture": "UI_Button_Round_background", "tint": [1, 1, 1, 1], "material": "Sprites/Default", "shader": "Sprites/Default"}}
+        im_ro = {"visible_raw": {"renderQueue": 3000}, "components": [{"type": "Image", "sprite": "UI_Button_Round_background", "spriteTexture": "sactx-0-4096x2048-BC7-0_GeneralUI Atlas-7a9721b1", "material": {"name": "Default UI Material", "shader": "UI/Default"}}]}
+        im_rr = {"visible_raw": {"renderQueue": 3133}, "components": [{"type": "ImageQuad", "texture": "UI_Button_Round_background", "material": {"name": "Sprites/Default", "shader": "Sprites/Default"}}]}
+        e2 = _norm_eval(im_co, im_cr, im_ro, im_rr)
+        assert e2["image.texture"]["verdict"] == "equal" and e2["image.texture"]["rule"] == "ugui_sprite_identity_vs_imagequad_texture" and e2["image.texture"]["normalization"]["raw_replica"] == "UI_Button_Round_background"
+        assert e2["image.material"]["verdict"] == "equal" and e2["image.material"]["rule"] == "ugui_default_ui_material_vs_imagequad_sprites_default" and e2["image.material"]["normalization"]["raw_replica"] == "Sprites/Default"
+        assert e2["image.shader"]["verdict"] == "equal" and e2["image.shader"]["normalization"]["raw_replica"] == "Sprites/Default"
+        assert e2["visible_raw.renderQueue"]["verdict"] == "unresolved" and e2["visible_raw.renderQueue"]["rule"] == "cross_stack_render_queue_not_comparable"
+        im_rr_bad = copy.deepcopy(im_rr); im_rr_bad["components"][0]["texture"] = "UI_Button_WRONG"; im_cr_bad = copy.deepcopy(im_cr); im_cr_bad["image"]["texture"] = "UI_Button_WRONG"
+        e2b = _norm_eval(im_co, im_cr_bad, im_ro, im_rr_bad)
+        assert e2b["image.texture"]["verdict"] == "diff" and e2b["image.material"]["verdict"] == "diff", (e2b["image.texture"]["verdict"], e2b["image.material"]["verdict"])
+        im_rr_bad2 = copy.deepcopy(im_rr); im_rr_bad2["components"][0]["material"] = {"name": "Sprites/Additive", "shader": "Sprites/Additive"}; im_cr_bad2 = copy.deepcopy(im_cr); im_cr_bad2["image"]["material"] = "Sprites/Additive"; im_cr_bad2["image"]["shader"] = "Sprites/Additive"
+        e2c = _norm_eval(im_co, im_cr_bad2, im_ro, im_rr_bad2)
+        assert e2c["image.texture"]["verdict"] == "equal" and e2c["image.material"]["verdict"] == "diff" and e2c["image.shader"]["verdict"] == "diff", (e2c["image.texture"]["verdict"], e2c["image.material"]["verdict"], e2c["image.shader"]["verdict"])
+        print("selftest[norm-sprite-material] PASS: atlas/spriteTexture↔ImageQuad.texture、Default UI Material/UI/Default↔Sprites/Default 仅默认对 equal；renderQueue 跨栈 unresolved（不冒充 equal）；错贴图/非默认材质仍 diff")
+
+        # R5/R6/R7 Label：字形外框估算/内部字号单位 → unresolved；CJK 回退字体仅显式 spec 允许才归一，着色/未知图集值不吞
+        base_m_o = {"_FaceColor": [1.0, 1.0, 1.0, 1.0], "_OutlineColor": [0.0, 0.0, 0.0, 1.0], "_UnderlayColor": [0.0, 0.0, 0.0, 0.5], "_OutlineWidth": 0.0, "_FaceDilate": 0.0, "_OutlineSoftness": 0.0, "_GradientScale": 21.0, "_ScaleRatioA": 0.95238096, "_ScaleRatioB": 0.89285713, "_ScaleRatioC": 0.89285713, "_GlowColor": [0.0, 1.0, 0.0, 0.5]}
+        base_m_r = {"_FaceColor": [1, 1, 1, 1], "_OutlineColor": [0, 0, 0, 1], "_UnderlayColor": [0, 0, 0, 0.5], "_OutlineWidth": 0, "_FaceDilate": 0, "_OutlineSoftness": 0, "_GradientScale": 6.0, "_ScaleRatioA": 0.8333333, "_ScaleRatioB": 1.0, "_ScaleRatioC": 0.6770833}
+        def _txt_pair(mr_override=None, ro_mat=None):
+            mo = copy.deepcopy(base_m_o); mr = copy.deepcopy(base_m_r)
+            if ro_mat: mo.update(ro_mat)
+            if mr_override: mr.update(mr_override)
+            co = {"key": "title", "visible_raw": {"renderQueue": 3000, "rect": [527.3883, 186.93066, 706.694, 52.49994]},
+                  "text": {"raw": "通用", "plain": "通用", "fontStyle": "Normal", "fontSize": 53.85, "min": 4.0, "max": 55.0, "alignment": "CaplineLeft", "margin": [0, 0, 0, 0.31549266], "color": [1.0, 1.0, 1.0, 1.0]},
+                  "font": {"asset": "Pragati-Regular SDF", "sharedMaterial": "Pragati-Regular Atlas Material", "shader": "TextMeshPro/Distance Field", "material": "Pragati-Regular Atlas Material"}, "mat": mo}
+            cr = {"key": "title", "visible_raw": {"renderQueue": 3134, "rect": [527.3901, 186.99058, 72.89996, 52.37872]},
+                  "text": {"raw": "通用", "plain": "通用", "fontStyle": "Normal", "fontSize": 4.5, "min": 0.3333333, "max": 4.583333, "alignment": "Center", "margin": [0, 0, 0, 0], "color": [1, 1, 1, 1]},
+                  "font": {"asset": "NotoSerifCJK-Regular SDF", "sharedMaterial": "NotoSerifCJK-Regular SDF Material (Instance) (Instance)", "shader": "TextMeshPro/Mobile/Distance Field", "material": "NotoSerifCJK-Regular SDF Material (Instance) (Instance)"}, "mat": mr}
+            ro = {"visible_raw": {"renderQueue": 3000}}
+            rr = {"visible_raw": {"renderQueue": 3134}, "screenRectEstimated": True, "rawWorld": {"source": "Label._tmpW/_tmpH (private raw)"},
+                  "components": [{"type": "Label", "actualFace": "Cjk", "fontSize": 4.5, "fontPxNow": 48.6}]}
+            return co, cr, ro, rr
+        co, cr, ro, rr = _txt_pair()
+        e3 = _norm_eval(co, cr, ro, rr, load_spec())
+        for i in range(4):
+            assert e3["visible_raw.rect[%d]" % i]["verdict"] == "unresolved" and e3["visible_raw.rect[%d]" % i]["rule"] == "replica_label_glyph_bounds_vs_ugui_layout_rect"
+        for f in ("fontSize", "min", "max"):
+            assert e3["text." + f]["verdict"] == "unresolved" and e3["text." + f]["rule"] == "replica_label_tmp_units_vs_ugui_design_px"
+        assert e3["visible_raw.renderQueue"]["verdict"] == "unresolved"
+        assert e3["font.asset"]["verdict"] == "diff" and e3["mat._GradientScale"]["verdict"] == "diff" and e3["text.margin[3]"]["verdict"] == "diff" and e3["text.alignment"]["verdict"] == "diff", "默认 spec 不静默允许 CJK 回退近似"
+        sp_cjk = load_spec({"allow_cjk_font_fallback": True})
+        co, cr, ro, rr = _txt_pair()
+        e4 = _norm_eval(co, cr, ro, rr, sp_cjk)
+        for f, rule in (("font.asset", "cjk_font_fallback_alias"), ("font.sharedMaterial", "cjk_font_fallback_material_alias"), ("font.material", "cjk_font_fallback_material_alias"), ("font.shader", "cjk_font_fallback_tmp_mobile_shader_variant"), ("mat._GradientScale", "cjk_font_fallback_atlas_derived_material"), ("mat._ScaleRatioA", "cjk_font_fallback_atlas_derived_material"), ("mat._ScaleRatioB", "cjk_font_fallback_atlas_derived_material"), ("mat._ScaleRatioC", "cjk_font_fallback_atlas_derived_material")):
+            assert e4[f]["verdict"] == "equal" and e4[f]["rule"] == rule and e4[f]["normalization"]["rule"] == rule, (f, e4[f]["verdict"], e4[f].get("rule"))
+        assert e4["text.margin[3]"]["verdict"] == "diff" and e4["text.alignment"]["verdict"] == "diff" and e4["text.raw"]["verdict"] == "equal", "字体别名不吞对齐/边距真实差异"
+        co, cr, ro, rr = _txt_pair(mr_override={"_OutlineWidth": 0.2})
+        e4b = _norm_eval(co, cr, ro, rr, sp_cjk)
+        assert e4b["mat._GradientScale"]["verdict"] == "diff" and e4b["mat._OutlineWidth"]["verdict"] == "diff", "着色参数不一致时不得归一图集派生材质"
+        co, cr, ro, rr = _txt_pair(mr_override={"_GradientScale": 9.0})
+        e4c = _norm_eval(co, cr, ro, rr, sp_cjk)
+        assert e4c["mat._GradientScale"]["verdict"] == "diff", "非内置 Noto 图集真值的 _GradientScale 不得被别名吞掉"
+        print("selftest[norm-label-font] PASS: Label 字形外框 rect / 内部 TMP 字号 → unresolved（不冒充 equal）；CJK 回退字体默认 diff，仅 spec.allow_cjk_font_fallback=true 时 8 条字体/图集派生材质归一 equal；对齐/边距/未知图集值/改着色仍 diff")
 
         # summarize 机器/人类摘要字段
         s = summarize_run(base_o)
