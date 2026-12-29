@@ -15661,8 +15661,11 @@ namespace CardPresentation
             //   单侧时循环只有一圈，与改前逐位相同）。⛔ 命中哪一侧由后续 `Resolve`→`CanUseAbility` 自己解 owner。
             for (int i = 0; i < SideCount(side); i++)
             {
-                int t = HitSlot(SideAt(side, i) == _me ? _myUnits : _foeUnits, world);
-                if (t >= 0) return t;
+                int s = SideAt(side, i);
+                int t = HitSlot(s == _me ? _myUnits : _foeUnits, world);
+                // 🆕 B478：两侧并集时，点中的那一侧必须本身就是这个槽位引擎会选中的合法侧（否则继续找/落空 ⇒ 走非法点击取消）；
+                //   单侧档（攻击/旧替代行动/Ability:）保持旧行为：点中即返回，由 Resolve→引擎给 InvalidTarget/非法反馈。
+                if (t >= 0 && (side != TargetSideBoth || LegalTargetCodeFor(s, t, _command) == RuleCodes.OK)) return t;
             }
             return -1;
         }
@@ -15977,7 +15980,11 @@ namespace CardPresentation
                 {
                     CardView v;
                     bool have = views.TryGetValue(t, out v) && v != null;
-                    bool legal = isPreview
+                    // 🆕 B478（遗留小修）：两侧并集（TargetSideBoth）逐侧问 `LegalTargetCodeFor(owner, t, cmd)` ——
+                    //   与引擎实际会选中的那一侧一致（owned W3 任意单位：槽位被敌先友后/条件闸解到哪一侧，就只亮那一侧）；单侧档旧路逐字不动。
+                    bool legal = side == TargetSideBoth
+                               ? LegalTargetCodeFor(owner, t, cmd) == RuleCodes.OK
+                               : isPreview
                                ? (cmd == AttackKind.None
                                   // 原版 attackType == 0 ⇒ 不做近/远程判据 ⇒ 任一合法即可
                                   ? LegalTargetCode(t, AttackKind.Melee) == RuleCodes.OK
@@ -16142,7 +16149,8 @@ namespace CardPresentation
                 var views = s == _me ? _myUnits : _foeUnits;
                 int t = HitSlot(views, world);
                 CardView foe;
-                if (t < 0 || LegalTargetCode(t) != RuleCodes.OK ||
+                // 🆕 B478：按即将命中的那一侧 s 逐侧判（TargetSideBoth 时槽位级 OK 可能来自另一侧；单侧 s==side 与旧等价）
+                if (t < 0 || LegalTargetCodeFor(s, t, _command) != RuleCodes.OK ||
                     !views.TryGetValue(t, out foe) || foe == null) continue;
                 SetReticleTarget(s, t, foe);
                 return;
@@ -16428,6 +16436,19 @@ namespace CardPresentation
         AiAction BuildAct(AttackKind kind, int slot, int targetSlot)
         {
             int side = CommandTargetSideFor(kind, slot);
+            // 🆕 B478：两侧并集（TargetSideBoth，目前 = W3 owned 任意单位 AM1/AM5/AM38）⇒ TargetP 必须是**这一手引擎实际会选中的座位**：
+            //   问与 UseAlternativeCore 同一个 `RuleCore.AlternativeResolvedTargetSide`（友好目标写己方、敌方目标写敌方；同槽位敌先友后同引擎）。
+            //   非 both / 非 owned / 无合法目标 ⇒ side 保持原值（-1 仍由下面 `side >= 0 ? side : 1 - _me` 沿用旧值 1-_me）。
+            if (side == TargetSideBoth && kind == AttackKind.Ability && Ctx != null && BoardSpec.IsValid(slot) && BoardSpec.IsValid(targetSlot))
+            {
+                var bau = Ctx.Players[_me].Board[slot];
+                string bak = bau != null ? AltActionOf(bau) : null;
+                if (bak != null)
+                {
+                    int resolvedSide = RuleCore.AlternativeResolvedTargetSide(Ctx, _me, slot, bak, targetSlot);
+                    if (resolvedSide >= 0) side = resolvedSide;
+                }
+            }
             return new AiAction
             {
                 Kind = kind == AttackKind.Ability ? AiActionKind.ActiveAbility
@@ -36355,7 +36376,7 @@ namespace CardPresentation
                 {
                     CardView v;
                     if (!views.TryGetValue(t, out v) || v == null) continue;
-                    if (LegalTargetCode(t) != RuleCodes.OK) continue;
+                    if (LegalTargetCodeFor(s, t, _command) != RuleCodes.OK) continue;   // 🆕 B478：逐侧判合法（单侧 s==side 等价旧 LegalTargetCode(t)）
                     var tu = Ctx.Players[s].Board[t];
                     if (tu == null) continue;
                     return CardDisplayName(tu.Card, tu.Name);
@@ -39313,7 +39334,7 @@ namespace CardPresentation
         /// （`AbilityPickOwner`）⇒ 这里改用哨兵，让消费点**两侧都试**（次序 = **敌先友后**，与引擎
         /// `RuleCore.AbilityPickOwnersOf` 的 `Any` 档同一口径，联机/回放两端因此必然一致）。
         /// <para>⛔ **别把 `-2` 直接拿去索引 `Ctx.Players[…]`** —— 一律过 <see cref="SideCount"/>/<see cref="SideAt"/>。</para></summary>
-        const int TargetSideBoth = -2;
+        const int TargetSideBoth = RuleCore.AlternativeTargetSideBoth;   // 🆕 B478：与引擎哨兵同一来源（仍为 -2；-1 不用点目标，0/1 座位）
 
         /// <summary>`side` 档要试几个座位：`TargetSideBoth` = 2 · `0/1` = 1 · `-1`（不用点目标）= 0。</summary>
         int SideCount(int side) { return side == TargetSideBoth ? 2 : (side >= 0 ? 1 : 0); }
@@ -39336,7 +39357,7 @@ namespace CardPresentation
             var u = Ctx.Players[_me].Board[_selectedSlot];
             string alt = AltActionOf(u);
             if (alt != null)
-                return RuleCore.CanPickAlternativeTarget(Ctx, _me, _selectedSlot, alt, t)
+                return RuleCore.CanPickAlternativeTarget(Ctx, _me, _selectedSlot, alt, t, side)   // 🆕 B478：带侧（owned 任意单位两侧都可点；旧正文卡仍只认 spec.Side；过滤照旧）
                      ? RuleCodes.OK : RuleCodes.ErrTarget;
             return AbilityTargetCodeOr(u, t);   // ④ 主动能力问 `CanUseActiveAbility`，其余仍 `CanUseAbility`
         }

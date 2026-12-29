@@ -12531,16 +12531,28 @@ namespace RuleEngine
         /// 替代行动要选目标时：**这一格能不能选**。
         /// 判据和战术卡那份**共用**（`EffectResolver.IsLegalPick` —— 它管的正是「这个格位的单位
         /// 在不在这个目标规格的候选池里」），所以「高亮能点、打出去却空过」那类不一致不会再出现。
+        /// <para>🔴🆕 **2026-12-30（会话 478 · B478 · 遗留小修）**：旧正文 `EffectText.PickTarget` 只有一侧（`spec.Side == "enemy" ? 1-p : p`），
+        /// W3 truth owner（AM1/AM5/AM38/SW4，`StructuredActiveDamageOwnsKeyword`）接管后引擎 `UseAlternativeCore` 已改按 truth 根部 criteria 选靶
+        /// （`StructuredActiveDamageResolvePick`：根 `friendlyUnits=1 ∧ enemyUnits=1` 的 3 行任意一方单位含友军；SW4 `enemyUnits=1` 仍只敌方）——
+        /// 表现层这两个口(及 SimpleAI 消费方)若还读旧正文就会单侧近似/点不了友军。现在 owned 卡**直接复用引擎同一个选靶口**：
+        /// 这一格（`targetSlot`）能被引擎选中（两侧按引擎次序 敌先友后 试一遍、含 `CanUseAbilityTarget` 全部合法性闸/潜行只在异侧挡等）⇒ true。非 owned 卡原旧正文路逐字不动。</para>
         /// </summary>
         public static bool CanPickAlternativeTarget(BattleContext ctx, int p, int slot,
                                                     string keyword, int targetSlot)
         {
-            if (ctx.IsOver || p != ctx.Active) return false;
-            if (!BoardSpec.IsValid(targetSlot)) return false;
+            if (ctx == null || ctx.Players == null || ctx.IsOver || p != ctx.Active) return false;
+            if (!BoardSpec.IsValid(slot) || !BoardSpec.IsValid(targetSlot)) return false;
             if (CanUseAlternative(ctx, p, slot, keyword) != RuleCodes.OK) return false;
 
             var u = ctx.Players[p].Board[slot];
-            var ops = u != null ? u.Card.TriggerOps(keyword) : null;
+            if (u == null || u.Card == null) return false;
+            if (StructuredActiveDamageOwnsKeyword(u.Card, keyword))
+            {
+                // W3 truth owner：与 UseAlternativeCore 第 12214-12222 行同一口（同一函数、同一 targetSlot→座位次序），⛔ 不另写第二份侧判。
+                UnitState picked; int seat;
+                return StructuredActiveDamageResolvePick(ctx, p, u, targetSlot, out picked, out seat) == RuleCodes.OK;
+            }
+            var ops = u.Card.TriggerOps(keyword);
             if (ops == null) return false;
             var spec = EffectText.PickTarget(ops);
             if (spec == null) return false;
@@ -12550,12 +12562,58 @@ namespace RuleEngine
             return t != null && IsLegalPick(ctx, p, spec, t);
         }
 
-        /// <summary>替代行动这一手**要点的目标在哪一方**：`1 - p` = 敌方、`p` = 己方、
-        /// `-1` = 不用点（正文里没有要玩家选的目标）。表现层拿它决定点亮哪半边棋盘。</summary>
+        /// <summary>🆕 B478：<see cref="CanPickAlternativeTarget(BattleContext,int,int,string,int)"/> 的**指定侧**版本 —— 玩家点的是 `targetSide` 那一方的 `targetSlot`。
+        /// <para>表现层「两侧并集高亮/准星」逐侧问它（`BattleDriver.LegalTargetCodeFor`）；否则两侧同号格都有人时无法知道哪一张真能点。
+        /// owned 卡：引擎 `StructuredActiveDamageResolvePick` 对同一 `targetSlot` 只会选中**一个**座位（敌先友后，先通过合法性闸的那一侧）⇒ 只有 `resolvedSeat == targetSide` 的那张亮；
+        /// 同一槽位若敌方是潜行(异侧非法)而己方友军合法 ⇒ 引擎落到己方 ⇒ 只亮己方，潜行敌卡不被高亮。非 owned 卡：只认旧正文 `spec.Side` 那一侧（与 <see cref="AlternativeTargetSide"/> 一致）。</para></summary>
+        public static bool CanPickAlternativeTarget(BattleContext ctx, int p, int slot, string keyword, int targetSlot, int targetSide)
+        {
+            if (targetSide != 0 && targetSide != 1) return false;
+            if (!CanPickAlternativeTarget(ctx, p, slot, keyword, targetSlot)) return false;
+            var u = ctx.Players[p].Board[slot];
+            if (u == null || u.Card == null) return false;
+            if (StructuredActiveDamageOwnsKeyword(u.Card, keyword))
+                return AlternativeResolvedTargetSide(ctx, p, slot, keyword, targetSlot) == targetSide;
+            return AlternativeTargetSide(ctx, p, slot, keyword) == targetSide;
+        }
+
+        /// <summary>🆕 B478：owned truth 卡对 `targetSlot` **实际会被引擎选中的座位**（0/1；非 owned / 无合法目标 = `-1`）。
+        /// 与 `UseAlternativeCore → StructuredActiveDamageResolvePick` 同一口；消费方：`SimpleAI` 目标枚举的 `TargetP`、`BattleDriver.BuildAct` 的录像/联机 `TargetP`、表现层逐侧高亮。</summary>
+        public static int AlternativeResolvedTargetSide(BattleContext ctx, int p, int slot, string keyword, int targetSlot)
+        {
+            if (ctx == null || ctx.Players == null || ctx.Players.Length < 2 || p < 0 || p > 1) return -1;
+            if (!BoardSpec.IsValid(slot) || !BoardSpec.IsValid(targetSlot)) return -1;
+            var u = ctx.Players[p].Board[slot];
+            if (u == null || u.Card == null) return -1;
+            if (!StructuredActiveDamageOwnsKeyword(u.Card, keyword)) return -1;
+            UnitState picked; int seat;
+            if (StructuredActiveDamageResolvePick(ctx, p, u, targetSlot, out picked, out seat) != RuleCodes.OK) return -1;
+            return seat;
+        }
+
+        /// <summary>替代行动目标侧的哨兵：**两侧都可点**（truth 根部 criteria `friendlyUnits=1 ∧ enemyUnits=1`，不含单侧限定）。
+        /// 值 `-2` 与 `BattleDriver.TargetSideBoth` 同一个编码：`-1` 已被「不用点目标」占用、`0/1` 是座位。⛔ 别拿它直接索引 `ctx.Players[…]`；
+        /// 消费方一律经 `SideCount/SideAt`（`BattleDriver`）或 `AlternativeResolvedTargetSide`（逐槽实际座位）解。</summary>
+        public const int AlternativeTargetSideBoth = -2;
+
+        /// <summary>替代行动这一手**要点的目标在哪一方**：`1 - p` = 敌方、`p` = 己方、`-1` = 不用点（正文里没有要玩家选的目标）、
+        /// `AlternativeTargetSideBoth(-2)` = 两侧都可点。表现层拿它决定点亮哪半边棋盘。
+        /// <para>🆕 B478：owned truth 卡按 `StructuredActiveDamagePlan.RootFriendly/RootEnemy`（= truth.activeAbility.targetCriteria 的 friendlyUnits/enemyUnits）给侧：
+        /// AM1/AM5/AM38 = 两侧（both）；SW4 = 仅敌方（1-p）。非 owned 卡旧正文路逐字不动。</para></summary>
         public static int AlternativeTargetSide(BattleContext ctx, int p, int slot, string keyword)
         {
+            if (ctx == null || ctx.Players == null || p < 0 || p > 1 || !BoardSpec.IsValid(slot)) return -1;
             var u = ctx.Players[p].Board[slot];
-            var ops = u != null ? u.Card.TriggerOps(keyword) : null;
+            if (u == null || u.Card == null) return -1;
+            StructuredActiveDamagePlan plan;
+            if (TryGetStructuredActiveDamagePlan(u.Card, out plan) && string.Equals(plan.Keyword, keyword, StringComparison.OrdinalIgnoreCase))
+            {
+                if (plan.RootFriendly > 0 && plan.RootEnemy > 0) return AlternativeTargetSideBoth;
+                if (plan.RootEnemy > 0) return 1 - p;
+                if (plan.RootFriendly > 0) return p;
+                return -1;
+            }
+            var ops = u.Card.TriggerOps(keyword);
             if (ops == null) return -1;
             var spec = EffectText.PickTarget(ops);
             if (spec == null) return -1;

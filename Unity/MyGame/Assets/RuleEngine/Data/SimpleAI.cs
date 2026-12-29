@@ -395,11 +395,30 @@ namespace RuleEngine
                 string alt = RuleCore.AvailableAlternative(ctx, me, s);
                 if (alt != null)
                 {
-                    // 要选目标的那种（`AlternativeTargetSide` 给出目标在哪一方，`-1` = 不用点）：
+                    // 要选目标的那种（`AlternativeTargetSide` 给出目标在哪一方，`-1` = 不用点，`AlternativeTargetSideBoth(-2)` = 两侧并集）：
                     // 每个合法目标一条 —— 判据**问引擎**（`CanPickAlternativeTarget`），
                     // 这边不重写一遍「谁能被选中」。
                     int side = RuleCore.AlternativeTargetSide(ctx, me, s, alt);
-                    if (side >= 0)
+                    if (side == RuleCore.AlternativeTargetSideBoth)
+                    {
+                        // 🆕 B478：owned W3 任意一侧（AM1/AM5/AM38）—— 引擎 `StructuredActiveDamageResolvePick` 对每个 targetSlot 只选**一个**座位（敌先友后，先过合法性闸的那侧）。
+                        // 两侧都枚举合法目标（敌侧先、友侧后 = 与引擎同序），但只登记 `resolvedSeat == 当前这一侧` 的那一张，`TargetP` = 实际会被打中的座位
+                        // （⛔ 不把被敌先友后遮住的友军写成一条假的 friendly 动作）。同槽位敌我都在且都合法 ⇒ 引擎取敌方 ⇒ 只有敌方那条；敌非法(如异侧潜行)而友方合法 ⇒ 取友方那条。
+                        for (int pass = 0; pass < 2; pass++)
+                        {
+                            int seat = pass == 0 ? 1 - me : me;
+                            var tb = ctx.Players[seat].Board; var torder = PlayOrderedSlots(tb);   // 原版 `.c:185-215`：`+0x470` 正序
+                            for (int aoi = 0; aoi < torder.Count; aoi++)
+                            { int t = torder[aoi];
+                                if (tb[t] == null) continue;
+                                if (!RuleCore.CanPickAlternativeTarget(ctx, me, s, alt, t)) continue;
+                                if (RuleCore.AlternativeResolvedTargetSide(ctx, me, s, alt, t) != seat) continue;
+                                list.Add(new AiAction { Kind = AiActionKind.ActiveAbility, Slot = s, AltKeyword = alt,
+                                                        TargetP = seat, TargetSlot = t });
+                            }
+                        }
+                    }
+                    else if (side >= 0)
                     {
                         var tb = ctx.Players[side].Board; var torder = PlayOrderedSlots(tb);   // 原版 `.c:185-215`：`+0x470` 正序（替代行动与主动技能在原版是**同一个** `activeAbility` 分支）
                         for (int aoi = 0; aoi < torder.Count; aoi++)
