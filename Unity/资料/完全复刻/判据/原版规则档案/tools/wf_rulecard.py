@@ -33,7 +33,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "0.4.0"
+VERSION = "0.6.0"
 HERE = Path(__file__).resolve().parent
 ARCHIVE = HERE.parent
 REPO = ARCHIVE.parents[4]
@@ -390,7 +390,32 @@ def crit_lines(c, raw=False, indent="    "):
 def _valopt_note(v):
     if v in (0,):
         return "Normal(固定/按基础值)"
+    if v == 17:
+        return "已证无规则效果（A069：AdjustCardEffect/NewBuffStat 对 17 无分支，返回传入 baseValue；原版残留，⛔ 不是待猜枚举）"
     return enum_name("ChooseValueOptions", v)
+
+
+# ── v0.5.0：mechanic 锚点的自动关联（会话481 GOF31 工具反馈回填） ──
+# anchors.tsv 里 kind=mechanic 的锚点 code 留空；v0.4.0 的 relevant_anchors 对空 code 直接 continue，
+# 导致 A040+ 的机制锚点从未在规则卡里自动出现。现在改为按特征显式挂接（只挂真正相关的，避免每张卡倾倒全部 57 条）。
+BLIND_TRAIT = 975  # DefinedTrait.blind（原版 HasCurrentTrait 0x3cf）
+MECH_BLIND = ("A064", "A065", "A066", "A096", "A097")  # AddEffect case3 时限改写 / OnTurnSetup / 回合末首摘
+MECH_OPT17 = ("A069",)                                  # NewBuffStat opt17 无分支
+MECH_CA30_FM = ("A052", "A053", "A062", "A068")         # fm=数值系数；逐目标克隆后 AddEffect 入队；AdjustCardEffect
+MECH_CA10_DMG = ("A073", "A074", "A075", "A076", "A077")  # opt0 不掷 / DealMultiDamage / 多目标协程 / type 掩码 / GetDeathType
+MECH_OPT90 = ("A019", "A038")                           # 随机伤害 opt90：算值返回 min、每目标 GetRandomInt
+MECH_CA260 = ("A008", "A010")                           # TriggerOtherCardAbility → OnTriggerEffectInCard → TriggerAbilities
+MECH_FOLLOW = ("A040", "A041", "A042", "A043", "A044")  # ca320/325 → AddFollowAfterResolution(ActionType58) 入队→出队→FollowUpResolutionPlayed
+# 会话482 新增锚点（GSC45 ca100/ca50 族 A098–A105；GOF97 Rally ca130/stun 族 A106–A115）同样按特征自动挂接
+MECH_CA100 = ("A100", "A101", "A102", "A104", "A105")  # GetCardToSummon随机1 / ResolveCreateHandCard造牌广播 / 入手+CardCreated / AddCardNotDrawn满手入墓 / SetupCardInHand补给
+MECH_CA50_HAND = ("A103", "A105")                      # PlayerHand.AddHandEffect / SetupCardInHand后进手牌补给
+MECH_CA130_STUN = ("A107", "A108", "A109", "A110", "A111", "A112", "A113")  # AddStun入队/Stun闸/回合开始置位/回合末摘/OnCardPlayedWithTarget/TriggerAbilities/TriggerAbility
+MECH_TA110_ADJ = ("A114", "A115")                      # MinionManager.GetAdjacentUnits(clean) / BattleManager.GetAdjacentUnits(clean)
+
+
+def _autolink(codes, *ids):
+    for i in ids:
+        codes.add(("mech", i))
 
 
 def buff_lines(b, raw=False, indent="    "):
@@ -421,7 +446,11 @@ def buff_lines(b, raw=False, indent="    "):
         if _skip(v, raw):
             continue
         if k in BUFF_ENUM:
-            out.append("%s%s = %s · %s" % (indent, k, v, enum_name(BUFF_ENUM[k], v)))
+            if BUFF_ENUM[k] == "ChooseValueOptions":
+                # v0.5.0：数值选项统一走 _valopt_note（opt17 已证无效果→不再渲染成 UNKNOWN 待猜）
+                out.append("%s%s = %s · %s" % (indent, k, v, _valopt_note(v)))
+            else:
+                out.append("%s%s = %s · %s" % (indent, k, v, enum_name(BUFF_ENUM[k], v)))
         elif k in ("effectName", "effectText"):
             out.append('%s%s = "%s"' % (indent, k, v))
         else:
@@ -576,6 +605,13 @@ def collect_template_codes(t, codes):
         for k in ("trait", "newRace", "markOfChaosType", "daemonHostType", "mutationType"):
             if b.get(k):
                 codes.add((k, b.get(k)))
+        if b.get("trait") == BLIND_TRAIT:
+            _autolink(codes, *MECH_BLIND)
+        for k in ("meleeAttackValueOptions", "rangeAttackValueOptions", "armourValueOptions", "healthValueOptions", "costValueOptions"):
+            if b.get(k) == 17:
+                _autolink(codes, *MECH_OPT17)
+            elif b.get(k) == 90:
+                _autolink(codes, *MECH_OPT90)
     for o in t.get("owners") or []:
         if o.get("trigger"):
             codes.add(("trigger", o.get("trigger")))
@@ -643,6 +679,23 @@ def render_truth_logic(l, codes, indent="    "):
     out, flags = [], []
     ca = l.get("chosenAbility")
     codes.add(("ca", ca))
+    # v0.5.0：按 ca 家族自动挂接机制锚点（见 _autolink 定义处）
+    if ca == 260:
+        _autolink(codes, *MECH_CA260)
+    if ca in (320, 325):
+        _autolink(codes, *MECH_FOLLOW)
+    if ca == 325:
+        _autolink(codes, "A057")  # GetRefCard = previousAbilityTargets[0]
+    if ca == 238:
+        _autolink(codes, "A063")  # AddScriptedForceAttack → ActionType67 入队
+    if ca == 15:
+        _autolink(codes, "A082", "A083", "A084", "A085", "A086", "A087")  # doDamageAndDestroySelf 动作75 全链
+    if ca == 100:
+        _autolink(codes, *MECH_CA100)
+    if ca == 50:
+        _autolink(codes, *MECH_CA50_HAND)
+    if ca == 130:
+        _autolink(codes, *MECH_CA130_STUN)
     out.append("%schosenAbility = %s · %s" % (indent, ca, enum_name("AbilityEffect", ca)))
     reads = ca_reads().get(ca)
     if reads and reads.get("blocks") is not None:
@@ -658,6 +711,8 @@ def render_truth_logic(l, codes, indent="    "):
         out.extend(crit_lines(tc, indent=indent + "    "))
         if tc.get("targetsAffected", 0):
             codes.add(("ta", tc.get("targetsAffected", 0)))
+            if tc.get("targetsAffected") == 110:
+                _autolink(codes, *MECH_TA110_ADJ)
         if tc.get("conditionsFilter"):
             codes.add(("condition", tc.get("conditionsFilter")))
     if "multiplier" in l:
@@ -667,7 +722,12 @@ def render_truth_logic(l, codes, indent="    "):
         if mc.get("targetsAffected", 0):
             codes.add(("ta", mc.get("targetsAffected", 0)))
     if "furtherMultiplier" in l:
-        out.append("%sfurtherMultiplier = %s（次数/倍率再乘）" % (indent, l["furtherMultiplier"]))
+        if ca in (30, 31):
+            # 会话481 工具反馈#2：A052/A053/A068 实读——ca30/31 的 local_178 只作 AdjustCardEffect 的 multiplierFactor 数值系数，不增施放次数
+            out.append("%sfurtherMultiplier = %s（ca%s：只作 AdjustCardEffect 的 multiplierFactor 数值系数传入，不增施放次数/轮数；每目标一份效果仍按 possibleTargets 遍历一次。锚点 A052/A053/A068）" % (indent, l["furtherMultiplier"], ca))
+            _autolink(codes, *MECH_CA30_FM)
+        else:
+            out.append("%sfurtherMultiplier = %s（次数/倍率再乘；具体是否作次数随 ca，见锚点）" % (indent, l["furtherMultiplier"]))
     if "chanceOfHappening" in l:
         out.append("%schanceOfHappening = %s（0/100 都是必中；1..99 才掷骰）" % (indent, l["chanceOfHappening"]))
 
@@ -675,6 +735,12 @@ def render_truth_logic(l, codes, indent="    "):
         d = l["damage"]
         dt, opt = d.get("damageType", 0), d.get("valueOptions", 0)
         codes.add(("damageType", dt))
+        if ca == 10:
+            _autolink(codes, *MECH_CA10_DMG)
+            if dt:
+                _autolink(codes, "A088")
+        if opt == 90:
+            _autolink(codes, *MECH_OPT90)
         if opt:
             codes.add(("valueOptions", opt))
         out.append("%sdamage: minDamage=%s maxDamage=%s damageType=%s · %s valueOptions=%s · %s" % (
@@ -758,6 +824,8 @@ def render_truth_logic(l, codes, indent="    "):
         for k in l:
             if k in ("chosenAbility", "chanceOfHappening"):
                 continue
+            if k == "furtherMultiplier" and ca in (30, 31):
+                continue  # 已在上方按 A052/A053/A068 标注为数值系数，不误报为「K04 称 ca30 不读 fm」的休眠脏数据
             blk = TRUTH_KEY_TO_BLOCK.get(k)
             if blk is None:
                 continue
@@ -797,10 +865,22 @@ def render_truth_logic(l, codes, indent="    "):
                 flags.append("引用附魔模板：truth 的 buff 只落了 enchantment（buffType 省略 → SO 默认 0 none）→ 见下方模板展开；是挂载还是立即触发由 ca/原版决定")
         for k in ("meleeAttackValueOptions", "rangeAttackValueOptions", "armourValueOptions", "healthValueOptions", "costValueOptions"):
             if b.get(k):
-                flags.append("buff 数值动态：%s=%s · %s" % (k, b.get(k), _valopt_note(b.get(k))))
+                if b.get(k) == 17:
+                    # 会话481 工具反馈#5：A068/A069 已证 opt17 无规则效果（NewBuffStat 无分支返回 base），不再列成 UNKNOWN 待猜
+                    flags.append("buff 数值选项 %s=17：已证无规则效果（A069：AdjustCardEffect/NewBuffStat 对 17 无分支，返回基础值不增不减；原版残留，⛔ 不要据此给治疗/加血，也不是待猜枚举）" % k)
+                    _autolink(codes, *MECH_OPT17)
+                else:
+                    if b.get(k) == 90:
+                        _autolink(codes, *MECH_OPT90)
+                    flags.append("buff 数值动态：%s=%s · %s" % (k, b.get(k), _valopt_note(b.get(k))))
+        if isinstance(b.get("trait"), int) and b.get("trait") == BLIND_TRAIT:
+            # 会话481 工具反馈#3/#4：blind 的到期口径 + A096/A097 自动挂到 blind 行
+            flags.append("blind 特性(975)口径：AddEffect case3 会强制改写时限位（A064–A066）；到期照原版——施放方挂上后，持盲单位本方回合开始只置 BlindedAtStartOfTurn(+0x56) 仍盲，到持盲方自己回合末 OnTurnEnd +0x56 支 RemoveActiveEffect(0x3cf)+RemoveTrait(0x3cf) 首摘（A096/A097；L0a GOF31_A_twoveh 旁证），早于施放方下回合开始。⛔ 不是拖到施放方 BeginTurn 才撤")
+            _autolink(codes, *MECH_BLIND)
         durs = [k for k in ("untilEndOfTurn", "untilPlayerTurnStart", "untilEnemyTurnStart", "untilFollowingPlayerTurnStart", "untilNextAttack") if b.get(k)]
         if durs:
-            flags.append("限时 buff：%s（到期时点须照原版）" % ",".join(durs))
+            extra = "（到期时点须照原版；blind 见下条）" if b.get("trait") == BLIND_TRAIT else "（到期时点须照原版）"
+            flags.append("限时 buff：%s%s" % (",".join(durs), extra))
         for k in ("extrinsic", "extrinsicVariable", "permanentBuff", "doNotStack", "secretBuff", "questBuff", "usedEnchantment"):
             if b.get(k):
                 flags.append("buff 特殊标志 %s=1" % k)
@@ -878,11 +958,17 @@ def relevant_anchors(codes):
     rows = load_anchors()
     hit = []
     for a in rows:
+        if a.get("kind") == "mechanic":
+            # v0.5.0：mechanic 锚点 code 留空，旧版 int() 抛错直接 continue ⇒ A040+ 永不出现。
+            # 现按特征显式挂接（("mech", anchor_id) in codes），只列与本卡相关的机制锚点。
+            if ("mech", a.get("anchor_id")) in codes:
+                hit.append(a)
+            continue
         try:
             code = int(a.get("code") or "")
         except ValueError:
             continue
-        if (a.get("kind"), code) in codes or a.get("kind") == "mechanic":
+        if (a.get("kind"), code) in codes:
             hit.append(a)
     return hit
 
@@ -1126,7 +1212,12 @@ def cmd_decomp(args):
     rows = load_anchors()
     m = re.match(r"^(ca|trigger|buffType|ta|condition|cond|mechanic)?\s*[:#]?\s*(\d+)$", q, re.I)
     hits = []
-    if m:
+    if re.match(r"^A\d{3}$", q, re.I):
+        # v0.5.0：按锚点编号直查（如 decomp A096 / decomp A097 --show）
+        hits = [a for a in rows if (a.get("anchor_id") or "").upper() == q.upper()]
+    elif q.lower() == "mechanic":
+        hits = [a for a in rows if a.get("kind") == "mechanic"]
+    if m and not hits:
         kind = (m.group(1) or "").lower()
         if kind == "cond":
             kind = "condition"
@@ -1426,6 +1517,63 @@ def cmd_verify(args):
         if not good:
             print("     got ability=%r want=%r" % (ga, exp_a)); print("     got logic=%r want=%r" % (gl, exp_l)); fails += 1
 
+    print("\n== 7. v0.5.0 规则卡注解回归（会话481 GOF31 工具反馈回填） ==")
+    try:
+        _g = truth_card("GOF31")
+        _gtext = render_card(_g, [r for r in ledger() if r["row_uid"].split("|")[0] == "GOF31"]) if _g else ""
+    except Exception as _ex:
+        _gtext = ""
+        print("FAIL GOF31 渲染异常 %r" % (_ex,)); fails += 1
+    ann_checks = [
+        ("ca30 fm 标为数值系数", "ca30：只作 AdjustCardEffect 的 multiplierFactor", True),
+        ("不再把 ca30 fm 误报为休眠脏数据", "称 ca30 不读这些非默认块：furtherMultiplier", False),
+        ("opt17 标已证无规则效果", "已证无规则效果（A069：AdjustCardEffect/NewBuffStat 对 17 无分支", True),
+        ("opt17 不再渲染 UNKNOWN 待猜", "UNKNOWN<ChooseValueOptions:17", False),
+        ("blind 行挂 A096 OnTurnStart", "CardScript__OnTurnStart.c:123-126", True),
+        ("blind 行挂 A097 OnTurnEnd", "CardScript__OnTurnEnd.c:130-134", True),
+        ("blind 行提示回合末首摘口径", "持盲方自己回合末 OnTurnEnd +0x56 支", True),
+        ("ca260 自动挂 A008/A010", "RawCardScript__OnTriggerEffectInCard", True),
+        ("ca320 自动挂 A040", "BattleManager__AddFollowAfterResolution.c:28-32", True),
+    ]
+    for label, token, want in ann_checks:
+        good = (token in _gtext) == want
+        print("%s %s" % ("ok  " if good else "FAIL", label))
+        if not good:
+            fails += 1
+    _nt = sum(1 for x in _gtext.splitlines() if x.startswith("  [ghidra]"))
+    if _nt >= 20:
+        print("ok   GOF31 规则卡自动带出锚点 %d 条（含 mechanic 自动挂接）" % _nt)
+    else:
+        print("FAIL GOF31 锚点仅 %d 条（mechanic 自动挂接未生效？）" % _nt)
+        fails += 1
+
+    print("\n== 8. v0.6.0 runtime 运行期投影预览 ==")
+    try:
+        _ash = render_runtime_projection("ASH73") or ""
+        _rt_checks = [
+            ("ASH73 triggerAbilityIndices 含 ca325 行", "ca=325"),
+            ("ASH73 unitConditions cond220 行", "cond=220"),
+            ("ASH73 unitConditions role target", "role=target"),
+            ("ASH73 abilityTargetCriteria ta110", "ta=110"),
+            ("普通卡条件读取口提示", "TryGetCondition(ab, lg, role"),
+        ]
+        for label, tok in _rt_checks:
+            good = tok in _ash
+            print("%s %s" % ("ok  " if good else "FAIL", label))
+            if not good: fails += 1
+        _eng = engine_by_id()
+        _bad = []
+        for _cid in _eng:
+            try:
+                _t = render_runtime_projection(_cid)
+                if not _t or "运行期投影" not in _t: _bad.append(_cid)
+            except Exception as _ex:
+                _bad.append(_cid + ":" + type(_ex).__name__)
+        print("%s runtime 投影全卡渲染 %d 张，异常 %d %s" % ("ok  " if not _bad else "FAIL", len(_eng), len(_bad), ("；".join(_bad[:5]) if _bad else "")))
+        if _bad: fails += 1
+    except Exception as _ex:
+        print("FAIL runtime 投影冒烟异常 %r" % (_ex,)); fails += 1
+
     print("\n== 结果：%s（fails=%d） ==" % ("PASS" if fails == 0 else "FAIL", fails))
     return 0 if fails == 0 else 1
 
@@ -1490,6 +1638,130 @@ def cmd_export(args):
                 ";".join(sorted({r.get("row_status", "") for r in rs})), fn))
             n_rows += len(rs)
     print("exported %d cards / %d rows -> %s (index.tsv)" % (len(by), n_rows, out))
+    return 0
+
+
+def _runtime_nonzero(d):
+    """运行期投影字典 → 只留非中性字段（0/false/空 视为中性；-1 保留并标注）。"""
+    out = []
+    if not isinstance(d, dict):
+        return out
+    for k, v in d.items():
+        if v in (0, False, "", None, []):
+            continue
+        out.append("%s=%s" % (k, v))
+    return out
+
+
+def render_runtime_projection(cid):
+    """v0.6.0：cards_engine.json（v50）里该卡的**运行期投影预览**。
+    新 owner 的运行时形状闸实际读的是这些列（经 CardDatabase→CardDef.Attach*/构造函数），不是 truth 直接可读。
+    ⚠ 普通卡 triggerAbilityIndices 行没有 Ta/Fm/Mult（运行期恒 -1）；条件在 unitConditions ⇒ card.Conditions/TryGetCondition。"""
+    eng = engine_by_id()
+    c = eng.get(cid)
+    L = []
+    if c is None:
+        return None
+    L.append("# 运行期投影 · %s · %s（cards_engine.json v%s md5 %s）" % (cid, c.get("name", "?"), read_json(ENGINE).get("version", "?"), md5_file(ENGINE)))
+    L.append("> 只是 cards_engine 投影读数（L1 数据层），**不是原版语义**；owner 运行期闸应逐列核这些值。")
+    L.append("")
+
+    def rows(key, cols, title, note=""):
+        arr = c.get(key) or []
+        L.append("## %s（%s，%d 行）%s" % (title, key, len(arr), (" ｜ " + note) if note else ""))
+        if not arr:
+            L.append("- （空）")
+        for i, r in enumerate(arr):
+            if not isinstance(r, dict):
+                L.append("- [%d] %r" % (i, r)); continue
+            if cols:
+                txt = " · ".join("%s=%s" % (k, r.get(k)) for k in cols if k in r)
+            elif isinstance(r.get("criteria"), dict):
+                nz = _runtime_nonzero(r.get("criteria"))
+                txt = "ab=%s lg=%s trigger=%s ｜ 非中性 %d 格：%s" % (r.get("ab"), r.get("lg"), r.get("trigger"), len(nz), "; ".join(nz) if nz else "（全中性 any）")
+            else:
+                txt = json.dumps(r, ensure_ascii=False)
+            L.append("- [%d] %s" % (i, txt))
+        L.append("")
+
+    rows("triggerAbilityIndices", ["ab", "lg", "trigger", "triggerValue", "ca", "pa"], "触发行 triggerAbilityIndices",
+         "普通卡这些行没有 Ta/Fm/Mult；运行期 row.Ta 等缺省 -1，⛔ 不要拿它核 truth 的 ta/fm")
+    # 触发行的枚举名注解
+    tgi = c.get("triggerAbilityIndices") or []
+    if tgi:
+        L.append("触发行枚举：")
+        for r in tgi:
+            if isinstance(r, dict):
+                L.append("- ab%s/lg%s: trigger=%s·%s  ca=%s·%s  pa=%s·%s" % (
+                    r.get("ab"), r.get("lg"), r.get("trigger"), enum_name("AbilityTrigger", r.get("trigger", 0)),
+                    r.get("ca"), enum_name("AbilityEffect", r.get("ca", 0)), r.get("pa"), enum_name("PlayersAffected", r.get("pa", 0))))
+        L.append("")
+    atc = c.get("abilityTargetCriteria") or []
+    L.append("## logic 级 36 格 abilityTargetCriteria（%d 行）" % len(atc))
+    if not atc:
+        L.append("- （空）")
+    for i, r in enumerate(atc):
+        if not isinstance(r, dict): continue
+        cr = r.get("criteria") or {}
+        nz = _runtime_nonzero(cr)
+        L.append("- [%d] ab=%s lg=%s trigger=%s ｜ 非中性 %d 格：%s" % (i, r.get("ab"), r.get("lg"), r.get("trigger"), len(nz), ("; ".join(nz) if nz else "（全中性 any）")))
+        ta = cr.get("targetsAffected", 0)
+        if ta:
+            L.append("      ta=%s·%s" % (ta, enum_name("TargetsAffected", ta)))
+    L.append("")
+    uc = c.get("unitConditions") or []
+    L.append("## 条件 unitConditions（%s 行）" % (len(uc) if uc else 0))
+    if not uc:
+        L.append("- （空 = 无条件行；运行期仍应核 `card.ConditionsVersioned`）")
+    for i, r in enumerate(uc):
+        if not isinstance(r, dict): continue
+        L.append("- [%d] ab=%s lg=%s role=%s cond=%s·%s ex=%s%s" % (
+            i, r.get("ab"), r.get("lg"), r.get("role"), r.get("cond"), enum_name("UnitConditions", r.get("cond", 0)) if r.get("cond") is not None else "?",
+            r.get("ex"), ("  ⚠ 枚举名 dealKillDmg 误导，原版 cond220 = EnoughPendingDamageToDie「将死」" if r.get("cond") == 220 else "")))
+    L.append("> ⚠ 普通卡运行期读条件：`card.Conditions` / `card.TryGetCondition(ab, lg, role, out spec)`（来自 unitConditions）。`card.AbilityTargetConditionAt(ab,lg)` 只读附魔模板另存的字典，普通卡恒 null（会话483 ASH73 首跑 44/23 的根因）。role 常见 \"target\" / \"count\" 等，照行原值。")
+    L.append("")
+    rows("abilityDamage", ["ab", "lg", "min", "max", "opt", "type"], "伤害 abilityDamage", "type → DamageType 枚举；opt → ChooseValueOptions")
+    ad = c.get("abilityDamage") or []
+    if ad:
+        L.append("伤害枚举：")
+        for r in ad:
+            if isinstance(r, dict):
+                L.append("- ab%s/lg%s: type=%s·%s opt=%s·%s" % (r.get("ab"), r.get("lg"), r.get("type"), enum_name("DamageType", r.get("type", 0)), r.get("opt"), _valopt_note(r.get("opt", 0))))
+        L.append("")
+    rows("abilityActingCriteria", [], "ability 级 actingCardCriteria")
+    rows("abilityLevelCriteria", [], "ability 级 level criteria")
+    rows("abilityHeal", ["ab", "lg", "min", "max", "opt"], "治疗 abilityHeal")
+    rows("abilityMana", ["ab", "lg", "amount"], "法力 abilityMana")
+    sm = c.get("abilitySummon") or []
+    if sm:
+        L.append("## 召唤/造牌 abilitySummon（%d 行）" % len(sm))
+        for i, r in enumerate(sm):
+            if isinstance(r, dict):
+                ids = r.get("ids") or []
+                L.append("- [%d] ab=%s lg=%s ids=%d 个%s flags: cap=%s mv=%s all=%s choose=%s keep=%s cem=%s enemy=%s" % (
+                    i, r.get("ab"), r.get("lg"), len(ids), (" [" + ", ".join(str(x) for x in ids) + "]") if ids else "", r.get("cap"), r.get("mv"), r.get("all"), r.get("choose"), r.get("keep"), r.get("cem"), r.get("enemy")))
+        L.append("")
+    ab = c.get("abilityBuffs") or []
+    if ab:
+        L.append("## 附魔/增益载荷 abilityBuffs（%d 行）" % len(ab))
+        for i, r in enumerate(ab):
+            if isinstance(r, dict):
+                L.append("- [%d] %s" % (i, json.dumps(r, ensure_ascii=False)[:400]))
+        L.append("")
+    return "\n".join(L) + "\n"
+
+
+def cmd_runtime(args):
+    cid = (args.key or "").strip()
+    text = render_runtime_projection(cid)
+    if text is None:
+        die("cards_engine.json 无此卡: %s" % cid)
+    if getattr(args, "out", None):
+        p = Path(args.out); p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8", newline="\n")
+        sys.stderr.write("written %s (%d chars)\n" % (p, len(text)))
+    else:
+        sys.stdout.write(text)
     return 0
 
 
@@ -1561,6 +1833,10 @@ def main(argv=None):
     p = sub.add_parser("owners", help="查已落地 owner 能力登记表 atlas/owner_caps.tsv（可按标签/文件/关键词筛）")
     p.add_argument("tag", nargs="?", default="")
     p.set_defaults(func=cmd_owners)
+    p = sub.add_parser("runtime", help="v0.6.0：cards_engine.json 运行期投影预览（triggerAbilityIndices/abilityTargetCriteria/unitConditions/abilityDamage 等）")
+    p.add_argument("key")
+    p.add_argument("--out")
+    p.set_defaults(func=cmd_runtime)
     args = ap.parse_args(argv)
     if not getattr(args, "func", None):
         ap.print_help()

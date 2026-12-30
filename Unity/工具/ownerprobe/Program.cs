@@ -1,0 +1,288 @@
+// Program.cs — ownerprobe 宿主入口（会话484）
+//   反射调用 `Editor/B*_Assert.cs` 里 public static void Run()；收集 UnityEngine.Debug 输出；解析汇总行；判红绿并给退出码。
+//   退出码：0 = 全绿（且命中已验证基线）· 1 = 断言 FAIL/GAP 或与基线不符 · 2 = 编译失败/宿主异常/无汇总行 · 64 = 用法错。
+//   ⚠️ 不是正式验收：Unity Editor/Player 仍是权威；本工具用于子代理交回前抓红（首跑红、夹具错、形状闸误杀）。
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Reflection;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace OwnerProbeHost
+{
+    public static class Program
+    {
+        // 已验证基线：与 Unity Editor 实跑日志逐项一致（会话482/483 的 _tmp_view/s483_runs/*.log）。
+        // 对齐后才登记；不一致/没登记的断言只按「fail=0 且 gap=0」判绿（仍会在输出里标 baseline=none）。
+        sealed class Baseline { public int Pass, Fail, Gap; public string Src; }
+        static readonly Dictionary<string, Baseline> Baselines = new Dictionary<string, Baseline>(StringComparer.Ordinal)
+        {
+            { "B482_Rally97_Assert", new Baseline { Pass = 101, Fail = 0, Gap = 0, Src = "Unity s483 final: [B482RALLY97] TOTAL pass=101 fail=0 gap=0 (expectedDrift=68)" } },
+            { "B483_Ash73_Assert", new Baseline { Pass = 67, Fail = 0, Gap = 0, Src = "Unity s483 run3: [B483ASH73] PASS=67 FAIL=0 GAP=0 TOTAL=67" } },
+            { "B482_Gsc45_Assert", new Baseline { Pass = 94, Fail = 0, Gap = 0, Src = "Unity s483 final: [B482GSC45] TOTAL pass=94 fail=0 gap=0" } },
+            { "B481_FollowUp410_Assert", new Baseline { Pass = 154, Fail = 0, Gap = 0, Src = "Unity s481 final: [B481FU410] TOTAL pass=154 fail=0 gap=0" } },
+            { "B480_Mob97_Assert", new Baseline { Pass = 107, Fail = 0, Gap = 0, Src = "Unity s483 final: [B480MOB97] TOTAL pass=107 fail=0 gap=0 (expectedDrift=46)" } },
+            { "B480_SelfDestruct52_Assert", new Baseline { Pass = 89, Fail = 0, Gap = 0, Src = "Unity s483 final: [B480SAUSELF] TOTAL pass=89 fail=0 gap=0" } },
+            { "B479_TriggerEffects_Assert", new Baseline { Pass = 73, Fail = 0, Gap = 0, Src = "Unity s480_pilot2_final_logs: [B479TEIC] TOTAL pass=73 fail=0 gap=0" } },
+            { "B479_Mob300_Assert", new Baseline { Pass = 81, Fail = 0, Gap = 0, Src = "Unity s480_pilot2_final_logs: [B479MOB300] TOTAL pass=81 fail=0 gap=0 (expectedDrift=36)" } },
+            { "B480_Codex145_Assert", new Baseline { Pass = 49, Fail = 0, Gap = 0, Src = "Unity s480_pilot2_final_logs: [B480CODEX145] TOTAL pass=49 fail=0 gap=0" } },
+            { "B476_TraitBuff_Assert", new Baseline { Pass = 221, Fail = 0, Gap = 0, Src = "Unity 报告/会话476: [B476TRAIT] TOTAL pass=221 fail=0 gap=0" } },
+            { "B477_GatedTrait_Assert", new Baseline { Pass = 132, Fail = 0, Gap = 0, Src = "Unity 报告/会话477: [B477GT] TOTAL pass=132 fail=0 gap=0" } },
+            { "B477_Control_Assert", new Baseline { Pass = 82, Fail = 0, Gap = 0, Src = "Unity 报告/会话477: [B477CTL] TOTAL pass=82 fail=0 gap=0" } },
+            { "B477_TraitAura_Assert", new Baseline { Pass = 90, Fail = 0, Gap = 0, Src = "Unity 报告/会话477: [B477TRA] TOTAL pass=90 fail=0 gap=0" } },
+            { "B478_AdjacentUnits_Assert", new Baseline { Pass = 67, Fail = 0, Gap = 0, Src = "Unity s478_main/logs B478_AdjacentUnits_Assert_r3.log: [B478ADJ] TOTAL pass=67 fail=0" } },
+        };
+
+        const int RC_GREEN = 0, RC_RED = 1, RC_HOST_ERROR = 2, RC_USAGE = 64;
+
+        static void Usage()
+        {
+            Console.Out.WriteLine("ownerprobe — net8 RuleEngine owner 行为断言快测宿主（不是正式验收；Unity 仍权威）");
+            Console.Out.WriteLine("用法: bash Unity/工具/ownerprobe/ownerprobe.sh [选项] <AssertClass|all>...");
+            Console.Out.WriteLine("  AssertClass 例: B483_Ash73_Assert（或省略 _Assert 后缀 B483_Ash73）");
+            Console.Out.WriteLine("选项: -v|--verbose  打印全部 Debug.Log（含每条 PASS）");
+            Console.Out.WriteLine("      -q|--quiet    只打印断言 Tag 行与宿主结果（压掉产品普通 Log）");
+            Console.Out.WriteLine("      --list        列出本构建里编进来的 *_Assert 及已验证基线");
+            Console.Out.WriteLine("      --diag        打印 JsonUtility 兼容层诊断（物化/宽松数值/类型不符计数）");
+            Console.Out.WriteLine("      --no-baseline 不核对已验证基线（只按 fail=0&&gap=0 判绿）");
+            Console.Out.WriteLine("      --expect pass=N,fail=N,gap=N   对未登记断言指定期望计数");
+            Console.Out.WriteLine("      --resources <dir> 覆盖 Resources 根目录（默认 Unity/MyGame/Assets/RuleEngine/Resources）");
+            Console.Out.WriteLine("退出码: 0 全绿 · 1 断言 FAIL/GAP/基线不符 · 2 编译失败或宿主异常/无汇总行 · 64 用法错");
+        }
+
+        static bool HasRun(Type t)
+        {
+            if (t == null || !t.IsClass || !t.IsAbstract || !t.IsSealed) return false; // static class
+            var m = t.GetMethod("Run", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
+            return m != null && m.ReturnType == typeof(void);
+        }
+
+        static List<Type> AllAssertTypes()
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            var list = new List<Type>();
+            Type[] types;
+            try { types = asm.GetTypes(); }
+            catch (ReflectionTypeLoadException e) { types = e.Types.Where(x => x != null).ToArray(); }
+            foreach (var t in types) if (HasRun(t)) list.Add(t);
+            list.Sort((a, b) => StringComparer.Ordinal.Compare(a.Name, b.Name));
+            return list;
+        }
+
+        static int List()
+        {
+            var types = AllAssertTypes();
+            Console.Out.WriteLine("compiled asserts (" + types.Count + "):");
+            foreach (var t in types)
+            {
+                Baseline b;
+                if (Baselines.TryGetValue(t.Name, out b))
+                    Console.Out.WriteLine("  " + t.Name + "  baseline(unity)=pass=" + b.Pass + " fail=" + b.Fail + " gap=" + b.Gap);
+                else
+                    Console.Out.WriteLine("  " + t.Name + "  baseline=none");
+            }
+            return RC_GREEN;
+        }
+
+        static Type Resolve(string name)
+        {
+            var asm = Assembly.GetExecutingAssembly();
+            var t = asm.GetType(name, false, false);
+            if (t == null) t = asm.GetType(name + "_Assert", false, false);
+            return t;
+        }
+
+        static readonly Regex ReLower = new Regex(@"\bpass=(\d+)\s+fail=(\d+)(?:\s+gap=(\d+))?", RegexOptions.Compiled);
+        static readonly Regex ReUpper = new Regex(@"\bPASS=(\d+)\s+FAIL=(\d+)\s+GAP=(\d+)", RegexOptions.Compiled);
+
+        sealed class Summary { public int Pass = -1, Fail = -1, Gap = -1; public string Line; }
+
+        static Summary ParseSummary(List<string> lines)
+        {
+            Summary best = null;
+            foreach (var raw in lines)
+            {
+                var line = raw;
+                Match m = ReUpper.Match(line);
+                if (m.Success)
+                {
+                    best = new Summary { Pass = int.Parse(m.Groups[1].Value), Fail = int.Parse(m.Groups[2].Value), Gap = int.Parse(m.Groups[3].Value), Line = line };
+                    continue;
+                }
+                m = ReLower.Match(line);
+                if (m.Success)
+                {
+                    // 只认「汇总行」样式的（TOTAL / 带 FAIL 大写），避免 INFO 行里顺带提 pass= 被误判
+                    if (line.IndexOf("TOTAL", StringComparison.Ordinal) < 0 && line.IndexOf("FAIL", StringComparison.Ordinal) < 0) continue;
+                    int gap = m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0;
+                    best = new Summary { Pass = int.Parse(m.Groups[1].Value), Fail = int.Parse(m.Groups[2].Value), Gap = gap, Line = line };
+                }
+            }
+            return best;
+        }
+
+        static void InitUtf8()
+        {
+            // Windows 中文控制台默认 GBK；Git Bash / 管道 / 报告按 UTF-8 读 ⇒ 统一 UTF-8 写 stdout/stderr（无 BOM）
+            try
+            {
+                var utf8 = new UTF8Encoding(false);
+                Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true });
+                Console.SetError(new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true });
+            }
+            catch { }
+        }
+
+        static int Main(string[] args)
+        {
+            InitUtf8();
+            bool verbose = false, quiet = false, diag = false, noBaseline = false, list = false;
+            string expect = null; string resDir = null;
+            var targets = new List<string>();
+            for (int i = 0; i < args.Length; i++)
+            {
+                var a = args[i];
+                switch (a)
+                {
+                    case "-v": case "--verbose": verbose = true; break;
+                    case "-q": case "--quiet": quiet = true; break;
+                    case "--diag": diag = true; break;
+                    case "--no-baseline": noBaseline = true; break;
+                    case "--list": list = true; break;
+                    case "-h": case "--help": case "/?": Usage(); return RC_GREEN;
+                    case "--expect": if (i + 1 >= args.Length) { Console.Error.WriteLine("ownerprobe: --expect 缺参数"); return RC_USAGE; } expect = args[++i]; break;
+                    case "--resources": if (i + 1 >= args.Length) { Console.Error.WriteLine("ownerprobe: --resources 缺参数"); return RC_USAGE; } resDir = args[++i]; break;
+                    default:
+                        if (a.StartsWith("--expect=", StringComparison.Ordinal)) { expect = a.Substring("--expect=".Length); break; }
+                        if (a.StartsWith("--resources=", StringComparison.Ordinal)) { resDir = a.Substring("--resources=".Length); break; }
+                        if (a.StartsWith("-", StringComparison.Ordinal)) { Console.Error.WriteLine("ownerprobe: 未知选项 " + a); return RC_USAGE; }
+                        targets.Add(a); break;
+                }
+            }
+            if (list) return List();
+            if (targets.Count == 0) { Usage(); return RC_USAGE; }
+            if (targets.Count > 1) { Console.Error.WriteLine("ownerprobe: 一次只跑一个 AssertClass（每个断言要独立进程，避免静态缓存串味）；多个请用 ownerprobe.sh A B 或 all"); return RC_USAGE; }
+
+            if (!string.IsNullOrEmpty(resDir)) Host.ResourceRoot = System.IO.Path.GetFullPath(resDir);
+            if (Environment.GetEnvironmentVariable("OWNERPROBE_DIAG") == "1") diag = true;
+            UnityJson.Trace = diag;
+            Host.Verbose = verbose;
+            Host.Quiet = quiet;
+
+            string target = targets[0];
+            Type type = Resolve(target);
+            if (type == null || !HasRun(type))
+            {
+                Console.Error.WriteLine("ownerprobe: 找不到断言类 '" + target + "'（或没有 public static void Run()）");
+                Console.Error.WriteLine("  已编进来的断言：" + string.Join(", ", AllAssertTypes().Select(t => t.Name)));
+                Console.Error.WriteLine("  新断言要先在 Unity/工具/ownerprobe/ownerprobe.csproj 的「被测断言」组加 <Compile Include=.../> 再构建");
+                return RC_HOST_ERROR;
+            }
+            string typeName = type.Name;
+            var runMethod = type.GetMethod("Run", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
+
+            try { Host.EnsureResourceRoot(); }
+            catch (Exception e) { Console.Error.WriteLine("ownerprobe: " + e.Message); return RC_HOST_ERROR; }
+
+            Console.Out.WriteLine("[ownerprobe] RUN " + typeName + " | resources=" + string.Join(" ; ", Host.ResourceRoots) + " | unity=NOT-run(此工具不是正式验收)");
+            Host.Begin();
+            var sw = Stopwatch.StartNew();
+            Exception thrown = null;
+            try { runMethod.Invoke(null, null); }
+            catch (TargetInvocationException tie) { thrown = tie.InnerException ?? tie; }
+            catch (Exception e) { thrown = e; }
+            sw.Stop();
+
+            if (thrown != null)
+            {
+                Host.RecordException(thrown);
+                Console.Error.WriteLine("[ownerprobe] EXCEPTION " + typeName + ".Run: " + thrown.GetType().Name + ": " + thrown.Message);
+                Console.Error.WriteLine(thrown.StackTrace);
+            }
+
+            var summary = ParseSummary(Host.LogLines);
+            Process proc = Process.GetCurrentProcess();
+            double wsMb = proc.PeakWorkingSet64 / 1048576.0;
+            double managedMb = GC.GetTotalMemory(false) / 1048576.0;
+            Console.Out.WriteLine("[ownerprobe] METRICS run_wall_ms=" + sw.ElapsedMilliseconds + " peak_working_set_mb=" + wsMb.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                + " managed_heap_mb=" + managedMb.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)
+                + " log_lines=" + Host.LogLines.Count + " pass_lines=" + Host.LinePass + " fail_lines=" + Host.LineFail + " gap_lines=" + Host.LineGap + " warn=" + Host.WarnCount + " error=" + Host.ErrorCount);
+            if (Host.PlainErrorSuppressed > 0) Console.Error.WriteLine("[ownerprobe] NOTE 已隐藏 " + Host.PlainErrorSuppressed + " 条产品 LogError 明细（非断言 FAIL/GAP；多为卡表缺键逐卡提示，Unity 日志同样有）。--verbose 可全看");
+            if (diag)
+            {
+                Console.Out.WriteLine("[ownerprobe] DIAG " + UnityJson.DiagnosticsSummary());
+                Console.Out.WriteLine("[ownerprobe] DIAG unity_random_calls=" + UnityEngine.Random.Calls + " resources_load_requests=" + UnityEngine.Resources.LoadCount + " resources_loaded=[" + string.Join(", ", UnityEngine.Resources.LoadedNames) + "]");
+                if (UnityJson.Diagnostics.Count > 0) Console.Out.WriteLine("  " + string.Join("\n  ", UnityJson.Diagnostics.Take(40)));
+            }
+
+            // ---- 判红绿 ----
+            if (thrown != null)
+            {
+                Console.Out.WriteLine("[ownerprobe] RED " + typeName + " rc=" + RC_HOST_ERROR + " reason=exception");
+                return RC_HOST_ERROR;
+            }
+            if (summary == null)
+            {
+                Console.Out.WriteLine("[ownerprobe] RED " + typeName + " rc=" + RC_HOST_ERROR + " reason=no-summary-line (断言没打 TOTAL pass=.. fail=.. gap=.. / PASS=.. FAIL=.. GAP=.. 汇总；无法判绿)");
+                return RC_HOST_ERROR;
+            }
+            Console.Out.WriteLine("[ownerprobe] SUMMARY " + typeName + " pass=" + summary.Pass + " fail=" + summary.Fail + " gap=" + summary.Gap + " | " + summary.Line.Trim());
+
+            // 交叉校验：汇总说 0 红但日志里有 FAIL/GAP 行 ⇒ 不信汇总
+            if ((summary.Fail == 0 && Host.LineFail > 0) || (summary.Gap == 0 && Host.LineGap > 0))
+            {
+                Console.Error.WriteLine("[ownerprobe] INCONSISTENT: 汇总 fail=" + summary.Fail + " gap=" + summary.Gap + " 但日志里有 fail_lines=" + Host.LineFail + " gap_lines=" + Host.LineGap);
+                Console.Out.WriteLine("[ownerprobe] RED " + typeName + " rc=" + RC_RED + " reason=summary-vs-lines-mismatch");
+                return RC_RED;
+            }
+
+            int rc;
+            string reason;
+            if (summary.Fail > 0 || summary.Gap > 0 || Host.LineFail > 0 || Host.LineGap > 0)
+            {
+                rc = RC_RED; reason = "assertion-fail(fail=" + summary.Fail + " gap=" + summary.Gap + ")";
+                // FAIL/GAP 行在 Host.OnLog 收到时已原样打到 stderr（不重复打；--verbose 可见全部上下文）
+            }
+            else
+            {
+                rc = RC_GREEN; reason = "green";
+            }
+
+            // 基线核对
+            Baseline b;
+            bool customExpect = !string.IsNullOrEmpty(expect);
+            if (customExpect)
+            {
+                Match em = Regex.Match(expect, @"^pass=(\d+),fail=(\d+),gap=(\d+)$");
+                if (!em.Success) { Console.Error.WriteLine("ownerprobe: --expect 格式应为 pass=N,fail=N,gap=N"); return RC_USAGE; }
+                int ep = int.Parse(em.Groups[1].Value), ef = int.Parse(em.Groups[2].Value), eg = int.Parse(em.Groups[3].Value);
+                if (summary.Pass != ep || summary.Fail != ef || summary.Gap != eg)
+                {
+                    if (rc == RC_GREEN) { rc = RC_RED; reason = "expect-mismatch"; }
+                    Console.Error.WriteLine("[ownerprobe] EXPECT MISMATCH " + typeName + ": expected pass=" + ep + " fail=" + ef + " gap=" + eg + " got pass=" + summary.Pass + " fail=" + summary.Fail + " gap=" + summary.Gap);
+                }
+                else Console.Out.WriteLine("[ownerprobe] expect " + typeName + " = MATCH (pass=" + ep + " fail=" + ef + " gap=" + eg + ")");
+            }
+            else if (Baselines.TryGetValue(typeName, out b))
+            {
+                if (noBaseline) Console.Out.WriteLine("[ownerprobe] baseline " + typeName + " = skipped (--no-baseline; unity pass=" + b.Pass + " fail=" + b.Fail + " gap=" + b.Gap + ")");
+                else if (b.Pass != summary.Pass || b.Fail != summary.Fail || b.Gap != summary.Gap)
+                {
+                    if (rc == RC_GREEN) { rc = RC_RED; reason = "baseline-mismatch"; }
+                    Console.Error.WriteLine("[ownerprobe] BASELINE MISMATCH " + typeName + ": expected(unity) pass=" + b.Pass + " fail=" + b.Fail + " gap=" + b.Gap + " got pass=" + summary.Pass + " fail=" + summary.Fail + " gap=" + summary.Gap);
+                }
+                else Console.Out.WriteLine("[ownerprobe] baseline " + typeName + " = MATCH unity(pass=" + b.Pass + " fail=" + b.Fail + " gap=" + b.Gap + ")");
+            }
+            else
+            {
+                Console.Out.WriteLine("[ownerprobe] baseline " + typeName + " = none (未登记 Unity 基线；只按 fail=0&&gap=0 判绿；对齐后请登记)");
+            }
+
+            Console.Out.WriteLine("[ownerprobe] " + (rc == RC_GREEN ? "GREEN " : "RED ") + typeName + " pass=" + summary.Pass + " fail=" + summary.Fail + " gap=" + summary.Gap + " rc=" + rc + " reason=" + reason);
+            return rc;
+        }
+    }
+}

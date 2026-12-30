@@ -304,6 +304,9 @@ namespace RuleEngine
         internal static int ExecuteStructuredPilotKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen, MobEvent300Snapshot mobEvent = null)
         {
             if (carrier == null) return 0;
+            // 🆕 会话482 · B482-B：GOF97 Gargantuan Squiggoth abilities[1] trigger0 Rally → ca130 stun 两行（自有白名单/整卡+运行期形状闸/独立计数；命中即返回，不与旧正文双发；漂移 ⇒ false 原样下落）。
+            int rally97Fired;
+            if (TryExecuteStructuredRally97Keyword(ctx, carrier, keyword, chosen, out rally97Fired)) return rally97Fired;
             // 🆕 会话480 · B13：trigger145 Codex → ca260 模板立即触发（UM82 单行；自有白名单/严格形状闸/模板 token 闸/计数；命中即返回，不与后续 owner / 旧正文双发；形状漂移 ⇒ false 原样下落）。
             int codex145Fired;
             if (TryExecuteStructuredCodex145Keyword(ctx, carrier, keyword, chosen, out codex145Fired)) return codex145Fired;

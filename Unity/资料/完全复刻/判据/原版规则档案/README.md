@@ -1,4 +1,4 @@
-# 原版规则档案（战斗引擎子代理加速设施 · v0.4.0）
+# 原版规则档案（战斗引擎子代理加速设施 · v0.6.0）
 
 > 立：会话480（2026-12-30）。目的：把"每接一批新卡都重新翻 truth 整数、重新全库 grep 反编译"改成
 > **规则卡（自动解码）+ 锚点表（实读一次、反复复用、可机验）+ 施工手册/skill**。
@@ -19,6 +19,7 @@ python -I -X utf8 "$T" src BattleManager__CheckIfCodexTriggered.c 28 38   # 只�
 python -I -X utf8 "$T" find "TriggerOtherCardAbility"   # 在可读 C# 工程按字面找符号（--regex / --ghidra）
 python -I -X utf8 "$T" pending --by ca --top 15  # 未开工行按 ca 聚合（--by trigger/batch/pair/shape 粗形状指纹）
 python -I -X utf8 "$T" owners codex              # 查已落地 owner 能力登记表 atlas/owner_caps.tsv（可筛标签/文件/关键词）
+python -I -X utf8 "$T" runtime ASH73             # v0.6.0：运行期投影预览（triggerAbilityIndices/abilityTargetCriteria/unitConditions/abilityDamage…）
 python -I -X utf8 "$T" export --out _tmp_view/s480_rulecard/out --status 未开工  # 批量：每卡一个 md + index.tsv（--status 留空=全部）
 python -I -X utf8 "$T" verify --verbose          # 指纹 + 逐行切片 + 枚举名比对 + 模板索引 + 锚点复验 + 冒烟
 ```
@@ -55,6 +56,8 @@ Windows Git Bash 下 `|` 要加引号。输出是纯 UTF-8 文本，可直接重
 - **本行 logic（L1）**：`chosenAbility`（做什么）、`targetCriteria`（选谁）、`playersAffected`、`multiplier`/`furtherMultiplier`、`damage`/`heal`/`buff`/`handBuff`/`manaBuff`/`summon`、`chanceOfHappening`。枚举一律带原版英文名。
 - **K04 §三 读块（参考）**：每行 `chosenAbility` 后列出 `Unity/资料/卡牌制作_参数手册.md` 该 ca 支真正消费的块；数据里有非默认值但该 ca 不读的块会进"待核清单"标 ⚠ —— **可能是原版脏数据，⛔ 不要当有效载荷实现**。K04 是 2026-10-18 旧稿，工具已按会话479 T9 实读订正 ca260（模板取自 `buffEffect.enchantment`）；其它 ca 如与之矛盾，以锚点实读为准并回填 `CA_READS_OVERRIDE`。
 - **待核清单**：只自动抽取风险点（概率、动态数值 `valueOptions`、随机区间、多候选召唤、限时 buff、特殊目标池、未识别枚举等），**不是缺陷清单也不是判定**。
+- **已证口径直标（v0.5.0）**：`ca30/31` 的 `furtherMultiplier` 是 AdjustCardEffect 的数值系数（不增次数）；`blind(975)` 行写明朝向并自动挂 A096/A097；`*ValueOptions=17` 标「已证无规则效果（A069）」。这些是实读/动态已证的结论，不再只给 ⚠ 待核。
+- **mechanic 锚点自动挂接（v0.5.0）**：`kind=mechanic` 的锚点 code 为空，旧版从未被 `show` 自动列出；现按卡特征挂接（blind、opt17/opt90、ca30 fm、ca10 伤害链、ca260、ca320/325、ca238、ca15 等）。仍可用 `decomp A096` 按编号直查或 `decomp mechanic` 列全表。
 - **附魔模板展开**：`truth buff.enchantment.m_PathID` 经索引解析到模板 uniqueId，展开模板的 trigger/ca/ta/criteria/damage/mana/summon/abilityBuffs。模板语义仍由原版模板执行器解释，外层 ca 是"挂载"还是"立即触发"以原版为准（例：buffType12 → AddEnchantment 挂；ca260 → 立即以目标为 thisCard/actingCard 跑模板 trigger0）。
 - **反编译锚点**：只列本卡代码集合命中的已登记条目。没命中就是"未登记"，不是"没有语义"。
 
@@ -99,3 +102,5 @@ UTF-8（无 BOM）、LF、Tab 分隔，列为：
 - 2026-12-30 会话480 v0.3.0（放量前补工具）：`tools/gt_canon.py` + `show` 直接输出 canon（verify 7 组校准）；`find` 对 clean C# 文件标注 `throw null` 空壳/行内原始指针；`decomp <未登记符号>` 列 Ghidra 同名候选并提示 `src`；`pending --by shape` 粗形状聚类（未开工1429行 Top：trig0 ca10 ta30 37行、trig0 ca30 ta30 buff1 perm 31行、trig0 ca30 ta30 buff3 perm 25行…仅候选线索）；`owners` 查 `atlas/owner_caps.tsv`（32 tags）。verify仍PASS。
 - 2026-12-30 会话480 v0.4.0（三试点反馈回填 + 瘦身）：`wf_rulecard.py` 1572行；规则卡新增 truth abilities 全览（空占位/多logic/原生trait提示）、头部版本+md5；模板 truth `boardCriteria` 语义展开+预检随机 ⚠⚠、ca15 自指 buff 不消费 ⚠、外层同形≠可复用owner四要素；实测 `show SAU52` 自动展开 countCriteria maxTargets=1 预检吃随机与 ca15 提示，`show GOF97` 显示 ab0 空占位/ab1 Rally两logic/ab2 Mob，`verify`仍 PASS（95/95锚点、canon7/7）。同会话台账已实现376/1814=20.73%（UM82+SAU52+GOF97Mob）、Player最终重建c4689859…；流程瘦身见手册 r5 §十一。
 - 2026-12-30 会话481（GOF31 落账）：锚点 95→**97**（A096 `CardScript__OnTurnStart.c:123-126` 置 +0x56；A097 `CardScript__OnTurnEnd.c:130-134` +0x56 支摘 blind；token 已核、verify PASS）；工具版本仍 v0.4.0 未改。
+- 2026-12-30 会话482 v0.5.0（GOF31 工具反馈回填，`wf_rulecard.py` 1693行 md5 `5cacb70a86ec7be752f2123c4ecc1ff1`）：① `ca30/31` 的 `furtherMultiplier` 改标为「AdjustCardEffect 的 multiplierFactor 数值系数，不增施放次数/轮数（A052/A053/A068）」，不再误报为 K04 休眠脏数据；② `blind(975)` 行自动挂 A064/A065/A066/**A096/A097** 并写明到期口径（持盲方回合开始只置 +0x56 仍盲，持盲方回合末首摘，早于施放方下回合开始）；③ `*ValueOptions=17` 直标「已证无规则效果（A069）」不再渲染成 UNKNOWN 待猜；④ 修 `relevant_anchors` 对空白 code 的 `int()` 抛错——mechanic 锚点改为按特征显式自动挂接（blind/opt17/opt90、ca30 fm、ca10 伤害 A073–A077/A088、ca260 A008/A010、ca320/325 A040–A044、ca325 A057、ca238 A063、ca15 A082–A087），GOF31 规则卡自动带出锚点由 13→29 条；⑤ `decomp A096` 可按锚点编号直查、`decomp mechanic` 列全部 57 条；⑥ `verify` 新增 §7 注解回归（10 项全 PASS，fails=0）。实测 `verify` PASS、`export --status 未开工` 794 卡/1424 行零异常。同会话两批施工新实读锚点已合并入 `atlas/anchors.tsv`：GSC45 ca100/ca50 族 A098–A105（8 条）、GOF97 Rally ca130/stun 族 A106–A115 中的 A106–A115 共 10 条（其中 A106=ca130、A107–A115=mechanic，含 clean 源 2 条）→ 锚点 **97→115**（随后会话483 再并入 ASH73 ca325/410 实读 **A116–A120** 五条 ⇒ atlas **120 条**，最新 `verify` ok=120 bad=0）。
+- 2026-12-30 会话484 **v0.6.0**（优化试点快赢，`wf_rulecard.py` 1848行 md5 `a053f16df6f4237e03ce5d5649f75e69`）：新增 `runtime <cardId>` 子命令——直接预览 `cards_engine.json` 运行期投影：triggerAbilityIndices（含枚举名，提示普通卡行无 Ta/Fm/Mult）、abilityTargetCriteria 逐行非中性格、**unitConditions**（ab/lg/role/cond/ex，cond220 警示）、abilityDamage/abilityHeal/abilityMana/abilityActingCriteria/abilityLevelCriteria/abilitySummon/abilityBuffs。明确提示：普通卡运行期条件读 `card.Conditions`/`TryGetCondition(ab,lg,role)`，`AbilityTargetConditionAt` 只读模板字典；这正是会话483 ASH73 首跑 44/23 的根因。`verify` 新增 §8：ASH73 投影 5 项冒烟 + 全 1142 张卡渲染 0 异常，整体 PASS。新锚点同样已纳入按特征自动挂接：`ca100`→A100/A101/A102/A104/A105、`ca50`→A103/A105、`ca130`→A107–A113、`ta110`→A114/A115；实测 `show GSC45` 自动带出全部 8 条新锚点、`show GOF97` 带出含 A106–A115 共 21 条锚点。

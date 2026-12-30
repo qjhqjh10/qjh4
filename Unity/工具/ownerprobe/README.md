@@ -1,0 +1,165 @@
+# ownerprobe — RuleEngine owner 行为断言 net8 快测场（会话484）
+
+> **是什么**：给战斗引擎执行子代理「交回主对话审合之前自己跑绿」的离屏行为断言宿主。
+> 用本机 `dotnet 8` 把**产品同一份** `RuleEngine/Core/*.cs` + `Data/*.cs` + `Editor/B*_Assert.cs` 原样只读编进一个 net8 控制台程序，反射调 `Run()`，真读 `Resources/*.json`，按 Unity `JsonUtility` 的实证语义灌 DTO，收集 `Debug.Log/LogError` 并判红绿。
+> **不是什么**：⛔ 不是正式验收。Unity Editor L1 / Player 仍是权威；本工具只把「首跑红 / 夹具错 / 形状闸误杀」这类返工从「等主对话开 Unity（17–50 s、单实例）」压到秒级。正式台账只认 Unity 实跑。
+
+## 1. 怎么运行（Windows Git Bash）
+
+```bash
+# 在仓库根 d:/4 下（或任意目录用绝对/相对路径调脚本；脚本自己定位，不依赖 CWD 找工程）
+bash Unity/工具/ownerprobe/ownerprobe.sh B483_Ash73_Assert        # 构建（增量）+ 跑一张；_Assert 后缀可省
+bash Unity/工具/ownerprobe/ownerprobe.sh B482_Rally97 B482_Gsc45  # 多张：每张独立进程顺序跑，汇总退出码
+bash Unity/工具/ownerprobe/ownerprobe.sh all                      # 跑本构建里编进来的全部 14 张（约 54 s）
+bash Unity/工具/ownerprobe/ownerprobe.sh --list                   # 列出已编进来的断言 + 登记的 Unity 基线
+
+bash Unity/工具/ownerprobe/ownerprobe.sh -q B483_Ash73            # 简洁：压掉产品普通 Log，只留 Tag/FAIL/汇总/宿主行
+bash Unity/工具/ownerprobe/ownerprobe.sh -v B483_Ash73            # 详细：打出全部 PASS 行（含 detail）与全部产品错误
+bash Unity/工具/ownerprobe/ownerprobe.sh --diag B483_Ash73        # 附 JsonUtility 兼容层诊断（物化数/宽松数值/类型不符/Random 调用数/真读到的资源）
+bash Unity/工具/ownerprobe/ownerprobe.sh --resources <目录> -q X   # 用另一份 Resources 根（篡改副本对照用；只认该根）
+bash Unity/工具/ownerprobe/ownerprobe.sh --rebuild --build-only   # 清本工具 bin/obj 后重建（量首次构建）
+bash Unity/工具/ownerprobe/ownerprobe.sh --extra _tmp_view/xxx/My_Assert.cs My_Assert   # 临时带 1 个未入 csproj 的断言文件（scratch 红测用）
+```
+
+`ownerprobe.sh` 的脚本级选项：`--no-build`（只用现有 dll）· `--build-only` · `--rebuild` · `--extra <文件>`（一次 1 个）· `--resources <目录>`。其余选项原样转给宿主（`-v --verbose` `-q --quiet` `--diag` `--no-baseline` `--expect pass=N,fail=N,gap=N` `--list` `--help`）。
+⚠️ 只编进来的断言可跑；新断言必须先入 csproj（见 §5）。子代理标准命令（建议写进简报）：
+
+```bash
+bash Unity/工具/ownerprobe/ownerprobe.sh -q <你的断言类名>
+# 红时：bash Unity/工具/ownerprobe/ownerprobe.sh -v <你的断言类名> > /tmp/op.out 2> /tmp/op.err  # rc 非 0 时看 FAIL 行
+```
+
+### 退出码约定（宿主 Program.cs；脚本原样透传、不吃 `$?`）
+
+| rc | 含义 |
+|---|---|
+| 0 | 全绿：汇总 `fail=0 gap=0`，无 FAIL/GAP 行，且**命中已登记的 Unity 基线**（未登记断言只按 fail=0&&gap=0 判绿并标 `baseline=none`） |
+| 1 | 断言 FAIL/GAP；或汇总与逐行不一致；或与基线/`--expect` 不符（基线不符即使 fail=0 也红，防断言被悄悄改数） |
+| 2 | `dotnet build` 失败（脚本立即停，⛔ 不拿旧 dll 冒充读数）· 宿主异常/断言抛异常 · 找不到断言类 · 没有可识别的汇总行 |
+| 64 | 用法错（没有目标、未知选项、`--extra` 多文件等） |
+
+宿主输出行：`[ownerprobe] RUN …` → 断言/产品日志 → `[ownerprobe] METRICS run_wall_ms=… peak_working_set_mb=… managed_heap_mb=…` → `[ownerprobe] DIAG …`（仅 `--diag`）→ `[ownerprobe] SUMMARY <类> pass=.. fail=.. gap=..` → `[ownerprobe] baseline … = MATCH unity(..)` → `[ownerprobe] GREEN|RED … rc=… reason=…`。
+汇总行识别：`TOTAL pass=N fail=N gap=N`（含 `(expectedDrift=…)` 尾注）或 `PASS=N FAIL=N GAP=N [TOTAL=N]`，取日志最后一条匹配；`gap` 缺省按 0。脚本批量跑完另打 `[ownerprobe.sh] BATCH done: green=… red=… err=… total=… rc=…`。
+
+## 2. 已验证列表（与 Unity 终值对齐）
+
+「对齐」= 同一份未改动的 `Editor/*_Assert.cs` 在 ownerprobe 与 Unity Editor batchmode 的 PASS/FAIL/GAP 计数一致；★ = 另外逐行比对过两份日志。
+
+| 断言类 | Unity 终值（pass/fail/gap） | ownerprobe 实跑 | 对齐级别 | Unity 依据 |
+|---|---|---|---|---|
+| **B482_Rally97_Assert** ★ | 101 / 0 / 0（expectedDrift=68） | 101 / 0 / 0（expectedDrift=68） | 102 条 Tag 行逐字同序 + 产品诊断 34,552 行多重集完全一致 | `_tmp_view/s483_runs/B482_Rally97_Assert_final.log` |
+| **B483_Ash73_Assert** ★ | 67 / 0 / 0 | 67 / 0 / 0 | 69 条 Tag 行逐字同序 + 产品诊断 34,452 行多重集完全一致 | `_tmp_view/s483_runs/B483_Ash73_Assert_run3.log` |
+| **B482_Gsc45_Assert** ★ | 94 / 0 / 0 | 94 / 0 / 0 | 97 条 Tag 行逐字同序 + 产品诊断 34,421 行多重集完全一致 | `_tmp_view/s483_runs/B482_Gsc45_Assert_final.log` |
+| B481_FollowUp410_Assert ★ | 154 / 0 / 0 | 154 / 0 / 0 | 158 条 Tag 行逐字同序 | `_tmp_view/s483_runs/B481_FollowUp410_Assert_final.log` |
+| B480_Mob97_Assert ★ | 107 / 0 / 0（expectedDrift=46） | 107 / 0 / 0（46） | 108 条 Tag 行逐字同序 | `_tmp_view/s483_runs/B480_Mob97_Assert_final.log` |
+| B480_SelfDestruct52_Assert ★ | 89 / 0 / 0 | 89 / 0 / 0 | 90 条 Tag 行逐字同序 | `_tmp_view/s480_pilot2_final_logs/B480_SelfDestruct52_Assert_final.log` |
+| B480_Codex145_Assert ★ | 49 / 0 / 0 | 49 / 0 / 0 | 50 条 Tag 行逐字同序 | `_tmp_view/s480_pilot2_final_logs/B480_Codex145_Assert_final.log` |
+| B479_TriggerEffects_Assert ★ | 73 / 0 / 0 | 73 / 0 / 0 | 74 条 Tag 行逐字同序 | `_tmp_view/s480_pilot2_final_logs/B479_TriggerEffects_Assert_final.log` |
+| B479_Mob300_Assert ★ | 81 / 0 / 0（expectedDrift=36） | 81 / 0 / 0（36） | 82 条 Tag 行逐字同序 | `_tmp_view/s480_pilot2_final_logs/B479_Mob300_Assert_final.log` |
+| B476_TraitBuff_Assert | 221 / 0 / 0 | 221 / 0 / 0 | 汇总数一致（未逐行 diff） | `报告/会话476_…_1230.md` |
+| B477_GatedTrait_Assert | 132 / 0 / 0 | 132 / 0 / 0 | 汇总数一致（未逐行 diff） | `报告/会话477_…_1230.md` |
+| B477_Control_Assert | 82 / 0 / 0 | 82 / 0 / 0 | 汇总数一致（未逐行 diff） | `报告/会话477_…_1230.md` |
+| B477_TraitAura_Assert | 90 / 0 / 0 | 90 / 0 / 0 | 汇总数一致（未逐行 diff） | `报告/会话477_…_1230.md` |
+| B478_AdjacentUnits_Assert | 67 / 0（该断言汇总无 gap 字段） | 67 / 0（gap=0） | 汇总数一致（未逐行 diff） | `_tmp_view/s478_main/logs/B478_AdjacentUnits_Assert_r3.log` |
+
+★ 的「Tag 行逐字同序」= ownerprobe `-v` 输出中该断言 Tag 开头全部行（每条 PASS+detail、INFO DRIFT、TOTAL）与 Unity 日志 `strip()` 后**逐字符相等且顺序相同**；前三张另把非 Tag 的产品 `Debug.Log/LogWarning/LogError` 行做多重集对比：本工具发出的每一行都在 Unity 日志里、Unity 的产品行也一条不缺（Unity 自身 `[UnityMemory] [Physics::Module] [Package Manager] [Licensing]` 等引擎启动噪声不计）。
+`--diag` 实测（三张必对齐断言）：`lenientNumbers=0 mismatches=0 nullMaterialized=0 notes=0 unity_random_calls=0`；Resources 真读到 `cards_engine(5,860,200 字符) cards_truth(1,415,327 字符) talent_cards(8,703) offensive_env_cards(37,343)`，Rally97 另读 `related_cards(16,649)`（在 `CardPresentation/Resources/`）。`cards_truth` 长度与 Unity 日志 `host.truth.rawText.loaded | len=1415327` 一致。
+
+### 能抓红（不是摆设；正本产品/断言/Resources 一字未改）
+
+| 对照实验（全部只在 `_tmp_view/s484_ownerprobe/` 副本上动） | 结果 |
+|---|---|
+| 篡改 `Resources` 副本 `cards_truth.json`：ASH73 `abilities[0].logic[0].damage` 5→6；跑**真** `B483_Ash73_Assert` | `PASS=44 FAIL=23 GAP=0 TOTAL=67`，`rc=1`；FAIL 行如 `DATA.canon.live.ASH73.all5`、`POS1.ownerClaimedWholeCard…`。**44/23 正是会话483 ASH73 首跑红的数字** |
+| 同一篡改副本：GOF97 `abilities[1].logic[0].chosenAbility` 130→110；跑**真** `B482_Rally97_Assert` | `pass=82 fail=19 gap=1`，`rc=1`（同时验证 GAP 计数与 rc） |
+| 同一篡改副本：跑无关的 `B482_Gsc45_Assert` | 仍 `94/0/0 rc=0` ⇒ 红是数据驱动的、不是见篡改就红 |
+| scratch 复制 Ash73 断言改类名 `S484_BrokenAsh73_Assert`，仅把 `host.pool.loaded` 门槛 1142→999999，`--extra` 编译运行 | `PASS=66 FAIL=1 GAP=0`，`rc=1`，FAIL 行点名 `host.pool.loaded`（detail 为 `pool=1142`） |
+| scratch 断言 `Run()` 直接 `throw InvalidOperationException` | 宿主捕到 `TargetInvocationException` 内层，打印 `[ownerprobe] EXCEPTION …`，`rc=2` |
+| `--expect pass=66…` 对实际 67/0/0；构建期错误 | 前者 `rc=1 reason=expect-mismatch`；编译失败脚本 `rc=2` 并只回显 error 行、不运行旧 dll |
+
+正本 `cards_truth.json` md5 `2e1f9bb6…`，副本 md5 `07d420b3…`（仅副本被改）。`--extra` 临时编译后再不带 `--extra` 构建，`--list` 恢复 14 张，无残留。
+
+## 3. 性能读数（本机 dotnet 8.0.425；Windows bash `date +%s%N` wall；最终版实测）
+
+| 项目 | 读数 |
+|---|---|
+| 首次/清空重建（14 张断言全编，`--rebuild --build-only`） | **2.65 s**（`dotnet build` 自报已用 2.0 s；dll ≈2.5 MB） |
+| 无改动增量构建（`--build-only`） | 1.16 s（再测 1.17 s） |
+| 改源后增量重编（touch 工具源迫使整程序集重编） | 2.40–2.59 s（比 ruleprobe 记录的 1.5 s 多，因为现在多编 14 张断言的 Host+100KB 级源码与较大桩；仍远低于 Unity 17–50 s） |
+| 端到端一条命令（增量构建 + 运行，`-q`） | Rally97 **6.77 s** · Ash73 **4.49 s** · Gsc45 **3.63 s**（含 ~1.1 s 一般增量构建；`--no-build` 纯跑见下） |
+
+`--no-build -q` 各跑 3 次（`_tmp_view/s484_ownerprobe/perf_runs_final.tsv`）：
+
+| 断言 | 进程 wall（含 dotnet 启动，3 次） | 宿主内 `run_wall_ms` | 峰值工作集（Working Set） | 托管堆末值 | rc |
+|---|---|---|---|---|---|
+| B482_Rally97_Assert（101 条含 68 漂移，反复重读 truth） | 5.82 / 6.08 / 5.86 s | 5545 / 5788 / 5622 ms | 180.5–182.1 MB | 92.7 MB | 0 |
+| B483_Ash73_Assert（67 条含 8 漂移） | 3.51 / 3.86 / 3.68 s | 3267 / 3654 / 3399 ms | 158.8–162.8 MB | 112.9 MB | 0 |
+| B482_Gsc45_Assert（94 条） | 2.69 / 2.68 / 2.70 s | 2408 / 2442 / 2445 ms | 131.6–132.3 MB | 94.5 MB | 0 |
+
+性价比：一次 Unity 17–50 s 的时间 ≈ 本工具 3–12 次「改代码 → 重编 → 跑 Rally97/Ash73/Gsc45」，且不受 Unity 单实例锁排队影响。（Rally97 的内存/时间大头 = 68 个漂移用例每个都 `InstallFromJson(原 truth)` 重新解析 1.4 MB/1351 卡并物化 ≈ 320 万对象，与 Unity 跑同一断言做的事同构。）
+
+## 4. 文件清单（全部在 `Unity/工具/ownerprobe/`，独立于 `Unity/工具/ruleprobe/`，旧工具零改动）
+
+| 文件 | 作用 |
+|---|---|
+| `ownerprobe.csproj` | net8 控制台；`EnableDefaultCompileItems=false`；显式列宿主 3 文件 + 14 张 Editor 断言 + 产品 Data（与 ruleprobe 产品集合一致，另补 5 个 Data 半页）；`Core/*.cs` 通配（新 owner 自动进）。产物在本目录 `bin/ obj/`（`.gitignore` 已忽略） |
+| `ownerprobe.sh` | 入口：UTF-8、增量构建且构建失败即停、rc 透传、多目标各自独立进程、`all`/`--list`/`--extra` |
+| `Program.cs` | 宿主：CLI、反射定位断言、Invoke `Run()`、汇总解析、基线表与 `--expect`、退出码、耗时/内存读数、UTF-8 输出 |
+| `UnityStub.cs` | `UnityEngine` 最小桩：`Debug`（真输出+分级采集）、`Random`（近似，带调用计数）、`TextAsset`、`Resources`（多根真读盘+缓存+加载清单）、`JsonUtility`（转发兼容层）、`[SerializeField]` 等特性形桩 |
+| `UnityJsonShim.cs` | **Unity JsonUtility 兼容反序列化层**（本工具最大技术风险点，见 §6） |
+| `README.md` | 本文件 |
+
+编译的产品文件（只读 Include）：`Data/CardDatabase.cs`、`CardAbilitiesTruth.cs`、`CardDatabasePartial_{B110E5,B97W5,B98H7,B116W32,HiddenVariants}.cs`、`TalentCardMap.cs`、`SimpleAI*.cs`、`AiScoring.cs`、`AiTargets.cs`、`AiScoringData.cs`、`AiActionPartial_B110R3.cs`、`EnvB466TruthRaw.cs`；补充的数据装载半页：`OffensiveCardMap.cs`、`RelatedCardMap.cs`、`ForcedAttackRefundMap.cs`、`TutorialDatabase.cs`；`Core/*.cs` 全部。
+
+## 5. 怎么加一个新断言（以后每个 B48x 子代理）
+
+1. 新断言照既有模板写 `Editor/B484_Xxx_Assert.cs`：`public static class B484_Xxx_Assert { public static void Run() { … } }`（**全局命名空间**、公开静态无参 `Run`；用 `UnityEngine.Debug.Log/LogError` 打 Tag 行；结尾一定打汇总行 `TOTAL pass=… fail=… gap=…` 或 `PASS=… FAIL=… GAP=…`——没有汇总行宿主按 rc=2「no-summary-line」判，不猜绿）。
+2. 在 `ownerprobe.csproj` 的 `Label="被测断言（Editor/*.cs…）"` 组加**一行** `<Compile Include="../../MyGame/Assets/RuleEngine/Editor/B484_Xxx_Assert.cs" />`。不需要复制/改写断言，不需要登记基线也能跑（会标 `baseline=none`；主对话在 Unity 实跑对齐后，把终值登记进 `Program.cs` 的 `Baselines` 字典才标 MATCH）。
+3. `bash Unity/工具/ownerprobe/ownerprobe.sh -q B484_Xxx_Assert`；红时 `-v` 或看 stderr。若主要断言通过但计数与 `--expect` 不符会 `rc=1`。
+4. 临时 scratch 实验（⛔ 不入库的坏副本）：`--extra <文件> <类名>`，只支持单个文件；跑完后再不带 `--extra` 正常构建即恢复。
+
+⚠️ 自动 glob 全部 `Editor/*_Assert.cs` 不可行：大量旧断言依赖 `UnityEngine`/`UnityEditor`/`CardPresentation` 等整套 Unity 运行时（实测 `B478_TargetSide_Assert.cs` 报 CS0246 `CardPresentation`）。所以**显式清单**是稳定做法。新 owner 断言若也引用 Unity-only API（`Mathf`/`Vector*`/`Time`/`Application`/`UnityEditor`/表现层类型），本宿主编不过 → 该断言仍只能到 Unity 跑。
+⚠️ 产品侧若新增 `Data/*.cs`（新 DTO/新 partial 装载半页）：Core 通配会自动进；Data 必须在此 csproj「产品 Data」组补一行，否则 `CS0246` 编译失败或 partial 钩子被静默抹掉走兜底（与 ruleprobe 同风险；本工具已补上 ruleprobe 缺的 `EnvB466TruthRaw.cs`）。
+
+## 6. JsonUtility 兼容层：口径、证据、与 Unity 可能差异（残余风险 top）
+
+**为什么需要**：`CardDatabase.Load()` / `CardAbilitiesTruth.WarmUp()` / `InstallFromJson()` 及多数 DTO 装载都走 `JsonUtility.FromJson<T>`；它按 Unity 序列化规则灌对象图，不是 System.Text.Json 的默认映射。照搬 STJ 会：缺嵌套对象给 null、缺字段抹掉字段初值、没 `[Serializable]` 也填 → 与 Unity 结果是两回事。
+
+**已实现（`UnityJsonShim.cs`）**：① 只认 public 实例字段与 `[SerializeField]` 私有字段；跳过 static/const/readonly/`[NonSerialized]`/编译器后台字段/属性；含基类字段（派生优先）。② 字段声明类型的可序列化判定：原始数值/`bool`/`char`/`string`/enum（按底层整数）/一维数组 `T[]`/`List<T>`/带显式 `[Serializable]` 的非抽象类或结构体；其余（含漏 `[Serializable]` 的 DTO、字典、多维/jagged 数组）整字段忽略（不填不物化）。③ 缺键：保留默认构造后的字段初值（如 `whileInPlayAnim=-1`）；缺席的数组/List 保持默认（通常 null）；**缺席的 `[Serializable]` 类字段物化为非 null 默认实例并递归补全其内部缺席类字段**；`{}` 与缺席同语义；未知键忽略、键名大小写敏感。④ 数值不变文化解析；`1.0` 给整数字段仅在整值可表示时宽松接受并计数；类型不符记诊断并保留默认（不抛）。⑤ `Resources.Load<TextAsset>` 搜全工程 Resources 根：`RuleEngine/Resources` 优先，再 `Assets/Resources`、`Assets/*/Resources`（实测据此读到 `CardPresentation/Resources/related_cards.json`；`OWNERPROBE_RESOURCES`/`--resources` 时只认该单根）。⑥ `Debug.Log/LogWarning/LogError` 真输出与分级计数。
+
+**证据**：见 §2——三张必对齐断言 69/102/97 条 Tag 行逐字同序、34k 级产品诊断逐条同多重集（其中 `[RuleEngine] 卡「…」缺 countSet 键` 这类恰好是 DTO 缺键/物化语义的 34,000+ 个探针）；14 张全部与 Unity 终值计数一致且 `--diag` 零 mismatch/零 lenient/零 null 物化。
+
+**未由 Unity 实证覆盖的边界（别把它们当已证；如将来 DTO/数据用到，用 Unity 对照一次再信）**：
+- JSON 显式 `null` 给 `[Serializable]` 类字段：本层按「同缺席→物化默认实例」处理（Unity 序列化不支持 null 对象，推断如此）；给数组/List→null；给 string→null。现有 Resources 真数据只会出现 `unitConditions[].name: null`（string），其余场景 `nullMaterialized=0` 未触发。
+- `List<T>` 字段、`[SerializeField]` 私有字段、`readonly` 被跳过、结构体里的嵌套类、jagged/多维集合：代码有实现/取舍，但本批已验证断言没有真正踩到与 Unity 逐字段对照。
+- `JsonUtility.ToJson`/`FromJsonOverwrite`：ToJson 用 System.Text.Json（含 public 字段）近似，**不保证**与 Unity 序列化输出逐字一致（如 float 格式、私有 `[SerializeField]`）；被测装载路径不使用。`FromJsonOverwrite` 仅基本可用。
+- 非法 JSON/类型严重不符时 Unity 可能抛 `ArgumentException` 而本层偏宽容（记诊断保留默认）；合法数据上未出现。
+- 嵌套自引用类型未防无限递归（Unity 自身也不支持；产品已拆 `CountCriteriaDto` 规避）。
+
+## 7. 其他桩边界与可能差异
+
+- **UnityEngine.Random**：`System.Random` 近似桩，**不是 Unity 原生 PRNG 序列**。`--diag` 的 `unity_random_calls` 在三张必对齐断言实测 **0**（RuleEngine 随机走自己的 `ctx.RandomNumbersIndex` 游标，细节行 `rngDelta=0` 与 Unity 逐字同）⇒ 这三路不依赖它。将来若某 owner 的断言依赖 `UnityEngine.Random.Range/value` 的**具体数值序列**，本工具可能与之不符，以 Unity 为准。
+- **生命周期**：`[RuntimeInitializeOnLoadMethod]` 等特性只是编得过的形桩，**不执行**（与 ruleprobe 同）；本批断言所需静态初始化都经显式 API 触发且读数一致。无 Update/协程/帧循环；断言是同步 `Run()`（现有 Editor 断言皆如此）。
+- **未提供的 Unity API**：无 `UnityEditor`、无 `GameObject/MonoBehaviour/协程/渲染/场景/Time/Application/Mathf/Vector/Color` 等；Core 里仍有裸 `UnityEngine.Debug`（被 199 处使用）与 `Random` 桩，靠本桩编过。需要表现层/引擎运行时的断言请留在 Unity。
+- **文化/浮点**：`InvariantGlobalization=true`；JSON 数值按 invariant 解析。当前日志数值与 Unity 全同；极端浮点格式/精度（double、-0、超大指数）未对照。
+- **Resources 缓存**：每进程内按 path 缓存首个结果（含 null），与 Unity 每次 Load 返回同一资产类似；但若同进程先失败后补文件不会重读。`TextAsset` 只提供 `text/name/bytes`；其它类型资源返回 null。多根扫描只取 `Assets/` 顶层直接子目录与 `Assets/Resources`，更深层嵌套的 Resources 目录（本工程没有）不扫。
+- **静态状态**：每张断言由脚本起独立 `dotnet` 进程（避免 `CardDatabase._cache` / `CardAbilitiesTruth._byId` 等跨断言污染）；直接 `dotnet ownerprobe.dll A B` 传多目标会被拒绝（rc=64）。
+- **Data 装载半页**：`TutorialDatabase.cs` 只为与 Unity「有实现」对齐而编入，**教程路径未验证**；`offensive_card_abilities.json`/`related_cards.json` 在本批未见改变计数（`--diag` 确认 related_cards 在 Rally97 真被读到）。`ForcedAttackRefundMap`/`OffensiveCardMap` 的新路径未逐条对照。
+- **产品 LogError 噪声**：Unity 与 ownerprobe 每次 `CardDatabase.Load()` 都会打 3.4 万条 `[RuleEngine] …缺 … 键` 产品 LogError（两边日志逐条同多重集）。宿主默认只放前 12 条普通产品 LogError（`--verbose` 全放），它们**不计红**；红只看断言汇总 + ` FAIL `/` GAP ` 行 + 基线。
+
+## 8. 常见红怎么读 / 排障
+
+| 现象 | 含义 / 处理 |
+|---|---|
+| `!! ownerprobe 构建失败（dotnet build rc=1）` | 编译错误，脚本已停（rc=2）。看回显 `error CS…`：可能是你的 owner/断言语法错；若 CS0246 指向 `UnityEditor`/`CardPresentation`/`Vector*` 等，说明该断言需要 Unity 专有能力 → 回 Unity 验 |
+| `RED … reason=assertion-fail(fail=N gap=M)`（rc=1） | 真红。stderr 每条形如 `[TAG] FAIL 名称` 后跟空格+detail（与 Unity 断言输出同格式）；`-v` 看前后 PASS/INFO；`--diag` 看 `mismatches/lenientNumbers>0?`（>0 才可能是桩/DTO 形状问题） |
+| `RED … reason=baseline-mismatch`（rc=1，fail=0） | 断言跑绿但 pass/gap 数与登记的 Unity 基线不同：断言或产品被改了数？不要用 `--no-baseline` 掩盖；确认后由主对话在 Unity 复跑并更新 `Program.cs Baselines` |
+| `RED … reason=no-summary-line` / `summary-vs-lines-mismatch`（rc=2/1） | 断言没打可识别汇总行，或汇总说 fail=0 但日志有 FAIL/GAP 行（宿主不信汇总）；补汇总格式或查断言自身统计 |
+| `[ownerprobe] EXCEPTION …`（rc=2） | `Run()` 抛了托管异常（含 `host.pool.loaded` 之类断言前就 NRE）；stderr 有栈，按栈定位，常见是 `CardDatabase.Load()` 用了本宿主不提供的东西或夹具 null |
+| `[ownerprobe] NOTE 已隐藏 N 条产品 LogError…` | 正常噪声（与 Unity 日志同款，如卡表缺键逐卡提示），不是失败；要全看用 `-v` |
+| `--diag` 里 `mismatches>0` 或 `notes` 提到某字段 | JsonUtility 兼容层有字段没按预期灌进去：看 `DiagnosticsSummary` 后面的类型名，核对是否新 DTO 用了未支持形状；必要时补桩并在 Unity 对照，⛔ 不要改断言/产品来迁就宿主 |
+
+## 9. 边界红线（维护者看）
+
+- 本工具只读产品源码/断言/Resources；⛔ 不放宽断言、不改产品、不把本工具绿当正式验收或台账实现证据。
+- 正式验收仍是 Unity Editor L1（`RuleEngineTest.Run` 等）/ Player；真机/画面/表现层问题本工具结构上看不到。
+- 已有 `Unity/工具/ruleprobe/` 既有源码与 bin/obj 未触碰；两工具各自独立编译同一批产品源码。

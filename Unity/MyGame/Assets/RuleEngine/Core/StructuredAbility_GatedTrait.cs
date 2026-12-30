@@ -1091,6 +1091,10 @@ namespace RuleEngine
             if (TryExecuteStructuredSelfDestruct52Tactic(ctx, p, card, chosen)) return;
             // ✅ 会话481 · B481：SAU52 未命中 ⇒ 再问 GOF31 Cloud of Smoke 整卡 3 行 FollowUp410（自有单行白名单/形状闸/模板闸/独立计数，命中即整卡结构化并返回；未命中/漂移逐字下落）。
             if (TryExecuteStructuredFollowUp410Tactic(ctx, p, card, chosen)) return;
+            // ✅ 会话482 · B482-A：GOF31 未命中 ⇒ 再问 GSC45 Underground Network 整卡（唯一白名单 GSC45；ability[0] 两行 ca100 createCardInHand → ca50 buffHand；自有严格形状闸/独立计数，命中即整卡结构化并返回、旧正文 create+costmore 不跑；未命中/漂移逐字下落）。
+            if (TryExecuteStructuredGsc45Tactic(ctx, p, card, chosen)) return;
+            // ✅ 会话483 · B483-A：GSC45 未命中 ⇒ 再问 ASH73 Whirling Death 整卡 3 行（自有单行白名单/整卡形状闸/独立计数，命中即整卡结构化并返回；未命中/漂移逐字下落）。
+            if (TryExecuteStructuredAsh73Tactic(ctx, p, card, inst, chosen)) return;
             RunTacticBodyOpsWithSpecialBuffOwner(ctx, p, card, inst, ops, chosen, unresolvedSink, paidFlags, groupSinks, groupOfOp);
         }
 

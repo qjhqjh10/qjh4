@@ -34,6 +34,11 @@ python -I -X utf8 "$T" find "<原版方法名/枚举名>"
 - ⛔ 子代理不跑 Unity/游戏/git 写、不改正本；worktree 基线可能远古，交付相对主仓当前源码的真实改动/新文件，由主对话逐文件合并实跑落账。
 - 新读到的原版结论按 `atlas/anchors.tsv` 列格式写"回填建议"进报告（source/file/line/token/结论）；未整段实读的明说未定。
 
+## 交回前自测（会话484 起 · 新方法标准步骤）
+- 执行子代理写好自己的 `Editor/B48x_*_Assert.cs` 后，**交回主对话前必须跑**：`bash Unity/工具/ownerprobe/ownerprobe.sh -q <AssertClass>`（可省 `_Assert` 后缀），要求 **rc=0**；红时加 `-v` 看 FAIL 行 / `--diag` 看 JsonUtility 桩诊断。用法/已对齐基线/桩边界见 `Unity/工具/ownerprobe/README.md`。
+- 它把同一份未改的 `Editor/*_Assert.cs` 与 `RuleEngine/Core/*.cs` 编成 net8 离屏控制台真跑（重编 ~1–3 s；Rally97 101、Ash73 67、Gsc45 94 与 Unity 终值逐字对齐；另带 11 张旧断言），专供抓首跑红/夹具错/形状闸误杀。
+- ⚠ **它不是验收**：Unity Editor L1 / Player 仍是权威，最终计数以主对话 Unity 实跑为准；`UnityEngine.Random`/协程/表现层/UnityEditor API 不在覆盖内，`--diag` 报 mismatch/notes 或断言依赖 Unity-only API 时须在报告写明未离屏验证。新断言若用新 `Data/*.cs` 还需在 `ownerprobe.csproj` 显式加一行；主对话 Unity 对齐后可在 `Program.cs` Baselines 登记新终值。
+
 ## 交回格式（r5 瘦身版，默认）
 
 按手册 §九精简：结论（认领行/状态）· 改动清单 · 原版证据与新锚点建议 · 正例/负例/边界证据 · 未证/待裁定 · 建议台账回写（只建议）。**目标 ≤150 行**；大表/全量日志/长清单放同目录附属文件，不贴正文；锚点只登记本次真正用于实现/证明的（执行批约 ≤12 条）。工具 v0.4 规则卡已自动提示模板 boardCriteria/预检吃随机/ca15 自指 buff/整卡 abilities 全览——先读规则卡再写闸。默认 1–3 行一个同形簇/一张卡；不可闭合只交 ≤1 页分诊，不硬写半成品。

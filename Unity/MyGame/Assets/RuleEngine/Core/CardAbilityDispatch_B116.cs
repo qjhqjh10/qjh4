@@ -135,6 +135,9 @@ namespace RuleEngine
                 // 🆕 会话481 · B481：trigger0 ca320 行先问 GOF31 FollowUp410 owner（整卡形状成立才认领；命中则旧 DispatchCardAbility320 不跑，未命中逐字回落）。
                 if (row.Ca == 320 && trigger == 0 && tacticPath && TryExecuteStructuredFollowUp410Follow(ctx, card, inst, row, owner, slot, targetCard))
                 { fired++; continue; }
+                // 🆕 会话483 · B483-A：trigger0 ca325 行先问 ASH73 条件跟进 owner（仅本次已由结构化 ASH73 tactic-body 认领且留有待结记录才命中；无记录/其它卡/漂移返回 false ⇒ 旧 B116 逐字回落，含 B116W27 F2 直调 0 拍）。
+                if (row.Ca == 325 && trigger == 0 && tacticPath && TryExecuteStructuredAsh73Follow(ctx, card, inst, row, owner, slot, targetCard))
+                { fired++; continue; }
                 string why;
                 if (!AbilityLayerOwnsRow(card, row, out why)) continue;      // B3 / B5 / B6
                 int ca = row.Ca;

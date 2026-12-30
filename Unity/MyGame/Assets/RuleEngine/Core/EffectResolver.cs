@@ -2918,7 +2918,7 @@ namespace RuleEngine
             //   `Player` 要写 `1-p`）；没有（抽牌 / 手牌降费那一族）⇒ `-1`
             //   —— 原版那几条的 `AnimInfo.startPosOption` 是手牌/自身锚，我们的表现层今天没有
             //   手牌锚这条落点（报告 §四 如实记着「仍不可达」）。
-            if (FollowUpSchedulerOf(card) == "ThisCardPlayed" && !AbilityLayerOwns320Row(card))   // 🔴 2026-11-02（`B116_W27` · 活状态表 `B-255` 排他闸）：**数据驱动地让路** —— 条件 = 「战术/防御路 ∧ 数据里确有 `ca 320` 行」（`AbilityLayerOwns320Row` 是唯一判据）。⛔ 别写成「表命中就让路」：`ASH73` 只有 `ca 325`、硬编码表里却有它 ⇒ 那会让它从 **1 拍变 0 拍**
+            if (FollowUpSchedulerOf(card) == "ThisCardPlayed" && !AbilityLayerOwns320Row(card) && !StructuredAsh73SuppressesLegacyFollowBeat(ctx, card))   // 🔴 2026-11-02（`B116_W27` · 活状态表 `B-255` 排他闸）：**数据驱动地让路** —— 条件 = 「战术/防御路 ∧ 数据里确有 `ca 320` 行」（`AbilityLayerOwns320Row` 是唯一判据）。⛔ 别写成「表命中就让路」：`ASH73` 只有 `ca 325`、硬编码表里却有它 ⇒ 那会让它从 **1 拍变 0 拍**
             {
                 // 🔴 **2026-10-26（批次 9 · 执行代理 `E9ER`）**：这一拍演在**哪一侧**按「点定的那个单位归谁」算 ——
                 //   原版 `followAfterResolution` 的那条动画挂在**目标 CardScript** 上（`isPlayer` 取目标的归属）。
