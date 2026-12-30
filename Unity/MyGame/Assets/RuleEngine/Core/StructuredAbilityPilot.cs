@@ -304,6 +304,9 @@ namespace RuleEngine
         internal static int ExecuteStructuredPilotKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen, MobEvent300Snapshot mobEvent = null)
         {
             if (carrier == null) return 0;
+            // 🆕 会话485 · B485-GOF79：GOF79 Beast Snagga Boy trigger0(Rally)+boardCriteria(己方 Beast≥1) → ca40 buffSelf 永久近战+1（自有白名单/整卡+运行期投影闸/独立计数；命中即返回，不与旧正文双发；漂移/闸不可判定 ⇒ false 原样下落）。
+            int gof79Fired;
+            if (TryExecuteStructuredGof79Keyword(ctx, carrier, keyword, chosen, out gof79Fired)) return gof79Fired;
             // 🆕 会话482 · B482-B：GOF97 Gargantuan Squiggoth abilities[1] trigger0 Rally → ca130 stun 两行（自有白名单/整卡+运行期形状闸/独立计数；命中即返回，不与旧正文双发；漂移 ⇒ false 原样下落）。
             int rally97Fired;
             if (TryExecuteStructuredRally97Keyword(ctx, carrier, keyword, chosen, out rally97Fired)) return rally97Fired;

@@ -2,9 +2,11 @@
 # ownerprobe.sh — net8 快测场入口（会话484）：子代理交回前自己跑 owner 行为断言（⚡ 旁证，不是正式验收；Unity 仍权威）
 #
 # 用法（Git Bash / Windows）：
-#   bash Unity/工具/ownerprobe/ownerprobe.sh B483_Ash73_Assert          # 增量构建 + 跑一个断言
+#   bash Unity/工具/ownerprobe/ownerprobe.sh B483_Ash73_Assert          # 增量构建 + 跑一个断言（会话489起默认 --brief 摘要；要完整原日志加 --full 或 -q/-v/--diag）
 #   bash Unity/工具/ownerprobe/ownerprobe.sh B483_Ash73 B482_Rally97    # 多个：各起独立进程顺序跑（_Assert 后缀可省）
-#   bash Unity/工具/ownerprobe/ownerprobe.sh all                        # 跑本构建里编进来的全部已验证断言（各自独立进程）
+#   bash Unity/工具/ownerprobe/ownerprobe.sh all                        # 跑本构建里编进来的全部已验证断言（各自独立进程；多目标默认并行，会话487优化）
+#   bash Unity/工具/ownerprobe/ownerprobe.sh -j 1 all                    # 强制顺序跑（旧行为）；-j N/--jobs N 指定并发进程数（默认 min(8,CPU)；OWNERPROBE_JOBS 环境变量可覆盖）
+#   bash Unity/工具/ownerprobe/ownerprobe.sh --brief all               # 会话488：只回 SUMMARY/baseline/GREEN|RED/FAIL|GAP 行（压掉产品日志噪声；输出体积 −95%+，排查仍用 -v/-q 全量）
 #   bash Unity/工具/ownerprobe/ownerprobe.sh --list                     # 列出已编进来的断言与 Unity 基线
 #   bash Unity/工具/ownerprobe/ownerprobe.sh -v B482_Gsc45_Assert       # 打印全部 PASS/FAIL 细节
 #   bash Unity/工具/ownerprobe/ownerprobe.sh --diag B483_Ash73_Assert   # 附 JsonUtility 兼容层诊断计数
@@ -21,10 +23,19 @@ TOOL_WIN="$(cd "$TOOL_DIR" && pwd -W 2>/dev/null || echo "$TOOL_DIR")"
 DLL="$TOOL_WIN/bin/Debug/net8.0/ownerprobe.dll"
 
 PASS=(); TARGETS=(); EXTRAS=()
-SKIP_BUILD=0; BUILD_ONLY=0; LIST=0; REBUILD=0
+SKIP_BUILD=0; BUILD_ONLY=0; LIST=0; REBUILD=0; JOBS=0; BRIEF=0; FULL=0; EXPLICIT=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-build) SKIP_BUILD=1; shift ;;
+    --brief) BRIEF=1; FULL=0; EXPLICIT=1; shift ;;   # 显式：只重放宿主摘要/失败行（不改宿主输出、不改判定）
+    --full|--no-brief) FULL=1; BRIEF=0; EXPLICIT=1; shift ;;   # 旧详细输出（产品日志全量）
+    -j|--jobs)
+      if [ $# -lt 2 ]; then echo "ownerprobe.sh: $1 缺并发数"; exit 64; fi
+      case "$2" in ''|*[!0-9]*) echo "ownerprobe.sh: $1 需要正整数：$2"; exit 64 ;; esac
+      JOBS="$2"; shift 2 ;;
+    --jobs=*)
+      v="${1#--jobs=}"; case "$v" in ''|*[!0-9]*) echo "ownerprobe.sh: --jobs= 需要正整数：$v"; exit 64 ;; esac
+      JOBS="$v"; shift ;;
     --build-only) BUILD_ONLY=1; shift ;;
     --rebuild) REBUILD=1; shift ;;
     --extra) if [ $# -lt 2 ]; then echo "ownerprobe.sh: --extra 缺文件路径"; exit 64; fi; EXTRAS+=("$2"); shift 2 ;;
@@ -38,10 +49,10 @@ while [ $# -gt 0 ]; do
         rabs="$(cd "$rdir" && pwd)"
         if command -v cygpath >/dev/null 2>&1; then rdir="$(cygpath -m "$rabs")"; else rdir="$rabs"; fi
       fi
-      PASS+=("--resources" "$rdir"); shift 2 ;;
+      PASS+=("--resources" "$rdir"); EXPLICIT=1; shift 2 ;;
     --expect) if [ $# -lt 2 ]; then echo "ownerprobe.sh: --expect 缺参数"; exit 64; fi; PASS+=("$1" "$2"); shift 2 ;;
     --) shift; while [ $# -gt 0 ]; do TARGETS+=("$1"); shift; done ;;
-    -*) PASS+=("$1"); shift ;;
+    -*) PASS+=("$1"); EXPLICIT=1; shift ;;
     *) TARGETS+=("$1"); shift ;;
   esac
 done
@@ -115,15 +126,85 @@ for t in "${TARGETS[@]}"; do
   fi
 done
 
+# ---- 会话487优化：多目标默认并行（每个断言仍是独立 dotnet 进程/独立静态状态）；输出按原顺序整块重放，rc 聚合不变 ----
+COUNT=${#EXPANDED[@]}
+if [ "$JOBS" = "0" ]; then
+  if [ -n "${OWNERPROBE_JOBS:-}" ]; then
+    case "$OWNERPROBE_JOBS" in ''|*[!0-9]*) echo "ownerprobe.sh: OWNERPROBE_JOBS 需要正整数"; exit 64 ;; esac
+    JOBS="$OWNERPROBE_JOBS"
+  elif [ "$COUNT" -gt 1 ]; then
+    CJ="$(nproc 2>/dev/null || echo 4)"
+    case "$CJ" in ''|*[!0-9]*) CJ=4 ;; esac
+    if [ "$CJ" -gt 16 ]; then CJ=16; fi
+    # 会话489：内存感知上限（每并发进程预算约512MB；/proc/meminfo 的 MemFree 不可读则只用CPU上限）
+    if [ -r /proc/meminfo ]; then
+      MF_KB="$(awk '/^MemFree:/{print $2; exit}' /proc/meminfo 2>/dev/null)"
+      case "$MF_KB" in ''|*[!0-9]*) MF_KB=0 ;; esac
+      if [ "$MF_KB" -gt 0 ]; then
+        MJ=$((MF_KB / (512 * 1024)))
+        if [ "$MJ" -lt 1 ]; then MJ=1; fi
+        if [ "$CJ" -gt "$MJ" ]; then CJ="$MJ"; fi
+      fi
+    fi
+    JOBS="$CJ"
+  else
+    JOBS=1
+  fi
+fi
+if [ "$JOBS" -lt 1 ]; then JOBS=1; fi
+if [ "$JOBS" -gt "$COUNT" ]; then JOBS="$COUNT"; fi
+
+# 会话489：默认即低噪声（未显式指定 --full/--brief 或任何宿主诊断选项 -q/-v/--diag/--resources/--expect…）；旧详细输出可 --full 恢复
+if [ "$BRIEF" = "0" ] && [ "$FULL" = "0" ] && [ "$EXPLICIT" = "0" ]; then BRIEF=1; fi
+
 FINAL=0; N_GREEN=0; N_RED=0; N_ERR=0
-for t in "${EXPANDED[@]}"; do
-  dotnet "$DLL" ${PASS[@]+"${PASS[@]}"} "$t"
-  rc=$?                          # ← 必须在任何 echo/赋值之前取
-  if [ "$rc" = "0" ]; then N_GREEN=$((N_GREEN+1)); elif [ "$rc" = "2" ] || [ "$rc" = "64" ]; then N_ERR=$((N_ERR+1)); else N_RED=$((N_RED+1)); fi
-  if [ "$FINAL" = "0" ]; then FINAL=$rc
-  elif [ "$rc" = "2" ] || [ "$rc" = "64" ]; then FINAL=$rc
-  elif [ "$rc" = "1" ] && [ "$FINAL" = "0" ]; then FINAL=1; fi
-done
+if [ "$JOBS" -gt 1 ] || [ "$BRIEF" = "1" ]; then
+  TMPD="$(mktemp -d "${TMPDIR:-/tmp}/ownerprobe_jobs.XXXXXX")" || { echo "ownerprobe.sh: mktemp 失败"; exit 2; }
+  IDX=0
+  while [ "$IDX" -lt "$COUNT" ]; do
+    END=$((IDX + JOBS)); if [ "$END" -gt "$COUNT" ]; then END="$COUNT"; fi
+    PIDS=()
+    K="$IDX"
+    while [ "$K" -lt "$END" ]; do
+      (
+        dotnet "$DLL" ${PASS[@]+"${PASS[@]}"} "${EXPANDED[$K]}" > "$TMPD/$K.out" 2> "$TMPD/$K.err"
+        echo $? > "$TMPD/$K.rc"
+      ) &
+      PIDS+=("$!")
+      K=$((K+1))
+    done
+    for pid in "${PIDS[@]}"; do wait "$pid"; done
+    IDX="$END"
+  done
+  K=0
+  while [ "$K" -lt "$COUNT" ]; do
+    if [ "$BRIEF" = "1" ]; then
+      # 会话488：只留宿主判定行与断言 FAIL/GAP 行（产品 Log/Warning/Error 噪声不进模型上下文）；判定/rc 完全来自捕获的原始输出。
+      grep -aE '^\[ownerprobe\] (SUMMARY|baseline|GREEN|RED|EXCEPTION)' "$TMPD/$K.out" 2>/dev/null
+      grep -aE '^\[[A-Za-z0-9_]+\] (FAIL|GAP) ' "$TMPD/$K.out" 2>/dev/null
+      grep -aE '^\[ownerprobe\] (EXCEPTION|RED)' "$TMPD/$K.err" >&2 2>/dev/null
+    else
+      cat "$TMPD/$K.out" 2>/dev/null
+      cat "$TMPD/$K.err" >&2 2>/dev/null
+    fi
+    rc="$(cat "$TMPD/$K.rc" 2>/dev/null || echo 2)"
+    if [ "$rc" = "0" ]; then N_GREEN=$((N_GREEN+1)); elif [ "$rc" = "2" ] || [ "$rc" = "64" ]; then N_ERR=$((N_ERR+1)); else N_RED=$((N_RED+1)); fi
+    if [ "$FINAL" = "0" ]; then FINAL=$rc
+    elif [ "$rc" = "2" ] || [ "$rc" = "64" ]; then FINAL=$rc
+    elif [ "$rc" = "1" ] && [ "$FINAL" = "0" ]; then FINAL=1; fi
+    K=$((K+1))
+  done
+  rm -rf "$TMPD"
+else
+  for t in "${EXPANDED[@]}"; do
+    dotnet "$DLL" ${PASS[@]+"${PASS[@]}"} "$t"
+    rc=$?                          # ← 必须在任何 echo/赋值之前取
+    if [ "$rc" = "0" ]; then N_GREEN=$((N_GREEN+1)); elif [ "$rc" = "2" ] || [ "$rc" = "64" ]; then N_ERR=$((N_ERR+1)); else N_RED=$((N_RED+1)); fi
+    if [ "$FINAL" = "0" ]; then FINAL=$rc
+    elif [ "$rc" = "2" ] || [ "$rc" = "64" ]; then FINAL=$rc
+    elif [ "$rc" = "1" ] && [ "$FINAL" = "0" ]; then FINAL=1; fi
+  done
+fi
 if [ "${#EXPANDED[@]}" -gt 1 ]; then
   echo "[ownerprobe.sh] BATCH done: green=$N_GREEN red=$N_RED err=$N_ERR total=${#EXPANDED[@]} rc=$FINAL"
 fi

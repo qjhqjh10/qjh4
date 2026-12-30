@@ -12353,7 +12353,7 @@ namespace RuleEngine
                 //   🔴 2026-10-25 `X20` 起**真的把那张卡挂上去**（`Enchantments.AttachPray`，
                 //   卡从 `ctx.CardPool` 取）—— 不再是引擎内 bool。
                 //   ⚠️ 它**不**受 `alternativeTraitLogic` 影响（那是「再立刻 +1」，见 `EffectResolver.FinishActiveAbility`）。
-                Enchantments.AttachPray(ctx, u);
+                if (!StructuredPray655Owns(ctx, u)) Enchantments.AttachPray(ctx, u);   // 🆕 会话486 · B486PRAY655：白名单+truth/运行期/模板全闸命中 ⇒ 直挂让位，由随后的 FireTriggerAt 入口 owner 唯一挂一次；非白名单/漂移/模板不符 ⇒ 旧直挂原样
             }
 
             // 走**所有触发唯一的那个出口** —— 事件、递归保护、`When … triggers <关键词>` 广播
@@ -12837,6 +12837,7 @@ namespace RuleEngine
                                   bool extraTrigger = false, bool requireActorInPlayOrDying = false, bool ignoreRandomTrigger = false,
                                   bool deferSignal = false, bool resolveOnlyEnchantments = false, bool dontResolveEnchantments = false, List<EffectOp> opsOverride = null, MobEvent300Snapshot mobEvent = null)
         {
+            TryExecuteStructuredPray655(ctx, u, keyword, only, opsOverride);   // 🆕 会话486 · B486PRAY655：SOR Pray(655) 表驱动挂载阶段 owner（side-hook，只挂 PE）：白名单+全闸命中 ⇒ 调既有 Enchantments.AttachPray 挂到自身；本函数不因它 early-return，旧正文 ops/触发信号/日志/广播照旧；非 pray/附魔递归/opsOverride/漂移 ⇒ 零动作零计数下落旧路
             // 🆕 2026-10-19（第五十五会话 · `A1567`）：`only != null` = **只结算这一件附魔卡上的这条能力**。
             //   「取消攻击」第 ① 条通道的 `ResolveCancelAttack` 那一跳用它 —— 原版
             //   `CardScript__ResolveCancelAttack.c:12-14` → `RawCardScript.OnTrigger(0x118, …)` 发的是
@@ -12879,7 +12880,7 @@ namespace RuleEngine
             // 没写效果 = 不触发（不是「触发了但没效果」）—— 卡上没这条就不该有反馈
             if (ops == null && spec == null && skipDraw == null
                 && (ench == null || ench.Count == 0)
-                && !(only == null && opsOverride == null && u != null && u.Card != null && (StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen) || StructuredGatedControlR3HandlesKeyword(ctx, u, keyword, chosen) || StructuredMob300HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredMob97HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredCodex145HandlesKeyword(ctx, u, keyword, chosen) || StructuredRally97OwnsKeyword(u.Card, keyword)))) return false;   // 会话476 B11-A：active 固定直伤（duty/ferocity 4行）由 truth 行直派，正文 op 缺失也进派发   // 🆕 会话469 B02：结构化伤害/治疗白名单卡的正文 op 即使缺失，也由 truth 行直派（不因旧正文空而早退）｜会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路同闸
+                && !(only == null && opsOverride == null && u != null && u.Card != null && (StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen) || StructuredGatedControlR3HandlesKeyword(ctx, u, keyword, chosen) || StructuredMob300HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredMob97HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredCodex145HandlesKeyword(ctx, u, keyword, chosen) || StructuredRally97OwnsKeyword(u.Card, keyword) || StructuredGof79HandlesKeyword(ctx, u, keyword, chosen)))) return false;   // 会话476 B11-A：active 固定直伤（duty/ferocity 4行）由 truth 行直派，正文 op 缺失也进派发   // 🆕 会话469 B02：结构化伤害/治疗白名单卡的正文 op 即使缺失，也由 truth 行直派（不因旧正文空而早退）｜会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路同闸
 
             // 递归保护：Rally 打死人 → 反噬 → 又打到带忏悔的单位 → …… 这类环**天生存在**
             // （规则书 :237「同时触发」那一节讲的就是它），靠深度上限截断
@@ -12978,7 +12979,7 @@ namespace RuleEngine
             //   ⚠️ **哪些关键词能这么判 = 数据说了算**（整族都是 `Play(0)` 的才判；混着
             //   `InPlayOrDying(40)` / `InCemetery||InPlay(50)` 的一律不判）—— 逐族分布与判据
             //   全写在 `ActorMustBeInPlayForTrigger` 的 doc 里（⛔ 别在这儿另写一份名单）。
-            bool structuredPilotOwned = only == null && opsOverride == null && u != null && u.Card != null && (StructuredPilotOwnsKeyword(u.Card, keyword) || StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen) || StructuredGatedControlR3HandlesKeyword(ctx, u, keyword, chosen) || StructuredMob300HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredMob97HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredCodex145HandlesKeyword(ctx, u, keyword, chosen) || StructuredRally97OwnsKeyword(u.Card, keyword)); // 会话477 W8 带闸addTrait（可判定才认领；Reject 仍认领并 0 效果）；会话462白名单卡×rally；会话476 B11-A active 固定直伤（truth owner；owned ⇒ 不跑旧 ResolveOps）；会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路并入；测试覆盖ops时不接管
+            bool structuredPilotOwned = only == null && opsOverride == null && u != null && u.Card != null && (StructuredPilotOwnsKeyword(u.Card, keyword) || StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen) || StructuredGatedControlR3HandlesKeyword(ctx, u, keyword, chosen) || StructuredMob300HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredMob97HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredCodex145HandlesKeyword(ctx, u, keyword, chosen) || StructuredRally97OwnsKeyword(u.Card, keyword) || StructuredGof79HandlesKeyword(ctx, u, keyword, chosen)); // 会话477 W8 带闸addTrait（可判定才认领；Reject 仍认领并 0 效果）；会话462白名单卡×rally；会话476 B11-A active 固定直伤（truth owner；owned ⇒ 不跑旧 ResolveOps）；会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路并入；测试覆盖ops时不接管
             System.Action body = () => FireTriggerDeferred(ctx, u, keyword, owner, slot, chosen, subject,
                                                            only, opsGated, spec, ench, listenerSnap, ignoreRandomTrigger, structuredPilotOwned, mobEvent);
             if (deferSignal)
@@ -13761,6 +13762,7 @@ namespace RuleEngine
                 ctx.Log($"效果链已达 {BattleContext.MaxEffectChain} 层，{u.Name} 的不稳定不再连锁");
                 return;
             }
+            if (TryExecuteStructuredUnstable81(ctx, u)) return;
             UnstableBlast(ctx);
         }
 

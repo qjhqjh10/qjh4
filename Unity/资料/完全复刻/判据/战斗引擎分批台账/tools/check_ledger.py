@@ -770,7 +770,7 @@ def build_summary(rows, cards, env, computed, status_counts, env_status_counts, 
     L.append("- GAP登记 = %d 行（%s）；对应issue：%s。" % (status_counts.get("GAP登记", 0),
         "、".join("`" + r["row_uid"] + "`（卡 " + r["card_id"] + "）" for r in sorted(rows, key=lambda x: x["row_uid"]) if r["row_status"] == "GAP登记") or "无",
         "、".join(sorted(set(x for r in rows if r["row_status"] == "GAP登记" for x in split_ids(r["issue_ids"])))) or "无"))
-    L.append("- **%s = %d 行；当前没有任何批/行被台账记为批验收通过。** Editor 全量宿主回归最新已复跑 **17368/17368**（会话483最终树，见 EV-483-RULEENGINE-FULL；B00初始基线为17349/17349）——它是宿主回归基线，不是原版动态对拍，也不是全卡正确率。" % (ACCEPTED_STATUS, n_acc))
+    L.append("- **%s = %d 行；当前没有任何批/行被台账记为批验收通过。** Editor 全量宿主回归最新已复跑 **17368/17368**（会话486最终树，含GOF79+Unstable81+Pray655三新owner，见 EV-486-RULEENGINE-FULL；B00初始基线为17349/17349）——它是宿主回归基线，不是原版动态对拍，也不是全卡正确率。" % (ACCEPTED_STATUS, n_acc))
     L.append("- 未开工行占比 %s 只描述“尚无确认结构化owner”，不表示这些行今天在游戏里全部失效；旧正文路可能部分能跑，但未以原版truth为唯一owner，未计入实现/验收分子。" % pct(status_counts.get("未开工(待批)", 0), total))
     L.append("")
 

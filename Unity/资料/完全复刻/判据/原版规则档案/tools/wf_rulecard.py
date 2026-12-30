@@ -33,7 +33,7 @@ import re
 import sys
 from pathlib import Path
 
-VERSION = "0.6.0"
+VERSION = "0.7.1"
 HERE = Path(__file__).resolve().parent
 ARCHIVE = HERE.parent
 REPO = ARCHIVE.parents[4]
@@ -1370,13 +1370,56 @@ def coarse_shape_key(r):
     return "trig%s ca%s(%s) ta%s buff%s dur=%s [%s]" % (tg, ca, enum_name("AbilityEffect", ca), ta, bt, dur, " ".join(flags) or "-")
 
 
+# 会话485 v0.7.0：pending --by canon / family —— 按**完整 canon**（GtCanonAbility/GtCanonLogic 对等实现，
+# 全部 public 实例字段，不止粗指纹那几个）聚类。canon=逐字相同；family=把「数值幅度」字段归一成 # 后的同形骨架
+# （枚举/选择器/时限/开关保持原值，所以不会把不同语义的动作混成一族）。只读 truth/台账。
+_FAMILY_MAGNITUDE_FIELDS = (
+    "minDamage", "maxDamage", "minValue", "maxValue", "meleeAttackChange", "rangeAttackChange", "armourChange",
+    "healthChange", "costChange", "randomValueChange", "manaAmount", "furtherMultiplier", "traitValue", "maxTargets",
+)
+_FAMILY_NUM_RE = re.compile(r"\b(" + "|".join(_FAMILY_MAGNITUDE_FIELDS) + r")=\d+")
+
+
+def full_canon_parts(r):
+    """返回 (trig, ability canon, logic canon, card_type)；切片缺失返回 None。canon 口径 = gt_canon（与 owner 快照同算法）。"""
+    parts = str(r.get("row_uid", "")).split("|")
+    if len(parts) != 4:
+        return None
+    try:
+        card = truth_card(parts[0])
+        if not card:
+            return None
+        ab, lg = truth_slice(card, parts[1], int(parts[2]), int(parts[3]))
+    except Exception:
+        return None
+    if ab is None or lg is None:
+        return None
+    # trig 用台账的 trigger 列（空=战术正文/主动能力；"0"=ThisCardPlayed）——truth canon 对 0 省略，单看 canon 分不开这两种入口。
+    return (str(r.get("trigger") if r.get("trigger") is not None else ""), gt_canon.canon_ability(ab) or "", gt_canon.canon_logic(lg) or "", card.get("cardType", ""))
+
+
+def family_skeleton_key(trig, ab, lg):
+    s = "trig[%s] ab[%s] lg[%s]" % (trig, ab, lg)
+    return _FAMILY_NUM_RE.sub(lambda m: m.group(1) + "=#", s)
+
+
 def cmd_pending(args):
     rows = ledger()
     status_filter = args.status
     sel = [r for r in rows if (r.get("row_status") or "").startswith(status_filter)]
     counter = collections.Counter()
+    members = collections.defaultdict(list) if getattr(args, "uids", False) else None
     for r in sel:
-        if args.by == "ca":
+        if args.by in ("canon", "family"):
+            got = full_canon_parts(r)
+            if got is None:
+                key = "(truth切片缺) " + str(r.get("row_uid", ""))
+            else:
+                trig, ab, lg, _ct = got
+                key = ("trig[%s] ab[%s] lg[%s]" % (trig, ab, lg)) if args.by == "canon" else family_skeleton_key(trig, ab, lg)
+            if members is not None:
+                members[key].append(str(r.get("row_uid", "")))
+        elif args.by == "ca":
             key = "%s · %s" % (r.get("ca"), r.get("ca_name"))
         elif args.by == "trigger":
             key = "%s · %s" % (r.get("trigger") or "(空/主动能力)", r.get("trigger_name") or "")
@@ -1390,8 +1433,363 @@ def cmd_pending(args):
             key = r.get("ca_name", "")
         counter[key] += 1
     print("台账 %d 行；筛选 row_status 以「%s」开头 → %d 行；按 %s 聚合（Top %d）：" % (len(rows), status_filter, len(sel), args.by, args.top))
+    if args.by in ("canon", "family"):
+        ge2 = sum(1 for v in counter.values() if v >= 2)
+        ge5 = sum(1 for v in counter.values() if v >= 5)
+        print("（%s：distinct=%d；≥2 行的簇=%d；≥5 行的簇=%d）" % (args.by, len(counter), ge2, ge5))
     for k, v in counter.most_common(args.top):
         print("  %5d  %s" % (v, k))
+        if members is not None:
+            print("        rows: " + ", ".join(members[k][:16]) + (" …(+%d)" % (len(members[k]) - 16) if len(members[k]) > 16 else ""))
+    return 0
+
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 会话485 v0.7.0 · scaffold：从 live truth 生成「新 owner 脚手架」草稿（优化建议①）
+#   · 只生成机械件：truth 审计快照（完整 canon）/ 整卡形状闸调用（OwnerTruthGate.CanonExact）/
+#     OwnerAuditKit 计数与漂移记账 / ForTest 口 / 断言报告器骨架。
+#   · ⛔ 不生成语义：运行期投影闸、原版锚点、入口挂接、执行体一律留 TODO(owner)，由施工者按规则卡 + 反编译实读手写。
+#   · 产物要人工审阅后才入正本；未实现执行体前 TryExecute… 返回 false（不认领、不触计数）。
+# ─────────────────────────────────────────────────────────────────────────────
+def _cs_str(s):
+    return '"' + (s or "").replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _pascal(name):
+    parts = re.split(r"[^0-9A-Za-z]+", name or "")
+    out = "".join(x[:1].upper() + x[1:] for x in parts if x)
+    if not out:
+        out = "Owner"
+    if out[0].isdigit():
+        out = "O" + out
+    return out
+
+
+def render_owner_scaffold(card_id, owner):
+    card = truth_card(card_id)
+    if not card:
+        die("scaffold：truth 里找不到卡 %s" % card_id)
+    abils = card.get("abilities") or []
+    if not abils:
+        die("scaffold：%s 没有普通 abilities（active-only 卡暂不支持脚手架）" % card_id)
+    rows = []
+    for ai, ab in enumerate(abils):
+        ac = gt_canon.canon_ability(ab) or ""
+        logic = ab.get("logic") or []
+        if not logic:
+            rows.append("                // ability[%d] 无 logic 行（live canon 仍须相等）" % ai)
+        for li, lg in enumerate(logic):
+            lc = gt_canon.canon_logic(lg) or ""
+            rows.append("                new OwnerTruthRowSpec(%d, %d, %s, %s)," % (ai, li, _cs_str(ac), _cs_str(lc)))
+    P = _pascal(owner)
+    tag = "B485" + P
+    lines = []
+    A = lines.append
+    A("// StructuredAbility_%s.cs — 会话485 · wf_rulecard.py v0.7.0 scaffold 生成草稿（优化建议①）" % P)
+    A("//")
+    A("// 卡：%s · %s（cardType=%s）" % (card_id, card.get("name", "?"), card.get("cardType", "?")))
+    A("// ── 已由脚手架生成（机械件）──────────────────────────────────────────────────────────────")
+    A("//   · 整卡 truth canon 审计快照（gt_canon 对等算法；等价于规则卡 show 的 canon 行）")
+    A("//   · TryGetStructured%sPlan：白名单 id + OwnerTruthGate.CanonExact 整卡逐字闸（漂移 ⇒ kit.Drift ⇒ 回落）" % P)
+    A("//   · OwnerAuditKit 命名计数 / 漂移拒绝计数 / 同类漂移只告警一次 / Reset / ForTest 口")
+    A("// ── 施工者必须手写（TODO(owner)，脚手架不猜）────────────────────────────────────────────")
+    A("//   · 运行期投影闸（CardDef.triggerAbilityIndices / abilityTargetCriteria / abilityDamage / …逐格核）")
+    A("//   · 原版反编译实读结论（语义/顺序/随机/边界）与规则动作执行体（复用 Hurt/HealUnit/TargetCriteriaEval 等唯一原语）")
+    A("//   · 唯一入口挂接（由主对话/整合者按批次决定）+ 真行为 Editor 断言（正例/负例/边界/运行期 DRIFT/旧路回归）")
+    A("// ⛔ 在 TODO 全部完成前 TryExecuteStructured%s 恒返回 false（不认领、不触计数）。" % P)
+    A("using System;")
+    A("using System.Collections.Generic;")
+    A("")
+    A("namespace RuleEngine")
+    A("{")
+    A("    public static partial class RuleCore")
+    A("    {")
+    A("        internal const string %sTag = \"%s\";" % (P, tag))
+    A("        internal const string %sCardId = %s;" % (P, _cs_str(card_id)))
+    A("")
+    A("        sealed class Structured%sRow" % P)
+    A("        {")
+    A("            public string CardId, Name;")
+    A("            public OwnerTruthRowSpec[] Truth;")
+    A("        }")
+    A("")
+    A("        sealed class Structured%sPlan" % P)
+    A("        {")
+    A("            public Structured%sRow Row;" % P)
+    A("            public CardAbilitiesTruth.CardDto Truth;")
+    A("            public string CardId;")
+    A("        }")
+    A("")
+    A("        // 审计快照：live truth 实读经 GtCanonAbility/GtCanonLogic（与规则卡 canon 行同源；wf_rulecard.py scaffold 生成）。")
+    A("        static readonly Structured%sRow[] _structured%sRows =" % (P, P))
+    A("        {")
+    A("            new Structured%sRow" % P)
+    A("            {")
+    A("                CardId = %sCardId, Name = %s," % (P, _cs_str(card.get("name", ""))))
+    A("                Truth = new OwnerTruthRowSpec[]")
+    A("                {")
+    for r in rows:
+        A(r)
+    A("                },")
+    A("            },")
+    A("        };")
+    A("")
+    A("        static readonly OwnerAuditKit _%sKit = new OwnerAuditKit(%sTag, %sCardId, \"executions\", \"applied\", \"declined\");" % (P[:1].lower() + P[1:], P, P))
+    A("")
+    A("        /// <summary>诊断读数：执行体被调用并完成的次数（只增；Reset 仅供断言）。</summary>")
+    A("        public static int Structured%sExecutionsForTest { get { return _%sKit.Get(\"executions\"); } }" % (P, P[:1].lower() + P[1:]))
+    A("        /// <summary>诊断读数：执行体真正改变状态的次数。</summary>")
+    A("        public static int Structured%sAppliedForTest { get { return _%sKit.Get(\"applied\"); } }" % (P, P[:1].lower() + P[1:]))
+    A("        /// <summary>诊断读数：执行体按原版规则合法地不做事（如零目标/免疫）的次数。</summary>")
+    A("        public static int Structured%sDeclinedForTest { get { return _%sKit.Get(\"declined\"); } }" % (P, P[:1].lower() + P[1:]))
+    A("        /// <summary>诊断读数：白名单命中但 truth/运行期形状漂移被拒（整条回落）的累计次数。</summary>")
+    A("        public static int Structured%sDriftRejectsForTest { get { return _%sKit.DriftRejects; } }" % (P, P[:1].lower() + P[1:]))
+    A("")
+    A("        public static void ResetStructured%sForTest() { _%sKit.Reset(); }" % (P, P[:1].lower() + P[1:]))
+    A("")
+    A("        static Structured%sRow FindStructured%sRow(string id)" % (P, P))
+    A("        {")
+    A("            if (string.IsNullOrEmpty(id)) return null;")
+    A("            for (int i = 0; i < _structured%sRows.Length; i++)" % P)
+    A("                if (string.Equals(_structured%sRows[i].CardId, id, StringComparison.Ordinal)) return _structured%sRows[i];" % (P, P))
+    A("            return null;")
+    A("        }")
+    A("")
+    A("        /// <summary>严格形状闸：白名单 id + live truth 整卡 canon 与快照逐字相等才返回 true；漂移 ⇒ kit.Drift（整条回落旧路）。</summary>")
+    A("        static bool TryGetStructured%sPlan(CardDef card, out Structured%sPlan plan)" % (P, P))
+    A("        {")
+    A("            plan = null;")
+    A("            if (card == null || string.IsNullOrEmpty(card.Id)) return false;")
+    A("            var w = FindStructured%sRow(card.Id);" % P)
+    A("            if (w == null) return false;")
+    A("            string why;")
+    A("            if (!OwnerTruthGate.CanonExact(card.Id, w.Truth, out why)) { return _%sKit.Drift(why); }" % (P[:1].lower() + P[1:]))
+    A("            var tc = CardAbilitiesTruth.Find(card.Id);")
+    A("            if (tc == null) { return _%sKit.Drift(\"truth 缺卡\"); }" % (P[:1].lower() + P[1:]))
+    A("            // TODO(owner) 运行期投影闸：逐格核对 CardDef.triggerAbilityIndices / abilityTargetCriteria / abilityDamage / ...")
+    A("            //   任一不符：return _%sKit.Drift(\"runtime ...\");  （不触计数、不改状态）" % (P[:1].lower() + P[1:]))
+    A("            plan = new Structured%sPlan { Row = w, Truth = tc, CardId = card.Id };" % P)
+    A("            return true;")
+    A("        }")
+    A("")
+    A("        /// <summary>只读所有权探针（仅供断言/漂移矩阵）：当前 = 白名单 + truth 整卡闸；施工者补运行期闸后把这里改为完整认领判定。</summary>")
+    A("        public static bool Structured%sOwnsForTest(CardDef card)" % P)
+    A("        {")
+    A("            Structured%sPlan plan;" % P)
+    A("            return TryGetStructured%sPlan(card, out plan);" % P)
+    A("        }")
+    A("")
+    A("        /// <summary>执行入口（脚手架占位：恒返回 false、不触计数）。施工者补运行期闸 + 原版语义执行体并挂唯一入口。</summary>")
+    A("        internal static bool TryExecuteStructured%s(BattleContext ctx, int owner, CardDef card, UnitState chosen)" % P)
+    A("        {")
+    A("            Structured%sPlan plan;" % P)
+    A("            if (!TryGetStructured%sPlan(card, out plan)) return false;" % P)
+    A("            // TODO(owner) 执行体：按原版反编译实读实现；成功后 _%sKit.Inc(\"executions\"); _%sKit.Inc(\"applied\"); return true;" % (P[:1].lower() + P[1:], P[:1].lower() + P[1:]))
+    A("            return false;")
+    A("        }")
+    A("    }")
+    A("}")
+    return "\n".join(lines) + "\n"
+
+
+def render_assert_scaffold(card_id, owner):
+    P = _pascal(owner)
+    tag = "B485" + P
+    lines = []
+    A = lines.append
+    A("// B485_%s_Assert.cs — 会话485 · wf_rulecard.py scaffold 生成草稿（断言骨架）" % P)
+    A("// 用法：bash Unity/工具/ownerprobe/ownerprobe.sh -q B485_%s_Assert   （交回前必跑 rc=0；⛔ 离屏绿不是验收）" % P)
+    A("// 施工者要写的分节（照既有 B4xx 断言口径）：DATA 快照与闸 / 正例 / 负例 / 边界 / 运行期 DRIFT / 旧路回归；")
+    A("// 自动 truth 漂移矩阵一行调用：var bad = OwnerDriftMatrix.Run(\"%s\", delegate { return RuleCore.Structured%sOwnsForTest(card); });" % (card_id, P))
+    A("public static class B485_%s_Assert" % P)
+    A("{")
+    A("    public static void Run()")
+    A("    {")
+    A("        var R = new OwnerAssertReporter(\"%s\");" % tag)
+    A("        // TODO(owner) DATA：白名单/canon 快照与 live truth 相等；形状闸对非白名单返回 false。")
+    A("        // TODO(owner) POS：真 PlayCard/真卡池；核对状态终值、RNG 次序/次数、计数。")
+    A("        // TODO(owner) NEG/EDGE：每个筛选项、免疫/残骸/满手/死亡归属、跨回合时限。")
+    A("        // TODO(owner) DRIFT.runtime：逐项改运行期投影 ⇒ 不认领、计数不增、旧路接手不抛。")
+    A("        // TODO(owner) REGRESS：相邻旧 owner/旧路行为不变。")
+    A("        R.Finish();")
+    A("    }")
+    A("}")
+    return "\n".join(lines) + "\n"
+
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 会话486 v0.7.1 · scaffold --family：从 pending 完整 canon 簇生成「一表多卡」家族 owner 草稿
+#   · 与单卡 scaffold 的差别：白名单多行（同形簇全部 pending 行，一行一卡一 abilityIndex）；每行带该卡**整卡**
+#     truth 快照（OwnerTruthGate.CanonExact 口径）；计数/ForTest/闸骨架同一份 OwnerAuditKit。
+#   · ⛔ 仍不生成语义：运行期投影闸、入口挂接、执行体、断言分节全留 TODO(owner)。多行卡的兄弟行仍由旧路/其它 owner 负责，
+#     本表只认领同形簇里的那一条 row_uid（AbilityIndex/LogicIndex 指认领行）。
+# ─────────────────────────────────────────────────────────────────────────────
+def render_family_scaffold(cid, owner):
+    partial = [r for r in ledger() if (r.get("row_status") or "").startswith("未开工")]
+    target_key = None
+    for r in partial:
+        if r.get("card_id") == cid:
+            got = full_canon_parts(r)
+            if got is not None:
+                target_key = got[:3]; break
+    if target_key is None:
+        die("scaffold --family：未在 pending 找到 %s 的可解码行" % cid)
+    members = []
+    for r in partial:
+        got = full_canon_parts(r)
+        if got is not None and got[:3] == target_key:
+            members.append((r, got[3]))
+    if not members:
+        die("scaffold --family：簇为空")
+    P = _pascal(owner); tag = "B485" + P
+    L = []; A = L.append
+    A("// StructuredAbility_%s.cs — 会话486 · wf_rulecard.py v%s scaffold --family 生成草稿（一表多卡家族）" % (P, VERSION))
+    A("//")
+    A("// 同形簇（pending 完整 canon 逐字相同）：%d 行 / %d 卡；样本卡 %s；入口 trigger=%r" % (len(members), len(set(r["card_id"] for r, _ in members)), cid, target_key[0]))
+    A("// 簇 canon：trig[%s] ab[%s] lg[%s]" % target_key)
+    A("// ── 已生成（机械件）：家族白名单表（整卡 truth 快照）/ OwnerTruthGate.CanonExact 闸调用 / OwnerAuditKit 计数 / ForTest。")
+    A("// ── TODO(owner)：运行期投影逐格闸（可读同目录 runtime_projection.json 或 `wf_rulecard.py runtime <卡> --json` 取期望）、")
+    A("//    原版语义锚点、旧路让位与唯一入口热挂接、执行体、真行为断言。⛔ 草稿未完成前 TryExecute… 恒 false 不认领。")
+    A("using System;")
+    A("using System.Collections.Generic;")
+    A("")
+    A("namespace RuleEngine")
+    A("{")
+    A("    public static partial class RuleCore")
+    A("    {")
+    A("        internal const string %sTag = \"%s\";" % (P, tag))
+    A("")
+    A("        sealed class Structured%sRow" % P)
+    A("        {")
+    A("            public string CardId, TruthName;")
+    A("            public int CardType, AbilityIndex, LogicIndex;")
+    A("            public OwnerTruthRowSpec[] Truth;   // 该卡全部 normal ability/logic 的整卡快照")
+    A("        }")
+    A("")
+    A("        sealed class Structured%sPlan" % P)
+    A("        {")
+    A("            public Structured%sRow Row;" % P)
+    A("            public CardAbilitiesTruth.CardDto Truth;")
+    A("            public string CardId;")
+    A("        }")
+    A("")
+    A("        static readonly Structured%sRow[] _structured%sRows =" % (P, P))
+    A("        {")
+    for r, ct in members:
+        card = truth_card(r["card_id"])
+        parts = r["row_uid"].split("|")
+        A("            new Structured%sRow" % P)
+        A("            {")
+        A("                CardId = %s, TruthName = %s, CardType = %s, AbilityIndex = %s, LogicIndex = %s," % (_cs_str(r["card_id"]), _cs_str(card.get("name", "")), int(card.get("cardType", 0) or 0), parts[2], parts[3]))
+        A("                Truth = new OwnerTruthRowSpec[]")
+        A("                {")
+        for ai, ab in enumerate(card.get("abilities") or []):
+            ac = gt_canon.canon_ability(ab) or ""
+            lg = ab.get("logic") or []
+            if not lg:
+                A("                    // ability[%d] 无 logic 行（live canon 仍须相等）" % ai)
+            for li, logic in enumerate(lg):
+                A("                    new OwnerTruthRowSpec(%d, %d, %s, %s)," % (ai, li, _cs_str(ac), _cs_str(gt_canon.canon_logic(logic) or "")))
+        A("                },")
+        A("            },")
+    A("        };")
+    A("")
+    K = P[:1].lower() + P[1:]
+    A("        static readonly OwnerAuditKit _%sKit = new OwnerAuditKit(%sTag, \"%s\", \"executions\", \"applied\", \"declined\");" % (K, P, P))
+    A("        public static int Structured%sFamilyCountForTest { get { return _structured%sRows.Length; } }" % (P, P))
+    A("        public static int Structured%sExecutionsForTest { get { return _%sKit.Get(\"executions\"); } }" % (P, K))
+    A("        public static int Structured%sAppliedForTest { get { return _%sKit.Get(\"applied\"); } }" % (P, K))
+    A("        public static int Structured%sDeclinedForTest { get { return _%sKit.Get(\"declined\"); } }" % (P, K))
+    A("        public static int Structured%sDriftRejectsForTest { get { return _%sKit.DriftRejects; } }" % (P, K))
+    A("        public static void ResetStructured%sForTest() { _%sKit.Reset(); }" % (P, K))
+    A("")
+    A("        static Structured%sRow FindStructured%sRow(string id)" % (P, P))
+    A("        {")
+    A("            if (string.IsNullOrEmpty(id)) return null;")
+    A("            for (int i = 0; i < _structured%sRows.Length; i++)" % P)
+    A("                if (string.Equals(_structured%sRows[i].CardId, id, StringComparison.Ordinal)) return _structured%sRows[i];" % (P, P))
+    A("            return null;")
+    A("        }")
+    A("")
+    A("        /// <summary>白名单 id + 整卡 truth canon 逐字闸（OwnerTruthGate.CanonExact）；漂移 ⇒ kit.Drift 整条回落。</summary>")
+    A("        static bool TryGetStructured%sPlan(CardDef card, out Structured%sPlan plan)" % (P, P))
+    A("        {")
+    A("            plan = null;")
+    A("            if (card == null || string.IsNullOrEmpty(card.Id)) return false;")
+    A("            var w = FindStructured%sRow(card.Id);" % P)
+    A("            if (w == null) return false;")
+    A("            string why;")
+    A("            if (!OwnerTruthGate.CanonExact(card.Id, w.Truth, out why)) { return _%sKit.Drift(why); }" % K)
+    A("            // TODO(owner) truth 显式语义复核 + 运行期投影逐格闸（期望值见 runtime_projection.json / runtime --json；勿忘 JsonUtility 全零中性）")
+    A("            var tc = CardAbilitiesTruth.Find(card.Id);")
+    A("            if (tc == null) { return _%sKit.Drift(\"truth 缺卡\"); }" % K)
+    A("            plan = new Structured%sPlan { Row = w, Truth = tc, CardId = card.Id };" % P)
+    A("            return true;")
+    A("        }")
+    A("")
+    A("        /// <summary>只读所有权探针（供断言/漂移矩阵）；补完运行期闸后把这里改为完整认领判定。</summary>")
+    A("        public static bool Structured%sOwnsForTest(CardDef card)" % P)
+    A("        {")
+    A("            Structured%sPlan plan;" % P)
+    A("            return TryGetStructured%sPlan(card, out plan);" % P)
+    A("        }")
+    A("")
+    A("        /// <summary>生成器产物中的认领行索引（供断言 DATA 逐行核）：row_uid 以 CardId|ctx|AbilityIndex|LogicIndex 组成。</summary>")
+    A("        public static string[] Structured%sClaimedRowIdsForTest()" % P)
+    A("        {")
+    A("            var ids = new string[_structured%sRows.Length];" % P)
+    A("            for (int i = 0; i < ids.Length; i++) { var w = _structured%sRows[i]; ids[i] = w.CardId + \"|normal|\" + w.AbilityIndex + \"|\" + w.LogicIndex; }" % P)
+    A("            return ids;")
+    A("        }")
+    A("    }")
+    A("}")
+    return "\n".join(L) + "\n"
+
+def cmd_scaffold(args):
+    cid = str(args.key).split("|")[0]
+    owner = args.owner or re.sub(r"[^0-9A-Za-z]", "", cid)
+    P = _pascal(owner)
+    out = Path(args.out) if args.out else (REPO / "_tmp_view/s485_scaffold" / P)
+    out.mkdir(parents=True, exist_ok=True)
+    if getattr(args, "family", False):
+        owner_path = out / ("StructuredAbility_%s.cs" % P)
+        owner_path.write_text(render_family_scaffold(cid, owner), encoding="utf-8", newline="\n")
+        assert_path = out / ("B485_%s_Assert.cs" % P)
+        assert_path.write_text(render_assert_scaffold(cid, owner), encoding="utf-8", newline="\n")
+        # 同形簇每张卡的机读运行期投影（含认领行的卡各自一份 runtime/<CardId>.json，供运行期闸/漂移矩阵取期望）
+        tk = None
+        for r in ledger():
+            if (r.get("row_status") or "").startswith("未开工") and r.get("card_id") == cid:
+                g = full_canon_parts(r)
+                if g is not None: tk = g[:3]; break
+        rt_dir = out / "runtime"; rt_dir.mkdir(exist_ok=True)
+        dumped = 0
+        if tk is not None:
+            for r in ledger():
+                if not (r.get("row_status") or "").startswith("未开工"): continue
+                g = full_canon_parts(r)
+                if g is None or g[:3] != tk: continue
+                rt = runtime_projection_json(r["card_id"])
+                if rt is not None:
+                    (rt_dir / (r["card_id"] + ".json")).write_text(json.dumps(rt, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n"); dumped += 1
+        print("[scaffold --family v%s] sample=%s owner=%s  runtime_json=%d cards -> runtime/" % (VERSION, cid, P, dumped))
+        print("  owner draft : %s (%d lines)" % (owner_path, len(owner_path.read_text(encoding="utf-8").splitlines())))
+        print("  assert draft: %s (%d lines)" % (assert_path, len(assert_path.read_text(encoding="utf-8").splitlines())))
+        print("  ⚠ 草稿≠产品：运行期闸/语义/执行体/入口/断言分节手写。")
+        return 0
+    owner_path = out / ("StructuredAbility_%s.cs" % P)
+    assert_path = out / ("B485_%s_Assert.cs" % P)
+    owner_path.write_text(render_owner_scaffold(cid, owner), encoding="utf-8", newline="\n")
+    assert_path.write_text(render_assert_scaffold(cid, owner), encoding="utf-8", newline="\n")
+    rt = runtime_projection_json(cid)
+    if rt is not None:
+        (out / "runtime_projection.json").write_text(json.dumps(rt, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print("[scaffold v%s] card=%s owner=%s" % (VERSION, cid, P))
+    print("  owner  draft : %s  (%d lines)" % (owner_path, len(owner_path.read_text(encoding="utf-8").splitlines())))
+    print("  assert draft : %s  (%d lines)" % (assert_path, len(assert_path.read_text(encoding="utf-8").splitlines())))
+    print("  ⚠ 草稿 ≠ 产品：运行期闸/语义/执行体/入口/断言分节由施工者手写；入正本前人工审阅。")
     return 0
 
 
@@ -1751,11 +2149,38 @@ def render_runtime_projection(cid):
     return "\n".join(L) + "\n"
 
 
+def runtime_projection_json(cid):
+    """v0.7.1：cards_engine 运行期投影的机读版（供生成器/子代理消费；≠原版语义）。
+    返回 {card,name,engine_version,md5,projection:{triggerAbilityIndices,abilityTargetCriteria,unitConditions,
+    abilityDamage,abilityHeal,abilityMana,abilitySummon,abilityBuffs,abilityActingCriteria,abilityLevelCriteria,...}}，
+    只挑投影类数组/标量，不带整库。"""
+    eng = engine_by_id()
+    c = eng.get(cid)
+    if not isinstance(c, dict):
+        return None
+    keys = ["cardType", "hasActiveAbility", "hasAlternativeAbility", "targeted", "maxTargets",
+            "triggerAbilityIndices", "abilityTargetCriteria", "unitConditions", "abilityDamage", "abilityHeal",
+            "abilityMana", "abilitySummon", "abilityBuffs", "abilityActingCriteria", "abilityLevelCriteria",
+            "alternativeAbility", "activeAbility"]
+    proj = {}
+    for k in keys:
+        if k in c:
+            proj[k] = c[k]
+    return {"card": cid, "name": c.get("name"), "engine_version": read_json(ENGINE).get("version"),
+            "engine_md5": md5_file(ENGINE), "projection": proj}
+
+
 def cmd_runtime(args):
     cid = (args.key or "").strip()
-    text = render_runtime_projection(cid)
-    if text is None:
-        die("cards_engine.json 无此卡: %s" % cid)
+    if getattr(args, "json", False):
+        data = runtime_projection_json(cid)
+        if data is None:
+            die("cards_engine.json 无此卡: %s" % cid)
+        text = json.dumps(data, ensure_ascii=False, indent=1) + "\n"
+    else:
+        text = render_runtime_projection(cid)
+        if text is None:
+            die("cards_engine.json 无此卡: %s" % cid)
     if getattr(args, "out", None):
         p = Path(args.out); p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8", newline="\n")
@@ -1814,9 +2239,16 @@ def main(argv=None):
     p.set_defaults(func=cmd_find)
     p = sub.add_parser("pending", help="未开工行按 ca/trigger/批/组合 聚合")
     p.add_argument("--status", default="未开工")
-    p.add_argument("--by", choices=["ca", "trigger", "batch", "pair", "shape"], default="ca")
+    p.add_argument("--by", choices=["ca", "trigger", "batch", "pair", "shape", "canon", "family"], default="ca")
     p.add_argument("--top", type=int, default=15)
+    p.add_argument("--uids", action="store_true", help="canon/family 时在每个簇下列出成员 row_uid（最多 16 个）")
     p.set_defaults(func=cmd_pending)
+    p = sub.add_parser("scaffold", help="v0.7.0：从 live truth 生成新 owner 脚手架草稿（形状快照+闸+计数+断言骨架；不含语义）")
+    p.add_argument("key", help="卡号，或 row_uid（取卡号部分）")
+    p.add_argument("--owner", help="owner 短名（PascalCase 用；缺省取卡号字母数字）")
+    p.add_argument("--out", help="输出目录（缺省 _tmp_view/s485_scaffold/<Owner>/）")
+    p.add_argument("--family", action="store_true", help="v0.7.1：key 为卡号时按该卡 pending 行所属完整 canon 簇生成一表多卡家族草稿")
+    p.set_defaults(func=cmd_scaffold)
     p = sub.add_parser("verify", help="校验指纹/枚举名/模板索引/锚点/冒烟解码")
     p.add_argument("--verbose", action="store_true")
     p.set_defaults(func=cmd_verify)
@@ -1836,6 +2268,7 @@ def main(argv=None):
     p = sub.add_parser("runtime", help="v0.6.0：cards_engine.json 运行期投影预览（triggerAbilityIndices/abilityTargetCriteria/unitConditions/abilityDamage 等）")
     p.add_argument("key")
     p.add_argument("--out")
+    p.add_argument("--json", action="store_true", help="v0.7.1：机读 JSON（机读投影，供生成器/断言矩阵消费）")
     p.set_defaults(func=cmd_runtime)
     args = ap.parse_args(argv)
     if not getattr(args, "func", None):

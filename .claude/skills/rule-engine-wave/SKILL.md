@@ -35,7 +35,7 @@ python -I -X utf8 "$T" find "<原版方法名/枚举名>"
 - 新读到的原版结论按 `atlas/anchors.tsv` 列格式写"回填建议"进报告（source/file/line/token/结论）；未整段实读的明说未定。
 
 ## 交回前自测（会话484 起 · 新方法标准步骤）
-- 执行子代理写好自己的 `Editor/B48x_*_Assert.cs` 后，**交回主对话前必须跑**：`bash Unity/工具/ownerprobe/ownerprobe.sh -q <AssertClass>`（可省 `_Assert` 后缀），要求 **rc=0**；红时加 `-v` 看 FAIL 行 / `--diag` 看 JsonUtility 桩诊断。用法/已对齐基线/桩边界见 `Unity/工具/ownerprobe/README.md`。
+- 执行子代理写好自己的 `Editor/B48x_*_Assert.cs` 后，**交回主对话前必须跑**：`bash Unity/工具/ownerprobe/ownerprobe.sh --brief <AssertClass>`（会话488起推荐：只回摘要与FAIL/GAP行，输出 −97.8%；可省 `_Assert` 后缀；多目标/全量可 `--brief all` 默认并行），要求 **rc=0**；红时加 `-v` 看 FAIL 行 / `--diag` 看 JsonUtility 桩诊断。用法/已对齐基线/桩边界见 `Unity/工具/ownerprobe/README.md`。
 - 它把同一份未改的 `Editor/*_Assert.cs` 与 `RuleEngine/Core/*.cs` 编成 net8 离屏控制台真跑（重编 ~1–3 s；Rally97 101、Ash73 67、Gsc45 94 与 Unity 终值逐字对齐；另带 11 张旧断言），专供抓首跑红/夹具错/形状闸误杀。
 - ⚠ **它不是验收**：Unity Editor L1 / Player 仍是权威，最终计数以主对话 Unity 实跑为准；`UnityEngine.Random`/协程/表现层/UnityEditor API 不在覆盖内，`--diag` 报 mismatch/notes 或断言依赖 Unity-only API 时须在报告写明未离屏验证。新断言若用新 `Data/*.cs` 还需在 `ownerprobe.csproj` 显式加一行；主对话 Unity 对齐后可在 `Program.cs` Baselines 登记新终值。
 

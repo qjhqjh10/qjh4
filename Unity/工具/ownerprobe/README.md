@@ -8,9 +8,12 @@
 
 ```bash
 # 在仓库根 d:/4 下（或任意目录用绝对/相对路径调脚本；脚本自己定位，不依赖 CWD 找工程）
-bash Unity/工具/ownerprobe/ownerprobe.sh B483_Ash73_Assert        # 构建（增量）+ 跑一张；_Assert 后缀可省
+bash Unity/工具/ownerprobe/ownerprobe.sh B483_Ash73_Assert        # 增量构建+跑一张；_Assert 可省（会话489起默认 brief 摘要；旧详细日志用 --full）
 bash Unity/工具/ownerprobe/ownerprobe.sh B482_Rally97 B482_Gsc45  # 多张：每张独立进程顺序跑，汇总退出码
-bash Unity/工具/ownerprobe/ownerprobe.sh all                      # 跑本构建里编进来的全部 14 张（约 54 s）
+bash Unity/工具/ownerprobe/ownerprobe.sh all                      # 跑本构建里编进来的全部断言（多目标默认并行，会话487；17张实测约20.5 s，-j 16可到15.2 s）
+bash Unity/工具/ownerprobe/ownerprobe.sh -j 1 all                 # 强制旧顺序行为（17张约65.0 s）；-j N / --jobs N / OWNERPROBE_JOBS 可调并发（默认 min(8,CPU)）
+bash Unity/工具/ownerprobe/ownerprobe.sh --brief all              # 显式 brief（会话489起已是默认；只回 SUMMARY/baseline/GREEN|RED/FAIL|GAP）
+bash Unity/工具/ownerprobe/ownerprobe.sh --full all               # 会话489：恢复旧详细输出（产品日志全量；实测 stdout+stderr 214,351 B）
 bash Unity/工具/ownerprobe/ownerprobe.sh --list                   # 列出已编进来的断言 + 登记的 Unity 基线
 
 bash Unity/工具/ownerprobe/ownerprobe.sh -q B483_Ash73            # 简洁：压掉产品普通 Log，只留 Tag/FAIL/汇总/宿主行
@@ -47,6 +50,9 @@ bash Unity/工具/ownerprobe/ownerprobe.sh -q <你的断言类名>
 
 | 断言类 | Unity 终值（pass/fail/gap） | ownerprobe 实跑 | 对齐级别 | Unity 依据 |
 |---|---|---|---|---|
+| **B485_Gof79_Assert**（会话485） | 209 / 0 / 0 | 209 / 0 / 0 | Unity 权威一次 209/0/0 与 ownerprobe run2 终值一致；首跑 Unity 无红 | `_tmp_view/s485_ab/main_unity/B485_Gof79_Assert_run1.log` |
+| **B485_Unstable81_Assert**（会话485 家族18行） | 271 / 0 / 0 | 271 / 0 / 0 | Unity 权威一次 271/0/0 与 ownerprobe run3 终值一致；首跑 Unity 无红 | `_tmp_view/s485_ab/main_unity/B485_Unstable81_Assert_run1.log` |
+| **B486_Pray655_Assert**（会话486 家族23行·挂载阶段窄口径） | 300 / 0 / 0 | 300 / 0 / 0 | Unity 权威一次 300/0/0 与 ownerprobe run2 终值一致；首跑 Unity 无红 | `_tmp_view/s486_pray/main_unity/B486_Pray655_Assert_run1.log` |
 | **B482_Rally97_Assert** ★ | 101 / 0 / 0（expectedDrift=68） | 101 / 0 / 0（expectedDrift=68） | 102 条 Tag 行逐字同序 + 产品诊断 34,552 行多重集完全一致 | `_tmp_view/s483_runs/B482_Rally97_Assert_final.log` |
 | **B483_Ash73_Assert** ★ | 67 / 0 / 0 | 67 / 0 / 0 | 69 条 Tag 行逐字同序 + 产品诊断 34,452 行多重集完全一致 | `_tmp_view/s483_runs/B483_Ash73_Assert_run3.log` |
 | **B482_Gsc45_Assert** ★ | 94 / 0 / 0 | 94 / 0 / 0 | 97 条 Tag 行逐字同序 + 产品诊断 34,421 行多重集完全一致 | `_tmp_view/s483_runs/B482_Gsc45_Assert_final.log` |
@@ -97,6 +103,30 @@ bash Unity/工具/ownerprobe/ownerprobe.sh -q <你的断言类名>
 
 性价比：一次 Unity 17–50 s 的时间 ≈ 本工具 3–12 次「改代码 → 重编 → 跑 Rally97/Ash73/Gsc45」，且不受 Unity 单实例锁排队影响。（Rally97 的内存/时间大头 = 68 个漂移用例每个都 `InstallFromJson(原 truth)` 重新解析 1.4 MB/1351 卡并物化 ≈ 320 万对象，与 Unity 跑同一断言做的事同构。）
 
+### 3.1 会话487可靠优化：多目标并行执行（`ownerprobe.sh -j N`）
+
+- **动机**：子代理/主对话每次交回收尾都跑 `all`；17 张断言本来就是各自独立 dotnet 进程（独立静态状态），顺序跑浪费多核。
+- **实现**：`ownerprobe.sh` 解析 `-j N` / `--jobs N` / 环境 `OWNERPROBE_JOBS`；多目标默认并发 `min(8, nproc)`，`-j 1` 保留旧顺序行为；单目标路径不变。每批（chunk）最多 N 个后台进程，逐个输出重定向到临时目录并按原顺序整块重放 stdout/stderr，rc 汇总逻辑与旧版一致，最后清理临时目录。
+- **实测（本机16逻辑核，最终树17张断言）**：顺序 `--jobs 1 all` **64,960 ms**；默认并发 **20,467 ms（3.17×）**；`--jobs 16 --no-build all` **15,172 ms（4.28×）**。全部 rc=0、green=17 red=0 err=0 total=17。
+- **等价证据**：顺序与默认并行的 stdout 归一化掉 `run_wall_ms/peak_working_set_mb/managed_heap_mb` 后逐字相同；stderr（153,431 B 产品诊断）逐字节相同。`--jobs 2` 两目标都 `--expect` 不符 → rc=1 red=2；`--jobs 2` 一真一不存在 → rc=2 green=1 err=1；单目标 `--no-build -q B486_Pray655_Assert` rc=0 约4.7 s。证据 `_tmp_view/s487_ownerprobe_{seq,par}.out/.err`、`_tmp_view/s487_ownerprobe_j16.out`、`_tmp_view/s487_expect.out`、`_tmp_view/s487_bad.out`。
+- **边界**：只降低全量/多目标墙钟，不减少 LLM tokens；并发内存约为单进程峰值×N（本机默认8实测正常；低内存机可用 `OWNERPROBE_JOBS=2/1`）。输出顺序保持与顺序模式一致（按目标整块），但同一目标内部计时/内存数值会随运行波动。
+
+### 3.2 会话488可靠优化：`--brief` 低噪声输出（降模型上下文体积）
+
+- **动机**：即使 `-q` 或重定向，`ownerprobe all` 的 stdout+stderr 实测仍有 **214,351 B**（stdout 60,920 B 含产品 Log/Warning 与逐条诊断，stderr 153,431 B）；这些噪声若进入子代理工具结果会白耗上下文。
+- **实现**：脚本自身选项 `--brief`（不传宿主、不改宿主/断言/判定）。统一走已捕获的临时 out/err 文件重放时只输出：宿主 `SUMMARY`/`baseline`/`GREEN`/`RED`/`EXCEPTION` 行、断言 `[TAG] FAIL …`/`[TAG] GAP …` 行（stderr 仅宿主 EXCEPTION/RED），其余产品普通日志全部不进输出。可与 `-j N`/`OWNERPROBE_JOBS` 并用；`rc` 仍取原始进程退出码。
+- **实测（17张绿）**：`ownerprobe.sh --no-build --brief all` → rc=0 green=17 red=0 err=0 total=17；stdout **4,647 B / 52 行**、stderr **0 B**；对比同树默认全量 stdout 60,920 B + stderr 153,431 B = **214,351 B → 4,647 B（−97.8%，约46×更小）**；墙钟 20.2 s 与默认并行一致。日志 `_tmp_view/s488_brief_all.out/.err`。
+- **红/诊断不丢**：scratch `S488_BriefProbe_Assert`（1 PASS+1 FAIL+GAP+一条噪声Log）跑 `--brief --extra` → rc=1；输出只有 SUMMARY/baseline/RED 与 `[S488BRIEF] FAIL fail.line.kept | expected=1 actual=2`、`[S488BRIEF] GAP gap.line.kept | pending`，PASS 行与噪声 Log 被压掉，stderr 0 B。`--brief --expect` 不符 → rc=1、RED reason=expect-mismatch 保留。证据 `_tmp_view/s488_brief_red.out/.err`、`_tmp_view/s488_expect_brief.out`。
+- **边界**：只减少工具输出的字节/上下文噪声，不改变任何断言逻辑或判定，不宣称直接等于实测 LLM tokens 降幅；需要完整诊断时去掉 `--brief` 用 `-q/-v/--diag`。建议子代理交回前标准命令：`bash Unity/工具/ownerprobe/ownerprobe.sh --brief <AssertClass>`，全量验收用 `--brief all`。
+
+### 3.3 会话489：优化默认生效（自动 brief + 自动内存感知并发）
+
+- **默认 brief**：不传任何显式模式/宿主诊断选项时（如 `ownerprobe.sh B48x`、`ownerprobe.sh all`、仅 `--no-build/-j/--extra`），自动启用 brief 摘要输出，避免忘记加 `--brief` 时白耗上下文。`--full`/`--no-brief` 恢复旧详细日志；显式 `-q/-v/--diag/--resources/--brief` 等保持各自原有输出语义（`-q` 仍为原宿主简洁模式，不自动叠加 brief）。
+- **默认并发调优**：多目标默认并发从 `min(8,nproc)` 提为 `min(16,nproc,MemFree/(512MB))`（读 `/proc/meminfo` 的 MemFree 估算内存上限；不可读则只用CPU上限），低内存机自动降并发；`-j N`/`--jobs N`/`OWNERPROBE_JOBS` 仍可覆盖，`-j 1` 强制顺序。
+- **实测（最终树17张，本机16逻辑核/MemFree约20GB）**：默认 `ownerprobe.sh all`（含增量构建）**16,776 ms**，rc0 green17 red0 err0 total17；stdout **4,647 B/52行**、stderr **0 B**。对比会话486旧默认顺序约65.0 s、stdout60,920+stderr153,431=214,351 B：**墙钟约3.9×更快，输出−97.8%**。默认单张 `--no-build B486_Pray655_Assert` rc0，stdout **269 B**/stderr0（旧默认约17 KB）；`--full all` 仍输出 60,920+153,431 B；显式 `-q B486...` 仍17,001 B；默认红例 scratch（1 PASS+1 FAIL+1 GAP+噪声Log）rc=1 只留 SUMMARY/baseline/RED/FAIL/GAP，stderr0；`--list` 正常。
+- 证据：`_tmp_view/s489_default_all.out/.err`、`s489_default_single.out/.err`、`s489_full_all.out/.err`、`s489_red_default.out/.err`；回退备份 `_tmp_view/s488_ownerprobe.sh.before_defaults`。
+- 边界：只改变工具默认输出体积与并发；不改宿主/断言/产品/判定/rc。`--expect` 未列入显式保持原样的选项（仍默认 brief；要全量加 `--full`）。
+
 ## 4. 文件清单（全部在 `Unity/工具/ownerprobe/`，独立于 `Unity/工具/ruleprobe/`，旧工具零改动）
 
 | 文件 | 作用 |
@@ -109,6 +139,15 @@ bash Unity/工具/ownerprobe/ownerprobe.sh -q <你的断言类名>
 | `README.md` | 本文件 |
 
 编译的产品文件（只读 Include）：`Data/CardDatabase.cs`、`CardAbilitiesTruth.cs`、`CardDatabasePartial_{B110E5,B97W5,B98H7,B116W32,HiddenVariants}.cs`、`TalentCardMap.cs`、`SimpleAI*.cs`、`AiScoring.cs`、`AiTargets.cs`、`AiScoringData.cs`、`AiActionPartial_B110R3.cs`、`EnvB466TruthRaw.cs`；补充的数据装载半页：`OffensiveCardMap.cs`、`RelatedCardMap.cs`、`ForcedAttackRefundMap.cs`、`TutorialDatabase.cs`；`Core/*.cs` 全部。
+
+## 4.1 会话485 新增公共夹具（优化建议①）
+
+- `../../MyGame/Assets/RuleEngine/Editor/OwnerAssertKit.cs` 已加入本 csproj 宿主壳组：
+  - `OwnerAssertReporter`：`Ok(cond,name,detail)` / `Gap(name,detail)` / `Section(name,Action)` / `Finish()`，输出 `[TAG] PASS/FAIL/GAP …` 与 `[TAG] PASS=n FAIL=n GAP=n TOTAL=n` 汇总（与旧断言同格式）。
+  - `OwnerDriftMatrix.Run(cardId, ownerClaims, beforeEach=null)`：反射遍历 live truth `CardDto.abilities` 树每个数值/字符串叶子逐个内存突变 → 调 owner 所有权探针 → 期望不再认领 → 原值还原；返回仍认领的坏路径列表。实测：B485_Gof79 634 个叶子突变全部拒绝；B485_Unstable81 对 GOF66/GOF95/GOF3 三张分别 634/1593/1268 个叶子突变全部拒绝。
+- 会话486（优化 v2）：`OwnerRuntimeDriftKit.RunFields(target, group, skipNames, Action<label,apply,restore>)` / `TryMakeMutant(Type, orig, out mutant)` 追加在同一 `OwnerAssertKit.cs`：对任意 live 运行期对象（CardDef.TriggerAbilityIndexSpec/Criteria/ConditionSpec/CountSetSpec/DamageSpec/AbilityBuffSpec…）的 public 实例字段逐个生成突变/还原闭包；只做枚举与突变，哨兵豁免/计数清零/旧路读数检查由断言回调写。首用 B486_Pray655 Assert：101 例运行期字段突变；scratch S486_RuntimeKitSmoke 3/3（9字段突变+还原、跳3列余6、数组突变）。scaffold 支持 `--family`（一表多卡整卡快照草稿 + `runtime/<Card>.json`）；`wf_rulecard.py runtime <卡> --json` 输出机读投影。
+- 产品侧公共件 `Unity/MyGame/Assets/RuleEngine/Core/StructuredOwnerKit.cs`：`OwnerAuditKit`（命名计数/DriftRejects/同类漂移只告警一次/Reset/CountersText）+ `OwnerTruthRowSpec` + `OwnerTruthGate.CanonExact`（整卡逐字）/`RowExact`（单行子集）。新 owner 由 `wf_rulecard.py v0.7.0 scaffold` 起步（GOF79 单卡实际以草稿起步；Unstable81 家族表按同一 Kit 手写扩成 18 卡一表）；基线登记见 `Program.cs Baselines`。
+- 口径不变：ownerprobe 只是子代理内环快测，⛔不是验收；最终以主对话 Unity Editor/Player 为准。
 
 ## 5. 怎么加一个新断言（以后每个 B48x 子代理）
 

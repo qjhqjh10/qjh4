@@ -1,4 +1,4 @@
-# 原版规则档案（战斗引擎子代理加速设施 · v0.6.0）
+# 原版规则档案（战斗引擎子代理加速设施 · v0.7.1）
 
 > 立：会话480（2026-12-30）。目的：把"每接一批新卡都重新翻 truth 整数、重新全库 grep 反编译"改成
 > **规则卡（自动解码）+ 锚点表（实读一次、反复复用、可机验）+ 施工手册/skill**。
@@ -20,6 +20,11 @@ python -I -X utf8 "$T" find "TriggerOtherCardAbility"   # 在可读 C# 工程按
 python -I -X utf8 "$T" pending --by ca --top 15  # 未开工行按 ca 聚合（--by trigger/batch/pair/shape 粗形状指纹）
 python -I -X utf8 "$T" owners codex              # 查已落地 owner 能力登记表 atlas/owner_caps.tsv（可筛标签/文件/关键词）
 python -I -X utf8 "$T" runtime ASH73             # v0.6.0：运行期投影预览（triggerAbilityIndices/abilityTargetCriteria/unitConditions/abilityDamage…）
+python -I -X utf8 "$T" pending --by canon --top 12 --uids   # v0.7.0：未开工行按完整 canon 精确聚类（gt_canon 全字段）
+python -I -X utf8 "$T" pending --by family --top 15        # v0.7.0：数值幅度归一后的同形骨架聚类
+python -I -X utf8 "$T" scaffold GOF79 --owner Gof79 --out _tmp_view/s485_scaffold/Gof79   # v0.7.0：新 owner 脚手架草稿（机械件；语义/运行期闸/执行体留 TODO）
+python -I -X utf8 "$T" runtime SOR26 --json    # v0.7.1：机读运行期投影 JSON（含 engine_md5/projection；供生成器/断言矩阵消费）
+python -I -X utf8 "$T" scaffold SOR26 --owner Pray655 --family --out _tmp_view/s486_pray/scaffold   # v0.7.1：按 pending 完整 canon 簇生成一表多卡家族草稿 + runtime/<Card>.json
 python -I -X utf8 "$T" export --out _tmp_view/s480_rulecard/out --status 未开工  # 批量：每卡一个 md + index.tsv（--status 留空=全部）
 python -I -X utf8 "$T" verify --verbose          # 指纹 + 逐行切片 + 枚举名比对 + 模板索引 + 锚点复验 + 冒烟
 ```

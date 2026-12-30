@@ -20,6 +20,9 @@ namespace OwnerProbeHost
         sealed class Baseline { public int Pass, Fail, Gap; public string Src; }
         static readonly Dictionary<string, Baseline> Baselines = new Dictionary<string, Baseline>(StringComparer.Ordinal)
         {
+            { "B485_Gof79_Assert", new Baseline { Pass = 209, Fail = 0, Gap = 0, Src = "Unity s485 main (2026-12-30): [B485GOF79] PASS=209 FAIL=0 GAP=0 TOTAL=209" } },
+            { "B485_Unstable81_Assert", new Baseline { Pass = 271, Fail = 0, Gap = 0, Src = "Unity s485 main (2026-12-30): [B485UNSTABLE81] PASS=271 FAIL=0 GAP=0 TOTAL=271" } },
+            { "B486_Pray655_Assert", new Baseline { Pass = 300, Fail = 0, Gap = 0, Src = "Unity s486 main (2026-12-31): [B486PRAY655] PASS=300 FAIL=0 GAP=0 TOTAL=300" } },
             { "B482_Rally97_Assert", new Baseline { Pass = 101, Fail = 0, Gap = 0, Src = "Unity s483 final: [B482RALLY97] TOTAL pass=101 fail=0 gap=0 (expectedDrift=68)" } },
             { "B483_Ash73_Assert", new Baseline { Pass = 67, Fail = 0, Gap = 0, Src = "Unity s483 run3: [B483ASH73] PASS=67 FAIL=0 GAP=0 TOTAL=67" } },
             { "B482_Gsc45_Assert", new Baseline { Pass = 94, Fail = 0, Gap = 0, Src = "Unity s483 final: [B482GSC45] TOTAL pass=94 fail=0 gap=0" } },
