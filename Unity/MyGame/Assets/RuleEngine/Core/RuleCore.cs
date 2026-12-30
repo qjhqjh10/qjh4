@@ -7026,7 +7026,12 @@ namespace RuleEngine
                 if (ctx.Players[p].Board[atkSlot] == attacker)
                 {
                     var atkOps = attacker.Card != null ? attacker.Card.AttackedOps : null;
-                    if (atkOps != null)
+                    // 🆕 会话479 · W8-R3b（trigger50 UnitAttack）：白名单行(GOF65/GOF78/TL11，自有表与严格形状闸见 Core/StructuredAbility_UnitAttackR3b.cs)
+                    // 且 TruthAbilityGate 可判定(Pass/Reject) ⇒ 本 owner 认领：接收者=thisCard=攻击者本人，ActingCard=攻击者载体，TargetCard=被攻击者。
+                    // Reject 亦认领（下方队列体只记拒绝、0 效果，旧 AttackedOps 不跑）；Unsupported/非白名单/形状漂移 ⇒ r3bClaimed=false，原旧路逐字照旧。
+                    StructuredUnitAttackR3bClaim r3bClaim;
+                    bool r3bClaimed = StructuredUnitAttackR3bTryClaim(ctx, attacker, attacker, target, out r3bClaim);
+                    if (r3bClaimed || atkOps != null)
                     {
                         if (ctx.EffectChain >= BattleContext.MaxEffectChain)
                         {
@@ -7043,9 +7048,21 @@ namespace RuleEngine
                             // 🔴 2026-10-21（`T03·c` 批 B 接线）：这条关键词正文也是**一条 ability**
                             //   ⇒ 只入队（原版 `OnTrigger` → `PlayAbility` → `AddAutoActionToQueue`）。
                             //   ⚠️ `seed`（`target`）与施放者按帧捕获，队列体在另一个时刻跑。
-                            var _atk = attacker; var _target = target; var _opsA = atkOps;
+                            var _atk = attacker; var _target = target;
+                            System.Action _attackedBody;
+                            if (r3bClaimed)
+                            {
+                                // W8-R3b：同一队列/同一道/同一出队闸，只把正文体换成 truth 结构化（Pass=ca130晕/ca110毁；Reject=0效果且不跑旧 ops）。
+                                var _claim = r3bClaim;
+                                _attackedBody = () => StructuredUnitAttackR3bDeferred(ctx, _claim, _atk, _target);
+                            }
+                            else
+                            {
+                                var _opsA = atkOps;
+                                _attackedBody = () => AttackedOpsDeferred(ctx, p, _atk, _opsA, _target);
+                            }
                             EnqueueAbility(ctx, ListenerLane(_atk.Card), _atk.Name + "·attacked",
-                                           () => AttackedOpsDeferred(ctx, p, _atk, _opsA, _target),
+                                           _attackedBody,
                                            // 🔴🆕 2026-10-21（审查 `W61b` 第 3 条）：**不判「施放者还在场」** ——
                                            //   这 6 张卡的 `abilityContext` = 40 `InPlayOrDying`
                                            //   （判据写在上面 D28 那一段）：哨戒反杀攻击者之后**仍然要结算**。
@@ -10006,7 +10023,7 @@ namespace RuleEngine
                 //    也就是「一张躺在弃牌堆里的牌还在给邻居回血」。
                 //    ⚠️ 这一支**故意不跑** `Backlash` / `Unstable` / 死亡监听器（残骸没有任何能力，
                 //       见上面那段注释）—— 那几样与本行无关，别顺手补。
-                Auras.Recompose(ctx);
+                RunGenericB478R4OtherUnitDeath(ctx, p, u, actingCard); Auras.Recompose(ctx);   // 会话479 T7：原版 CheckIfDead 的 isRemnant 支同样 waitingToDie→TriggerUnitBacklashActions→BroadcastDeadUnit（OtherUnitDeath 90）⇒ 只把这次「残骸被摧毁」喂给 W5 通用非环境模板 trigger90 口（DA55 includeRemnants=1）；旧文本监听器/Backlash/Unstable 本支仍不跑（零行数变化）
                 return;
             }
 
@@ -12818,7 +12835,7 @@ namespace RuleEngine
                                   int owner, int slot, UnitState chosen = null,
                                   UnitState subject = null, ActiveEnchantment only = null,
                                   bool extraTrigger = false, bool requireActorInPlayOrDying = false, bool ignoreRandomTrigger = false,
-                                  bool deferSignal = false, bool resolveOnlyEnchantments = false, bool dontResolveEnchantments = false, List<EffectOp> opsOverride = null)
+                                  bool deferSignal = false, bool resolveOnlyEnchantments = false, bool dontResolveEnchantments = false, List<EffectOp> opsOverride = null, MobEvent300Snapshot mobEvent = null)
         {
             // 🆕 2026-10-19（第五十五会话 · `A1567`）：`only != null` = **只结算这一件附魔卡上的这条能力**。
             //   「取消攻击」第 ① 条通道的 `ResolveCancelAttack` 那一跳用它 —— 原版
@@ -12862,7 +12879,7 @@ namespace RuleEngine
             // 没写效果 = 不触发（不是「触发了但没效果」）—— 卡上没这条就不该有反馈
             if (ops == null && spec == null && skipDraw == null
                 && (ench == null || ench.Count == 0)
-                && !(only == null && opsOverride == null && u != null && u.Card != null && (StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen)))) return false;   // 会话476 B11-A：active 固定直伤（duty/ferocity 4行）由 truth 行直派，正文 op 缺失也进派发   // 🆕 会话469 B02：结构化伤害/治疗白名单卡的正文 op 即使缺失，也由 truth 行直派（不因旧正文空而早退）｜会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路同闸
+                && !(only == null && opsOverride == null && u != null && u.Card != null && (StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen) || StructuredGatedControlR3HandlesKeyword(ctx, u, keyword, chosen) || StructuredMob300HandlesKeyword(ctx, u, keyword, mobEvent)))) return false;   // 会话476 B11-A：active 固定直伤（duty/ferocity 4行）由 truth 行直派，正文 op 缺失也进派发   // 🆕 会话469 B02：结构化伤害/治疗白名单卡的正文 op 即使缺失，也由 truth 行直派（不因旧正文空而早退）｜会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路同闸
 
             // 递归保护：Rally 打死人 → 反噬 → 又打到带忏悔的单位 → …… 这类环**天生存在**
             // （规则书 :237「同时触发」那一节讲的就是它），靠深度上限截断
@@ -12961,9 +12978,9 @@ namespace RuleEngine
             //   ⚠️ **哪些关键词能这么判 = 数据说了算**（整族都是 `Play(0)` 的才判；混着
             //   `InPlayOrDying(40)` / `InCemetery||InPlay(50)` 的一律不判）—— 逐族分布与判据
             //   全写在 `ActorMustBeInPlayForTrigger` 的 doc 里（⛔ 别在这儿另写一份名单）。
-            bool structuredPilotOwned = only == null && opsOverride == null && u != null && u.Card != null && (StructuredPilotOwnsKeyword(u.Card, keyword) || StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen)); // 会话477 W8 带闸addTrait（可判定才认领；Reject 仍认领并 0 效果）；会话462白名单卡×rally；会话476 B11-A active 固定直伤（truth owner；owned ⇒ 不跑旧 ResolveOps）；会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路并入；测试覆盖ops时不接管
+            bool structuredPilotOwned = only == null && opsOverride == null && u != null && u.Card != null && (StructuredPilotOwnsKeyword(u.Card, keyword) || StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen) || StructuredGatedControlR3HandlesKeyword(ctx, u, keyword, chosen) || StructuredMob300HandlesKeyword(ctx, u, keyword, mobEvent)); // 会话477 W8 带闸addTrait（可判定才认领；Reject 仍认领并 0 效果）；会话462白名单卡×rally；会话476 B11-A active 固定直伤（truth owner；owned ⇒ 不跑旧 ResolveOps）；会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路并入；测试覆盖ops时不接管
             System.Action body = () => FireTriggerDeferred(ctx, u, keyword, owner, slot, chosen, subject,
-                                                           only, opsGated, spec, ench, listenerSnap, ignoreRandomTrigger, structuredPilotOwned);
+                                                           only, opsGated, spec, ench, listenerSnap, ignoreRandomTrigger, structuredPilotOwned, mobEvent);
             if (deferSignal)
             {
                 // 🆕 2026-10-22（`W63` #3）：信号**与队列体同层**（先发信号、再结算）——
@@ -13028,7 +13045,7 @@ namespace RuleEngine
         static void FireTriggerDeferred(BattleContext ctx, UnitState u, string keyword,
                                         int owner, int slot, UnitState chosen, UnitState subject,
                                         ActiveEnchantment only, IReadOnlyList<EffectOp> ops, EffectSpec spec,
-                                        List<ActiveEnchantment> ench, List<BoardListener> listenerSnap, bool ignoreRandomTrigger = false, bool structuredPilotOwned = false)
+                                        List<ActiveEnchantment> ench, List<BoardListener> listenerSnap, bool ignoreRandomTrigger = false, bool structuredPilotOwned = false, MobEvent300Snapshot mobEvent = null)
         {
             // 🆕 2026-10-21（引擎线 `T03·b`）：**`skipCardDraw` 手牌效果**先挂上（原版
             //   `AbilityLogic__PlayAbility.c:1412` 的 `AddHandEffect` 是这条 ability 自己的动作）。
@@ -13044,7 +13061,7 @@ namespace RuleEngine
             ctx.EffectChain++; bool _prevExt = ctx.ResolvingExtrinsic; if (string.Equals(keyword, "whileinplay", System.StringComparison.OrdinalIgnoreCase) || string.Equals(keyword, "whileinplayvariable", System.StringComparison.OrdinalIgnoreCase)) ctx.ResolvingExtrinsic = true;   // 🔴 2026-11-05（B143-W1 · B141-DOGIVE-PRODUCER）：**while-in-play 那一段结算整体算 extrinsic**（原版 `CardEffect.extrinsic(+0x30)`，判据 `AbilityLogic__PlayAbility.c:1197-1200`；`UpdateWhileInPlay` 每次「先摘再重加」的正是这批记录）⇒ 在这一层包住按关键词触发的 `ResolveOps` / `ResolveEffect`，让 `RecordGrant` / `AddStatMod` / `AddTempBuff` 拿到的 `extrinsic` 位与原版一致（既有唯一写点 = `RuleCore.ResolveHandBuffOps`）。⚠️ 只对 `whileinplay` / `whileinplayvariable` 两族置真，比较用 `OrdinalIgnoreCase`（`keyword` 由 `FireTriggerAt` 透传、大小写不保证）。⚠️ 今天**零可观测**（`_triggerOps` 没有这两族键 + 两条映射还没有生产点）⇒ `play check` 指纹必须逐字节不变。⛔ **别顺带建 `_triggerOps["whileinplay"]` 供给** —— 池内 49 卡 / 53 行 logic 里 **45 行是纯 `buff`**，再造一份会与 Aura 层**双倍加成且零报错**（反证 → `判据/B143_奖励背包与待裁四项.md` §裁定 2）。保存必须在 `EffectChain++` **之后立刻**做（嵌套时基线才是外层的值）
             try
             {
-                if (structuredPilotOwned) ExecuteStructuredPilotKeyword(ctx, u, keyword, chosen); else if (ops != null) ResolveOps(ctx, owner, u, RandomAbilityChoiceOps(ctx, u, ops, only, keyword, ignoreRandomTrigger), keyword.ToUpperInvariant(),
+                if (structuredPilotOwned) ExecuteStructuredPilotKeyword(ctx, u, keyword, chosen, mobEvent); else if (ops != null) ResolveOps(ctx, owner, u, RandomAbilityChoiceOps(ctx, u, ops, only, keyword, ignoreRandomTrigger), keyword.ToUpperInvariant(),
                                              chosen: chosen);
                 else if (spec != null) ResolveEffect(ctx, owner, u, spec, chosen);
             }

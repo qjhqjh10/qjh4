@@ -301,12 +301,18 @@ namespace RuleEngine
         }
 
         /// <summary>关键词队列体内调用：只有 FireTriggerAt 已确认归结构化才进入。返回实际成功的动作数。</summary>
-        internal static int ExecuteStructuredPilotKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen)
+        internal static int ExecuteStructuredPilotKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen, MobEvent300Snapshot mobEvent = null)
         {
             if (carrier == null) return 0;
+            // 🆕 会话479 · T10：trigger300 Mob 最同构永久 addStats 两行（自有白名单/严格形状闸/计数；快照入参供 TruthAbilityGate 与目标池）。命中即返回，不与后续 owner 双发。
+            int mob300Fired;
+            if (TryExecuteStructuredMob300Keyword(ctx, carrier, keyword, mobEvent, out mob300Fired)) return mob300Fired;
             // 🆕 会话477 · W8：带 ability 级闸门的纯 addTrait（白名单 10 行；闸可判定才认领，Reject 认领并 0 效果，Unsupported 落回既有链）。
             int gtFired;
             if (TryExecuteStructuredGatedTraitKeyword(ctx, carrier, keyword, chosen, out gtFired)) return gtFired;
+            // 🆕 会话479 · W8-R3a：带 ability 级闸门的控制/离场关键词行（GSC25 ambush670→destroy / TL17 strike580→stun；自有白名单/计数/严格形状闸；闸可判定才认领，Reject 认领并 0 效果，Unsupported 落回既有链）。
+            int gcr3Fired;
+            if (TryExecuteStructuredGatedControlR3Keyword(ctx, carrier, keyword, chosen, out gcr3Fired)) return gcr3Fired;
             // 🆕 会话477 · W6 B05-A：控制/离场（stun 3 + destroy 3 + recall 1；自己的严格形状闸；命中即返回，不落旧任何族）。
             if (StructuredControlClaimsKeyword(carrier.Card, keyword, chosen)) return ExecuteStructuredControlKeyword(ctx, carrier, keyword, chosen);
             // 🆕 会话476 · B11-A：active 固定直伤（duty/ferocity 4 行；自己的严格形状闸；命中即返回，不落旧任何族）。
@@ -335,6 +341,9 @@ namespace RuleEngine
         internal static int ExecuteStructuredPilotTrigger(BattleContext ctx, UnitState carrier, int triggerNumber, UnitState acting, UnitState target)
         {
             if (carrier == null) return 0;
+            // 🆕 会话479 · T10：trigger300 Mob 数值入口（同关键词路同一份形状闸/快照/计数）。
+            int mob300Fired;
+            if (TryExecuteStructuredMob300Trigger(ctx, carrier, triggerNumber, acting, target, out mob300Fired)) return mob300Fired;
             // 🆕 会话477 · W8：数值触发链留口（本切片 10 行全关键词通道，无行认领 ⇒ false 照旧往下）。
             int gtFired;
             if (TryExecuteStructuredGatedTraitTrigger(ctx, carrier, triggerNumber, acting, target, out gtFired)) return gtFired;

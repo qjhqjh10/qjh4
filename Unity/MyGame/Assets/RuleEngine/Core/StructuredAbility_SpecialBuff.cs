@@ -77,8 +77,11 @@ namespace RuleEngine
         }
 
         /// <summary>
-        /// B04 W5 白名单。会话478 · W5-R2 起 = **只放回 AM51 Cadia Stands 1 行**（trigger 31 TurnStartPlayer → ca70 summon AM5），
-        /// 由 `EnchantmentExecutor_B478.cs` 的通用非环境附魔模板 TurnStartPlayer 派发口喂模板行；其余 9 行仍走旧文本路。
+        /// B04 W5 白名单。会话478 · W5-R2 放回 AM51 Cadia Stands / BL75 Idolatrous Despoilers；会话479 · T4 按主对话裁定放回
+        /// TAU42 Experimental Drones（trigger 0 把模板挂到己方督军，由 `EnchantmentExecutor_B478.cs` 的通用非环境附魔模板派发口喂 trigger190 行）；
+        /// 会话479 · T6 放回 GOF71 Krump da Gitz / UM44 Armoured Support（同一条 trigger 0 外层挂接，模板 trigger10 OtherCardPlayed 由 B478 的 Play 口派发）；
+        /// 会话479 · T7 放回 DA55 Wages of Retribution（同一条 trigger 0 外层挂接，模板 trigger90 OtherUnitDeath 由 `EnchantmentExecutor_B478R4.cs` 的通用非环境附魔模板 Die 口派发）；
+        /// 其余 4 行仍走旧文本路。
         /// 逐行 = live cards_truth.json + 第二张表 owners 的审计快照。
         /// ⛔ 别按名字/前缀通配放行；truth 任一字段或运行期模板行漂移 ⇒ TryGet… false ⇒ 整条回落旧路（不半执行）。
         /// </summary>
@@ -88,18 +91,34 @@ namespace RuleEngine
             SpRow("AM51", "Cadia Stands", 4, "44761bc257d1f1243ac5f6058459ede6", 2111494787056346657L, "EffectCadiaStands", SpPerm, 120),
             // 会话478 · W5-R2 放回 #2（EnchantmentExecutor_B478 trigger190 OtherUnitSummoned 派发 + B478 断言）：Idolatrous Despoilers → 己方督军挂模板 → 敌方部署部队时（模板 ability actingCardCriteria = 敌方 minion）ca30 ta80 给新单位 addTrait vulnerable 1（trait 480 / traitValue 1）。
             SpRow("BL75", "Idolatrous Despoilers", 4, "b15f2dbd58f65b5468f4e0e483cf500a", -7460075879893859663L, "EffectIdolatrous", SpPerm, 120),
+            // 会话479 · T4 放回 #3（主对话裁定：旧 RuleEngineTest TAU42 段改行为级；EnchantmentExecutor_B478 trigger190 + B477/B478/B479 断言）：Experimental Drones → 外层 ca30 ta120 把模板挂到己方督军 → 每有一只新的己方 Drone 被召唤，模板 trigger190（actingCardCriteria friendly minions keywordFilter30 Drone）→ ca30 ta80 addTrait shield（trait80，traitValue 0 空给）发给被召唤的那只 Drone。
+            SpRow("TAU42", "Experimental Drones", 4, "bfd9797b5365aa0429914f12ec4d6df2", -6317540647689107148L, "ExperimentalDronesEffect", SpPerm, 120, select: 1),
+            // 会话479 · T6 放回 #4（B478 trigger10 OtherCardPlayed + B479_SpecialBuffR3_Assert）：Krump da Gitz → 外层 truth buff.untilEndOfTurn=1（本回合结束撤外层附魔）ca30 ta120 把模板 91fed153… 挂到己方督军 → 模板 ability[0] trigger10 actingCardCriteria{friendlyUnits1,includeMinions1}(己方部队) · logic ca30 ta80 · buff{buffType3 addTrait,trait460 flank,traitValue缺省0,until*全0} → 每个「此附魔在场时己方真打出的下一张部队」本人得 Flank（ta80=actingCard 本人，不是全体；内层行无 until 位 ⇒ 原版 AddEffect case3 挂到该单位自己身上，回合末摘的是督军那条外层 untilEndOfTurn 记录，不动单位 trait）。
+            SpRow("GOF71", "Krump da Gitz", 2, "91fed153a7ef8734b89b7892c67201ef", 1721673706669784449L, "EffectKrump", SpUntilEndOfTurn, 120),
+            // 会话479 · T6 放回 #5（B478 trigger10 OtherCardPlayed + B479_SpecialBuffR3_Assert）：Armoured Support → 外层 truth buff 无 until 位 ca30 ta120（selectFromChooseResolution=1，空选时取施放方督军；外层 meleeAttackChange:2 是 buffType12 不消费的死数据）把模板 3d012092… 挂到己方督军 → 模板 ability[0] trigger10 actingCardCriteria{friendlyUnits1,includeMinions1,keywordFilter10 Vehicle}(己方载具部队) · logic ca30 ta80 · buff{buffType1 addStats,armourChange1,until*全0} → 每张此附魔在场时己方真打出的载具部队本人护甲 +1（ta80=actingCard 本人；不追溯、不惠及非载具/敌方；内层无 until 位 ⇒ 永久属性）。
+            SpRow("UM44", "Armoured Support", 4, "3d012092ba60a2f49acbf766ab556600", 396766327380317720L, "EffectArmouredSupport", SpPerm, 120, friendly: 1, minions: 1, chosenArmy: 10, armyFilter: 1, keywordFilter: 10, select: 1, melee: 2),
+            // 会话479 · T7 放回 #6（EnchantmentExecutor_B478.cs Die 跳 → EnchantmentExecutor_B478R4.cs trigger90 OtherUnitDeath + B479_SpecialBuffR4_Assert）：Wages of Retribution → 外层 truth 无 until 位（SpPerm 永久）ca30 ta120 把模板 41642ef5… 挂到己方督军 → 模板 ability[0] trigger90 · targetCriteria{ta10,enemyUnits1,includeMinions1,includeRemnants1}（死者是载体方之敌的部队/残骸）· logic ca60 pa10 · manaBuff{manaAmount1,friendlyPlayer1,enemyPlayer0,questPoints1,create/refill/spirit/faith全0} · fm0 → RunManaBuffRowOfEnchantment 给载体属主 +1 任务点（不是能量；跨回合永久、每次合格死亡各结算一次）。
+            SpRow("DA55", "Wages of Retribution", 3, "41642ef512a2dbf42889c51fff3a8aaa", 5500860342435260374L, "EffectWagesRetribution", SpPerm, 120),
         };
-        // 🔴 会话477 · W5 追补2（全量回归 17345/17349 → 4 红后回滚隔离）→ 会话478 R2 逐行放回，现行口径：
-        //   ✅ 已放回 1 行：AM51 Cadia Stands。下游 = B478 通用非环境模板 TurnStartPlayer 派发（BeginTurn 的 trigger31 段）→ 既有 B115 ca70 `RunSummonUnitRowOfEnchantment`
-        //      （模板 payload = enchantment_templates.json summon{ids:[AM5], cap/mv14}；从 RawCardPool 解析 → DeployFree 到己方棋盘）。
-        //      ⛔ 旧文本常驻（DoPersist "For the rest of this battle, at the start of your turn, deploy a Shock Trooper"）在本行被接管后**不再执行**，
-        //         行为由模板路独自承担（B477 守卫 + B478 正/反例钉住）。
-        //   ⛔ 仍未放回 9 行（全部保持旧文本路，不在白名单里）：
-        //     · TAU42 Experimental Drones：模板路（trigger190 ca30 shield，B478 已建通用部署派发口）静态可走，但旧 RuleEngineTest.cs:10215-10329 的三条断言
-        //       （registered/fired/granted）直接抓旧文本的 ctx.PersistentEffects 登记与日志串，并由 `hasDeployEffect` 决定夹具是否部署 Drone ⇒ 纯模板路必红；
-        //       不改测试就只能在产品里伪造旧常驻记录/日志（= 半接管）⇒ 本行继续旧路，待主对话裁定测试口径。
-        //     · BL75/EC38/UM113：下游可达（BL75 = B478 trigger190 口；EC38 Slay=120、UM113 Backlash→80 走既有附魔关键词路），但旧文本侧无整局绿证据、本轮无 Unity 实跑 ⇒ 不放。
-        //     · DA55（trigger90 无通用派发口）/ EC51（trigger31 ca100，未证） / GOF106（Mob 只在同侧其他单位；督军本人不吃自己的 Mob，且限时 StatMod 收尾未证）/ GOF71、UM44（trigger10 无通用派发口）⇒ 留旧路。
+        // 🔴 会话477 · W5 追补2（全量回归 17345/17349 → 4 红后回滚隔离）→ 会话478 R2 逐行放回 → 会话479 T4 放回 TAU42 → 会话479 T6 放回 GOF71 / UM44 → 会话479 T7 放回 DA55。现行口径：
+        //   ✅ 已放回 6 行（W5 战术正文由本 owner 单挂；旧文本常驻 DoPersist/PersistentEffects 不再登记）：
+        //     · AM51 Cadia Stands：trigger31 TurnStartPlayer → 既有 B115 ca70 `RunSummonUnitRowOfEnchantment` 召 AM5 Shock Trooper。
+        //     · BL75 Idolatrous Despoilers：trigger190 OtherUnitSummoned（ability actingCardCriteria=敌方 minion）→ ca30 ta80 addTrait vulnerable 1。
+        //     · TAU42 Experimental Drones：外层 truth trigger0 / ca30 / ta120 friendlyHero（selectFromChooseResolution=1，空选时原样取施放方督军）
+        //       → buffType12 把模板 `bfd9797b…` 挂到己方督军；模板 truth trigger190 OtherUnitSummoned · actingCardCriteria friendlyUnits:1 + includeMinions:1 + keywordFilter:30(drone)
+        //       → ca30 ta80 addTrait shield（trait80 / traitValue 0 空给 = AddKeyword 存在词、KwValue 0）发给 actingCard=新召唤的己方 Drone。
+        //       派发口唯一 owner = EnchantmentExecutor_B478.RunGenericB478OnPlayOrDeploy（Deploy 广播）；关键词/数值/环境口对 spellType0 模板不重复派发。
+        //       会话479 裁定：旧 RuleEngineTest TAU42 段以 PersistentEffects/旧 ResolveDeploy 日志串判定属实现耦合，已改行为级 B479_TAU42_Assert（从 RuleEngineTest.Run 聚合）；
+        //       ⛔ 产品不伪造旧常驻记录/旧日志串来讨好旧测（双轨假绿）。
+        //   ✅ 会话479 · T6 放回的 trigger10 OtherCardPlayed 两行（派发口唯一 owner = EnchantmentExecutor_B478.RunGenericB478OnPlayOrDeploy 的 Play 分支）：
+        //     · GOF71 Krump da Gitz：外层 untilEndOfTurn=1（SpUntilEndOfTurn → Enchantments.Attach(untilEndOfTurn:true)，回合末由既有 action61 摘外层）；
+        //       模板 trigger10 acting=己方部队 → ca30 ta80 actTrait flank(460) 值0，给「此附魔在场时己方打出的部队」本人。
+        //       truth 内层 buff 的 until* 五位全 0 ⇒ 不是限时属性：已有 ApplyAbilityBuff case3 → AddKeyword("flank",0)（值≤0 的记录口径见 B120-W7）。
+        //     · UM44 Armoured Support：外层永久模板挂己方督军；模板 trigger10 acting=己方载具部队(keywordFilter10) → ca30 ta80 addStats armour+1 给打出的那张载具本人，永久（内层 until* 全 0）。
+        //   ✅ 会话479 · T7 放回的 trigger90 OtherUnitDeath 一行（派发口唯一 owner = EnchantmentExecutor_B478.cs 的 Die 跳 → EnchantmentExecutor_B478R4.RunGenericB478R4OtherUnitDeath）：
+        //     · DA55 Wages of Retribution：外层永久模板挂己方督军；模板 truth ability[0] trigger90 targetCriteria{ta10,enemyUnits1,includeMinions1,includeRemnants1} → 每次「载体属主之敌」的部队/残骸死亡（含翻面成残骸的那次死亡与残骸被摧毁；原版 BroadcastDeadUnit 棋盘跳不含 actingCard=凶手本人）各触发一次 ca60 pa10 manaBuff{amount1,friendly1,quest1} → 载体属主 +1 任务点（上限/里程碑走既有 DoFactionResource/QuestPointThreshold）。
+        //     ⛔ 仍未放回 4 行（全部保持旧文本路，不在白名单里）：EC51（trigger31 ca100 随机取牌未证）/
+        //      EC38、UM113（仅换挂载 owner、无新增下游）/ GOF106（Mob 不含督军本人 + 限时 StatMod 收尾未证）。
         //   详见 `_tmp_view/s478_battle/w5r/notes.md` 逐行表。⛔ 别把旧审计表当现行白名单；恢复某行前先给真实对拍/全量回归证据与形状快照。
 
         /// <summary>B04 W5 结构化执行次数（只增；Editor 单 owner 灭自证用；⛔ 不参与规则；与既有各 owner 计数独立）。</summary>

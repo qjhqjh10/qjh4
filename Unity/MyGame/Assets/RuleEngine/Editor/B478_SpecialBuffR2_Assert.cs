@@ -3,13 +3,16 @@
 // 被测产品：
 //   · Core/EnchantmentExecutor_B478.cs — 通用非环境模板（spellType0）派发：trigger31 TurnStartPlayer（BeginTurn 的 turn_start 段）
 //     + trigger190 OtherUnitSummoned（BroadcastWhenCore 的 Deploy 跳）；只派发 W5 白名单已放回行指向的模板。
-//   · Core/StructuredAbility_SpecialBuff.cs — 白名单放回 AM51、BL75 两行。
+//   · Core/StructuredAbility_SpecialBuff.cs — 白名单放回 AM51、BL75（会话478 W5-R2）+ TAU42（会话479 T4 裁定）三行。
 // 断言全部走**真实整局路径**（RuleCore.NewBattle / BeginTurn / PlayCard / EndTurn / DeployFree / PumpActionQueues），不直调模板执行器冒充：
 //   AM51（trigger31 → ca70 summon AM5）：打出后挂到己方督军；敌方回合开始不召；下一个己方回合开始 +1 个 Shock Trooper（AM5）；再下一个己方回合 +1（永久模板）。
 //     反例：没打 AM51 的对照局跨 3 个回合 0 个；把同一模板手动挂到**敌方**督军 ⇒ 我方回合开始不召；该督军自己的回合开始才为其召 1 个。
 //   BL75（trigger190 → ca30 ta80 addTrait vulnerable 1）：打出后挂到己方督军；敌方部署 1 个单位 ⇒ 该单位获得 vulnerable 1；
 //     反例：之后己方部署单位不得（actingCardCriteria 只认敌方 minion）；没打 BL75 的对照局部署敌方单位不得。
-//   边界：未放回行 TAU42 的模板 `StructuredSpecialBuffTemplateDispatchEnabledForTest == false`；即使手动挂到督军上，部署事件也不得被 B478 派发（行数 0、新单位无 shield）—— 未放回行保持旧路，不半接管。
+//   TAU42（trigger190 → ca30 ta80 addTrait shield trait80 值0）：会话479 T4 按主对话裁定放回（旧 RuleEngineTest TAU42 段以 PersistentEffects/旧日志串判定属实现耦合，已改行为级）。
+//     正例：真 PlayCard TAU42 → W5 单挂模板到己方督军（旧 PersistentEffects 0）；真部署己方 Drone ⇒ 该 Drone HasShield/Has("shield") 且 KwValue==0、模板行恰结算 1 次。
+//     反例：随后真部署己方非 Drone（keywordFilter30 不满足）不得；真部署敌方 Drone（friendlyUnits 不满足）不得；两次反例后 GenRows 仍为 1（拒收不消耗模板、无双发）。
+//     ⚠️ 更细的正反例（先部署再打不追溯、可重复给第二只、无战术对照）→ 会话479 T4 `Editor/B479_TAU42_Assert.cs`（旧测 TAU42 段已改调它并计入 RuleEngineTest.Run）。
 // ⚠️ 本代理只跑 Roslyn 类型检查 + Python 静态自检，**未运行 Unity/Editor**；以下条数/结果均为静态推算，以主对话实跑日志为准。
 using System;
 using System.Collections.Generic;
@@ -193,7 +196,7 @@ public static class B478_SpecialBuffR2_Assert
         bool enNull = RuleCore.StructuredSpecialBuffTemplateDispatchEnabledForTest(null);
         var poolCard = Get(pool, "AM51");
         bool enPool = RuleCore.StructuredSpecialBuffTemplateDispatchEnabledForTest(poolCard);
-        Ok(am != null && bl != null && tau != null && enAm && enBl && !enTau && !enNull && !enPool, "GATE.dispatchEnabled.onlyReleasedTemplates.AM51.BL75.notTAU42.notPoolCard",
+        Ok(am != null && bl != null && tau != null && enAm && enBl && enTau && !enNull && !enPool, "GATE.dispatchEnabled.releasedTemplates.AM51.BL75.TAU42.notNull.notPoolCard",
            "am=" + (am != null) + " enabled=" + enAm + " bl=" + (bl != null) + " enabled=" + enBl + " tau=" + (tau != null) + " enabled=" + enTau + " null=" + enNull + " poolCard=" + enPool);
     }
 
@@ -315,19 +318,62 @@ public static class B478_SpecialBuffR2_Assert
         }
     }
 
-    // ------------------------------------------------------------------ 未放回模板不派发（TAU42 边界）
-    static void SectionGateUnreleased(List<CardDef> pool)
+    // ------------------------------------------------------------------ TAU42（会话479 T4 放回：行为级正反例，不再要求旧 PersistentEffects/旧日志）
+    static void SectionTau42(List<CardDef> pool)
     {
         ResetCounters();
         var ctx = NewCtx(pool, 47820);
         RuleCore.BeginTurn(ctx);
-        string why;
-        bool att = AttachTemplate(ctx, 0, Tau42Token, out why);
-        bool pl; int sl;
-        var own = DeployTroop(ctx, 0, "B478_TAU_DRONE_LIKE", "Not A Real Drone Probe", out pl, out sl);
-        bool anyShield = own != null && own.Has("shield");
-        Ok(att && pl && own != null && GenRows == 0 && !anyShield && SbExec == 0, "GATE.TAU42.templateAttachedButRowNotReleased.noGenericDispatch",
-           "attached=" + att + " why=" + why + " placed=" + pl + " shield=" + anyShield + " " + Cnt());
+        var ps0 = ctx.Players[0];
+        var card = Get(pool, "TAU42");
+        if (card == null) { Ok(false, "TAU42.realPlay.realDroneShielded.gateFriendlyDroneOnly", "TAU42 missing in pool"); return; }
+        var inst = ctx.NewInstance(card); ps0.Hand.Add(inst);
+        ps0.Energy = 10; ps0.MaxEnergy = Mathf.Max(ps0.MaxEnergy, 10);
+        int idx = ps0.Hand.Count - 1;
+        int code = RuleCore.PlayCard(ctx, 0, idx, -1, null); RuleCore.PumpActionQueues(ctx);
+        var hero0 = ps0.Warlord;
+        bool paid = code == RuleCodes.OK && ps0.Energy == 10 - card.Cost && !ps0.Hand.Contains(inst);
+        bool attached = EnchCount(hero0, Tau42Token) == 1 && EffCount(hero0, Tau42Token, 12) == 1 && !UntilFlag(hero0, Tau42Token, 12);
+        int legacyReg = PersistentCount(ctx, 0, null);
+        int w5 = SbExec;
+
+        // 正例：真部署己方 Drone（TAU6 Gun Drone，engine keyword=30）→ trigger190 过闸 → ca30 ta80 addTrait shield 发给这只新 Drone。
+        var droneDef = Get(pool, "TAU6");
+        bool placedD = false; int slotD = -1;
+        if (droneDef != null) placedD = RuleCore.DeployFree(ctx, 0, ctx.NewInstance(droneDef), out slotD);
+        RuleCore.PumpActionQueues(ctx);
+        var ownDrone = placedD && slotD >= 0 && slotD < ps0.Board.Length ? ps0.Board[slotD] : null;
+        bool ownOk = ownDrone != null && ownDrone.Card != null && ownDrone.Card.Id == "TAU6";
+        bool ownShield = ownOk && ownDrone.HasShield && ownDrone.Has("shield") && ownDrone.KwValue("shield") == 0;
+        int rowsAfterPos = GenRows;
+
+        // 反例①：己方非 Drone（TAU5 Fire Warrior，keyword=5 Infantry）→ acting keywordFilter30 不满足 → 不得。
+        var nonDef = Get(pool, "TAU5");
+        bool placedN = false; int slotN = -1;
+        if (nonDef != null) placedN = RuleCore.DeployFree(ctx, 0, ctx.NewInstance(nonDef), out slotN);
+        RuleCore.PumpActionQueues(ctx);
+        var nonDrone = placedN && slotN >= 0 && slotN < ps0.Board.Length ? ps0.Board[slotN] : null;
+        bool nonOk = placedN && nonDrone != null && nonDrone.Card != null && nonDrone.Card.Id == "TAU5" && !nonDrone.HasShield && !nonDrone.Has("shield");
+        int rowsAfterNon = GenRows;
+
+        // 反例②：敌方 Drone（TAU8 Missile Drone，keyword=30，但属 P1）→ acting friendlyUnits 不满足 → 不得。
+        var enDef = Get(pool, "TAU8");
+        bool placedE = false; int slotE = -1;
+        if (enDef != null) placedE = RuleCore.DeployFree(ctx, 1, ctx.NewInstance(enDef), out slotE);
+        RuleCore.PumpActionQueues(ctx);
+        var enDrone = placedE && slotE >= 0 && slotE < ctx.Players[1].Board.Length ? ctx.Players[1].Board[slotE] : null;
+        bool enOk = placedE && enDrone != null && enDrone.Card != null && enDrone.Card.Id == "TAU8" && !enDrone.HasShield && !enDrone.Has("shield");
+        int rowsAfterEn = GenRows;
+
+        bool ok = paid && attached && legacyReg == 0 && w5 == 1 && ownOk && ownShield && rowsAfterPos == 1
+               && nonOk && rowsAfterNon == 1 && enOk && rowsAfterEn == 1 && hero0 != null && !hero0.HasShield;
+        Ok(ok, "TAU42.realPlay.realDroneShielded.existsValue0.nonDroneAndEnemyDroneNot",
+           "code=" + code + " paid=" + paid + " attached=" + attached + " enc=" + EnchCount(hero0, Tau42Token) + " legacyPersistent=" + legacyReg
+           + " | ownDrone(id=" + (ownDrone != null && ownDrone.Card != null ? ownDrone.Card.Id : "null") + ",hasShield=" + (ownDrone != null && ownDrone.HasShield)
+           + ",has=" + (ownDrone != null && ownDrone.Has("shield")) + ",kw=" + (ownDrone != null ? ownDrone.KwValue("shield") : -1) + ") rows=" + rowsAfterPos
+           + " | ownNonDrone(ok=" + nonOk + ",has=" + (nonDrone != null && nonDrone.Has("shield")) + ") rows=" + rowsAfterNon
+           + " | enemyDrone(ok=" + enOk + ",has=" + (enDrone != null && enDrone.Has("shield")) + ") rows=" + rowsAfterEn
+           + " | heroShield=" + (hero0 != null && hero0.HasShield) + " " + Cnt());
     }
 
     public static void Run()
@@ -343,7 +389,7 @@ public static class B478_SpecialBuffR2_Assert
             Try(delegate { SectionAm51Positive(pool); }, "AM51_POS");
             Try(delegate { SectionAm51Negative(pool); }, "AM51_NEG");
             Try(delegate { SectionBl75(pool); }, "BL75");
-            Try(delegate { SectionGateUnreleased(pool); }, "GATE");
+            Try(delegate { SectionTau42(pool); }, "TAU42");
         }
         catch (Exception e)
         {

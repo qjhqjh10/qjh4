@@ -10241,10 +10241,14 @@ public static class CollectionScene
                                             CheckNear(viewAtFrontBefore.Tint.r, wantDown, 0.01f,
                                                       $"★ …让位卡 白→0.65 走到 {viewAtFrontBefore.Tint.r:F4}（期望 {wantDown:F4}）");
                                         }
-                                        // ⚠️ `cd.SlotView(sg)` 自会话473起 = 旧前台那张（槽位已对调），它正从 `posFront` 滑向 `posOther` ⇒ 进度按它离终点算。
+                                        // ⚠️ `cd.SlotView(sg)` 自会话473起 = 旧前台那张（槽位已对调），它正从 `posFront` 滑向 `posOther`。
+                                        // 🔴 2026-12-30（会话479 · 断言口径订正，产品未动）：旧式直接拿 `离终点距离 / 全程` 当「进度」
+                                        //    —— 那是**剩余比例**（OutQuad 半程已走 0.75 ⇒ 剩余 0.25），却被拿去和 0.75 比 ⇒ 恒假红
+                                        //    （本轮 CollectionScene.Run 实得 0.2500；同拍两条着色 0.9125/0.7375 已证 OutQuad(0.5)=0.75）。
+                                        //    改为 `进度 = 1 − 剩余比例`，量纲与期望 0.75 一致；Linear 仍为 0.5、二次弯曲仍为 0.9375。
                                         float swapSpan = Vector3.Distance(posFront, posOther);
                                         float swapProg = swapSpan > 1e-5f
-                                            ? Vector3.Distance(cd.SlotView(sg).transform.position, posOther) / swapSpan
+                                            ? 1f - Vector3.Distance(cd.SlotView(sg).transform.position, posOther) / swapSpan
                                             : -1f;
                                         CheckNear(swapProg, 0.75f, 0.02f,
                                                   $"★ 换位**半程（t = {CardFan.SwapTime * 0.5f:F3}s）位移进度 = 0.75**（实得 {swapProg:F4}）"

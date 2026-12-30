@@ -10252,7 +10252,7 @@ namespace RuleEngine
                 //    `BroadcastPersistentWhen` 是 `break`），而且**改动之前它们也是照跑不误的**
                 //    （它们排在棋盘跳前面）⇒ 加一个 `return` 会**悄悄改掉**那条既有行为。
             }
-            if (atkType > 0) FireMobOrRegimentOnSameSide(ctx, actor, atkType, boardIncludesPending); if (kind == WhenEventKind.EarnedSkull || kind == WhenEventKind.Die) RunWhenEventActiveEnvManaRows(ctx, kind, who); if (kind == WhenEventKind.EarnedSkull) RunWhenSkullActiveEnvAbilityRows(ctx, who); if (kind == WhenEventKind.Play || kind == WhenEventKind.Deploy) RunEnvB466OnPlayOrDeploy(ctx, kind, who, card, subject, actingCard); RunGenericB478OnPlayOrDeploy(ctx, kind, who, card, subject, actingCard);   // 会话478 W5-R2：通用非环境附魔模板 trigger190 OtherUnitSummoned 派发（只认白名单已放回的模板；零命中零行为）   // 🔴 2026-10-28（B89-E3b · 账 L645）：原版 `ResolveUnitAttacked.c:126-146` 的「同方**其余**卡各跑自己的 Mob(300)/Regiment(301)」那一支（攻击者本人被 `:31` 那一支 return 掉）；载荷 = 上面推出的 `atkType`
+            if (atkType > 0) FireMobOrRegimentOnSameSide(ctx, actor, atkType, boardIncludesPending, target); if (kind == WhenEventKind.EarnedSkull || kind == WhenEventKind.Die) RunWhenEventActiveEnvManaRows(ctx, kind, who); if (kind == WhenEventKind.EarnedSkull) RunWhenSkullActiveEnvAbilityRows(ctx, who); if (kind == WhenEventKind.Play || kind == WhenEventKind.Deploy) RunEnvB466OnPlayOrDeploy(ctx, kind, who, card, subject, actingCard); RunGenericB478OnPlayOrDeploy(ctx, kind, who, card, subject, actingCard);   // 会话478 W5-R2：通用非环境附魔模板 trigger190 OtherUnitSummoned 派发（只认白名单已放回的模板；零命中零行为）   // 🔴 2026-10-28（B89-E3b · 账 L645）：原版 `ResolveUnitAttacked.c:126-146` 的「同方**其余**卡各跑自己的 Mob(300)/Regiment(301)」那一支（攻击者本人被 `:31` 那一支 return 掉）；载荷 = 上面推出的 `atkType`
             // ---- ③ 非棋盘那四条跳（原版第 3 跳：手牌）------------------------------------
             // 🔴 **它们必须【仍然】与「自家场上有没有单位」无关**（这一条一字未改，只是次序挪到棋盘之后）：
             //   这一族的监听者**不在棋盘上**（挂在玩家身上 / 在弃牌堆里 / 躺在手牌里），
@@ -18596,7 +18596,7 @@ namespace RuleEngine
         /// 而 Mob/Regiment 是**自关键词触发**、不需要 `WhenTriggers`）⇒ 队列里的先后与原文不同。</para>
         /// </summary>
         static void FireMobOrRegimentOnSameSide(BattleContext ctx, UnitState actor, int attackType,
-                                               bool includePendingDeath)
+                                               bool includePendingDeath, UnitState declaredTarget = null)
         {
             if (ctx == null || actor == null) return;
             string kw = attackType == 1 ? KeywordTable.Mob
@@ -18622,7 +18622,9 @@ namespace RuleEngine
                 int nowOwner, nowSlot;
                 if (!FindUnit(ctx, u, out nowOwner, out nowSlot) || nowOwner != side) continue;
                 // `FireTriggerAt` 自己会挡「这张卡没有这条关键词正文」⇒ 这里不必先筛（整排 9 格，成本可忽略）。
-                FireTriggerAt(ctx, u, kw, side, nowSlot);
+                MobEvent300Snapshot mob300Event = attackType == 1 && RuleCore.StructuredMob300OwnsKeyword(u.Card, kw)
+                    ? MobEvent300Rules.CaptureUnitAttacked(ctx, u, side, nowSlot, actor, declaredTarget, attackType) : null;
+                FireTriggerAt(ctx, u, kw, side, nowSlot, mobEvent: mob300Event);
                 if (ctx.IsOver) break;
             }
         }
@@ -21151,7 +21153,7 @@ namespace RuleEngine
                 ctx.Log($"⚠️ trigger 数值 {triggerNumber} 不在 `AbilityTriggerNumberOfName` 里 ⇒ 这条触发不结算（⛔ 不猜）");
                 return false;
             }
-            bool pilotOwned = RuleCore.StructuredPilotOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredDamageHealOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredStatCostBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredTimedStatBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredTraitBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredManaHandBuffOwnsTriggerNumber(u.Card, triggerNumber); var ops = pilotOwned ? null : u.Card.TriggerOpsByNumber(triggerNumber); int _enchFired = FireEnchantmentAbilitiesByNumber(ctx, u, triggerNumber, tn, owner, slot, actingCard, targetCard); if (!pilotOwned && (ops == null || ops.Count == 0)) { int _caFired = FireTriggerRowsByChosenAbility(ctx, u, triggerNumber, owner, slot, actingCard, targetCard, bodyLayerSuppressed); return _caFired > 0 || _enchFired > 0; }   // 🆕 v47（`B114_W9` · 账 `B-211` 派发口）：`ca`（原版 `AbilityLogic.chosenAbility`）的**第一个消费者** —— **只在正文 op 为空时**按行种别兜底 / 出声；正文 op 非空时逐字不变（⛔ 把 chosenAbility 再跑一遍 = 打两次）。判据与三档理由 → 文件尾 `FireTriggerRowsByChosenAbility` 的头注释。⚠️ 同一物理行（本文件有账落点按行号引用，铁律 18·b）
+            bool pilotOwned = RuleCore.StructuredPilotOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredDamageHealOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredStatCostBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredTimedStatBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredTraitBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredManaHandBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredMob300HandlesTrigger(ctx, u, triggerNumber, actingCard, targetCard); var ops = pilotOwned ? null : u.Card.TriggerOpsByNumber(triggerNumber); int _enchFired = FireEnchantmentAbilitiesByNumber(ctx, u, triggerNumber, tn, owner, slot, actingCard, targetCard); if (!pilotOwned && (ops == null || ops.Count == 0)) { int _caFired = FireTriggerRowsByChosenAbility(ctx, u, triggerNumber, owner, slot, actingCard, targetCard, bodyLayerSuppressed); return _caFired > 0 || _enchFired > 0; }   // 🆕 v47（`B114_W9` · 账 `B-211` 派发口）：`ca`（原版 `AbilityLogic.chosenAbility`）的**第一个消费者** —— **只在正文 op 为空时**按行种别兜底 / 出声；正文 op 非空时逐字不变（⛔ 把 chosenAbility 再跑一遍 = 打两次）。判据与三档理由 → 文件尾 `FireTriggerRowsByChosenAbility` 的头注释。⚠️ 同一物理行（本文件有账落点按行号引用，铁律 18·b）
             // 🔴 2026-10-31（`B109_E6` · 判据 `RawCardScript__TriggerAbilities.c:49-197`、派发 `:184-186`）：原版的**内联附魔趟** —— 载体自己那趟之后，对每件附魔逐条 ability 再派一遍（载体 = thisCard、能力属于附魔卡）；⛔ 别在 `ops == null` 时就 return（那正是本缺口）；⛔ 别在这里执行 `chosenAbility` 数据行（效果已达 `ApplyDamageCore:9067` / `GrantPrayEnchantmentFaith:1636`，重复 = 双发）
             return EnqueueAbility(ctx, TriggerLaneOfCard(u.Card, tn),
                 u.Name + "·trigger#" + triggerNumber,

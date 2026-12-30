@@ -10186,149 +10186,24 @@ public static partial class RuleEngineTest
             Check(RuleCore.CostOf(ctx, 0, t), 1, "自己手里别的牌不加价");
         }
 
-        // ---- ③ 实战检查：**整局里**这个机制真的会触发吗 ----
-        // 出处：`资料/阵营推进_清单与交接.md` §六 ——「新做一批卡之后，照着这个测试的思路加一局
-        // 实战检查，它是**跑得完 ≠ 跑得对**的那道关」。第十六轮就是靠它抓到
-        // 「自动凑的牌组一张战术卡都没有」「AI 只出单位卡」这两个引擎自检抓不到的问题。
-        //
-        // ⚠️ **引擎是种子化的，同一副牌 + 同一个种子永远同一局** —— 所以这一节**不会 flaky**，
-        //    断言可以写死「至少触发过 N 次」。
-        //
-        // ⚠️ 自动凑的牌组不一定含这几张卡，所以**硬塞**：用 TauEmpire 的牌组改几张。
-        //    （7 张 `Drone` 全是 TauEmpire 的 —— `CreatePool` 的对账里写着「钛无人机 7=7」。）
-        {
-            var pool = CardDatabase.Load();
-            CardDef tacticCard = null;
-            var drones = new List<CardDef>();
-            foreach (var c in pool)
-            {
-                // 🔴 2026-10-15 卡名纠正：原写 `Experimental Drone`（**单数**）—— 池现读
-                //    `TAU42 Experimental Drones`（成品卡图 `Tau/4计策/Warpforge_64_Experimental-Drones.png`）。
-                if (c.Name == "Experimental Drones") tacticCard = c;
-                if (c.Faction == "TauEmpire" && c.Subtype == "Drone" && c.IsUnit) drones.Add(c);
-            }
-            CheckTrue(tacticCard != null && drones.Count > 0,
-                      $"卡池里有 `Experimental Drones` 和 TauEmpire 的 Drone（找到 {drones.Count} 张 Drone）"
-                      + "｜🧨 卡名改回单数 ⇒ 卡池里就查不到它 ⇒ 本行红");
-            if (tacticCard != null && drones.Count > 0)
-            {
-                int registered = 0, fired = 0, granted = 0;
-                for (int g = 0; g < 4; g++)
-                {
-                    // ⚠️ **牌组里全是 Drone** —— 第一版用 `StarterDeck` 自动凑，结果 4 局里只登记了 1 次，
-                    //    而且登记之后部署的那 2 个单位**不是 Drone**（所以本来就不该触发）。
-                    //    那样断言就被「部署的不是靶子」搅浑了，看不出机制到底有没有问题。
-                    //    换成全 Drone 牌组 ⇒ **登记之后任何一次部署都是 Drone**，断言才有意义。
-                    var d0 = new List<CardDef>();
-                    CardDef hero = null;
-                    foreach (var c in pool)
-                        if (c.Faction == "TauEmpire" && c.Type == "hero") { hero = c; break; }
-                    CheckTrue(hero != null, "TauEmpire 有督军卡");
-                    if (hero == null) break;
-                    d0.Add(hero);
-                    for (int i = 0; i < 22; i++) d0.Add(drones[i % drones.Count]);
-                    d0.Add(tacticCard);      // 抽牌是 `pop_back` ⇒ 放末尾 = 最先抽到
-
-                    var d1 = DeckBuilder.StarterDeck(pool, "Goff", DeckBuilder.ClassicDeckSize,
-                                                     new System.Random(400 + g), unitsOnly: false);
-                    // ⚠️ `shuffle: false`：这一节要的是「一定跑到」，顺序必须自己说了算
-                    var ctx = RuleCore.NewBattle(d0, d1, seed: 9000 + g, shuffle: false, cardPool: pool);
-
-                    int guard = 0, tac = 0;
-                    while (!ctx.IsOver && guard++ < 300)
-                    {
-                        RuleCore.BeginTurn(ctx);
-                        // 🔴 **2026-10-18（`W_red_A`）第一版修法 + 2026-10-19（`W_red_C`）收口 —— 两段是同一条账，别拆着看。**
-                        //    这条前提原先挂在「固定种子的整局轨迹」上；可 `579bcad` 把 `GOF12 Ork Spanner` 改成官方名
-                        //    `Spanner` 之后，Goff 对手 `GOF15 Burna Boy` 的 `If you control a Spanner …` **第一次真的成立**
-                        //    ⇒ 对手打法变了 ⇒ 同一批种子下「登记 4 次 / 部署触发段跑 5 次」变成「登记 2 / 跑 0」
-                        //    （引擎自 `0a276fb` 起一行未动 —— 逐条证据 → `资料/普查产出_1018/DIAG_red_A_RuleEngine_Battle.md` §一·1)2)）。
-                        //    ⛔ 换种子（诊断方案 (b)）只是把同一颗雷推给下一次数据改动 ⇒ 按方案 (a) 让机制**确定性**触发。
-                        //    ⚠️ 10-18 那版只补了「② 消费」（在 `BeginTurn` 之后、AI 出牌之前补打一张 Drone —— 那时能量刚满上，
-                        //    而 AI 那一趟会把能量花光）；**它不够**：登记是 AI 在 `PlayAiTurn` 内部做的 ⇒ 补打最早只能等下一个
-                        //    自己回合，当前池又只有 7 个全局回合 ⇒ 一次都轮不到。⇒ 10-19 把「① 登记」也交给夹具自己做（见下）。
-                        //    每局只在**还没触发过**时补消费这一次（`部署触发段：` 那条日志 = `ResolveDeploy` 的出口）。
-                        {
-                            var ps0 = ctx.Players[ctx.Active];
-                            // 🔴 **2026-10-19（`W_red_C` · 修 #1/#2 两颗 δ 红）：登记这一步改由夹具【自己】做。**
-                            //    原先靠 AI 在 `PlayAiTurn` 里想起这张 4 费战术卡，可那段补打代码排在
-                            //    `PlayAiTurn` **之前** ⇒ 登记发生的那个回合它已经跑完，只能等**下一个自己回合**再消费；
-                            //    而当前池 4/4 局都在 `ctx.Turn=7` 结束（诊断
-                            //    `资料/普查产出_1018/DIAG_red_C_RuleEngine_Battle2.md` §一·1)），登记一旦落在最后一个
-                            //    自己回合就一次都轮不到（本次实测：登记 2 次 · 触发段跑 0 次）。
-                            //    ⇒ 在 `BeginTurn` 之后（能量刚满上）由夹具自己 `PlayTactic` 打它，登记时机**不再依赖
-                            //      AI 轨迹**、也不再依赖局长（`PlayTactic` 走真路径 ⇒ `DoPersist` 照常登记）。
-                            for (int i = 0; i < ps0.Hand.Count; i++)
-                            {
-                                if (ps0.Hand[i] == null || ps0.Hand[i].Card.Name != "Experimental Drones") continue;
-                                int canTac = RuleCore.CanPlayTactic(ctx, ctx.Active, i, -1);
-                                if (canTac == RuleCodes.OK)
-                                {
-                                    int rTac = RuleCore.PlayTactic(ctx, ctx.Active, i, -1);
-                                    ctx.Log($"—— 夹具：打出 `Experimental Drones` ⇒ {RuleCodes.Describe(rTac)}"
-                                          + $"（能量 {ps0.Energy}/{ps0.MaxEnergy}，回合 {ctx.Turn}）——");
-                                }
-                                else
-                                    ctx.Log($"—— 夹具：`Experimental Drones` 这一回合打不出（{RuleCodes.Describe(canTac)}；"
-                                          + $"能量 {ps0.Energy}/{ps0.MaxEnergy}，回合 {ctx.Turn}）——");
-                                break;
-                            }
-                            // ② 消费：登记之后**紧接着同一回合**部署一张**付得起、有格位**的 Drone。
-                            //    ⚠️ 付不起**不是失败**（4 费战术卡打完常常归零）—— 下一个自己回合的 ② 会再试：
-                            //       那时 ① 已经没牌可打，而 `PersistentEffects` 里那条仍在。
-                            //    ⚠️ 不再只看手牌第一张 Drone（原实现「第一张付不起 ⇒ 整轮放弃」）。
-                            bool hasDeployEffect = false;
-                            foreach (var pe in ctx.PersistentEffects)
-                                if (pe.Trigger == "deploy" && pe.Owner == ctx.Active) { hasDeployEffect = true; break; }
-                            bool firedYet = false;
-                            foreach (string e in ctx.Events)
-                                if (e.IndexOf("部署触发段：", System.StringComparison.Ordinal) >= 0) { firedYet = true; break; }
-                            if (hasDeployEffect && !firedYet)
-                            {
-                                int sl0 = FirstFreeSlot(ps0);
-                                int hi0 = -1, lastCode = RuleCodes.ErrBadHand;
-                                for (int i = 0; i < ps0.Hand.Count; i++)
-                                {
-                                    var inst0 = ps0.Hand[i];
-                                    if (inst0 == null || !inst0.Card.IsUnit || inst0.Card.Subtype != "Drone") continue;
-                                    int code = sl0 >= 0 ? RuleCore.CanPlayCard(ctx, ctx.Active, i, sl0) : RuleCodes.ErrSlot;
-                                    lastCode = code;
-                                    if (code == RuleCodes.OK) { hi0 = i; break; }
-                                }
-                                if (hi0 >= 0)
-                                {
-                                    string dn = ps0.Hand[hi0].Card.Name;   // 先取名字：`PlayCard` 会把这张从手牌移走
-                                    int rDrone = RuleCore.PlayCard(ctx, ctx.Active, hi0, sl0);   // 走真路径 ⇒ `ResolveDeploy` 记 `部署触发段：`/`盯上`
-                                    ctx.Log($"—— 夹具：部署 Drone「{dn}」（请求 {sl0} 格）⇒ {RuleCodes.Describe(rDrone)}"
-                                          + $"（能量 {ps0.Energy}/{ps0.MaxEnergy}，回合 {ctx.Turn}）——");
-                                }
-                                else
-                                    // 🔴 失败也要出声（原实现全程不打日志 ⇒ 上一次红只能靠离线复刻才查得动）：
-                                    //    下一次红看 `ctx.Events` 就能知道是「付不起」还是「没格位」。
-                                    ctx.Log($"—— 夹具：登记了但这一回合打不出 Drone（格位 {sl0}，"
-                                          + $"能量 {ps0.Energy}/{ps0.MaxEnergy}，最后返回码 {RuleCodes.Describe(lastCode)}，"
-                                          + $"手牌 {ps0.Hand.Count} 张）—— 下一个自己回合再试 ——");
-                            }
-                        }
-                        PlayAiTurn(ctx, ref tac);
-                        if (ctx.IsOver) break;
-                        RuleCore.EndTurn(ctx);
-                    }
-                    foreach (string e in ctx.Events)
-                    {
-                        if (e.IndexOf("登记了**常驻效果**", System.StringComparison.Ordinal) >= 0
-                            && e.IndexOf("部署", System.StringComparison.Ordinal) >= 0) registered++;
-                        if (e.IndexOf("部署触发段：", System.StringComparison.Ordinal) >= 0) fired++;
-                        if (e.IndexOf("盯上", System.StringComparison.Ordinal) >= 0) granted++;
-                    }
-                }
-                Debug.Log(P + $"   实战：4 局里 `Experimental Drones` 被登记 {registered} 次 · "
-                          + $"部署触发段跑了 {fired} 次 · 筛中 Drone {granted} 次");
-                CheckTrue(registered > 0, "整局里**真的打出并登记了**这条常驻效果（AI 会打它）");
-                CheckTrue(fired > 0, "整局里**部署触发段真的跑过**（不是「登记了但从不消费」）");
-                CheckTrue(granted > 0, "整局里**真的筛中了 Drone**（筛选条件在实战数据上成立）");
-            }
-        }
+        // ---- ③ 实战检查：TAU42 Experimental Drones —— 行为级（会话479 T4 订正，主对话裁定） ----
+        //  [旧口径为何撤] 原段用 4 局 AI 对局 + 夹具补打，判据却是：ctx.PersistentEffects 里有没有 Trigger=="deploy" 的旧常驻记录、
+        //    ctx.Events 里有没有旧 ResolveDeploy 日志串「登记了**常驻效果**」「部署触发段：」「盯上」；夹具甚至把「有旧常驻记录」
+        //    当作是否补部署 Drone 的开关。TAU42 现走 W5 buffType12 挂模板 + EnchantmentExecutor_B478 通用模板 trigger190 派发
+        //    （与 BL75 同机制、是合法真实现），不再写 PersistentEffects、不再发旧串 ⇒ 那三条是旧实现耦合，不是行为缺陷。
+        //    ⛔ 产品不伪造旧常驻记录/旧日志串（双轨假绿）；本段原有覆盖意图全部保留并改为读真实状态：
+        //      · 真卡真入口：真池 TAU42「Experimental Drones」+ TauEmpire 真 Drone 单位（旧段找卡/找 Drone 的意图 → B479 DATA）；
+        //      · 「登记了」→ 真 PlayTactic(TAU42) 后 W5 恰执行 1 次、模板 bfd9797b… 挂到己方督军恰 1 条（BuffType12 永久）、旧 PersistentEffects 0；
+        //      · 「部署触发段跑了 / 筛中 Drone」→ 真 PlayCard 己方 Drone 后，shield 存在词（KwValue 0）真的只发给被召唤的那只 Drone，模板行恰结算 1 次；
+        //        早就在场的 Drone 不追溯；第二只己方 Drone 仍获得（可重复）；反例：己方非 Drone（keywordFilter30 拒）、敌方 Drone（friendlyUnits 拒）、没打 TAU42 的对照都不给。
+        //  [落点] 行为正反例全文 = `Editor/B479_TAU42_Assert.cs`（TAG [B479TAU42]）。就在这里调用并把 Pass/Fail 并入本方法所在聚合，
+        //    因此 `RuleEngineTest.Run`（Step(TestDeployBuffAndCostMore) @ :420）照常覆盖 TAU42；⛔ 不是只靠单独 -executeMethod 的新断言。
+        //    本段旧 CheckTrue 在 4 局全绿时固定贡献 8 条；新段贡献 B479_TAU42_Assert 的 27 条（静态推算，以实跑日志为准）。①② 两节与其它测试一字未动。
+        B479_TAU42_Assert.Run();
+        _pass += B479_TAU42_Assert.Pass;
+        _fail += B479_TAU42_Assert.Fail;
+        if (B479_TAU42_Assert.Fail > 0)
+            _failures.Add($"B479_TAU42_Assert（TAU42 Experimental Drones 行为级）：{B479_TAU42_Assert.Fail} 条失败（明细见 [B479TAU42] FAIL 行）");
     }
 
     /// <summary>按**引用**找在不在（手牌里两张同名卡是两张牌）</summary>

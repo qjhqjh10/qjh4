@@ -865,11 +865,15 @@ namespace RuleEngine
         //  入口三：灵魂石能力 600（EffectResolver.SpiritAbilityDeferred 的队列体；由 ResolveSpiritAbility / ResolveSpiritAbilityForced 入队）
         // -------------------------------------------------------------------------------------------------
         /// <summary>SpiritAbilityDeferred 的唯一分叉：命中本表 spirit 行且闸可判定 ⇒ 本 owner（Pass 付费+施加；Reject 不扣不施）；
-        /// 否则原样转回 ResolveGroupUnderScratchSink 旧文本结算（逐字不变）。</summary>
+        /// R2 未命中 ⇒ 先问会话479 W8-R3 · B03-spirit600 带闸属性 buff owner（自有白名单 5 行，闸可判定即认领）；
+        /// 仍未认领才原样转回 ResolveGroupUnderScratchSink 旧文本结算（逐字不变）。</summary>
         internal static BattleEvent ResolveSpiritGroupWithGatedTraitR2(BattleContext ctx, int owner, UnitState unit, IReadOnlyList<EffectOp> ops, out bool activated)
         {
             BattleEvent scratch;
             if (TryExecuteStructuredGatedTraitR2Spirit(ctx, owner, unit, ops, out activated, out scratch)) return scratch;
+            // 🆕 会话479 · W8-R3 · B03-spirit600 5 行（ASH83/ASH8/ASH14/ASH20/ASH32）：只插在 R2 spirit600 未命中之后；
+            //    R2 原表/原五条路径/原计数/原断言逐字不动；本 owner 未命中/漂移/Unsupported 一律原样落回下方旧路（⛔ 不半执行）。
+            if (TryExecuteStructuredGatedStatBuffSpirit(ctx, owner, unit, ops, out activated, out scratch)) return scratch;
             return ResolveGroupUnderScratchSink(ctx, owner, unit, ops, "灵魂石能力", out activated);
         }
 
@@ -1074,11 +1078,15 @@ namespace RuleEngine
         //  入口五：战术正文（Heliotrophos）—— EffectResolver.PlayTacticBodyDeferred 最外层分叉
         // -------------------------------------------------------------------------------------------------
         /// <summary>战术正文最外层分叉：命中 W8-R2 战术行（且 chosen 不带 Synapse —— 同 W2 口径，旧突触复读只认 ResolveOps）⇒ 本 owner；
-        /// 未命中/漂移/Unsupported/chosen 带 Synapse ⇒ 原样转回既有最外层 RunTacticBodyOpsWithSpecialBuffOwner（W5休眠→W6→W4→W2→…→旧路）。</summary>
+        /// 未命中/漂移/Unsupported/chosen 带 Synapse ⇒ 先问会话479 W8-R3a 带闸控场战术行（BL50；闸可判定即认领）⇒ 仍未认领才原样转回既有最外层 RunTacticBodyOpsWithSpecialBuffOwner（W5休眠→W6→W4→W2→…→旧路）。</summary>
         internal static void RunTacticBodyOpsWithGatedTraitR2Owner(BattleContext ctx, int p, CardDef card, CardInstance inst, List<EffectOp> ops, UnitState chosen,
                                                                    List<string> unresolvedSink, bool[] paidFlags, List<BattleEvent> groupSinks, int[] groupOfOp)
         {
             if (StructuredGatedTraitR2OwnsTacticBody(card, chosen) && TryExecuteStructuredGatedTraitR2Tactic(ctx, p, card, chosen)) return;
+            // 🆕 会话479 · W8-R3a：R2 未认领 ⇒ 先问带闸控场战术（BL50 trigger0 ca110 destroy；选中上述 R2 最外层 wrapper 作唯一插入点 = 全战术链最先被调到的那层，且只插在 R2 未命中之后，R1/R2/W5/W6 优先级逐字不变）。
+            if (TryExecuteStructuredGatedControlR3Tactic(ctx, p, card, chosen)) return;
+            // 🆕 会话479 · T9 / B13：R3a 未认领 ⇒ 再问 triggerEffectInCard(ca260) 模板触发族（ASH43 / ASH46 / GOF41；自有白名单/严格形状闸/计数，命中即整副正文结构化结算；未命中逐字下落）。
+            if (TryExecuteStructuredTriggerEffectInCardTactic(ctx, p, card, chosen)) return;
             RunTacticBodyOpsWithSpecialBuffOwner(ctx, p, card, inst, ops, chosen, unresolvedSink, paidFlags, groupSinks, groupOfOp);
         }
 

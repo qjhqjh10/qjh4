@@ -198,13 +198,36 @@ public static class B98A5_Assert
 
         CheckEq(_win.VisualItemPrefab, "Booster Pack Standard Tyranids Leviathan", "用的是 Leviathan 那一棵 prefab");
         CheckEq(_win.VisualItem.gameObject.name, "BoosterPackVisualItem", "节点名");
-        Check(_win.VisualItem.transform.parent == _win.AnchorNode,
-              "挂在 `Booster Animation Parent` 下（原版 `Instantiate(prefab, boosterPackAnchor)`）");
+        // 🆕 会话479 订正（Editor 旧断言口径过期，非产品回归）：会话461 `9b0dcff8` 在生产 `BoosterPackOpenWindow.cs:2193-2209`
+        // 于 anchor 与原版 prefab 实物之间加了量纲换算 rig `BoosterPackScaleRig`：rig 挂在 anchor 下（局部零位移、恒等旋转、
+        // localScale=1/108），实物 `BoosterPackVisualItem` 是 rig 的直接子节点，自身保留 raw 画布量纲（localScale=150、
+        // localPosition=(7.54715, 8.989313, -27)，由原 clip 驱动）。⛔ 不再把实物当 anchor 的直接子节点、也不再拿实物自身
+        // 的 local 值与 anchor 空间的期望比；改为校验 rig 契约 + anchor 相对量纲/位置，并保留 raw prefab 不变量。
+        var anchor = _win.AnchorNode;
+        var itemT = _win.VisualItem.transform;
+        var rig = itemT.parent;
+        Check(itemT.IsChildOf(anchor) && rig != null && rig.parent == anchor,
+              "挂在 `Booster Animation Parent/BoosterPackScaleRig` 下（实物是 anchor 的后代，rig 直接挂 anchor）");
+        Check(rig != null
+              && Vector3.Distance(rig.localPosition, Vector3.zero) <= 1e-6f
+              && Quaternion.Angle(rig.localRotation, Quaternion.identity) <= 1e-4f
+              && Mathf.Abs(rig.localScale.x - 1f / 108f) <= 1e-6f
+              && Mathf.Abs(rig.localScale.y - 1f / 108f) <= 1e-6f
+              && Mathf.Abs(rig.localScale.z - 1f / 108f) <= 1e-6f,
+              "量纲换算 rig：localPosition=0 · localRotation=identity · localScale=1/108"
+              + (rig != null ? "（got pos " + rig.localPosition.ToString("F7") + " · angle " + Quaternion.Angle(rig.localRotation, Quaternion.identity).ToString("F4")
+                               + " · scale " + rig.localScale.ToString("F8") + "）" : "（rig 不存在）"));
         Check(_win.VisualItem.Renderer != null, "（前提）原版 `myRenderer` 绑上了（包面的 MeshRenderer）");
-        CheckEq(_win.VisualItem.transform.localScale.x, 150f / 108f, "实物 scale = 150/108");
-        CheckEq(_win.VisualItem.transform.localPosition.z, BoosterPackOpenWindow.VisualItemZ, "实物 z = `VisualItemZ`");
-        CheckEq(_win.VisualItem.transform.localPosition.x, 7.547150f / 108f, "实物 x = 7.54715 / 108", 1e-5f);
-        CheckEq(_win.VisualItem.transform.localPosition.y, 8.989313f / 108f, "实物 y = 8.989313 / 108", 1e-5f);
+        float rigScaleX = rig != null ? rig.localScale.x : float.NaN;
+        CheckEq(itemT.localScale.x * rigScaleX, 150f / 108f, "实物 anchor 相对 scale = item.localScale.x × rig.localScale.x = 150/108");
+        CheckEq(itemT.localScale.x, 150f, "实物 raw 量纲 scale = 150（原版 prefab 根初值，由原 clip 驱动）");
+        CheckEq(itemT.localPosition.x, BoosterPackOpenWindow.VisualItemOffsetPx.x, "实物 raw localPosition.x = VisualItemOffsetPx.x（画布单位）");
+        CheckEq(itemT.localPosition.y, BoosterPackOpenWindow.VisualItemOffsetPx.y, "实物 raw localPosition.y = VisualItemOffsetPx.y（画布单位）");
+        CheckEq(itemT.localPosition.z, BoosterPackOpenWindow.VisualItemZ * 108f, "实物 raw localPosition.z = VisualItemZ × 108（画布单位）");
+        Vector3 itemInAnchor = anchor != null ? anchor.InverseTransformPoint(itemT.position) : new Vector3(float.NaN, float.NaN, float.NaN);
+        CheckEq(itemInAnchor.z, BoosterPackOpenWindow.VisualItemZ, "实物在 anchor 空间 z = `VisualItemZ`");
+        CheckEq(itemInAnchor.x, 7.547150f / 108f, "实物在 anchor 空间 x = 7.54715 / 108", 1e-5f);
+        CheckEq(itemInAnchor.y, 8.989313f / 108f, "实物在 anchor 空间 y = 8.989313 / 108", 1e-5f);
 
         var cards = _win.AnchorNode.Find("Cards");
         Check(cards != null, "（前提）`Booster Animation Parent/Cards` 在");

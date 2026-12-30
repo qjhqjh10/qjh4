@@ -64,7 +64,11 @@ public static class B102FTUE_Assert
                 return;
             var idx = CardDatabase.IdIndex(cards);
             int badComplete = 0, badCard = 0, badHero = 0, badZero = 0;
+            int badHeroType = 0, badHeroFaction = 0, badHeroId = 0;
+            int heroMain = 0, heroHidden = 0, hiddenMarkBad = 0, mainMarkBad = 0;
             var badCardSample = "";
+            var badHeroSample = "";
+            var hiddenMarkSample = "";
             foreach (var d in pool)
             {
                 if (!d.complete) badComplete++;                       // 原版 `!HasHiddenCards`
@@ -75,14 +79,69 @@ public static class B102FTUE_Assert
                         badCard++;
                         if (badCardSample.Length == 0) badCardSample = (d.deckId + " → " + cid);
                     }
-                if (string.IsNullOrEmpty(d.heroId) || !idx.ContainsKey(d.heroId)) badHero++;
+                // 🆕 会话479 订正（Editor 旧断言口径过期，非产品回归）：`CardDatabase.Load()` 有意只返回主池 1142 张；
+                // 会话462 `e23b9827` 把 6 副 `*_BOT_FTUE_EASY` 的 heroId 改成原版隐藏 SO（`hidden_card_variants.json`
+                // 的 `warlord_easy`，不在主池）。旧断言只查 `idx`（主池）故 6 红。现按产品同一解析链
+                // （`BattleDriver.cs:13146-13147`）：主池 + 显式点名该副 heroId 的隐藏旁表 ⇒ `DeckLookup`，并校验类型/阵营/id。
+                if (string.IsNullOrEmpty(d.heroId))
+                {
+                    badHero++;
+                    if (badHeroSample.Length == 0) badHeroSample = d.deckId + " → <empty>";
+                    continue;
+                }
+                bool heroInMain = idx.ContainsKey(d.heroId);
+                bool heroInHidden = CardDatabase.FindHiddenCardVariant(d.heroId) != null;
+                var resolvePool = CardDatabase.WithExplicitHiddenVariants(cards, d.heroId);
+                var resolvedHero = CardDatabase.DeckLookup(resolvePool, d.faction)(d.heroId);
+                if (resolvedHero == null)
+                {
+                    badHero++;
+                    if (badHeroSample.Length == 0) badHeroSample = d.deckId + " → " + d.heroId;
+                    continue;
+                }
+                if (resolvedHero.Type != "hero") badHeroType++;
+                if (resolvedHero.Faction != d.faction) badHeroFaction++;
+                if (resolvedHero.Id != d.heroId) badHeroId++;
+                if (heroInMain)
+                {
+                    heroMain++;
+                    // 普通 6 副（ASH/BL/ORK/SAU/TL/UM 的 `*_BOT_FTUE*`）仍走主池，资产名不带 `_EASY`。
+                    if (d.deckId == null || d.deckId.EndsWith("_EASY", StringComparison.Ordinal)) mainMarkBad++;
+                }
+                else if (heroInHidden)
+                {
+                    heroHidden++;
+                    var raw = CardDatabase.HiddenCardVariantRow(d.heroId);
+                    bool markOk = d.deckId != null && d.deckId.EndsWith("_BOT_FTUE_EASY", StringComparison.Ordinal)
+                                  && raw != null && raw.mName != null && raw.mName.EndsWith("_EASY", StringComparison.Ordinal)
+                                  && raw.category == "warlord_easy" && raw.type == "hero" && raw.faction == d.faction;
+                    if (!markOk)
+                    {
+                        hiddenMarkBad++;
+                        if (hiddenMarkSample.Length == 0)
+                            hiddenMarkSample = d.deckId + " → " + d.heroId + " · mName=" + (raw != null ? raw.mName : "<null>")
+                                               + " · category=" + (raw != null ? raw.category : "<null>");
+                    }
+                }
+                // 既不在主池、也不在隐藏旁表的 id：`WithExplicitHiddenVariants` 不会追加 ⇒ `resolvedHero` 为 null，已在上面计入 badHero。
             }
             Ok(badComplete == 0 && badZero == 0,
                "（A1b）池里每一副都 `complete` 且牌表非空（不齐 " + badComplete + " · 空牌 " + badZero + "）");
             Ok(badCard == 0,
                "（A1b）池里每一张卡 id 都在卡池里（查不到 " + badCard + " 张"
                + (badCardSample.Length > 0 ? " · 例 " + badCardSample : "") + "）");
-            Ok(badHero == 0, "（A1b）池里每一副的督军 id 都在卡池里（查不到 " + badHero + " 副）");
+            Ok(badHero == 0,
+               "（A1b）池里每一副的督军 id 都经「主池 / 隐藏旁表显式注入」解析得到（查不到 " + badHero + " 副"
+               + (badHeroSample.Length > 0 ? " · 例 " + badHeroSample : "") + "）");
+            Ok(badHeroType == 0 && badHeroFaction == 0 && badHeroId == 0,
+               "（A1b）解析到的督军 Type==hero、Faction==牌组阵营、Id==heroId（非 hero " + badHeroType
+               + " · 阵营不符 " + badHeroFaction + " · id 不符 " + badHeroId + "）");
+            Ok(heroMain == 6 && mainMarkBad == 0,
+               "（A1b）其余普通 6 副督军仍命中主池、deckId 不带 `_EASY`（主池命中 " + heroMain + " · 标记不符 " + mainMarkBad + "）");
+            Ok(heroHidden == 6 && hiddenMarkBad == 0,
+               "（A1b）经隐藏旁表解析的督军恰为 6 副，deckId=`*_BOT_FTUE_EASY`、raw mName 以 `_EASY` 结尾、"
+               + "category=warlord_easy、type=hero、阵营一致（隐藏命中 " + heroHidden + " · 标记不符 " + hiddenMarkBad
+               + (hiddenMarkSample.Length > 0 ? " · 例 " + hiddenMarkSample : "") + "）");
 
             // ---------- A1c 池是 `BotDecks` 的子集（原版 `botDecks` 挂在 `BotConfig` 下）----------
             int notBot = 0;
