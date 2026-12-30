@@ -1,0 +1,35 @@
+owner_tag	family_file	entry_hint	implemented_rows	example_rows	notes
+structured_gatedstatbuff_r3_spirit600	Core/StructuredAbility_GatedStatBuff.cs	GatedTrait R2 spirit600未命中后委派	5	ASH83|normal|0|0;ASH8|normal|0|0;ASH14|normal|0|0;ASH20|normal|0|0;ASH32|normal|0|0	479 T3：trigger600灵魂石永久属性增益5行。
+structured_gatedtrait_r2_w81	Core/StructuredAbility_GatedTrait.cs	见文件头注	15	ASH77|normal|0|0;ASH33|normal|0|0;ASH67|normal|0|0;ASH66|normal|0|0;ASH65|normal|0|0;ASH35|normal|0|0;…	带闸trait R2 W8。
+structured_statcostbuff_wave1	Core/StructuredAbility_StatCostBuff.cs	见文件头注	30	ASH69|normal|0|0;ASH40|normal|0|0;BL54|normal|0|0;DA30|normal|0|0;DA26|normal|0|0;EC35|normal|0|0;…	属性/费用数值族。
+structured_control_wave1	Core/StructuredAbility_Control.cs	见文件头注	7	ASH15|normal|0|0;ASH13|normal|0|0;DA35|normal|0|0;DA67|normal|0|0;GOF40|normal|0|0;GOF47|normal|0|0;…	基础控制族；带闸控制见GatedControlR3。
+structured_talentgrant_wave1	Core/StructuredAbility_TalentGrant.cs	见文件头注	96	ASH79|normal|0|0;ASH19|normal|0|0;ASH34|normal|0|0;ASH29|normal|0|0;ASH1|normal|0|0;ASH2|normal|0|0;…	B10 96行天赋牌发放。
+structured_gatedtrait_wave1	Core/StructuredAbility_GatedTrait.cs	见文件头注	10	ASH70|normal|0|0;AM19|normal|0|0;DA21|normal|0|0;GSC20|normal|0|0;SAU15|normal|0|0;GOF89|normal|0|0;…	带闸trait R1；含GtCanonAbility/GtCanonLogic。
+structured_triggereffectincard_ca260_t9	Core/StructuredAbility_TriggerEffectInCard.cs	GatedTrait R3a 未命中后战术链委派 TryExecuteStructuredTriggerEffectInCardTactic	3	ASH46|normal|0|1;ASH43|normal|0|0;GOF41|normal|0|1	479 T9：仅战术 trigger0 ca260 白名单整副形状；模板cardType20。
+structured_manahandbuff_wave1	Core/StructuredAbility_ManaHandBuff.cs	见文件头注	15	ASH55|normal|0|0;ASH51|normal|0|0;AM40|normal|0|0;AM46|normal|0|0;DA9|normal|0|0;DA4|normal|0|0;…	手牌/资源族。
+structured_traitbuff_wave1	Core/StructuredAbility_TraitBuff.cs	见文件头注	41	ASH47|normal|0|0;ASH42|normal|0|0;ASH37|normal|0|0;ASH16|normal|0|0;AM41|normal|0|0;98cd4c021d615174aba88df6012219c4|normal|0|0;…	B04 trait buff。
+structured_damageheal_wave2a	Core/StructuredAbility_DamageHeal.cs	同上	17	AM61|normal|0|0;DA17|normal|0|0;DA60|normal|0|0;DA54|normal|0|0;GSC6|normal|0|0;GSC38|normal|0|0;…	B02 多目标/随机裁剪/条件筛波2a。
+structured_whitelist	多文件白名单（B06/B08/B09等，非单owner文件）	见台账各卡 current_owner/最终 owner 源码头注	15	AM10|normal|0|0;AM26|normal|0|0;BL62|normal|0|0;DA8|normal|0|0;EC34|normal|0|0;GSC31|normal|0|0;…	早期数据驱动白名单15行；不等同于某个新模板。
+structured_costbuff_wave1	Core/StructuredAbility_CostBuff.cs	见文件头注	4	AM4|normal|0|0;GSC67|normal|0|0;TAU20|normal|0|0;UM74|normal|0|0	费用变化。
+structured_drawdeck_wave2	Core/StructuredAbility_DrawDeckWave2.cs	见文件头注	3	AM36|normal|0|0;DA2|normal|2|0;EC15|normal|0|0	抽牌/牌库波2。
+structured_damageheal_wave1	Core/StructuredAbility_DamageHeal.cs	RuleCore/Pilot 普通行伤害/治疗派发	21	AM70|normal|0|0;AM71|normal|0|0;AM57|normal|0|0;BL14|normal|0|0;BL70|normal|0|0;BL68|normal|0|0;…	B02 normal ca10/20 固定等值波1。
+structured_activedamage_wave1	Core/StructuredAbility_ActiveDamage.cs	见文件头注	4	AM5|active|0|0;AM38|active|0|0;AM1|active|0|0;SW4|active|0|0	active 直伤4行。
+structured_damageheal_wave3	Core/StructuredAbility_DamageHealWave3.cs	见文件头注	10	AM53|normal|0|0;BL42|normal|0|0;BL31|normal|0|0;DA24|normal|0|0;SAU73|normal|0|0;GOF60|normal|0|0;…	B02 Wave3。
+structured_specialbuff_w5r2_generic_dispatch	Core/StructuredAbility_SpecialBuff.cs + Core/EnchantmentExecutor_B478.cs	PlayTacticCore让位单挂；B478 OnPlayOrDeploy 按kind派发	2	AM51|normal|0|0;BL75|normal|0|0	AM51/BL75：buffType12挂模板，通用trigger190等。
+structured_damageheal_wave4	Core/StructuredAbility_DamageHealWave4.cs	见文件头注	1	AM67|normal|0|0	B02 Wave4。
+structured_traitbuff_aura_w71	Core/StructuredAbility_TraitBuff.cs	见文件头注	7	BL18|normal|0|0;DA27|normal|0|0;SAU67|normal|0|0;SW25|normal|0|0;UM106|normal|0|0;UM93|normal|0|0;…	W7 光环类trait。
+structured_timedstatbuff_wave1	Core/StructuredAbility_TimedStatBuff.cs	见文件头注	16	BL20|normal|0|0;DA53|normal|0|0;EC16|normal|0|0;EC14|normal|0|0;GSC24|normal|0|0;GSC58|normal|0|0;…	限时属性增益。
+structured_damageheal_wave2b	Core/StructuredAbility_DamageHeal.cs	同上	5	BL15|normal|0|0;BL53|normal|0|0;SAU51|normal|0|0;GOF9|normal|0|0;UM28|normal|0|0	B02 随机区间type5/opt90波2b。
+structured_gatedcontrol_r3a_w83	Core/StructuredAbility_GatedControlR3.cs	RuleCore两处OR+Pilot关键词链+GatedTrait R2未命中后战术链委派	3	BL50|normal|0|0;GSC25|normal|0|0;TL17|normal|0|0	479 T2：带ability闸的ca110毁/ca130晕（BL50/GSC25/TL17）。
+structured_specialbuff_w5_trigger90_t7	Core/StructuredAbility_SpecialBuff.cs + Core/EnchantmentExecutor_B478R4.cs	CleanupDeaths 残骸支→R4 Die口	1	DA55|normal|0|0	DA55：其他单位死亡任务点+1，排除死者与acting凶手。
+structured_unitattack_r3b_ta90_t8	Core/StructuredAbility_UnitAttackR3b.cs	同上；Gur3bResolveTa90SingletonPool ta90单例池	1	EC2|normal|0|0	479 T8：EC2 ta90目标池。
+direct_active_ca462	既有主动直派路径（见台账 row_landing=dedicated_direct_active_ca462）	非本表新owner模板；细节查台账/源码	31	GSC3|active|0|1;GSC66|active|0|1;GSC1|active|0|1;SOR71|active|0|1;SOR26|active|0|1;SOR66|active|0|1;…	31行主动。
+structured_unitattack_r3b_w83	Core/StructuredAbility_UnitAttackR3b.cs	RuleCore trigger50专用块 StructuredUnitAttackR3bTryClaim	3	GOF78|normal|0|0;GOF65|normal|0|0;TL11|normal|0|0	479 T5：UnitAttack acting=攻击者/this=接收者；GOF65/GOF78/TL11。
+structured_mob300_event_snapshot_t10	Core/StructuredMobEvent300.cs + Core/StructuredAbility_Mob300.cs	RuleCore FireTriggerAt/FireTriggerDeferred/... 可选快照+Pilot先问Mob300	2	GOF67|normal|0|0;GOF70|normal|0|0	479 T10：近战同侧其他在场单位（含该侧督军）GOF70/GOF67；远程是Regiment301。
+structured_specialbuff_w5_trigger10_t6	Core/StructuredAbility_SpecialBuff.cs + Core/EnchantmentExecutor_B478.cs	B478 Play口 RunGenericB478OtherCardPlayed	2	GOF71|normal|0|0;UM44|normal|0|0	GOF71/UM44：只认真实PlayCard。
+direct_active_ca320	既有主动直派路径（见台账 row_landing=dedicated_direct_active_ca320）	非本表新owner模板；细节查台账/源码	1	SW9|active|0|0	1行SW9主动。
+structured_specialbuff_w5r3_tau42	Core/StructuredAbility_SpecialBuff.cs + Core/EnchantmentExecutor_B478.cs	同上	1	TAU42|normal|0|0	TAU42：trigger190→盾；479 T4。
+structured_codex145	Core/StructuredAbility_Codex145.cs	RuleCore.FireTriggerAt 两处OR→Pilot.ExecuteStructuredPilotKeyword 最先前问；关键词 codex	1	UM82|normal|0|0	480 UM82 试点：单位 trigger145 Codex→ca260→模板d4ef… trigger0 ca10；复用B115/Hurt；模板cardType0。
+structured_drawdeck_wave1	Core/StructuredAbility_DrawDeck.cs	见文件头注	1	UM36|normal|0|0	抽牌/牌库波1。
+structured_selfdestruct52	Core/StructuredAbility_SelfDestruct52.cs	StructuredAbility_GatedTrait.RunTacticBodyOpsWithGatedTraitR2Owner 在T9调用后问本owner	1	SAU52|normal|0|0	480新：战术trigger0 ca260→模板a3f0…(cardType20) boardCriteria count≥1预检(GetTargets maxTargets1会先吃1随机,N>1) + ca15 doDamageAndDestroySelf固定3→B115既有RunDoDamageRowOfEnchantment(destroySelf:true)复用；外层只认己方在场非残骸SAU1；旧路不跑。Editor B480_SelfDestruct52_Assert 89/0/0
+structured_mob97	Core/StructuredAbility_Mob97.cs	RuleCore.FireTriggerAt两处OR→Pilot.ExecuteStructuredPilotKeyword在Mob300后问本owner；EffectResolver近战广播为GOF97也拍MobEvent300Snapshot	1	GOF97|normal|2|0	480新：GOF97仅abilities[2] trigger300 Mob(整卡canon+运行期36格/damage闸，keyword只认mob)；actingCard=载体GOF97、deathType Unknown0、固定1点全敌方hero+minions+remnants；同卡Rally两行仍旧路待B05。Editor B480_Mob97_Assert 107/0/0(expectedDrift46)

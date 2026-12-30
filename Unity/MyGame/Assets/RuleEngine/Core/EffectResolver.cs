@@ -18622,7 +18622,7 @@ namespace RuleEngine
                 int nowOwner, nowSlot;
                 if (!FindUnit(ctx, u, out nowOwner, out nowSlot) || nowOwner != side) continue;
                 // `FireTriggerAt` 自己会挡「这张卡没有这条关键词正文」⇒ 这里不必先筛（整排 9 格，成本可忽略）。
-                MobEvent300Snapshot mob300Event = attackType == 1 && RuleCore.StructuredMob300OwnsKeyword(u.Card, kw)
+                MobEvent300Snapshot mob300Event = attackType == 1 && (RuleCore.StructuredMob300OwnsKeyword(u.Card, kw) || RuleCore.StructuredMob97OwnsKeyword(u.Card, kw))
                     ? MobEvent300Rules.CaptureUnitAttacked(ctx, u, side, nowSlot, actor, declaredTarget, attackType) : null;
                 FireTriggerAt(ctx, u, kw, side, nowSlot, mobEvent: mob300Event);
                 if (ctx.IsOver) break;

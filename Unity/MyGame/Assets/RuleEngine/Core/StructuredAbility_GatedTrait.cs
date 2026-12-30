@@ -1087,6 +1087,10 @@ namespace RuleEngine
             if (TryExecuteStructuredGatedControlR3Tactic(ctx, p, card, chosen)) return;
             // 🆕 会话479 · T9 / B13：R3a 未认领 ⇒ 再问 triggerEffectInCard(ca260) 模板触发族（ASH43 / ASH46 / GOF41；自有白名单/严格形状闸/计数，命中即整副正文结构化结算；未命中逐字下落）。
             if (TryExecuteStructuredTriggerEffectInCardTactic(ctx, p, card, chosen)) return;
+            // ✅ 会话480 · B13：T9 未命中 ⇒ 问 SAU52 Self-Destruction（战术 trigger0 ca260 → 模板 a3f0…：boardCriteria 闸 + ca15 doDamageAndDestroySelf；自有单行白名单/严格形状闸/模板闸/计数，未命中逐字下落）。
+            if (TryExecuteStructuredSelfDestruct52Tactic(ctx, p, card, chosen)) return;
+            // ✅ 会话481 · B481：SAU52 未命中 ⇒ 再问 GOF31 Cloud of Smoke 整卡 3 行 FollowUp410（自有单行白名单/形状闸/模板闸/独立计数，命中即整卡结构化并返回；未命中/漂移逐字下落）。
+            if (TryExecuteStructuredFollowUp410Tactic(ctx, p, card, chosen)) return;
             RunTacticBodyOpsWithSpecialBuffOwner(ctx, p, card, inst, ops, chosen, unresolvedSink, paidFlags, groupSinks, groupOfOp);
         }
 

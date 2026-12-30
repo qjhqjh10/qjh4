@@ -304,9 +304,15 @@ namespace RuleEngine
         internal static int ExecuteStructuredPilotKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen, MobEvent300Snapshot mobEvent = null)
         {
             if (carrier == null) return 0;
+            // 🆕 会话480 · B13：trigger145 Codex → ca260 模板立即触发（UM82 单行；自有白名单/严格形状闸/模板 token 闸/计数；命中即返回，不与后续 owner / 旧正文双发；形状漂移 ⇒ false 原样下落）。
+            int codex145Fired;
+            if (TryExecuteStructuredCodex145Keyword(ctx, carrier, keyword, chosen, out codex145Fired)) return codex145Fired;
             // 🆕 会话479 · T10：trigger300 Mob 最同构永久 addStats 两行（自有白名单/严格形状闸/计数；快照入参供 TruthAbilityGate 与目标池）。命中即返回，不与后续 owner 双发。
             int mob300Fired;
             if (TryExecuteStructuredMob300Keyword(ctx, carrier, keyword, mobEvent, out mob300Fired)) return mob300Fired;
+            // 🆕 会话480 · B02：GOF97 Gargantuan Squiggoth trigger300 Mob → ca10 固定 1 点全体敌方伤害（自有单行白名单/整卡+ability 严格形状闸/快照入参；命中即返回，不与旧正文双发；形状或闸 Unsupported ⇒ false 原样下落）。
+            int mob97Fired;
+            if (TryExecuteStructuredMob97Keyword(ctx, carrier, keyword, mobEvent, out mob97Fired)) return mob97Fired;
             // 🆕 会话477 · W8：带 ability 级闸门的纯 addTrait（白名单 10 行；闸可判定才认领，Reject 认领并 0 效果，Unsupported 落回既有链）。
             int gtFired;
             if (TryExecuteStructuredGatedTraitKeyword(ctx, carrier, keyword, chosen, out gtFired)) return gtFired;

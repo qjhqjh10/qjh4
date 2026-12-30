@@ -132,6 +132,9 @@ namespace RuleEngine
             {
                 var row = rows[i];
                 if (row == null) continue;
+                // 🆕 会话481 · B481：trigger0 ca320 行先问 GOF31 FollowUp410 owner（整卡形状成立才认领；命中则旧 DispatchCardAbility320 不跑，未命中逐字回落）。
+                if (row.Ca == 320 && trigger == 0 && tacticPath && TryExecuteStructuredFollowUp410Follow(ctx, card, inst, row, owner, slot, targetCard))
+                { fired++; continue; }
                 string why;
                 if (!AbilityLayerOwnsRow(card, row, out why)) continue;      // B3 / B5 / B6
                 int ca = row.Ca;
