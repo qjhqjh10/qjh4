@@ -1,6 +1,7 @@
 # 会话484 · 优化试点落地：ownerprobe net8 行为自测宿主（主 ROI）+ 规则卡 v0.6.0 运行期投影预览
 
-> 2026-12-30 · 用户「按照你的建议执行」。执行会话483流程分析的①/②建议：先落地 ② ruleprobe 自测宿主并实测对齐，同时做主对话可立即完成的快赢（规则卡运行期投影预览）。③ 同形族表驱动为周级投入，本轮未开工。未 commit / 未 push。
+> 2026-12-30 · 用户「按照你的建议执行」。执行会话483流程分析的①/②建议：先落地 ② ruleprobe 自测宿主并实测对齐，同时做主对话可立即完成的快赢（规则卡运行期投影预览）。③ 同形族表驱动为周级投入，本轮未开工。
+> **收尾状态（2026-12-30 用户口令收尾交接）**：主提交 `f1713b28`（会话482–484合计43文件+5978/−55）已本地提交；`git push` 单次尝试 rc=128 Connection was reset，远端未同步（按规矩不重试）。核销0、批验收0；剩余优化见 `交接_第四百八十四会话.md` §四。下文 md5 中 `progress_summary.md` 以收尾最终 `43cf2fb6…`、手册以最终 `88307632…` 为准。
 
 ## 一、结果一页
 
@@ -81,11 +82,11 @@ bash Unity/工具/ownerprobe/ownerprobe.sh --list | all | --help
 1. **A/B 试跑**：下一个新 owner 批次起按新简报执行（先 `wf_rulecard runtime` 看投影→施工→写断言→**ownerprobe rc=0**→交回），记录首跑红因/tokens/耗时/主对话裁红轮数，对比会话481–483基线（46–55万tokens/路、首跑4/6路有红）。本轮是工具落地与对齐证据，尚无新批次A/B实绩。
 2. **建议下一会话继续优化①**：公共 owner 脚手架/自动生成（canon快照/形状闸/计数/ForTest 模板、共享断言夹具库、自动 DRIFT 变异生成）；可先用 ownerprobe 作快速回归验证生成器产物，再挑一个真实新 owner 试点对比手写行数与 tokens。
 3. 优化③同形族表驱动通用执行器为周级投入，尚未开工；可用 `pending` 完整 canon 聚类先选1–2个≥5行高频族试点。
-4. 动态验收/Player定向夹具仍0，B00-I001仍open；台账进度仍386/1814（本轮未动引擎行）；会话482–484所有改动均在工作树未提交。
+4. 动态验收/Player定向夹具仍0，B00-I001仍open；台账进度仍386/1814（本轮未动引擎行）；收尾时会话482–484改动已随主提交 `f1713b28` 本地提交（push 单次尝试失败，远端未同步，见上）。
 5. 旧 `ruleprobe` 未被修改；如继续维护它，需由主对话决定是否把缺失的新 Data 文件补齐（子代理报告其清单可能已编不过；ownerprobe 是独立正确清单）。
 
 ## 六、本轮文件指纹（会话484新增/改动）
 
 - 新增未跟踪：`Unity/工具/ownerprobe/{.gitignore,README.md,Program.cs,UnityStub.cs,UnityJsonShim.cs,ownerprobe.csproj,ownerprobe.sh}`（bin/obj被工具.gitignore忽略）；报告本文件、交接484；scratch `_tmp_view/s484_ownerprobe/`、`_tmp_view/s484_main_check.out/.err`、`_tmp_view/s484_runs_check_*.out`。
-- 修改：`wf_rulecard.py` md5 `a053f16d…`；规则档案 README md5 `bd70e61d…`；手册 md5 见最终文件；`.claude/skills/rule-engine-wave/SKILL.md`；`evidence_index.tsv` 181行 md5 `b41b0691398f9d4350ada1cbaad6eb5b`；`progress_summary.md` md5 `3244aea7…`（仅证据计数更新，行状态不变）。产品源码/断言/truth本轮未动。
+- 修改：`wf_rulecard.py` md5 `a053f16d…`；规则档案 README md5 `bd70e61d…`；手册 md5 见最终文件；`.claude/skills/rule-engine-wave/SKILL.md`；`evidence_index.tsv` 181行 md5 `b41b0691398f9d4350ada1cbaad6eb5b`；`progress_summary.md` md5 `43cf2fb6…`（收尾重生成）（仅证据计数更新，行状态不变）。产品源码/断言/truth本轮未动。
 - 子代理成本：ownerprobe 300,427 tokens/123工具/1373 s；主对话独立复跑3断言13.3 s rc0。
