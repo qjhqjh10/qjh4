@@ -1,7 +1,7 @@
 # 会话481 · GOF31 整卡3行落账（FollowUp410 新 owner）+ UM82/SAU52/GOF97/GOF31 原版动态 L0a 定向读数（2026-12-30）
 
 > 延续 `交接_第四百八十会话.md`。用户令「按照你的建议执行」：先补动态验收，再做 GOF31 整卡3行瘦身试点并记成本账。
-> 本会话**未 commit / push**（未说收尾）；HEAD 仍 `c9088aef`，所有改动在工作树。
+> 用户于本会话末下达收尾口令：已 commit + push；功能/文档主提交 **`b903c22c`**（37文件 +7217/−39，含会话480全部未提交内容+会话481全部改动），已推 origin rc0；本报告/交接的状态回填为随后 docs 提交（最终 HEAD 见 `git log -1`；收尾/核销核对见 `交接_第四百八十一会话.md` §六）。
 
 ## 一、结论速览
 
@@ -122,7 +122,7 @@
 2. **B00-I001**：新DLL自然局2/10退出码3221225477（settled+收工后shutdown阶段）；需另开会话抓原生崩溃栈定位（WER dump/UnityCrashHandler/`-wfwatch`），并在修复前不要宣称 Player 验收通过。
 3. **SW56 未动**：仍暂缓（ca238强制攻击队列时序/风险C）；GOF97 Rally两行、其它trigger410/ ca325 均未动。
 4. **若继续动态验收**：优先做默认关的仅测试 Player 定向剧本夹具（先审方案再动产品）；原版侧已有可复用的 s481_dyn harness/FINDINGS，可把同场景搬到复刻最终 Player。
-5. 工作树未 commit/push；下次出 PC 包前按 LONG-01 重打（新DLL已是04d24ce7…）。原版客户端/测试进程均已关闭（kill_orig）；无残留 WarpforgePlayer 进程。
+5. 收尾已 commit+push（主提交 `b903c22c` rc0）；下次出 PC 包前按 LONG-01 重打（新DLL已是04d24ce7…）。原版客户端/测试进程均已关闭（kill_orig）；无残留 WarpforgePlayer 进程。
 
 ## 九、关键文件索引
 
