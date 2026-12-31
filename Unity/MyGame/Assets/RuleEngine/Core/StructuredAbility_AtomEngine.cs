@@ -102,6 +102,21 @@ namespace RuleEngine
         internal const string AtomLaneKeywordUnitPositiveStats = "keyword_unit_positive_stats";
         internal const int AtomKwPosMaxRows = 4;
         internal const string AtomKwPosShapeSelfTa20 = "ta20_self_buffSelf";
+        // 会话499 · v13：普通正文「单步 AddTrait（TbApplyTrait）」参数化 lane `body_single_addtrait`（战术正文 trigger0 + 部队 Rally trigger0 关键词；机读 canon 事实表＋逐格＋运行期投影；独立 lane，⛔ 不改 v1–v12）
+        internal const string AtomLaneBodySingleAddTrait = "body_single_addtrait";
+        internal const int AtomSingleAddTraitMaxRows = 3;
+        internal const string AtomSingleAddTraitKeyRally = "rally";
+        // 会话499 · v14：W3-EC 第一刀 部队关键词多步 lane `keyword_unit_ec_actions`（EC18 Stimulation710 / EC24 Cruelty720；独立 lane，不改 v1–v13 口径）
+        internal const string AtomLaneKeywordUnitEcActions = "keyword_unit_ec_actions";
+        internal const int AtomEcMaxRows = 2;
+        // 会话500 · v15：普通卡固定治疗参数化 lane `heal_fixed`（ta30 点定 chosen；部队 Rally trigger0 或战术正文 trigger0；唯一口 RuleCore.HealUnit；独立 lane，⛔ 不改 v1–v14 认领/计数/快照面）
+        internal const string AtomLaneHealFixed = "heal_fixed";
+        internal const string AtomHealFixedName = "Heal";
+        internal const string AtomHealFixedKeyRally = "rally";
+        // 会话500 · v16：EC21 多 ability 关键词路 lane `keyword_unit_ec_multi_ability`（owner `atom_keyword_unit_ec_multi_ability`；715→ab0 自疗2 / 710→ab1 永久远程+1；按 requested keyword 选 ability；独立 lane，⛔ 不改 v1–v15）
+        internal const string AtomLaneEcMultiAbility = "keyword_unit_ec_multi_ability";
+        internal const string AtomEcMultiKeywordEcstasy = "ecstasy";
+        internal const string AtomEcMultiKeywordStimulation = "stimulation";
 
         /// <summary>触发器绑定表一行：原版 trigger 号 ↔ FireTriggerAt 的关键字。原子本身不认识它们，只按表核对。</summary>
         sealed class AtomTriggerBinding
@@ -117,6 +132,9 @@ namespace RuleEngine
             new AtomTriggerBinding { Trigger = 301, Keyword = KeywordTable.Regiment },
             new AtomTriggerBinding { Trigger = 670, Keyword = KeywordTable.Ambush },
             new AtomTriggerBinding { Trigger = 715, Keyword = KeywordTable.Ecstasy },
+            // 会话499 · v14 末尾追加（前四项顺序不动）：EC Stimulation710 / Cruelty720
+            new AtomTriggerBinding { Trigger = 710, Keyword = KeywordTable.Stimulation },
+            new AtomTriggerBinding { Trigger = 720, Keyword = KeywordTable.Cruelty },
         };
 
         /// <summary>一个原子步骤（会话493 起 plan 是步骤列表：按 truth ability.logic 行序组合；v1 单原子即长度 1）。</summary>
@@ -145,6 +163,16 @@ namespace RuleEngine
             public AtomFixedDamageRowSpec FixedDamage;
             /// <summary>v12：部队关键词路 AddStats 步骤的逐格真值规格（旧 v1–v11 步骤为 null，不参与旧行为）。</summary>
             public AtomKwPosRowSpec KwPos;
+            /// <summary>v13：普通正文单步 AddTrait 步骤的逐格真值规格（旧 v1–v12 步骤为 null，不参与旧行为）。</summary>
+            public AtomSingleAddTraitRowSpec SingleTrait;
+            /// <summary>v14：EC 关键词部队多步行规格（旧 v1–v13 步骤为 null，不参与旧行为）。</summary>
+            public AtomEcRowSpec Ec;
+            /// <summary>v15：普通卡固定治疗步骤的真值规格（旧 v1–v14 步骤为 null，不参与旧行为）。</summary>
+            public AtomHealFixedRowSpec HealFixed;
+            /// <summary>v16：EC21 多 ability 单步规格（旧 v1–v15 步骤为 null，不参与旧行为）。</summary>
+            public AtomEcMultiRowSpec EcMulti;
+            /// <summary>v17：部队关键词固定模板召唤步骤的真值规格（旧 v1–v16 步骤为 null，不参与旧行为）。</summary>
+            public AtomSummonFixedRowSpec SummonFixed;
         }
 
         /// <summary>由 truth 现编的一份原子执行计划（只读视图；不缓存、不写回 DTO/CardDef）。</summary>
@@ -260,6 +288,12 @@ namespace RuleEngine
             // 1) 整卡级：部队（关键词路单原子）或战术（正文路多原子组合）；其余卡种不归本引擎
             if (tc.cardType == 20) return TryCompileTacticAtomPlan(card, tc, out plan);
             if (tc.cardType != 0) return false;
+            // 会话499 · v14：W3-EC 部队关键词多步 lane（独立；事实表未命中静默 false 零计数零 Drift，v13 Rally 前缀/下方旧分流逐字不变）。
+            if (TryCompileUnitKeywordEcActionsPlan(card, tc, out plan)) return true;
+            // 会话499 · v13：部队 Rally(trigger0) 单步 AddTrait 参数化 lane（独立；事实表未命中静默 false，零计数零 Drift，下方旧分流逐字不变）。
+            if (TryCompileUnitRallySingleAddTraitPlan(card, tc, out plan)) return true;
+            // 会话500 · v15：普通卡固定治疗参数化 lane（部队 Rally trigger0 · ta30；独立；事实表未命中静默 false，零计数零 Drift，下方旧分流逐字不变）。
+            if (TryCompileUnitRallyHealFixedPlan(card, tc, out plan)) return true;
             if (tc.hasActiveAbility != 0 || tc.hasAlternativeAbility != 0 || tc.targeted != 0) return false;
             var abils = tc.abilities;
             if (abils == null || abils.Length != 1 || abils[0] == null) return false;
@@ -691,6 +725,10 @@ namespace RuleEngine
         {
             plan = null;
             if (tc.hasActiveAbility != 0 || tc.hasAlternativeAbility != 0) return false;
+            // 会话499 · v13：普通正文单步 AddTrait 参数化 lane（独立；事实表未命中静默 false，零计数零 Drift，下方旧分流逐字不变）。
+            if (TryCompileTacticSingleAddTraitPlan(card, tc, out plan)) return true;
+            // 会话500 · v15：普通卡固定治疗参数化 lane（战术正文 trigger0 · ta30；独立；事实表未命中静默 false，零计数零 Drift，下方旧分流逐字不变）。
+            if (TryCompileTacticHealFixedPlan(card, tc, out plan)) return true;
             // 会话498 · v11：定值普通伤害能力族参数化 lane（独立；事实表未命中静默 false，零计数零 Drift，下方旧分流逐字不变）。
             if (TryCompileTacticFixedDamagePlan(card, tc, out plan)) return true;
             // 会话497 · v10：正向属性增益战术参数化 lane（独立；事实表未命中静默 false，零计数零 Drift，下方旧分流逐字不变）。
@@ -1167,6 +1205,23 @@ namespace RuleEngine
         internal static bool StructuredAtomHandlesKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen)
         {
             if (ctx == null || carrier == null || carrier.Card == null) return false;
+            // v17：部队关键词路固定模板召唤 lane（仅事实表四卡 × Artifice560/Strike580/Codex145；事实快筛先于 v16/v15/v13/旧绑定；漂移只记一次 Drift 并直接交回旧路，⛔ 不再落其它 Atom 路重复编译）。
+            if (AtomSummonFixedRequestEntry(carrier.Card, keyword) != null)
+            {
+                StructuredAtomPlan summonFixedPlan;
+                return TryCompileUnitSummonFixedPlan(carrier.Card, keyword, out summonFixedPlan) && summonFixedPlan != null && summonFixedPlan.Lane == AtomLaneKeywordUnitSummonFixed;
+            }
+            // v16：EC21 多 ability 关键词路（仅 ecstasy/stimulation；事实表先筛，非 EC21/其它词立即 false 零编译；漂移只记一次并直接交回旧路，⛔ 不再落 v15/v13/通用重复编译）。
+            if (AtomEcMultiRequestCard(carrier.Card, keyword))
+            {
+                StructuredAtomPlan multiPlan;
+                return TryCompileEcMultiAbilityPlan(carrier.Card, keyword, out multiPlan) && multiPlan != null && multiPlan.Lane == AtomLaneEcMultiAbility;
+            }
+            // v15：部队 Rally 固定治疗 lane（仅关键词 rally；事实表先筛，非本 lane 立即 false 不编译；旧绑定表不扩、TriggerBindingCount 仍 6）。
+            if (StructuredAtomRallyHealFixedOwnsKeyword(carrier.Card, keyword)) return true;
+            if (AtomHealFixedIsRallyCard(carrier.Card, keyword)) return false;   // v15 事实表卡漂移：本次已记 Drift，直接交回旧路，⛔ 不再让 v13/通用路重复编译同一张卡
+            // v13：部队 Rally 单步 AddTrait lane（仅关键词 rally；旧绑定表不扩、TriggerBindingCount 仍 4；未命中静默 false）。
+            if (StructuredAtomRallySingleAddTraitOwnsKeyword(carrier.Card, keyword)) return true;
             string k = AtomKeywordOf(keyword);
             if (k == null) return false;
             StructuredAtomPlan plan;
@@ -1179,6 +1234,17 @@ namespace RuleEngine
         {
             fired = 0;
             if (ctx == null || carrier == null || carrier.Card == null) return false;
+            // v17：部队关键词路固定模板召唤（Artifice560/Strike580/Codex145；事实快筛非本 lane 立即 false 零计数零编译；事实卡 runtime 漂移由编译记一次 Drift 并直接返回 false，⛔ 不再落 v16/v15/v13/通用重复编译）。
+            if (AtomSummonFixedRequestEntry(carrier.Card, keyword) != null)
+                return TryExecuteStructuredAtomSummonFixedKeyword(ctx, carrier, keyword, chosen, out fired);
+            // v16：EC21 多 ability 关键词路（先按事实表+requested keyword 筛，非本 lane 立即 false 零计数零编译；漂移仅编译时记一次 Drift 并直接返回 false，⛔ 不再落旧路重复编译）。
+            if (AtomEcMultiRequestCard(carrier.Card, keyword))
+                return TryExecuteStructuredAtomEcMultiKeyword(ctx, carrier, keyword, out fired);
+            // v15：部队 Rally 固定治疗（唯一口 HealUnit；独立执行体，先按事实表/关键词筛，非本 lane 立即 false 零计数；旧 v1–v14 分支逐字未动）。
+            if (TryExecuteStructuredAtomRallyHealFixedKeyword(ctx, carrier, keyword, chosen, out fired)) return true;
+            if (AtomHealFixedIsRallyCard(carrier.Card, keyword)) return false;   // v15 事实表卡漂移：已记 Drift 且整卡零计数零状态，直接回落旧路，⛔ 不再让 v13/通用路重复编译
+            // v13：部队 Rally(trigger0) 单步 AddTrait 独立分支（非 rally/未命中返回 false 零计数，下方旧关键词执行体逐字继续）。
+            if (TryExecuteStructuredAtomRallySingleAddTraitKeyword(ctx, carrier, keyword, chosen, out fired)) return true;
             string k = AtomKeywordOf(keyword);
             if (k == null) return false;
             StructuredAtomPlan plan;
@@ -1196,6 +1262,9 @@ namespace RuleEngine
             // v12：部队关键词路正向属性增益参数化 AddStats（独立 lane；目标表解齐/Synapse 口径/计数/原语委派都在执行体内，旧 v1–v11 分支逐字未动）。
             if (plan.Lane == AtomLaneKeywordUnitPositiveStats)
                 return TryExecuteStructuredAtomUnitPositiveStatsKeyword(ctx, owner, carrier, plan, out fired);
+            // v14：EC 部队关键词多步 lane（EC18 AddStats→Heal / EC24 AddStats→AddTrait；独立执行体，旧 v1–v13 分支逐字未动）。
+            if (plan.Lane == AtomLaneKeywordUnitEcActions)
+                return TryExecuteStructuredAtomEcKeyword(ctx, owner, carrier, plan, out fired);
             _atomKit.Inc("executions");
             int damageHits = 0, stunHits = 0, buffHits = 0;
             bool single = plan.Steps != null && plan.Steps.Count == 1;
@@ -1271,6 +1340,12 @@ namespace RuleEngine
             // v9：纯固定伤害多行战术（独立 lane；目标表按 truth 行序先解齐再逐行走唯一 Hurt；旧 v2–v8 分支逐字未动）。
             if (plan.Lane == AtomLaneTacticDamageRows)
                 return TryExecuteStructuredAtomTacticDamageRows(ctx, owner, card, chosen, plan, out fired);
+            // v13：普通正文单步 AddTrait 参数化 lane（独立；Synapse 守卫/目标表解齐/计数/TbApplyTrait 委派都在执行体内，旧 v2–v12 分支逐字未动）。
+            if (plan.Lane == AtomLaneBodySingleAddTrait)
+                return TryExecuteStructuredAtomSingleAddTraitTactic(ctx, owner, card, chosen, plan, out fired);
+            // v15：普通卡固定治疗战术正文（唯一口 HealUnit；独立执行体，旧 v1–v14 分支逐字未动）。
+            if (plan.Lane == AtomLaneHealFixed)
+                return TryExecuteStructuredAtomHealFixedTactic(ctx, owner, card, chosen, plan, out fired);
             // v10：普通打出的正向属性增益战术参数化 lane（独立；旧 v1–v9 分支逐字未动）。
             if (plan.Lane == AtomLaneTacticPositiveStats)
                 return TryExecuteStructuredAtomTacticPositiveStats(ctx, owner, card, chosen, plan, out fired);
@@ -2807,7 +2882,7 @@ namespace RuleEngine
         {
             StructuredAtomPlan plan;
             if (!TryCompileStructuredAtomPlan(card, out plan)) return new AtomEngineSnapshot[0];
-            if (plan.Lane == AtomLaneTacticBuffOnly || plan.Lane == AtomLaneTacticBuffOnlyTimed || plan.Lane == AtomLaneKeywordUnitAddTrait || plan.Lane == AtomLaneTacticDamageRows || plan.Lane == AtomLaneTacticPositiveStats || plan.Lane == AtomLaneTacticFixedDamage || plan.Lane == AtomLaneKeywordUnitPositiveStats) return new AtomEngineSnapshot[0];
+            if (plan.Lane == AtomLaneTacticBuffOnly || plan.Lane == AtomLaneTacticBuffOnlyTimed || plan.Lane == AtomLaneKeywordUnitAddTrait || plan.Lane == AtomLaneTacticDamageRows || plan.Lane == AtomLaneTacticPositiveStats || plan.Lane == AtomLaneTacticFixedDamage || plan.Lane == AtomLaneKeywordUnitPositiveStats || plan.Lane == AtomLaneBodySingleAddTrait || plan.Lane == AtomLaneKeywordUnitEcActions || plan.Lane == AtomLaneHealFixed || plan.Lane == AtomLaneEcMultiAbility) return new AtomEngineSnapshot[0];
             return AtomSnapshotFromPlan(plan);
         }
 
@@ -5228,6 +5303,2535 @@ namespace RuleEngine
             StructuredAtomPlan plan;
             if (!TryCompileStructuredAtomPlan(card, out plan) || plan.Lane != AtomLaneKeywordUnitPositiveStats) return new AtomEngineSnapshot[0];
             return AtomSnapshotFromPlan(plan);
+        }
+        // ==========================================================================================
+        //  会话499 · v13：普通正文「单步 AddTrait（TbApplyTrait）」参数化 lane `body_single_addtrait`
+        //  适用：ca30 buffOthers · buffType=3 addTrait · 每行恰一步 AddTrait（无 AddStats/伤害/治疗/召唤/抽牌混合）。
+        //    A. 战术正文：cardType=20 · trigger0 ThisCardPlayed · targeted 与事实表一致 · 恰 1 ability（ab0）· 1..3 行；
+        //    B. 部队 Rally：cardType=0 · truth 相关 ability trigger=0（原版 ThisCardPlayed；卡面 Rally）· 关键词 "rally" 发射点
+        //       = 从手牌打出的该单位自己（原版 `BattleManager._ResolvePlayCardFromHand_d__447__MoveNext.c:1081` → `CardScript__ResolveCardPlayed` →
+        //       `RawCardScript__OnCardPlayedWithTarget`：thisCard==cardPlayed ⇒ TriggerAbilities(ThisCardPlayed=0, manager, thisCard=this, cardPlayed, targetCard)）；
+        //       carrier = 打出的单位自身（ta100 相邻锚点 = thisCard）、chosen = 玩家点定目标（Rally targeted 卡）；与 A 的区别只是载体/发射口，不另造规则。
+        //  不认卡号做执行；`_atomSingleAddTraitFacts` 只是每卡机读 canon 事实表（canon 原样登记，逐字比对）；执行体对全表同一套。
+        //  ⛔ 独立 lane：v1–v12 的编译分支/谓词/执行体/日志/计数/快照面逐字不动；本 lane 只在通用 StructuredAtomSnapshotForTest 排除名单出现 +
+        //     Atom 关键词入口前缀独立 rally 分支（旧绑定表不扩、TriggerBindingCount 仍 4）。
+        //
+        //  认领面（live truth + 机读 canon 固定事实表 + 逐格白名单 + 运行期投影；任一不符整卡不落到本 lane；仅运行期投影不符记 Drift）：
+        //    · 整卡 truth：cardType/hasActiveAbility/hasAlternativeAbility/targeted 与事实表；全部 ability 的 GtCanonAbility / 每行 GtCanonLogic 逐字等于事实表。
+        //      （TAU12 的 abilities[0] trigger46 Talent ca100 归既有 TalentGrant；本 lane 只执行其 abilities[1] trigger0 Rally 行，但整卡 canon 一并钉住。）
+        //    · 目标 ability 头：trigger=0=事实表 Trigger · triggerValue/priority/randomAbilityChoice/abilityContext=0 · acting/target/board/multiCount criteria 全缺席。
+        //    · 每待执行行（truth 行序）：chosenAbility=30 buffOthers · playersAffected∈{0,10}（ca30 不读；休眠）· furtherMultiplier∈{0,1}（恒等）·
+        //      chanceOfHappening=0 · checkIfCasterInPlay=0 · multiplier 缺席 · heal/handBuff/manaBuff 全中性。
+        //      damage/summon 为 ca30 不读的休眠残键：truth 原值只入 canon/运行期投影闸，⛔ 不掷骰/不伤害/不召唤（Flickerjump damage 1-3 type5 vo90、Path 2-4 type5、GOF64 0-0 type5；
+        //      TAU12 Rally 行 summon=[f279c5cf… Structural Analyzer] 与 TAU12/SAU47 休眠 buff 行同理）。
+        //      buff 恰为 AtomSingleAddTraitBuffWhy 封闭形状：buffType=3；trait ∈ {70 stealth, 350 blast, 390 flying, 460 flank, 480 vulnerable, 1120 shuriken}；
+        //      带值词（350 blast / 480 vulnerable / 1120 shuriken，与 TbIsValuedTrait 同口径）traitValue 必为正整数；纯存在词（70/390/460）traitValue 必为 0；
+        //      活动行四项属性增量全 0 且 VO 全 0；cost/random/newRace/triggerEnchantAnim/extrinsic/extrinsicVariable/permanentBuff/doNotStack/markOfChaos/daemonHost/mutation=0；
+        //      effectName/effectText 空、无附魔引用。时限复用 v7 白名单 AtomTimedBuffOnlyExpiryWhy：全0 永久 / 仅 untilEndOfTurn=1 / 仅 untilPlayerTurnStart=1（编码 0/1/2）。
+        //      四项属性残值（meleeAttackChange=2）只出现在 SAU47 未认领的 ca3 doOnlyVfx 兄弟行 —— 该行归 B14 免测证据、不执行；本 lane 的投影闸逐格钉住它（只入闸不施放）。
+        //    · 目标形状（truth targetCriteria 逐格；白名单解码 AtomSingleAddTraitDecodeCriteria；maxTargets/targetSelectMethod 恒 0 ⇒ 0 RNG）：
+        //        ta30  ：点定 chosen（GetTargets.c:192-207 只把 targetCard 入池即返；friendlyUnits/includeHero/includeMinions 等镜像格仅入闸/投影，不筛不裁）。
+        //        ta10  ：自动池：friendlyUnits/enemyUnits/includeHero/includeMinions 白名单；复用 B02 波3 唯一解算器 ResolveStructuredDamageHealWave3Targets
+        //                （carrier=null；TargetCriteriaEval.Matches 判阵营/include/关键词/trait；池序 PlayOrder；已死/残骸剔除）。
+        //        ta90  ：chosen 满足条件才生效：GetTargets.c:747-760 先入池 → FilterMethods.CheckIfMeetsCriteria 常规格；引擎唯一判据 TargetCriteriaEval.Matches（ta90 身份相符后继续常规筛；
+        //                含 MeetsTraitCriteria 当前 trait 表 → u.Has，静态/运行期授予都算）。chosen=null ⇒ 空表。
+        //        ta100 ：adjacentToSelfIfMeetsCriteria：GetTargets.c:1001-1009 pooled=GetAdjacentUnits(bm,param_3=thisCard) → 公共 CheckIfMeetsCriteria；
+        //                复用既有 ta100 唯一解算 TbResolveAdjacentTargetsByCriteria（thisCard=carrier；逐候选 Matches 含 ta100 相邻尾判 CandidateAdjacentTo）。仅部队 Rally 有载体。
+        //        ta110 ：adjacentToTargetIfMeetsCriteria：GetTargets.c:1046-1059 targetCard!=null ⇒ pooled=GetAdjacentUnits(bm,targetCard) → 公共筛；
+        //                复用 MobEvent300Rules.AdjacentUnits(ctx,chosen) 原序 + TargetCriteriaEval.Matches(thisCard=carrier/战术null, targetCard=chosen)。
+        //    · 运行期投影（AtomSingleAddTraitRuntimeProjectionWhy；只读 CardDef/CardDatabase/truth）：卡种/IsUnit/Targeted · TriggerAbilityIndices 整卡每行 Ab:Lg:Trigger:TriggerValue:Ca:Pa 等于 truth ·
+        //      TriggerAbilityRowsOf(0) = truth 全部 trigger0 行（逐行 Ab:Lg:Trigger:TriggerValue:Ca:Pa；含未认领兄弟行如 SAU47 lg1 ca3，本 lane 只执行事实表 OwnedLogic 子集）· AbilityTargetCriteriaAt(Ab,Lg) 36 格逐格等于解码规格 ·
+        //      AbilityBuffsOf 恰为 truth 全部 buffType!=0 行（Ab,Lg,非 handBuff 一一对应；活动 AddTrait 行走 AtomRuntimeSingleAddTraitRowOk；未认领兄弟行只做 truth 投影比对）·
+        //      全 truth 行 AbilityDamageAt 等于 truth.damage 投影（休眠，含 type5/vo90）· heal/mana 空 · AbilitySummonAt 等于 truth.summon 投影（TAU12 [f279…] 休眠）·
+        //      acting/level criteria 列已知为空 · ConditionsVersioned 且 Conditions 规范签名（AtomPosStatsConditionsSig）等于事实表登记（隐藏卡陷阱）。
+        //  原版证据（本轮亲读 d:/2/tools/decomp_full + d:/2/tools/cpp2il/out_il2csharp）：
+        //    · ca30 buffOthers：AbilityLogic__PlayAbility.c:1176-1224（每目标一次 AdjustCardEffect→AddEffect；不读 damage/summon/heal/handBuff/manaBuff/playersAffected）；
+        //      AdjustCardEffect.c:17-59 buffType3 不做数值折叠；CardScript__AddEffect.c:461-697 case3 只读 trait(+0x3c)/traitValue(+0x40)/时限位/extrinsic/合并键；
+        //      残骸 CardScript__AddEffect.c:159-170 对 buffType3 整条拒收（由 TbApplyTrait 原语判）。
+        //    · Rally(trigger0)：AbilityTrigger.cs:3 ThisCardPlayed=0；_ResolvePlayCardFromHand…:1081 → CardScript.cs:7970-7975 → RawCardScript.cs:798-816：thisCard==cardPlayed 且（!targeted 或 targetCard!=null）⇒
+        //      TriggerAbilities(ThisCardPlayed, manager, thisCard=自己, cardPlayed=自己, targetCard)；非点定战术 CardScript.cs:5881-5887 NonTargetSpellPlayed(this,this,0) 同口。
+        //    · 落状态全部复用唯一原语 TbApplyTrait（StructuredAbility_TraitBuff.cs）：永久 TbPerm→ApplyTraitEffect timingBits0 不建 TempBuff；EOT→timingBits1 + IsKeyword TempBuff{Owner=TargetOwner=施放者,UntilMyNextTurn=false}
+        //      回合末既有 EnqueueEndOfTurnEffectRemovals 撤；PTS→timingBits2 + UntilMyNextTurn=true 施放者下回合 Begin 撤；到期 ApplyTempBuffRemoval 只减本层/摘词。
+        //      共享点唯一扩动：TbTraitKeyOfNumber 纯增量 +`case 390: return "flying";`（flying 为纯存在词、内部层数 1；CardDef.Flying/TargetCriteriaEval.TraitNameOf(390) 同字）。⛔ 不新造存储/到期器/RNG。
+        //    · 带值词内部层数 = traitValue（shuriken1/blast3/vulnerable2；KwValue 相加）；纯存在词 stealth/flying/flank traitValue0 → 内部层数 1。
+        //  Synapse：战术正文路沿用 v4/v6/v7/v10 口径 —— 先按 truth 行序解齐全部目标表，chosen 或任一已解目标带 KeywordTable.Synapse ⇒ false 零计数零状态让回旧复读路。
+        //    部队 Rally 路沿用 v8/v12 口径：ca30 是触发时自动选邻近/目标池的部队能力，无友方战术复读；不做 Synapse 让路（TAU12/TL27 均非 Synapse 载体）。
+        //  计数（沿用 B492ATOM 原 kit，不新增名字）：executions 每卡每次执行 1 · steps 每认领 AddTrait 行 1（SAU47 只计 lg0；ca3 兄弟行归 B14）· buffed 每次 TbApplyTrait 成功 +1（每行每目标）·
+        //    declined 仅整卡合计 0 次成功 · applied/stunned 恒 0 · drift 仅运行期投影不符。fired=buffHits。0 RNG。
+        //  版本化只读审计：通用 StructuredAtomSnapshotForTest 对新 lane 返回空；v6–v12 专属面不看新 lane；新增 StructuredAtomOwnsBodySingleAddTraitForTest / StructuredAtomBodySingleAddTraitSnapshotForTest。
+        // ==========================================================================================
+
+        /// <summary>v13 单行真值规格（只读；执行只按真值字段，不认标签）。</summary>
+        sealed class AtomSingleAddTraitRowSpec
+        {
+            public string Shape;
+            public int Ta, FriendlyUnits, EnemyUnits, IncludeHero, IncludeMinions, IncludeRemnants, IncludeSelf, KeywordFilter, ExcludeRace, TraitsFilter, ExcludeTrait, MaxTargets, TargetSelectMethod;
+            public int TraitNumber, TraitValue, Expiry;
+        }
+
+        /// <summary>v13 每卡机读 canon 事实表（规则卡 wf_rulecard.py show 输出原样登记；⛔ 不手改字面量、不写执行分支）。</summary>
+        sealed class AtomSingleAddTraitFactEntry
+        {
+            public string CardId, Name, Keyword, ConditionsSig;
+            public int CardType, Targeted, Trigger, AbilityIndex, AbilityContext;
+            public int[] OwnedLogic;
+            public string[] AbilityCanons;
+            public string[][] LogicCanons;
+        }
+
+        /// <summary>v13 固定事实表（6 卡 9 行：可见 4 卡 5 行 SAU47/GOF64/TAU12/TL27；隐藏 2 卡 4 行 Flickerjump/Path of the Warrior）。</summary>
+        static readonly AtomSingleAddTraitFactEntry[] _atomSingleAddTraitFacts =
+        {
+            new AtomSingleAddTraitFactEntry
+            {   // Flickerjump · 隐藏 SaimHann 战术 · 0 费 targeted=1 · [ta30 chosen shuriken1 EOT] → [ta30 chosen flying EOT] → [ta90 chosen 有 stealth 者 flank 永久]（休眠 damage 1-3 type5 vo90；隐藏 nontarget cond canAttack）
+                CardId = "67adbc7f7bce2bd4c8f6937fab3134e5", Name = "Flickerjump", CardType = 20, Targeted = 1, Trigger = 0, AbilityIndex = 0, AbilityContext = 0, Keyword = null,
+                OwnedLogic = new[] { 0, 1, 2 },
+                AbilityCanons = new string[] { null },
+                LogicCanons = new[]
+                {
+                    new[]
+                    {
+                        "buff=buffType=3;trait=1120;traitValue=1;untilEndOfTurn=1;chosenAbility=30;damage=damageType=5;maxDamage=3;minDamage=1;valueOptions=90;targetCriteria=friendlyUnits=1;includeHero=1;includeMinions=1;targetsAffected=30",
+                        "buff=buffType=3;trait=390;untilEndOfTurn=1;chosenAbility=30;damage=damageType=5;maxDamage=3;minDamage=1;valueOptions=90;targetCriteria=friendlyUnits=1;includeHero=1;includeMinions=1;targetsAffected=30",
+                        "buff=buffType=3;trait=460;chosenAbility=30;damage=damageType=5;maxDamage=3;minDamage=1;valueOptions=90;targetCriteria=friendlyUnits=1;includeMinions=1;targetsAffected=90;traitsFilter=70",
+                    },
+                },
+                ConditionsSig = "{-3|0|nontarget|10|canAttack|0|-1|-1|-1|null|null|null|null|null}",
+            },
+            new AtomSingleAddTraitFactEntry
+            {   // Path of the Warrior · 隐藏 SaimHann 战术 · 2 费 targeted=0 · ta10 己方督军+全部部队 shuriken1 EOT（休眠 damage 2-4 type5；隐藏 cardtarget cond isWarlordOrVehicle）
+                CardId = "1bfe0893592c9dd40bed8d68d5d2b516", Name = "Path of the Warrior", CardType = 20, Targeted = 0, Trigger = 0, AbilityIndex = 0, AbilityContext = 0, Keyword = null,
+                OwnedLogic = new[] { 0 },
+                AbilityCanons = new string[] { null },
+                LogicCanons = new[]
+                {
+                    new[]
+                    {
+                        "buff=buffType=3;trait=1120;traitValue=1;untilEndOfTurn=1;chosenAbility=30;damage=damageType=5;maxDamage=4;minDamage=2;targetCriteria=friendlyUnits=1;includeHero=1;includeMinions=1;targetsAffected=10",
+                    },
+                },
+                ConditionsSig = "{-3|-1|cardtarget|275|isWarlordOrVehicle|0|-1|-1|-1|null|null|null|null|null}",
+            },
+            new AtomSingleAddTraitFactEntry
+            {   // SAU47 Curse of the Phaeron · 可见 Sautekh 战术 OverlordPower · 4 费 targeted=0 · lg0 ca30 ta10 敌方全部非残骸部队 vulnerable2 永久；lg1 ca3 doOnlyVfx 归 B14 免测证据（休眠 buff trait480 melee+2/tv0 只入投影不施放）
+                CardId = "SAU47", Name = "Curse of the Phaeron", CardType = 20, Targeted = 0, Trigger = 0, AbilityIndex = 0, AbilityContext = 0, Keyword = null,
+                OwnedLogic = new[] { 0 },
+                AbilityCanons = new string[] { null },
+                LogicCanons = new[]
+                {
+                    new[]
+                    {
+                        "buff=buffType=3;trait=480;traitValue=2;chosenAbility=30;targetCriteria=enemyUnits=1;includeMinions=1;targetsAffected=10",
+                        "buff=buffType=3;meleeAttackChange=2;trait=480;chosenAbility=3;targetCriteria=enemyUnits=1;includeMinions=1;targetsAffected=10",
+                    },
+                },
+                ConditionsSig = "none",
+            },
+            new AtomSingleAddTraitFactEntry
+            {   // GOF64 Pyromaniaks · 可见 Goff 战术 · 3 费 targeted=0 · ta10 己方督军+全部部队 blast3 EOT（休眠 damage 0-0 type5 vo0）
+                CardId = "GOF64", Name = "Pyromaniaks", CardType = 20, Targeted = 0, Trigger = 0, AbilityIndex = 0, AbilityContext = 0, Keyword = null,
+                OwnedLogic = new[] { 0 },
+                AbilityCanons = new string[] { null },
+                LogicCanons = new[]
+                {
+                    new[]
+                    {
+                        "buff=buffType=3;trait=350;traitValue=3;untilEndOfTurn=1;chosenAbility=30;damage=damageType=5;targetCriteria=friendlyUnits=1;includeHero=1;includeMinions=1;targetsAffected=10",
+                    },
+                },
+                ConditionsSig = "none",
+            },
+            new AtomSingleAddTraitFactEntry
+            {   // TAU12 Darkstrider · 可见 Tau 部队（Infantry kw5）· 3 费 targeted=0 · 整卡 [ab0 trigger46 Talent ca100 → Structural Analyzer 归既有 TalentGrant] + [ab1 trigger0 Rally ca30 ta100 相邻己方 Drone 部队 stealth 永久]（休眠 summon f279… 不召唤）
+                CardId = "TAU12", Name = "Darkstrider", CardType = 0, Targeted = 0, Trigger = 0, AbilityIndex = 1, AbilityContext = 0, Keyword = "rally",
+                OwnedLogic = new[] { 0 },
+                AbilityCanons = new string[] { "trigger=46", null },
+                LogicCanons = new[]
+                {
+                    new[]
+                    {
+                        "chosenAbility=100;summon=unitsToSummon=[\"f279c5cf1c3e16e4db6b9df4d941ad11\"]",
+                    },
+                    new[]
+                    {
+                        "buff=buffType=3;trait=70;chosenAbility=30;summon=unitsToSummon=[\"f279c5cf1c3e16e4db6b9df4d941ad11\"];targetCriteria=friendlyUnits=1;includeMinions=1;keywordFilter=30;targetsAffected=100",
+                    },
+                },
+                ConditionsSig = "none",
+            },
+            new AtomSingleAddTraitFactEntry
+            {   // TL27 Exocrine · 可见 Leviathan 部队（Monster kw15 · 静态 blast5/rally）· 8 费 targeted=1 · [ta30 chosen vulnerable2 永久] → [ta110 与 chosen 相邻的敌方非残骸部队 vulnerable2 永久]
+                CardId = "TL27", Name = "Exocrine", CardType = 0, Targeted = 1, Trigger = 0, AbilityIndex = 0, AbilityContext = 0, Keyword = "rally",
+                OwnedLogic = new[] { 0, 1 },
+                AbilityCanons = new string[] { null },
+                LogicCanons = new[]
+                {
+                    new[]
+                    {
+                        "buff=buffType=3;trait=480;traitValue=2;chosenAbility=30;targetCriteria=targetsAffected=30",
+                        "buff=buffType=3;trait=480;traitValue=2;chosenAbility=30;targetCriteria=enemyUnits=1;includeMinions=1;targetsAffected=110",
+                    },
+                },
+                ConditionsSig = "none",
+            },
+        };
+
+        static AtomSingleAddTraitFactEntry AtomSingleAddTraitFactOf(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            for (int i = 0; i < _atomSingleAddTraitFacts.Length; i++)
+                if (string.Equals(_atomSingleAddTraitFacts[i].CardId, id, StringComparison.Ordinal)) return _atomSingleAddTraitFacts[i];
+            return null;
+        }
+
+        /// <summary>v13 活动行 bt3 AddTrait 封闭判定：trait∈{70,350,390,460,480,1120}；带值词 tv>0、纯存在词 tv=0；时限按 AtomTimedBuffOnlyExpiryWhy；四增量全0；其余旗标/文本/附魔中性。返回 null=吻合。</summary>
+        static string AtomSingleAddTraitBuffWhy(CardAbilitiesTruth.BuffDto b, out int trait, out int traitValue, out int expiry)
+        {
+            trait = traitValue = expiry = 0;
+            if (b == null) return "buff 缺席";
+            if (b.buffType != 3) return "buffType=" + b.buffType + "≠3(addTrait)";
+            bool valued = b.trait == 350 || b.trait == 480 || b.trait == 1120;
+            bool presence = b.trait == 70 || b.trait == 390 || b.trait == 460;
+            if (!valued && !presence) return "trait=" + b.trait + " 不在 v13 封闭集合{70 stealth,350 blast,390 flying,460 flank,480 vulnerable,1120 shuriken}";
+            if (valued)
+            {
+                if (b.traitValue < 1) return "带值词 trait" + b.trait + " 的 traitValue=" + b.traitValue + " 必须为正";
+            }
+            else if (b.traitValue != 0) return "纯存在词 trait" + b.trait + " 的 traitValue=" + b.traitValue + "≠0";
+            int exp; string ewhy = AtomTimedBuffOnlyExpiryWhy(b, out exp); if (ewhy != null) return ewhy;
+            if (b.meleeAttackChange != 0 || b.rangeAttackChange != 0 || b.armourChange != 0 || b.healthChange != 0) return "活动 bt3 行带属性增量（本 lane 活动行四项必全 0；属性残值只在未认领兄弟行，仅入投影不施放）";
+            if (b.meleeAttackValueOptions != 0 || b.rangeAttackValueOptions != 0 || b.armourValueOptions != 0 || b.healthValueOptions != 0) return "属性增量带 valueOptions 动态取值";
+            if (b.costChange != 0 || b.costValueOptions != 0 || b.randomValueChange != 0) return "夹带费用/随机增量";
+            if (b.newRace != 0 || b.triggerEnchantAnim != 0 || b.extrinsic != 0 || b.extrinsicVariable != 0) return "夹带 newRace/triggerEnchantAnim/extrinsic 旗标";
+            if (b.permanentBuff != 0 || b.doNotStack != 0 || b.markOfChaosType != 0 || b.daemonHostType != 0 || b.mutationType != 0) return "夹带 permanentBuff/doNotStack/markOfChaos/daemonHost/mutation 旗标";
+            if (!string.IsNullOrEmpty(b.effectName) || !string.IsNullOrEmpty(b.effectText)) return "夹带 effectName/effectText";
+            if (b.enchantment != null && (b.enchantment.m_FileID != 0 || b.enchantment.m_PathID != 0)) return "夹带 enchantment 引用";
+            trait = b.trait; traitValue = b.traitValue; expiry = exp;
+            return null;
+        }
+
+        /// <summary>v13 形状审计标签（只读快照/日志用；执行只按真值字段，不认标签）。</summary>
+        static string AtomSingleAddTraitShapeLabel(AtomSingleAddTraitRowSpec r)
+        {
+            if (r == null) return null;
+            if (r.Ta == 30) return "ta30_chosen";
+            var sb = new StringBuilder("ta").Append(r.Ta);
+            if (r.Ta == 100) sb.Append("_adjacent_self"); else if (r.Ta == 110) sb.Append("_adjacent_target");
+            if (r.FriendlyUnits != 0) sb.Append("_friendly");
+            if (r.EnemyUnits != 0) sb.Append("_enemy");
+            if (r.IncludeHero != 0) sb.Append("_hero");
+            if (r.IncludeMinions != 0) sb.Append("_minions");
+            if (r.IncludeRemnants != 0) sb.Append("_remnants");
+            if (r.KeywordFilter != 0) sb.Append("_kw").Append(r.KeywordFilter);
+            if (r.TraitsFilter != 0) sb.Append("_trait").Append(r.TraitsFilter);
+            if (r.ExcludeTrait != 0) sb.Append("_excludeTrait");
+            if (r.ExcludeRace != 0) sb.Append("_excludeRace");
+            if (r.MaxTargets != 0) sb.Append("_max").Append(r.MaxTargets);
+            return sb.ToString();
+        }
+
+        /// <summary>v13 truth 目标 criteria 参数化白名单解码（ta30 点定 / ta10 自动池 / ta90 chosen 过筛 / ta100 自身相邻 / ta110 chosen 相邻）。返回 null=吻合并写 sp。</summary>
+        static string AtomSingleAddTraitDecodeCriteria(CardAbilitiesTruth.CriteriaDto c, AtomSingleAddTraitRowSpec sp)
+        {
+            if (c == null) return "targetCriteria 缺席";
+            if (sp == null) return "内部 spec 为空";
+            if (c.includeSpells != 0 || c.includeWhispers != 0 || c.includeWeapons != 0 || c.includeHeroParts != 0 || c.includeSelf != 0) return "夹带 spells/whispers/weapons/heroParts/includeSelf";
+            if (c.includeRemnants != 0) return "includeRemnants=" + c.includeRemnants + "≠0（本 lane 不含残骸目标）";
+            if (c.excludeNotSelf != 0 || c.excludeSimilarCards != 0 || c.excludeTargetted != 0 || c.excludeFriendlyHero != 0 || c.excludeEnemyHero != 0) return "夹带其它 exclude 旗标";
+            if (c.chosenArmy != 0 || c.armyFilter != 0) return "夹带 chosenArmy/armyFilter";
+            if (c.excludeRace != 0) return "excludeRace=" + c.excludeRace + "≠0（本 lane 无排除关键词形状）";
+            if (c.conditionsFilter != 0 || c.excludeCondition != 0) return "夹带 conditionsFilter/excludeCondition";
+            if (c.maxTargets != 0) return "maxTargets=" + c.maxTargets + "≠0（本 lane 不裁不掷）";
+            if (c.targetSelectMethod != 0) return "targetSelectMethod=" + c.targetSelectMethod + "≠0";
+            if (c.attackFilter != 0 || c.attackFilterOption != 0 || c.currentHealthFilter != 0 || c.currentHealthFilterOption != 0
+                || c.manaCostFilter != 0 || c.manaCostFilterOption != 0 || c.rarityFilter != 0 || c.rarityFilterOption != 0
+                || c.spellType != 0 || c.selectFromChooseResolution != 0) return "夹带其它筛选维度";
+            if (c.filterSpecificCards != null && c.filterSpecificCards.Length > 0) return "filterSpecificCards 非空";
+            if (c.excludeEnchantments != null && c.excludeEnchantments.Length > 0) return "excludeEnchantments 非空";
+            if (c.playerTurn != 0 || c.countOptions != 0 || c.triggerIf != 0 || c.referenceValue != 0) return "夹带 board-only 标量";
+            if (c.countCriteria != null && !TruthCriteriaAbsent(c.countCriteria.ToCriteriaDto())) return "夹带 countCriteria";
+            if (c.friendlyUnits != 0 && c.friendlyUnits != 1) return "friendlyUnits=" + c.friendlyUnits + " 不在{0,1}";
+            if (c.enemyUnits != 0 && c.enemyUnits != 1) return "enemyUnits=" + c.enemyUnits + " 不在{0,1}";
+            if (c.includeHero != 0 && c.includeHero != 1) return "includeHero=" + c.includeHero + " 不在{0,1}";
+            if (c.includeMinions != 0 && c.includeMinions != 1) return "includeMinions=" + c.includeMinions + " 不在{0,1}";
+            if (c.keywordFilter < 0) return "keywordFilter=" + c.keywordFilter + " 为负";
+            if (c.traitsFilter < 0) return "traitsFilter=" + c.traitsFilter + " 为负";
+            if (c.excludeTrait != 0) return "excludeTrait=" + c.excludeTrait + "≠0（本 lane 无排除 trait 形状）";
+            int ta = c.targetsAffected;
+            if (ta != 30 && ta != 10 && ta != 90 && ta != 100 && ta != 110) return "targetsAffected=" + ta + " 不在{10,30,90,100,110}";
+            if (ta == 10 && (c.includeHero | c.includeMinions) == 0) return "ta10 不带 hero/minions 任一（空池形状）";
+            if ((ta == 90 || ta == 100 || ta == 110) && (c.includeHero | c.includeMinions) == 0) return "ta" + ta + " 不带 hero/minions 任一（空池形状）";
+            sp.Ta = ta; sp.FriendlyUnits = c.friendlyUnits; sp.EnemyUnits = c.enemyUnits; sp.IncludeHero = c.includeHero; sp.IncludeMinions = c.includeMinions;
+            sp.IncludeRemnants = 0; sp.IncludeSelf = 0; sp.KeywordFilter = c.keywordFilter; sp.ExcludeRace = 0; sp.TraitsFilter = c.traitsFilter; sp.ExcludeTrait = 0;
+            sp.MaxTargets = c.maxTargets; sp.TargetSelectMethod = 0;
+            return null;
+        }
+
+        /// <summary>v13 truth 单行逐格解码：ca30 buffOthers + AddTrait 封闭形状 + 白名单目标形状；damage/summon 只作休眠残键。返回 null=吻合。</summary>
+        static string AtomSingleAddTraitRowTruthWhy(CardAbilitiesTruth.LogicDto lg, out AtomSingleAddTraitRowSpec spec)
+        {
+            spec = null;
+            if (lg == null) return "logic 行缺席";
+            if (lg.chosenAbility != 30) return "chosenAbility=" + lg.chosenAbility + "≠30(buffOthers)";
+            if (lg.playersAffected != 0 && lg.playersAffected != 10) return "playersAffected=" + lg.playersAffected + " 不在{0,10}";
+            if (lg.furtherMultiplier != 0 && lg.furtherMultiplier != 1) return "furtherMultiplier=" + lg.furtherMultiplier + " 不在{0,1}";
+            if (lg.chanceOfHappening != 0) return "chanceOfHappening=" + lg.chanceOfHappening + "≠0";
+            if (lg.checkIfCasterInPlay != 0) return "checkIfCasterInPlay=" + lg.checkIfCasterInPlay + "≠0";
+            if (!TruthCriteriaAbsent(lg.multiplier)) return "multiplier 非缺席（动态倍率不归本 lane）";
+            if (!PilotTruthHealNeutral(lg.heal) || !PilotTruthHandBuffNeutral(lg.handBuff) || !PilotTruthManaNeutral(lg.manaBuff)) return "heal/handBuff/manaBuff 非中性";
+            var sp = new AtomSingleAddTraitRowSpec();
+            int tr, tv, exp;
+            string bwhy = AtomSingleAddTraitBuffWhy(lg.buff, out tr, out tv, out exp);
+            if (bwhy != null) return "AddTrait：" + bwhy;
+            string cwhy = AtomSingleAddTraitDecodeCriteria(lg.targetCriteria, sp);
+            if (cwhy != null) return cwhy;
+            sp.TraitNumber = tr; sp.TraitValue = tv; sp.Expiry = exp;
+            sp.Shape = AtomSingleAddTraitShapeLabel(sp);
+            spec = sp;
+            return null;
+        }
+
+        /// <summary>v13 运行期 36 格投影：逐格等于 truth 行解码规格（普通卡 playerTurn=-1 哨兵容许；空数组 null/[] 等价）。</summary>
+        static bool AtomSingleAddTraitRuntimeCriteriaOk(CardDef.CountSetSpec s, AtomSingleAddTraitRowSpec r)
+        {
+            if (s == null || r == null) return false;
+            if ((s.FilterSpecificCardIds != null && s.FilterSpecificCardIds.Length > 0) || (s.ExcludeEnchantmentIds != null && s.ExcludeEnchantmentIds.Length > 0)) return false;
+            if (s.PlayerTurn != -1 && s.PlayerTurn != 0) return false;
+            return s.TargetsAffected == r.Ta && s.FriendlyUnits == r.FriendlyUnits && s.EnemyUnits == r.EnemyUnits && s.IncludeHero == r.IncludeHero && s.IncludeMinions == r.IncludeMinions && s.IncludeRemnants == r.IncludeRemnants
+                && s.IncludeSpells == 0 && s.IncludeWhispers == 0 && s.IncludeWeapons == 0 && s.IncludeHeroParts == 0 && s.IncludeSelf == 0
+                && s.ExcludeNotSelf == 0 && s.ExcludeSimilarCards == 0 && s.ExcludeTargetted == 0 && s.ExcludeFriendlyHero == 0 && s.ExcludeEnemyHero == 0
+                && s.ChosenArmy == 0 && s.ArmyFilter == 0 && s.KeywordFilter == r.KeywordFilter && s.ExcludeRace == 0 && s.TraitsFilter == r.TraitsFilter && s.ExcludeTrait == 0
+                && s.MaxTargets == 0 && s.TargetSelectMethod == 0
+                && s.AttackFilter == 0 && s.AttackFilterOption == 0 && s.CurrentHealthFilter == 0 && s.CurrentHealthFilterOption == 0
+                && s.ManaCostFilter == 0 && s.ManaCostFilterOption == 0 && s.RarityFilter == 0 && s.RarityFilterOption == 0
+                && s.SpellType == 0 && s.SelectFromChooseResolution == 0;
+        }
+
+        /// <summary>v13 运行期活动 AddTrait 行逐格核对（Ab/Lg/buffType3/trait/traitValue/四增量全0/旗标中性/五 until* 位=到期编码/无附魔）。</summary>
+        static bool AtomRuntimeSingleAddTraitRowOk(CardDatabase.AbilityBuffSpec b, int expectedAb, int expectedLg, AtomSingleAddTraitRowSpec r)
+        {
+            if (b == null || r == null) return false;
+            if (b.Ab != expectedAb || b.Lg != expectedLg || b.IsHandBuff) return false;
+            if (b.BuffType != 3 || b.Trait != r.TraitNumber || b.TraitValue != r.TraitValue || b.NewRace != 0) return false;
+            if (b.MeleeAttackChange != 0 || b.RangeAttackChange != 0 || b.ArmourChange != 0 || b.HealthChange != 0) return false;
+            if (b.MeleeAttackValueOptions != 0 || b.RangeAttackValueOptions != 0 || b.ArmourValueOptions != 0 || b.HealthValueOptions != 0) return false;
+            if (b.CostChange != 0 || b.CostValueOptions != 0 || b.RandomValueChange != 0) return false;
+            if (b.PermanentBuff != 0 || b.DoNotStack != 0 || b.MarkOfChaosType != 0 || b.DaemonHostType != 0 || b.MutationType != 0) return false;
+            if (b.Extrinsic != 0 || b.ExtrinsicVariable != 0) return false;
+            if (!AtomTimedBuffOnlyRuntimeUntilOk(b.UntilEndOfTurn, b.UntilPlayerTurnStart, b.UntilEnemyTurnStart, b.UntilFollowingPlayerTurnStart, b.UntilNextAttack, r.Expiry)) return false;
+            if (!string.IsNullOrEmpty(b.EnchantmentId) || b.EnchantmentPathId != 0) return false;
+            return true;
+        }
+
+        /// <summary>v13 未认领兄弟行（SAU47 lg1 ca3 doOnlyVfx）的休眠 buff 投影比对：runtime 每格等于 truth（含 dormant melee+2），⛔ 不执行。</summary>
+        static string AtomSingleAddTraitRuntimeDormantBuffWhy(CardDatabase.AbilityBuffSpec b, int ab, int lg, CardAbilitiesTruth.BuffDto t)
+        {
+            if (b == null || t == null) return "v13 runtime abilityBuffs(ab" + ab + ",lg" + lg + ") 映射缺失";
+            if (b.Ab != ab || b.Lg != lg || b.IsHandBuff) return "v13 runtime abilityBuffs(ab" + ab + ",lg" + lg + ") Ab/Lg/hand 标记不符";
+            if (b.BuffType != t.buffType || b.Trait != t.trait || b.TraitValue != t.traitValue || b.NewRace != t.newRace) return "v13 runtime abilityBuffs(ab" + ab + ",lg" + lg + ") 类型/trait 与 truth 休眠投影不一致";
+            if (b.MeleeAttackChange != t.meleeAttackChange || b.MeleeAttackValueOptions != t.meleeAttackValueOptions || b.RangeAttackChange != t.rangeAttackChange || b.RangeAttackValueOptions != t.rangeAttackValueOptions) return "v13 runtime abilityBuffs(ab" + ab + ",lg" + lg + ") melee/range 与 truth 休眠投影不一致";
+            if (b.ArmourChange != t.armourChange || b.ArmourValueOptions != t.armourValueOptions || b.HealthChange != t.healthChange || b.HealthValueOptions != t.healthValueOptions) return "v13 runtime abilityBuffs(ab" + ab + ",lg" + lg + ") armour/health 与 truth 休眠投影不一致";
+            if (b.CostChange != t.costChange || b.CostValueOptions != t.costValueOptions || b.RandomValueChange != t.randomValueChange) return "v13 runtime abilityBuffs(ab" + ab + ",lg" + lg + ") cost/random 与 truth 不一致";
+            if (b.PermanentBuff != t.permanentBuff || b.DoNotStack != t.doNotStack || b.MarkOfChaosType != t.markOfChaosType || b.DaemonHostType != t.daemonHostType || b.MutationType != t.mutationType) return "v13 runtime abilityBuffs(ab" + ab + ",lg" + lg + ") 旗标与 truth 不一致";
+            if (b.Extrinsic != t.extrinsic || b.ExtrinsicVariable != t.extrinsicVariable) return "v13 runtime abilityBuffs(ab" + ab + ",lg" + lg + ") extrinsic 与 truth 不一致";
+            if (b.UntilEndOfTurn != t.untilEndOfTurn || b.UntilPlayerTurnStart != t.untilPlayerTurnStart || b.UntilEnemyTurnStart != t.untilEnemyTurnStart || b.UntilFollowingPlayerTurnStart != t.untilFollowingPlayerTurnStart || b.UntilNextAttack != t.untilNextAttack) return "v13 runtime abilityBuffs(ab" + ab + ",lg" + lg + ") until* 与 truth 不一致";
+            if (!string.IsNullOrEmpty(b.EnchantmentId) || b.EnchantmentPathId != 0) return "v13 runtime abilityBuffs(ab" + ab + ",lg" + lg + ") 夹带附魔引用";
+            if (t.triggerEnchantAnim != 0 || !string.IsNullOrEmpty(t.effectName) || !string.IsNullOrEmpty(t.effectText)) return "v13 truth 休眠 buff 行带不该有的表现/文本载荷";
+            return null;
+        }
+
+        /// <summary>v13 休眠召唤投影：runtime abilitySummon 与 truth.summon 逐格相同（缺省/全零 ⇒ 中性占位；TAU12 [f279…] 照真值入闸，⛔ 不召唤）。</summary>
+        static string AtomSingleAddTraitRuntimeSummonWhy(CardDef.AbilitySummonSpec s, CardAbilitiesTruth.SummonDto t, int ab, int lg)
+        {
+            if (s == null) return "v13 runtime abilitySummon(" + ab + "," + lg + ") 缺失/未知";
+            if (s.Ab != ab || s.Lg != lg) return "v13 runtime abilitySummon(" + ab + "," + lg + ") Ab/Lg 占位不符";
+            int enemy = t != null ? t.isForEnemy : 0, createAt = t != null ? t.createAtPos : 0, moveTo = t != null ? t.moveToPos : 0;
+            int all = t != null ? t.summonAllTargets : 0, choose = t != null ? t.chooseCardInPlay : 0, keep = t != null ? t.keepEffects : 0, cem = t != null ? t.shouldRemoveFromCemetery : 0;
+            if (s.IsForEnemy != enemy || s.CreateAtPos != createAt || s.MoveToPos != moveTo || s.SummonAllTargets != all || s.ChooseCardInPlay != choose || s.KeepEffects != keep || s.ShouldRemoveFromCemetery != cem)
+                return "v13 runtime abilitySummon(" + ab + "," + lg + ") 旗标与 truth 投影不一致";
+            string[] tu = t != null ? t.unitsToSummon : null;
+            int tn = tu != null ? tu.Length : 0;
+            int sn = s.UnitsToSummon != null ? s.UnitsToSummon.Length : 0;
+            if (sn != tn) return "v13 runtime abilitySummon(" + ab + "," + lg + ") unitsToSummon 个数 " + sn + "≠truth " + tn;
+            for (int k = 0; k < tn; k++)
+                if (!string.Equals(s.UnitsToSummon[k], tu[k], StringComparison.Ordinal)) return "v13 runtime abilitySummon(" + ab + "," + lg + ") unitsToSummon[" + k + "] 与 truth 不一致";
+            return null;
+        }
+
+        /// <summary>v13 运行期投影闸（只读 CardDef/CardDatabase/truth）。返回 null=全符；否则给 Drift 原因。</summary>
+        static string AtomSingleAddTraitRuntimeProjectionWhy(CardDef card, CardAbilitiesTruth.CardDto tc, AtomSingleAddTraitRowSpec[] specs, AtomSingleAddTraitFactEntry entry)
+        {
+            if (entry == null || specs == null || entry.OwnedLogic == null || specs.Length != entry.OwnedLogic.Length) return "v13 内部事实表/规格不一致";
+            int n = specs.Length;
+            if (n < 1 || n > AtomSingleAddTraitMaxRows) return "v13 行数 " + n + " 越界";
+            if (card == null || tc == null || tc.abilities == null) return "v13 runtime/truth 为空";
+            if (card.CardType != entry.CardType || card.IsUnit != (entry.CardType == 0)) return "v13 runtime 卡种 cardType=" + card.CardType + " isUnit=" + card.IsUnit + " 与事实表 " + entry.CardType + " 不一致";
+            if (card.Targeted != entry.Targeted) return "v13 runtime Targeted=" + card.Targeted + " 与事实表 targeted=" + entry.Targeted + " 不一致";
+            if (entry.AbilityIndex < 0 || entry.AbilityIndex >= tc.abilities.Length || tc.abilities[entry.AbilityIndex] == null) return "v13 事实表 AbilityIndex 越界";
+            // ── 整卡 TriggerAbilityIndices = truth 全部 (ab,lg) 行的 Ab:Lg:Trigger:TriggerValue:Ca:Pa ──
+            var all = card.TriggerAbilityIndices;
+            if (all == null) return "v13 runtime TriggerAbilityIndices 未知（旧表）";
+            var expIdx = new List<string>(8);
+            for (int ai = 0; ai < tc.abilities.Length; ai++)
+            {
+                var ab0 = tc.abilities[ai];
+                if (ab0 == null || ab0.logic == null) return "v13 truth abilities[" + ai + "] 结构异常";
+                for (int li = 0; li < ab0.logic.Length; li++)
+                {
+                    var lg0 = ab0.logic[li];
+                    if (lg0 == null) return "v13 truth abilities[" + ai + "].logic[" + li + "] 为 null";
+                    expIdx.Add(ai + ":" + li + ":" + ab0.trigger + ":" + ab0.triggerValue + ":" + lg0.chosenAbility + ":" + lg0.playersAffected);
+                }
+            }
+            if (all.Length != expIdx.Count) return "v13 runtime TriggerAbilityIndices 行数=" + all.Length + "≠truth " + expIdx.Count;
+            for (int i = 0; i < expIdx.Count; i++)
+            {
+                var ar = all[i];
+                if (ar == null) return "v13 runtime TriggerAbilityIndices[" + i + "] 为空";
+                string sig = ar.Ab + ":" + ar.Lg + ":" + ar.Trigger + ":" + ar.TriggerValue + ":" + ar.Ca + ":" + ar.Pa;
+                if (!string.Equals(sig, expIdx[i], StringComparison.Ordinal)) return "v13 runtime TriggerAbilityIndices[" + i + "]=" + sig + " 与 truth " + expIdx[i] + " 不一致";
+            }
+            // ── TriggerAbilityRowsOf(0) = truth 全部 trigger0 行（含未认领兄弟行，如 SAU47 lg1 ca3；本 lane 只执行 OwnedLogic 子集） ──
+            var rows = card.TriggerAbilityRowsOf(entry.Trigger);
+            var expRows = new List<string>(8);
+            for (int ai = 0; ai < tc.abilities.Length; ai++)
+            {
+                var ab0 = tc.abilities[ai];
+                if (ab0.trigger != entry.Trigger) continue;
+                for (int li = 0; li < ab0.logic.Length; li++)
+                {
+                    var lg0 = ab0.logic[li];
+                    expRows.Add(ai + ":" + li + ":" + ab0.trigger + ":" + ab0.triggerValue + ":" + lg0.chosenAbility + ":" + lg0.playersAffected);
+                }
+            }
+            if (rows == null || rows.Length != expRows.Count) return "v13 runtime TriggerAbilityRowsOf(" + entry.Trigger + ") 行数=" + (rows == null ? "null" : rows.Length.ToString()) + "≠truth " + expRows.Count;
+            for (int i = 0; i < expRows.Count; i++)
+            {
+                var rr = rows[i];
+                if (rr == null) return "v13 runtime TriggerAbilityRowsOf(" + entry.Trigger + ")[" + i + "] 为空";
+                string rsig = rr.Ab + ":" + rr.Lg + ":" + rr.Trigger + ":" + rr.TriggerValue + ":" + rr.Ca + ":" + rr.Pa;
+                if (!string.Equals(rsig, expRows[i], StringComparison.Ordinal)) return "v13 runtime TriggerAbilityRowsOf(" + entry.Trigger + ")[" + i + "]=" + rsig + " 与 truth " + expRows[i] + " 不一致";
+            }
+            var ownAb = tc.abilities[entry.AbilityIndex];
+            for (int k = 0; k < n; k++)
+            {
+                int li = entry.OwnedLogic[k]; var sp = specs[k];
+                if (sp == null || li < 0 || li >= ownAb.logic.Length || ownAb.logic[li] == null) return "v13 事实表 OwnedLogic[" + k + "]= " + li + " 越界";
+                if (ownAb.trigger != entry.Trigger) return "v13 事实表 OwnedLogic 所属 ability trigger 与 Trigger 不一致";
+            }
+            // ── 36 格逐格 ──
+            if (!card.AbilityTargetCriteriaVersioned) return "v13 runtime abilityTargetCriteria 未知（旧表）";
+            for (int k = 0; k < n; k++)
+            {
+                int li = entry.OwnedLogic[k]; var sp = specs[k];
+                if (!AtomSingleAddTraitRuntimeCriteriaOk(card.AbilityTargetCriteriaAt(entry.AbilityIndex, li), sp))
+                    return "v13 runtime AbilityTargetCriteriaAt(" + entry.AbilityIndex + "," + li + ") 与 truth 行" + li + " 形状(" + sp.Shape + ")不一致";
+            }
+            // ── abilityBuffs：truth 全部 buffType!=0 行都必须有且仅有一条 runtime 投影 ──
+            var buffs = CardDatabase.AbilityBuffsOf(card);
+            if (buffs == null) return "v13 runtime abilityBuffs 未知（旧表）";
+            var expBuffs = new List<int[]>(8);
+            for (int ai = 0; ai < tc.abilities.Length; ai++)
+            {
+                var ab1 = tc.abilities[ai];
+                for (int li = 0; li < ab1.logic.Length; li++)
+                {
+                    var b0 = ab1.logic[li].buff;
+                    if (b0 != null && b0.buffType != 0) expBuffs.Add(new[] { ai, li });
+                }
+            }
+            if (buffs.Count != expBuffs.Count) return "v13 runtime abilityBuffs 行数=" + buffs.Count + "≠truth 非零载荷行数 " + expBuffs.Count;
+            var used = new bool[buffs.Count];
+            for (int e = 0; e < expBuffs.Count; e++)
+            {
+                int ai = expBuffs[e][0], li = expBuffs[e][1];
+                int found = -1;
+                for (int q = 0; q < buffs.Count; q++)
+                {
+                    var bq = buffs[q];
+                    if (!used[q] && bq != null && bq.Ab == ai && bq.Lg == li) { found = q; break; }
+                }
+                if (found < 0) return "v13 runtime abilityBuffs 缺 truth 行(ab" + ai + ",lg" + li + ")";
+                used[found] = true;
+                var b = buffs[found]; var tb = tc.abilities[ai].logic[li].buff;
+                int kOwned = -1;
+                if (ai == entry.AbilityIndex) for (int k = 0; k < n; k++) if (entry.OwnedLogic[k] == li) kOwned = k;
+                if (kOwned >= 0)
+                {
+                    if (!AtomRuntimeSingleAddTraitRowOk(b, ai, li, specs[kOwned]))
+                        return "v13 runtime abilityBuffs(ab" + ai + ",lg" + li + ") 与 truth 活动 AddTrait 行逐格不符（type=" + b.BuffType + " trait=" + b.Trait + " tv=" + b.TraitValue + " melee=" + b.MeleeAttackChange + " hand=" + b.IsHandBuff + "）";
+                }
+                else
+                {
+                    string dwy = AtomSingleAddTraitRuntimeDormantBuffWhy(b, ai, li, tb);
+                    if (dwy != null) return dwy;
+                }
+            }
+            // ── damage/heal/mana/summon：整卡全部 truth 行逐行投影（休眠只入闸） ──
+            for (int ai = 0; ai < tc.abilities.Length; ai++)
+            {
+                var ab2 = tc.abilities[ai];
+                for (int li = 0; li < ab2.logic.Length; li++)
+                {
+                    var lg = ab2.logic[li];
+                    var d = card.AbilityDamageAt(ai, li);
+                    int emin = lg.damage != null ? lg.damage.minDamage : 0, emax = lg.damage != null ? lg.damage.maxDamage : 0;
+                    int etype = lg.damage != null ? lg.damage.damageType : 0, evo = lg.damage != null ? lg.damage.valueOptions : 0;
+                    if (d == null || d.Ab != ai || d.Lg != li || d.Min != emin || d.Max != emax || d.Type != etype || d.ValueOptions != evo)
+                        return "v13 runtime abilityDamage(" + ai + "," + li + ") 与 truth 休眠投影不一致（ca30 不读，仅入闸）";
+                    if (card.AbilityHealAt(ai, li) != null) return "v13 runtime abilityHeal(" + ai + "," + li + ") 非空（truth 无治疗载荷）";
+                    if (card.AbilityManaBuffAt(ai, li) != null) return "v13 runtime abilityMana(" + ai + "," + li + ") 非空（truth 无能量载荷）";
+                    string swhy = AtomSingleAddTraitRuntimeSummonWhy(card.AbilitySummonAt(ai, li), lg.summon, ai, li);
+                    if (swhy != null) return swhy;
+                }
+            }
+            if (!card.HasAbilityDamage || !card.HasAbilityHeal || !card.HasAbilityManaBuff || !card.HasAbilitySummon) return "v13 runtime 载荷列未知（旧表）";
+            if (card.AbilityHealSole() != null || card.AbilityManaBuffSole() != null) return "v13 runtime abilityHeal/abilityMana 有行（truth 无载荷）";
+            if (!card.AbilityActingCriteriaVersioned || card.AbilityActingCriteriaRowCount != 0 || card.AbilityActingCriteriaAt(0) != null) return "v13 runtime abilityActingCriteria 非空/未知（truth 缺席）";
+            if (!card.AbilityLevelCriteriaVersioned || card.AbilityLevelCriteriaRowCount != 0 || card.AbilityLevelCriteriaAt(0) != null) return "v13 runtime abilityLevelCriteria 非空/未知（truth 缺席）";
+            if (!card.ConditionsVersioned || card.Conditions == null) return "v13 runtime unitConditions 未知（旧表）";
+            string csig = AtomPosStatsConditionsSig(card);
+            if (!string.Equals(csig, entry.ConditionsSig ?? "none", StringComparison.Ordinal)) return "v13 runtime unitConditions 与固定事实表不一致（实得 " + csig + "）";
+            return null;
+        }
+
+        /// <summary>v13 整卡 truth canon 闸：全部 ability 的 GtCanonAbility + 每行 GtCanonLogic 逐字等于事实表；卡种/targeted 同事实表。</summary>
+        static bool AtomSingleAddTraitWholeTruthMatches(CardAbilitiesTruth.CardDto tc, AtomSingleAddTraitFactEntry entry)
+        {
+            if (tc == null || entry == null) return false;
+            if (tc.cardType != entry.CardType || tc.hasActiveAbility != 0 || tc.hasAlternativeAbility != 0 || tc.targeted != entry.Targeted) return false;
+            var abils = tc.abilities;
+            if (abils == null || entry.AbilityCanons == null || entry.LogicCanons == null || abils.Length != entry.AbilityCanons.Length || abils.Length != entry.LogicCanons.Length) return false;
+            for (int a = 0; a < abils.Length; a++)
+            {
+                var ab = abils[a];
+                if (ab == null) return false;
+                if (!string.Equals(GtCanonAbility(ab) ?? "", entry.AbilityCanons[a] ?? "", StringComparison.Ordinal)) return false;
+                var lgs = ab.logic; var want = entry.LogicCanons[a];
+                if (lgs == null || want == null || lgs.Length != want.Length) return false;
+                for (int l = 0; l < lgs.Length; l++)
+                {
+                    if (lgs[l] == null) return false;
+                    if (!string.Equals(GtCanonLogic(lgs[l]) ?? "", want[l] ?? "", StringComparison.Ordinal)) return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>v13 编译公共体：事实表 canon 逐字命中 → 目标 ability 头/逐行逐格 → 运行期投影。truth/canon 不符静默 false 零 Drift；仅运行期投影不符记 Drift。</summary>
+        static bool TryCompileSingleAddTraitPlan(CardDef card, CardAbilitiesTruth.CardDto tc, int expectedCardType, out StructuredAtomPlan plan)
+        {
+            plan = null;
+            if (card == null || tc == null) return false;
+            var entry = AtomSingleAddTraitFactOf(card.Id);
+            if (entry == null || entry.CardType != expectedCardType) return false;       // 不在事实表/卡种不符：静默 false（零计数零 Drift）
+            if (!AtomSingleAddTraitWholeTruthMatches(tc, entry)) return false;
+            var ab = tc.abilities[entry.AbilityIndex];
+            if (entry.AbilityIndex < 0 || entry.AbilityIndex >= tc.abilities.Length || ab == null) return false;
+            if (ab.trigger != entry.Trigger || ab.triggerValue != 0 || ab.priority != 0 || ab.randomAbilityChoice != 0 || ab.abilityContext != entry.AbilityContext) return false;
+            if (!TruthCriteriaAbsent(ab.actingCardCriteria) || !TruthCriteriaAbsent(ab.targetCriteria) || !TruthCriteriaAbsent(ab.boardCriteria) || !TruthCriteriaAbsent(ab.multiCountCriteria)) return false;
+            var lgs = ab.logic;
+            if (lgs == null || entry.OwnedLogic == null) return false;
+            int n = entry.OwnedLogic.Length;
+            if (n < 1 || n > AtomSingleAddTraitMaxRows) return false;
+            var specs = new AtomSingleAddTraitRowSpec[n];
+            for (int k = 0; k < n; k++)
+            {
+                int li = entry.OwnedLogic[k];
+                if (li < 0 || li >= lgs.Length || lgs[li] == null) return false;
+                if (k > 0 && li <= entry.OwnedLogic[k - 1]) return false;
+                AtomSingleAddTraitRowSpec sp;
+                if (AtomSingleAddTraitRowTruthWhy(lgs[li], out sp) != null || sp == null) return false;
+                if (string.IsNullOrEmpty(TbTraitKeyOfNumber(sp.TraitNumber))) return false;
+                if (sp.Ta == 10 && entry.CardType != 20) return false;
+                if (sp.Ta == 100 && entry.CardType != 0) return false;
+                specs[k] = sp;
+            }
+            string rwhy = AtomSingleAddTraitRuntimeProjectionWhy(card, tc, specs, entry);
+            if (rwhy != null) { _atomKit.Drift(card.Id + "：" + rwhy); return false; }
+
+            string display = card.Name ?? tc.name;
+            bool tactic = entry.CardType == 20;
+            var steps = new List<StructuredAtomStep>(n);
+            var kinds = new string[n];
+            for (int k = 0; k < n; k++)
+            {
+                int li = entry.OwnedLogic[k]; var lg = lgs[li]; var sp = specs[k];
+                StructuredDamageHealWave3Plan w3 = null;
+                if (sp.Ta == 10)
+                {
+                    // ta10：复用 B02 波3 唯一解算器的只读视图（Logic=truth lg 供 TargetCriteriaEval.Matches；maxTargets=0 不裁不掷）。
+                    var row = new StructuredDamageHealWave3Row
+                    {
+                        CardId = card.Id, TriggerNumber = entry.Trigger, Keyword = entry.Keyword, Ca = 30, Ta = 10,
+                        Amount = 0, MaxAmount = 0, DamageType = 0, ValueOptions = 0,
+                        FriendlyUnits = sp.FriendlyUnits, EnemyUnits = sp.EnemyUnits, IncludeHero = sp.IncludeHero, IncludeMinions = sp.IncludeMinions, IncludeRemnants = sp.IncludeRemnants,
+                        ConditionsFilter = 0, ExcludeCondition = 0, MaxTargets = sp.MaxTargets, TargetSelectMethod = sp.TargetSelectMethod,
+                        KeywordFilter = sp.KeywordFilter, ExcludeRace = sp.ExcludeRace, TraitsFilter = sp.TraitsFilter, ExcludeTrait = sp.ExcludeTrait,
+                    };
+                    w3 = new StructuredDamageHealWave3Plan { Row = row, CardId = card.Id, TriggerNumber = entry.Trigger, Ca = 30, Ta = 10, Keyword = entry.Keyword, TacticLane = tactic, Logic = lg };
+                }
+                var tr = new StructuredTraitBuffRow
+                {
+                    CardId = card.Id, Name = display, Tactic = tactic, Keyword = entry.Keyword, TriggerNumber = entry.Trigger, Ca = 30, Pa = lg.playersAffected,
+                    TraitNumber = sp.TraitNumber, TraitValue = sp.TraitValue, Expiry = sp.Expiry, Ta = sp.Ta,
+                    FriendlyUnits = sp.FriendlyUnits, EnemyUnits = sp.EnemyUnits, IncludeHero = sp.IncludeHero, IncludeMinions = sp.IncludeMinions, IncludeSelf = sp.IncludeSelf,
+                    KeywordFilter = sp.KeywordFilter, TraitsFilter = sp.TraitsFilter, ExcludeTrait = sp.ExcludeTrait, MaxTargets = sp.MaxTargets, TargetSelectMethod = sp.TargetSelectMethod,
+                };
+                kinds[k] = AtomAddTraitName;
+                steps.Add(new StructuredAtomStep
+                {
+                    Kind = AtomAddTraitName, LogicIndex = li, Ca = 30, Amount = 0, Logic = lg, Wave3 = w3, AddStats = null, TimedStats = null,
+                    TargetShape = sp.Shape, Trait = tr, TraitNumber = sp.TraitNumber, TraitValue = sp.TraitValue, DormantMelee = 0, DormantRange = 0,
+                    Expiry = sp.Expiry, SingleTrait = sp,
+                });
+            }
+            plan = new StructuredAtomPlan
+            {
+                CardId = card.Id, Name = display, Atom = string.Join("+", kinds), Keyword = entry.Keyword, Lane = AtomLaneBodySingleAddTrait,
+                TriggerNumber = entry.Trigger, OwnerCost = card.Cost, Amount = 0, Truth = tc, Ability = ab, Logic = lgs[entry.OwnedLogic[0]], Wave3 = null, Steps = steps,
+            };
+            return true;
+        }
+
+        /// <summary>v13 战术正文编译（cardType=20 单 ability trigger0；只读 live truth + 事实表 + 运行期投影）。</summary>
+        static bool TryCompileTacticSingleAddTraitPlan(CardDef card, CardAbilitiesTruth.CardDto tc, out StructuredAtomPlan plan)
+        {
+            return TryCompileSingleAddTraitPlan(card, tc, 20, out plan);
+        }
+
+        /// <summary>v13 部队 Rally 编译（cardType=0；事实表 Keyword="rally"；只读 live truth + 事实表 + 运行期投影）。</summary>
+        static bool TryCompileUnitRallySingleAddTraitPlan(CardDef card, CardAbilitiesTruth.CardDto tc, out StructuredAtomPlan plan)
+        {
+            plan = null;
+            var entry = card != null ? AtomSingleAddTraitFactOf(card.Id) : null;
+            if (entry == null || entry.CardType != 0 || !string.Equals(entry.Keyword, AtomSingleAddTraitKeyRally, StringComparison.Ordinal)) return false;
+            return TryCompileSingleAddTraitPlan(card, tc, 0, out plan);
+        }
+
+        /// <summary>v13 逐步目标解算（只复用原版口径：ta30 点定 / ta10 波3唯一解算器 / ta90 Matches(chosen) / ta100 TbResolveAdjacentTargetsByCriteria(carrier) / ta110 AdjacentUnits(chosen)+Matches）。null=判不了（gap）。</summary>
+        static List<UnitState> AtomSingleAddTraitResolveTargets(BattleContext ctx, int owner, UnitState carrier, UnitState chosen, StructuredAtomStep st, out string gap)
+        {
+            gap = null;
+            var sp = st != null ? st.SingleTrait : null;
+            if (st == null || sp == null || st.Logic == null) { gap = "step/规格为 null"; return null; }
+            bool tactic = st.Trait != null && st.Trait.Tactic;
+            if (sp.Ta == 30)
+            {
+                // AbilityLogic__GetTargets.c:192-207：ta30 只把 targetCard 放进池（非 null 才放），不筛不裁；其余镜像格不参与。
+                var one = new List<UnitState>(1);
+                if (chosen != null) one.Add(chosen);
+                return one;
+            }
+            if (sp.Ta == 10)
+            {
+                // GetTargets.c:972-989 ta10：本方/敌方在场池 → FilterMethods.CheckIfMeetsCriteria（friendly/enemy/includeHero/includeMinions/keyword/traits）。
+                if (st.Wave3 == null) { gap = "ta10 缺 Wave3 只读视图"; return null; }
+                var list = ResolveStructuredDamageHealWave3Targets(ctx, owner, tactic ? null : carrier, chosen, st.Wave3);
+                if (list == null) { gap = "ta10 波3 目标解算返回 null"; return null; }
+                return list;
+            }
+            if (sp.Ta == 90)
+            {
+                // GetTargets.c:747-760：chosen 非空先入池 → FilterMethods.CheckIfMeetsCriteria（候选==targetCard 才继续常规格：阵营/卡种/关键词/当前 trait…）。
+                var res = new List<UnitState>(1);
+                if (chosen == null) return res;
+                var set = EnvActingCriteriaFromTruth(st.Logic.targetCriteria);
+                if (set == null) { gap = "ta90 criteria 映射为空"; return null; }
+                string g;
+                bool? ok = TargetCriteriaEval.Matches(ctx, owner, set, chosen, null, tactic ? null : carrier, chosen, out g, actingCard: null);
+                if (ok == null) { gap = string.IsNullOrEmpty(g) ? "ta90 TargetCriteriaEval.Matches 返回 null" : "ta90 " + g; return null; }
+                if (ok.Value) res.Add(chosen);
+                return res;
+            }
+            if (sp.Ta == 100)
+            {
+                // GetTargets.c:1001-1009：pooled = GetAdjacentUnits(bm, thisCard) → 公共 CheckIfMeetsCriteria（thisCard 相邻尾判）。
+                if (carrier == null) { gap = "ta100 需要载体 thisCard（仅部队 Rally 有载体）"; return null; }
+                var list = TbResolveAdjacentTargetsByCriteria(ctx, owner, carrier, st.Logic.targetCriteria, chosen, "原子引擎[" + AtomAddTraitName + "]·ta100");
+                if (list == null) { gap = "ta100 TbResolveAdjacentTargetsByCriteria 返回 null"; return null; }
+                return list;
+            }
+            if (sp.Ta == 110)
+            {
+                // GetTargets.c:1046-1059：targetCard!=null ⇒ pooled = GetAdjacentUnits(bm, targetCard) → 公共筛；原序由 MobEvent300Rules.AdjacentUnits 保留。
+                var res = new List<UnitState>(2);
+                if (chosen == null || !chosen.IsAlive) return res;
+                var set = EnvActingCriteriaFromTruth(st.Logic.targetCriteria);
+                if (set == null) { gap = "ta110 criteria 映射为空"; return null; }
+                var raw = MobEvent300Rules.AdjacentUnits(ctx, chosen);
+                for (int i = 0; i < raw.Count; i++)
+                {
+                    var cand = raw[i];
+                    if (cand == null || res.Contains(cand)) continue;
+                    string g;
+                    bool? ok = TargetCriteriaEval.Matches(ctx, owner, set, cand, null, tactic ? null : carrier, chosen, out g, actingCard: null);
+                    if (ok == null) { gap = string.IsNullOrEmpty(g) ? "ta110 TargetCriteriaEval.Matches 返回 null" : "ta110 " + g; return null; }
+                    if (ok.Value) res.Add(cand);
+                }
+                return res;
+            }
+            gap = "未知 Ta=" + sp.Ta;
+            return null;
+        }
+
+        /// <summary>v13 防御性步骤核对（编译期已封闭；到不了 false）。</summary>
+        static bool AtomSingleAddTraitStepsValid(StructuredAtomPlan plan, out int n)
+        {
+            n = 0;
+            if (plan == null || plan.Steps == null || plan.Lane != AtomLaneBodySingleAddTrait || plan.TriggerNumber != 0) return false;
+            n = plan.Steps.Count;
+            if (n < 1 || n > AtomSingleAddTraitMaxRows) return false;
+            for (int i = 0; i < n; i++)
+            {
+                var st = plan.Steps[i];
+                if (st == null || st.SingleTrait == null || st.Trait == null || st.Logic == null) return false;
+                var sp = st.SingleTrait;
+                if (st.Kind != AtomAddTraitName || st.Ca != 30 || st.Amount != 0 || st.LogicIndex != i || string.IsNullOrEmpty(st.TargetShape)) return false;
+                if (st.TraitNumber != sp.TraitNumber || st.TraitValue != sp.TraitValue || st.Expiry != sp.Expiry) return false;
+                if (st.Trait.TraitNumber != sp.TraitNumber || st.Trait.TraitValue != sp.TraitValue || st.Trait.Expiry != sp.Expiry) return false;
+                if (st.Expiry != AtomTimedExpiryPermanent && st.Expiry != AtomTimedExpiryEndOfTurn && st.Expiry != AtomTimedExpiryPlayerTurnStart) return false;
+                if (string.IsNullOrEmpty(TbTraitKeyOfNumber(sp.TraitNumber))) return false;
+                if (sp.Ta == 10) { if (st.Wave3 == null || !ReferenceEquals(st.Wave3.Logic, st.Logic)) return false; }
+                else if (st.Wave3 != null) return false;
+                if (sp.Ta != 30 && sp.Ta != 10 && sp.Ta != 90 && sp.Ta != 100 && sp.Ta != 110) return false;
+            }
+            return true;
+        }
+
+        /// <summary>v13 公共执行体：所有目标表已解齐且无 Synapse 放行后，逐行逐目标调既有唯一原语 TbApplyTrait（永久/限时到期由该原语与既有回合链承载）。0 RNG。</summary>
+        static bool AtomSingleAddTraitRunCore(BattleContext ctx, int owner, string source, StructuredAtomPlan plan, List<UnitState>[] resolved, out int fired)
+        {
+            fired = 0;
+            int n = plan.Steps.Count;
+            _atomKit.Inc("executions");
+            int buffHits = 0;
+            bool tactic = plan.Keyword == null;
+            for (int i = 0; i < n; i++)
+            {
+                var st = plan.Steps[i];
+                var tr = st.Trait;
+                var targets = resolved[i];
+                _atomKit.Inc("steps");
+                string keyword = TbTraitKeyOfNumber(tr.TraitNumber);
+                int writeVal = TbInternalValue(tr.TraitValue);
+                int timingBits = TbTimingBits(tr.Expiry);
+                bool timed = tr.Expiry != TbPerm;
+                string by = "原子引擎[" + AtomAddTraitName + "]·" + plan.CardId + (tactic ? "" : "·" + plan.Keyword) + "·step" + i;
+                int stepHits = 0;
+                string detail = "";
+                for (int j = 0; j < targets.Count; j++)
+                {
+                    var t = targets[j];
+                    if (t == null) continue;
+                    int tb0 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
+                    int kv0 = t.KwValue(keyword);
+                    int rec0 = AtomTimedBuffOnlyTraitRecordCount(t, keyword, timingBits);
+                    bool ok = TbApplyTrait(ctx, t, tr, owner, source, by);
+                    int kv1 = t.KwValue(keyword);
+                    int rec1 = AtomTimedBuffOnlyTraitRecordCount(t, keyword, timingBits);
+                    int tb1 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
+                    if (ok) { stepHits++; buffHits++; _atomKit.Inc("buffed"); }
+                    int slot = MobEvent300Rules.SlotOf(ctx, t);
+                    if (detail.Length > 0) detail += "；";
+                    string state = !ok ? "未生效" : (kv0 > 0 ? ("已有→" + (rec1 > rec0 ? "新挂记录叠加" : "并入已有记录合并")) : "新挂");
+                    detail += "#" + j + " " + (t.Name ?? "?") + "(slot=" + slot + (t.IsRemnant ? ",残骸" : "") + (t.IsAlive ? "" : ",已死") + ") "
+                        + keyword + "(" + tr.TraitNumber + ") traitValue=" + tr.TraitValue + " 写入层数 " + writeVal + "：KwValue " + kv0 + "→" + kv1 + "，记录 " + rec0 + "→" + rec1 + " · " + state
+                        + (timed ? " · 限时TempBuff " + tb0 + "→" + tb1 : " · 永久无TempBuff")
+                        + (ok ? " ✓" : " ✗未生效");
+                }
+                ctx.Log(by + "：组合步骤 " + i + "/" + n + " ca30 buffOthers（" + st.TargetShape + " · " + AtomTimedBuffOnlyExpiryLabel(tr.Expiry) + " addTrait(3) " + keyword + "(" + tr.TraitNumber + ") traitValue=" + tr.TraitValue + "（写入层数 " + writeVal + "）· 休眠 damage/summon 仅入闸/投影、⛔不施放 [CardScript__AddEffect.c:461-697 case3]）⇒ 生效 " + stepHits + "/" + targets.Count + " 个目标"
+                    + (detail.Length > 0 ? "：" + detail : "（目标表为空）") + "；计数[" + _atomKit.CountersText() + "]");
+            }
+            fired = buffHits;
+            if (fired == 0) _atomKit.Inc("declined");
+            ctx.Log("原子引擎[" + plan.Atom + "]·" + plan.CardId + (tactic ? "·tactic" : "·" + plan.Keyword) + "：按 truth logic 行序组合结算完成 " + n + " 步（buffHits=" + buffHits + "）；计数[" + _atomKit.CountersText() + "]");
+            return true;
+        }
+
+        /// <summary>v13 战术正文执行体：先按 truth 行序解齐全部目标表（判不了 ⇒ 计数前 false）→ Synapse 守卫（chosen/任一目标）→ 唯一原语 TbApplyTrait。0 RNG。</summary>
+        static bool TryExecuteStructuredAtomSingleAddTraitTactic(BattleContext ctx, int owner, CardDef card, UnitState chosen, StructuredAtomPlan plan, out int fired)
+        {
+            fired = 0;
+            if (ctx == null || card == null || plan == null || plan.Lane != AtomLaneBodySingleAddTrait || plan.Keyword != null) return false;
+            int n;
+            if (!AtomSingleAddTraitStepsValid(plan, out n)) return false;
+            var resolved = new List<UnitState>[n];
+            for (int i = 0; i < n; i++)
+            {
+                var st = plan.Steps[i];
+                string gap;
+                var list = AtomSingleAddTraitResolveTargets(ctx, owner, null, chosen, st, out gap);
+                if (list == null)
+                {
+                    ctx.Log("原子引擎[" + st.Kind + "]·" + plan.CardId + "·step" + i + "：目标解算判不了（" + (gap ?? "?") + "）⇒ 整卡不认领、回落旧路（⛔ 不半执行）");
+                    return false;
+                }
+                resolved[i] = list;
+            }
+            // Synapse 守卫（与 v4/v6/v7/v10 同口径，在计数与施加之前）：chosen 或任一已解目标带突触 ⇒ 整卡 false、零计数、零状态，让回旧复读路。
+            if (chosen != null && chosen.Has(KeywordTable.Synapse))
+            {
+                ctx.Log("原子引擎[" + plan.Atom + "]·" + plan.CardId + "：chosen 带突触（Synapse）⇒ 整卡不认领、让回旧复读路（零计数、零状态）");
+                return false;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                var list = resolved[i];
+                for (int j = 0; j < list.Count; j++)
+                {
+                    var t = list[j];
+                    if (t != null && t.Has(KeywordTable.Synapse))
+                    {
+                        ctx.Log("原子引擎[" + plan.Atom + "]·" + plan.CardId + "：step" + i + " 目标表含突触（Synapse）单位 " + (t.Name ?? "?") + " ⇒ 整卡不认领、让回旧复读路（零计数、零状态）");
+                        return false;
+                    }
+                }
+            }
+            string source = string.IsNullOrEmpty(card.Name) ? plan.CardId : card.Name;
+            return AtomSingleAddTraitRunCore(ctx, owner, source, plan, resolved, out fired);
+        }
+
+        /// <summary>是否命中部队 Rally 单步 AddTrait lane（只读；仅关键词 "rally" 且整卡编译命中）。</summary>
+        static bool StructuredAtomRallySingleAddTraitOwnsKeyword(CardDef card, string keyword)
+        {
+            if (card == null || string.IsNullOrEmpty(keyword)) return false;
+            if (!string.Equals(keyword, AtomSingleAddTraitKeyRally, StringComparison.OrdinalIgnoreCase)) return false;
+            StructuredAtomPlan plan;
+            if (!TryCompileStructuredAtomPlan(card, out plan)) return false;
+            return plan.Lane == AtomLaneBodySingleAddTrait && string.Equals(plan.Keyword, AtomSingleAddTraitKeyRally, StringComparison.Ordinal);
+        }
+
+        /// <summary>v13 部队 Rally 关键词执行体（关键词入口前缀独立分支；非 rally/非本 lane 返回 false 零计数，旧关键词路径逐字继续）。</summary>
+        static bool TryExecuteStructuredAtomRallySingleAddTraitKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen, out int fired)
+        {
+            fired = 0;
+            if (ctx == null || carrier == null || carrier.Card == null) return false;
+            if (!string.Equals(keyword, AtomSingleAddTraitKeyRally, StringComparison.OrdinalIgnoreCase)) return false;
+            StructuredAtomPlan plan;
+            if (!TryCompileStructuredAtomPlan(carrier.Card, out plan)) return false;
+            if (plan.Lane != AtomLaneBodySingleAddTrait || !string.Equals(plan.Keyword, AtomSingleAddTraitKeyRally, StringComparison.Ordinal)) return false;
+            int owner = -1;
+            if (carrier.OwnerSeat >= 0) owner = carrier.OwnerSeat; else FindUnit(ctx, carrier, out owner, out _);
+            if (owner < 0) return false;                                   // 取不到归属 ⇒ 不认领，交回后续链
+            int n;
+            if (!AtomSingleAddTraitStepsValid(plan, out n)) return false;
+            // 部队 Rally 路：载体=打出的单位自身（thisCard）；chosen=Rally 点定目标（可为 null）。无友方战术复读 ⇒ 不做 Synapse 让路（同 v8/v12）。
+            var resolved = new List<UnitState>[n];
+            for (int i = 0; i < n; i++)
+            {
+                var st = plan.Steps[i];
+                string gap;
+                var list = AtomSingleAddTraitResolveTargets(ctx, owner, carrier, chosen, st, out gap);
+                if (list == null)
+                {
+                    ctx.Log("原子引擎[" + st.Kind + "]·" + plan.CardId + "·" + plan.Keyword + "·step" + i + "：目标解算判不了（" + (gap ?? "?") + "）⇒ 整卡不认领、回落旧路（⛔ 不半执行）");
+                    return false;
+                }
+                resolved[i] = list;
+            }
+            string source = string.IsNullOrEmpty(carrier.Name) ? plan.CardId : carrier.Name;
+            return AtomSingleAddTraitRunCore(ctx, owner, source, plan, resolved, out fired);
+        }
+
+        /// <summary>v13 只读自检门：是否命中普通正文单步 AddTrait 参数化 lane（独立 lane `body_single_addtrait`；战术正文 + 部队 Rally；不改旧 v1–v12 ForTest 认领集）。</summary>
+        public static bool StructuredAtomOwnsBodySingleAddTraitForTest(CardDef card)
+        {
+            if (card == null) return false;
+            StructuredAtomPlan plan;
+            return TryCompileStructuredAtomPlan(card, out plan) && plan.Lane == AtomLaneBodySingleAddTrait;
+        }
+
+        /// <summary>v13 只读审计快照（仅供断言/诊断）：仅当卡命中 `body_single_addtrait` lane 时返回 1 条，否则空数组（⛔ 不含 v1–v12 lane）。</summary>
+        public static AtomEngineSnapshot[] StructuredAtomBodySingleAddTraitSnapshotForTest(CardDef card)
+        {
+            StructuredAtomPlan plan;
+            if (!TryCompileStructuredAtomPlan(card, out plan) || plan.Lane != AtomLaneBodySingleAddTrait) return new AtomEngineSnapshot[0];
+            return AtomSnapshotFromPlan(plan);
+        }
+
+        // ==========================================================================================
+        //  会话499 · v14：W3-EC 第一刀 — 部队关键词路 lane `keyword_unit_ec_actions`（owner `atom_keyword_unit_ec_actions`）
+        //  适用（只此两卡四行，全部可见 EC 部队 cardType=0 / single ability[0] / 两行 logic / 0 RNG / 0 选择）：
+        //    · EC18 Glittering Myriad Infractor · trigger710 Stimulation（被己方战术点选的载体自身受激）：
+        //        row0 ca40 buffSelf ta20 永久 AddStats melee+1 range+1（playersAffected=10 为 ca40 不读镜像；ScbApplyAddStats fold1）
+        //        row1 ca20 doHeal 固定自疗 1（heal{1,1,vo0} ta20 self；唯一治疗口 RuleCore.HealUnit；truth 同行 buff{bt1,+1攻+1远+1血}是 ca20 不读残键，只入闸/投影，绝不加属性/不抬 MaxHealth）
+        //    · EC24 Slaanesh's Spawn · trigger720 Cruelty（行动方带词载体自己）：
+        //        row0 ca40 buffSelf ta20 永久 AddStats melee+1（ScbApplyAddStats fold1）
+        //        row1 ca40 buffSelf ta20 永久 AddTrait trait460 flank tv0（TbApplyTrait TraitNumber460/TraitValue0/TbPerm）；
+        //             truth 同 buff 的 meleeAttackChange=1 是 bt3 休眠残键（CardScript__AddEffect.c:461-520 case3 只读 trait/traitValue/时限，不施加属性；同 r19 AM45/UM33 先例）——只入闸/投影，执行绝不施加第二次攻
+        //  不认卡号做执行；`_atomEcFacts` 每卡登记 wf_rulecard 机读整卡 canon（当前均恰 1 ability）；执行体对两卡同一套按 Kind 分派。
+        //  ⛔ 独立 lane：v1–v13 的认领/执行/计数/快照面不动；只在 `_atomTriggerBindings` 末尾追加 710/720、TryCompile 在 v13 Rally 前加本 lane 钩、
+        //     关键词执行体 owner 确定后按 plan.Lane 加本 lane 分派、通用快照排除名单追加本 lane，代码全部追加在文件末。
+        //  认领面 = live truth 整卡 canon 逐字 == 事实表 → ability 头逐格 → 每行逐格白名单 → 运行期投影；truth/canon 不符静默 false 零计数零 Drift；仅运行期投影不符 _atomKit.Drift + 整卡回落旧路。
+        //  计数：沿用 B492ATOM 原 kit —— executions 每卡每次执行 1 · steps 每 logic 行 1 · buffed 每次成功 ScbApplyAddStats/TbApplyTrait +1 · declined 仅 fired==0 · applied/stunned 恒 0 · drift 仅投影不符。
+        //        HealUnit 不计入 buffed/applied（旧字段语义保持：buffed=属性/Trait 原语成功次数、applied=伤害命中）；独立诊断计数 `_atomEcHealCalls`（调用次数）/`_atomEcHealActual`（实际回血点数之和=HealUnit 返回值>0 累加，满血/溢疗按0记）·
+        //        fired = buffHits + healHits（healHits=实际治疗量>0 的行数）；故满血 EC18 fired=1(仅属性) declined0，受伤触发 fired=2(buff+heal) buffed仍1。0 RNG/0 新存储。
+        // ==========================================================================================
+
+        sealed class AtomEcRowSpec
+        {
+            public string Kind, Shape;
+            public int Ca, PlayersAffected, Expiry;
+            public int Melee, Ranged, Armour, Health;
+            public int TraitNumber, TraitValue, DormantMelee, DormantRange, DormantArmour, DormantHealth;
+            public int HealAmount;
+        }
+
+        sealed class AtomEcFactEntry
+        {
+            public string CardId, Name, Keyword, AbilityCanon;
+            public int Trigger, AbilityContext;
+            public string[] LogicCanons;
+        }
+
+        static readonly AtomEcFactEntry[] _atomEcFacts =
+        {
+            new AtomEcFactEntry
+            {   // EC18 Glittering Myriad Infractor · 可见 EC 部队 · 2费 2/2/3/0 Infantry · 单 ability trigger710（ctx缺省=0 Play，不落键）
+                // row0 ca40 bt1 +1近战+1远程 永久（pa10 休眠镜像）；row1 ca20 固定自疗1（buff bt1 +1/+1/+1血为 ca20 休眠残键）
+                CardId = "EC18", Name = "Glittering Myriad Infractor", Keyword = "stimulation", Trigger = 710, AbilityContext = 0,
+                AbilityCanon = "trigger=710",
+                LogicCanons = new[]
+                {
+                    "buff=buffType=1;meleeAttackChange=1;rangeAttackChange=1;chosenAbility=40;playersAffected=10;targetCriteria=targetsAffected=20",
+                    "buff=buffType=1;healthChange=1;meleeAttackChange=1;rangeAttackChange=1;chosenAbility=20;heal=maxValue=1;minValue=1;playersAffected=10;targetCriteria=targetsAffected=20",
+                },
+            },
+            new AtomEcFactEntry
+            {   // EC24 Slaanesh's Spawn · 可见 EC 部队/恶魔 · 3费 3/0/2/0 Daemon · 单 ability trigger720（ctx缺省=0）
+                // row0 ca40 bt1 +1近战 永久；row1 ca40 bt3 trait460 flank tv0 永久 + 休眠 melee+1
+                CardId = "EC24", Name = "Slaanesh's Spawn", Keyword = "cruelty", Trigger = 720, AbilityContext = 0,
+                AbilityCanon = "trigger=720",
+                LogicCanons = new[]
+                {
+                    "buff=buffType=1;meleeAttackChange=1;chosenAbility=40;targetCriteria=targetsAffected=20",
+                    "buff=buffType=3;meleeAttackChange=1;trait=460;chosenAbility=40;targetCriteria=targetsAffected=20",
+                },
+            },
+        };
+
+        static int _atomEcHealCalls;
+        static int _atomEcHealActual;
+        /// <summary>v14 只读诊断：本 lane 调 RuleCore.HealUnit 的次数（累计，ResetStructuredAtomEcForTest 清零）。</summary>
+        public static int StructuredAtomEcHealCallsForTest { get { return _atomEcHealCalls; } }
+        /// <summary>v14 只读诊断：本 lane 经 HealUnit 实际回血点数之和（满血/溢疗/被拒为0；累计，Reset 清零）。</summary>
+        public static int StructuredAtomEcHealActualForTest { get { return _atomEcHealActual; } }
+        public static void ResetStructuredAtomEcForTest() { _atomEcHealCalls = 0; _atomEcHealActual = 0; }
+
+        static AtomEcFactEntry AtomEcFactOf(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            for (int i = 0; i < _atomEcFacts.Length; i++)
+                if (string.Equals(_atomEcFacts[i].CardId, id, StringComparison.Ordinal)) return _atomEcFacts[i];
+            return null;
+        }
+
+        static bool AtomEcWholeTruthMatches(CardAbilitiesTruth.CardDto tc, AtomEcFactEntry entry)
+        {
+            if (tc == null || entry == null) return false;
+            if (tc.cardType != 0 || tc.hasActiveAbility != 0 || tc.hasAlternativeAbility != 0 || tc.targeted != 0) return false;
+            var abils = tc.abilities;
+            if (abils == null || abils.Length != 1 || abils[0] == null || entry.LogicCanons == null) return false;
+            var ab = abils[0];
+            if (!string.Equals(GtCanonAbility(ab) ?? "", entry.AbilityCanon ?? "", StringComparison.Ordinal)) return false;
+            var lgs = ab.logic;
+            if (lgs == null || lgs.Length != entry.LogicCanons.Length) return false;
+            for (int i = 0; i < lgs.Length; i++)
+            {
+                if (lgs[i] == null) return false;
+                if (!string.Equals(GtCanonLogic(lgs[i]) ?? "", entry.LogicCanons[i] ?? "", StringComparison.Ordinal)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>v14 行解码 A：ca40 buffSelf ta20 永久正向固定 AddStats（复用 v12 AtomTimedAddStatsWhy 的封闭 AddStats 形状；四增量全≥0且至少一项>0，VO全0，各种旗标中性）。</summary>
+        static string AtomEcDecodeAddStatsRow(CardAbilitiesTruth.LogicDto lg, out AtomEcRowSpec spec)
+        {
+            spec = null;
+            if (lg == null) return "logic 行缺席";
+            if (lg.chosenAbility != 40) return "AddStats 行 chosenAbility=" + lg.chosenAbility + "≠40";
+            if (lg.playersAffected != 0 && lg.playersAffected != 10) return "playersAffected=" + lg.playersAffected + " 不在{0,10}";
+            if (lg.furtherMultiplier != 0) return "furtherMultiplier≠0";
+            if (lg.chanceOfHappening != 0) return "chanceOfHappening≠0";
+            if (lg.checkIfCasterInPlay != 0) return "checkIfCasterInPlay≠0";
+            if (!TruthCriteriaAbsent(lg.multiplier)) return "multiplier 非缺席";
+            if (!PilotTruthDamageNeutral(lg.damage)) return "damage 非中性";
+            if (!PilotTruthHealNeutral(lg.heal)) return "heal 非中性";
+            if (!PilotTruthHandBuffNeutral(lg.handBuff)) return "handBuff 非中性";
+            if (!PilotTruthManaNeutral(lg.manaBuff)) return "manaBuff 非中性";
+            if (!AtomSummonNeutral(lg.summon)) return "summon 非中性";
+            string cwhy = AtomOnlyTaWhy(lg.targetCriteria, 20); if (cwhy != null) return "criteria：" + cwhy;
+            int m, r, a, h, exp;
+            string bwhy = AtomTimedAddStatsWhy(lg.buff, out m, out r, out a, out h, out exp);
+            if (bwhy != null) return "AddStats：" + bwhy;
+            if (exp != AtomTimedExpiryPermanent) return "到期不是永久 exp=" + exp;
+            if (m < 0 || r < 0 || a < 0 || h < 0 || m + r + a + h <= 0) return "四增量不是正向固定值";
+            var sp = new AtomEcRowSpec { Kind = AtomAddStatsName, Shape = "ta20_self_addstats_permanent", Ca = 40, PlayersAffected = lg.playersAffected, Expiry = exp, Melee = m, Ranged = r, Armour = a, Health = h };
+            spec = sp;
+            return null;
+        }
+
+        /// <summary>v14 行解码 B1：ca40 buffSelf bt3 trait460(flank) tv0 永久；允许且只记录 meleeAttackChange≥0 休眠残值（只入闸/投影，不施加）。</summary>
+        static string AtomEcDecodeAddTraitRow(CardAbilitiesTruth.LogicDto lg, out AtomEcRowSpec spec)
+        {
+            spec = null;
+            if (lg == null) return "logic 行缺席";
+            if (lg.chosenAbility != 40) return "AddTrait 行 chosenAbility=" + lg.chosenAbility + "≠40";
+            if (lg.playersAffected != 0 && lg.playersAffected != 10) return "playersAffected 不在{0,10}";
+            if (lg.furtherMultiplier != 0 || lg.chanceOfHappening != 0 || lg.checkIfCasterInPlay != 0) return "fm/chance/checkCaster 非零";
+            if (!TruthCriteriaAbsent(lg.multiplier)) return "multiplier 非缺席";
+            if (!PilotTruthDamageNeutral(lg.damage)) return "damage 非中性";
+            if (!PilotTruthHealNeutral(lg.heal)) return "heal 非中性";
+            if (!PilotTruthHandBuffNeutral(lg.handBuff)) return "handBuff 非中性";
+            if (!PilotTruthManaNeutral(lg.manaBuff)) return "manaBuff 非中性";
+            if (!AtomSummonNeutral(lg.summon)) return "summon 非中性";
+            string cwhy = AtomOnlyTaWhy(lg.targetCriteria, 20); if (cwhy != null) return "criteria：" + cwhy;
+            var b = lg.buff;
+            if (b == null) return "buff 缺席";
+            if (b.buffType != 3) return "buffType=" + b.buffType + "≠3";
+            if (b.trait != 460 || !string.Equals(TbTraitKeyOfNumber(b.trait), "flank", StringComparison.Ordinal)) return "trait=" + b.trait + " 不是 460 flank";
+            if (b.traitValue != 0) return "flank 为纯存在词，traitValue 必为0（实得 " + b.traitValue + "）";
+            if (b.meleeAttackChange < 0) return "休眠 melee 残键为负";
+            if (b.rangeAttackChange != 0 || b.armourChange != 0 || b.healthChange != 0) return "bt3 行带 melee 以外的属性增量";
+            if (b.meleeAttackValueOptions != 0 || b.rangeAttackValueOptions != 0 || b.armourValueOptions != 0 || b.healthValueOptions != 0) return "属性增量带动态 VO";
+            if (b.costChange != 0 || b.costValueOptions != 0 || b.randomValueChange != 0 || b.newRace != 0) return "cost/random/newRace 非零";
+            if (b.triggerEnchantAnim != 0 || b.extrinsic != 0 || b.extrinsicVariable != 0 || b.permanentBuff != 0 || b.doNotStack != 0) return "表现/extrinsic/permanent/doNotStack 旗标非零";
+            if (b.markOfChaosType != 0 || b.daemonHostType != 0 || b.mutationType != 0) return "派系特殊类型非零";
+            if (b.untilEndOfTurn != 0 || b.untilPlayerTurnStart != 0 || b.untilEnemyTurnStart != 0 || b.untilFollowingPlayerTurnStart != 0 || b.untilNextAttack != 0) return "bt3 在本 lane 只收永久（until* 必须全0）";
+            if (b.enchantment != null && (b.enchantment.m_FileID != 0 || b.enchantment.m_PathID != 0)) return "夹带附魔引用";
+            if (!string.IsNullOrEmpty(b.effectName) || !string.IsNullOrEmpty(b.effectText)) return "夹带表现文本";
+            var sp = new AtomEcRowSpec { Kind = AtomAddTraitName, Shape = "ta20_self_addtrait_flank_perm_dormant_melee", Ca = 40, PlayersAffected = lg.playersAffected, Expiry = AtomTimedExpiryPermanent, TraitNumber = 460, TraitValue = 0, DormantMelee = b.meleeAttackChange };
+            spec = sp;
+            return null;
+        }
+
+        /// <summary>v14 行解码 B2：ca20 doHeal 固定正向自疗 ta20 self；truth 同行 buff 是 ca20 不读的残键，仅以 AddStats 形状校验入闸/投影，绝不施放。</summary>
+        static string AtomEcDecodeHealRow(CardAbilitiesTruth.LogicDto lg, out AtomEcRowSpec spec)
+        {
+            spec = null;
+            if (lg == null) return "logic 行缺席";
+            if (lg.chosenAbility != 20) return "Heal 行 chosenAbility=" + lg.chosenAbility + "≠20";
+            if (lg.playersAffected != 0 && lg.playersAffected != 10) return "playersAffected 不在{0,10}";
+            if (lg.furtherMultiplier != 0 || lg.chanceOfHappening != 0 || lg.checkIfCasterInPlay != 0) return "fm/chance/checkCaster 非零";
+            if (!TruthCriteriaAbsent(lg.multiplier)) return "multiplier 非缺席";
+            if (!PilotTruthDamageNeutral(lg.damage)) return "damage 非中性";
+            if (!PilotTruthHandBuffNeutral(lg.handBuff)) return "handBuff 非中性";
+            if (!PilotTruthManaNeutral(lg.manaBuff)) return "manaBuff 非中性";
+            if (!AtomSummonNeutral(lg.summon)) return "summon 非中性";
+            string cwhy = AtomOnlyTaWhy(lg.targetCriteria, 20); if (cwhy != null) return "criteria：" + cwhy;
+            var h = lg.heal;
+            if (h == null || h.valueOptions != 0 || h.minValue <= 0 || h.minValue != h.maxValue) return "heal 不是固定正值（须 vo0 且 min==max>0）";
+            // 休眠 buff：只校验其是合法的固定正向 bt1（与 v12 同封闭形状）并登记残值，不执行。
+            int m, r, a, hp, exp;
+            string bwhy = AtomTimedAddStatsWhy(lg.buff, out m, out r, out a, out hp, out exp);
+            if (bwhy != null) return "Heal 行休眠 buff 残键形状异常：" + bwhy;
+            if (exp != AtomTimedExpiryPermanent) return "Heal 行休眠 buff 到期非永久";
+            var sp = new AtomEcRowSpec { Kind = "Heal", Shape = "ta20_self_heal_fixed", Ca = 20, PlayersAffected = lg.playersAffected, Expiry = exp, HealAmount = h.minValue, DormantMelee = m, DormantRange = r, DormantArmour = a, DormantHealth = hp };
+            spec = sp;
+            return null;
+        }
+
+        /// <summary>v14 运行期投影闸（只读 CardDef/CardDatabase/truth）。返回 null=全符；否则给 Drift 原因。</summary>
+        static string AtomEcRuntimeProjectionWhy(CardDef card, CardAbilitiesTruth.CardDto tc, AtomEcFactEntry entry, AtomEcRowSpec[] specs)
+        {
+            if (card == null || tc == null || entry == null || specs == null || specs.Length != 2) return "v14 内部事实/规格不一致";
+            if (!card.IsUnit || card.CardType != 0) return "v14 runtime 不是部队 cardType=" + card.CardType + " isUnit=" + card.IsUnit;
+            if (card.Targeted != 0) return "v14 runtime Targeted=" + card.Targeted + "≠0";
+            if (tc.abilities == null || tc.abilities.Length != 1 || tc.abilities[0] == null || tc.abilities[0].logic == null || tc.abilities[0].logic.Length != 2) return "v14 truth abilities 形状异常";
+            var ownAb = tc.abilities[0];
+            // ① TriggerAbilityIndices 整卡逐行 = truth (Ab:Lg:Trigger:TriggerValue:Ca:Pa)
+            var all = card.TriggerAbilityIndices;
+            if (all == null || all.Length != 2) return "v14 runtime TriggerAbilityIndices 行数=" + (all == null ? "null" : all.Length.ToString()) + "≠2";
+            for (int i = 0; i < 2; i++)
+            {
+                var ar = all[i]; var lg0 = ownAb.logic[i];
+                string sig = ar == null ? "null" : (ar.Ab + ":" + ar.Lg + ":" + ar.Trigger + ":" + ar.TriggerValue + ":" + ar.Ca + ":" + ar.Pa);
+                string exp = "0:" + i + ":" + ownAb.trigger + ":" + ownAb.triggerValue + ":" + lg0.chosenAbility + ":" + lg0.playersAffected;
+                if (!string.Equals(sig, exp, StringComparison.Ordinal)) return "v14 runtime TriggerAbilityIndices[" + i + "]=" + sig + " 与 truth " + exp + " 不一致";
+            }
+            // ② TriggerAbilityRowsOf(trigger) 恰两行 {Ab0,Lg i,Trigger truth,TV0,Ca truth,Pa truth}
+            var rows = card.TriggerAbilityRowsOf(entry.Trigger);
+            if (rows == null || rows.Length != 2) return "v14 runtime TriggerAbilityRowsOf(" + entry.Trigger + ") 行数=" + (rows == null ? "null" : rows.Length.ToString()) + "≠2";
+            for (int i = 0; i < 2; i++)
+            {
+                var rr = rows[i]; var sp = specs[i];
+                if (rr == null || rr.Ab != 0 || rr.Lg != i || rr.Trigger != entry.Trigger || rr.TriggerValue != 0 || rr.Ca != sp.Ca || rr.Pa != sp.PlayersAffected)
+                    return "v14 runtime trigger 行[" + i + "] 不是 {Ab0,Lg" + i + ",Trigger" + entry.Trigger + ",TV0,Ca" + sp.Ca + ",Pa" + sp.PlayersAffected + "}";
+            }
+            // ③ 36 格：两行都须为纯 ta20 self（复用 v8 严格判据；normal 卡 playerTurn -1/0 哨兵容许）
+            if (!card.AbilityTargetCriteriaVersioned) return "v14 runtime abilityTargetCriteria 未知（旧表）";
+            for (int i = 0; i < 2; i++)
+                if (!AtomUnitAddTraitRuntimeCriteriaSelfOk(card.AbilityTargetCriteriaAt(0, i))) return "v14 runtime AbilityTargetCriteriaAt(0," + i + ") 不是纯 ta20 self 投影";
+            // ④ abilityBuffs：truth 两行各一条（row0 bt1；EC18 row1 bt1 残键 / EC24 row1 bt3），逐格等于 truth；活动行另过形状 validator
+            var buffs = CardDatabase.AbilityBuffsOf(card);
+            if (buffs == null || buffs.Count != 2) return "v14 runtime abilityBuffs 行数=" + (buffs == null ? "null" : buffs.Count.ToString()) + "≠2";
+            var seen = new bool[2];
+            for (int q = 0; q < buffs.Count; q++)
+            {
+                var b = buffs[q];
+                if (b == null || b.Ab != 0 || b.Lg < 0 || b.Lg > 1) return "v14 runtime abilityBuffs[" + q + "] Ab/Lg 越界或为空";
+                int i = b.Lg;
+                if (seen[i]) return "v14 runtime abilityBuffs lg=" + i + " 重复";
+                seen[i] = true;
+                var tb = ownAb.logic[i].buff;
+                string eq = AtomSingleAddTraitRuntimeDormantBuffWhy(b, 0, i, tb);
+                if (eq != null) return "v14 runtime abilityBuffs 行" + i + " 与 truth 投影不一致：" + eq;
+                if (specs[i].Kind == AtomAddStatsName)
+                {
+                    var a0 = specs[i];
+                    var buffSpec = new AtomBuffOnlyRowSpec { Kind = AtomAddStatsName, Shape = a0.Shape, Melee = a0.Melee, Ranged = a0.Ranged, Armour = a0.Armour, Health = a0.Health, Expiry = a0.Expiry };
+                    if (!AtomRuntimeTimedAddStatsRowOk(b, i, buffSpec)) return "v14 runtime abilityBuffs 行" + i + " 与活动 AddStats 形状不符（type=" + b.BuffType + " melee=" + b.MeleeAttackChange + " ranged=" + b.RangeAttackChange + " health=" + b.HealthChange + "）";
+                }
+            }
+            if (!seen[0] || !seen[1]) return "v14 runtime abilityBuffs 缺 truth 行";
+            // ⑤ damage/heal/mana/summon：逐行与 truth 原值比对（damage 全零中性；EC18 row1 heal{1,1,vo0} 必须真投影；休眠 buff 绝不执行）
+            if (!card.HasAbilityDamage || !card.HasAbilityHeal || !card.HasAbilityManaBuff || !card.HasAbilitySummon) return "v14 runtime 载荷列未知（旧表）";
+            if (card.AbilityManaBuffSole() != null) return "v14 runtime abilityMana 有行（truth 无能量载荷）";
+            for (int i = 0; i < 2; i++)
+            {
+                var lg = ownAb.logic[i];
+                var d = card.AbilityDamageAt(0, i);
+                int emin = lg.damage != null ? lg.damage.minDamage : 0, emax = lg.damage != null ? lg.damage.maxDamage : 0, etype = lg.damage != null ? lg.damage.damageType : 0, evo = lg.damage != null ? lg.damage.valueOptions : 0;
+                if (d == null || d.Ab != 0 || d.Lg != i || d.Min != emin || d.Max != emax || d.Type != etype || d.ValueOptions != evo) return "v14 runtime abilityDamage(0," + i + ") 与 truth 不一致";
+                var heal = card.AbilityHealAt(0, i);
+                int hmin = lg.heal != null ? lg.heal.minValue : 0, hmax = lg.heal != null ? lg.heal.maxValue : 0, hvo = lg.heal != null ? lg.heal.valueOptions : 0;
+                if (hmin == 0 && hmax == 0 && hvo == 0) { if (heal != null) return "v14 runtime abilityHeal(0," + i + ") 非空（truth 无治疗载荷）"; }
+                else if (heal == null || heal.Ab != 0 || heal.Lg != i || heal.Min != hmin || heal.Max != hmax || heal.ValueOptions != hvo) return "v14 runtime abilityHeal(0," + i + ") 与 truth 固定自疗不一致";
+                if (card.AbilityManaBuffAt(0, i) != null) return "v14 runtime abilityMana(0," + i + ") 非空（truth 无能量载荷）";
+                string sw = AtomSingleAddTraitRuntimeSummonWhy(card.AbilitySummonAt(0, i), lg.summon, 0, i);
+                if (sw != null) return sw;
+            }
+            // ⑥ 闸列/隐藏条件
+            if (!card.AbilityActingCriteriaVersioned || card.AbilityActingCriteriaRowCount != 0 || card.AbilityActingCriteriaAt(0) != null) return "v14 runtime abilityActingCriteria 非空/未知";
+            if (!card.AbilityLevelCriteriaVersioned || card.AbilityLevelCriteriaRowCount != 0 || card.AbilityLevelCriteriaAt(0) != null) return "v14 runtime abilityLevelCriteria 非空/未知";
+            var conds = card.Conditions;
+            if (!card.ConditionsVersioned || conds == null || conds.Count != 0) return "v14 runtime unitConditions 非空/未知";
+            CardDef.ConditionSpec csDrop;
+            for (int i = 0; i < 2; i++) if (card.TryGetCondition(0, i, "target", out csDrop)) return "v14 runtime unitConditions 有 (0," + i + ",target) 行";
+            return null;
+        }
+
+        /// <summary>v14 编译：事实表 canon → ability 头/逐行解码 → 运行期投影。只认 EC18/EC24；其余静默 false 零计数零 Drift。</summary>
+        static bool TryCompileUnitKeywordEcActionsPlan(CardDef card, CardAbilitiesTruth.CardDto tc, out StructuredAtomPlan plan)
+        {
+            plan = null;
+            if (card == null || tc == null) return false;
+            var entry = AtomEcFactOf(card.Id);
+            if (entry == null) return false;
+            if (AtomTriggerBoundTo(entry.Keyword) != entry.Trigger) return false;
+            if (!AtomEcWholeTruthMatches(tc, entry)) return false;
+            var ab = tc.abilities[0];
+            if (ab.trigger != entry.Trigger || ab.abilityContext != entry.AbilityContext || ab.triggerValue != 0 || ab.priority != 0 || ab.randomAbilityChoice != 0) return false;
+            if (!TruthCriteriaAbsent(ab.actingCardCriteria) || !TruthCriteriaAbsent(ab.targetCriteria) || !TruthCriteriaAbsent(ab.boardCriteria) || !TruthCriteriaAbsent(ab.multiCountCriteria)) return false;
+            var lgs = ab.logic;
+            if (lgs == null || lgs.Length != 2 || lgs[0] == null || lgs[1] == null) return false;
+            var specs = new AtomEcRowSpec[2];
+            AtomEcRowSpec s0 = null, s1 = null;
+            if (AtomEcDecodeAddStatsRow(lgs[0], out s0) != null || s0 == null) return false;
+            string w1;
+            if (lgs[1].chosenAbility == 20) w1 = AtomEcDecodeHealRow(lgs[1], out s1);
+            else if (lgs[1].chosenAbility == 40) w1 = AtomEcDecodeAddTraitRow(lgs[1], out s1);
+            else w1 = "第二行既非 ca20 自疗也非 ca40 休眠残键 AddTrait";
+            if (w1 != null || s1 == null) return false;
+            specs[0] = s0; specs[1] = s1;
+            string rwhy = AtomEcRuntimeProjectionWhy(card, tc, entry, specs);
+            if (rwhy != null) { _atomKit.Drift(card.Id + "：" + rwhy); return false; }
+
+            string display = card.Name ?? tc.name;
+            var steps = new List<StructuredAtomStep>(2);
+            var kinds = new string[2];
+            // row0：永久 AddStats → StructuredStatCostBuffRow 只读视图（执行走唯一 ScbApplyAddStats fold1）
+            var addRow = new StructuredStatCostBuffRow
+            {
+                CardId = card.Id, TriggerNumber = entry.Trigger, Keyword = entry.Keyword, Ca = 40, Pa = s0.PlayersAffected,
+                Melee = s0.Melee, Ranged = s0.Ranged, Armour = s0.Armour, Health = s0.Health,
+                Ta = 20, FriendlyUnits = 0, EnemyUnits = 0, IncludeHero = 0, IncludeMinions = 0, IncludeSelf = 0, KeywordFilter = 0, TraitsFilter = 0,
+            };
+            kinds[0] = AtomAddStatsName;
+            steps.Add(new StructuredAtomStep { Kind = AtomAddStatsName, LogicIndex = 0, Ca = 40, Amount = 0, Logic = lgs[0], Wave3 = null, AddStats = addRow, TargetShape = s0.Shape, Expiry = 0, Ec = s0 });
+            // row1：Heal（唯一 HealUnit）或 AddTrait（唯一 TbApplyTrait，永久 TbPerm；休眠 melee 只留在 spec/snapshot）
+            if (s1.Kind == "Heal")
+            {
+                kinds[1] = "Heal";
+                steps.Add(new StructuredAtomStep { Kind = "Heal", LogicIndex = 1, Ca = 20, Amount = s1.HealAmount, Logic = lgs[1], Wave3 = null, AddStats = null, Trait = null, TargetShape = s1.Shape, Expiry = 0, Ec = s1 });
+            }
+            else
+            {
+                var tr = new StructuredTraitBuffRow
+                {
+                    CardId = card.Id, Name = display, Tactic = false, Keyword = entry.Keyword, TriggerNumber = entry.Trigger, Ca = 40, Pa = s1.PlayersAffected,
+                    TraitNumber = s1.TraitNumber, TraitValue = s1.TraitValue, Expiry = TbPerm, Ta = 20,
+                    FriendlyUnits = 0, EnemyUnits = 0, IncludeHero = 0, IncludeMinions = 0, IncludeSelf = 0, KeywordFilter = 0, TraitsFilter = 0, ExcludeTrait = 0, MaxTargets = 0, TargetSelectMethod = 0,
+                };
+                kinds[1] = AtomAddTraitName;
+                steps.Add(new StructuredAtomStep { Kind = AtomAddTraitName, LogicIndex = 1, Ca = 40, Amount = 0, Logic = lgs[1], Wave3 = null, AddStats = null, TimedStats = null, TargetShape = s1.Shape, Trait = tr, TraitNumber = s1.TraitNumber, TraitValue = s1.TraitValue, DormantMelee = s1.DormantMelee, DormantRange = 0, Expiry = 0, Ec = s1 });
+            }
+            plan = new StructuredAtomPlan
+            {
+                CardId = card.Id, Name = display, Atom = string.Join("+", kinds), Keyword = entry.Keyword, Lane = AtomLaneKeywordUnitEcActions,
+                TriggerNumber = entry.Trigger, OwnerCost = card.Cost, Amount = 0, Truth = tc, Ability = ab, Logic = lgs[0], Wave3 = null, Steps = steps,
+            };
+            return true;
+        }
+
+        /// <summary>v14 执行体：严格按 truth 行序 row0 AddStats → row1 Heal 或 AddTrait；目标恒 carrier 自己（ca40 buffSelf 恒 thisCard；ca20 ta20 self 自疗）；0 RNG/0 新存储。</summary>
+        static bool TryExecuteStructuredAtomEcKeyword(BattleContext ctx, int owner, UnitState carrier, StructuredAtomPlan plan, out int fired)
+        {
+            fired = 0;
+            if (ctx == null || carrier == null || carrier.Card == null || plan == null || plan.Steps == null || plan.Lane != AtomLaneKeywordUnitEcActions) return false;
+            int n = plan.Steps.Count;
+            if (n != 2) return false;
+            for (int i = 0; i < n; i++)
+            {
+                var st = plan.Steps[i]; var sp = st != null ? st.Ec : null;
+                if (st == null || sp == null || st.LogicIndex != i || st.Logic == null || string.IsNullOrEmpty(st.Kind) || st.Wave3 != null || !string.Equals(st.Kind, sp.Kind, StringComparison.Ordinal) || !string.Equals(st.TargetShape, sp.Shape, StringComparison.Ordinal)) return false;
+                if (i == 0)
+                {
+                    if (st.Kind != AtomAddStatsName || sp.Ca != 40 || st.Ca != 40 || st.AddStats == null || st.Trait != null || st.Amount != 0) return false;
+                    var w = st.AddStats;
+                    if (w.Melee != sp.Melee || w.Ranged != sp.Ranged || w.Armour != sp.Armour || w.Health != sp.Health || w.Ta != 20 || w.Ca != 40) return false;
+                }
+                else if (st.Kind == "Heal")
+                {
+                    if (sp.Ca != 20 || st.Ca != 20 || st.AddStats != null || st.Trait != null || st.Amount != sp.HealAmount || sp.HealAmount <= 0) return false;
+                }
+                else if (st.Kind == AtomAddTraitName)
+                {
+                    if (sp.Ca != 40 || st.Ca != 40 || st.AddStats != null || st.TimedStats != null || st.Trait == null || sp.TraitNumber != 460 || sp.TraitValue != 0) return false;
+                    var t = st.Trait;
+                    if (t.TraitNumber != 460 || t.TraitValue != 0 || t.Expiry != TbPerm || t.Ta != 20 || t.Ca != 40 || st.TraitNumber != 460 || st.TraitValue != 0 || st.DormantMelee != sp.DormantMelee) return false;
+                }
+                else return false;
+            }
+            _atomKit.Inc("executions");
+            int buffHits = 0, healHits = 0;
+            string source = string.IsNullOrEmpty(carrier.Name) ? plan.CardId : carrier.Name;
+            for (int i = 0; i < n; i++)
+            {
+                var st = plan.Steps[i]; var sp = st.Ec;
+                _atomKit.Inc("steps");
+                string by = "原子引擎[" + st.Kind + "]·" + plan.CardId + "·" + plan.Keyword + "·step" + i;
+                if (st.Kind == AtomAddStatsName)
+                {
+                    int a0 = carrier.Attack, r0 = carrier.RangedAttack, ar0 = carrier.Armor, h0 = carrier.Health, mh0 = carrier.MaxHealth;
+                    bool ok = ScbApplyAddStats(ctx, carrier, st.AddStats, 1, by);
+                    if (ok) { buffHits++; _atomKit.Inc("buffed"); }
+                    ctx.Log(by + "：trigger " + plan.TriggerNumber + " → ca40 buffSelf 永久 addStats melee+" + sp.Melee + " ranged+" + sp.Ranged + " armour+" + sp.Armour + " health+" + sp.Health + "（fold=1）⇒ " + (ok ? "已施加到 " + carrier.Name + "（Attack " + a0 + "→" + carrier.Attack + " RangedAttack " + r0 + "→" + carrier.RangedAttack + " Armour " + ar0 + "→" + carrier.Armor + " Health " + h0 + "/" + mh0 + "→" + carrier.Health + "/" + carrier.MaxHealth + "）" : "未施加") + "；计数[" + _atomKit.CountersText() + "]");
+                }
+                else if (st.Kind == AtomAddTraitName)
+                {
+                    int a0 = carrier.Attack, r0 = carrier.RangedAttack, ar0 = carrier.Armor, h0 = carrier.Health, mh0 = carrier.MaxHealth;
+                    bool ok = TbApplyTrait(ctx, carrier, st.Trait, owner, source, by);
+                    if (ok) { buffHits++; _atomKit.Inc("buffed"); }
+                    ctx.Log(by + "：trigger " + plan.TriggerNumber + " → ca40 buffSelf bt3 AddTrait trait=" + st.TraitNumber + "(" + (TbTraitKeyOfNumber(st.TraitNumber) ?? "?") + ") tv=" + st.TraitValue + " 到期=永久（休眠 melee+" + st.DormantMelee + " 只入闸/投影，不施加）⇒ " + (ok ? "已施加到 " + carrier.Name + "（Attack " + a0 + "→" + carrier.Attack + " RangedAttack " + r0 + "→" + carrier.RangedAttack + " Armour " + ar0 + "→" + carrier.Armor + " Health " + h0 + "/" + mh0 + "→" + carrier.Health + "/" + carrier.MaxHealth + " Has(flank)=" + carrier.Has("flank") + "）" : "未施加") + "；计数[" + _atomKit.CountersText() + "]");
+                }
+                else if (st.Kind == "Heal")
+                {
+                    int h0 = carrier.Health, mh0 = carrier.MaxHealth;
+                    _atomEcHealCalls++;
+                    int actual = HealUnit(ctx, carrier, st.Amount, false);
+                    if (actual > 0) { _atomEcHealActual += actual; healHits++; }
+                    ctx.Log(by + "：trigger " + plan.TriggerNumber + " → ca20 doHeal 固定自疗 " + st.Amount + "（唯一口 RuleCore.HealUnit；truth 残键 buff 不施放）⇒ Health " + h0 + "/" + mh0 + "→" + carrier.Health + "/" + carrier.MaxHealth + " 实际治疗=" + actual + "；原子计数[" + _atomKit.CountersText() + "] 本lane累计 healCalls=" + _atomEcHealCalls + " healed=" + _atomEcHealActual);
+                }
+                else return false; // 编译期已封闭；到不了（计数前防御）
+            }
+            fired = buffHits + healHits;
+            if (fired == 0) _atomKit.Inc("declined");
+            ctx.Log("原子引擎[" + plan.Atom + "]·" + plan.CardId + "·" + plan.Keyword + "：v14 EC 两步按 truth 行序结算完成（buffHits=" + buffHits + " healHits=" + healHits + "，实际治疗=" + _atomEcHealActual + "）；计数[" + _atomKit.CountersText() + "]");
+            return true;
+        }
+
+        /// <summary>v14 只读自检门：是否命中 EC 关键词部队多步 lane（独立 lane；不改 v1–v13 ForTest 认领集）。</summary>
+        public static bool StructuredAtomOwnsKeywordUnitEcActionsForTest(CardDef card)
+        {
+            if (card == null) return false;
+            StructuredAtomPlan plan;
+            return TryCompileStructuredAtomPlan(card, out plan) && plan.Lane == AtomLaneKeywordUnitEcActions;
+        }
+
+        /// <summary>v14 只读审计快照（仅供断言/诊断）：仅当卡命中 `keyword_unit_ec_actions` lane 时返回 1 条，否则空数组（⛔ 不含 v1–v13 lane）。</summary>
+        public static AtomEngineSnapshot[] StructuredAtomKeywordUnitEcActionsSnapshotForTest(CardDef card)
+        {
+            StructuredAtomPlan plan;
+            if (!TryCompileStructuredAtomPlan(card, out plan) || plan.Lane != AtomLaneKeywordUnitEcActions) return new AtomEngineSnapshot[0];
+            return AtomSnapshotFromPlan(plan);
+        }
+
+        // ==========================================================================================
+        //  会话500 · v15：普通卡「固定治疗」参数化 lane `heal_fixed`（owner `atom_heal_fixed`）
+        //  适用（只此两卡两行，整卡闭合）：
+        //    · GOF18 Painboy Sniklaw · 可见 Goff 部队（5费 6/3/6/0 Infantry · 静态 talent+rally · targeted=1）
+        //        abilities[0] trigger0 ThisCardPlayed（卡面 Rally；关键词入口 "rally"）：ca20 doHeal heal{3,3,vo0} · ta30 点定 chosen；
+        //        同行 summon{unitsToSummon=[Sawbonez b4d6d186eb95a3f468013c5be649ee3b]} 是 ca20 不读的休眠残键（只入闸/投影，⛔不召唤）；
+        //        abilities[1] trigger46 Talent ca100（Sawbonez）归既有 TalentGrant（整卡 canon 一并钉住，本 lane 不执行）。
+        //    · 6e6d14006d8e9514b83a6c99e572081c Quail · 隐藏 EmperorsChildren 战术 CombatElixir(spellType260) · 0费 targeted=1
+        //        单 ability trigger0 ctx50(InPlayOrCementery)：ca20 doHeal heal{2,2,vo0} · ta30 点定 chosen；无任何休眠载荷。
+        //  不认卡号做执行；`_atomHealFixedFacts` 只是每卡机读 canon 事实表（wf_rulecard.py show 原样登记）；执行体对两卡同一套。
+        //  ⛔ 独立 lane：v1–v14 的编译分支/谓词/执行体/日志/计数/快照面逐字不动；本 lane 只在
+        //     TryCompileStructuredAtomPlan（部队 Rally 前缀，v13 行之后）、TryCompileTacticAtomPlan（战术正文前缀，v13 行之后）、
+        //     StructuredAtomHandlesKeyword / TryExecuteStructuredAtomKeyword（v13 rally 分支之前；事实表互斥，非本 lane 不编译）、TryExecuteStructuredAtomTactic（按 plan.Lane 分派）、
+        //     通用快照排除名单末尾出现；旧绑定表不扩（TriggerBindingCount 仍 6，rally 仍不登记）。
+        //
+        //  原版证据（本轮实读 d:/2/tools/decomp_full + d:/2/tools/cpp2il/out_il2csharp）：
+        //    · 入口：战术/部队从手牌打出，同一张卡既作 thisCard 又作 cardPlayed，targetCard=action+0x20 玩家点定
+        //      （BattleManager._ResolvePlayCardFromHand_d__447__MoveNext.c:1081 → CardScript__ResolveCardPlayed → RawCardScript__OnCardPlayedWithTarget：
+        //       thisCard==cardPlayed 且（!targeted 或 targetCard!=null）⇒ TriggerAbilities(ThisCardPlayed=0, manager, thisCard, cardPlayed, targetCard)）。
+        //      引擎落点：RuleCore.PlayCardCore:4221 FireTriggerOnBoard(ctx, unit, KeywordTable.Rally, chosen)（部队 Rally → 关键词 "rally" → Pilot → Atom）；
+        //      战术正文 tr0 targeted：PlayTacticBodyDeferred → RunTacticBodyOpsWithGatedTraitR2Owner → … → RunTacticBodyOpsWithDamageHealOwner 顶部 Atom（chosen=玩家点定）。
+        //    · ca20 doHeal：AbilityLogic__PlayAbility.c:1262-1306 —— healCriteria(+0x48) 的 valueOptions/min/max 经 GetValueFromCriteria 算一次；
+        //      目标表 Count<2 ⇒ HealOneCharacter(targets[0],…)，否则 HealMultipleCharacters(targets,…)；只读 healCriteria / targets / multiplier：
+        //      不读 buff/handBuff/manaBuff/summon/damage。GetValueFromCriteria.c:32-36：vo0 且 min==max ⇒ 直接返回 min（不掷骰）。
+        //    · ta30 target：AbilityLogic__GetTargets.c:192-207 —— 仅 targetCard!=null 时加入静态池即返；不筛阵营/卡种/残骸/关键词、不裁剪（0 RNG）。
+        //      ⇒ chosen 是残骸（仍在场 inPlay、1/1 满血）合法进池但治疗量 0；chosen 为 null ⇒ 空表不施放；chosen 已死 ⇒ 不在场不施放。
+        //    · 落地：BattleManager__HealOneCharacter.c:17-120 入队 AddAutoActionToQueue 并 RecordPendingHealing；
+        //      BattleManager._ResolveHeal_d__491__MoveNext.c:94-112/121-129 对 IsInPlay（CardState ∈{2,15,3,17}）的目标才调 CardScript__Heal
+        //      （CardScript__IsInPlay.c:3-14；残骸 cardState 仍 inPlay ⇒ 可进但满血）；CardScript._Heal_d__468__MoveNext.c:103-137：
+        //      Health>0 → 非 corrupt(0x140) → 实际量=min(请求, MaxHealth−Health) → healed>0 才播/记；_ResolveHeal…:89 LogHeal。
+        //      ⇒ 本 lane 唯一落地口 = RuleCore.HealUnit(ctx, target, amount, false)（同口径：≤0 拒 / corrupt 拒 / min(MaxHealth−Health) 封顶 / healed>0 才 Emit Heal + Tally.AddHealDone）。
+        //  Synapse：战术正文路沿用 v4/v6/v7/v10/v13 口径 —— chosen 带 KeywordTable.Synapse ⇒ false 零计数零状态让回旧复读路；部队 Rally 路同 v8/v12/v13 不做（无友方战术复读）。
+        //  计数（沿用 B492ATOM 原 kit，旧字段语义不变）：executions 每卡每次执行 1 · steps 每认领 Heal 行 1（每卡恒 1）· buffed 恒 0（仅成功 Scb/Tb 计）· applied/stunned 恒 0 · declined 仅整卡合计 0 次实际回血 ·
+        //    drift 仅运行期投影不符。独立诊断（⛔ 不读写 v14 专属 _atomEcHealCalls/_atomEcHealActual）：_atomHealFixedCalls = 调 RuleCore.HealUnit 次数（仅对候选表中非 null 且 IsAlive 的目标；ta30 至多 1）；
+        //    _atomHealFixedActual = 实际回血点数之和（HealUnit 返回值>0 累加，满血/溢疗/corrupt 为 0）。fired = healHits（实际回血>0 的行数，恒 0/1）。
+        //    故满血/残骸/corrupt：exec1 steps1 calls1 actual0 declined1 fired0；受伤实际回血>0：declined0 fired1；chosen null/已死：calls0 actual0 declined1 fired0。0 RNG/0 新存储。
+        //  版本化只读审计：通用 StructuredAtomSnapshotForTest 对新 lane 返回空；v6–v14 专属面不看新 lane；
+        //    新增 StructuredAtomOwnsHealFixedForTest / StructuredAtomHealFixedSnapshotForTest / StructuredAtomHealFixedCallsForTest / StructuredAtomHealFixedActualForTest / ResetStructuredAtomHealFixedForTest。
+        // ==========================================================================================
+
+        sealed class AtomHealFixedRowSpec
+        {
+            public string Shape;
+            public int Ca, Amount, Ta;
+        }
+
+        sealed class AtomHealFixedFactEntry
+        {
+            public string CardId, Name, Keyword;
+            public int CardType, Targeted, Trigger, AbilityIndex, AbilityContext;
+            public int[] OwnedLogic;
+            public string[] AbilityCanons;
+            public string[][] LogicCanons;
+        }
+
+        static readonly AtomHealFixedFactEntry[] _atomHealFixedFacts =
+        {
+            new AtomHealFixedFactEntry
+            {   // GOF18 Painboy Sniklaw · 可见 Goff 部队 · 5费 6/3/6/0 Infantry · 静态 talent(845)+rally(10) · targeted=1 useOverDraw=1
+                // ab0 trigger0 Rally：ca20 doHeal heal{3,3,vo0} ta30 chosen；同行休眠 summon=[Sawbonez b4d6…] 只入闸/投影不召唤
+                // ab1 trigger46 Talent：ca100 createCardInHand [Sawbonez] 归 structured_talentgrant_wave1（本 lane 不执行，只锁整卡 canon）
+                CardId = "GOF18", Name = "Painboy Sniklaw", CardType = 0, Targeted = 1, Trigger = 0, AbilityIndex = 0, AbilityContext = 0, Keyword = "rally",
+                OwnedLogic = new[] { 0 },
+                AbilityCanons = new string[] { null, "trigger=46" },
+                LogicCanons = new[]
+                {
+                    new[]
+                    {
+                        "chosenAbility=20;heal=maxValue=3;minValue=3;summon=unitsToSummon=[\"b4d6d186eb95a3f468013c5be649ee3b\"];targetCriteria=targetsAffected=30",
+                    },
+                    new[]
+                    {
+                        "chosenAbility=100;summon=unitsToSummon=[\"b4d6d186eb95a3f468013c5be649ee3b\"]",
+                    },
+                },
+            },
+            new AtomHealFixedFactEntry
+            {   // 6e6d… Quail · 隐藏 EmperorsChildren 战术 CombatElixir(spellType260) · 0费 targeted=1 · 单 ability trigger0 ctx50
+                // 单行 ca20 doHeal heal{2,2,vo0} ta30 chosen；无 buff/summon/damage 残键
+                CardId = "6e6d14006d8e9514b83a6c99e572081c", Name = "Quail", CardType = 20, Targeted = 1, Trigger = 0, AbilityIndex = 0, AbilityContext = 50, Keyword = null,
+                OwnedLogic = new[] { 0 },
+                AbilityCanons = new string[] { "abilityContext=50" },
+                LogicCanons = new[]
+                {
+                    new[]
+                    {
+                        "chosenAbility=20;heal=maxValue=2;minValue=2;targetCriteria=targetsAffected=30",
+                    },
+                },
+            },
+        };
+
+        static int _atomHealFixedCalls;
+        static int _atomHealFixedActual;
+        /// <summary>v15 只读诊断：本 lane 调 RuleCore.HealUnit 的次数（累计，ResetStructuredAtomHealFixedForTest 清零；⛔ 与 v14 EC 计数互不相干）。</summary>
+        public static int StructuredAtomHealFixedCallsForTest { get { return _atomHealFixedCalls; } }
+        /// <summary>v15 只读诊断：本 lane 经 HealUnit 实际回血点数之和（满血/溢疗/corrupt/被拒为 0；累计，Reset 清零）。</summary>
+        public static int StructuredAtomHealFixedActualForTest { get { return _atomHealFixedActual; } }
+        public static void ResetStructuredAtomHealFixedForTest() { _atomHealFixedCalls = 0; _atomHealFixedActual = 0; }
+
+        static AtomHealFixedFactEntry AtomHealFixedFactOf(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            for (int i = 0; i < _atomHealFixedFacts.Length; i++)
+                if (string.Equals(_atomHealFixedFacts[i].CardId, id, StringComparison.Ordinal)) return _atomHealFixedFacts[i];
+            return null;
+        }
+
+        /// <summary>v15 整卡 truth canon 闸：全部 ability 的 GtCanonAbility + 每行 GtCanonLogic 逐字等于事实表；卡种/targeted/无主动替代同事实表。</summary>
+        static bool AtomHealFixedWholeTruthMatches(CardAbilitiesTruth.CardDto tc, AtomHealFixedFactEntry entry)
+        {
+            if (tc == null || entry == null) return false;
+            if (tc.cardType != entry.CardType || tc.hasActiveAbility != 0 || tc.hasAlternativeAbility != 0 || tc.targeted != entry.Targeted) return false;
+            var abils = tc.abilities;
+            if (abils == null || entry.AbilityCanons == null || entry.LogicCanons == null || abils.Length != entry.AbilityCanons.Length || abils.Length != entry.LogicCanons.Length) return false;
+            for (int a = 0; a < abils.Length; a++)
+            {
+                var ab = abils[a];
+                if (ab == null) return false;
+                if (!string.Equals(GtCanonAbility(ab) ?? "", entry.AbilityCanons[a] ?? "", StringComparison.Ordinal)) return false;
+                var lgs = ab.logic; var want = entry.LogicCanons[a];
+                if (lgs == null || want == null || lgs.Length != want.Length) return false;
+                for (int l = 0; l < lgs.Length; l++)
+                {
+                    if (lgs[l] == null) return false;
+                    if (!string.Equals(GtCanonLogic(lgs[l]) ?? "", want[l] ?? "", StringComparison.Ordinal)) return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>v15 活动行解码：ca20 doHeal 固定正值（vo0 且 min==max>0；金额只取 heal.minValue）+ ta30 纯点定（AtomChosenTa30Why）。
+        /// playersAffected∈{0,10} 为 ca20 不读的休眠镜像；damage/buff/handBuff/manaBuff/multiplier 必须中性/缺席；summon 是 ca20 不读的休眠残键（GOF18 带 Sawbonez），仅入闸/运行期投影比对，⛔ 不召唤。返回 null=吻合。</summary>
+        static string AtomHealFixedRowTruthWhy(CardAbilitiesTruth.LogicDto lg, out AtomHealFixedRowSpec spec)
+        {
+            spec = null;
+            if (lg == null) return "logic 行缺席";
+            if (lg.chosenAbility != 20) return "chosenAbility=" + lg.chosenAbility + "≠20(doHeal)";
+            if (lg.playersAffected != 0 && lg.playersAffected != 10) return "playersAffected=" + lg.playersAffected + " 不在{0,10}";
+            if (lg.furtherMultiplier != 0) return "furtherMultiplier=" + lg.furtherMultiplier + "≠0";
+            if (lg.chanceOfHappening != 0) return "chanceOfHappening=" + lg.chanceOfHappening + "≠0";
+            if (lg.checkIfCasterInPlay != 0) return "checkIfCasterInPlay=" + lg.checkIfCasterInPlay + "≠0";
+            if (!TruthCriteriaAbsent(lg.multiplier)) return "multiplier 非缺席（动态倍率不归本 lane）";
+            if (!PilotTruthDamageNeutral(lg.damage)) return "damage 非中性（ca20 只读治疗块，本 lane 不收带伤害行）";
+            if (!PilotTruthBuffNeutral(lg.buff)) return "buff 非中性（ca20 只读治疗块，本 lane 不收带残键 buff 行）";
+            if (!PilotTruthHandBuffNeutral(lg.handBuff)) return "handBuff 非中性";
+            if (!PilotTruthManaNeutral(lg.manaBuff)) return "manaBuff 非中性";
+            var h = lg.heal;
+            if (h == null || h.valueOptions != 0 || h.minValue <= 0 || h.minValue != h.maxValue) return "heal 不是固定正值（须 vo0 且 min==max>0；实得 min=" + (h != null ? h.minValue : 0) + " max=" + (h != null ? h.maxValue : 0) + " vo=" + (h != null ? h.valueOptions : 0) + "）";
+            string cwhy = AtomChosenTa30Why(lg.targetCriteria);
+            if (cwhy != null) return "criteria：" + cwhy;
+            spec = new AtomHealFixedRowSpec { Shape = "ta30_chosen", Ca = 20, Amount = h.minValue, Ta = 30 };
+            return null;
+        }
+
+        /// <summary>v15 运行期 36 格投影：纯 ta30 点定（普通卡 playerTurn=-1/0 哨兵容许；其余 35 格全 0/空；空数组 null/[] 等价）。</summary>
+        static bool AtomHealFixedRuntimeCriteriaOk(CardDef.CountSetSpec s, AtomHealFixedRowSpec r)
+        {
+            if (s == null || r == null) return false;
+            if ((s.FilterSpecificCardIds != null && s.FilterSpecificCardIds.Length > 0) || (s.ExcludeEnchantmentIds != null && s.ExcludeEnchantmentIds.Length > 0)) return false;
+            if (s.PlayerTurn != -1 && s.PlayerTurn != 0) return false;
+            return s.TargetsAffected == r.Ta && r.Ta == 30 && s.FriendlyUnits == 0 && s.EnemyUnits == 0 && s.IncludeHero == 0 && s.IncludeMinions == 0 && s.IncludeRemnants == 0
+                && s.IncludeSpells == 0 && s.IncludeWhispers == 0 && s.IncludeWeapons == 0 && s.IncludeHeroParts == 0 && s.IncludeSelf == 0
+                && s.ExcludeNotSelf == 0 && s.ExcludeSimilarCards == 0 && s.ExcludeTargetted == 0 && s.ExcludeFriendlyHero == 0 && s.ExcludeEnemyHero == 0
+                && s.ChosenArmy == 0 && s.ArmyFilter == 0 && s.KeywordFilter == 0 && s.ExcludeRace == 0 && s.TraitsFilter == 0 && s.ExcludeTrait == 0
+                && s.MaxTargets == 0 && s.TargetSelectMethod == 0
+                && s.AttackFilter == 0 && s.AttackFilterOption == 0 && s.CurrentHealthFilter == 0 && s.CurrentHealthFilterOption == 0
+                && s.ManaCostFilter == 0 && s.ManaCostFilterOption == 0 && s.RarityFilter == 0 && s.RarityFilterOption == 0
+                && s.SpellType == 0 && s.SelectFromChooseResolution == 0;
+        }
+
+        /// <summary>v15 运行期投影闸（只读 CardDef/CardDatabase/truth）。返回 null=全符；否则给 Drift 原因。</summary>
+        static string AtomHealFixedRuntimeProjectionWhy(CardDef card, CardAbilitiesTruth.CardDto tc, AtomHealFixedFactEntry entry, AtomHealFixedRowSpec[] specs)
+        {
+            if (card == null || tc == null || entry == null || specs == null || entry.OwnedLogic == null || specs.Length != entry.OwnedLogic.Length || specs.Length != 1) return "v15 内部事实/规格不一致";
+            if (tc.abilities == null || entry.AbilityIndex < 0 || entry.AbilityIndex >= tc.abilities.Length || tc.abilities[entry.AbilityIndex] == null) return "v15 事实表 AbilityIndex 越界";
+            if (card.CardType != entry.CardType || card.IsUnit != (entry.CardType == 0)) return "v15 runtime 卡种 cardType=" + card.CardType + " isUnit=" + card.IsUnit + " 与事实表 " + entry.CardType + " 不一致";
+            if (card.Targeted != entry.Targeted) return "v15 runtime Targeted=" + card.Targeted + " 与事实表 targeted=" + entry.Targeted + " 不一致";
+            var ownAb = tc.abilities[entry.AbilityIndex];
+            // ① TriggerAbilityIndices 整卡逐行 = truth 全部 (Ab:Lg:Trigger:TriggerValue:Ca:Pa)
+            var all = card.TriggerAbilityIndices;
+            if (all == null) return "v15 runtime TriggerAbilityIndices 未知（旧表）";
+            var expIdx = new List<string>(8);
+            for (int ai = 0; ai < tc.abilities.Length; ai++)
+            {
+                var ab0 = tc.abilities[ai];
+                if (ab0 == null || ab0.logic == null) return "v15 truth abilities[" + ai + "] 结构异常";
+                for (int li = 0; li < ab0.logic.Length; li++)
+                {
+                    var lg0 = ab0.logic[li];
+                    if (lg0 == null) return "v15 truth abilities[" + ai + "].logic[" + li + "] 为 null";
+                    expIdx.Add(ai + ":" + li + ":" + ab0.trigger + ":" + ab0.triggerValue + ":" + lg0.chosenAbility + ":" + lg0.playersAffected);
+                }
+            }
+            if (all.Length != expIdx.Count) return "v15 runtime TriggerAbilityIndices 行数=" + all.Length + "≠truth " + expIdx.Count;
+            for (int i = 0; i < expIdx.Count; i++)
+            {
+                var ar = all[i];
+                if (ar == null) return "v15 runtime TriggerAbilityIndices[" + i + "] 为空";
+                string sig = ar.Ab + ":" + ar.Lg + ":" + ar.Trigger + ":" + ar.TriggerValue + ":" + ar.Ca + ":" + ar.Pa;
+                if (!string.Equals(sig, expIdx[i], StringComparison.Ordinal)) return "v15 runtime TriggerAbilityIndices[" + i + "]=" + sig + " 与 truth " + expIdx[i] + " 不一致";
+            }
+            // ② TriggerAbilityRowsOf(entry.Trigger) = truth 全部该 trigger 行（本 lane 只执行 OwnedLogic 子集；GOF18 的 ab1 Talent 行不在其中但整卡 canon 已锁）
+            var rows = card.TriggerAbilityRowsOf(entry.Trigger);
+            var expRows = new List<string>(8);
+            for (int ai = 0; ai < tc.abilities.Length; ai++)
+            {
+                var ab0 = tc.abilities[ai];
+                if (ab0.trigger != entry.Trigger) continue;
+                for (int li = 0; li < ab0.logic.Length; li++)
+                {
+                    var lg0 = ab0.logic[li];
+                    expRows.Add(ai + ":" + li + ":" + ab0.trigger + ":" + ab0.triggerValue + ":" + lg0.chosenAbility + ":" + lg0.playersAffected);
+                }
+            }
+            if (rows == null || rows.Length != expRows.Count) return "v15 runtime TriggerAbilityRowsOf(" + entry.Trigger + ") 行数=" + (rows == null ? "null" : rows.Length.ToString()) + "≠truth " + expRows.Count;
+            for (int i = 0; i < expRows.Count; i++)
+            {
+                var rr = rows[i];
+                if (rr == null) return "v15 runtime TriggerAbilityRowsOf(" + entry.Trigger + ")[" + i + "] 为空";
+                string rsig = rr.Ab + ":" + rr.Lg + ":" + rr.Trigger + ":" + rr.TriggerValue + ":" + rr.Ca + ":" + rr.Pa;
+                if (!string.Equals(rsig, expRows[i], StringComparison.Ordinal)) return "v15 runtime TriggerAbilityRowsOf(" + entry.Trigger + ")[" + i + "]=" + rsig + " 与 truth " + expRows[i] + " 不一致";
+            }
+            int ownedLi = entry.OwnedLogic[0]; var sp = specs[0];
+            if (ownedLi < 0 || ownedLi >= ownAb.logic.Length || ownAb.logic[ownedLi] == null) return "v15 事实表 OwnedLogic[0]=" + ownedLi + " 越界";
+            if (ownAb.trigger != entry.Trigger) return "v15 事实表 OwnedLogic 所属 ability trigger 与 Trigger 不一致";
+            // ③ 36 格逐格（活动行纯 ta30 点定）
+            if (!card.AbilityTargetCriteriaVersioned) return "v15 runtime abilityTargetCriteria 未知（旧表）";
+            if (!AtomHealFixedRuntimeCriteriaOk(card.AbilityTargetCriteriaAt(entry.AbilityIndex, ownedLi), sp)) return "v15 runtime AbilityTargetCriteriaAt(" + entry.AbilityIndex + "," + ownedLi + ") 与 truth 行" + ownedLi + " 形状(" + sp.Shape + ")不一致";
+            // ④ abilityBuffs：truth 无任何非零 buff 载荷（整卡 canon 已锁）⇒ 运行期必须为空表（null=整列未知也拒）
+            var buffs = CardDatabase.AbilityBuffsOf(card);
+            if (buffs == null) return "v15 runtime abilityBuffs 未知（旧表）";
+            if (buffs.Count != 0) return "v15 runtime abilityBuffs 行数=" + buffs.Count + "≠0（truth 无 buff 载荷）";
+            // ⑤ damage/heal/mana/summon：整卡全部 truth 行逐行投影（休眠 summon 只入闸/投影，⛔ 不召唤；heal 是真活动载荷）
+            if (!card.HasAbilityDamage || !card.HasAbilityHeal || !card.HasAbilityManaBuff || !card.HasAbilitySummon) return "v15 runtime 载荷列未知（旧表）";
+            if (card.AbilityManaBuffSole() != null) return "v15 runtime abilityMana 有行（truth 无能量载荷）";
+            for (int ai = 0; ai < tc.abilities.Length; ai++)
+            {
+                var ab2 = tc.abilities[ai];
+                for (int li = 0; li < ab2.logic.Length; li++)
+                {
+                    var lg = ab2.logic[li];
+                    var d = card.AbilityDamageAt(ai, li);
+                    int emin = lg.damage != null ? lg.damage.minDamage : 0, emax = lg.damage != null ? lg.damage.maxDamage : 0, etype = lg.damage != null ? lg.damage.damageType : 0, evo = lg.damage != null ? lg.damage.valueOptions : 0;
+                    if (d == null || d.Ab != ai || d.Lg != li || d.Min != emin || d.Max != emax || d.Type != etype || d.ValueOptions != evo) return "v15 runtime abilityDamage(" + ai + "," + li + ") 与 truth 投影不一致（ca20 不读伤害；只入闸）";
+                    var heal = card.AbilityHealAt(ai, li);
+                    int hmin = lg.heal != null ? lg.heal.minValue : 0, hmax = lg.heal != null ? lg.heal.maxValue : 0, hvo = lg.heal != null ? lg.heal.valueOptions : 0;
+                    if (hmin == 0 && hmax == 0 && hvo == 0) { if (heal != null) return "v15 runtime abilityHeal(" + ai + "," + li + ") 非空（truth 无治疗载荷）"; }
+                    else if (heal == null || heal.Ab != ai || heal.Lg != li || heal.Min != hmin || heal.Max != hmax || heal.ValueOptions != hvo) return "v15 runtime abilityHeal(" + ai + "," + li + ") 与 truth 固定治疗不一致";
+                    if (card.AbilityManaBuffAt(ai, li) != null) return "v15 runtime abilityMana(" + ai + "," + li + ") 非空（truth 无能量载荷）";
+                    string sw = AtomSingleAddTraitRuntimeSummonWhy(card.AbilitySummonAt(ai, li), lg.summon, ai, li);
+                    if (sw != null) return "v15 " + sw;
+                }
+            }
+            var sole = card.AbilityHealSole();
+            if (sole == null || sole.Ab != entry.AbilityIndex || sole.Lg != ownedLi || sole.Min != sp.Amount || sole.Max != sp.Amount || sole.ValueOptions != 0) return "v15 runtime abilityHeal 唯一行与事实表活动治疗(ab" + entry.AbilityIndex + ",lg" + ownedLi + "," + sp.Amount + ")不一致";
+            // ⑥ 闸列/隐藏条件：truth 两卡均无任何 ability/level criteria 行、无 unitConditions
+            if (!card.AbilityActingCriteriaVersioned || card.AbilityActingCriteriaRowCount != 0 || card.AbilityActingCriteriaAt(0) != null) return "v15 runtime abilityActingCriteria 非空/未知";
+            if (!card.AbilityLevelCriteriaVersioned || card.AbilityLevelCriteriaRowCount != 0 || card.AbilityLevelCriteriaAt(0) != null) return "v15 runtime abilityLevelCriteria 非空/未知";
+            var conds = card.Conditions;
+            if (!card.ConditionsVersioned || conds == null || conds.Count != 0) return "v15 runtime unitConditions 非空/未知";
+            CardDef.ConditionSpec csDrop;
+            if (card.TryGetCondition(entry.AbilityIndex, ownedLi, "target", out csDrop)) return "v15 runtime unitConditions 有活动行 target 条件";
+            return null;
+        }
+
+        /// <summary>v15 编译公共体：事实表 canon 逐字命中 → 目标 ability 头/逐行逐格 → 运行期投影。truth/canon 不符静默 false 零 Drift；仅运行期投影不符记 Drift。</summary>
+        static bool TryCompileHealFixedPlan(CardDef card, CardAbilitiesTruth.CardDto tc, int expectedCardType, out StructuredAtomPlan plan)
+        {
+            plan = null;
+            if (card == null || tc == null) return false;
+            var entry = AtomHealFixedFactOf(card.Id);
+            if (entry == null || entry.CardType != expectedCardType) return false;       // 不在事实表/卡种不符：静默 false（零计数零 Drift）
+            if (!AtomHealFixedWholeTruthMatches(tc, entry)) return false;
+            if (entry.AbilityIndex < 0 || entry.AbilityIndex >= tc.abilities.Length) return false;
+            var ab = tc.abilities[entry.AbilityIndex];
+            if (ab == null) return false;
+            if (ab.trigger != entry.Trigger || ab.triggerValue != 0 || ab.priority != 0 || ab.randomAbilityChoice != 0 || ab.abilityContext != entry.AbilityContext) return false;
+            if (!TruthCriteriaAbsent(ab.actingCardCriteria) || !TruthCriteriaAbsent(ab.targetCriteria) || !TruthCriteriaAbsent(ab.boardCriteria) || !TruthCriteriaAbsent(ab.multiCountCriteria)) return false;
+            var lgs = ab.logic;
+            if (lgs == null || entry.OwnedLogic == null || entry.OwnedLogic.Length != 1) return false;
+            int li = entry.OwnedLogic[0];
+            if (li < 0 || li >= lgs.Length || lgs[li] == null) return false;
+            AtomHealFixedRowSpec sp;
+            if (AtomHealFixedRowTruthWhy(lgs[li], out sp) != null || sp == null) return false;
+            string rwhy = AtomHealFixedRuntimeProjectionWhy(card, tc, entry, new[] { sp });
+            if (rwhy != null) { _atomKit.Drift(card.Id + "：" + rwhy); return false; }
+
+            string display = card.Name ?? tc.name;
+            var steps = new List<StructuredAtomStep>(1)
+            {
+                new StructuredAtomStep { Kind = AtomHealFixedName, LogicIndex = li, Ca = 20, Amount = sp.Amount, Logic = lgs[li], Wave3 = null, AddStats = null, Trait = null, TimedStats = null, TargetShape = sp.Shape, Expiry = 0, Ec = null, HealFixed = sp },
+            };
+            plan = new StructuredAtomPlan
+            {
+                CardId = card.Id, Name = display, Atom = AtomHealFixedName, Keyword = entry.Keyword, Lane = AtomLaneHealFixed,
+                TriggerNumber = entry.Trigger, OwnerCost = card.Cost, Amount = sp.Amount, Truth = tc, Ability = ab, Logic = lgs[li], Wave3 = null, Steps = steps,
+            };
+            return true;
+        }
+
+        /// <summary>v15 战术正文编译（cardType=20；事实表 Keyword=null；只读 live truth + 事实表 + 运行期投影）。</summary>
+        static bool TryCompileTacticHealFixedPlan(CardDef card, CardAbilitiesTruth.CardDto tc, out StructuredAtomPlan plan)
+        {
+            plan = null;
+            var entry = card != null ? AtomHealFixedFactOf(card.Id) : null;
+            if (entry == null || entry.CardType != 20 || entry.Keyword != null) return false;
+            return TryCompileHealFixedPlan(card, tc, 20, out plan);
+        }
+
+        /// <summary>v15 部队 Rally 编译（cardType=0；事实表 Keyword="rally"；只读 live truth + 事实表 + 运行期投影）。</summary>
+        static bool TryCompileUnitRallyHealFixedPlan(CardDef card, CardAbilitiesTruth.CardDto tc, out StructuredAtomPlan plan)
+        {
+            plan = null;
+            var entry = card != null ? AtomHealFixedFactOf(card.Id) : null;
+            if (entry == null || entry.CardType != 0 || !string.Equals(entry.Keyword, AtomHealFixedKeyRally, StringComparison.Ordinal)) return false;
+            return TryCompileHealFixedPlan(card, tc, 0, out plan);
+        }
+
+        /// <summary>v15 防御性步骤核对（编译期已封闭；到不了 false）。</summary>
+        static bool AtomHealFixedStepsValid(StructuredAtomPlan plan, out int n)
+        {
+            n = 0;
+            if (plan == null || plan.Steps == null || plan.Lane != AtomLaneHealFixed || plan.TriggerNumber != 0) return false;
+            n = plan.Steps.Count;
+            if (n != 1) return false;
+            var st = plan.Steps[0];
+            if (st == null || st.HealFixed == null || st.Logic == null) return false;
+            var sp = st.HealFixed;
+            if (st.Kind != AtomHealFixedName || st.Ca != 20 || sp.Ca != 20 || st.Amount != sp.Amount || sp.Amount <= 0) return false;
+            if (sp.Ta != 30 || !string.Equals(sp.Shape, "ta30_chosen", StringComparison.Ordinal) || !string.Equals(st.TargetShape, sp.Shape, StringComparison.Ordinal)) return false;
+            if (st.Wave3 != null || st.AddStats != null || st.TimedStats != null || st.Trait != null || st.Ec != null) return false;
+            if (st.LogicIndex < 0 || st.Logic.chosenAbility != 20 || st.Logic.heal == null || st.Logic.heal.minValue != sp.Amount) return false;
+            return true;
+        }
+
+        /// <summary>v15 公共执行体：ta30 点定 chosen（GetTargets.c:192-207 只把非 null targetCard 入池，不筛不裁）→ 存活目标逐一经唯一口 RuleCore.HealUnit(ctx,t,amount,false) 落地。0 RNG/0 新存储。</summary>
+        static bool AtomHealFixedRunCore(BattleContext ctx, int owner, StructuredAtomPlan plan, UnitState chosen, bool tactic, out int fired)
+        {
+            fired = 0;
+            _atomKit.Inc("executions");
+            var st = plan.Steps[0];
+            _atomKit.Inc("steps");
+            string by = "原子引擎[" + AtomHealFixedName + "]·" + plan.CardId + (tactic ? "" : "·" + plan.Keyword) + "·step0";
+            int healHits = 0;
+            if (chosen == null)
+            {
+                ctx.Log(by + "：ca20 doHeal 固定 " + st.Amount + " · ta30_chosen 空表（chosen=null）⇒ 0 目标不施放；计数[" + _atomKit.CountersText() + "]");
+            }
+            else if (!chosen.IsAlive)
+            {
+                ctx.Log(by + "：ca20 doHeal 固定 " + st.Amount + " · ta30_chosen 目标 " + (chosen.Name ?? "?") + " 已不在场（IsAlive=false）⇒ 不施放（原版 _ResolveHeal 只对 IsInPlay 目标调 Heal）；计数[" + _atomKit.CountersText() + "]");
+            }
+            else
+            {
+                int h0 = chosen.Health, mh0 = chosen.MaxHealth;
+                _atomHealFixedCalls++;
+                int actual = HealUnit(ctx, chosen, st.Amount, false);
+                if (actual > 0) { _atomHealFixedActual += actual; healHits++; }
+                ctx.Log(by + "：trigger " + plan.TriggerNumber + " → ca20 doHeal 固定治疗 " + st.Amount + " · ta30_chosen 点定 " + (chosen.Name ?? "?") + (chosen.IsRemnant ? "（残骸）" : "") + " → 唯一口 RuleCore.HealUnit（休眠 summon 仅入闸/投影、⛔不召唤/不施放其它残键）⇒ Health " + h0 + "/" + mh0 + "→" + chosen.Health + "/" + chosen.MaxHealth + " 实际治疗=" + actual + "；原子计数[" + _atomKit.CountersText() + "] 本lane累计 healCalls=" + _atomHealFixedCalls + " healed=" + _atomHealFixedActual);
+            }
+            fired = healHits;
+            if (fired == 0) _atomKit.Inc("declined");
+            ctx.Log("原子引擎[" + plan.Atom + "]·" + plan.CardId + (tactic ? "·tactic" : "·" + plan.Keyword) + "：v15 固定治疗结算完成 1 步（healHits=" + healHits + "，实际治疗=" + _atomHealFixedActual + "）；计数[" + _atomKit.CountersText() + "]");
+            return true;
+        }
+
+        /// <summary>v15 战术正文执行体：cardType=20 · 单活动行 ta30 chosen 固定治疗；Synapse 让路同 v4/v6/v7/v10/v13（计数前 false 零状态）。</summary>
+        static bool TryExecuteStructuredAtomHealFixedTactic(BattleContext ctx, int owner, CardDef card, UnitState chosen, StructuredAtomPlan plan, out int fired)
+        {
+            fired = 0;
+            if (ctx == null || card == null || plan == null || plan.Lane != AtomLaneHealFixed || plan.Keyword != null) return false;
+            int n;
+            if (!AtomHealFixedStepsValid(plan, out n)) return false;
+            if (chosen != null && chosen.Has(KeywordTable.Synapse))
+            {
+                ctx.Log("原子引擎[" + plan.Atom + "]·" + plan.CardId + "：chosen 带突触（Synapse）⇒ 整卡不认领、让回旧复读路（零计数、零状态）");
+                return false;
+            }
+            return AtomHealFixedRunCore(ctx, owner, plan, chosen, true, out fired);
+        }
+
+        /// <summary>v15 只读事实表快筛：该卡是否登记为「部队 Rally 固定治疗」且请求关键词为 rally（不编译、不计数、不记 Drift）。</summary>
+        static bool AtomHealFixedIsRallyCard(CardDef card, string keyword)
+        {
+            if (card == null || string.IsNullOrEmpty(keyword)) return false;
+            if (!string.Equals(keyword, AtomHealFixedKeyRally, StringComparison.OrdinalIgnoreCase)) return false;
+            var entry = AtomHealFixedFactOf(card.Id);
+            return entry != null && entry.CardType == 0 && string.Equals(entry.Keyword, AtomHealFixedKeyRally, StringComparison.Ordinal);
+        }
+
+        /// <summary>是否命中部队 Rally 固定治疗 lane（只读；仅关键词 "rally" 且整卡编译命中）。</summary>
+        static bool StructuredAtomRallyHealFixedOwnsKeyword(CardDef card, string keyword)
+        {
+            if (!AtomHealFixedIsRallyCard(card, keyword)) return false;
+            StructuredAtomPlan plan;
+            if (!TryCompileStructuredAtomPlan(card, out plan)) return false;
+            return plan.Lane == AtomLaneHealFixed && string.Equals(plan.Keyword, AtomHealFixedKeyRally, StringComparison.Ordinal);
+        }
+
+        /// <summary>v15 部队 Rally 关键词执行体（关键词入口前缀独立分支；非 rally/非本 lane 返回 false 零计数，旧关键词路径逐字继续）。</summary>
+        static bool TryExecuteStructuredAtomRallyHealFixedKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen, out int fired)
+        {
+            fired = 0;
+            if (ctx == null || carrier == null || carrier.Card == null) return false;
+            if (!AtomHealFixedIsRallyCard(carrier.Card, keyword)) return false;
+            StructuredAtomPlan plan;
+            if (!TryCompileStructuredAtomPlan(carrier.Card, out plan)) return false;
+            if (plan.Lane != AtomLaneHealFixed || !string.Equals(plan.Keyword, AtomHealFixedKeyRally, StringComparison.Ordinal)) return false;
+            int owner = -1;
+            if (carrier.OwnerSeat >= 0) owner = carrier.OwnerSeat; else FindUnit(ctx, carrier, out owner, out _);
+            if (owner < 0) return false;                                   // 取不到归属 ⇒ 不认领，交回后续链
+            int n;
+            if (!AtomHealFixedStepsValid(plan, out n)) return false;
+            // 部队 Rally 路：载体=打出的单位自身（thisCard）；chosen=Rally 点定目标（可为 null）。无友方战术复读 ⇒ 不做 Synapse 让路（同 v8/v12/v13）。
+            return AtomHealFixedRunCore(ctx, owner, plan, chosen, false, out fired);
+        }
+
+        /// <summary>v15 只读自检门：是否命中普通卡固定治疗参数化 lane（独立 lane `heal_fixed`；战术正文 + 部队 Rally；不改旧 v1–v14 ForTest 认领集）。</summary>
+        public static bool StructuredAtomOwnsHealFixedForTest(CardDef card)
+        {
+            if (card == null) return false;
+            StructuredAtomPlan plan;
+            return TryCompileStructuredAtomPlan(card, out plan) && plan.Lane == AtomLaneHealFixed;
+        }
+
+        /// <summary>v15 只读审计快照（仅供断言/诊断）：仅当卡命中 `heal_fixed` lane 时返回 1 条，否则空数组（⛔ 不含 v1–v14 lane）。</summary>
+        public static AtomEngineSnapshot[] StructuredAtomHealFixedSnapshotForTest(CardDef card)
+        {
+            StructuredAtomPlan plan;
+            if (!TryCompileStructuredAtomPlan(card, out plan) || plan.Lane != AtomLaneHealFixed) return new AtomEngineSnapshot[0];
+            return AtomSnapshotFromPlan(plan);
+        }
+
+        // ==========================================================================================
+        //  会话500 · v16：EC21 多 ability 关键词路 lane `keyword_unit_ec_multi_ability`（owner `atom_keyword_unit_ec_multi_ability`）
+        //  只此一张整卡闭合（全部可见常规卡）：
+        //    · EC21 Malgarash the Adamant · EmperorsChildren 部队 Minion/Infantry · 5费 近战3 远程5 血5 甲1 · 印 ecstasy=2、stimulation
+        //      abilities[0] trigger715 Ecstasy ctx40：单行 ca20 doHeal ta20 self heal{2,2,vo0}，无 buff/damage/summon 等残键
+        //        ⇒ 受伤越线（RuleCore.CheckEcstasyCrossing 无回合闸，原版 ResolveDamageDealt/AddEffect/哨戒预判）时只经唯一口 RuleCore.HealUnit(ctx, carrier, 2, false) 自疗2。
+        //      abilities[1] trigger710 Stimulation ctx缺省0：单行 ca40 buffSelf ta20，bt1 rangeAttackChange=+1 永久；truth.heal{2,2,vo0} 是 ca40 不读的休眠残键
+        //        ⇒ 只经 ScbApplyAddStats(fold=1) 给载体自己永久 RangedAttack+1；休眠 heal 只入闸/投影，⛔不治疗、不抬血、不碰 v14/v15 计数。
+        //  按 requested keyword 选 ability：715→ab0 Heal；710→ab1 AddStats；其它词/未知/非 EC21 立即 false 零计数零状态零 RNG 零日志。
+        //  事实表登记整卡两 ability 的 GtCanonAbility/GtCanonLogic；live truth 整卡 canon 逐字命中→两 ability 头/两行解码→整卡运行期投影（两 ability 全查）。
+        //  ⛔ 独立 lane：v1–v15 执行体/事实表/计数/绑定表逐字不动；绑定表保持6条（715/710 原已在表）。本 lane 不接无 keyword 的 TryCompileStructuredAtomPlan，
+        //     只在 StructuredAtomHandlesKeyword / TryExecuteStructuredAtomKeyword 最前独立分支；运行期漂移 _atomKit.Drift 仅记一次并直接返回 false，⛔ 不再落 v15/v13/通用重复编译。
+        //  计数（沿用 B492ATOM 原 kit）：executions 每次触发1 · steps 单行1 · buffed 仅 ScbApplyAddStats 成功 +1（715 Heal 路恒0）· applied/stunned 恒0 · declined 仅 fired==0 · drift 仅运行期投影不符。
+        //    本 lane 专属诊断（⛔ 不读写 v14 _atomEcHealCalls/_atomEcHealActual、v15 _atomHealFixedCalls/_atomHealFixedActual）：
+        //    _atomEcMultiHealCalls = 调 RuleCore.HealUnit 次数（Heal 路每次 +1；AddStats 路恒不增）；_atomEcMultiHealActual = HealUnit 实际回血返回值>0 累加。
+        //    fired = healHits + buffHits（healHits = 实际治疗>0 的 Heal 行数，恒0/1；buffHits = Scb 成功次数，恒0/1）。0 RNG / 0 新存储。
+        // ==========================================================================================
+
+        sealed class AtomEcMultiRowSpec
+        {
+            public string Kind, Shape;
+            public int Ca, PlayersAffected, Expiry;
+            public int Melee, Ranged, Armour, Health;
+            public int HealAmount;
+            public int DormantHealMin, DormantHealMax, DormantHealValueOptions;
+        }
+
+        sealed class AtomEcMultiFactEntry
+        {
+            public string CardId, Name;
+            public string[] AbilityCanons;
+            public string[][] LogicCanons;
+        }
+
+        static readonly AtomEcMultiFactEntry[] _atomEcMultiFacts =
+        {
+            new AtomEcMultiFactEntry
+            {   // EC21 Malgarash the Adamant · 2 ability 各1行；truth abilities 顺序 [ab0 715, ab1 710]（运行期 abilityTriggers 顺序 [710,715] 仅展示，⛔不据此配 ability）
+                // ab0 canon 无 buff；ab1 canon 的 heal{2,2} 是 ca40 休眠残键（运行期 abilityHeal 只投影 ab0 一行）
+                CardId = "EC21", Name = "Malgarash the Adamant",
+                AbilityCanons = new[]
+                {
+                    "abilityContext=40;trigger=715",
+                    "trigger=710",
+                },
+                LogicCanons = new[]
+                {
+                    new[]
+                    {
+                        "chosenAbility=20;heal=maxValue=2;minValue=2;targetCriteria=targetsAffected=20",
+                    },
+                    new[]
+                    {
+                        "buff=buffType=1;rangeAttackChange=1;chosenAbility=40;heal=maxValue=2;minValue=2;targetCriteria=targetsAffected=20",
+                    },
+                },
+            },
+        };
+
+        static int _atomEcMultiHealCalls;
+        static int _atomEcMultiHealActual;
+        /// <summary>v16 只读诊断：本 lane 调 RuleCore.HealUnit 的次数（仅 ecstasy 715 自疗路；累计，ResetStructuredAtomEcMultiForTest 清零；⛔与 v14/v15 计数互不相干）。</summary>
+        public static int StructuredAtomEcMultiHealCallsForTest { get { return _atomEcMultiHealCalls; } }
+        /// <summary>v16 只读诊断：本 lane 经 HealUnit 实际回血点数之和（满血/溢疗/corrupt/被拒为0；累计，Reset 清零）。</summary>
+        public static int StructuredAtomEcMultiHealActualForTest { get { return _atomEcMultiHealActual; } }
+        public static void ResetStructuredAtomEcMultiForTest() { _atomEcMultiHealCalls = 0; _atomEcMultiHealActual = 0; }
+
+        static AtomEcMultiFactEntry AtomEcMultiFactOf(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            for (int i = 0; i < _atomEcMultiFacts.Length; i++)
+                if (string.Equals(_atomEcMultiFacts[i].CardId, id, StringComparison.Ordinal)) return _atomEcMultiFacts[i];
+            return null;
+        }
+
+        /// <summary>v16 快筛：是否 EC21 事实卡 + requested keyword（经既有绑定表规范化，大小写不敏感）属于本 lane 的 ecstasy/stimulation；不编译不计数不记 Drift。</summary>
+        static bool AtomEcMultiRequestCard(CardDef card, string keyword)
+        {
+            if (card == null || string.IsNullOrEmpty(keyword)) return false;
+            if (AtomEcMultiFactOf(card.Id) == null) return false;
+            string k = AtomKeywordOf(keyword);
+            return string.Equals(k, AtomEcMultiKeywordEcstasy, StringComparison.Ordinal) || string.Equals(k, AtomEcMultiKeywordStimulation, StringComparison.Ordinal);
+        }
+
+        /// <summary>v16 整卡 truth canon 闸：两 ability 全部 GtCanonAbility + 每行 GtCanonLogic 逐字等于事实表；卡种/主动/替代/targeted 恰为普通部队。</summary>
+        static bool AtomEcMultiWholeTruthMatches(CardAbilitiesTruth.CardDto tc, AtomEcMultiFactEntry entry)
+        {
+            if (tc == null || entry == null) return false;
+            if (tc.cardType != 0 || tc.hasActiveAbility != 0 || tc.hasAlternativeAbility != 0 || tc.targeted != 0) return false;
+            var abils = tc.abilities;
+            if (abils == null || entry.AbilityCanons == null || entry.LogicCanons == null || abils.Length != entry.AbilityCanons.Length || abils.Length != entry.LogicCanons.Length) return false;
+            for (int a = 0; a < abils.Length; a++)
+            {
+                var ab = abils[a];
+                if (ab == null) return false;
+                if (!string.Equals(GtCanonAbility(ab) ?? "", entry.AbilityCanons[a] ?? "", StringComparison.Ordinal)) return false;
+                var lgs = ab.logic; var want = entry.LogicCanons[a];
+                if (lgs == null || want == null || lgs.Length != want.Length) return false;
+                for (int l = 0; l < lgs.Length; l++)
+                {
+                    if (lgs[l] == null) return false;
+                    if (!string.Equals(GtCanonLogic(lgs[l]) ?? "", want[l] ?? "", StringComparison.Ordinal)) return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>v16 整卡 truth ability 头闸：ab0=715 ctx40、ab1=710 ctx0，各恰1行，两 ability 均无 acting/target/board/multiCount 级 criteria 闸。</summary>
+        static bool AtomEcMultiTruthAbilitiesOk(CardAbilitiesTruth.CardDto tc)
+        {
+            if (tc == null || tc.abilities == null || tc.abilities.Length != 2) return false;
+            var a0 = tc.abilities[0]; var a1 = tc.abilities[1];
+            if (a0 == null || a1 == null) return false;
+            if (a0.trigger != 715 || a0.abilityContext != 40 || a0.triggerValue != 0 || a0.priority != 0 || a0.randomAbilityChoice != 0) return false;
+            if (a1.trigger != 710 || a1.abilityContext != 0 || a1.triggerValue != 0 || a1.priority != 0 || a1.randomAbilityChoice != 0) return false;
+            if (!TruthCriteriaAbsent(a0.actingCardCriteria) || !TruthCriteriaAbsent(a0.targetCriteria) || !TruthCriteriaAbsent(a0.boardCriteria) || !TruthCriteriaAbsent(a0.multiCountCriteria)) return false;
+            if (!TruthCriteriaAbsent(a1.actingCardCriteria) || !TruthCriteriaAbsent(a1.targetCriteria) || !TruthCriteriaAbsent(a1.boardCriteria) || !TruthCriteriaAbsent(a1.multiCountCriteria)) return false;
+            if (a0.logic == null || a0.logic.Length != 1 || a0.logic[0] == null) return false;
+            if (a1.logic == null || a1.logic.Length != 1 || a1.logic[0] == null) return false;
+            return true;
+        }
+
+        /// <summary>v16 行解码 A（EC21 ab0）：ca20 doHeal 固定自疗2 ta20 self；无任何 buff/damage/mana/summon/handBuff 残键。</summary>
+        static string AtomEcMultiDecodeHealTruth(CardAbilitiesTruth.LogicDto lg, out AtomEcMultiRowSpec spec)
+        {
+            spec = null;
+            if (lg == null) return "logic 行缺席";
+            if (lg.chosenAbility != 20) return "Heal 行 chosenAbility=" + lg.chosenAbility + "≠20";
+            if (lg.playersAffected != 0 && lg.playersAffected != 10) return "playersAffected 不在{0,10}";
+            if (lg.furtherMultiplier != 0 || lg.chanceOfHappening != 0 || lg.checkIfCasterInPlay != 0) return "fm/chance/checkCaster 非零";
+            if (!TruthCriteriaAbsent(lg.multiplier)) return "multiplier 非缺席";
+            if (!PilotTruthDamageNeutral(lg.damage)) return "ca20 行 damage 非中性";
+            if (!PilotTruthBuffNeutral(lg.buff)) return "ca20 行 buff 非中性（EC21 ab0 无任何 buff 载荷）";
+            if (!PilotTruthHandBuffNeutral(lg.handBuff)) return "handBuff 非中性";
+            if (!PilotTruthManaNeutral(lg.manaBuff)) return "manaBuff 非中性";
+            if (!AtomSummonNeutral(lg.summon)) return "summon 非中性";
+            string cwhy = AtomOnlyTaWhy(lg.targetCriteria, 20); if (cwhy != null) return "criteria：" + cwhy;
+            var h = lg.heal;
+            if (h == null || h.valueOptions != 0 || h.minValue != 2 || h.maxValue != 2) return "heal 不是固定 2（须 vo0 且 min==max==2；实得 min=" + (h != null ? h.minValue : 0) + " max=" + (h != null ? h.maxValue : 0) + " vo=" + (h != null ? h.valueOptions : 0) + "）";
+            spec = new AtomEcMultiRowSpec { Kind = AtomHealFixedName, Shape = "ta20_self_heal_fixed", Ca = 20, PlayersAffected = lg.playersAffected, Expiry = 0, HealAmount = 2 };
+            return null;
+        }
+
+        /// <summary>v16 行解码 B（EC21 ab1）：ca40 buffSelf 永久 bt1 rangeAttackChange=+1 ta20 self；truth.heal{2,2,vo0} 为 ca40 不读休眠残键，只登记入闸/投影，⛔不施放。</summary>
+        static string AtomEcMultiDecodeAddStatsTruth(CardAbilitiesTruth.LogicDto lg, out AtomEcMultiRowSpec spec)
+        {
+            spec = null;
+            if (lg == null) return "logic 行缺席";
+            if (lg.chosenAbility != 40) return "AddStats 行 chosenAbility=" + lg.chosenAbility + "≠40";
+            if (lg.playersAffected != 0 && lg.playersAffected != 10) return "playersAffected 不在{0,10}";
+            if (lg.furtherMultiplier != 0 || lg.chanceOfHappening != 0 || lg.checkIfCasterInPlay != 0) return "fm/chance/checkCaster 非零";
+            if (!TruthCriteriaAbsent(lg.multiplier)) return "multiplier 非缺席";
+            if (!PilotTruthDamageNeutral(lg.damage)) return "ca40 行 damage 非中性";
+            if (!PilotTruthHandBuffNeutral(lg.handBuff)) return "handBuff 非中性";
+            if (!PilotTruthManaNeutral(lg.manaBuff)) return "manaBuff 非中性";
+            if (!AtomSummonNeutral(lg.summon)) return "summon 非中性";
+            string cwhy = AtomOnlyTaWhy(lg.targetCriteria, 20); if (cwhy != null) return "criteria：" + cwhy;
+            int m, r, a, h, exp;
+            string bwhy = AtomTimedAddStatsWhy(lg.buff, out m, out r, out a, out h, out exp);
+            if (bwhy != null) return "AddStats：" + bwhy;
+            if (exp != AtomTimedExpiryPermanent) return "AddStats 到期不是永久 exp=" + exp;
+            if (m != 0 || r != 1 || a != 0 || h != 0) return "EC21 ab1 只收固定 ranged+1（实得 melee=" + m + " ranged=" + r + " armour=" + a + " health=" + h + "）";
+            var dh = lg.heal;
+            if (dh == null || dh.valueOptions != 0 || dh.minValue != 2 || dh.maxValue != 2) return "ca40 休眠 heal 残键不是固定{2,2,vo0}";
+            spec = new AtomEcMultiRowSpec { Kind = AtomAddStatsName, Shape = "ta20_self_addstats_range1_perm_dormant_heal2", Ca = 40, PlayersAffected = lg.playersAffected, Expiry = exp, Melee = 0, Ranged = 1, Armour = 0, Health = 0, HealAmount = 0, DormantHealMin = dh.minValue, DormantHealMax = dh.maxValue, DormantHealValueOptions = dh.valueOptions };
+            return null;
+        }
+
+        /// <summary>v16 运行期 abilityBuffs 行逐格：全卡唯一行必须 {Ab1,Lg0,!IsHandBuff,BuffType1,Ranged+1,其余增量/费用/旗标/时限全0}。</summary>
+        static string AtomEcMultiRuntimeBuffWhy(CardDatabase.AbilityBuffSpec b, AtomEcMultiRowSpec sp)
+        {
+            if (b == null || sp == null) return "abilityBuffs[0] 为空";
+            if (b.Ab != 1 || b.Lg != 0 || b.IsHandBuff) return "abilityBuffs[0] 占位不是 {Ab1,Lg0,!IsHandBuff}（实得 Ab=" + b.Ab + " Lg=" + b.Lg + " hand=" + b.IsHandBuff + "）";
+            if (b.BuffType != 1 || b.MeleeAttackChange != sp.Melee || b.RangeAttackChange != sp.Ranged || b.ArmourChange != sp.Armour || b.HealthChange != sp.Health)
+                return "abilityBuffs[0] 不是 bt1 固定 melee+0 ranged+1 armour+0 health+0（实得 type=" + b.BuffType + " melee=" + b.MeleeAttackChange + " ranged=" + b.RangeAttackChange + " armour=" + b.ArmourChange + " health=" + b.HealthChange + "）";
+            if (b.MeleeAttackValueOptions != 0 || b.RangeAttackValueOptions != 0 || b.ArmourValueOptions != 0 || b.HealthValueOptions != 0) return "abilityBuffs[0] 带动态 valueOptions";
+            if (b.CostChange != 0 || b.CostValueOptions != 0 || b.RandomValueChange != 0) return "abilityBuffs[0] 夹带费用/随机增量";
+            if (b.Trait != 0 || b.TraitValue != 0 || b.NewRace != 0) return "abilityBuffs[0] 夹带 trait/newRace";
+            if (b.PermanentBuff != 0 || b.DoNotStack != 0 || b.MarkOfChaosType != 0 || b.DaemonHostType != 0 || b.MutationType != 0) return "abilityBuffs[0] 夹带 permanent/doNotStack/markOfChaos/daemonHost/mutation 旗标";
+            if (b.Extrinsic != 0 || b.ExtrinsicVariable != 0) return "abilityBuffs[0] 夹带 extrinsic 旗标";
+            if (b.UntilEndOfTurn != 0 || b.UntilPlayerTurnStart != 0 || b.UntilEnemyTurnStart != 0 || b.UntilFollowingPlayerTurnStart != 0 || b.UntilNextAttack != 0) return "abilityBuffs[0] 不是永久（until* 非零）";
+            if (!string.IsNullOrEmpty(b.EnchantmentId) || b.EnchantmentPathId != 0) return "abilityBuffs[0] 夹带附魔引用";
+            return null;
+        }
+
+        /// <summary>v16 运行期投影闸（只读 CardDef/CardDatabase/live truth）：整卡两 ability 全查，任一漂移返回原因。返回 null=全符。</summary>
+        static string AtomEcMultiRuntimeProjectionWhy(CardDef card, CardAbilitiesTruth.CardDto tc, AtomEcMultiFactEntry entry, AtomEcMultiRowSpec s0, AtomEcMultiRowSpec s1)
+        {
+            if (card == null || tc == null || entry == null || s0 == null || s1 == null) return "v16 内部事实/规格不一致";
+            if (!card.IsUnit || card.CardType != 0) return "v16 runtime 不是部队 cardType=" + card.CardType + " isUnit=" + card.IsUnit;
+            if (card.Targeted != 0) return "v16 runtime Targeted=" + card.Targeted + "≠0";
+            if (tc.abilities == null || tc.abilities.Length != 2 || tc.abilities[0] == null || tc.abilities[1] == null
+                || tc.abilities[0].logic == null || tc.abilities[0].logic.Length != 1 || tc.abilities[0].logic[0] == null
+                || tc.abilities[1].logic == null || tc.abilities[1].logic.Length != 1 || tc.abilities[1].logic[0] == null) return "v16 truth abilities 形状异常";
+            // ① 运行期 triggerAbilityIndices 整卡逐行 = truth 两 ability 顺序 (Ab:Lg:Trigger:TriggerValue:Ca:Pa)
+            var all = card.TriggerAbilityIndices;
+            if (all == null) return "v16 runtime TriggerAbilityIndices 未知（旧表）";
+            if (all.Length != 2) return "v16 runtime TriggerAbilityIndices 行数=" + all.Length + "≠2";
+            string[] expIdx = { "0:0:715:0:20:0", "1:0:710:0:40:0" };
+            for (int i = 0; i < 2; i++)
+            {
+                var ar = all[i];
+                if (ar == null) return "v16 runtime TriggerAbilityIndices[" + i + "] 为空";
+                string sig = ar.Ab + ":" + ar.Lg + ":" + ar.Trigger + ":" + ar.TriggerValue + ":" + ar.Ca + ":" + ar.Pa;
+                if (!string.Equals(sig, expIdx[i], StringComparison.Ordinal)) return "v16 runtime TriggerAbilityIndices[" + i + "]=" + sig + " 与事实 " + expIdx[i] + " 不一致";
+            }
+            // ② 两条 trigger 各自的行投影（715 只应回 ab0/lg0；710 只应回 ab1/lg0）
+            var r715 = card.TriggerAbilityRowsOf(715);
+            if (r715 == null || r715.Length != 1 || r715[0] == null) return "v16 runtime TriggerAbilityRowsOf(715) 行数≠1";
+            string s715 = r715[0].Ab + ":" + r715[0].Lg + ":" + r715[0].Trigger + ":" + r715[0].TriggerValue + ":" + r715[0].Ca + ":" + r715[0].Pa;
+            if (!string.Equals(s715, expIdx[0], StringComparison.Ordinal)) return "v16 runtime TriggerAbilityRowsOf(715)[0]=" + s715 + " 与事实 " + expIdx[0] + " 不一致";
+            var r710 = card.TriggerAbilityRowsOf(710);
+            if (r710 == null || r710.Length != 1 || r710[0] == null) return "v16 runtime TriggerAbilityRowsOf(710) 行数≠1";
+            string s710 = r710[0].Ab + ":" + r710[0].Lg + ":" + r710[0].Trigger + ":" + r710[0].TriggerValue + ":" + r710[0].Ca + ":" + r710[0].Pa;
+            if (!string.Equals(s710, expIdx[1], StringComparison.Ordinal)) return "v16 runtime TriggerAbilityRowsOf(710)[0]=" + s710 + " 与事实 " + expIdx[1] + " 不一致";
+            // ③ 两 ability 两行 36 格逐格纯 ta20 self（normal 卡 playerTurn -1/0 哨兵容许）
+            if (!card.AbilityTargetCriteriaVersioned) return "v16 runtime abilityTargetCriteria 未知（旧表）";
+            for (int ai = 0; ai < 2; ai++)
+                if (!AtomUnitAddTraitRuntimeCriteriaSelfOk(card.AbilityTargetCriteriaAt(ai, 0))) return "v16 runtime AbilityTargetCriteriaAt(" + ai + ",0) 不是纯 ta20 self 投影";
+            // ④ abilityBuffs：truth/runtime 唯一行 {Ab1,Lg0,BuffType1,Ranged+1}（ab0 无 buff；ab1 同行休眠 heal 不产生 buff 行）
+            var buffs = CardDatabase.AbilityBuffsOf(card);
+            if (buffs == null) return "v16 runtime abilityBuffs 未知（旧表）";
+            if (buffs.Count != 1) return "v16 runtime abilityBuffs 行数=" + buffs.Count + "≠1（只应 ab1/lg0 ranged+1）";
+            string bwhy = AtomEcMultiRuntimeBuffWhy(buffs[0], s1); if (bwhy != null) return "v16 " + bwhy;
+            // ⑤ 载荷列整卡逐行投影
+            if (!card.HasAbilityDamage || !card.HasAbilityHeal || !card.HasAbilityManaBuff || !card.HasAbilitySummon) return "v16 runtime 载荷列未知（旧表）";
+            if (card.AbilityManaBuffSole() != null || card.AbilityManaBuffAt(0, 0) != null || card.AbilityManaBuffAt(1, 0) != null) return "v16 runtime abilityMana 有行（truth 两行均无能量载荷）";
+            var heal0 = card.AbilityHealAt(0, 0);
+            if (heal0 == null || heal0.Ab != 0 || heal0.Lg != 0 || heal0.Min != 2 || heal0.Max != 2 || heal0.ValueOptions != 0) return "v16 runtime abilityHeal(0,0) 与 truth 固定自疗{2,2,vo0}不一致";
+            if (card.AbilityHealAt(1, 0) != null) return "v16 runtime abilityHeal(1,0) 非空（truth ab1 的 heal{2,2} 是 ca40 不读休眠残键，运行期不得投影为治疗行）";
+            var soleHeal = card.AbilityHealSole();
+            if (soleHeal == null || soleHeal.Ab != 0 || soleHeal.Lg != 0 || soleHeal.Min != 2 || soleHeal.Max != 2 || soleHeal.ValueOptions != 0) return "v16 runtime abilityHeal 不是唯一一行 ab0/lg0 固定自疗2";
+            var sums = card.AbilitySummons;
+            if (sums == null || sums.Length != 2) return "v16 runtime abilitySummon 行数=" + (sums == null ? "null" : sums.Length.ToString()) + "≠2";
+            for (int ai = 0; ai < 2; ai++)
+            {
+                var lg = tc.abilities[ai].logic[0];
+                var d = card.AbilityDamageAt(ai, 0);
+                int emin = lg.damage != null ? lg.damage.minDamage : 0, emax = lg.damage != null ? lg.damage.maxDamage : 0, etype = lg.damage != null ? lg.damage.damageType : 0, evo = lg.damage != null ? lg.damage.valueOptions : 0;
+                if (d == null || d.Ab != ai || d.Lg != 0 || d.Min != emin || d.Max != emax || d.Type != etype || d.ValueOptions != evo) return "v16 runtime abilityDamage(" + ai + ",0) 与 truth 投影不一致";
+                string sw = AtomSingleAddTraitRuntimeSummonWhy(card.AbilitySummonAt(ai, 0), lg.summon, ai, 0);
+                if (sw != null) return "v16 " + sw;
+            }
+            // ⑥ 闸列/隐藏条件：truth 两 ability 均无 ability/level criteria 行、无 unitConditions
+            if (!card.AbilityActingCriteriaVersioned || card.AbilityActingCriteriaRowCount != 0 || card.AbilityActingCriteriaAt(0) != null) return "v16 runtime abilityActingCriteria 非空/未知";
+            if (!card.AbilityLevelCriteriaVersioned || card.AbilityLevelCriteriaRowCount != 0 || card.AbilityLevelCriteriaAt(0) != null) return "v16 runtime abilityLevelCriteria 非空/未知";
+            var conds = card.Conditions;
+            if (!card.ConditionsVersioned || conds == null || conds.Count != 0) return "v16 runtime unitConditions 非空/未知";
+            CardDef.ConditionSpec csDrop;
+            if (card.TryGetCondition(0, 0, "target", out csDrop) || card.TryGetCondition(1, 0, "target", out csDrop)) return "v16 runtime unitConditions 有 (ab,lg0,target) 行";
+            return null;
+        }
+
+        /// <summary>v16 按 requested keyword 编译：先整卡事实/truth/两行解码/整卡运行期投影（任一漂移仅记一次 Drift 并 false），再选唯一 ability：715→ab0 Heal / 710→ab1 AddStats。</summary>
+        static bool TryCompileEcMultiAbilityPlan(CardDef card, string keyword, out StructuredAtomPlan plan)
+        {
+            plan = null;
+            if (card == null || string.IsNullOrEmpty(keyword)) return false;
+            var entry = AtomEcMultiFactOf(card.Id);
+            if (entry == null) return false;
+            string k = AtomKeywordOf(keyword);
+            if (k == null) return false;
+            bool heal = string.Equals(k, AtomEcMultiKeywordEcstasy, StringComparison.Ordinal);
+            bool stim = string.Equals(k, AtomEcMultiKeywordStimulation, StringComparison.Ordinal);
+            if (!heal && !stim) return false;
+            var tc = CardAbilitiesTruth.Find(card.Id);
+            if (tc == null) return false;
+            if (!AtomEcMultiWholeTruthMatches(tc, entry)) return false;
+            if (!AtomEcMultiTruthAbilitiesOk(tc)) return false;
+            AtomEcMultiRowSpec s0, s1;
+            if (AtomEcMultiDecodeHealTruth(tc.abilities[0].logic[0], out s0) != null || s0 == null) return false;
+            if (AtomEcMultiDecodeAddStatsTruth(tc.abilities[1].logic[0], out s1) != null || s1 == null) return false;
+            string rwhy = AtomEcMultiRuntimeProjectionWhy(card, tc, entry, s0, s1);
+            if (rwhy != null) { _atomKit.Drift(card.Id + "：" + rwhy); return false; }
+
+            string display = card.Name ?? tc.name;
+            var selectedAb = heal ? tc.abilities[0] : tc.abilities[1];
+            var selectedLg = selectedAb.logic[0];
+            var steps = new List<StructuredAtomStep>(1);
+            if (heal)
+            {
+                steps.Add(new StructuredAtomStep { Kind = AtomHealFixedName, LogicIndex = 0, Ca = 20, Amount = 2, Logic = selectedLg, Wave3 = null, AddStats = null, Trait = null, TimedStats = null, TargetShape = s0.Shape, Expiry = 0, Ec = null, HealFixed = null, EcMulti = s0 });
+            }
+            else
+            {
+                var addRow = new StructuredStatCostBuffRow
+                {
+                    CardId = card.Id, TriggerNumber = 710, Keyword = AtomEcMultiKeywordStimulation, Ca = 40, Pa = s1.PlayersAffected,
+                    Melee = 0, Ranged = 1, Armour = 0, Health = 0,
+                    Ta = 20, FriendlyUnits = 0, EnemyUnits = 0, IncludeHero = 0, IncludeMinions = 0, IncludeSelf = 0, KeywordFilter = 0, TraitsFilter = 0,
+                };
+                steps.Add(new StructuredAtomStep { Kind = AtomAddStatsName, LogicIndex = 0, Ca = 40, Amount = 0, Logic = selectedLg, Wave3 = null, AddStats = addRow, Trait = null, TimedStats = null, TargetShape = s1.Shape, Expiry = 0, Ec = null, HealFixed = null, EcMulti = s1 });
+            }
+            plan = new StructuredAtomPlan
+            {
+                CardId = card.Id, Name = display, Atom = heal ? AtomHealFixedName : AtomAddStatsName, Keyword = k, Lane = AtomLaneEcMultiAbility,
+                TriggerNumber = heal ? 715 : 710, OwnerCost = card.Cost, Amount = heal ? 2 : 0, Truth = tc, Ability = selectedAb, Logic = selectedLg, Wave3 = null, Steps = steps,
+            };
+            return true;
+        }
+
+        /// <summary>v16 防御性步骤核对（编译期已封闭；到不了 false）。</summary>
+        static bool AtomEcMultiStepsValid(StructuredAtomPlan plan, out AtomEcMultiRowSpec sp, out bool heal)
+        {
+            sp = null; heal = false;
+            if (plan == null || plan.Steps == null || plan.Lane != AtomLaneEcMultiAbility || plan.Truth == null || plan.Ability == null || plan.Logic == null) return false;
+            if (plan.Steps.Count != 1) return false;
+            var st = plan.Steps[0];
+            if (st == null || st.EcMulti == null || st.Logic == null || string.IsNullOrEmpty(st.Kind)) return false;
+            sp = st.EcMulti;
+            if (!string.Equals(st.TargetShape, sp.Shape, StringComparison.Ordinal)) return false;
+            if (string.Equals(sp.Kind, AtomHealFixedName, StringComparison.Ordinal))
+            {
+                heal = true;
+                if (!string.Equals(plan.Keyword, AtomEcMultiKeywordEcstasy, StringComparison.Ordinal) || plan.TriggerNumber != 715 || plan.Amount != 2) return false;
+                if (st.Kind != AtomHealFixedName || st.Ca != 20 || sp.Ca != 20 || st.Amount != 2 || sp.HealAmount != 2 || st.LogicIndex != 0) return false;
+                if (st.Wave3 != null || st.AddStats != null || st.TimedStats != null || st.Trait != null || st.Ec != null || st.HealFixed != null) return false;
+                if (sp.Melee != 0 || sp.Ranged != 0 || sp.Armour != 0 || sp.Health != 0 || st.Logic.chosenAbility != 20) return false;
+                return string.Equals(sp.Shape, "ta20_self_heal_fixed", StringComparison.Ordinal);
+            }
+            if (string.Equals(sp.Kind, AtomAddStatsName, StringComparison.Ordinal))
+            {
+                heal = false;
+                if (!string.Equals(plan.Keyword, AtomEcMultiKeywordStimulation, StringComparison.Ordinal) || plan.TriggerNumber != 710 || plan.Amount != 0) return false;
+                if (st.Kind != AtomAddStatsName || st.Ca != 40 || sp.Ca != 40 || st.Amount != 0 || st.LogicIndex != 0) return false;
+                if (st.Wave3 != null || st.AddStats == null || st.TimedStats != null || st.Trait != null || st.Ec != null || st.HealFixed != null) return false;
+                var w = st.AddStats;
+                if (w.Melee != 0 || w.Ranged != 1 || w.Armour != 0 || w.Health != 0 || w.Ta != 20 || w.Ca != 40) return false;
+                if (w.Pa != sp.PlayersAffected || sp.Melee != 0 || sp.Ranged != 1 || sp.Armour != 0 || sp.Health != 0) return false;
+                if (sp.DormantHealMin != 2 || sp.DormantHealMax != 2 || sp.DormantHealValueOptions != 0 || st.Logic.chosenAbility != 40) return false;
+                return string.Equals(sp.Shape, "ta20_self_addstats_range1_perm_dormant_heal2", StringComparison.Ordinal);
+            }
+            return false;
+        }
+
+        /// <summary>v16 执行体：按 requested keyword 已选定唯一 ability 的单步——ecstasy715→HealUnit(carrier,2) 自疗；stimulation710→ScbApplyAddStats(carrier, Ranged+1, fold1)。0 RNG / 0 新存储。</summary>
+        static bool TryExecuteStructuredAtomEcMultiKeyword(BattleContext ctx, UnitState carrier, string keyword, out int fired)
+        {
+            fired = 0;
+            if (ctx == null || carrier == null || carrier.Card == null) return false;
+            StructuredAtomPlan plan;
+            if (!TryCompileEcMultiAbilityPlan(carrier.Card, keyword, out plan) || plan == null || plan.Lane != AtomLaneEcMultiAbility) return false;
+            int owner = -1;
+            if (carrier.OwnerSeat >= 0) owner = carrier.OwnerSeat; else FindUnit(ctx, carrier, out owner, out _);
+            if (owner < 0) return false;                                   // 取不到归属 ⇒ 不认领零计数，交回后续链
+            AtomEcMultiRowSpec sp; bool heal;
+            if (!AtomEcMultiStepsValid(plan, out sp, out heal)) return false;
+            _atomKit.Inc("executions");
+            var st = plan.Steps[0];
+            _atomKit.Inc("steps");
+            string by = "原子引擎[" + st.Kind + "]·" + plan.CardId + "·" + plan.Keyword + "·step0";
+            int buffHits = 0, healHits = 0;
+            if (heal)
+            {
+                int h0 = carrier.Health, mh0 = carrier.MaxHealth;
+                _atomEcMultiHealCalls++;
+                int actual = HealUnit(ctx, carrier, st.Amount, false);
+                if (actual > 0) { _atomEcMultiHealActual += actual; healHits++; }
+                ctx.Log(by + "：trigger " + plan.TriggerNumber + " → ca20 doHeal 固定自疗 " + st.Amount + " · ta20 self（唯一口 RuleCore.HealUnit）⇒ Health " + h0 + "/" + mh0 + "→" + carrier.Health + "/" + carrier.MaxHealth + " 实际治疗=" + actual + "；原子计数[" + _atomKit.CountersText() + "] 本lane累计 healCalls=" + _atomEcMultiHealCalls + " healed=" + _atomEcMultiHealActual);
+            }
+            else
+            {
+                int a0 = carrier.Attack, r0 = carrier.RangedAttack, ar0 = carrier.Armor, h0 = carrier.Health, mh0 = carrier.MaxHealth;
+                bool ok = ScbApplyAddStats(ctx, carrier, st.AddStats, 1, by);
+                if (ok) { buffHits++; _atomKit.Inc("buffed"); }
+                ctx.Log(by + "：trigger " + plan.TriggerNumber + " → ca40 buffSelf 永久 addStats melee+0 ranged+1 armour+0 health+0（fold=1；truth 同行 heal{2,2} 是 ca40 不读休眠残键，只入闸/投影、⛔不治疗）⇒ " + (ok ? "已施加到 " + carrier.Name + "（Attack " + a0 + "→" + carrier.Attack + " RangedAttack " + r0 + "→" + carrier.RangedAttack + " Armour " + ar0 + "→" + carrier.Armor + " Health " + h0 + "/" + mh0 + "→" + carrier.Health + "/" + carrier.MaxHealth + "）" : "原语未施加") + "；原子计数[" + _atomKit.CountersText() + "] 本lane累计 healCalls=" + _atomEcMultiHealCalls + " healed=" + _atomEcMultiHealActual);
+            }
+            fired = buffHits + healHits;
+            if (fired == 0) _atomKit.Inc("declined");
+            ctx.Log("原子引擎[" + plan.Atom + "]·" + plan.CardId + "·" + plan.Keyword + "：v16 EC21 单步按 truth ability[" + (heal ? 0 : 1) + "] 结算完成（buffHits=" + buffHits + " healHits=" + healHits + "，实际治疗=" + _atomEcMultiHealActual + "）；计数[" + _atomKit.CountersText() + "]");
+            return true;
+        }
+
+        /// <summary>v16 只读自检门：EC21 且 requested keyword 命中即整卡编译/投影成功（ecstasy→715 Heal，stimulation→710 AddStats；其它词/卡 false 不编译不记 Drift）。</summary>
+        public static bool StructuredAtomOwnsEcMultiAbilityForTest(CardDef card, string keyword)
+        {
+            if (!AtomEcMultiRequestCard(card, keyword)) return false;
+            StructuredAtomPlan plan;
+            return TryCompileEcMultiAbilityPlan(card, keyword, out plan) && plan != null && plan.Lane == AtomLaneEcMultiAbility;
+        }
+
+        /// <summary>v16 只读审计快照（仅供断言/诊断）：仅当 EC21 且 requested keyword 整卡编译/投影命中时返回 1 条；否则空数组（⛔ 不含 v1–v15 lane）。</summary>
+        public static AtomEngineSnapshot[] StructuredAtomEcMultiAbilitySnapshotForTest(CardDef card, string keyword)
+        {
+            if (!AtomEcMultiRequestCard(card, keyword)) return new AtomEngineSnapshot[0];
+            StructuredAtomPlan plan;
+            if (!TryCompileEcMultiAbilityPlan(card, keyword, out plan) || plan == null || plan.Lane != AtomLaneEcMultiAbility) return new AtomEngineSnapshot[0];
+            return AtomSnapshotFromPlan(plan);
+        }
+
+        // ==========================================================================================
+        //  会话500 · v17：部队关键词路固定模板召唤 `keyword_unit_summon_fixed`（owner `atom_summon_fixed`）
+        //  只此四张可见常规整卡闭合（整卡 canon 事实表；按 requested keyword 选 owned ability）：
+        //    · SAU28 Ghost Ark · SAU34 Monolith（Artifice560，ab0/ab1）→ ca70 summonUnit [SAU5 Necron Warrior]
+        //        sibling Talent trigger46 ca100 归 TalentGrant；本 lane 只执行 Artifice 的 ca70 行，整卡 canon 一并锁住。
+        //    · GOF61 Rukkatrukk Squigbuggy（Strike580，ab0）→ ca70 summonUnit [GOF3 Bomb Squig]
+        //        sibling Unstable trigger81 ca10 归 Unstable81；本 lane 只执行 Strike 的 ca70 行，整卡 canon 一并锁住。
+        //    · UM17 Primaris Impulsor（Codex145，唯一 ability）→ ca70 summonUnit [UM6 Primaris Intercessor]。
+        //  原版语义（只读实读见 _tmp_view/s500_research/summon_fixed/REPORT.md §三、anchors_suggested.tsv A152–A166）：
+        //    · AbilityLogic__PlayAbility.c:723-741/186-237：local_178=multiplier 目标数（any⇒1）× fm(>0才乘)；ca70 每轮调 GetCardToSummon。
+        //      本表四行 multiplier 缺省、fm=0 ⇒ repeats=1（不读 RNG）。
+        //    · AbilityLogic__GetCardToSummon.c:191-208：unitsToSummon 非空且 summonAllTargets=0 ⇒ GetRandomInt(0,Count) 取一张；
+        //      Count=1 时 MatchData__GetRandomInt.c:17-21 直接返 min 不推进游标 ⇒ 0 真随机、0 新存储。
+        //    · PlayAbility.c:744-756/759-793/814-860：isForEnemy=0 ⇒ side=thisCard.isPlayer；createAtPos=0 self ⇒ GetNextSlotToCard(manager,thisCard)
+        //      （贴施法者自身向外相邻格）；ca70 不读 moveToPos/buffEffect/damage 等休眠残键。
+        //    · AddSummonUnit.c:41-111 入队；_ResolveSummonUnit_d__510__MoveNext.c:55-114/180-195 在召唤方新建实例、伏击翻面、BroadcastUnitSummoned；
+        //      落场/广播全权委派既有唯一原语 RuleCore.DeployFree（经 B115 RunSummonUnitRowOfEnchantment），本 lane 不另造入场/附魔/广播。
+        //  ⛔ 独立 lane：v1–v16 绑定表/编译/执行/计数/快照面逐字不动；不改 `_atomTriggerBindings`（仍6条、strike仍-1、rally仍不登记）。
+        //     仅在 StructuredAtomHandlesKeyword / TryExecuteStructuredAtomKeyword 最前独立事实快筛+前缀分支；不进通用 TryCompileStructuredAtomPlan / 通用快照。
+        //     非事实表卡/非本卡关键词立即 false 零计数零编译零 Drift；事实表卡在 truth/runtime 形状漂移时：truth 静默 false 零 Drift，
+        //     runtime 仅 _atomKit.Drift 记一次并直接交回旧路（⛔ 不再让 v15/v13/通用路重复编译同一张卡）。
+        //  计数（沿用 B492ATOM 原 kit，旧字段语义不变）：executions 每次认领执行1 · steps 每认领 summon 行1 · buffed/applied/stunned 恒0（只有 Scb/Tb/Hurt 才计）
+        //     · declined 仅 fired==0（例如满场/无空格） · drift 仅运行期投影不符。
+        //     本 lane 专属诊断（⛔ 不读写 v14 _atomEcHeal*/v15 _atomHealFixed*/v16 _atomEcMultiHeal*）：
+        //     _atomSummonFixedRuns = 调 B115 RunSummonUnitRowOfEnchantment 次数；_atomSummonFixedSummoned = 实际新单位落地数之和（B115 返回成功 DeployFree 的张数）。
+        //     fired = summoned（实际新单位张数；成功=1，满场=0；认领但 0 张时 declined++）。0 RNG / 0 新存储 / 不写 PersistentEffects。
+        //  版本化只读审计：StructuredAtomOwnsSummonFixedForTest / StructuredAtomSummonFixedSnapshotForTest /
+        //     StructuredAtomSummonFixedRunsForTest / StructuredAtomSummonFixedSummonedForTest / ResetStructuredAtomSummonFixedForTest。
+        // ==========================================================================================
+
+        internal const string AtomLaneKeywordUnitSummonFixed = "keyword_unit_summon_fixed";
+        internal const string AtomSummonFixedOwner = "atom_summon_fixed";
+        internal const string AtomSummonFixedName = "SummonUnit";
+        internal const string AtomSummonFixedShapeSelf = "single_fixed_self";
+
+        sealed class AtomSummonFixedRowSpec
+        {
+            public string Shape, TemplateId;
+            public int Ca, AbilityIndex, LogicIndex, Trigger;
+            public int CreateAtPos, MoveToPos, SummonAllTargets, IsForEnemy, ChooseCardInPlay, KeepEffects, ShouldRemoveFromCemetery;
+            public int PlayersAffected, FurtherMultiplier, Repeats;
+        }
+
+        sealed class AtomSummonFixedFactEntry
+        {
+            public string CardId, Name, Keyword, TemplateId;
+            public int CardType, Targeted, Trigger, AbilityIndex, ExpectedBuffRows;
+            public int[] OwnedLogic;
+            public string[] AbilityCanons;
+            public string[][] LogicCanons;
+        }
+
+        // 机读 canon 事实表：wf_rulecard.py show 原样登记（cards_engine 运行期投影另由 runtime 闸核对）。
+        static readonly AtomSummonFixedFactEntry[] _atomSummonFixedFacts =
+        {
+            new AtomSummonFixedFactEntry
+            {   // GOF61 · Goff 部队 6费 3/5/5/1 · Strike+Unstable · ab0 owned；ab1 Unstable81 已实现（整卡 canon 一并锁）
+                CardId = "GOF61", Name = "Rukkatrukk Squigbuggy", Keyword = "strike", TemplateId = "GOF3",
+                CardType = 0, Targeted = 0, Trigger = 580, AbilityIndex = 0, ExpectedBuffRows = 1,
+                OwnedLogic = new[] { 0 },
+                AbilityCanons = new[] { "trigger=580", "abilityContext=40;trigger=81" },
+                LogicCanons = new[]
+                {
+                    new[] { "chosenAbility=70;playersAffected=10;summon=unitsToSummon=[\"GOF3\"]" },
+                    new[] { "buff=buffType=3;trait=40;chosenAbility=10;damage=damageType=5;maxDamage=3;minDamage=1;valueOptions=90;targetCriteria=conditionsFilter=220;enemyUnits=1;excludeCondition=1;friendlyUnits=1;includeHero=1;includeMinions=1;includeRemnants=1;maxTargets=1;targetsAffected=10" },
+                },
+            },
+            new AtomSummonFixedFactEntry
+            {   // SAU28 · Sautekh 部队 7费 5/5/9/0 Flying+Artifice · ab0 owned；ab1 Talent ca100 → TalentGrant（整卡 canon 一并锁）
+                CardId = "SAU28", Name = "Ghost Ark", Keyword = "artifice", TemplateId = "SAU5",
+                CardType = 0, Targeted = 0, Trigger = 560, AbilityIndex = 0, ExpectedBuffRows = 0,
+                OwnedLogic = new[] { 0 },
+                AbilityCanons = new[] { "trigger=560", "trigger=46" },
+                LogicCanons = new[]
+                {
+                    new[] { "chosenAbility=70;summon=unitsToSummon=[\"SAU5\"]" },
+                    new[] { "chosenAbility=100;summon=unitsToSummon=[\"27a4b748a7bf358499f038aa09895ead\"]" },
+                },
+            },
+            new AtomSummonFixedFactEntry
+            {   // SAU34 · Sautekh 部队 10费 8/10/10/3 Talent+Artifice · ab1 owned（⚠ab0 是 Talent，不是本 lane）；ab0 Talent ca100 → TalentGrant
+                CardId = "SAU34", Name = "Monolith", Keyword = "artifice", TemplateId = "SAU5",
+                CardType = 0, Targeted = 0, Trigger = 560, AbilityIndex = 1, ExpectedBuffRows = 0,
+                OwnedLogic = new[] { 0 },
+                AbilityCanons = new[] { "trigger=46", "trigger=560" },
+                LogicCanons = new[]
+                {
+                    new[] { "chosenAbility=100;summon=unitsToSummon=[\"eb17cd22c6a5d7941a7456838d927ab1\"]" },
+                    new[] { "chosenAbility=70;summon=unitsToSummon=[\"SAU5\"]" },
+                },
+            },
+            new AtomSummonFixedFactEntry
+            {   // UM17 · Ultramarines 部队 5费 3/3/6/0 Codex · 单 ability 单行
+                CardId = "UM17", Name = "Primaris Impulsor", Keyword = "codex", TemplateId = "UM6",
+                CardType = 0, Targeted = 0, Trigger = 145, AbilityIndex = 0, ExpectedBuffRows = 0,
+                OwnedLogic = new[] { 0 },
+                AbilityCanons = new[] { "trigger=145" },
+                LogicCanons = new[]
+                {
+                    new[] { "chosenAbility=70;summon=unitsToSummon=[\"UM6\"]" },
+                },
+            },
+        };
+
+        static int _atomSummonFixedRuns;
+        static int _atomSummonFixedSummoned;
+        /// <summary>v17 只读诊断：本 lane 调 B115 RunSummonUnitRowOfEnchantment 的累计次数（ResetStructuredAtomSummonFixedForTest 清零；⛔ 与 v14/v15/v16 计数互不相干）。</summary>
+        public static int StructuredAtomSummonFixedRunsForTest { get { return _atomSummonFixedRuns; } }
+        /// <summary>v17 只读诊断：本 lane 经 B115 DeployFree 实际落地的新单位张数之和（累计，Reset 清零）。</summary>
+        public static int StructuredAtomSummonFixedSummonedForTest { get { return _atomSummonFixedSummoned; } }
+        public static void ResetStructuredAtomSummonFixedForTest() { _atomSummonFixedRuns = 0; _atomSummonFixedSummoned = 0; }
+
+        /// <summary>v17 只读审计快照（仅供断言/诊断；不参与执行）。</summary>
+        public sealed class AtomSummonFixedSnapshot
+        {
+            public string CardId, Name, Owner, Atom, Keyword, Lane, Shape, TemplateId;
+            public int TriggerNumber, AbilityIndex, LogicIndex, Ca, PlayersAffected, CreateAtPos, MoveToPos, SummonAllTargets, IsForEnemy, ChooseCardInPlay, KeepEffects, ShouldRemoveFromCemetery, FurtherMultiplier, Repeats;
+        }
+
+        static AtomSummonFixedFactEntry AtomSummonFixedFactOf(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            for (int i = 0; i < _atomSummonFixedFacts.Length; i++)
+                if (string.Equals(_atomSummonFixedFacts[i].CardId, id, StringComparison.Ordinal)) return _atomSummonFixedFacts[i];
+            return null;
+        }
+
+        /// <summary>v17 关键词规范化：只认本 lane 三个已实读会由 FireTriggerAt 送进 Pilot/Atom 的词；其余 null（不改旧绑定表）。</summary>
+        static string AtomSummonFixedCanonicalKeyword(string keyword)
+        {
+            if (string.IsNullOrEmpty(keyword)) return null;
+            if (string.Equals(keyword, KeywordTable.Artifice, StringComparison.OrdinalIgnoreCase)) return "artifice";
+            if (string.Equals(keyword, KeywordTable.Strike, StringComparison.OrdinalIgnoreCase)) return "strike";
+            if (string.Equals(keyword, KeywordTable.Codex, StringComparison.OrdinalIgnoreCase)) return "codex";
+            return null;
+        }
+
+        /// <summary>v17 事实快筛（不编译、不计数、不记 Drift）：卡在四卡事实表、卡种=部队、且 requested keyword 正是该卡的 owned keyword。</summary>
+        static AtomSummonFixedFactEntry AtomSummonFixedRequestEntry(CardDef card, string keyword)
+        {
+            if (card == null || string.IsNullOrEmpty(keyword)) return null;
+            var entry = AtomSummonFixedFactOf(card.Id);
+            if (entry == null || entry.CardType != 0) return null;
+            string k = AtomSummonFixedCanonicalKeyword(keyword);
+            if (k == null || !string.Equals(k, entry.Keyword, StringComparison.Ordinal)) return null;
+            return entry;
+        }
+
+        /// <summary>v17 整卡 truth canon 闸：全部 ability 的 GtCanonAbility + 每行 GtCanonLogic 逐字等于事实表；卡种/targeted/主动/替代同事实表。</summary>
+        static bool AtomSummonFixedWholeTruthMatches(CardAbilitiesTruth.CardDto tc, AtomSummonFixedFactEntry entry)
+        {
+            if (tc == null || entry == null) return false;
+            if (tc.cardType != entry.CardType || tc.hasActiveAbility != 0 || tc.hasAlternativeAbility != 0 || tc.targeted != entry.Targeted) return false;
+            var abils = tc.abilities;
+            if (abils == null || entry.AbilityCanons == null || entry.LogicCanons == null || abils.Length != entry.AbilityCanons.Length || abils.Length != entry.LogicCanons.Length) return false;
+            for (int a = 0; a < abils.Length; a++)
+            {
+                var ab = abils[a];
+                if (ab == null) return false;
+                if (!string.Equals(GtCanonAbility(ab) ?? "", entry.AbilityCanons[a] ?? "", StringComparison.Ordinal)) return false;
+                var lgs = ab.logic; var want = entry.LogicCanons[a];
+                if (lgs == null || want == null || lgs.Length != want.Length) return false;
+                for (int l = 0; l < lgs.Length; l++)
+                {
+                    if (lgs[l] == null) return false;
+                    if (!string.Equals(GtCanonLogic(lgs[l]) ?? "", want[l] ?? "", StringComparison.Ordinal)) return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>v17 活动行解码：ca70 summonUnit 固定单模板、self 落点、己方、非全召/不选牌/不带附魔；fm=0；multiplier 缺省；其余载荷必中性（本批四行 owned 行无残键；pa=10 是 ca70 不读的休眠镜像，GOF61 带）。</summary>
+        static string AtomSummonFixedRowTruthWhy(CardAbilitiesTruth.LogicDto lg, AtomSummonFixedFactEntry entry, out AtomSummonFixedRowSpec spec)
+        {
+            spec = null;
+            if (lg == null || entry == null) return "logic/事实行缺席";
+            if (lg.chosenAbility != 70) return "chosenAbility=" + lg.chosenAbility + "≠70(summonUnit)";
+            if (lg.playersAffected != 0 && lg.playersAffected != 10) return "playersAffected=" + lg.playersAffected + " 不在{0,10}";
+            if (lg.furtherMultiplier != 0) return "furtherMultiplier=" + lg.furtherMultiplier + "≠0";
+            if (lg.chanceOfHappening != 0) return "chanceOfHappening=" + lg.chanceOfHappening + "≠0";
+            if (lg.checkIfCasterInPlay != 0) return "checkIfCasterInPlay=" + lg.checkIfCasterInPlay + "≠0";
+            if (!TruthCriteriaAbsent(lg.multiplier)) return "multiplier 非缺席（动态轮数不归本批）";
+            if (!TruthCriteriaAbsent(lg.targetCriteria)) return "targetCriteria 非缺席（本批 ca70 固定单模板不消费目标表）";
+            if (!PilotTruthDamageNeutral(lg.damage)) return "damage 非中性（ca70 不读；本批 owned 行无伤害残键）";
+            if (!PilotTruthBuffNeutral(lg.buff)) return "buff 非中性（ca70 不读；本批 owned 行无 buff 残键）";
+            if (!PilotTruthHealNeutral(lg.heal)) return "heal 非中性";
+            if (!PilotTruthHandBuffNeutral(lg.handBuff)) return "handBuff 非中性";
+            if (!PilotTruthManaNeutral(lg.manaBuff)) return "manaBuff 非中性";
+            var sm = lg.summon;
+            if (sm == null) return "summon 块缺席（不是固定模板召唤）";
+            var ids = sm.unitsToSummon;
+            if (ids == null || ids.Length != 1 || string.IsNullOrEmpty(ids[0])) return "unitsToSummon 不是恰1个非空 id";
+            if (!string.Equals(ids[0], entry.TemplateId, StringComparison.Ordinal)) return "unitsToSummon[0]=" + ids[0] + "≠事实模板 " + entry.TemplateId;
+            if (sm.summonAllTargets != 0) return "summonAllTargets=" + sm.summonAllTargets + "≠0（本批单模板非 allFlag）";
+            if (sm.isForEnemy != 0) return "isForEnemy=" + sm.isForEnemy + "≠0";
+            if (sm.createAtPos != 0) return "createAtPos=" + sm.createAtPos + "≠0(self)";
+            if (sm.moveToPos != 0) return "moveToPos=" + sm.moveToPos + "≠0";
+            if (sm.chooseCardInPlay != 0) return "chooseCardInPlay=" + sm.chooseCardInPlay + "≠0";
+            if (sm.keepEffects != 0) return "keepEffects=" + sm.keepEffects + "≠0";
+            if (sm.shouldRemoveFromCemetery != 0) return "shouldRemoveFromCemetery=" + sm.shouldRemoveFromCemetery + "≠0";
+            spec = new AtomSummonFixedRowSpec
+            {
+                Shape = AtomSummonFixedShapeSelf, TemplateId = entry.TemplateId, Ca = 70,
+                AbilityIndex = entry.AbilityIndex, LogicIndex = entry.OwnedLogic[0], Trigger = entry.Trigger,
+                CreateAtPos = 0, MoveToPos = 0, SummonAllTargets = 0, IsForEnemy = 0, ChooseCardInPlay = 0, KeepEffects = 0, ShouldRemoveFromCemetery = 0,
+                PlayersAffected = lg.playersAffected, FurtherMultiplier = 0, Repeats = 1,
+            };
+            return null;
+        }
+
+        /// <summary>v17 运行期 36 格中性（owned 行 truth targetCriteria 缺席；normal 卡 playerTurn -1/0 哨兵容许；空数组 null/[] 等价）。</summary>
+        static bool AtomSummonFixedRuntimeCriteriaNeutral(CardDef.CountSetSpec s)
+        {
+            if (s == null) return false;
+            if ((s.FilterSpecificCardIds != null && s.FilterSpecificCardIds.Length > 0) || (s.ExcludeEnchantmentIds != null && s.ExcludeEnchantmentIds.Length > 0)) return false;
+            if (s.PlayerTurn != -1 && s.PlayerTurn != 0) return false;
+            return s.TargetsAffected == 0 && s.FriendlyUnits == 0 && s.EnemyUnits == 0 && s.IncludeHero == 0 && s.IncludeMinions == 0 && s.IncludeRemnants == 0
+                && s.IncludeSpells == 0 && s.IncludeWhispers == 0 && s.IncludeWeapons == 0 && s.IncludeHeroParts == 0 && s.IncludeSelf == 0
+                && s.ExcludeNotSelf == 0 && s.ExcludeSimilarCards == 0 && s.ExcludeTargetted == 0 && s.ExcludeFriendlyHero == 0 && s.ExcludeEnemyHero == 0
+                && s.ChosenArmy == 0 && s.ArmyFilter == 0 && s.KeywordFilter == 0 && s.ExcludeRace == 0 && s.TraitsFilter == 0 && s.ExcludeTrait == 0
+                && s.MaxTargets == 0 && s.TargetSelectMethod == 0
+                && s.AttackFilter == 0 && s.AttackFilterOption == 0 && s.CurrentHealthFilter == 0 && s.CurrentHealthFilterOption == 0
+                && s.ManaCostFilter == 0 && s.ManaCostFilterOption == 0 && s.RarityFilter == 0 && s.RarityFilterOption == 0
+                && s.SpellType == 0 && s.SelectFromChooseResolution == 0;
+        }
+
+        /// <summary>v17 运行期投影闸（只读 CardDef/CardDatabase/live truth）。整卡：全部行 identity/abilitySummon/damage 投影；owned 行：36格+无 target 条件；buff 行数。返回 null=全符；否则给 Drift 原因。</summary>
+        static string AtomSummonFixedRuntimeProjectionWhy(CardDef card, CardAbilitiesTruth.CardDto tc, AtomSummonFixedFactEntry entry, AtomSummonFixedRowSpec sp)
+        {
+            if (card == null || tc == null || entry == null || sp == null) return "v17 内部事实/规格不一致";
+            if (card.CardType != entry.CardType || card.IsUnit != (entry.CardType == 0)) return "v17 runtime 卡种 cardType=" + card.CardType + " isUnit=" + card.IsUnit + " 与事实表 " + entry.CardType + " 不一致";
+            if (card.Targeted != entry.Targeted) return "v17 runtime Targeted=" + card.Targeted + " 与事实表 targeted=" + entry.Targeted + " 不一致";
+            if (tc.abilities == null || entry.AbilityIndex < 0 || entry.AbilityIndex >= tc.abilities.Length || tc.abilities[entry.AbilityIndex] == null) return "v17 事实表 AbilityIndex 越界";
+            if (entry.OwnedLogic == null || entry.OwnedLogic.Length != 1) return "v17 事实表 OwnedLogic 形状异常";
+            int ownedLi = entry.OwnedLogic[0];
+            var ownedAb = tc.abilities[entry.AbilityIndex];
+            if (ownedAb.trigger != entry.Trigger || ownedAb.logic == null || ownedLi < 0 || ownedLi >= ownedAb.logic.Length || ownedAb.logic[ownedLi] == null) return "v17 事实表 owned ability/logic 越界或 trigger 不符";
+            // ① TriggerAbilityIndices 整卡逐行 = truth 全部 (Ab:Lg:Trigger:TriggerValue:Ca:Pa)
+            var all = card.TriggerAbilityIndices;
+            if (all == null) return "v17 runtime TriggerAbilityIndices 未知（旧表）";
+            var expIdx = new List<string>(8);
+            for (int ai = 0; ai < tc.abilities.Length; ai++)
+            {
+                var ab0 = tc.abilities[ai];
+                if (ab0 == null || ab0.logic == null) return "v17 truth abilities[" + ai + "] 结构异常";
+                for (int li = 0; li < ab0.logic.Length; li++)
+                {
+                    var lg0 = ab0.logic[li];
+                    if (lg0 == null) return "v17 truth abilities[" + ai + "].logic[" + li + "] 为 null";
+                    expIdx.Add(ai + ":" + li + ":" + ab0.trigger + ":" + ab0.triggerValue + ":" + lg0.chosenAbility + ":" + lg0.playersAffected);
+                }
+            }
+            if (all.Length != expIdx.Count) return "v17 runtime TriggerAbilityIndices 行数=" + all.Length + "≠truth " + expIdx.Count;
+            for (int i = 0; i < expIdx.Count; i++)
+            {
+                var ar = all[i];
+                if (ar == null) return "v17 runtime TriggerAbilityIndices[" + i + "] 为空";
+                string sig = ar.Ab + ":" + ar.Lg + ":" + ar.Trigger + ":" + ar.TriggerValue + ":" + ar.Ca + ":" + ar.Pa;
+                if (!string.Equals(sig, expIdx[i], StringComparison.Ordinal)) return "v17 runtime TriggerAbilityIndices[" + i + "]=" + sig + " 与 truth " + expIdx[i] + " 不一致";
+            }
+            // ② TriggerAbilityRowsOf(owned trigger) = truth 该 trigger 全部行（本批恰 owned ability 的 all rows；SAU34 owned ab1）
+            var rows = card.TriggerAbilityRowsOf(entry.Trigger);
+            var expRows = new List<string>(8);
+            for (int ai = 0; ai < tc.abilities.Length; ai++)
+            {
+                var ab0 = tc.abilities[ai];
+                if (ab0.trigger != entry.Trigger) continue;
+                for (int li = 0; li < ab0.logic.Length; li++)
+                {
+                    var lg0 = ab0.logic[li];
+                    expRows.Add(ai + ":" + li + ":" + ab0.trigger + ":" + ab0.triggerValue + ":" + lg0.chosenAbility + ":" + lg0.playersAffected);
+                }
+            }
+            if (expRows.Count != entry.OwnedLogic.Length) return "v17 事实表 OwnedLogic 数≠truth trigger 行数（内部）";
+            if (rows == null || rows.Length != expRows.Count) return "v17 runtime TriggerAbilityRowsOf(" + entry.Trigger + ") 行数=" + (rows == null ? "null" : rows.Length.ToString()) + "≠truth " + expRows.Count;
+            for (int i = 0; i < expRows.Count; i++)
+            {
+                var rr = rows[i];
+                if (rr == null) return "v17 runtime TriggerAbilityRowsOf(" + entry.Trigger + ")[" + i + "] 为空";
+                string rsig = rr.Ab + ":" + rr.Lg + ":" + rr.Trigger + ":" + rr.TriggerValue + ":" + rr.Ca + ":" + rr.Pa;
+                if (!string.Equals(rsig, expRows[i], StringComparison.Ordinal)) return "v17 runtime TriggerAbilityRowsOf(" + entry.Trigger + ")[" + i + "]=" + rsig + " 与 truth " + expRows[i] + " 不一致";
+            }
+            // ③ owned 行 36 格逐格纯中性（truth targetCriteria 缺席）；兄弟行条件/目标由各自旧 owner 管，本 lane 只锁整卡身份/summon/damage 与 owned 行
+            if (!card.AbilityTargetCriteriaVersioned) return "v17 runtime abilityTargetCriteria 未知（旧表）";
+            if (!AtomSummonFixedRuntimeCriteriaNeutral(card.AbilityTargetCriteriaAt(entry.AbilityIndex, ownedLi))) return "v17 runtime AbilityTargetCriteriaAt(" + entry.AbilityIndex + "," + ownedLi + ") 不是中性投影（truth owned 行 targetCriteria 缺席）";
+            // ④ abilitySummon：整卡每一 truth 行逐行投影（兄弟行也必须与 truth 同形：SAU28/34 sibling Talent 的造牌 id、GOF61 sibling Unstable 的零引用占位；本 lane 绝不执行兄弟行）
+            if (!card.HasAbilitySummon) return "v17 runtime abilitySummon 列未知（旧表）";
+            var sums = card.AbilitySummons;
+            if (sums == null || sums.Length != expIdx.Count) return "v17 runtime abilitySummon 行数=" + (sums == null ? "null" : sums.Length.ToString()) + "≠truth 全部 logic 行数 " + expIdx.Count;
+            for (int ai = 0; ai < tc.abilities.Length; ai++)
+            {
+                var ab2 = tc.abilities[ai];
+                for (int li = 0; li < ab2.logic.Length; li++)
+                {
+                    var lg2 = ab2.logic[li];
+                    string sw = AtomSingleAddTraitRuntimeSummonWhy(card.AbilitySummonAt(ai, li), lg2.summon, ai, li);
+                    if (sw != null) return "v17 " + sw;
+                    if (ai == entry.AbilityIndex && li == ownedLi)
+                    {
+                        var sOwned = card.AbilitySummonAt(ai, li);
+                        if (sOwned == null || sOwned.UnitsToSummon == null || sOwned.UnitsToSummon.Length != 1 || !string.Equals(sOwned.UnitsToSummon[0], sp.TemplateId, StringComparison.Ordinal)) return "v17 runtime owned abilitySummon(" + ai + "," + li + ") 不是单模板 " + sp.TemplateId;
+                    }
+                }
+            }
+            // ⑤ damage 整卡逐行投影（GOF61 sibling Unstable 的 damage{1..3,type5,vo90} 是旧属性 owner 的载荷；本 lane 只核运行期表未被别的形状污染，不执行）
+            if (!card.HasAbilityDamage) return "v17 runtime abilityDamage 列未知（旧表）";
+            for (int ai = 0; ai < tc.abilities.Length; ai++)
+            {
+                var ab2 = tc.abilities[ai];
+                for (int li = 0; li < ab2.logic.Length; li++)
+                {
+                    var lg2 = ab2.logic[li];
+                    var d = card.AbilityDamageAt(ai, li);
+                    int emin = lg2.damage != null ? lg2.damage.minDamage : 0, emax = lg2.damage != null ? lg2.damage.maxDamage : 0, etype = lg2.damage != null ? lg2.damage.damageType : 0, evo = lg2.damage != null ? lg2.damage.valueOptions : 0;
+                    if (d == null || d.Ab != ai || d.Lg != li || d.Min != emin || d.Max != emax || d.Type != etype || d.ValueOptions != evo) return "v17 runtime abilityDamage(" + ai + "," + li + ") 与 truth 投影不一致";
+                }
+            }
+            // ⑥ 本批四卡 truth 无任何 heal / mana 载荷；buff 行数=事实表（GOF61 唯一 sibling Unstable 的 trait buff；其余0）
+            if (!card.HasAbilityHeal || !card.HasAbilityManaBuff) return "v17 runtime abilityHeal/abilityMana 列未知（旧表）";
+            if (card.AbilityHealSole() != null) return "v17 runtime abilityHeal 有行（truth 四卡无治疗载荷）";
+            if (card.AbilityManaBuffSole() != null) return "v17 runtime abilityMana 有行（truth 四卡无能量载荷）";
+            var buffs = CardDatabase.AbilityBuffsOf(card);
+            if (buffs == null) return "v17 runtime abilityBuffs 未知（旧表）";
+            if (buffs.Count != entry.ExpectedBuffRows) return "v17 runtime abilityBuffs 行数=" + buffs.Count + "≠事实表 " + entry.ExpectedBuffRows;
+            // ⑦ 闸列：truth 全部 ability 无 acting/level criteria 行；owned 行无活动 target 条件（兄弟 GOF61 ab1 condition 属 Unstable81，不归本 lane）
+            if (!card.AbilityActingCriteriaVersioned || card.AbilityActingCriteriaRowCount != 0 || card.AbilityActingCriteriaAt(0) != null) return "v17 runtime abilityActingCriteria 非空/未知";
+            if (!card.AbilityLevelCriteriaVersioned || card.AbilityLevelCriteriaRowCount != 0 || card.AbilityLevelCriteriaAt(0) != null) return "v17 runtime abilityLevelCriteria 非空/未知";
+            if (!card.ConditionsVersioned) return "v17 runtime unitConditions 未知（旧表）";
+            CardDef.ConditionSpec csDrop;
+            if (card.TryGetCondition(entry.AbilityIndex, ownedLi, "target", out csDrop)) return "v17 runtime unitConditions 在 owned 行有 target 条件（truth owned 行无）";
+            return null;
+        }
+
+        /// <summary>v17 按 requested keyword 编译部队 lane：事实快筛 → 整卡 live truth canon → owned ability 头/行逐格 → 运行期全卡投影 → 单步计划。truth 漂移静默 false；runtime 漂移仅记一次 Drift。</summary>
+        static bool TryCompileUnitSummonFixedPlan(CardDef card, string keyword, out StructuredAtomPlan plan)
+        {
+            plan = null;
+            if (card == null || string.IsNullOrEmpty(keyword)) return false;
+            var entry = AtomSummonFixedRequestEntry(card, keyword);
+            if (entry == null) return false;
+            var tc = CardAbilitiesTruth.Find(card.Id);
+            if (tc == null) return false;
+            if (!AtomSummonFixedWholeTruthMatches(tc, entry)) return false;
+            if (tc.abilities == null || entry.AbilityIndex < 0 || entry.AbilityIndex >= tc.abilities.Length) return false;
+            var ab = tc.abilities[entry.AbilityIndex];
+            if (ab == null) return false;
+            if (ab.trigger != entry.Trigger || ab.triggerValue != 0 || ab.priority != 0 || ab.randomAbilityChoice != 0 || ab.abilityContext != 0) return false;
+            if (!TruthCriteriaAbsent(ab.actingCardCriteria) || !TruthCriteriaAbsent(ab.targetCriteria) || !TruthCriteriaAbsent(ab.boardCriteria) || !TruthCriteriaAbsent(ab.multiCountCriteria)) return false;
+            var lgs = ab.logic;
+            if (lgs == null || entry.OwnedLogic == null || entry.OwnedLogic.Length != 1) return false;
+            int li = entry.OwnedLogic[0];
+            if (li < 0 || li >= lgs.Length || lgs[li] == null) return false;
+            AtomSummonFixedRowSpec sp;
+            if (AtomSummonFixedRowTruthWhy(lgs[li], entry, out sp) != null || sp == null) return false;
+            string rwhy = AtomSummonFixedRuntimeProjectionWhy(card, tc, entry, sp);
+            if (rwhy != null) { _atomKit.Drift(card.Id + "：" + rwhy); return false; }
+
+            string display = card.Name ?? tc.name;
+            var steps = new List<StructuredAtomStep>(1)
+            {
+                new StructuredAtomStep { Kind = AtomSummonFixedName, LogicIndex = li, Ca = 70, Amount = sp.Repeats, Logic = lgs[li], Wave3 = null, AddStats = null, Trait = null, TimedStats = null, TargetShape = sp.Shape, Expiry = 0, Ec = null, HealFixed = null, EcMulti = null, SummonFixed = sp },
+            };
+            plan = new StructuredAtomPlan
+            {
+                CardId = card.Id, Name = display, Atom = AtomSummonFixedName, Keyword = entry.Keyword, Lane = AtomLaneKeywordUnitSummonFixed,
+                TriggerNumber = entry.Trigger, OwnerCost = card.Cost, Amount = sp.Repeats, Truth = tc, Ability = ab, Logic = lgs[li], Wave3 = null, Steps = steps,
+            };
+            return true;
+        }
+
+        /// <summary>v17 防御性步骤核对（编译期已封闭；到不了 false）。</summary>
+        static bool AtomSummonFixedStepsValid(StructuredAtomPlan plan, out AtomSummonFixedRowSpec sp)
+        {
+            sp = null;
+            if (plan == null || plan.Steps == null || plan.Lane != AtomLaneKeywordUnitSummonFixed || plan.Truth == null || plan.Ability == null || plan.Logic == null) return false;
+            if (plan.Steps.Count != 1) return false;
+            var st = plan.Steps[0];
+            if (st == null || st.SummonFixed == null || st.Logic == null) return false;
+            sp = st.SummonFixed;
+            if (st.Kind != AtomSummonFixedName || plan.Atom != AtomSummonFixedName || st.Ca != 70 || sp.Ca != 70 || st.Amount != sp.Repeats || sp.Repeats != 1) return false;
+            if (!string.Equals(sp.Shape, AtomSummonFixedShapeSelf, StringComparison.Ordinal) || !string.Equals(st.TargetShape, sp.Shape, StringComparison.Ordinal)) return false;
+            if (sp.CreateAtPos != 0 || sp.MoveToPos != 0 || sp.SummonAllTargets != 0 || sp.IsForEnemy != 0 || sp.ChooseCardInPlay != 0 || sp.KeepEffects != 0 || sp.ShouldRemoveFromCemetery != 0 || sp.FurtherMultiplier != 0) return false;
+            if (sp.PlayersAffected != 0 && sp.PlayersAffected != 10) return false;
+            if (string.IsNullOrEmpty(sp.TemplateId) || st.LogicIndex != sp.LogicIndex || sp.AbilityIndex < 0 || sp.Trigger <= 0) return false;
+            if (st.Wave3 != null || st.AddStats != null || st.TimedStats != null || st.Trait != null || st.PosStats != null || st.FixedDamage != null || st.KwPos != null || st.SingleTrait != null || st.Ec != null || st.HealFixed != null || st.EcMulti != null) return false;
+            if (st.Logic.chosenAbility != 70 || st.Logic.summon == null || st.Logic.summon.unitsToSummon == null || st.Logic.summon.unitsToSummon.Length != 1 || !string.Equals(st.Logic.summon.unitsToSummon[0], sp.TemplateId, StringComparison.Ordinal)) return false;
+            if (plan.TriggerNumber != sp.Trigger || plan.Logic != st.Logic || plan.Ability == null || plan.Ability.trigger != sp.Trigger) return false;
+            return true;
+        }
+
+        /// <summary>v17 关键词执行体：事实卡+正确词 → 编译/投影 → 构造 B115 只读行视图 → RunSummonUnitRowOfEnchantment（唯一落场口 DeployFree）。0 RNG / 0 新存储。</summary>
+        static bool TryExecuteStructuredAtomSummonFixedKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen, out int fired)
+        {
+            fired = 0;
+            if (ctx == null || carrier == null || carrier.Card == null) return false;
+            if (AtomSummonFixedRequestEntry(carrier.Card, keyword) == null) return false;
+            StructuredAtomPlan plan;
+            if (!TryCompileUnitSummonFixedPlan(carrier.Card, keyword, out plan) || plan == null || plan.Lane != AtomLaneKeywordUnitSummonFixed) return false;
+            int owner = -1;
+            if (carrier.OwnerSeat >= 0) owner = carrier.OwnerSeat; else FindUnit(ctx, carrier, out owner, out _);
+            if (owner < 0) return false;                                   // 取不到归属 ⇒ 不认领零计数，交回后续链
+            AtomSummonFixedRowSpec sp;
+            if (!AtomSummonFixedStepsValid(plan, out sp)) return false;
+            _atomKit.Inc("executions");
+            var st = plan.Steps[0];
+            _atomKit.Inc("steps");
+            string by = "原子引擎[" + AtomSummonFixedName + "]·" + plan.CardId + "·" + plan.Keyword + "·step0";
+            var row = new CardDef.TriggerAbilityIndexSpec
+            {
+                Ab = sp.AbilityIndex, Lg = sp.LogicIndex, Trigger = sp.Trigger, TriggerValue = 0, Ca = 70,
+                Pa = st.Logic.playersAffected, Fm = st.Logic.furtherMultiplier, Mult = 0, Ta = -1,
+            };
+            _atomSummonFixedRuns++;
+            int summoned = RunSummonUnitRowOfEnchantment(ctx, owner, carrier, carrier.Card, row, carrier, chosen, by);
+            if (summoned < 0) summoned = 0;
+            if (summoned > 0) _atomSummonFixedSummoned += summoned;
+            fired = summoned;
+            if (fired == 0) _atomKit.Inc("declined");
+            ctx.Log("原子引擎[" + AtomSummonFixedName + "]·" + plan.CardId + "·" + plan.Keyword + "：v17 summon_fixed 固定模板 " + sp.TemplateId + " · trigger " + sp.Trigger + " → ca70 summonUnit（truth 编译；落点=self 贴施法者相邻格；B115→DeployFree 唯一落场口）⇒ 实际召出 " + summoned + " 个；计数[" + _atomKit.CountersText() + "]");
+            return true;
+        }
+
+        /// <summary>v17 只读自检门：仅事实表四卡 × 正确 keyword，且整卡编译/投影命中才 true；其它词/卡/null 立即 false 零计数零 Drift。</summary>
+        public static bool StructuredAtomOwnsSummonFixedForTest(CardDef card, string keyword)
+        {
+            if (card == null || string.IsNullOrEmpty(keyword)) return false;
+            if (AtomSummonFixedRequestEntry(card, keyword) == null) return false;
+            StructuredAtomPlan plan;
+            return TryCompileUnitSummonFixedPlan(card, keyword, out plan) && plan != null && plan.Lane == AtomLaneKeywordUnitSummonFixed;
+        }
+
+        /// <summary>v17 只读审计快照（仅供断言/诊断）：仅事实卡 × 正确 keyword 且整卡编译/投影命中时返回 1 条，否则空数组（⛔ 不含 v1–v16 lane）。</summary>
+        public static AtomSummonFixedSnapshot[] StructuredAtomSummonFixedSnapshotForTest(CardDef card, string keyword)
+        {
+            if (card == null || string.IsNullOrEmpty(keyword)) return new AtomSummonFixedSnapshot[0];
+            if (AtomSummonFixedRequestEntry(card, keyword) == null) return new AtomSummonFixedSnapshot[0];
+            StructuredAtomPlan plan;
+            if (!TryCompileUnitSummonFixedPlan(card, keyword, out plan) || plan == null || plan.Lane != AtomLaneKeywordUnitSummonFixed) return new AtomSummonFixedSnapshot[0];
+            AtomSummonFixedRowSpec sp;
+            if (!AtomSummonFixedStepsValid(plan, out sp)) return new AtomSummonFixedSnapshot[0];
+            return new[]
+            {
+                new AtomSummonFixedSnapshot
+                {
+                    CardId = plan.CardId, Name = plan.Name, Owner = AtomSummonFixedOwner, Atom = plan.Atom, Keyword = plan.Keyword, Lane = plan.Lane,
+                    Shape = sp.Shape, TemplateId = sp.TemplateId, TriggerNumber = sp.Trigger, AbilityIndex = sp.AbilityIndex, LogicIndex = sp.LogicIndex, Ca = sp.Ca,
+                    PlayersAffected = sp.PlayersAffected, CreateAtPos = sp.CreateAtPos, MoveToPos = sp.MoveToPos, SummonAllTargets = sp.SummonAllTargets, IsForEnemy = sp.IsForEnemy,
+                    ChooseCardInPlay = sp.ChooseCardInPlay, KeepEffects = sp.KeepEffects, ShouldRemoveFromCemetery = sp.ShouldRemoveFromCemetery, FurtherMultiplier = sp.FurtherMultiplier, Repeats = sp.Repeats,
+                },
+            };
         }
     }
 }

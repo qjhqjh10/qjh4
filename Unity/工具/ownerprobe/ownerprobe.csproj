@@ -52,6 +52,11 @@
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B505_AtomFixedDamage_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B506_AtomKeywordUnitPositiveStats_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B507_TargetResolver_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B508_AtomSingleAddTrait_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B509_AtomEcUnits_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B510_AtomHealFixed_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B511_AtomEc21_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B512_AtomSummonFixed_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B482_Gsc45_Assert.cs" />
     <!-- 以下为「已与 Unity 终值对齐」的既有断言（会话476–483；登记见 Program.cs Baselines）。不需要可整行删/注释，不影响前三张。 -->
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B481_FollowUp410_Assert.cs" />

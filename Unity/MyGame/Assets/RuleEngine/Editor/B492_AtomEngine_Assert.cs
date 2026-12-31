@@ -106,7 +106,7 @@ public static class B492_AtomEngine_Assert
     // ==================================================================================================
     static void SectionData(OwnerAssertReporter R, List<CardDef> pool)
     {
-        R.Ok(RuleCore.StructuredAtomTriggerBindingCountForTest == 4, "data.bindings.count4", "n=" + RuleCore.StructuredAtomTriggerBindingCountForTest);
+        R.Ok(RuleCore.StructuredAtomTriggerBindingCountForTest == 6, "data.bindings.count6", "n=" + RuleCore.StructuredAtomTriggerBindingCountForTest);   // 会话499 v14：主对话授权由 4→6（追加 Stimulation710/Cruelty720；前四项顺序与 v1 形状闸/正例/计数零改动）
         R.Ok(RuleCore.StructuredAtomTriggerOfKeywordForTest("regiment") == 301, "data.bind.regiment301", "=" + RuleCore.StructuredAtomTriggerOfKeywordForTest("regiment"));
         R.Ok(RuleCore.StructuredAtomTriggerOfKeywordForTest("penitence") == 130, "data.bind.penitence130", "=" + RuleCore.StructuredAtomTriggerOfKeywordForTest("penitence"));
         R.Ok(RuleCore.StructuredAtomTriggerOfKeywordForTest("ambush") == 670, "data.bind.ambush670", "=" + RuleCore.StructuredAtomTriggerOfKeywordForTest("ambush"));

@@ -13729,7 +13729,7 @@ namespace RuleEngine
                 var t = ctx.Players[side].Board[s];
                 if (t == null || !t.IsAlive || t.Card == null) continue;
                 if (except != null && ReferenceEquals(t, except)) continue;
-                if (keyword == KeywordTable.Artifice ? !t.Has(KeywordTable.Artifice) : !t.HasFx(keyword)) continue;   // 🔴 2026-10-28（`B89-E2c` · 账 `L934①`）：`HasFx` 读的是「**卡面正文**里有没有这条能力」，而原版 `CardScript__TacticPlayed` 那一跳问的是 `HasCurrentTrait(artifice)` = **当前 trait**（含光环 / 运行时授予）⇒ 巧技这一族改判 `t.Has(...)`。⚠️ 池内今天 0 分叉（带 artifice 的卡都有正文，见 `报告/B89_E3` §1/L934）
+                if (keyword == KeywordTable.Artifice ? !t.Has(KeywordTable.Artifice) : (!t.HasFx(keyword) && !StructuredAtomHandlesKeyword(ctx, t, keyword, null))) continue;   // 会话499 v14 EC：非 Artifice 前置筛 = HasFx 旧正文 或 Atom 形状认领（EC24 Cruelty720 等）；未认领行仍按旧筛   // 🔴 2026-10-28（`B89-E2c` · 账 `L934①`）：`HasFx` 读的是「**卡面正文**里有没有这条能力」，而原版 `CardScript__TacticPlayed` 那一跳问的是 `HasCurrentTrait(artifice)` = **当前 trait**（含光环 / 运行时授予）⇒ 巧技这一族改判 `t.Has(...)`。⚠️ 池内今天 0 分叉（带 artifice 的卡都有正文，见 `报告/B89_E3` §1/L934）
                 if (requireDeployedThisTurn && t.DeployedTurn != ctx.Turn) continue;   // 起义：监听者必须**本回合**上场（判据见方法 doc）
                 found.Add(t);
             }

@@ -232,6 +232,7 @@ namespace RuleEngine
                 case 930: return "concussive";   // 会话495 v6：纯增量补键（原表缺）；TbApplyTrait 按它取规范键。纯存在词，traitValue 0 → 内部层数 1。旧 W2 41 行无 930。
                 case 980: return "vanguard";     // 会话495 v6：纯增量补键（原表缺；与 GatedTrait GtTraitKeyOfNumber:166 / KeywordTable.Vanguard 同字）。旧 W2 41 行无 980。
                 case 310: return "invulnerable";
+                case 390: return "flying";   // 会话499 v13：纯增量补键（原表缺）。flying 是纯存在词（不在 TbIsValuedTrait）⇒等同于 CardDef.Flying / TargetCriteriaEval.TraitNameOf(390) 。
                 case 350: return "blast";
                 case 460: return "flank";
                 case 480: return "vulnerable";
