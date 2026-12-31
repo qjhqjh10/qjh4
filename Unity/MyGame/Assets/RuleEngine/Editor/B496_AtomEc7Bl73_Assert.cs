@@ -573,14 +573,14 @@ public static class B496_AtomEc7Bl73_Assert
         bool claimedK2 = RuleCore.StructuredAtomTryExecuteKeywordForTest(ctx, fakeCarrier, "regiment", enemy, out fired);
         R.Ok(!claimedK2 && fired == 0 && ZeroCounts() && (Stat(ec7) + " | " + Stat(ally) + " | " + Stat(enemy)) == sC, "neg.BL73.keywordEntry.regiment.falseNoEffect", "claimed=" + claimedK2 + " fired=" + fired + " " + Counters());
 
-        // 邻形仍未收编：EC19（真 ecstasy 卡，ca40+ca20 两行）关键词直调 false；ASH39/BL50/GOF30 战术直调 false
-        var ec19 = PlaceReady(ctx, 0, 2, Get(pool, "EC19"));
-        if (ec19 == null) R.Ok(false, "neg.EC19.setup", "null");
+        // 邻形仍未收编：EC9（真 ecstasy 卡，trigger715 buffOthers 未开工）关键词直调 false；ASH39/BL50/GOF30 战术直调 false。（会话503：EC19 已归 v22 lane，同形邻卡原位换 EC9）
+        var ec19 = PlaceReady(ctx, 0, 2, Get(pool, "EC9"));
+        if (ec19 == null) R.Ok(false, "neg.EC9.setup", "null");
         else
         {
             string s19 = Stat(ec19); int a19 = ec19.Attack, r19 = ec19.RangedAttack, h19 = ec19.Health, hb19 = ec19.Has(KeywordTable.Stun) ? 1 : 0;
             bool c19 = RuleCore.StructuredAtomTryExecuteKeywordForTest(ctx, ec19, "ecstasy", null, out fired);
-            R.Ok(!c19 && fired == 0 && ec19.Attack == a19 && ec19.RangedAttack == r19 && ec19.Health == h19 && ec19.Has(KeywordTable.Stun) == (hb19 != 0), "neg.EC19.ecstasyNeighbour.notClaimed", "claimed=" + c19 + " fired=" + fired + " " + Counters());
+            R.Ok(!c19 && fired == 0 && ec19.Attack == a19 && ec19.RangedAttack == r19 && ec19.Health == h19 && ec19.Has(KeywordTable.Stun) == (hb19 != 0), "neg.EC9.ecstasyNeighbour.notClaimed", "claimed=" + c19 + " fired=" + fired + " " + Counters());
         }
         string[] tactIds = { "ASH39", "GOF30", "BL50" };
         string sEnemy0 = Stat(enemy);

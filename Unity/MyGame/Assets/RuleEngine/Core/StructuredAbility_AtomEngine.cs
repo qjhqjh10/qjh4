@@ -173,6 +173,8 @@ namespace RuleEngine
             public AtomEcMultiRowSpec EcMulti;
             /// <summary>v17：部队关键词固定模板召唤步骤的真值规格（旧 v1–v16 步骤为 null，不参与旧行为）。</summary>
             public AtomSummonFixedRowSpec SummonFixed;
+            /// <summary>v18：普通战术正文手牌减费步骤的真值规格（旧 v1–v17 步骤为 null，不参与旧行为）。</summary>
+            public AtomCostReduceRowSpec CostReduce;
         }
 
         /// <summary>由 truth 现编的一份原子执行计划（只读视图；不缓存、不写回 DTO/CardDef）。</summary>
@@ -1205,6 +1207,19 @@ namespace RuleEngine
         internal static bool StructuredAtomHandlesKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen)
         {
             if (ctx == null || carrier == null || carrier.Card == null) return false;
+            // v22：EC19 Threnodic Noise Marine 整卡 lane（仅事实表 EC19 × ecstasy；事实快筛先于 v20/v17/v16/v19/v15/v13/通用绑定；
+            //   truth 漂移静默 false 零计数零 Drift，运行期投影漂移只记一次 Drift 并直接交回旧路，⛔ 不再落其它 Atom 路重复编译）。
+            if (AtomEc19RequestEntry(carrier.Card, keyword) != null)
+            {
+                AtomEc19Plan ec19Plan;
+                return TryCompileAtomEc19Plan(carrier.Card, keyword, out ec19Plan) && ec19Plan != null && ec19Plan.Lane == AtomLaneEc19;
+            }
+            // v20：trigger145 Codex 单位整卡（六卡事实表 × codex；事实快筛先于 v17/v16/v19/v15/v13/通用绑定；truth/运行期漂移只记一次 Drift 并直接交回旧路，⛔ 不再落其它 Atom 路重复编译）。
+            if (AtomCodex145RequestEntry(carrier.Card, keyword) != null)
+            {
+                AtomCodex145Plan codex145Plan;
+                return TryCompileAtomCodex145Plan(carrier.Card, keyword, out codex145Plan) && codex145Plan != null && codex145Plan.Lane == AtomLaneCodex145Unit;
+            }
             // v17：部队关键词路固定模板召唤 lane（仅事实表四卡 × Artifice560/Strike580/Codex145；事实快筛先于 v16/v15/v13/旧绑定；漂移只记一次 Drift 并直接交回旧路，⛔ 不再落其它 Atom 路重复编译）。
             if (AtomSummonFixedRequestEntry(carrier.Card, keyword) != null)
             {
@@ -1216,6 +1231,12 @@ namespace RuleEngine
             {
                 StructuredAtomPlan multiPlan;
                 return TryCompileEcMultiAbilityPlan(carrier.Card, keyword, out multiPlan) && multiPlan != null && multiPlan.Lane == AtomLaneEcMultiAbility;
+            }
+            // v19：普通卡 Rally 点定眩晕 lane（仅事实表 GSC21/SAU17 × rally；事实快筛先于 v15/v13/通用绑定；漂移只记一次 Drift 并直接交回旧路，⛔ 不再落其它 Atom 路重复编译）。
+            if (AtomCtlStunRequestEntry(carrier.Card, keyword) != null)
+            {
+                AtomCtlStunPlan ctlStunPlan;
+                return TryCompileAtomCtlStunPlan(carrier.Card, keyword, out ctlStunPlan) && ctlStunPlan != null && ctlStunPlan.Lane == AtomLaneControlStun;
             }
             // v15：部队 Rally 固定治疗 lane（仅关键词 rally；事实表先筛，非本 lane 立即 false 不编译；旧绑定表不扩、TriggerBindingCount 仍 6）。
             if (StructuredAtomRallyHealFixedOwnsKeyword(carrier.Card, keyword)) return true;
@@ -1234,12 +1255,21 @@ namespace RuleEngine
         {
             fired = 0;
             if (ctx == null || carrier == null || carrier.Card == null) return false;
+            // v22：EC19 Threnodic Noise Marine 整卡两行（TbApplyTrait → HealUnit；独立计数/独立执行体，先按事实表+requested keyword 筛，非本 lane 立即 false 零计数零编译；漂移仅编译时记一次 Drift 并直接返回 false，⛔ 不再落 v20/v17/v19/v16/v15/v13/通用重复编译）。
+            if (AtomEc19RequestEntry(carrier.Card, keyword) != null)
+                return TryExecuteStructuredAtomEc19Keyword(ctx, carrier, keyword, chosen, out fired);
+            // v20：trigger145 Codex 单位整卡（唯一原语 Draw/HealUnit/ScbApplyAddStats/TbApplyTrait；独立执行体先按事实表/关键词筛，非本 lane 立即 false 零计数；旧 v1–v19 分支逐字未动）。
+            if (AtomCodex145RequestEntry(carrier.Card, keyword) != null)
+                return TryExecuteStructuredAtomCodex145Keyword(ctx, carrier, keyword, chosen, out fired);
             // v17：部队关键词路固定模板召唤（Artifice560/Strike580/Codex145；事实快筛非本 lane 立即 false 零计数零编译；事实卡 runtime 漂移由编译记一次 Drift 并直接返回 false，⛔ 不再落 v16/v15/v13/通用重复编译）。
             if (AtomSummonFixedRequestEntry(carrier.Card, keyword) != null)
                 return TryExecuteStructuredAtomSummonFixedKeyword(ctx, carrier, keyword, chosen, out fired);
             // v16：EC21 多 ability 关键词路（先按事实表+requested keyword 筛，非本 lane 立即 false 零计数零编译；漂移仅编译时记一次 Drift 并直接返回 false，⛔ 不再落旧路重复编译）。
             if (AtomEcMultiRequestCard(carrier.Card, keyword))
                 return TryExecuteStructuredAtomEcMultiKeyword(ctx, carrier, keyword, out fired);
+            // v19：普通卡 Rally 点定眩晕（唯一口 CtlStunOne；独立执行体，先按事实表/关键词筛，非本 lane 立即 false 零计数；旧 v1–v17 分支逐字未动）。
+            if (AtomCtlStunRequestEntry(carrier.Card, keyword) != null)
+                return TryExecuteStructuredAtomCtlStunKeyword(ctx, carrier, keyword, chosen, out fired);
             // v15：部队 Rally 固定治疗（唯一口 HealUnit；独立执行体，先按事实表/关键词筛，非本 lane 立即 false 零计数；旧 v1–v14 分支逐字未动）。
             if (TryExecuteStructuredAtomRallyHealFixedKeyword(ctx, carrier, keyword, chosen, out fired)) return true;
             if (AtomHealFixedIsRallyCard(carrier.Card, keyword)) return false;   // v15 事实表卡漂移：已记 Drift 且整卡零计数零状态，直接回落旧路，⛔ 不再让 v13/通用路重复编译
@@ -1329,6 +1359,10 @@ namespace RuleEngine
         {
             fired = 0;
             if (ctx == null || card == null || owner < 0 || owner > 1) return false;
+            // v18：普通战术正文 ca50 buffHand 固定减费 lane（仅事实表登记卡在此专属分流；未登记卡下方旧分流逐字不变）。
+            if (AtomCostReduceIsFactCard(card)) return TryExecuteStructuredAtomHandCostReduceTactic(ctx, owner, card, chosen, out fired);
+            // v21：普通战术正文 治疗＋增益/特性 混合整卡 lane（仅事实表登记卡在此专属分流；漂移整卡拒认交回旧路；未登记卡下方旧分流逐字不变）。
+            if (AtomHealBuffIsFactCard(card)) return TryExecuteStructuredAtomHealBuffTactic(ctx, owner, card, chosen, out fired);
             StructuredAtomPlan plan;
             if (!TryCompileStructuredAtomPlan(card, out plan)) return false;
             // v6：纯增益战术正文 [AddStats/AddTrait ×2] 永久（独立 lane；Synapse 守卫/目标表解齐/计数都在执行体内，旧 v4/v5 分支逐字未动）。
@@ -1500,50 +1534,64 @@ namespace RuleEngine
         // ==========================================================================================
         //  v4 执行体（只在 TryCompileTacticBuffOthersPlan 成功且非 Synapse 后进入）
         // ==========================================================================================
-        /// <summary>逐步目标解算（只复用原版口径：ta30 点定 / ta90 GetTargets+TargetCriteriaEval.Matches / ta110 AdjacentUnits+Matches）。null=判不了（gap）。</summary>
+        /// <summary>逐步目标解算 · 会话501 起为薄适配：把 v4 的 (shape, chosen, truth criteria 行) 原样喂给共享只读契约 RuleCore.ResolveUnitTargets（Core/RuleCore.TargetContracts.cs · TargetResolver v1），再按旧返回形态回填。null=判不了（gap，整卡回落旧路）；空表=合法 0 目标。</summary>
+        /// <remarks>
+        /// 来源/口径：本函数原先手写的 ta30 点定 / ta90 先入池再过 TargetCriteriaEval.Matches / ta110 AdjacentUnits 原序再过 Matches，已整段收进契约（离线原版 AbilityLogic.GetTargets.c 的 [T2]/[T3] 与 P0 直接档），本函数不再自带任何筛选或裁剪逻辑。
+        /// 入参映射（逐项对旧实现）：ThisCard=null、ActingCard=null（战术正文无载体；旧 Matches 第 6 参 / actingCard 参即 null，不是漏填）、Chosen=chosen、CasterSeat=owner（旧 Matches 第 2 参 owner）、
+        ///   CriteriaRow=st.Logic.targetCriteria、Role=Buff（v1 不读，仅语义标注）、CommitRandom=true（真实结算口径；v4 canon maxTargets=0 ⇒ 契约尾段不进裁剪、0 次 GetRandomInt，游标不动）。
+        /// v4 canon 封闭（TryCompileTacticBuffOthersPlan + AtomBuffOthersTa90Why/Ta110Why/CriteriaRestZeroWhy）：编译计划两步恒带 lg0/lg1（非 null），shape 与 criteria.targetsAffected 对绑（ta30↔30 / ta90↔90 / ta110↔110）、
+        ///   conditionsFilter=0 且 excludeCondition=0 ⇒ 契约不造 cond、maxTargets=0 且 targetSelectMethod=0 ⇒ 不进随机档；故契约对 Ok/Empty/Indeterminate 三态以外不产出任何东西。
+        /// 返回映射：Ok ⇒ new List&lt;UnitState&gt;(res.Ordered)（旧实现也每次回新 List，调用方可自由持有）；Empty ⇒ new List&lt;UnitState&gt;()；Indeterminate ⇒ null，gap=res.Detail（即同一 Matches 的 gap 原文；ta90 旧码原样透传，ta110 旧码对空 gap 兜底「TargetCriteriaEval.Matches 返回 null」，逐形保留）；
+        ///   Unsupported/InvalidRequest/NeedsRandomCommit/NeedsChoice ⇒ null+gap 出声（不静默空表、不半执行）。后四态在编译计划可达域内不可能出现（criteria_row_missing / criteria_map_failed 的日志文案按旧「criteria 映射为空」保持）。
+        /// 主对话裁定（会话501）：唯一有意行为差 = ta110 且 chosen!=null 但 !chosen.IsAlive —— 旧 v4 未判活仍取相邻并可能给活邻居加 buff；契约回 Empty（与 Status 面 v9/v13 一致、与自然出牌不可选死目标一致）。接受契约收紧；
+        ///   Editor/B515_AtomV4Resolver_Assert.cs 用直调执行入口钉死：claimed=true、fired=0、executions=1、steps=2、buffed=0、declined=1、邻居零变化、RNG 游标不动。调用点/Synapse 整卡守卫/施加原语/计数与日志文案均未改。
+        /// 回滚：把本函数（含本注释）恢复为会话500 的 44 行手写版（eng_v4_resolver/v4resolver.patch 反向应用，或 apply_v4resolver.py 的 OLD_BLOCK）；无数据/存档/schema/日志格式变更。
+        /// </remarks>
         static List<UnitState> AtomBuffOthersResolveTargets(BattleContext ctx, int owner, UnitState chosen, StructuredAtomStep st, out string gap)
         {
             gap = null;
-            var res = new List<UnitState>(2);
             if (st == null) { gap = "step null"; return null; }
             string shape = st.TargetShape;
-            if (shape == AtomBuffShapeChosenTa30)
+            bool ta30 = shape == AtomBuffShapeChosenTa30;
+            bool ta90 = shape == AtomBuffShapeFriendlyBeastTa90;
+            bool ta110 = shape == AtomBuffShapeAdjacentFriendlyMinionsTa110;
+            if (!ta30 && !ta90 && !ta110) { gap = "未知 TargetShape=" + (shape ?? "null"); return null; }
+            // 旧 :1516：ta90/ta110 在 chosen==null 时直接回空表（不映射 criteria、不记 gap、不碰随机）。契约对 ta90/ta110 的 null chosen 同样回 Empty（不经尾段裁剪）。
+            if (!ta30 && chosen == null) return new List<UnitState>();
+
+            var req = new UnitTargetRequest
             {
-                // AbilityLogic__GetTargets.c:192-207：ta30 只把 targetCard 放进池（非 null 才放），不筛不裁；死活/阵营由后续 AddEffect 原语判。
-                if (chosen != null) res.Add(chosen);
-                return res;
-            }
-            if (chosen == null) return res;   // ta90/ta110：GetTargets 仅当 targetCard!=null 才建池；null ⇒ 空表
-            var tc = st.Logic != null ? st.Logic.targetCriteria : null;
-            var set = EnvActingCriteriaFromTruth(tc);
-            if (set == null) { gap = "criteria 映射为空"; return null; }
-            if (shape == AtomBuffShapeFriendlyBeastTa90)
+                Ctx = ctx,
+                CasterSeat = owner,              // 旧 Matches 第 2 参 owner（thisCard.isPlayer 基准）
+                ThisCard = null,                 // 战术正文无载体：旧 Matches 第 6 参传 null
+                ActingCard = null,               // 旧实现从不给 actingCard（v4 形状也不含 ta120/80）
+                Chosen = chosen,                 // ta30 直接档唯一输入 / ta90 候选兼 targetCard / ta110 锚点
+                CriteriaRow = st.Logic != null ? st.Logic.targetCriteria : null, // 编译计划两步恒带 lg0/lg1；契约按 targetsAffected 分派（canon 与 shape 对绑）
+                Role = TargetPayloadRole.Buff,   // v1 未消费，仅语义标注
+                CommitRandom = true,             // 生产结算口径；v4 canon maxTargets=0 ⇒ 契约尾段不裁、零抽取
+            };
+            UnitTargetResolution res = ResolveUnitTargets(req);
+            switch (res.Status)
             {
-                // GetTargets.c:747-759：targetCard 非空先入池、不返回 → :1081-1095 公共 FilterMethods.CheckIfMeetsCriteria
-                // （ta90：候选==targetCard 才继续常规格：friendlyUnits=1 / includeMinions=1 / keywordFilter=35 Beast）。本战术 thisCard=null（actingCard 不参与）。
-                bool? ok = TargetCriteriaEval.Matches(ctx, owner, set, chosen, null, null, chosen, out gap, actingCard: null);
-                if (ok == null) return null;
-                if (ok.Value) res.Add(chosen);
-                return res;
+                case TargetStatus.Ok:
+                    // 旧实现每次都回新 List；这里同样回新 List，调用方/日志/计数零改动。
+                    return new List<UnitState>(res.Ordered);
+                case TargetStatus.Empty:
+                    return new List<UnitState>();
+                case TargetStatus.Indeterminate:
+                    // Matches 三值 null（唯一合法来源 = 谓词判不了）。旧 ta90 原样透传 gap（空则调用方日志打 "?"）；
+                    // 旧 ta110 对空 gap 兜底固定文案。契约 Detail 即 Matches 的 gap 原文 ⇒ 逐形还原旧日志。
+                    gap = ta90 ? res.Detail : (string.IsNullOrEmpty(res.Detail) ? "TargetCriteriaEval.Matches 返回 null" : res.Detail);
+                    return null;
+                default:
+                    // NeedsRandomCommit / NeedsChoice / Unsupported / InvalidRequest：v4 canon 不产出（非裁剪、直接档/筛选档、criteria 已封闭）。
+                    // 万一出现：按旧「判不了 ⇒ null」同义回落整卡（不半执行、不掷骰、不空表冒充成功）；旧 set==null 的 gap 文案保持。
+                    if (res.Error == "criteria_row_missing" || res.Error == "criteria_map_failed") gap = "criteria 映射为空";
+                    else gap = !string.IsNullOrEmpty(res.Detail) ? res.Detail
+                        : !string.IsNullOrEmpty(res.Error) ? res.Error
+                        : ("resolver status=" + res.Status);
+                    return null;
             }
-            if (shape == AtomBuffShapeAdjacentFriendlyMinionsTa110)
-            {
-                // GetTargets.c:1046-1060：候选池 = BattleManager.GetAdjacentUnits(bm, targetCard)（= 既有原版相邻表 MobEvent300Rules.AdjacentUnits，原序、不含自己）；
-                // 随后同样落 :1081-1095 公共筛：friendlyUnits=1 / includeMinions=1 ⇒ 剔督军/残骸/非部队/敌方；通过者保序。maxTargets=0 不裁。
-                var raw = MobEvent300Rules.AdjacentUnits(ctx, chosen);
-                for (int i = 0; i < raw.Count; i++)
-                {
-                    var cand = raw[i];
-                    if (cand == null) continue;
-                    string g;
-                    bool? ok = TargetCriteriaEval.Matches(ctx, owner, set, cand, null, null, chosen, out g, actingCard: null);
-                    if (ok == null) { gap = string.IsNullOrEmpty(g) ? "TargetCriteriaEval.Matches 返回 null" : g; return null; }
-                    if (ok.Value) res.Add(cand);
-                }
-                return res;
-            }
-            gap = "未知 TargetShape=" + (shape ?? "null");
-            return null;
         }
 
         /// <summary>v4 执行：先按 truth 行序把两步行目标表全部解出（任一判不了 ⇒ 整卡 false、零计数、零状态改动，交回旧路）；再逐步对每个目标调 B03 唯一原语 ScbApplyAddStats(ctx,target,row,fold:1,by)；逐个记 before→after。</summary>
@@ -1964,44 +2012,74 @@ namespace RuleEngine
             return true;
         }
 
-        /// <summary>v6 逐步目标解算（只复用原版口径：ta30 点定 / ta10 波3 解算器 / ta90 TargetCriteriaEval.Matches 判 chosen）。null=判不了（gap）。</summary>
+        /// <summary>v6 逐步目标解算 · 会话502 起为薄适配：把 v6 的 (shape, chosen, truth criteria 行) 原样喂给共享只读契约 RuleCore.ResolveUnitTargets（Core/RuleCore.TargetContracts.cs · TargetResolver v1），再按旧返回形态回填。null=判不了（gap，整卡回落旧路）；空表=合法 0 目标。</summary>
+        /// <remarks>
+        /// 来源/口径：本函数原先手写的 ta30 点定 / ta10 经波3 ResolveStructuredDamageHealWave3Targets（carrier=null）/ ta90 先判身份再过 TargetCriteriaEval.Matches，已收进契约（离线原版 AbilityLogic.GetTargets.c 的 [T2]/[T3] 与 ta10 公共池），本函数不再自带任何筛选、建池、排序或裁剪逻辑。
+        /// 入参映射（逐项对旧实现）：ThisCard=null、ActingCard=null（战术正文无载体；旧 Matches 第 6 参 / actingCard 参即 null，不是漏填）、Chosen=chosen、CasterSeat=owner、CriteriaRow=st.Logic.targetCriteria、Role=Buff（v1 不读）、CommitRandom=true（真实结算口径）。
+        /// v6 canon 封闭（TryCompileTacticBuffOnlyPlan → AtomBuffOnlyRowTruthWhy / AtomBuffOnlyTa10InfantryWhy / AtomBuffOnlyTa90VehicleWhy + AtomBuffOthersCriteriaRestZeroWhy）：两步恒带非 null 的 lg 与 targetCriteria；
+        ///   criteria.targetsAffected 与 shape 对绑（ta30↔30 / ta10↔10 / ta90↔90）；conditionsFilter=excludeCondition=0 ⇒ 契约不造 cond（旧 ta90 固定传 null、旧 ta10 合成行条件位恒 0）；maxTargets=targetSelectMethod=0 ⇒ 不进裁剪、0 次 GetRandomInt；selectFromChooseResolution=0、excludeEnchantments 空、friendly/enemy∈{0,1} ⇒ 契约形状闸全过。
+        /// ta10：旧走 Wave3 的 ta10 分支 = 按 owner→对方枚举双方棋盘存活单位 + 存活督军 → Matches（carrier=null、chosen、cond=null、actingCard=null）→ StableSortByPlayOrder；契约 TargetContractsPoolTa10 + Matches + ApplyTrim 同池同序同筛选；canon maxTargets=0 ⇒ 零裁剪零 RNG。编译计划的 ta10 步骤恒带 Wave3 只读视图；旧「缺 Wave3 视图」guard 与 gap 文案保留（非 canon 直构 step 才可能触达）。
+        /// 返回映射：Ok ⇒ new List&lt;UnitState&gt;(res.Ordered)；Empty ⇒ new List&lt;UnitState&gt;()；ta90 chosen==null 仍提前回空表（旧不映射 criteria、不记 gap）；Indeterminate/gap：ta90 = Matches 的 gap 原文（空则旧兜底「TargetCriteriaEval.Matches 返回 null」），ta10 = 旧固定文案「ta10 波3 目标解算返回 null」并照旧记一次 NoteStructuredDamageHealTargetGap 诊断警告，ta30 = Detail；Unsupported/InvalidRequest/NeedsRandomCommit/NeedsChoice ⇒ null+gap 出声（criteria_row_missing / criteria_map_failed 按旧「criteria 映射为空」），不静默空表、不半执行。
+        /// 主对话裁定（会话502）：v6 canon 可达域内新旧逐分支等价（无死锚点/裁剪差）；仅编译计划不可产出的退化输入（ta30 且 st.Logic/targetCriteria 为 null：旧回 [chosen]/空表，今契约缺行 ⇒ null+gap）改走出声回退。Editor/B518_AtomV6V7Resolver_Assert.cs 的 WIRE 段以合成 step 直调本函数钉住「已切契约」，其余为真行为回归。
+        /// 回滚：把本函数（含本注释）恢复为会话501 收尾的 39 行手写版（eng_v6v7_resolver/v6v7resolver.patch 反向，或 apply_v6v7resolver.py 的 OLD_V6_BLOCK）；无数据/存档/schema/日志格式变更。
+        /// </remarks>
         static List<UnitState> AtomBuffOnlyResolveTargets(BattleContext ctx, int owner, UnitState chosen, StructuredAtomStep st, out string gap)
         {
             gap = null;
             if (st == null) { gap = "step null"; return null; }
             string shape = st.TargetShape;
-            if (shape == AtomBuffOnlyShapeChosenTa30)
+            bool ta30 = shape == AtomBuffOnlyShapeChosenTa30;
+            bool ta10 = shape == AtomBuffOnlyShapeFriendlyInfantryTa10;
+            bool ta90 = shape == AtomBuffOnlyShapeFriendlyVehicleTa90 || shape == AtomBuffOnlyShapeFriendlyNonVehicleTa90;
+            if (!ta30 && !ta10 && !ta90) { gap = "未知 TargetShape=" + (shape ?? "null"); return null; }
+            // 旧 ta90 chosen==null：直接回空表（不映射 criteria、不记 gap）；契约同样回 Empty，提前返回保持旧顺序。
+            if (ta90 && chosen == null) return new List<UnitState>();
+            // 旧 ta10 缺 Wave3 只读视图 ⇒ null + 专属 gap；编译计划 ta10 步骤恒带视图，保留 guard 仅为非 canon 直构 step 逐字同旧。
+            if (ta10 && st.Wave3 == null) { gap = "ta10 缺 Wave3 只读视图"; return null; }
+
+            var req = new UnitTargetRequest
             {
-                // AbilityLogic__GetTargets.c:192-207：ta30 只把 targetCard 放进池（非 null 才放），不筛不裁；死活/残骸由后续施加原语判。
-                var one = new List<UnitState>(1);
-                if (chosen != null) one.Add(chosen);
-                return one;
-            }
-            if (shape == AtomBuffOnlyShapeFriendlyInfantryTa10)
+                Ctx = ctx,
+                CasterSeat = owner,              // 旧 Matches 第 2 参 owner / Wave3 的 owner
+                ThisCard = null,                 // 战术正文无载体：旧 Matches 第 6 参传 null（Wave3 的 carrier 亦为 null）
+                ActingCard = null,               // 旧实现从不给 actingCard（v6 形状也不含 ta120/ta80）
+                Chosen = chosen,                 // ta30 唯一输入 / ta90 候选兼 targetCard / ta10 仅作 Matches 的 targetCard 透传
+                CriteriaRow = st.Logic != null ? st.Logic.targetCriteria : null, // 编译计划两步恒带 lg（canon 已核）；契约按 targetsAffected 分派
+                Role = TargetPayloadRole.Buff,   // v1 未消费，仅语义标注
+                CommitRandom = true,             // 生产结算口径；v6 canon maxTargets=0 ⇒ 契约尾段不裁、零抽取
+            };
+            UnitTargetResolution res = ResolveUnitTargets(req);
+            switch (res.Status)
             {
-                // GetTargets.c:972-989 ta10：本方在场池 → FilterMethods.CheckIfMeetsCriteria（friendlyUnits=1/includeMinions=1/keywordFilter=5）。
-                if (st.Wave3 == null) { gap = "ta10 缺 Wave3 只读视图"; return null; }
-                var list = ResolveStructuredDamageHealWave3Targets(ctx, owner, null, chosen, st.Wave3);
-                if (list == null) { gap = "ta10 波3 目标解算返回 null"; return null; }
-                return list;
+                case TargetStatus.Ok:
+                    return new List<UnitState>(res.Ordered);   // 旧实现每次回新 List
+                case TargetStatus.Empty:
+                    return new List<UnitState>();
+                case TargetStatus.Indeterminate:
+                    if (ta10)
+                    {
+                        // 旧 Wave3 判不了时经 NoteStructuredDamageHealTargetGap 留一行诊断警告（按卡去重，文本=Matches gap 原文）；旧适配再统一回填固定文案。
+                        NoteStructuredDamageHealTargetGap(st.Wave3 != null ? st.Wave3.CardId : null, string.IsNullOrEmpty(res.Detail) ? "TargetCriteriaEval.Matches 返回 null" : res.Detail);
+                        gap = "ta10 波3 目标解算返回 null";
+                        return null;
+                    }
+                    // ta90：Matches 三值 null 的唯一合法来源；旧码空 gap 兜底固定文案，非空原样透传。ta30 契约不产出 Indeterminate。
+                    gap = string.IsNullOrEmpty(res.Detail) ? "TargetCriteriaEval.Matches 返回 null" : res.Detail;
+                    return null;
+                default:
+                    // NeedsRandomCommit / NeedsChoice / Unsupported / InvalidRequest：v6 canon 不产出（非裁剪、直接档/筛选档、criteria 已封闭）；万一出现按旧「判不了 ⇒ null」出声回退整卡。
+                    if (ta10)
+                    {
+                        if (res.Error == "criteria_map_failed") NoteStructuredDamageHealTargetGap(st.Wave3 != null ? st.Wave3.CardId : null, "criteria 映射为空");   // 旧 Wave3 同源（truth criteria 映射失败）
+                        gap = "ta10 波3 目标解算返回 null";
+                        return null;
+                    }
+                    if (res.Error == "criteria_row_missing" || res.Error == "criteria_map_failed") gap = "criteria 映射为空";
+                    else gap = !string.IsNullOrEmpty(res.Detail) ? res.Detail
+                        : !string.IsNullOrEmpty(res.Error) ? res.Error
+                        : ("resolver status=" + res.Status);
+                    return null;
             }
-            if (shape == AtomBuffOnlyShapeFriendlyVehicleTa90 || shape == AtomBuffOnlyShapeFriendlyNonVehicleTa90)
-            {
-                // GetTargets.c:747-760：targetCard 非空先入池、不返回 → :1081-1095 公共 FilterMethods.CheckIfMeetsCriteria
-                // （ta90：候选==chosen 才继续常规格：friendlyUnits=1 / includeMinions=1 / keywordFilter=10 Vehicle / excludeRace 0 含或 1 排除）。战术 thisCard=null。
-                var res = new List<UnitState>(1);
-                if (chosen == null) return res;
-                var tc = st.Logic != null ? st.Logic.targetCriteria : null;
-                var set = EnvActingCriteriaFromTruth(tc);
-                if (set == null) { gap = "criteria 映射为空"; return null; }
-                string g;
-                bool? ok = TargetCriteriaEval.Matches(ctx, owner, set, chosen, null, null, chosen, out g, actingCard: null);
-                if (ok == null) { gap = string.IsNullOrEmpty(g) ? "TargetCriteriaEval.Matches 返回 null" : g; return null; }
-                if (ok.Value) res.Add(chosen);
-                return res;
-            }
-            gap = "未知 TargetShape=" + (shape ?? "null");
-            return null;
         }
 
         static int AtomBuffOnlyTraitRecordCount(UnitState t, string keyword)
@@ -2591,46 +2669,74 @@ namespace RuleEngine
             return true;
         }
 
-        /// <summary>v7 逐步目标解算（只复用原版口径：ta30 点定 / ta10 波3 解算器 / ta90 TargetCriteriaEval.Matches 判 chosen 当前态）。null=判不了（gap）。</summary>
+        /// <summary>v7 逐步目标解算 · 会话502 起为薄适配：把 v7 的 (shape, chosen, truth criteria 行) 原样喂给共享只读契约 RuleCore.ResolveUnitTargets（Core/RuleCore.TargetContracts.cs · TargetResolver v1），再按旧返回形态回填。null=判不了（gap，整卡回落旧路）；空表=合法 0 目标。</summary>
+        /// <remarks>
+        /// 来源/口径：本函数原先手写的 ta30 点定 / ta10 经波3 ResolveStructuredDamageHealWave3Targets（carrier=null）/ ta90 先判身份再过 TargetCriteriaEval.Matches（trait1240 当前态含运行时授予、keyword5 步兵），已收进契约（离线原版 AbilityLogic.GetTargets.c 的 [T2]/[T3] 与 ta10 公共池），本函数不再自带任何筛选、建池、排序或裁剪逻辑。
+        /// 入参映射（逐项对旧实现）：ThisCard=null、ActingCard=null（战术正文无载体；旧 Matches 第 6 参 / actingCard 参即 null，不是漏填）、Chosen=chosen、CasterSeat=owner、CriteriaRow=st.Logic.targetCriteria、Role=Buff（v1 不读）、CommitRandom=true（真实结算口径）。
+        /// v7 canon 封闭（TryCompileTacticBuffOnlyTimedPlan → AtomTimedBuffOnlyRowTruthWhy / AtomTimedBuffOnlyCriteriaShapeWhy + AtomTimedBuffOnlyCriteriaRestZeroWhy）：两步恒带非 null 的 lg 与 targetCriteria；
+        ///   criteria.targetsAffected 与 shape 对绑（ta30↔30 / ta10↔10 / ta90↔90）；conditionsFilter=excludeCondition=0 ⇒ 契约不造 cond（旧 ta90 固定传 null、旧 ta10 合成行条件位恒 0）；maxTargets=targetSelectMethod=0 ⇒ 不进裁剪、0 次 GetRandomInt；selectFromChooseResolution=0、excludeEnchantments 空、friendly/enemy∈{0,1} ⇒ 契约形状闸全过。
+        /// ta10 形状（T10-HM / T10-HM-680）：旧走 Wave3 的 ta10 分支 = 按 owner→对方枚举双方棋盘存活单位 + 存活督军（含己方督军，includeHero=1）→ Matches（carrier=null、chosen、cond=null、actingCard=null；traitsFilter 读当前 trait）→ StableSortByPlayOrder；契约 TargetContractsPoolTa10 + Matches + ApplyTrim 同池同序同筛选（存活督军在 Board[WarlordSlot]，OwnerOf 定位到施放方）；canon maxTargets=0 ⇒ 零裁剪零 RNG。编译计划 ta10 步骤恒带 Wave3 只读视图；旧「缺 Wave3 视图」guard 与 gap 文案保留（非 canon 直构 step 才可能触达）。
+        /// 返回映射：Ok ⇒ new List&lt;UnitState&gt;(res.Ordered)；Empty ⇒ new List&lt;UnitState&gt;()；ta90 chosen==null 仍提前回空表（旧不映射 criteria、不记 gap）；Indeterminate/gap：ta90 = Matches 的 gap 原文（空则旧兜底「TargetCriteriaEval.Matches 返回 null」），ta10 = 旧固定文案「ta10 波3 目标解算返回 null」并照旧记一次 NoteStructuredDamageHealTargetGap 诊断警告，ta30 = Detail；Unsupported/InvalidRequest/NeedsRandomCommit/NeedsChoice ⇒ null+gap 出声（criteria_row_missing / criteria_map_failed 按旧「criteria 映射为空」），不静默空表、不半执行。执行体的到期/突触守卫、施加原语与计数日志均未改。
+        /// 主对话裁定（会话502）：v7 canon 可达域内新旧逐分支等价（无死锚点/裁剪差）；仅编译计划不可产出的退化输入（ta30 且 st.Logic/targetCriteria 为 null：旧回 [chosen]/空表，今契约缺行 ⇒ null+gap）改走出声回退。Editor/B518_AtomV6V7Resolver_Assert.cs 的 WIRE 段以合成 step 直调本函数钉住「已切契约」，其余为真行为回归。
+        /// 回滚：把本函数（含本注释）恢复为会话501 收尾的 41 行手写版（eng_v6v7_resolver/v6v7resolver.patch 反向，或 apply_v6v7resolver.py 的 OLD_V7_BLOCK）；无数据/存档/schema/日志格式变更。
+        /// </remarks>
         static List<UnitState> AtomTimedBuffOnlyResolveTargets(BattleContext ctx, int owner, UnitState chosen, StructuredAtomStep st, out string gap)
         {
             gap = null;
             if (st == null) { gap = "step null"; return null; }
             string shape = st.TargetShape;
-            if (shape == AtomBuffOnlyShapeChosenTa30)
+            bool ta30 = shape == AtomBuffOnlyShapeChosenTa30;
+            bool ta10 = shape == AtomTimedBuffOnlyShapeHeroMinionsTa10 || shape == AtomTimedBuffOnlyShapeHeroMinionsTrait680Ta10;
+            bool ta90 = shape == AtomTimedBuffOnlyShapeHeroMinionsTrait1240Ta90 || shape == AtomTimedBuffOnlyShapeHeroMinionsTrait1240ExcludeTa90 || shape == AtomTimedBuffOnlyShapeInfantryMinionsTa90;
+            if (!ta30 && !ta10 && !ta90) { gap = "未知 TargetShape=" + (shape ?? "null"); return null; }
+            // 旧 ta90 chosen==null：直接回空表（不映射 criteria、不记 gap）；契约同样回 Empty，提前返回保持旧顺序。
+            if (ta90 && chosen == null) return new List<UnitState>();
+            // 旧 ta10 缺 Wave3 只读视图 ⇒ null + 专属 gap；编译计划 ta10 步骤恒带视图，保留 guard 仅为非 canon 直构 step 逐字同旧。
+            if (ta10 && st.Wave3 == null) { gap = "ta10 缺 Wave3 只读视图"; return null; }
+
+            var req = new UnitTargetRequest
             {
-                // AbilityLogic__GetTargets.c:192-207：ta30 只把 targetCard 放进池（非 null 才放），不筛不裁；死活/残骸由后续施加原语判。
-                var one = new List<UnitState>(1);
-                if (chosen != null) one.Add(chosen);
-                return one;
-            }
-            if (shape == AtomTimedBuffOnlyShapeHeroMinionsTa10 || shape == AtomTimedBuffOnlyShapeHeroMinionsTrait680Ta10)
+                Ctx = ctx,
+                CasterSeat = owner,              // 旧 Matches 第 2 参 owner / Wave3 的 owner
+                ThisCard = null,                 // 战术正文无载体：旧 Matches 第 6 参传 null（Wave3 的 carrier 亦为 null）
+                ActingCard = null,               // 旧实现从不给 actingCard（v7 形状也不含 ta120/ta80）
+                Chosen = chosen,                 // ta30 唯一输入 / ta90 候选兼 targetCard / ta10 仅作 Matches 的 targetCard 透传
+                CriteriaRow = st.Logic != null ? st.Logic.targetCriteria : null, // 编译计划两步恒带 lg（canon 已核）；契约按 targetsAffected 分派（6 种 v7 形状）
+                Role = TargetPayloadRole.Buff,   // v1 未消费，仅语义标注
+                CommitRandom = true,             // 生产结算口径；v7 canon maxTargets=0 ⇒ 契约尾段不裁、零抽取
+            };
+            UnitTargetResolution res = ResolveUnitTargets(req);
+            switch (res.Status)
             {
-                // GetTargets.c:972-989 ta10：本方在场池（含督军按 includeHero；不含残骸按 includeRemnants=0）→ FilterMethods.CheckIfMeetsCriteria
-                // （friendlyUnits=1 / includeHero=1 / includeMinions=1 / [traitsFilter=680 当前 Destroyer]）。走波3 唯一解算器，maxTargets=0 不裁不掷。
-                if (st.Wave3 == null) { gap = "ta10 缺 Wave3 只读视图"; return null; }
-                var list = ResolveStructuredDamageHealWave3Targets(ctx, owner, null, chosen, st.Wave3);
-                if (list == null) { gap = "ta10 波3 目标解算返回 null"; return null; }
-                return list;
+                case TargetStatus.Ok:
+                    return new List<UnitState>(res.Ordered);   // 旧实现每次回新 List
+                case TargetStatus.Empty:
+                    return new List<UnitState>();
+                case TargetStatus.Indeterminate:
+                    if (ta10)
+                    {
+                        // 旧 Wave3 判不了时经 NoteStructuredDamageHealTargetGap 留一行诊断警告（按卡去重，文本=Matches gap 原文）；旧适配再统一回填固定文案。
+                        NoteStructuredDamageHealTargetGap(st.Wave3 != null ? st.Wave3.CardId : null, string.IsNullOrEmpty(res.Detail) ? "TargetCriteriaEval.Matches 返回 null" : res.Detail);
+                        gap = "ta10 波3 目标解算返回 null";
+                        return null;
+                    }
+                    // ta90：Matches 三值 null 的唯一合法来源；旧码空 gap 兜底固定文案，非空原样透传。ta30 契约不产出 Indeterminate。
+                    gap = string.IsNullOrEmpty(res.Detail) ? "TargetCriteriaEval.Matches 返回 null" : res.Detail;
+                    return null;
+                default:
+                    // NeedsRandomCommit / NeedsChoice / Unsupported / InvalidRequest：v7 canon 不产出（非裁剪、直接档/筛选档、criteria 已封闭）；万一出现按旧「判不了 ⇒ null」出声回退整卡。
+                    if (ta10)
+                    {
+                        if (res.Error == "criteria_map_failed") NoteStructuredDamageHealTargetGap(st.Wave3 != null ? st.Wave3.CardId : null, "criteria 映射为空");   // 旧 Wave3 同源（truth criteria 映射失败）
+                        gap = "ta10 波3 目标解算返回 null";
+                        return null;
+                    }
+                    if (res.Error == "criteria_row_missing" || res.Error == "criteria_map_failed") gap = "criteria 映射为空";
+                    else gap = !string.IsNullOrEmpty(res.Detail) ? res.Detail
+                        : !string.IsNullOrEmpty(res.Error) ? res.Error
+                        : ("resolver status=" + res.Status);
+                    return null;
             }
-            if (shape == AtomTimedBuffOnlyShapeHeroMinionsTrait1240Ta90 || shape == AtomTimedBuffOnlyShapeHeroMinionsTrait1240ExcludeTa90 || shape == AtomTimedBuffOnlyShapeInfantryMinionsTa90)
-            {
-                // GetTargets.c:747-760：targetCard 非空先入池、不返回 → :1081-1095 公共 FilterMethods.CheckIfMeetsCriteria
-                // （ta90：候选==chosen 才继续常规格：friendlyUnits=1 / includeHero|includeMinions / keywordFilter=5 或 traitsFilter=1240 + excludeTrait）。
-                // FilterMethods__MeetsTraitCriteria.c:31-52 读候选当前 activeEffects（静态卡面 + 运行时授予的永久/限时 trait 都算）⇒ 引擎 TargetCriteriaEval.TraitPasses → u.Has(key) 当前态。
-                var res = new List<UnitState>(1);
-                if (chosen == null) return res;
-                var tc = st.Logic != null ? st.Logic.targetCriteria : null;
-                var set = EnvActingCriteriaFromTruth(tc);
-                if (set == null) { gap = "criteria 映射为空"; return null; }
-                string g;
-                bool? ok = TargetCriteriaEval.Matches(ctx, owner, set, chosen, null, null, chosen, out g, actingCard: null);
-                if (ok == null) { gap = string.IsNullOrEmpty(g) ? "TargetCriteriaEval.Matches 返回 null" : g; return null; }
-                if (ok.Value) res.Add(chosen);
-                return res;
-            }
-            gap = "未知 TargetShape=" + (shape ?? "null");
-            return null;
         }
 
         /// <summary>v7 日志/审计：某目标身上该 trait + 该 timingBits 的 addTrait 生效记录条数（不含 extrinsic）。</summary>

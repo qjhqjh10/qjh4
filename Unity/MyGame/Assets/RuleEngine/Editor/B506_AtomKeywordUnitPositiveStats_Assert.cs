@@ -715,7 +715,8 @@ public static class B506_AtomKeywordUnitPositiveStats_Assert
             ctx.Players[0].Board[2] = null;
         }
         // (c) 未收邻形 + 旧 lane 卡：不归 v12；对无任何原子 owner 的邻形直调关键词入口也一律 false 零计数零状态零日志零 RNG。
-        string[] uncollected = { "SOR8", "SOR10", "GSC16", "EC57", "GOF17", "UM3", "AM31", "GSC20", "GSC25", "EC19", "EC30", "BL12", "DA70", "SAU4", "SOR15", "SOR26", "GOF66", "GOF79", "SW5", "AM12", "ASH62", "ASH68" };
+        // 会话503：EC19 已归 v22 lane（真 ecstasy 归属），从 uncollected 换出，原位换仍未认领的 ecstasy 邻形 EC9；条数不变。
+        string[] uncollected = { "SOR8", "SOR10", "GSC16", "EC57", "GOF17", "UM3", "AM31", "GSC20", "GSC25", "EC9", "EC30", "BL12", "DA70", "SAU4", "SOR15", "SOR26", "GOF66", "GOF79", "SW5", "AM12", "ASH62", "ASH68" };
         for (int i = 0; i < uncollected.Length; i++)
         {
             var c = Get(pool, uncollected[i]);

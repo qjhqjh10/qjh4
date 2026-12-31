@@ -208,7 +208,8 @@ public static class B494_AtomAddStats_Assert
         R.Ok(!c && fired == 0 && gsc28.Attack == atk0 && Exec == 0 && Steps == 0 && Buffed == 0 && Stunned == 0 && Declined == 0 && ctx.RandomNumbersIndex == r0, "neg.GSC28.wrongKeyword.falseNoEffect", "claimed=" + c + " fired=" + fired + " " + Counters());
 
         // 会话498：AM14/regiment、GSC32/ambush 已归独立 v12 lane（正确 keyword 应被 v12 认领，不再是 v3「不认领」负例）；同位置换成同触发仍未认领的 AM31/regiment、GSC15/ambush。
-        string[] ids = { "AM31", "GSC15", "EC30", "GSC16", "EC19", "SOR8", "BL12" };
+        // 会话503：EC19 已归 v22 atom_ec19_threnodic；原位换成仍未认领的 ecstasy 邻形 EC9（trigger715 未开工），条数/期望不变。
+        string[] ids = { "AM31", "GSC15", "EC30", "GSC16", "EC9", "SOR8", "BL12" };
         string[] kws = { "regiment", "ambush", "ecstasy", "ambush", "ecstasy", "penitence", "penitence" };
         for (int i = 0; i < ids.Length; i++)
         {

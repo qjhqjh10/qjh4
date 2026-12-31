@@ -255,6 +255,28 @@ public static class BattleDirectedFixture
             case "ATOM_V17_SAU34": yield return RunAtomV17SummonArtifice(drv, "ATOM_V17_SAU34", "SAU34", "SAU5", "artifice", 560); break;
             case "ATOM_V17_GOF61": yield return RunAtomV17Gof61(drv); break;
             case "ATOM_V17_UM17": yield return RunAtomV17Um17(drv); break;
+            // 会话501 · 第十三棒 · 原子引擎 v19 lane control_stun_targeted（GSC21/SAU17 真手牌两段式点定真实敌方部队/可选敌方督军 → 真 PlayCard→Rally→v19→CtlStunOne；只读独立计数/日志）
+            case "ATOM_V19_CTL_GSC21": yield return RunAtomV19CtlStun(drv, "ATOM_V19_CTL_GSC21", "GSC21", false); break;
+            case "ATOM_V19_CTL_SAU17": yield return RunAtomV19CtlStun(drv, "ATOM_V19_CTL_SAU17", "SAU17", false); break;
+            case "ATOM_V19_CTL_SAU17_HERO": yield return RunAtomV19CtlStun(drv, "ATOM_V19_CTL_SAU17_HERO", "SAU17", true); break;
+            // 会话501 · 第十三棒 · 原子引擎 v18 lane cost_change_reduce（普通战术正文 ca50 buffHand 固定减费 −1/EOT；真手牌自然 SimulatePlay(idx,-1) → 真 PlayTacticCore → 真 CostOf/CostMods/HandEffectRecords；只读新 API）
+            case "ATOM_V18_COST_GOF37": yield return RunAtomV18CostGof37(drv); break;
+            case "ATOM_V18_COST_TL41": yield return RunAtomV18CostTl41(drv); break;
+            case "ATOM_V18_COST_STACK": yield return RunAtomV18CostStackGof37(drv); break;
+            // 会话502 · 原子引擎 v20 lane codex145_unit_atoms（trigger145 Codex 单位整卡首波：真手牌自然 PlayCard→付完余0→CheckCodex→v20；只读独立计数/状态；UM87英雄场景本段不写，见文件末 v20 段头注）
+            case "ATOM_V20_CODEX_UM3": yield return RunAtomV20CodexUm3(drv); break;
+            case "ATOM_V20_CODEX_UM96": yield return RunAtomV20CodexUm96(drv); break;
+            case "ATOM_V20_CODEX_UM29": yield return RunAtomV20CodexUm29(drv); break;
+            case "ATOM_V20_CODEX_UM26": yield return RunAtomV20CodexUm26(drv); break;
+            case "ATOM_V20_CODEX_UM68": yield return RunAtomV20CodexUm68(drv); break;
+            case "ATOM_V20_CODEX_UM68_NOVEH": yield return RunAtomV20CodexUm68NoVeh(drv); break;
+            // 会话503 · 原子引擎 v22 lane keyword_unit_ec19_noise_marine（EC19 Threnodic Noise Marine 整卡两行）：真手牌部署→生产 Hurt 自检口真承伤2越线两次，先 TbApplyTrait 永久可叠 bloodthirst 再 HealUnit1；只读独立计数/日志）
+            case "ATOM_V22_EC19_HURT": yield return RunAtomV22Ec19Hurt(drv); break;
+            // 会话503 · 原子引擎 v21 lane tactic_body_heal_and_buff（治疗＋增益/特性混合战术整卡 4 卡 8 行：真手牌自然 SimulatePlay(idx,-1) → PlayCard/PlayTacticCore → v21；只读独立计数/状态；⛔ 不直调内部执行体）
+            case "ATOM_V21_HB_SOR41": yield return RunAtomV21HbSor41(drv); break;
+            case "ATOM_V21_HB_SAU54": yield return RunAtomV21HbSau54(drv); break;
+            case "ATOM_V21_HB_GOF42": yield return RunAtomV21HbGof42(drv); break;
+            case "ATOM_V21_HB_NEXUS": yield return RunAtomV21HbNexus(drv); break;
             default: E("unknown fixture=\"" + raw + "\" ⇒ 什么都不做 (TEST-ONLY)"); yield break;
         }
         L("END fixture=" + fx + " turn=" + ctx.Turn + " active=" + ctx.Active + " over=" + ctx.IsOver + " winner=" + ctx.Winner);
@@ -7147,5 +7169,2300 @@ public static class BattleDirectedFixture
             + " casterAfterDeploy[" + casterAfter + "] casterAfterPlay[" + casterAfter + "] bornAfterPlay[" + bornAfter + "] myWarlordBefore[" + heroMy0 + "] foeWarlordBefore[" + heroFoe0 + "]"
             + " atomEventsAfterPlay=[" + atomCast + "] NOTE=v17_UM17_realHandDeploy_realPlayCard_5cost5to0_realCheckCodex_FireTriggerAt_codex_v17_adjacent_SUMMON_UM6_deployAndTriggerSameSynchronousSimulatePlay_countersAfterDeployEqualsAfterPlay; noFriendlyBystanderInjected");
         L(fx + " countersText=" + RuleCore.StructuredAtomCountersForTest + " " + V17AtomText(V17AtomNow()));
+    }
+
+
+    // ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+    //  会话501 · 原子引擎 v18（lane `cost_change_reduce`，owner `atom_cost_change_reduce`）真 Player 定向 L2 夹具
+    //  范围：只新增 3 个 case + 本段 V18* 私有只读 helper/方法；⛔ 不改既有 case/helper/产品源码/truth/RNG。
+    //  自然路径：EnsureMyTurn → RaiseEnergy(20) → 夹具预备（清小兵、清本机初始手牌以得确定手牌集、注入真 CardDef 友方见证）
+    //            → AddToHand 注入真 CardInstance → drv.SimulatePlay(engineHandIdx, -1)（GOF37/TL41 为非点定战术 targeted=0）
+    //            → 真 RuleCore.PlayCard/PlayTacticCore → 真 v18 执行体 → 真 CostOf(ctx,me,inst) / ctx.CostMods / HandEffectRecords 只读。
+    //  读数：cost=RuleCore.CostOf(ctx,me,inst)（按份现价）；printed=RuleCore.CostOf(ctx,me,def)（印价不变）；
+    //        CostMod{Player=HandOf=me, Key="*", HandInstanceId=inst.Id, Delta=-1, ExpireTurn=当回合, Once=false, SetTo<0, Tag=StructuredManaHandBuffTagPrefix+RecordId}
+    //        HandEffect{Op=null, Spec=isHandBuff bt2 costChange-1 untilEndOfTurn1 pa=0/10 limitedUses=0/numberOfUses=0, Uses=null, Expire=EndOfTurn, ExpireTurn=当回合,
+    //                   Source="B07MH|"+cardId, !Extrinsic, !Permanent, 同一对象引用挂到每张命中 CardInstance.HandEffects}
+    //  计数：V16AtomNow/Text/Delta（标准 _atomKit executions/steps/applied/stunned/buffed/declined/drift + 旧 v14/v15/v16 诊断）
+    //        + v18 独立诊断 RuleCore.StructuredAtomCostReduceCastsForTest / PinnedForTest + 旧 B07 RuleCore.StructuredManaHandBuffExecutionsForTest。
+    //  结果行：最终唯一 `fx+"_RESULT fixture="+fx ...`；首个（唯一）`countersBefore[<V16AtomText>]` / `countersAfterPlay[<V16AtomText>]`；
+    //          中间快照只叫 recordAfterXxx / castsBefore 等，⛔ 不出现第二组 countersAfter*。
+    // ═══════════════════════════════════════════════════════════════════════════════════════════════════════
+
+    static bool V18IsRec(CardInstance.HandEffect e) { return e != null && e.Source != null && e.Source.StartsWith(RuleCore.StructuredManaHandBuffSourcePrefix, StringComparison.Ordinal); }
+    static bool V18IsTag(string tag) { return tag != null && tag.StartsWith(RuleCore.StructuredManaHandBuffTagPrefix, StringComparison.Ordinal); }
+    static int V18Records(BattleContext ctx, int seat) { int n = 0; var r = ctx.Players[seat].HandEffectRecords; for (int i = 0; i < r.Count; i++) if (V18IsRec(r[i])) n++; return n; }
+    static List<CardInstance.HandEffect> V18RecList(BattleContext ctx, int seat) { var l = new List<CardInstance.HandEffect>(); var r = ctx.Players[seat].HandEffectRecords; for (int i = 0; i < r.Count; i++) if (V18IsRec(r[i])) l.Add(r[i]); return l; }
+    static CardInstance.HandEffect V18FindRec(BattleContext ctx, int seat, string cardId) { string src = RuleCore.StructuredManaHandBuffSourcePrefix + cardId; var r = ctx.Players[seat].HandEffectRecords; for (int i = r.Count - 1; i >= 0; i--) if (V18IsRec(r[i]) && r[i].Source == src) return r[i]; return null; }
+    static int V18Entries(CardInstance inst) { if (inst == null) return 0; int n = 0; for (int i = 0; i < inst.HandEffects.Count; i++) if (V18IsRec(inst.HandEffects[i])) n++; return n; }
+    static bool V18HasEntryRef(CardInstance inst, CardInstance.HandEffect rec) { if (inst == null || rec == null) return false; for (int i = 0; i < inst.HandEffects.Count; i++) if (ReferenceEquals(inst.HandEffects[i], rec)) return true; return false; }
+    static List<CostMod> V18ModsFor(BattleContext ctx, CardInstance inst) { var l = new List<CostMod>(); if (ctx == null || inst == null) return l; for (int i = 0; i < ctx.CostMods.Count; i++) { var m = ctx.CostMods[i]; if (m != null && V18IsTag(m.Tag) && m.HandInstanceId == inst.Id) l.Add(m); } return l; }
+    static int V18TaggedModsFor(BattleContext ctx, CardInstance inst) { return V18ModsFor(ctx, inst).Count; }
+    static int V18TaggedModsTotal(BattleContext ctx) { int n = 0; for (int i = 0; i < ctx.CostMods.Count; i++) { var m = ctx.CostMods[i]; if (m != null && V18IsTag(m.Tag)) n++; } return n; }
+    static int V18UntaggedMods(BattleContext ctx) { int n = 0; for (int i = 0; i < ctx.CostMods.Count; i++) { var m = ctx.CostMods[i]; if (m != null && !V18IsTag(m.Tag)) n++; } return n; }
+    static bool V18InDiscard(BattleContext ctx, int seat, CardInstance inst) { var d = ctx.Players[seat].Discard; for (int i = 0; i < d.Count; i++) if (ReferenceEquals(d[i], inst)) return true; return false; }
+    static int V18TempCount(UnitState u) { return u != null && u.TempBuffs != null ? u.TempBuffs.Count : -1; }
+    static int V18TraitRecCount(UnitState u) { return u != null && u.TraitEffects != null ? u.TraitEffects.Count : -1; }
+    static string V18StatSnap(UnitState u) { if (u == null) return "unit=null"; return "id=" + (u.Card != null ? u.Card.Id : "?") + " atk=" + u.Attack + " rng=" + u.RangedAttack + " armour=" + u.Armor + " hp=" + u.Health + "/" + u.MaxHealth + " alive=" + (u.IsAlive ? 1 : 0) + " tempBuffs=" + V18TempCount(u) + " traitEffects=" + V18TraitRecCount(u); }
+    static bool V18HasEventText(BattleContext ctx, int from, string needle) { for (int i = Math.Max(0, from); i < ctx.Events.Count; i++) { string s = ctx.Events[i]; if (s != null && s.IndexOf(needle, StringComparison.Ordinal) >= 0) return true; } return false; }
+    /// <summary>夹具预备（非产品）：清空本机座位引擎手牌，保证 v18「全手牌减费」的命中集只由注入的真 CardInstance 决定（不改牌库/弃牌/敌方手/任何单位）。返回清掉张数。</summary>
+    static int V18ClearOwnHand(BattleContext ctx, int seat, out string removedIds) { var h = ctx.Players[seat].Hand; var sb = new StringBuilder(); for (int i = 0; i < h.Count; i++) { if (i > 0) sb.Append(','); sb.Append(h[i] != null && h[i].Card != null ? h[i].Card.Id : "?"); } int n = h.Count; h.Clear(); removedIds = sb.ToString(); return n; }
+
+    static bool V18ModSetOk(BattleContext ctx, int seat, CardInstance inst, string[] expectedTags, int expectedDelta, int expectedExpireTurn)
+    {
+        var l = V18ModsFor(ctx, inst);
+        int want = expectedTags == null ? 0 : expectedTags.Length;
+        if (l.Count != want) return false;
+        for (int i = 0; i < want; i++)
+        {
+            bool found = false;
+            for (int j = 0; j < l.Count; j++)
+            {
+                var m = l[j];
+                if (m.Tag == expectedTags[i] && m.Player == seat && m.HandOf == seat && m.Key == "*" && m.HandInstanceId == inst.Id && m.Delta == expectedDelta && m.ExpireTurn == expectedExpireTurn && !m.Once && m.SetTo < 0) { found = true; break; }
+            }
+            if (!found) return false;
+        }
+        return true;
+    }
+
+    static bool V18RecOk(BattleContext ctx, CardInstance.HandEffect rec, string cardId, int expectedPlayersAffected)
+    {
+        if (rec == null || rec.RecordId <= 0 || rec.Op != null || rec.Spec == null) return false;
+        var sp = rec.Spec;
+        return sp.IsHandBuff && sp.BuffType == 2 && sp.CostChange == -1 && sp.UntilEndOfTurn == 1 && sp.PlayersAffected == expectedPlayersAffected && sp.LimitedUses == 0 && sp.NumberOfUses == 0
+            && rec.Uses == null && rec.Expire == CardInstance.HandBuffExpiry.EndOfTurn && rec.ExpireTurn == ctx.Turn && rec.Source == RuleCore.StructuredManaHandBuffSourcePrefix + cardId
+            && !rec.Extrinsic && !rec.Permanent;
+    }
+
+    static string V18RecBrief(BattleContext ctx, CardInstance.HandEffect rec)
+    {
+        if (rec == null) return "null";
+        var sp = rec.Spec;
+        return "rid=" + rec.RecordId + " source=" + (rec.Source ?? "null") + " opNull=" + (rec.Op == null) + " spec[isHand=" + (sp != null && sp.IsHandBuff) + " bt=" + (sp != null ? sp.BuffType : -9) + " costChange=" + (sp != null ? sp.CostChange : 0) + " untilEot=" + (sp != null ? sp.UntilEndOfTurn : 0) + " pa=" + (sp != null ? sp.PlayersAffected : -9)
+            + " limitedUses=" + (sp != null ? sp.LimitedUses : -9) + " numberOfUses=" + (sp != null ? sp.NumberOfUses : -9) + "] uses=" + (rec.Uses == null ? "null" : "box") + " expire=" + rec.Expire + " expireTurn=" + rec.ExpireTurn + " ctxTurn=" + ctx.Turn + " extrinsic=" + rec.Extrinsic + " permanent=" + rec.Permanent;
+    }
+
+    static string V18ModsBrief(BattleContext ctx, CardInstance inst, string expectedTag, int expectedExpireTurn)
+    {
+        if (inst == null) return "null";
+        var l = V18ModsFor(ctx, inst);
+        var sb = new StringBuilder();
+        sb.Append("count=").Append(l.Count);
+        for (int i = 0; i < l.Count; i++) { var m = l[i]; sb.Append(" [").Append(i).Append(":tag=").Append(m.Tag == expectedTag ? "expected" : (m.Tag ?? "null")).Append(" tagIsLedgerPrefix=").Append(V18IsTag(m.Tag)).Append(" player=").Append(m.Player).Append(" handOf=").Append(m.HandOf).Append(" key=").Append(m.Key ?? "null").Append(" handInst=").Append(m.HandInstanceId == inst.Id ? "this" : m.HandInstanceId.ToString()).Append(" delta=").Append(m.Delta).Append(" expireTurn=").Append(m.ExpireTurn).Append(" once=").Append(m.Once).Append(" setTo=").Append(m.SetTo).Append(']'); }
+        return sb.ToString();
+    }
+
+    static string V18HandBrief(BattleContext ctx, int seat, CardInstance inst)
+    {
+        if (inst == null) return "null";
+        string id = inst.Card != null ? inst.Card.Id : "?";
+        int cost = RuleCore.CostOf(ctx, seat, inst);
+        int printed = inst.Card != null ? RuleCore.CostOf(ctx, seat, inst.Card) : -1;
+        return id + "#" + inst.Id + " cost=" + cost + " printed=" + printed + " oursEntries=" + V18Entries(inst) + " taggedMods=" + V18TaggedModsFor(ctx, inst);
+    }
+
+    static string V18Plan(CardDef c)
+    {
+        if (c == null) return "card=null";
+        var snaps = RuleCore.StructuredAtomCostReduceSnapshotForTest(c);
+        var s = snaps != null && snaps.Length == 1 ? snaps[0] : null;
+        string plan = s == null ? "null" : "lane=" + s.Lane + "/atom=" + s.Atom + "/shape=" + s.Shape + "/trig=" + s.TriggerNumber + "/cardType=" + s.CardType + "/costChange=" + s.CostChange + "/untilEot=" + s.UntilEndOfTurn
+            + "/hbPa=" + s.HandPlayersAffected + "/hbTa=" + s.HandTargetsAffected + "/hbFriendly=" + s.HandFriendlyUnits + "/hbMinions=" + s.HandIncludeMinions + "/hbKw=" + s.HandKeywordFilter
+            + "/dormantFm=" + s.DormantFurtherMultiplier + "/dormantLogicKind=" + s.DormantLogicCriteriaKind + "/dormantBt=" + s.DormantBuffType + "/dormantRange=" + s.DormantBuffRangeChange + "/dormantHealth=" + s.DormantBuffHealthChange + "/dormantPts=" + s.DormantBuffUntilPlayerTurnStart + "/dormantEot=" + s.DormantBuffUntilEndOfTurn;
+        return "ownsCostReduce=" + RuleCore.StructuredAtomOwnsCostReduceTacticForTest(c) + " snapshots=" + (snaps != null ? snaps.Length : -1) + " genericSnapshots=" + RuleCore.StructuredAtomSnapshotForTest(c).Length + " snapshot=[" + plan + "]";
+    }
+
+    static bool V18StdDeltaOk(V16Atom b, V16Atom a, int expectedDeclined)
+    {
+        if (b == null || a == null) return false;
+        return a.Exec - b.Exec == 1 && a.Steps - b.Steps == 1 && a.Declined - b.Declined == expectedDeclined
+            && a.Applied - b.Applied == 0 && a.Stunned - b.Stunned == 0 && a.Buffed - b.Buffed == 0 && a.Drift - b.Drift == 0
+            && a.MultiCalls - b.MultiCalls == 0 && a.MultiActual - b.MultiActual == 0 && a.EcCalls - b.EcCalls == 0 && a.EcActual - b.EcActual == 0 && a.HfCalls - b.HfCalls == 0 && a.HfActual - b.HfActual == 0;
+    }
+
+    // ── ATOM_V18_COST_GOF37（S501a）：真手牌 GOF37 Da Green Horde（印费3，targeted=0）→ 真 PlayTacticCore → v18 全部队 −1 本回合 ─────────────
+    //  期望：真扣 20→17、进弃牌、手牌−1；ASH62(Inf 4→3)、ASH81(Vehicle 4→3)、SW5(Beast 1→0 夹0)、AM12(Inf 3→2)；ASH45(tactic 3→3)、敌方手 AM12(3→3)、模板印价 ASH62/ASH81 仍4；
+    //        新增记录恰1条（Source=B07MH|GOF37，bt2/−1/EOT，pa=0 Both，limitedUses=0/numberOfUses=0，Uses=null，Expire=EndOfTurn/当回合）；4 张命中实例各共享同一记录引用；
+    //        带 Tag CostMod 恰 +4 条（每命中实例1条：Player=HandOf=me,Key="*",HandInstanceId=inst.Id,Delta=-1,ExpireTurn=当回合,Once=false,SetTo<0）；无旧 lowercost untagged 行；
+    //        友方见证 AM12 / 双方督军 V17Snap 逐字不变、TempBuffs/TraitEffects 不变（休眠 buffEffect bt1 range+2/PTS 与 fm=1 不施放）；RNG 不变；
+    //        标准 kit exec+1 steps+1 declined+0 drift+0 applied/stunned/buffed+0；v18 casts+1 pinned+4；旧 B07 Mhb 执行计数 delta0；原子日志恰2条。
+    static IEnumerator RunAtomV18CostGof37(BattleDriver drv)
+    {
+        string fx = "ATOM_V18_COST_GOF37"; string cardId = "GOF37";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx.IsOver) { E(fx + ": battle over before setup"); yield break; }
+        var def = FindCard(cardId); var infDef = FindCard("ASH62"); var vehDef = FindCard("ASH81"); var beastDef = FindCard("SW5"); var inf2Def = FindCard("AM12"); var tacDef = FindCard("ASH45"); var foeDef = FindCard("AM12"); var witnessDef = FindCard("AM12");
+        if (def == null || infDef == null || vehDef == null || beastDef == null || inf2Def == null || tacDef == null || foeDef == null || witnessDef == null) { E(fx + ": CardDatabase 缺少真卡 " + cardId + "/ASH62/ASH81/SW5/AM12/ASH45 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        string removedIds;
+        int cleared = V11ClearMinions(ctx);
+        int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        int witnessSlot = BoardSlots.SlotOf(BoardSlots.Right, 1);
+        var witness = V11InjectEnemyUnit(ctx, me, witnessSlot, witnessDef);
+        if (witness == null) { E(fx + "_NOT_HIT_SETUP: 无法注入友方见证 AM12 到 slot" + witnessSlot + " ⇒ 如实中止"); yield break; }
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        string witness0 = V17Snap(witness), wMy0 = V17Snap(wMy), wFoe0 = V17Snap(wFoe);
+        int wTmp0 = V18TempCount(witness), wTr0 = V18TraitRecCount(witness);
+        V16Atom aInit = V16AtomNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " desc=" + (def.Desc ?? ""));
+        L(fx + " planReadOnly: " + V18Plan(def));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] witnessSlot=" + witnessSlot + " witnessAM12[" + witness0 + "] myWarlord[" + wMy0 + "] foeWarlord[" + wFoe0 + "] turn=" + ctx.Turn + " active=" + ctx.Active + " energy=" + ctx.Players[me].Energy + "/" + ctx.Players[me].MaxEnergy + " countersInitial[" + V16AtomText(aInit) + "]");
+        L(fx + " boardBaseline:" + V7Board(ctx));
+        var cInf = AddToHand(ctx, me, infDef); var cVeh = AddToHand(ctx, me, vehDef); var cBeast = AddToHand(ctx, me, beastDef); var cInf2 = AddToHand(ctx, me, inf2Def); var cTac = AddToHand(ctx, me, tacDef); var inst = AddToHand(ctx, me, def);
+        var cFoe = AddToHand(ctx, foe, foeDef);
+        int pInf = RuleCore.CostOf(ctx, me, infDef), pVeh = RuleCore.CostOf(ctx, me, vehDef), pInf2 = RuleCore.CostOf(ctx, me, inf2Def);
+        int vInf0 = RuleCore.CostOf(ctx, me, cInf), vVeh0 = RuleCore.CostOf(ctx, me, cVeh), vBeast0 = RuleCore.CostOf(ctx, me, cBeast), vInf20 = RuleCore.CostOf(ctx, me, cInf2), vTac0 = RuleCore.CostOf(ctx, me, cTac), vFoe0 = RuleCore.CostOf(ctx, foe, cFoe), vGof0 = RuleCore.CostOf(ctx, me, inst);
+        bool preOk = def.Cost == 3 && ctx.Players[me].Energy == 20 && pInf == 4 && pVeh == 4 && pInf2 == 3 && vInf0 == 4 && vVeh0 == 4 && vBeast0 == 1 && vInf20 == 3 && vTac0 == 3 && vFoe0 == 3 && vGof0 == 3;
+        int idx = HandIndexOf(ctx, me, inst); int e0 = ctx.Players[me].Energy; int h0 = ctx.Players[me].Hand.Count; int d0 = ctx.Players[me].Discard.Count; int turn0 = ctx.Turn;
+        int recMe0 = V18Records(ctx, me), recFoe0 = V18Records(ctx, foe); int tagged0 = V18TaggedModsTotal(ctx), allMods0 = ctx.CostMods.Count;
+        int casts0 = RuleCore.StructuredAtomCostReduceCastsForTest, pinned0 = RuleCore.StructuredAtomCostReducePinnedForTest, mhb0 = RuleCore.StructuredManaHandBuffExecutionsForTest;
+        V16Atom a0 = V16AtomNow(); int rng0 = ctx.RandomNumbersIndex, ev0 = ctx.Events.Count;
+        L(fx + "_BEFORE_PLAY card=" + cardId + " handIdx=" + idx + " handCount=" + h0 + " energy=" + e0 + "/" + ctx.Players[me].MaxEnergy + " rngBefore=" + rng0 + " preBaselineOk=" + preOk + " hand[" + V18HandBrief(ctx, me, cInf) + "; " + V18HandBrief(ctx, me, cVeh) + "; " + V18HandBrief(ctx, me, cBeast) + "; " + V18HandBrief(ctx, me, cInf2) + "; " + V18HandBrief(ctx, me, cTac) + "; " + V18HandBrief(ctx, me, inst) + "] foeAM12[" + V18HandBrief(ctx, foe, cFoe) + "] taggedModsBefore=" + tagged0 + " allModsBefore=" + allMods0 + " v18CastsBefore=" + casts0 + " v18PinnedBefore=" + pinned0 + " b07MhbBefore=" + mhb0 + " countersBefore[" + V16AtomText(a0) + "]");
+        int code = idx < 0 ? -999 : drv.SimulatePlay(idx, -1);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        V16Atom a1 = V16AtomNow(); int rng1 = ctx.RandomNumbersIndex;
+        int eAfter = ctx.Players[me].Energy; int hAfter = ctx.Players[me].Hand.Count; int dAfter = ctx.Players[me].Discard.Count;
+        int recMe1 = V18Records(ctx, me), recFoe1 = V18Records(ctx, foe); int tagged1 = V18TaggedModsTotal(ctx), allMods1 = ctx.CostMods.Count, untagged1 = V18UntaggedMods(ctx);
+        int casts1 = RuleCore.StructuredAtomCostReduceCastsForTest, pinned1 = RuleCore.StructuredAtomCostReducePinnedForTest, mhb1 = RuleCore.StructuredManaHandBuffExecutionsForTest;
+        var rec = V18FindRec(ctx, me, cardId);
+        string recTag = rec != null ? RuleCore.StructuredManaHandBuffTagPrefix + rec.RecordId : "?";
+        var tagsHit = new[] { recTag };
+        int vInf1 = RuleCore.CostOf(ctx, me, cInf), vVeh1 = RuleCore.CostOf(ctx, me, cVeh), vBeast1 = RuleCore.CostOf(ctx, me, cBeast), vInf21 = RuleCore.CostOf(ctx, me, cInf2), vTac1 = RuleCore.CostOf(ctx, me, cTac), vFoe1 = RuleCore.CostOf(ctx, foe, cFoe);
+        int pInf1 = RuleCore.CostOf(ctx, me, infDef), pVeh1 = RuleCore.CostOf(ctx, me, vehDef);
+        string atomCast = AtomEngineEvents(ctx, ev0);
+        string pref = "原子引擎[ChangeCost]·GOF37";
+        bool energyHandOk = code == RuleCodes.OK && e0 == 20 && eAfter == e0 - def.Cost && eAfter == 17 && hAfter == h0 - 1 && dAfter == d0 + 1 && V18InDiscard(ctx, me, inst) && HandIndexOf(ctx, me, inst) < 0 && ctx.Active == me && !ctx.IsOver && ctx.Turn == turn0;
+        bool costsHitOk = vInf1 == 3 && vVeh1 == 3 && vBeast1 == 0 && vInf21 == 2 && vInf0 == 4 && vVeh0 == 4 && vBeast0 == 1 && vInf20 == 3;
+        bool costsMissOk = vTac1 == 3 && vTac1 == vTac0 && vFoe1 == 3 && vFoe1 == vFoe0 && pInf1 == 4 && pInf1 == pInf && pVeh1 == 4 && pVeh1 == pVeh && vBeast1 == 0; // 会话501主对话修：印价不变=模板 CostOf(def) 4（已断言 pInf1==pInf/pVeh1==pVeh）；实例现价已减为 3 由 costsHitOk 断言，原误把实例现价与模板印价相等比较
+        bool recOk = V18RecOk(ctx, rec, cardId, 0) && recMe1 == recMe0 + 1 && recFoe1 == recFoe0 && rec.RecordId > 0 && rec.Source == RuleCore.StructuredManaHandBuffSourcePrefix + cardId && rec.ExpireTurn == turn0;
+        bool entriesOk = V18Entries(cInf) == 1 && V18Entries(cVeh) == 1 && V18Entries(cBeast) == 1 && V18Entries(cInf2) == 1 && V18HasEntryRef(cInf, rec) && V18HasEntryRef(cVeh, rec) && V18HasEntryRef(cBeast, rec) && V18HasEntryRef(cInf2, rec)
+            && V18Entries(cTac) == 0 && !V18HasEntryRef(cTac, rec) && V18Entries(cFoe) == 0 && !V18HasEntryRef(cFoe, rec);
+        bool modsOk = rec != null && V18ModSetOk(ctx, me, cInf, tagsHit, -1, turn0) && V18ModSetOk(ctx, me, cVeh, tagsHit, -1, turn0) && V18ModSetOk(ctx, me, cBeast, tagsHit, -1, turn0) && V18ModSetOk(ctx, me, cInf2, tagsHit, -1, turn0)
+            && V18ModSetOk(ctx, me, cTac, new string[0], -1, turn0) && V18ModSetOk(ctx, foe, cFoe, new string[0], -1, turn0)
+            && tagged1 == tagged0 + 4 && allMods1 == allMods0 + 4 && untagged1 == 0 && allMods1 == tagged1;
+        string witness1 = V17Snap(witness), wMy1 = V17Snap(wMy), wFoe1 = V17Snap(wFoe);
+        bool boardUnchanged = witness1 == witness0 && wMy1 == wMy0 && wFoe1 == wFoe0;
+        bool dormantOk = V18TempCount(witness) == wTmp0 && V18TempCount(witness) == 0 && V18TraitRecCount(witness) == wTr0 && V18TempCount(wMy) == 0 && V18TempCount(wFoe) == 0;
+        bool countOk = V18StdDeltaOk(a0, a1, 0);
+        bool oldB07Zero = mhb1 == mhb0;
+        bool castsOk = casts1 == casts0 + 1 && pinned1 == pinned0 + 4;
+        bool rngSame = rng1 == rng0;
+        bool atomTextOk = atomCast.IndexOf(pref + "·step0", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("ca50 buffHand changeCost -1 untilEndOfTurn=1", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("HandEffect.playersAffected=0 → Both", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("keywordFilter=0(none=全部部队)", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("钉带 Tag 的费用记录 4 条", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("休眠 buffEffect（buffType=1 range+2 health+0 untilPlayerTurnStart=1）", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("furtherMultiplier=1", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "·tactic：v18 手牌减费结算完成 1 步（pinned=4，costChange=-1 untilEndOfTurn=1）", StringComparison.Ordinal) >= 0 && V13Occurrences(atomCast, "原子引擎[") == 6 && V13Occurrences(atomCast, "·step0：「") == 4; // 会话501主对话修：实录 4 条命中日志+1 明细+1 汇总=6（原误写 2）
+        bool noLegacyLog = !V18HasEventText(ctx, ev0, "里的 手牌与牌库") && !V18HasEventText(ctx, ev0, "lowercost");
+        bool afterOk = preOk && energyHandOk && costsHitOk && costsMissOk && recOk && entriesOk && modsOk && boardUnchanged && dormantOk && countOk && oldB07Zero && castsOk && rngSame && atomTextOk && noLegacyLog;
+        string afterHand = "[" + V18HandBrief(ctx, me, cInf) + "; " + V18HandBrief(ctx, me, cVeh) + "; " + V18HandBrief(ctx, me, cBeast) + "; " + V18HandBrief(ctx, me, cInf2) + "; " + V18HandBrief(ctx, me, cTac) + "] foeAM12[" + V18HandBrief(ctx, foe, cFoe) + "]";
+        L(fx + "_AFTER_PLAY playCode=" + code + " energy=" + e0 + "→" + eAfter + " handCount=" + h0 + "→" + hAfter + " discard=" + d0 + "→" + dAfter + " turn=" + ctx.Turn + " active=" + ctx.Active + " over=" + ctx.IsOver + " costs[" + afterHand + "] templatePrinted[ASH62=" + pInf1 + " ASH81=" + pVeh1 + "] taggedModsAfter=" + tagged1 + " allModsAfter=" + allMods1 + " untaggedModsAfter=" + untagged1 + " recordsMe=" + recMe0 + "→" + recMe1 + " recordsFoe=" + recFoe0 + "→" + recFoe1 + " record[" + V18RecBrief(ctx, rec) + "] v18Casts=" + casts0 + "→" + casts1 + " v18Pinned=" + pinned0 + "→" + pinned1 + " b07Mhb=" + mhb0 + "→" + mhb1 + " deltaAfterPlay[" + V16AtomDelta(a0, a1) + "]");
+        L(fx + "_AFTER_PLAY_STATE witnessAM12_slot" + witnessSlot + " before[" + witness0 + "] after[" + witness1 + "] myWarlordBefore[" + wMy0 + "] myWarlordAfter[" + wMy1 + "] foeWarlordBefore[" + wFoe0 + "] foeWarlordAfter[" + wFoe1 + "] witnessTempBuffs=" + wTmp0 + "→" + V18TempCount(witness) + " witnessTraitEffects=" + wTr0 + "→" + V18TraitRecCount(witness));
+        L(fx + " modsAfter[ASH62:" + V18ModsBrief(ctx, cInf, recTag, turn0) + " ASH81:" + V18ModsBrief(ctx, cVeh, recTag, turn0) + " SW5:" + V18ModsBrief(ctx, cBeast, recTag, turn0) + " AM12:" + V18ModsBrief(ctx, cInf2, recTag, turn0) + "]");
+        L(fx + " boardAfter:" + V7Board(ctx));
+        L(fx + " atomEventsAfterPlay:" + atomCast);
+        if (!preOk) E(fx + "_NOT_HIT_PRECONDITION: 期望 GOF37 印费3、能量20、ASH62/ASH81/AM12/ASH45/敌方AM12 印价 4/4/3/3/3、SW5=1、GOF37现价3 且模板印价 ASH62=" + pInf + " ASH81=" + pVeh + "；实际 preBaselineOk=" + preOk + " energy=" + e0 + " costs=" + afterHand);
+        if (!energyHandOk) E(fx + "_NOT_HIT_ENERGY_HAND: 期望 code=0、能量20→17、手牌−1、进弃牌、仍在己方回合且未结束；实际 code=" + code + " energy=" + e0 + "→" + eAfter + " hand=" + h0 + "→" + hAfter + " discard=" + d0 + "→" + dAfter + " inDiscard=" + V18InDiscard(ctx, me, inst) + " active=" + ctx.Active + " turn=" + ctx.Turn + " over=" + ctx.IsOver);
+        if (!costsHitOk) E(fx + "_NOT_HIT_COST_HITS: 期望命中实例现价 ASH62 4→3、ASH81 4→3、SW5 1→0(夹0)、AM12 3→2；实际 ASH62 " + vInf0 + "→" + vInf1 + " ASH81 " + vVeh0 + "→" + vVeh1 + " SW5 " + vBeast0 + "→" + vBeast1 + " AM12 " + vInf20 + "→" + vInf21);
+        if (!costsMissOk) E(fx + "_NOT_HIT_COST_MISS: 期望 ASH45 tactic 仍3、敌方手 AM12 仍3、模板印价 ASH62=4/ASH81=4；实际 ASH45 " + vTac0 + "→" + vTac1 + " foeAM12 " + vFoe0 + "→" + vFoe1 + " printed " + pInf1 + "/" + pVeh1);
+        if (!recOk) E(fx + "_NOT_HIT_RECORD: 期望己方新增恰1条 Source=" + RuleCore.StructuredManaHandBuffSourcePrefix + cardId + "、bt2 costChange-1 untilEot1 pa0 limitedUses/numberOfUses0、Uses=null、Expire=EndOfTurn/当回合、Op=null、非extrinsic/permanent；实际 records " + recMe0 + "→" + recMe1 + " foe " + recFoe0 + "→" + recFoe1 + " [" + V18RecBrief(ctx, rec) + "]");
+        if (!entriesOk) E(fx + "_NOT_HIT_ENTRIES: 期望4张命中实例各恰1条本族条目且为同一记录引用，ASH45/敌方AM12 0条；实际 " + afterHand);
+        if (!modsOk) E(fx + "_NOT_HIT_COST_MODS: 期望 taggedMods +4（每条 Player=HandOf=me,Key=*,HandInstanceId=对应实例,Delta=-1,ExpireTurn=" + turn0 + ",Once=false,SetTo<0,Tag=前缀+RecordId），allMods +4、untagged=0；实际 tagged " + tagged0 + "→" + tagged1 + " all " + allMods0 + "→" + allMods1 + " untagged=" + untagged1 + " modsAfter[ASH62:" + V18ModsBrief(ctx, cInf, recTag, turn0) + "]");
+        if (!boardUnchanged || !dormantOk) E(fx + "_NOT_HIT_BOARD_DORMANT: 期望友方见证AM12/双方督军逐字不变、TempBuffs/TraitEffects 不增（休眠 range+2/PTS 不施放）；实际 boardUnchanged=" + boardUnchanged + " dormantOk=" + dormantOk + " witness[" + witness0 + "]→[" + witness1 + "]");
+        if (!countOk) E(fx + "_NOT_HIT_COUNTERS: 期望标准 delta exec+1 steps+1 declined+0 drift+0 applied/stunned/buffed+0 且旧 v14/v15/v16 诊断 delta0；实际[" + V16AtomDelta(a0, a1) + "]");
+        if (!castsOk || !oldB07Zero) E(fx + "_NOT_HIT_V18_DIAG: 期望 v18 casts+1 pinned+4、旧 B07 StructuredManaHandBuffExecutionsForTest delta0；实际 casts " + casts0 + "→" + casts1 + " pinned " + pinned0 + "→" + pinned1 + " mhb " + mhb0 + "→" + mhb1);
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望 GOF37 真施放全程 RNG 不变；实际 " + rng0 + "→" + rng1);
+        if (!noLegacyLog) E(fx + "_NOT_HIT_LEGACY_LOGC: 不应出现旧正文 lowercost 日志（里的 手牌与牌库 / lowercost）；events=" + EventsSince(ctx, ev0));
+        if (!atomTextOk) E(fx + "_NOT_HIT_ATOM_TEXT: 期望恰2条原子日志：step0(原子引擎[ChangeCost]·GOF37·step0 / ca50 buffHand changeCost -1 untilEndOfTurn=1 / HandEffect.playersAffected=0 → Both / keywordFilter=0(none=全部部队) / 钉带 Tag 的费用记录 4 条 / 休眠 buffEffect（buffType=1 range+2 health+0 untilPlayerTurnStart=1） / furtherMultiplier=1) + summary(原子引擎[ChangeCost]·GOF37·tactic：v18 手牌减费结算完成 1 步（pinned=4，costChange=-1 untilEndOfTurn=1）)；实际见 atomEventsAfterPlay");
+        L(fx + "_RESULT fixture=" + fx + " scenario=GOF37_ALL_OWN_TROOPS_MINUS1_BOTH_EOT card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " costPaid=" + (e0 - eAfter) + " playCode=" + code + " energyBefore=" + e0 + " energyAfter=" + eAfter + " energyMax=" + ctx.Players[me].MaxEnergy + " handCountBefore=" + h0 + " handCountAfter=" + hAfter + " discardBefore=" + d0 + " discardAfter=" + dAfter + " inDiscard=" + V18InDiscard(ctx, me, inst)
+            + " clearedOwnHand=" + removedHand + " witnessSlot=" + witnessSlot
+            + " costASH62Before=" + vInf0 + " costASH62After=" + vInf1 + " costASH81Before=" + vVeh0 + " costASH81After=" + vVeh1 + " costSW5Before=" + vBeast0 + " costSW5After=" + vBeast1 + " costAM12Before=" + vInf20 + " costAM12After=" + vInf21
+            + " costASH45Before=" + vTac0 + " costASH45After=" + vTac1 + " costFoeAM12Before=" + vFoe0 + " costFoeAM12After=" + vFoe1 + " costTemplateASH62Before=" + pInf + " costTemplateASH62After=" + pInf1 + " costTemplateASH81Before=" + pVeh + " costTemplateASH81After=" + pVeh1
+            + " expectedHits=4 pinnedDeltaByInjected=4 recordsMeBefore=" + recMe0 + " recordsMeAfter=" + recMe1 + " recordsFoeBefore=" + recFoe0 + " recordsFoeAfter=" + recFoe1 + " record[" + V18RecBrief(ctx, rec) + "] recordOk=" + recOk
+            + " taggedModsBefore=" + tagged0 + " taggedModsAfter=" + tagged1 + " allModsBefore=" + allMods0 + " allModsAfter=" + allMods1 + " untaggedModsAfter=" + untagged1
+            + " v18CastsBefore=" + casts0 + " v18CastsAfter=" + casts1 + " v18PinnedBefore=" + pinned0 + " v18PinnedAfter=" + pinned1 + " b07MhbBefore=" + mhb0 + " b07MhbAfter=" + mhb1 + " b07MhbDelta=" + (mhb1 - mhb0)
+            + " rngBefore=" + rng0 + " rngAfter=" + rng1 + " rngSame=" + rngSame + " handBefore[" + V18HandBrief(ctx, me, cInf) + "; " + V18HandBrief(ctx, me, cVeh) + "; " + V18HandBrief(ctx, me, cBeast) + "; " + V18HandBrief(ctx, me, cInf2) + "; " + V18HandBrief(ctx, me, cTac) + "; " + V18HandBrief(ctx, me, inst) + "] handAfter[" + afterHand + "]"
+            + " witnessTempBuffsBefore=" + wTmp0 + " witnessTempBuffsAfter=" + V18TempCount(witness) + " witnessTraitEffectsBefore=" + wTr0 + " witnessTraitEffectsAfter=" + V18TraitRecCount(witness) + " witnessUnchanged=" + (witness1 == witness0) + " myWarlordUnchanged=" + (wMy1 == wMy0) + " foeWarlordUnchanged=" + (wFoe1 == wFoe0) + " dormantNotApplied=" + dormantOk
+            + " preBaselineOk=" + preOk + " energyHandOk=" + energyHandOk + " costsHitOk=" + costsHitOk + " costsMissOk=" + costsMissOk + " recOk=" + recOk + " entriesOk=" + entriesOk + " modsOk=" + modsOk + " boardUnchanged=" + boardUnchanged + " deltaOk=" + countOk + " oldB07Zero=" + oldB07Zero + " castsPinnedOk=" + castsOk + " atomTextOk=" + atomTextOk + " noLegacyLowercostLog=" + noLegacyLog + " afterPlayOk=" + afterOk
+            + " countersBefore[" + V16AtomText(a0) + "] countersAfterPlay[" + V16AtomText(a1) + "] deltaAfterPlay[" + V16AtomDelta(a0, a1) + "] recordAfter[" + V18RecBrief(ctx, rec) + "] NOTE=v18_cost_change_reduce_GOF37_realHand_realSimulatePlay_minus1_ta50_friendly_minions_eot_pa0_Both_ownHandOnly_dormantRangePlus2PtsNotCast");
+        L(fx + " countersText=" + RuleCore.StructuredAtomCountersForTest + " " + V16AtomText(V16AtomNow()) + " v18Casts=" + RuleCore.StructuredAtomCostReduceCastsForTest + " v18Pinned=" + RuleCore.StructuredAtomCostReducePinnedForTest + " b07Mhb=" + RuleCore.StructuredManaHandBuffExecutionsForTest);
+    }
+
+    // ── ATOM_V18_COST_TL41（S501b）：真手牌 TL41 Overwhelming Swarm（印费3，targeted=0）→ 真 PlayTacticCore → v18 仅己方手牌 Infantry 部队 −1 本回合 ─────────────
+    //  期望：真扣 20→17、进弃牌、手牌−1；ASH62(Inf 4→3)、AM4(Inf 1→0 夹0)、AM12(Inf 3→2)；ASH81(Vehicle 4→4)、SW5(Beast 1→1)、ASH45(tactic 3→3)、敌方手 AM12(3→3) 全不变；模板 ASH62 印价仍4；
+    //        新增记录恰1条（pa=10 Self，bt2/−1/EOT，limitedUses=0/numberOfUses=0，Uses=null，Source=B07MH|TL41）；命中恰 3 张 Infantry；带 Tag CostMod 恰+3；友方见证/双方督军不变（休眠 health+3 不施放）；RNG 不变；
+    //        标准 exec+1 steps+1 declined+0；v18 casts+1 pinned+3；旧 B07 Mhb delta0；原子日志恰2条。
+    static IEnumerator RunAtomV18CostTl41(BattleDriver drv)
+    {
+        string fx = "ATOM_V18_COST_TL41"; string cardId = "TL41";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx.IsOver) { E(fx + ": battle over before setup"); yield break; }
+        var def = FindCard(cardId); var infDef = FindCard("ASH62"); var infLowDef = FindCard("AM4"); var inf2Def = FindCard("AM12"); var vehDef = FindCard("ASH81"); var beastDef = FindCard("SW5"); var tacDef = FindCard("ASH45"); var foeDef = FindCard("AM12"); var witnessDef = FindCard("AM12");
+        if (def == null || infDef == null || infLowDef == null || inf2Def == null || vehDef == null || beastDef == null || tacDef == null || foeDef == null || witnessDef == null) { E(fx + ": CardDatabase 缺少真卡 " + cardId + "/ASH62/AM4/AM12/ASH81/SW5/ASH45 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        string removedIds;
+        int cleared = V11ClearMinions(ctx);
+        int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        int witnessSlot = BoardSlots.SlotOf(BoardSlots.Right, 1);
+        var witness = V11InjectEnemyUnit(ctx, me, witnessSlot, witnessDef);
+        if (witness == null) { E(fx + "_NOT_HIT_SETUP: 无法注入友方见证 AM12 到 slot" + witnessSlot + " ⇒ 如实中止"); yield break; }
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        string witness0 = V17Snap(witness), wMy0 = V17Snap(wMy), wFoe0 = V17Snap(wFoe);
+        int wTmp0 = V18TempCount(witness), wTr0 = V18TraitRecCount(witness);
+        V16Atom aInit = V16AtomNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " desc=" + (def.Desc ?? ""));
+        L(fx + " planReadOnly: " + V18Plan(def));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] witnessSlot=" + witnessSlot + " witnessAM12[" + witness0 + "] myWarlord[" + wMy0 + "] foeWarlord[" + wFoe0 + "] turn=" + ctx.Turn + " active=" + ctx.Active + " energy=" + ctx.Players[me].Energy + "/" + ctx.Players[me].MaxEnergy + " countersInitial[" + V16AtomText(aInit) + "]");
+        L(fx + " boardBaseline:" + V7Board(ctx));
+        var cInf = AddToHand(ctx, me, infDef); var cInfLow = AddToHand(ctx, me, infLowDef); var cInf2 = AddToHand(ctx, me, inf2Def); var cVeh = AddToHand(ctx, me, vehDef); var cBeast = AddToHand(ctx, me, beastDef); var cTac = AddToHand(ctx, me, tacDef); var inst = AddToHand(ctx, me, def);
+        var cFoe = AddToHand(ctx, foe, foeDef);
+        int pInf = RuleCore.CostOf(ctx, me, infDef);
+        int vInf0 = RuleCore.CostOf(ctx, me, cInf), vLow0 = RuleCore.CostOf(ctx, me, cInfLow), vInf20 = RuleCore.CostOf(ctx, me, cInf2), vVeh0 = RuleCore.CostOf(ctx, me, cVeh), vBeast0 = RuleCore.CostOf(ctx, me, cBeast), vTac0 = RuleCore.CostOf(ctx, me, cTac), vFoe0 = RuleCore.CostOf(ctx, foe, cFoe), vTl0 = RuleCore.CostOf(ctx, me, inst);
+        bool preOk = def.Cost == 3 && ctx.Players[me].Energy == 20 && pInf == 4 && vInf0 == 4 && vLow0 == 1 && vInf20 == 3 && vVeh0 == 4 && vBeast0 == 1 && vTac0 == 3 && vFoe0 == 3 && vTl0 == 3;
+        int idx = HandIndexOf(ctx, me, inst); int e0 = ctx.Players[me].Energy; int h0 = ctx.Players[me].Hand.Count; int d0 = ctx.Players[me].Discard.Count; int turn0 = ctx.Turn;
+        int recMe0 = V18Records(ctx, me), recFoe0 = V18Records(ctx, foe); int tagged0 = V18TaggedModsTotal(ctx), allMods0 = ctx.CostMods.Count;
+        int casts0 = RuleCore.StructuredAtomCostReduceCastsForTest, pinned0 = RuleCore.StructuredAtomCostReducePinnedForTest, mhb0 = RuleCore.StructuredManaHandBuffExecutionsForTest;
+        V16Atom a0 = V16AtomNow(); int rng0 = ctx.RandomNumbersIndex, ev0 = ctx.Events.Count;
+        L(fx + "_BEFORE_PLAY card=" + cardId + " handIdx=" + idx + " handCount=" + h0 + " energy=" + e0 + "/" + ctx.Players[me].MaxEnergy + " rngBefore=" + rng0 + " preBaselineOk=" + preOk + " hand[" + V18HandBrief(ctx, me, cInf) + "; " + V18HandBrief(ctx, me, cInfLow) + "; " + V18HandBrief(ctx, me, cInf2) + "; " + V18HandBrief(ctx, me, cVeh) + "; " + V18HandBrief(ctx, me, cBeast) + "; " + V18HandBrief(ctx, me, cTac) + "; " + V18HandBrief(ctx, me, inst) + "] foeAM12[" + V18HandBrief(ctx, foe, cFoe) + "] taggedModsBefore=" + tagged0 + " allModsBefore=" + allMods0 + " v18CastsBefore=" + casts0 + " v18PinnedBefore=" + pinned0 + " b07MhbBefore=" + mhb0 + " countersBefore[" + V16AtomText(a0) + "]");
+        int code = idx < 0 ? -999 : drv.SimulatePlay(idx, -1);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        V16Atom a1 = V16AtomNow(); int rng1 = ctx.RandomNumbersIndex;
+        int eAfter = ctx.Players[me].Energy; int hAfter = ctx.Players[me].Hand.Count; int dAfter = ctx.Players[me].Discard.Count;
+        int recMe1 = V18Records(ctx, me), recFoe1 = V18Records(ctx, foe); int tagged1 = V18TaggedModsTotal(ctx), allMods1 = ctx.CostMods.Count, untagged1 = V18UntaggedMods(ctx);
+        int casts1 = RuleCore.StructuredAtomCostReduceCastsForTest, pinned1 = RuleCore.StructuredAtomCostReducePinnedForTest, mhb1 = RuleCore.StructuredManaHandBuffExecutionsForTest;
+        var rec = V18FindRec(ctx, me, cardId);
+        string recTag = rec != null ? RuleCore.StructuredManaHandBuffTagPrefix + rec.RecordId : "?";
+        var tagsHit = new[] { recTag }; var tagsMiss = new string[0];
+        int vInf1 = RuleCore.CostOf(ctx, me, cInf), vLow1 = RuleCore.CostOf(ctx, me, cInfLow), vInf21 = RuleCore.CostOf(ctx, me, cInf2), vVeh1 = RuleCore.CostOf(ctx, me, cVeh), vBeast1 = RuleCore.CostOf(ctx, me, cBeast), vTac1 = RuleCore.CostOf(ctx, me, cTac), vFoe1 = RuleCore.CostOf(ctx, foe, cFoe);
+        int pInf1 = RuleCore.CostOf(ctx, me, infDef);
+        string atomCast = AtomEngineEvents(ctx, ev0);
+        string pref = "原子引擎[ChangeCost]·TL41";
+        bool energyHandOk = code == RuleCodes.OK && e0 == 20 && eAfter == e0 - def.Cost && eAfter == 17 && hAfter == h0 - 1 && dAfter == d0 + 1 && V18InDiscard(ctx, me, inst) && HandIndexOf(ctx, me, inst) < 0 && ctx.Active == me && !ctx.IsOver && ctx.Turn == turn0;
+        bool costsHitOk = vInf1 == 3 && vLow1 == 0 && vInf21 == 2 && vInf0 == 4 && vLow0 == 1 && vInf20 == 3;
+        bool costsMissOk = vVeh1 == 4 && vVeh1 == vVeh0 && vBeast1 == 1 && vBeast1 == vBeast0 && vTac1 == 3 && vTac1 == vTac0 && vFoe1 == 3 && vFoe1 == vFoe0 && pInf1 == 4 && pInf1 == pInf && vLow1 == 0; // 会话501主对话修：印价不变=模板 CostOf(def) 4；命中实例现价 3 由 costsHitOk 断言，原误把实例现价与模板印价相等比较
+        bool recOk = V18RecOk(ctx, rec, cardId, 10) && recMe1 == recMe0 + 1 && recFoe1 == recFoe0 && rec.RecordId > 0 && rec.Source == RuleCore.StructuredManaHandBuffSourcePrefix + cardId && rec.ExpireTurn == turn0;
+        bool entriesOk = V18Entries(cInf) == 1 && V18Entries(cInfLow) == 1 && V18Entries(cInf2) == 1 && V18HasEntryRef(cInf, rec) && V18HasEntryRef(cInfLow, rec) && V18HasEntryRef(cInf2, rec)
+            && V18Entries(cVeh) == 0 && !V18HasEntryRef(cVeh, rec) && V18Entries(cBeast) == 0 && !V18HasEntryRef(cBeast, rec) && V18Entries(cTac) == 0 && !V18HasEntryRef(cTac, rec) && V18Entries(cFoe) == 0 && !V18HasEntryRef(cFoe, rec);
+        bool modsOk = rec != null && V18ModSetOk(ctx, me, cInf, tagsHit, -1, turn0) && V18ModSetOk(ctx, me, cInfLow, tagsHit, -1, turn0) && V18ModSetOk(ctx, me, cInf2, tagsHit, -1, turn0)
+            && V18ModSetOk(ctx, me, cVeh, tagsMiss, -1, turn0) && V18ModSetOk(ctx, me, cBeast, tagsMiss, -1, turn0) && V18ModSetOk(ctx, me, cTac, tagsMiss, -1, turn0) && V18ModSetOk(ctx, foe, cFoe, tagsMiss, -1, turn0)
+            && tagged1 == tagged0 + 3 && allMods1 == allMods0 + 3 && untagged1 == 0 && allMods1 == tagged1;
+        string witness1 = V17Snap(witness), wMy1 = V17Snap(wMy), wFoe1 = V17Snap(wFoe);
+        bool boardUnchanged = witness1 == witness0 && wMy1 == wMy0 && wFoe1 == wFoe0;
+        bool dormantOk = V18TempCount(witness) == wTmp0 && V18TempCount(witness) == 0 && V18TraitRecCount(witness) == wTr0 && V18TempCount(wMy) == 0 && V18TempCount(wFoe) == 0;
+        bool countOk = V18StdDeltaOk(a0, a1, 0);
+        bool oldB07Zero = mhb1 == mhb0;
+        bool castsOk = casts1 == casts0 + 1 && pinned1 == pinned0 + 3;
+        bool rngSame = rng1 == rng0;
+        bool atomTextOk = atomCast.IndexOf(pref + "·step0", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("ca50 buffHand changeCost -1 untilEndOfTurn=1", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("HandEffect.playersAffected=10 → Self", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("keywordFilter=5(Infantry)", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("钉带 Tag 的费用记录 3 条", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("休眠 buffEffect（buffType=1 range+0 health+3 untilPlayerTurnStart=0）", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("furtherMultiplier=0", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "·tactic：v18 手牌减费结算完成 1 步（pinned=3，costChange=-1 untilEndOfTurn=1）", StringComparison.Ordinal) >= 0 && V13Occurrences(atomCast, "原子引擎[") == 5 && V13Occurrences(atomCast, "·step0：「") == 3; // 会话501主对话修：实录 3 条命中日志+1 明细+1 汇总=5（原误写 2）
+        bool noLegacyLog = !V18HasEventText(ctx, ev0, "里的 手牌与牌库") && !V18HasEventText(ctx, ev0, "lowercost");
+        bool afterOk = preOk && energyHandOk && costsHitOk && costsMissOk && recOk && entriesOk && modsOk && boardUnchanged && dormantOk && countOk && oldB07Zero && castsOk && rngSame && atomTextOk && noLegacyLog;
+        string afterHand = "[" + V18HandBrief(ctx, me, cInf) + "; " + V18HandBrief(ctx, me, cInfLow) + "; " + V18HandBrief(ctx, me, cInf2) + "; " + V18HandBrief(ctx, me, cVeh) + "; " + V18HandBrief(ctx, me, cBeast) + "; " + V18HandBrief(ctx, me, cTac) + "] foeAM12[" + V18HandBrief(ctx, foe, cFoe) + "]";
+        L(fx + "_AFTER_PLAY playCode=" + code + " energy=" + e0 + "→" + eAfter + " handCount=" + h0 + "→" + hAfter + " discard=" + d0 + "→" + dAfter + " turn=" + ctx.Turn + " active=" + ctx.Active + " over=" + ctx.IsOver + " costs[" + afterHand + "] templatePrinted[ASH62=" + pInf1 + "] taggedModsAfter=" + tagged1 + " allModsAfter=" + allMods1 + " untaggedModsAfter=" + untagged1 + " recordsMe=" + recMe0 + "→" + recMe1 + " recordsFoe=" + recFoe0 + "→" + recFoe1 + " record[" + V18RecBrief(ctx, rec) + "] v18Casts=" + casts0 + "→" + casts1 + " v18Pinned=" + pinned0 + "→" + pinned1 + " b07Mhb=" + mhb0 + "→" + mhb1 + " deltaAfterPlay[" + V16AtomDelta(a0, a1) + "]");
+        L(fx + "_AFTER_PLAY_STATE witnessAM12_slot" + witnessSlot + " before[" + witness0 + "] after[" + witness1 + "] myWarlordBefore[" + wMy0 + "] myWarlordAfter[" + wMy1 + "] foeWarlordBefore[" + wFoe0 + "] foeWarlordAfter[" + wFoe1 + "] witnessTempBuffs=" + wTmp0 + "→" + V18TempCount(witness) + " witnessTraitEffects=" + wTr0 + "→" + V18TraitRecCount(witness));
+        L(fx + " modsAfter[ASH62:" + V18ModsBrief(ctx, cInf, recTag, turn0) + " AM4:" + V18ModsBrief(ctx, cInfLow, recTag, turn0) + " AM12:" + V18ModsBrief(ctx, cInf2, recTag, turn0) + " ASH81:" + V18ModsBrief(ctx, cVeh, recTag, turn0) + " SW5:" + V18ModsBrief(ctx, cBeast, recTag, turn0) + "]");
+        L(fx + " boardAfter:" + V7Board(ctx));
+        L(fx + " atomEventsAfterPlay:" + atomCast);
+        if (!preOk) E(fx + "_NOT_HIT_PRECONDITION: 期望 TL41 印费3、能量20、ASH62/ASH81/AM12/ASH45/敌方AM12 印价 4/4/3/3/3、AM4=1、SW5=1、TL41现价3 且模板印价 ASH62=" + pInf + "；实际 preBaselineOk=" + preOk + " energy=" + e0 + " costs=" + afterHand);
+        if (!energyHandOk) E(fx + "_NOT_HIT_ENERGY_HAND: 期望 code=0、能量20→17、手牌−1、进弃牌、仍在己方回合且未结束；实际 code=" + code + " energy=" + e0 + "→" + eAfter + " hand=" + h0 + "→" + hAfter + " discard=" + d0 + "→" + dAfter + " inDiscard=" + V18InDiscard(ctx, me, inst) + " active=" + ctx.Active + " turn=" + ctx.Turn + " over=" + ctx.IsOver);
+        if (!costsHitOk) E(fx + "_NOT_HIT_COST_HITS: 期望只 3 张 Infantry −1：ASH62 4→3、AM4 1→0(夹0)、AM12 3→2；实际 ASH62 " + vInf0 + "→" + vInf1 + " AM4 " + vLow0 + "→" + vLow1 + " AM12 " + vInf20 + "→" + vInf21);
+        if (!costsMissOk) E(fx + "_NOT_HIT_COST_MISS: 期望 ASH81 Vehicle 仍4、SW5 Beast 仍1、ASH45 tactic 仍3、敌方手 AM12 仍3、模板 ASH62 印价仍4；实际 ASH81 " + vVeh0 + "→" + vVeh1 + " SW5 " + vBeast0 + "→" + vBeast1 + " ASH45 " + vTac0 + "→" + vTac1 + " foeAM12 " + vFoe0 + "→" + vFoe1 + " printed " + pInf1);
+        if (!recOk) E(fx + "_NOT_HIT_RECORD: 期望己方新增恰1条 Source=" + RuleCore.StructuredManaHandBuffSourcePrefix + cardId + "、bt2 costChange-1 untilEot1 pa10 Self limitedUses/numberOfUses0、Uses=null、Expire=EndOfTurn/当回合、Op=null、非extrinsic/permanent；实际 records " + recMe0 + "→" + recMe1 + " foe " + recFoe0 + "→" + recFoe1 + " [" + V18RecBrief(ctx, rec) + "]");
+        if (!entriesOk) E(fx + "_NOT_HIT_ENTRIES: 期望3张 Infantry 实例各恰1条本族条目且为同一记录引用，Vehicle/Beast/tactic/敌方AM12 0条；实际 " + afterHand);
+        if (!modsOk) E(fx + "_NOT_HIT_COST_MODS: 期望 taggedMods +3（仅ASH62/AM4/AM12，每条 Player=HandOf=me,Key=*,HandInstanceId=对应实例,Delta=-1,ExpireTurn=" + turn0 + ",Once=false,SetTo<0,Tag=前缀+RecordId），allMods +3、untagged=0；实际 tagged " + tagged0 + "→" + tagged1 + " all " + allMods0 + "→" + allMods1 + " untagged=" + untagged1 + " modsAfter[ASH62:" + V18ModsBrief(ctx, cInf, recTag, turn0) + " ASH81:" + V18ModsBrief(ctx, cVeh, recTag, turn0) + "]");
+        if (!boardUnchanged || !dormantOk) E(fx + "_NOT_HIT_BOARD_DORMANT: 期望友方见证AM12/双方督军逐字不变（含 Health/MaxHealth/TempBuffs/TraitEffects；休眠 buffEffect bt1 health+3 不施放）；实际 boardUnchanged=" + boardUnchanged + " dormantOk=" + dormantOk + " witness[" + witness0 + "]→[" + witness1 + "]");
+        if (!countOk) E(fx + "_NOT_HIT_COUNTERS: 期望标准 delta exec+1 steps+1 declined+0 drift+0 applied/stunned/buffed+0 且旧 v14/v15/v16 诊断 delta0；实际[" + V16AtomDelta(a0, a1) + "]");
+        if (!castsOk || !oldB07Zero) E(fx + "_NOT_HIT_V18_DIAG: 期望 v18 casts+1 pinned+3、旧 B07 StructuredManaHandBuffExecutionsForTest delta0；实际 casts " + casts0 + "→" + casts1 + " pinned " + pinned0 + "→" + pinned1 + " mhb " + mhb0 + "→" + mhb1);
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望 TL41 真施放全程 RNG 不变；实际 " + rng0 + "→" + rng1);
+        if (!noLegacyLog) E(fx + "_NOT_HIT_LEGACY_LOGC: 不应出现旧正文 lowercost 日志（里的 手牌与牌库 / lowercost）；events=" + EventsSince(ctx, ev0));
+        if (!atomTextOk) E(fx + "_NOT_HIT_ATOM_TEXT: 期望恰2条原子日志：step0(原子引擎[ChangeCost]·TL41·step0 / ca50 buffHand changeCost -1 untilEndOfTurn=1 / HandEffect.playersAffected=10 → Self / keywordFilter=5(Infantry) / 钉带 Tag 的费用记录 3 条 / 休眠 buffEffect（buffType=1 range+0 health+3 untilPlayerTurnStart=0） / furtherMultiplier=0) + summary(原子引擎[ChangeCost]·TL41·tactic：v18 手牌减费结算完成 1 步（pinned=3，costChange=-1 untilEndOfTurn=1）)；实际见 atomEventsAfterPlay");
+        L(fx + "_RESULT fixture=" + fx + " scenario=TL41_INFANTRY_ONLY_SELF_MINUS1_EOT card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " costPaid=" + (e0 - eAfter) + " playCode=" + code + " energyBefore=" + e0 + " energyAfter=" + eAfter + " energyMax=" + ctx.Players[me].MaxEnergy + " handCountBefore=" + h0 + " handCountAfter=" + hAfter + " discardBefore=" + d0 + " discardAfter=" + dAfter + " inDiscard=" + V18InDiscard(ctx, me, inst)
+            + " clearedOwnHand=" + removedHand + " witnessSlot=" + witnessSlot
+            + " costASH62Before=" + vInf0 + " costASH62After=" + vInf1 + " costAM4Before=" + vLow0 + " costAM4After=" + vLow1 + " costAM12Before=" + vInf20 + " costAM12After=" + vInf21
+            + " costASH81Before=" + vVeh0 + " costASH81After=" + vVeh1 + " costSW5Before=" + vBeast0 + " costSW5After=" + vBeast1 + " costASH45Before=" + vTac0 + " costASH45After=" + vTac1 + " costFoeAM12Before=" + vFoe0 + " costFoeAM12After=" + vFoe1 + " costTemplateASH62Before=" + pInf + " costTemplateASH62After=" + pInf1
+            + " expectedHits=3 pinnedDeltaByInjected=3 recordsMeBefore=" + recMe0 + " recordsMeAfter=" + recMe1 + " recordsFoeBefore=" + recFoe0 + " recordsFoeAfter=" + recFoe1 + " record[" + V18RecBrief(ctx, rec) + "] recordOk=" + recOk
+            + " taggedModsBefore=" + tagged0 + " taggedModsAfter=" + tagged1 + " allModsBefore=" + allMods0 + " allModsAfter=" + allMods1 + " untaggedModsAfter=" + untagged1
+            + " v18CastsBefore=" + casts0 + " v18CastsAfter=" + casts1 + " v18PinnedBefore=" + pinned0 + " v18PinnedAfter=" + pinned1 + " b07MhbBefore=" + mhb0 + " b07MhbAfter=" + mhb1 + " b07MhbDelta=" + (mhb1 - mhb0)
+            + " rngBefore=" + rng0 + " rngAfter=" + rng1 + " rngSame=" + rngSame + " handBefore[" + V18HandBrief(ctx, me, cInf) + "; " + V18HandBrief(ctx, me, cInfLow) + "; " + V18HandBrief(ctx, me, cInf2) + "; " + V18HandBrief(ctx, me, cVeh) + "; " + V18HandBrief(ctx, me, cBeast) + "; " + V18HandBrief(ctx, me, cTac) + "; " + V18HandBrief(ctx, me, inst) + "] handAfter[" + afterHand + "]"
+            + " witnessTempBuffsBefore=" + wTmp0 + " witnessTempBuffsAfter=" + V18TempCount(witness) + " witnessTraitEffectsBefore=" + wTr0 + " witnessTraitEffectsAfter=" + V18TraitRecCount(witness) + " witnessUnchanged=" + (witness1 == witness0) + " myWarlordUnchanged=" + (wMy1 == wMy0) + " foeWarlordUnchanged=" + (wFoe1 == wFoe0) + " dormantNotApplied=" + dormantOk
+            + " preBaselineOk=" + preOk + " energyHandOk=" + energyHandOk + " costsHitOk=" + costsHitOk + " costsMissOk=" + costsMissOk + " recOk=" + recOk + " entriesOk=" + entriesOk + " modsOk=" + modsOk + " boardUnchanged=" + boardUnchanged + " deltaOk=" + countOk + " oldB07Zero=" + oldB07Zero + " castsPinnedOk=" + castsOk + " atomTextOk=" + atomTextOk + " noLegacyLowercostLog=" + noLegacyLog + " afterPlayOk=" + afterOk
+            + " countersBefore[" + V16AtomText(a0) + "] countersAfterPlay[" + V16AtomText(a1) + "] deltaAfterPlay[" + V16AtomDelta(a0, a1) + "] recordAfter[" + V18RecBrief(ctx, rec) + "] NOTE=v18_cost_change_reduce_TL41_realHand_realSimulatePlay_minus1_ta50_friendly_minors_kw5Infantry_pa10_Self_onlyInfantry_dormantHealthPlus3NotCast");
+        L(fx + " countersText=" + RuleCore.StructuredAtomCountersForTest + " " + V16AtomText(V16AtomNow()) + " v18Casts=" + RuleCore.StructuredAtomCostReduceCastsForTest + " v18Pinned=" + RuleCore.StructuredAtomCostReducePinnedForTest + " b07Mhb=" + RuleCore.StructuredManaHandBuffExecutionsForTest);
+    }
+
+    // ── ATOM_V18_COST_STACK（可选 S501c）：GOF37 ×2 同回合连打（线性 −2 夹0）→ 本回合后进手新 AM12 经既有 SetupCardInHand/B07 钩子吃两层 → 真 EndTurn 到期全回印价 ─────────────
+    //  期望 Cast1：20→17，ASH62 4→3、SW5 1→0、ASH45 3、第二张 GOF37 仍3；records1/mods2；casts1 pinned2。
+    //  期望 Cast2：17→14，ASH62 4→2（两层 −1）、SW5 1→0（夹0）、ASH45 3；records2（两不同 RecordId）、命中实例各2条同记录引用、Tagged CostMods 总数4（每实例2条 Delta−1、Tag 各对应一 RecordId）；casts2 pinned4；标准累计 exec2 steps2。
+    //  期望后进手：RuleCore.AddCardToHandWithinLimit(ctx,me,ctx.NewInstance(AM12)) 真入同回合手牌 → 现价 3→1（同时吃两条记录），entries2、modsFor2、records仍2、casts/pinned 不因补挂增加。
+    //  期望到期：V7FinishOwnTurn(drv)（真 SimulateEndTurn + Pump）→ 记录表本族0、Tagged CostMod 0、全部 CostMod 0，剩余手牌 ASH62=4/SW5=1/AM12=3/ASH45=3 回印价、entries0；计数冻结（V16AtomFrozen）；见证/督军仍逐字不变。
+    static IEnumerator RunAtomV18CostStackGof37(BattleDriver drv)
+    {
+        string fx = "ATOM_V18_COST_STACK"; string cardId = "GOF37";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx.IsOver) { E(fx + ": battle over before setup"); yield break; }
+        var def = FindCard(cardId); var infDef = FindCard("ASH62"); var beastDef = FindCard("SW5"); var tacDef = FindCard("ASH45"); var lateDef = FindCard("AM12"); var witnessDef = FindCard("AM12");
+        if (def == null || infDef == null || beastDef == null || tacDef == null || lateDef == null || witnessDef == null) { E(fx + ": CardDatabase 缺少真卡 GOF37/ASH62/SW5/ASH45/AM12 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        string removedIds;
+        int cleared = V11ClearMinions(ctx);
+        int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        int witnessSlot = BoardSlots.SlotOf(BoardSlots.Right, 1);
+        var witness = V11InjectEnemyUnit(ctx, me, witnessSlot, witnessDef);
+        if (witness == null) { E(fx + "_NOT_HIT_SETUP: 无法注入友方见证 AM12 到 slot" + witnessSlot + " ⇒ 如实中止"); yield break; }
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        string witness0 = V17Snap(witness), wMy0 = V17Snap(wMy), wFoe0 = V17Snap(wFoe);
+        string witnessSt0 = V18StatSnap(witness), wMySt0 = V18StatSnap(wMy), wFoeSt0 = V18StatSnap(wFoe);
+        int wTmp0 = V18TempCount(witness), wTr0 = V18TraitRecCount(witness);
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " targeted=" + def.Targeted + " desc=" + (def.Desc ?? ""));
+        L(fx + " planReadOnly: " + V18Plan(def));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] witnessSlot=" + witnessSlot + " witnessAM12[" + witness0 + "] myWarlord[" + wMy0 + "] foeWarlord[" + wFoe0 + "] turn=" + ctx.Turn + " active=" + ctx.Active + " energy=" + ctx.Players[me].Energy + "/" + ctx.Players[me].MaxEnergy);
+        L(fx + " boardBaseline:" + V7Board(ctx));
+        var cInf = AddToHand(ctx, me, infDef); var cBeast = AddToHand(ctx, me, beastDef); var cTac = AddToHand(ctx, me, tacDef); var g1 = AddToHand(ctx, me, def); var g2 = AddToHand(ctx, me, def);
+        int turn0 = ctx.Turn; int allMods0 = ctx.CostMods.Count; int mhb0 = RuleCore.StructuredManaHandBuffExecutionsForTest;
+        // ① Cast#1
+        int e0 = ctx.Players[me].Energy; int idx1 = HandIndexOf(ctx, me, g1);
+        V16Atom a0 = V16AtomNow(); int rng0 = ctx.RandomNumbersIndex, ev1 = ctx.Events.Count;
+        int casts0 = RuleCore.StructuredAtomCostReduceCastsForTest, pinned0 = RuleCore.StructuredAtomCostReducePinnedForTest;
+        L(fx + "_BEFORE_CAST1 handIdx=" + idx1 + " energy=" + e0 + " rngBefore=" + rng0 + " hand[" + V18HandBrief(ctx, me, cInf) + "; " + V18HandBrief(ctx, me, cBeast) + "; " + V18HandBrief(ctx, me, cTac) + "; " + V18HandBrief(ctx, me, g1) + "; " + V18HandBrief(ctx, me, g2) + "] v18Casts=" + casts0 + " v18Pinned=" + pinned0 + " countersBefore[" + V16AtomText(a0) + "]");
+        int code1 = idx1 < 0 ? -999 : drv.SimulatePlay(idx1, -1);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        V16Atom a1 = V16AtomNow(); int rng1 = ctx.RandomNumbersIndex; int casts1 = RuleCore.StructuredAtomCostReduceCastsForTest, pinned1 = RuleCore.StructuredAtomCostReducePinnedForTest;
+        int e1 = ctx.Players[me].Energy; int h1 = ctx.Players[me].Hand.Count;
+        var recs1 = V18RecList(ctx, me); var rec1 = recs1 != null && recs1.Count >= 1 ? recs1[0] : null;
+        string tag1 = rec1 != null ? RuleCore.StructuredManaHandBuffTagPrefix + rec1.RecordId : "?";
+        int i1 = RuleCore.CostOf(ctx, me, cInf), b1 = RuleCore.CostOf(ctx, me, cBeast), t1 = RuleCore.CostOf(ctx, me, cTac), g2c1 = RuleCore.CostOf(ctx, me, g2);
+        bool cast1EnergyHand = code1 == RuleCodes.OK && e1 == e0 - def.Cost && e1 == 17 && HandIndexOf(ctx, me, g1) < 0 && V18InDiscard(ctx, me, g1) && ctx.Turn == turn0 && ctx.Active == me;
+        bool cast1Costs = i1 == 3 && b1 == 0 && t1 == 3 && g2c1 == 3;
+        bool cast1Rec = V18RecOk(ctx, rec1, cardId, 0) && recs1.Count == 1;
+        bool cast1Entries = V18Entries(cInf) == 1 && V18Entries(cBeast) == 1 && V18Entries(cTac) == 0 && V18Entries(g2) == 0 && V18HasEntryRef(cInf, rec1) && V18HasEntryRef(cBeast, rec1);
+        bool cast1Mods = rec1 != null && V18ModSetOk(ctx, me, cInf, new[] { tag1 }, -1, turn0) && V18ModSetOk(ctx, me, cBeast, new[] { tag1 }, -1, turn0) && V18ModSetOk(ctx, me, cTac, new string[0], -1, turn0) && V18ModSetOk(ctx, me, g2, new string[0], -1, turn0) && V18TaggedModsTotal(ctx) == 2 && ctx.CostMods.Count == allMods0 + 2 && V18UntaggedMods(ctx) == 0;
+        bool cast1Count = V18StdDeltaOk(a0, a1, 0) && casts1 == casts0 + 1 && pinned1 == pinned0 + 2 && rng1 == rng0 && mhb0 == RuleCore.StructuredManaHandBuffExecutionsForTest;
+        bool cast1Ok = cast1EnergyHand && cast1Costs && cast1Rec && cast1Entries && cast1Mods && cast1Count;
+        L(fx + "_AFTER_CAST1 playCode=" + code1 + " energy=" + e0 + "→" + e1 + " handCount=" + ctx.Players[me].Hand.Count + " costs[ASH62=" + RuleCore.CostOf(ctx, me, cInf) + " SW5=" + RuleCore.CostOf(ctx, me, cBeast) + " ASH45=" + RuleCore.CostOf(ctx, me, cTac) + " GOF37#2=" + g2c1 + "] records=" + recs1.Count + " taggedMods=" + V18TaggedModsTotal(ctx) + " allMods=" + ctx.CostMods.Count + " v18Casts=" + casts1 + " v18Pinned=" + pinned1 + " record[" + V18RecBrief(ctx, rec1) + "] delta[" + V16AtomDelta(a0, a1) + "] recordAfterCast1[" + V16AtomText(a1) + "]");
+        if (!cast1Ok) E(fx + "_NOT_HIT_CAST1: 期望 Cast1 code=0 能量20→17、ASH62 4→3/SW5 1→0/ASH45 3/第二张仍3、records1、taggedMods2、casts+1 pinned+2、标准 exec+1 steps+1；实际 cast1Ok=" + cast1Ok + " energyHand=" + cast1EnergyHand + " costs=" + cast1Costs + " rec=" + cast1Rec + " entries=" + cast1Entries + " mods=" + cast1Mods + " count=" + cast1Count + " [" + V16AtomDelta(a0, a1) + "]");
+        if (!cast1Ok || ctx.IsOver || ctx.Active != me || HandIndexOf(ctx, me, g2) < 0) { E(fx + "_NOT_HIT_CAST1_ABORT: Cast1 未按预期成立或第二张 GOF37 已不在手，无法继续叠加段；如实中止"); yield break; }
+        // ② Cast#2
+        int eB2 = ctx.Players[me].Energy; int idx2 = HandIndexOf(ctx, me, g2); int hB2 = ctx.Players[me].Hand.Count;
+        V16Atom aB2 = V16AtomNow(); int rngB2 = ctx.RandomNumbersIndex, ev2 = ctx.Events.Count;
+        int taggedB2 = V18TaggedModsTotal(ctx), allModsB2 = ctx.CostMods.Count;
+        L(fx + "_BEFORE_CAST2 handIdx=" + idx2 + " energy=" + eB2 + " handCount=" + hB2 + " rngBefore=" + rngB2 + " hand[" + V18HandBrief(ctx, me, cInf) + "; " + V18HandBrief(ctx, me, cBeast) + "; " + V18HandBrief(ctx, me, cTac) + "; " + V18HandBrief(ctx, me, g2) + "] taggedModsBefore=" + taggedB2 + " allModsBefore=" + allModsB2 + " v18Casts=" + casts1 + " v18Pinned=" + pinned1 + " recordBeforeCast2[" + V16AtomText(aB2) + "]");
+        int code2 = idx2 < 0 ? -999 : drv.SimulatePlay(idx2, -1);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        V16Atom a2 = V16AtomNow(); int rng2 = ctx.RandomNumbersIndex; int casts2 = RuleCore.StructuredAtomCostReduceCastsForTest, pinned2 = RuleCore.StructuredAtomCostReducePinnedForTest; int mhb2 = RuleCore.StructuredManaHandBuffExecutionsForTest;
+        int e2 = ctx.Players[me].Energy; int h2 = ctx.Players[me].Hand.Count;
+        var recs2 = V18RecList(ctx, me);
+        var recA = recs2.Count >= 1 ? recs2[0] : null; var recB = recs2.Count >= 2 ? recs2[1] : null;
+        string tagA = recA != null ? RuleCore.StructuredManaHandBuffTagPrefix + recA.RecordId : "?"; string tagB = recB != null ? RuleCore.StructuredManaHandBuffTagPrefix + recB.RecordId : "?";
+        var tagsAB = new[] { tagA, tagB };
+        int i2 = RuleCore.CostOf(ctx, me, cInf), b2 = RuleCore.CostOf(ctx, me, cBeast), t2 = RuleCore.CostOf(ctx, me, cTac);
+        string atomCast2 = AtomEngineEvents(ctx, ev2);
+        string pref = "原子引擎[ChangeCost]·GOF37";
+        bool cast2EnergyHand = code2 == RuleCodes.OK && eB2 == 17 && e2 == eB2 - def.Cost && e2 == 14 && h2 == hB2 - 1 && HandIndexOf(ctx, me, g2) < 0 && V18InDiscard(ctx, me, g2) && V18InDiscard(ctx, me, g1) && ctx.Turn == turn0 && ctx.Active == me && !ctx.IsOver;
+        bool cast2Costs = i2 == 2 && b2 == 0 && t2 == 3;
+        bool cast2Rec = V18RecOk(ctx, recA, cardId, 0) && V18RecOk(ctx, recB, cardId, 0) && recs2.Count == 2 && recA.RecordId > 0 && recB.RecordId > 0 && recA.RecordId != recB.RecordId && !ReferenceEquals(recA, recB) && tagA != tagB;
+        bool cast2Entries = V18Entries(cInf) == 2 && V18Entries(cBeast) == 2 && V18HasEntryRef(cInf, recA) && V18HasEntryRef(cInf, recB) && V18HasEntryRef(cBeast, recA) && V18HasEntryRef(cBeast, recB) && V18Entries(cTac) == 0 && V18Entries(g2) == 0;
+        bool cast2Mods = recA != null && recB != null && V18ModSetOk(ctx, me, cInf, tagsAB, -1, turn0) && V18ModSetOk(ctx, me, cBeast, tagsAB, -1, turn0) && V18ModSetOk(ctx, me, cTac, new string[0], -1, turn0) && V18ModSetOk(ctx, me, g2, new string[0], -1, turn0)
+            && V18TaggedModsTotal(ctx) == 4 && ctx.CostMods.Count == allMods0 + 4 && V18UntaggedMods(ctx) == 0;
+        bool cast2Count = V18StdDeltaOk(aB2, a2, 0) && casts2 == casts1 + 1 && pinned2 == pinned1 + 2 && casts2 == casts0 + 2 && pinned2 == pinned0 + 4 && rng2 == rngB2 && rng2 == rng0 && mhb2 == mhb0;
+        bool cast2Text = atomCast2.IndexOf(pref + "·tactic：v18 手牌减费结算完成 1 步（pinned=2，costChange=-1 untilEndOfTurn=1）", StringComparison.Ordinal) >= 0 && V13Occurrences(atomCast2, "原子引擎[") == 4 && V13Occurrences(atomCast2, "·step0：「") == 2 && !V18HasEventText(ctx, ev2, "里的 手牌与牌库"); // 会话501主对话修：实录 Cast2 2 条命中日志+1 明细+1 汇总=4（原误写 2）
+        bool cast2Ok = cast2EnergyHand && cast2Costs && cast2Rec && cast2Entries && cast2Mods && cast2Count && cast2Text;
+        L(fx + "_AFTER_PLAY playCode=" + code2 + " energy=" + eB2 + "→" + e2 + " handCount=" + hB2 + "→" + h2 + " costs[ASH62=" + i2 + " SW5=" + b2 + " ASH45=" + t2 + "] records=" + recs2.Count + " rids=" + (recA != null ? recA.RecordId.ToString() : "?") + "/" + (recB != null ? recB.RecordId.ToString() : "?") + " tags=" + tagA + "," + tagB + " taggedMods=" + V18TaggedModsTotal(ctx) + " allMods=" + ctx.CostMods.Count + " v18Casts=" + casts2 + " v18Pinned=" + pinned2 + " deltaCast2[" + V16AtomDelta(aB2, a2) + "] atomEventsCast2:" + atomCast2);
+        L(fx + " modsAfterCast2[ASH62:" + V18ModsBrief(ctx, cInf, tagA, turn0) + " SW5:" + V18ModsBrief(ctx, cBeast, tagA, turn0) + "]");
+        if (!cast2Ok) E(fx + "_NOT_HIT_CAST2: 期望 Cast2 code=0 能量17→14、ASH62 4→2(线性−2)/SW5 1→0(夹0)/ASH45 3、records2 不同RecordId、每命中实例2条引用、taggedMods总4、allMods+4、casts+2 pinned+4、标准 Cast2 exec+1 steps+1、RNG不变；实际 cast2Ok=" + cast2Ok + " energyHand=" + cast2EnergyHand + " costs=" + cast2Costs + " rec=" + cast2Rec + " entries=" + cast2Entries + " mods=" + cast2Mods + " count=" + cast2Count + " text=" + cast2Text + " [" + V16AtomDelta(aB2, a2) + "]");
+        // ③ 本回合后进手：真 AddCardToHandWithinLimit → SetupCardInHand → 既有 B07 attach 钩子（不新增 casts/pinned，不改标准 kit）
+        V16Atom aB3 = V16AtomNow(); int castsB3 = RuleCore.StructuredAtomCostReduceCastsForTest, pinnedB3 = RuleCore.StructuredAtomCostReducePinnedForTest;
+        int rngB3 = ctx.RandomNumbersIndex, ev3 = ctx.Events.Count; int taggedB3 = V18TaggedModsTotal(ctx), allModsB3 = ctx.CostMods.Count;
+        var late = ctx.NewInstance(lateDef);
+        bool landed = RuleCore.AddCardToHandWithinLimit(ctx, me, late);
+        RuleCore.PumpActionQueues(ctx);
+        V16Atom a3 = V16AtomNow(); int rng3 = ctx.RandomNumbersIndex; int casts3 = RuleCore.StructuredAtomCostReduceCastsForTest, pinned3 = RuleCore.StructuredAtomCostReducePinnedForTest; int mhb3 = RuleCore.StructuredManaHandBuffExecutionsForTest;
+        int lateCost = RuleCore.CostOf(ctx, me, late);
+        bool lateOk = landed && late != null && HandIndexOf(ctx, me, late) >= 0 && lateCost == 1 && RuleCore.CostOf(ctx, me, lateDef) == 3 && V18Entries(late) == 2 && V18HasEntryRef(late, recA) && V18HasEntryRef(late, recB) && V18ModSetOk(ctx, me, late, tagsAB, -1, turn0);
+        bool lateDiagOk = V18TaggedModsTotal(ctx) == taggedB3 + 2 && ctx.CostMods.Count == allModsB3 + 2 && V18UntaggedMods(ctx) == 0 && V18Records(ctx, me) == 2 && V16AtomFrozen(aB3, a3) && casts3 == castsB3 && pinned3 == pinnedB3 && casts3 == casts0 + 2 && pinned3 == pinned0 + 4 && mhb3 == mhb0 && rng3 == rngB3;
+        L(fx + "_AFTER_DRAW landed=" + landed + " handCount=" + ctx.Players[me].Hand.Count + " lateAM12[" + V18HandBrief(ctx, me, late) + "] printedAM12=" + RuleCore.CostOf(ctx, me, lateDef) + " records=" + V18Records(ctx, me) + " taggedMods=" + V18TaggedModsTotal(ctx) + " allMods=" + ctx.CostMods.Count + " v18Casts=" + casts3 + " v18Pinned=" + pinned3 + " deltaDraw[" + V16AtomDelta(aB3, a3) + "] recordAfterDraw[" + V16AtomText(a3) + "]");
+        if (!lateOk) E(fx + "_NOT_HIT_DRAW: 期望本回合后进手真 AM12 landed=True、现价3→1（两条记录同时 −1）、entries2 共享两记录引用、该实例2条Tagged Mod Delta-1；实际 landed=" + landed + " cost=" + lateCost + " printed=" + RuleCore.CostOf(ctx, me, lateDef) + " entries=" + V18Entries(late) + " modsOk=" + (late != null && recA != null && recB != null && V18ModSetOk(ctx, me, late, tagsAB, -1, turn0)));
+        if (!lateDiagOk) E(fx + "_NOT_HIT_DRAW_DIAG: 期望后进手补挂使 tagged/allMods 各+2、records仍2、标准kit与casts/pinned冻结（casts=" + casts3 + " pinned=" + pinned3 + "）、B07 Mhb delta0、RNG不变；实际 deltaDraw[" + V16AtomDelta(aB3, a3) + "] tagged=" + taggedB3 + "→" + V18TaggedModsTotal(ctx) + " all=" + allModsB3 + "→" + ctx.CostMods.Count + " casts=" + casts3 + " pinned=" + pinned3 + " mhb=" + mhb3);
+        bool afterPlayOk = cast1Ok && cast2Ok && lateOk && lateDiagOk;
+        // ④ 真结束我方回合 → untilEndOfTurn 到期：记录/费用行全清、剩余手牌回印价、计数冻结、见证/督军不变
+        bool canEnd = !ctx.IsOver && ctx.Active == me;
+        string witnessMid = V17Snap(witness), wMyMid = V17Snap(wMy), wFoeMid = V17Snap(wFoe);
+        V16Atom aFrozenBase = V16AtomNow(); int castsEndBefore = RuleCore.StructuredAtomCostReduceCastsForTest, pinnedEndBefore = RuleCore.StructuredAtomCostReducePinnedForTest;
+        int expRecords = -1, expTagged = -1, expAll = -1, expASH62 = -1, expSW5 = -1, expAM12 = -1, expASH45 = -1, expTemp = -1, expTr = -1, expTurn = ctx.Turn, expActive = ctx.Active;
+        bool expired = false;
+        if (canEnd)
+        {
+            V7FinishOwnTurn(drv);
+            bool frozen = V16AtomFrozen(aFrozenBase, V16AtomNow());
+            int mhbEnd = RuleCore.StructuredManaHandBuffExecutionsForTest;
+            expRecords = V18Records(ctx, me); expTagged = V18TaggedModsTotal(ctx); expAll = ctx.CostMods.Count;
+            expASH62 = RuleCore.CostOf(ctx, me, cInf); expSW5 = RuleCore.CostOf(ctx, me, cBeast); expAM12 = RuleCore.CostOf(ctx, me, late); expASH45 = RuleCore.CostOf(ctx, me, cTac);
+            expTemp = V18TempCount(witness); expTr = V18TraitRecCount(witness); expTurn = ctx.Turn; expActive = ctx.Active;
+            string witnessEnd = V17Snap(witness), wMyEnd = V17Snap(wMy), wFoeEnd = V17Snap(wFoe);
+            expired = frozen && expRecords == 0 && expTagged == 0 && expAll == 0 && expASH62 == 4 && expSW5 == 1 && expAM12 == 3 && expASH45 == 3 && V18Entries(cInf) == 0 && V18Entries(cBeast) == 0 && V18Entries(late) == 0 && V18Entries(cTac) == 0
+                && expActive == foe && V18StatSnap(witness) == witnessSt0 && V18StatSnap(wMy) == wMySt0 && V18StatSnap(wFoe) == wFoeSt0 && expTemp == wTmp0 && expTr == wTr0
+                && RuleCore.StructuredAtomCostReduceCastsForTest == castsEndBefore && RuleCore.StructuredAtomCostReducePinnedForTest == pinnedEndBefore && mhbEnd == mhb0;
+            L(fx + "_AFTER_ENDTURN active=" + expActive + " expectedActiveFoe=" + foe + " turn=" + expTurn + " wasTurn=" + expTurn + " recordsMe=" + expRecords + " taggedMods=" + expTagged + " allMods=" + expAll + " costsAfterExpiry[ASH62=" + expASH62 + " SW5=" + expSW5 + " AM12=" + expAM12 + " ASH45=" + expASH45 + "] entries[ASH62=" + V18Entries(cInf) + " SW5=" + V18Entries(cBeast) + " AM12=" + V18Entries(late) + " ASH45=" + V18Entries(cTac) + "] frozen=" + frozen + " v18Casts=" + RuleCore.StructuredAtomCostReduceCastsForTest + " v18Pinned=" + RuleCore.StructuredAtomCostReducePinnedForTest + " b07Mhb=" + mhbEnd + " witnessAfterEnd[" + witnessEnd + "] myWarlordAfterEnd[" + wMyEnd + "] foeWarlordAfterEnd[" + wFoeEnd + "] recordAfterExpiry[" + V16AtomText(V16AtomNow()) + "]");
+            if (!expired) E(fx + "_NOT_HIT_EXPIRE: 期望真 EndTurn 后本族记录0、Tagged/全部 CostMod 0、ASH62=4 SW5=1 AM12=3 ASH45=3、entries0、active=foe(" + foe + ")、计数冻结、见证/督军不变；实际 expired=" + expired + " active=" + expActive + " records=" + expRecords + " tagged=" + expTagged + " all=" + expAll + " costs=" + expASH62 + "/" + expSW5 + "/" + expAM12 + "/" + expASH45 + " frozen=" + frozen);
+        }
+        else E(fx + "_NOT_HIT_EXPIRE_SETUP: Cast 后已非己方回合/战斗已结束，无法执行 V7FinishOwnTurn；active=" + ctx.Active + " over=" + ctx.IsOver);
+        L(fx + "_RESULT fixture=" + fx + " scenario=GOF37_TWO_CASTS_STACK_MINUS2_PLUS_LATE_DRAW_AND_EOT_EXPIRY card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " playCode1=" + code1 + " playCode2=" + code2 + " playCode=" + code2 + " energyBefore=" + e0 + " energyAfterCast1=" + e1 + " energyAfterPlay=" + e2 + " energyAfter=" + e2 + " energyMax=" + ctx.Players[me].MaxEnergy + " handCountBefore=" + (h1 + 1) + " handCountAfterCast1=" + h1 + " handCountAfterCast2=" + h2 + " handCountAfter=" + h2
+            + " costASH62Before=" + RuleCore.CostOf(ctx, me, infDef) + " costASH62AfterCast1=" + i1 + " costASH62After=" + i2 + " costSW5Before=" + RuleCore.CostOf(ctx, me, beastDef) + " costSW5AfterCast1=" + b1 + " costSW5After=" + b2 + " costASH45Before=" + RuleCore.CostOf(ctx, me, tacDef) + " costASH45AfterCast1=" + t1 + " costASH45After=" + t2
+            + " recordsBefore=0 recordsAfterCast1=1 recordsAfterPlay=" + recs2.Count + " recordsAfter=" + expRecords + " recordIds=" + (recA != null ? recA.RecordId.ToString() : "?") + "/" + (recB != null ? recB.RecordId.ToString() : "?") + " tags=" + tagA + "," + tagB
+            + " taggedModsBefore=" + 0 + " taggedModsAfterCast1=" + 2 + " taggedModsAfterPlay=" + V18TaggedModsTotal(ctx) + " taggedModsAfter=" + expTagged + " allModsAfterPlay=" + ctx.CostMods.Count + " untaggedModsAfterPlay=" + V18UntaggedMods(ctx)
+            + " expectedHitsCast1=2 expectedHitsCast2=2 expectedTotalHits=4"
+            + " v18CastsBefore=" + casts0 + " v18CastsAfterCast1=" + casts1 + " v18CastsAfter=" + casts2 + " v18CastsFinal=" + RuleCore.StructuredAtomCostReduceCastsForTest + " v18PinnedBefore=" + pinned0 + " v18PinnedAfterCast1=" + pinned1 + " v18PinnedAfter=" + pinned2 + " v18PinnedFinal=" + RuleCore.StructuredAtomCostReducePinnedForTest
+            + " b07MhbBefore=" + mhb0 + " b07MhbAfter=" + mhb3 + " b07MhbDelta=" + (mhb3 - mhb0) + " lateDrawLanded=" + landed + " lateAM12CostAfterDraw=" + lateCost + " lateAM12CostAfterExpiry=" + expAM12 + " lateAM12Printed=" + RuleCore.CostOf(ctx, me, lateDef) + " lateAM12EntriesAfterExpiry=" + V18Entries(late)
+            + " costASH62AfterExpiry=" + expASH62 + " costSW5AfterExpiry=" + expSW5 + " costASH45AfterExpiry=" + expASH45 + " recordsAfterExpiry=" + expRecords + " taggedModsAfterExpiry=" + expTagged + " allModsAfterExpiry=" + expAll + " activeAfterExpiry=" + expActive + " expectedActiveAfterExpiry=" + foe + " witnessTempBuffsBefore=" + wTmp0 + " witnessTempBuffsAfterExpiry=" + expTemp + " witnessTraitEffectsBefore=" + wTr0 + " witnessTraitEffectsAfterExpiry=" + expTr + " witnessUnchangedThroughEnd=" + (expActive == foe && V18StatSnap(witness) == witnessSt0) + " myWarlordUnchangedThroughEnd=" + (V18StatSnap(wMy) == wMySt0) + " foeWarlordUnchangedThroughEnd=" + (V18StatSnap(wFoe) == wFoeSt0) + " witnessStatBeforeEnd[" + witnessSt0 + "] witnessStatAfterEnd[" + V18StatSnap(witness) + "]"
+            + " rngBefore=" + rng0 + " rngAfterCast1=" + rng1 + " rngAfterCast2=" + rng2 + " rngAfterDraw=" + rng3 + " rngSame=" + (rng0 == rng1 && rng1 == rng2 && rng2 == rng3)
+            + " cast1Ok=" + cast1Ok + " cast2Ok=" + cast2Ok + " lateOk=" + lateOk + " lateDiagOk=" + lateDiagOk + " afterPlayOk=" + afterPlayOk + " afterExpireOk=" + expired + " allOk=" + (afterPlayOk && expired)
+            + " countersBefore[" + V16AtomText(a0) + "] countersAfterPlay[" + V16AtomText(a2) + "] deltaAfterPlay[" + V16AtomDelta(a0, a2) + "] recordAfterDraw[" + V16AtomText(a3) + "] recordAfterExpiry[" + V16AtomText(V16AtomNow()) + "] NOTE=v18_cost_change_reduce_GOF37_twoCasts_stackMinus2_clampZero_realLateDraw_AddCardToHandWithinLimit_realEndTurn_untilEndOfTurnExpire; countersAfterPlay is after cast2 BEFORE late draw/endTurn; late draw follows existing B07 attach hook (no new v18 cast/pinned, standard kit frozen)");
+        L(fx + " countersText=" + RuleCore.StructuredAtomCountersForTest + " " + V16AtomText(V16AtomNow()) + " v18Casts=" + RuleCore.StructuredAtomCostReduceCastsForTest + " v18Pinned=" + RuleCore.StructuredAtomCostReducePinnedForTest + " b07Mhb=" + RuleCore.StructuredManaHandBuffExecutionsForTest);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════════════════════════
+    //  会话501 · 第十三棒 · 原子引擎 v19 lane `control_stun_targeted`（family control_atoms · Stun 扩认领）真 Player 定向 L2 夹具
+    //  本段全部为新增（不改旧 case/方法/helper）；只走真手牌→真产品两段式拖拽/点选→RuleCore.PlayCard(chosen)→Rally→v19→CtlStunOne。
+    //    · ATOM_V19_CTL_GSC21  GSC21 Clamavus（可见 Genestealers 部队，真费5，base 4/3/0/5，Rally targeted=1）：
+    //        夹具预备：EnsureMyTurn→RaiseEnergy20→V11ClearMinions(清非督军单位)→V11InjectEnemyUnit(foe, WarlordSlot+2, 真 SW5 Hunting Wolf 2/0/0/2 非残骸)。
+    //        真手牌 AddToHand(GSC21)+RefreshAll→SimulateCardDroppedForTest(手牌视图, 空己方格) 进等点目标→SimulatePlayTargetPickForTest(foe, 注入SW5实际槽)。
+    //        期望：扣5费 20→15、GSC21 落己方非督军格 4/3/0/5 静态 rally、自身无 stun；SW5 stun 0→1（Has/KwValue=1/IsStunned/atStart=false），HP/攻远甲/其它关键词/Temp/TraitRecs 不变；
+    //              v19 独立计数 Runs+1 Calls+1 Applied+1 Declined0 Drift0；旧 `_atomKit` 全 delta0；Control/Rally97/TalentGrant 等旧计数 delta0；RNG 不变；
+    //              原子日志 3 条（CtlStunOne+step+summary），无旧正文 `RALLY：「Stun an enemy」眩晕了`/旧 36 格筛日志（不双发）。
+    //    · ATOM_V19_CTL_SAU17  SAU17 Psychomancer（可见 Sautekh 部队，真费4，base 4/3/0/5，Rally targeted=1；truth buff bt3/trait100 休眠只入闸）：
+    //        同流程；期望扣4费 20→16、同眩晕读数与计数增量；无旧正文双发/旧 36 格日志。
+    //    · ATOM_V19_CTL_SAU17_HERO（可选·同方法）：SAU17 点定真敌方督军槽 BoardSpec.WarlordSlot（不出注入 SW5）→ 印证原版卡级 cardTargetCriteriaSet includeHero=1 可点督军被晕（logic 行 includeHero=0 不参与点选/结算）。
+    //  ⛔ 测试预备仅：能量抬到20（RaiseEnergy，已有口径）、清场 V11ClearMinions、敌方见证 V11InjectEnemyUnit 直摆真 CardDatabase CardDef 的 UnitState（不走敌方出牌/召唤事件，仅测试注入）；
+    //     不改产品规则、不直调 v19/CtlStunOne、不伪造日志或 PersistentEffects、不改 RNG 表。两段式真产品路径与 v15 GOF18 同款（targeted=1 单位）。
+    // ═══════════════════════════════════════════════════════════════════════════════════════════════
+    sealed class V19CtlAtom
+    {
+        public int Exec, Applied, Stunned, Buffed, Steps, Declined, Drift;
+        public int ControlExec, Rally97Exec, TalentExec;
+        public int HealCalls, HealActual, EcCalls, EcActual, EcMultiCalls, EcMultiActual, SummonRuns, Summoned;
+        public int Runs, Calls, VApplied, VDeclined, VDrift;
+    }
+
+    static V19CtlAtom V19CtlAtomNow()
+    {
+        return new V19CtlAtom
+        {
+            Exec = RuleCore.StructuredAtomExecutionsForTest, Applied = RuleCore.StructuredAtomAppliedForTest,
+            Stunned = RuleCore.StructuredAtomStunnedForTest, Buffed = RuleCore.StructuredAtomBuffedForTest,
+            Steps = RuleCore.StructuredAtomStepsForTest, Declined = RuleCore.StructuredAtomDeclinedForTest,
+            Drift = RuleCore.StructuredAtomDriftRejectsForTest,
+            ControlExec = RuleCore.StructuredControlExecutionsForTest, Rally97Exec = RuleCore.StructuredRally97ExecutionsForTest,
+            TalentExec = RuleCore.StructuredTalentGrantExecutionsForTest,
+            HealCalls = RuleCore.StructuredAtomHealFixedCallsForTest, HealActual = RuleCore.StructuredAtomHealFixedActualForTest,
+            EcCalls = RuleCore.StructuredAtomEcHealCallsForTest, EcActual = RuleCore.StructuredAtomEcHealActualForTest,
+            EcMultiCalls = RuleCore.StructuredAtomEcMultiHealCallsForTest, EcMultiActual = RuleCore.StructuredAtomEcMultiHealActualForTest,
+            SummonRuns = RuleCore.StructuredAtomSummonFixedRunsForTest, Summoned = RuleCore.StructuredAtomSummonFixedSummonedForTest,
+            Runs = RuleCore.StructuredAtomControlStunRunsForTest, Calls = RuleCore.StructuredAtomControlStunCallsForTest,
+            VApplied = RuleCore.StructuredAtomControlStunAppliedForTest, VDeclined = RuleCore.StructuredAtomControlStunDeclinedForTest,
+            VDrift = RuleCore.StructuredAtomControlStunDriftRejectsForTest,
+        };
+    }
+
+    static string V19CtlSigned(int d) { return (d >= 0 ? "+" : "") + d; }
+
+    /// <summary>旧 `_atomKit` 七计数 + 旧 Control/Rally97/TalentGrant/HealFixed/EC/EcMulti/SummonFixed 计数 + v19 独立五计数（全部原值）。</summary>
+    static string V19CtlAtomText(V19CtlAtom c)
+    {
+        if (c == null) return "null";
+        return "executions=" + c.Exec + " steps=" + c.Steps + " applied=" + c.Applied + " stunned=" + c.Stunned + " buffed=" + c.Buffed + " declined=" + c.Declined + " drift=" + c.Drift
+             + " controlExec=" + c.ControlExec + " rally97Exec=" + c.Rally97Exec + " talentGrantExec=" + c.TalentExec
+             + " healFixedCalls=" + c.HealCalls + " healedActual=" + c.HealActual + " ecHealCalls=" + c.EcCalls + " ecHealedActual=" + c.EcActual
+             + " ecMultiHealCalls=" + c.EcMultiCalls + " ecMultiHealActual=" + c.EcMultiActual + " summonFixedRuns=" + c.SummonRuns + " summonFixedSummoned=" + c.Summoned
+             + " v19Runs=" + c.Runs + " v19Calls=" + c.Calls + " v19Applied=" + c.VApplied + " v19Declined=" + c.VDeclined + " v19Drift=" + c.VDrift;
+    }
+
+    static string V19CtlAtomDelta(V19CtlAtom b, V19CtlAtom a)
+    {
+        if (b == null || a == null) return "null";
+        return "exec" + V19CtlSigned(a.Exec - b.Exec) + " applied" + V19CtlSigned(a.Applied - b.Applied) + " stunned" + V19CtlSigned(a.Stunned - b.Stunned) + " buffed" + V19CtlSigned(a.Buffed - b.Buffed)
+             + " steps" + V19CtlSigned(a.Steps - b.Steps) + " declined" + V19CtlSigned(a.Declined - b.Declined) + " drift" + V19CtlSigned(a.Drift - b.Drift)
+             + " controlExec" + V19CtlSigned(a.ControlExec - b.ControlExec) + " rally97Exec" + V19CtlSigned(a.Rally97Exec - b.Rally97Exec) + " talentGrantExec" + V19CtlSigned(a.TalentExec - b.TalentExec)
+             + " healFixedCalls" + V19CtlSigned(a.HealCalls - b.HealCalls) + " healedActual" + V19CtlSigned(a.HealActual - b.HealActual) + " ecHealCalls" + V19CtlSigned(a.EcCalls - b.EcCalls) + " ecHealedActual" + V19CtlSigned(a.EcActual - b.EcActual)
+             + " ecMultiHealCalls" + V19CtlSigned(a.EcMultiCalls - b.EcMultiCalls) + " ecMultiHealActual" + V19CtlSigned(a.EcMultiActual - b.EcMultiActual) + " summonFixedRuns" + V19CtlSigned(a.SummonRuns - b.SummonRuns) + " summonFixedSummoned" + V19CtlSigned(a.Summoned - b.Summoned)
+             + " v19Runs" + V19CtlSigned(a.Runs - b.Runs) + " v19Calls" + V19CtlSigned(a.Calls - b.Calls) + " v19Applied" + V19CtlSigned(a.VApplied - b.VApplied) + " v19Declined" + V19CtlSigned(a.VDeclined - b.VDeclined) + " v19Drift" + V19CtlSigned(a.VDrift - b.VDrift);
+    }
+
+    /// <summary>v19 期望增量：v19 独立 Runs+1 Calls+1 Applied+1 Declined0 Drift0；旧 `_atomKit` 七计数、旧 Control/Rally97/TalentGrant/HealFixed/EC/EcMulti/SummonFixed 全部 delta0。</summary>
+    static bool V19CtlAtomDeltaOk(V19CtlAtom b, V19CtlAtom a)
+    {
+        if (b == null || a == null) return false;
+        return a.Runs - b.Runs == 1 && a.Calls - b.Calls == 1 && a.VApplied - b.VApplied == 1 && a.VDeclined - b.VDeclined == 0 && a.VDrift - b.VDrift == 0
+            && a.Exec - b.Exec == 0 && a.Applied - b.Applied == 0 && a.Stunned - b.Stunned == 0 && a.Buffed - b.Buffed == 0 && a.Steps - b.Steps == 0 && a.Declined - b.Declined == 0 && a.Drift - b.Drift == 0
+            && a.ControlExec - b.ControlExec == 0 && a.Rally97Exec - b.Rally97Exec == 0 && a.TalentExec - b.TalentExec == 0
+            && a.HealCalls - b.HealCalls == 0 && a.HealActual - b.HealActual == 0 && a.EcCalls - b.EcCalls == 0 && a.EcActual - b.EcActual == 0
+            && a.EcMultiCalls - b.EcMultiCalls == 0 && a.EcMultiActual - b.EcMultiActual == 0 && a.SummonRuns - b.SummonRuns == 0 && a.Summoned - b.Summoned == 0;
+    }
+
+    static bool V19CtlAtomFrozen(V19CtlAtom b, V19CtlAtom a)
+    {
+        if (b == null || a == null) return false;
+        return a.Runs - b.Runs == 0 && a.Calls - b.Calls == 0 && a.VApplied - b.VApplied == 0 && a.VDeclined - b.VDeclined == 0 && a.VDrift - b.VDrift == 0
+            && a.Exec - b.Exec == 0 && a.Applied - b.Applied == 0 && a.Stunned - b.Stunned == 0 && a.Buffed - b.Buffed == 0 && a.Steps - b.Steps == 0 && a.Declined - b.Declined == 0 && a.Drift - b.Drift == 0
+            && a.ControlExec - b.ControlExec == 0 && a.Rally97Exec - b.Rally97Exec == 0 && a.TalentExec - b.TalentExec == 0
+            && a.HealCalls - b.HealCalls == 0 && a.HealActual - b.HealActual == 0 && a.EcCalls - b.EcCalls == 0 && a.EcActual - b.EcActual == 0
+            && a.EcMultiCalls - b.EcMultiCalls == 0 && a.EcMultiActual - b.EcMultiActual == 0 && a.SummonRuns - b.SummonRuns == 0 && a.Summoned - b.Summoned == 0;
+    }
+
+    /// <summary>只读计划诊断：v19 专属谓词/快照逐格 + 通用/旧 lane 面对此卡为空（不执行、不计数）。</summary>
+    static string V19Plan(CardDef c)
+    {
+        if (c == null) return "card=null";
+        var snaps = RuleCore.StructuredAtomControlStunSnapshotForTest(c);
+        var s = snaps != null && snaps.Length == 1 ? snaps[0] : null;
+        string snap = s == null ? "null"
+            : "lane=" + s.Lane + "/atom=" + s.Atom + "/kw=" + (s.Keyword ?? "null") + "/trig=" + s.TriggerNumber + "/ca=" + s.Ca + "/ta=" + s.Ta
+              + "/ab=" + s.AbilityIndex + "/lg=" + s.LogicIndex + "/enemy=" + s.EnemyUnits + "/hero=" + s.IncludeHero + "/minions=" + s.IncludeMinions + "/remnants=" + s.IncludeRemnants
+              + "/traits=" + s.TraitsFilter + "/excludeTrait=" + s.ExcludeTrait + "/maxTargets=" + s.MaxTargets + "/cond=" + s.ConditionsFilter + "/exCond=" + s.ExcludeCondition
+              + "/dormantBuffType=" + s.DormantBuffType + "/dormantTrait=" + s.DormantTrait + "/dormantTraitValue=" + s.DormantTraitValue
+              + "/pickTa=" + s.PickTargetsAffected + "/pickEnemy=" + s.PickEnemyUnits + "/pickHero=" + s.PickIncludeHero + "/pickMinions=" + s.PickIncludeMinions + "/pickRemnants=" + s.PickIncludeRemnants;
+        return "ownsControlStun=" + RuleCore.StructuredAtomOwnsControlStunForTest(c) + " snapshots=" + (snaps != null ? snaps.Length : -1) + " genericSnapshots=" + RuleCore.StructuredAtomSnapshotForTest(c).Length
+             + " oldHealFixedOwns=" + RuleCore.StructuredAtomOwnsHealFixedForTest(c) + " oldV13RallyOwns=" + RuleCore.StructuredAtomOwnsBodySingleAddTraitForTest(c) + " oldControlOwnsCard=" + RuleCore.StructuredControlOwnsCardForTest(c) + " snapshot=[" + snap + "]";
+    }
+
+    /// <summary>物理/其它关键词状态（不含 stun 三态字段）：用于「只多了 stun、其它一点没变」的逐字对比。</summary>
+    static string V19Phys(UnitState u)
+    {
+        if (u == null) return "unit=null";
+        var sb = new StringBuilder();
+        sb.Append(u.Name ?? "?").Append(" atk=").Append(u.Attack).Append(" rng=").Append(u.RangedAttack).Append(" arm=").Append(u.Armor).Append(" hp=").Append(u.Health).Append('/').Append(u.MaxHealth)
+          .Append(" alive=").Append(u.IsAlive ? 1 : 0).Append(" rem=").Append(u.IsRemnant ? 1 : 0).Append(" tmp=").Append(V12Tmp(u)).Append(" tr=").Append(u.TraitEffects != null ? u.TraitEffects.Count : -1).Append(" kw[");
+        if (u.Keywords != null) foreach (var kv in u.Keywords) { if (string.Equals(kv.Key, "stun", StringComparison.Ordinal)) continue; sb.Append(kv.Key).Append('=').Append(kv.Value).Append(','); }
+        sb.Append(']'); return sb.ToString();
+    }
+
+    static string V19TargetSnap(UnitState u)
+    {
+        if (u == null) return "unit=null";
+        return "id=" + (u.Card != null ? u.Card.Id : "?") + " name=" + (u.Name ?? "?") + " ownerSeat=" + u.OwnerSeat + " hp=" + u.Health + "/" + u.MaxHealth + " atk=" + u.Attack + " rng=" + u.RangedAttack + " armour=" + u.Armor
+             + " alive=" + (u.IsAlive ? 1 : 0) + " remnant=" + (u.IsRemnant ? 1 : 0) + " isWarlord=" + (u.IsWarlord ? 1 : 0)
+             + " hasStun=" + (u.Has("stun") ? 1 : 0) + " kwStun=" + u.KwValue("stun") + " isStunned=" + (u.IsStunned ? 1 : 0) + " stunAtStart=" + (u.StunnedAtStartOfTurn ? 1 : 0)
+             + " tempBuffs=" + V12Tmp(u) + " traitEffects=" + (u.TraitEffects != null ? u.TraitEffects.Count : -1) + " v19Phys[" + V19Phys(u) + "] v6[" + V6Snap(u) + "]";
+    }
+
+    static int V19CtlCountEvents(BattleContext ctx, int from, string needle)
+    {
+        if (ctx == null || ctx.Events == null || string.IsNullOrEmpty(needle)) return 0;
+        int n = 0;
+        for (int i = Math.Max(0, from); i < ctx.Events.Count; i++) { string s = ctx.Events[i]; if (s != null && s.IndexOf(needle, StringComparison.Ordinal) >= 0) n++; }
+        return n;
+    }
+
+    static string V19CtlPoolList(BattleContext ctx, List<UnitState> pool)
+    {
+        if (pool == null) return "null";
+        var sb = new StringBuilder();
+        sb.Append("count=").Append(pool.Count).Append('[');
+        for (int i = 0; i < pool.Count; i++)
+        {
+            if (i > 0) sb.Append(", ");
+            var u = pool[i];
+            if (u == null) { sb.Append('#').Append(i).Append(" null"); continue; }
+            int slot = u.OwnerSeat >= 0 && u.OwnerSeat <= 1 ? SlotOf(ctx, u.OwnerSeat, u) : -1;
+            sb.Append('#').Append(i).Append(" owner=").Append(u.OwnerSeat).Append(" slot=").Append(slot).Append(" id=").Append(u.Card != null ? u.Card.Id : "?").Append(" name=").Append(u.Name ?? "?")
+              .Append(" atk=").Append(u.Attack).Append(" hp=").Append(u.Health).Append('/').Append(u.MaxHealth).Append(" alive=").Append(u.IsAlive ? 1 : 0).Append(" remnant=").Append(u.IsRemnant ? 1 : 0).Append(" stun=").Append(u.Has("stun") ? 1 : 0);
+        }
+        sb.Append(']'); return sb.ToString();
+    }
+
+    // ── v19 真 Player 定向核心（GSC21 / SAU17 / 可选 SAU17 敌方督军）────────────────────────────────────────────────────
+    static IEnumerator RunAtomV19CtlStun(BattleDriver drv, string fx, string cardId, bool targetHero)
+    {
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx.IsOver) { E(fx + ": battle over before setup"); yield break; }
+        var def = FindCard(cardId);
+        if (def == null) { E(fx + ": CardDatabase 找不到 " + cardId); yield break; }
+        RaiseEnergy(ctx, me);
+        V19CtlAtom cOpening = V19CtlAtomNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " attack=" + def.Attack + " ranged=" + def.RangedAttack + " health=" + def.Health + " targeted=" + def.Targeted + " desc=" + (def.Desc ?? ""));
+        L(fx + " planReadOnly: " + V19Plan(def));
+        L(fx + " oldParseWholeDesc: " + V10OldParse(def) + " (只读诊断；两段式目标池由产品 PlayTargetPool→TriggerOps(Rally) 旧正文规格→卡级 cardTargetCriteria 决定)");
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        if (wMy == null || wFoe == null) { E(fx + ": opening warlord null me=" + (wMy != null) + " foe=" + (wFoe != null) + " ⇒ 如实中止"); yield break; }
+        int cleared = V11ClearMinions(ctx);
+        UnitState target = null; int targetSlot = -1; string targetKind; string targetCardId; string injectNote;
+        if (targetHero)
+        {
+            targetSlot = BoardSpec.WarlordSlot; target = wFoe; targetKind = "enemyWarlord"; targetCardId = wFoe.Card != null ? wFoe.Card.Id : "HERO"; injectNote = "realOpeningWarlord_noInjection";
+        }
+        else
+        {
+            targetSlot = BoardSpec.WarlordSlot + 2; targetCardId = "SW5";
+            var tgtDef = FindCard(targetCardId);
+            if (tgtDef == null) { E(fx + ": CardDatabase 找不到真敌方见证 " + targetCardId + " ⇒ 如实中止"); yield break; }
+            target = V11InjectEnemyUnit(ctx, foe, targetSlot, tgtDef);
+            targetKind = "enemyUnitNotWarlord"; injectNote = "fixtureOnlyInjectRealCardDatabaseSW5_HuntingWolf_directEngineBoard_notEnemyPlay_noEventsNoRNG";
+        }
+        if (target == null) { E(fx + ": 敌方目标预备失败 targetHero=" + targetHero + " slot=" + targetSlot + " ⇒ 如实中止"); yield break; }
+        string my0 = V6Snap(wMy), foe0 = V6Snap(wFoe), targetPhys0 = V19Phys(target), targetSnap0 = V19TargetSnap(target);
+        int tHp0 = target.Health, tMax0 = target.MaxHealth, tAtk0 = target.Attack, tRng0 = target.RangedAttack, tArm0 = target.Armor, tTmp0 = V12Tmp(target), tTrait0 = target.TraitEffects != null ? target.TraitEffects.Count : -1;
+        bool targetBaseOk = target.IsAlive && !target.IsRemnant && target.OwnerSeat == foe && !target.Has("stun") && !target.IsStunned && target.KwValue("stun") == 0 && (targetHero == target.IsWarlord);
+        if (!targetBaseOk) { E(fx + "_NOT_HIT_TARGET_BASELINE: 敌方目标基线不符（应存活/非残骸/owner=foe/未晕/种类与 targetHero 一致）；实际[" + targetSnap0 + "] ⇒ 如实中止"); yield break; }
+        int ownUnitsBefore = V15UnitCount(ctx, me), foeUnitsBefore = V15UnitCount(ctx, foe);
+        L(fx + " setup: clearedMinions=" + cleared + " mySeat=" + me + " foeSeat=" + foe + " turn=" + ctx.Turn + " active=" + ctx.Active + " energy=" + ctx.Players[me].Energy + "/" + ctx.Players[me].MaxEnergy + " targetKind=" + targetKind + " targetSlot=" + targetSlot + " targetCard=" + targetCardId + " targetName=" + (target.Name ?? "?") + " inject=" + injectNote);
+        L(fx + " targetBaseline[" + targetSnap0 + "] myWarlord[" + my0 + "] foeWarlord[" + foe0 + "] ownUnits=" + ownUnitsBefore + " foeUnits=" + foeUnitsBefore + " countersOpening[" + V19CtlAtomText(cOpening) + "] (delta-based; fresh process expected all 0)");
+        L(fx + " boardBaseline:" + V6Board(ctx));
+        // ① 真手牌注入可见 GSC21/SAU17 → RefreshAll → 手牌视图 → 两段式第一击：拖到空己方格 → 进等点目标态（产品 TryBeginPlayTargetPick→pool 非空）。
+        var inst = AddToHand(ctx, me, def);
+        drv.RefreshAll();
+        int viewIdx = Gof72UiFindView(drv, inst);
+        CardView viewObj = viewIdx >= 0 ? drv.HandViewsForTest[viewIdx] : null;
+        string views = Gof72UiViewSig(drv); int cardViews = Gof72UiCountViewsOfInst(drv, inst);
+        int eBeforeDrop = ctx.Players[me].Energy, hBeforeDrop = ctx.Players[me].Hand.Count, rng0 = ctx.RandomNumbersIndex;
+        int dropSlot = -1; for (int s = 0; s < BoardSpec.Size; s++) { if (s == BoardSpec.WarlordSlot) continue; if (ctx.Players[me].Board[s] == null) { dropSlot = s; break; } }
+        var poolPreview = drv.PlayTargetPoolForTest(def);
+        bool poolPreviewHasTarget = poolPreview != null && poolPreview.Contains(target);
+        bool poolPreviewHasFoeWarlord = poolPreview != null && poolPreview.Contains(wFoe);
+        V19CtlAtom cBefore = V19CtlAtomNow();
+        L(fx + " playStage1: card=" + cardId + " engineHandIdx=" + ctx.Players[me].Hand.IndexOf(inst) + " handViewIdx=" + viewIdx + " viewExists=" + (viewObj != null) + " cardViewsForInst=" + cardViews + " handViews=" + views + " energyBefore=" + eBeforeDrop + " handCountBefore=" + hBeforeDrop + " dropRequestedSlot=" + dropSlot + " targetOwner=" + foe + " targetSlot=" + targetSlot + " rngBefore=" + rng0 + " countersBefore[" + V19CtlAtomText(cBefore) + "] poolPreview=[" + V19CtlPoolList(ctx, poolPreview) + "] poolPreviewHasTarget=" + poolPreviewHasTarget + " poolPreviewHasFoeWarlord=" + poolPreviewHasFoeWarlord);
+        if (viewIdx < 0 || viewObj == null) { E(fx + "_NOT_HIT_NO_HAND_VIEW: AddToHand(" + cardId + ")+drv.RefreshAll() 后手牌视图找不到该实例；views=" + views + " ⇒ 中止"); yield break; }
+        if (dropSlot < 0) { E(fx + ": no empty own slot for " + cardId + " drop ⇒ 中止"); yield break; }
+        bool dropRet = drv.SimulateCardDroppedForTest(viewIdx, dropSlot);
+        yield return new WaitForSeconds(0.3f);
+        bool awaiting = drv.AwaitingPlayTarget;
+        V19CtlAtom cDrop = V19CtlAtomNow();
+        int eDrop = ctx.Players[me].Energy, hDrop = ctx.Players[me].Hand.Count;
+        bool instStillInHand = Gof72UiInHand(ctx, me, inst);
+        var pool = drv.PlayTargetPoolForTest(def);
+        bool poolHasTargetAtWait = pool != null && pool.Contains(target);
+        bool poolHasHeroAtWait = pool != null && pool.Contains(wFoe);
+        bool poolHasFriendlyWarlordAtWait = pool != null && pool.Contains(wMy);
+        bool stage1Ok = dropRet && awaiting && eDrop == eBeforeDrop && hDrop == hBeforeDrop && instStillInHand && V19CtlAtomFrozen(cBefore, cDrop) && poolHasTargetAtWait;
+        L(fx + "_WAITING_TARGET dropReturn=" + dropRet + " awaiting=" + awaiting + " energy=" + eBeforeDrop + "→" + eDrop + " handCount=" + hBeforeDrop + "→" + hDrop + " instStillInEngineHand=" + instStillInHand + " pool=[" + V19CtlPoolList(ctx, pool) + "] poolHasTarget=" + poolHasTargetAtWait + " poolHasFoeWarlord=" + poolHasHeroAtWait + " poolHasFriendlyWarlord=" + poolHasFriendlyWarlordAtWait + " recordAfterDrop[" + V19CtlAtomText(cDrop) + "] deltaAfterDrop[" + V19CtlAtomDelta(cBefore, cDrop) + "] stage1Ok=" + stage1Ok);
+        if (!dropRet || !awaiting) { E(fx + "_NOT_HIT_ENTER_WAIT: " + cardId + " targeted=1 单位真手牌拖落后未进等点目标态；dropReturn=" + dropRet + " awaiting=" + awaiting + " poolCount=" + (pool != null ? pool.Count : -1) + " oldParseWholeDesc={" + V10OldParse(def) + "} events=" + EventsSince(ctx, ctx.Events.Count - 6) + " ⇒ 如实中止，不伪造读数"); yield break; }
+        if (!stage1Ok) { E(fx + "_NOT_HIT_WAIT_MISMATCH: " + cardId + " 等目标态应未扣费/仍在手/池含目标/零计数；实际 energy=" + eBeforeDrop + "→" + eDrop + " hand=" + hBeforeDrop + "→" + hDrop + " inHand=" + instStillInHand + " poolHasTarget=" + poolHasTargetAtWait + " delta[" + V19CtlAtomDelta(cBefore, cDrop) + "] ⇒ 中止"); yield break; }
+        // ② 产品两段式第二击：点定真实敌方部队/敌方督军实际槽 → _chosenTargetForNextPlay=target → 真 PlayCard(chosen) → 部署 + Rally → v19 → CtlStunOne。
+        var beforePickUnits = new List<UnitState>(); for (int s = 0; s < BoardSpec.Size; s++) { var bu = ctx.Players[me].Board[s]; if (bu != null) beforePickUnits.Add(bu); }
+        int evCast = ctx.Events.Count;
+        V19CtlAtom c0 = V19CtlAtomNow();
+        int eBeforePick = ctx.Players[me].Energy, hBeforePick = ctx.Players[me].Hand.Count, cardsPlayed0 = drv.CardsPlayedThisTurn;
+        L(fx + " playStage2: SimulatePlayTargetPickForTest(owner=" + foe + ", slot=" + targetSlot + " → chosen=" + (target.Name ?? "?") + ") energyBefore=" + eBeforePick + " handCount=" + hBeforePick + " cardsPlayedBefore=" + cardsPlayed0 + " rng=" + ctx.RandomNumbersIndex + " countersBeforePick[" + V19CtlAtomText(c0) + "]");
+        bool pickRet = drv.SimulatePlayTargetPickForTest(foe, targetSlot);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        V19CtlAtom c1 = V19CtlAtomNow();
+        int rng1 = ctx.RandomNumbersIndex, eAfter = ctx.Players[me].Energy, hAfter = ctx.Players[me].Hand.Count, cardsPlayed1 = drv.CardsPlayedThisTurn;
+        bool awaitAfter = drv.AwaitingPlayTarget;
+        string atomCast = AtomEngineEvents(ctx, evCast);
+        UnitState carrier = null; int carrierSlot = -1;
+        for (int s = 0; s < BoardSpec.Size; s++) { var bu = ctx.Players[me].Board[s]; if (bu != null && bu.Card != null && bu.Card.Id == cardId && !beforePickUnits.Contains(bu)) { carrier = bu; carrierSlot = s; break; } }
+        bool landedOk = carrier != null && carrierSlot >= 0 && carrierSlot != BoardSpec.WarlordSlot && ReferenceEquals(ctx.Players[me].Board[carrierSlot], carrier);
+        bool costOk = eAfter == eBeforePick - def.Cost;
+        bool handOk = hAfter == hBeforePick - 1 && !Gof72UiInHand(ctx, me, inst);
+        bool cardsPlayedOk = cardsPlayed1 == cardsPlayed0 + 1;
+        int playCode = (pickRet && !awaitAfter && landedOk && costOk && handOk && cardsPlayedOk) ? RuleCodes.OK : -1;   // 两段式 API 只回 bool；由真落地/真扣费/手牌−1/已出牌计数+1 推得引擎接受（非直读返回值）
+        bool carrierOk = carrier != null && carrier.IsAlive && carrier.Card != null && carrier.Card.Id == cardId && carrier.OwnerSeat == me && carrier.Attack == 4 && carrier.RangedAttack == 3 && carrier.Armor == 0 && carrier.Health == 5 && carrier.MaxHealth == 5 && carrier.Has(KeywordTable.Rally) && !carrier.Has("stun") && carrier.KwValue("stun") == 0 && !carrier.IsStunned && V12Tmp(carrier) == 0 && carrier.TraitEffects != null && carrier.TraitEffects.Count == 0;
+        bool targetStunOk = target.IsAlive && target.Has("stun") && target.KwValue("stun") == 1 && target.IsStunned && !target.StunnedAtStartOfTurn && target.OwnerSeat == foe && target.IsRemnant == false;
+        bool targetPhysSame = String.Equals(V19Phys(target), targetPhys0, StringComparison.Ordinal);
+        bool myWarlordSame = String.Equals(V6Snap(wMy), my0, StringComparison.Ordinal);
+        bool foeWarlordSame = targetHero || String.Equals(V6Snap(wFoe), foe0, StringComparison.Ordinal);
+        bool othersSame = myWarlordSame && foeWarlordSame && targetPhysSame;
+        bool boardCountOk = V15UnitCount(ctx, me) == ownUnitsBefore + 1 && V15UnitCount(ctx, foe) == foeUnitsBefore;
+        bool rngSame = rng1 == rng0;
+        bool deltaOk = V19CtlAtomDeltaOk(c0, c1);
+        string pref = "原子引擎[Stun]·" + cardId + "·rally";
+        string sumNeedle = pref + "：v19 点定眩晕结算完成 1 步（fired=1 runs=" + c1.Runs + " calls=" + c1.Calls + " applied=" + c1.VApplied + " declined=" + c1.VDeclined + " drift=" + c1.VDrift + "）";
+        bool atomTextOk = atomCast.IndexOf(pref + "：`chosenAbility 130`（stun）⇒ " + (target.Name ?? "?"), StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "：trigger 0 → ca130 Stun（control_stun_targeted · ta30 点定 chosen", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("⇒ 唯一原语 CtlStunOne 返回真：" + (target.Name ?? "?"), StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(sumNeedle, StringComparison.Ordinal) >= 0
+            && V13Occurrences(atomCast, "原子引擎[") == 3;
+        int oldStunLogs = V19CtlCountEvents(ctx, evCast, "RALLY：「Stun an enemy」眩晕了");
+        int old36Logs = V19CtlCountEvents(ctx, evCast, "按原版 `targetCriteria` 36 格筛");
+        bool oldRouteQuiet = oldStunLogs == 0 && old36Logs == 0;
+        bool afterOk = pickRet && !awaitAfter && landedOk && costOk && handOk && cardsPlayedOk && carrierOk && targetStunOk && targetPhysSame && othersSame && boardCountOk && rngSame && deltaOk && atomTextOk && oldRouteQuiet;
+        string targetAfter = V19TargetSnap(target), carrierAfter = V6Snap(carrier);
+        L(fx + "_AFTER_PLAY playCode=" + playCode + " playCodeNote=derived_from_pickReturn_landed_cost_hand_cardsPlayedDelta pickReturn=" + pickRet + " awaitingAfterPick=" + awaitAfter + " landedSlot=" + carrierSlot + " dropRequestedSlot=" + dropSlot + " cost=" + def.Cost + " costPaid=" + (eBeforePick - eAfter) + " energy=" + eBeforePick + "→" + eAfter + " handCount=" + hBeforePick + "→" + hAfter + " cardsPlayedThisTurn=" + cardsPlayed0 + "→" + cardsPlayed1 + " rngBefore=" + rng0 + " rngAfter=" + rng1 + " rngSame=" + rngSame + " carrier[" + carrierAfter + "] target[" + targetAfter + "]");
+        L(fx + "_AFTER_PLAY_STATE targetKind=" + targetKind + " targetCard=" + targetCardId + " targetSlot=" + targetSlot + " targetBefore[" + targetSnap0 + "] targetAfter[" + targetAfter + "] myWarlordBefore[" + my0 + "] myWarlordAfter[" + V6Snap(wMy) + "] foeWarlordBefore[" + foe0 + "] foeWarlordAfter[" + V6Snap(wFoe) + "] carrierAfter[" + carrierAfter + "] ownUnits=" + ownUnitsBefore + "→" + V15UnitCount(ctx, me) + " foeUnits=" + foeUnitsBefore + "→" + V15UnitCount(ctx, foe));
+        L(fx + "_AFTER_PLAY_COUNTERS deltaOk=" + deltaOk + " v19RunsDelta=" + (c1.Runs - c0.Runs) + " v19CallsDelta=" + (c1.Calls - c0.Calls) + " v19AppliedDelta=" + (c1.VApplied - c0.VApplied) + " v19DeclinedDelta=" + (c1.VDeclined - c0.VDeclined) + " v19DriftDelta=" + (c1.VDrift - c0.VDrift) + " oldAtomExecDelta=" + (c1.Exec - c0.Exec) + " oldAtomStepsDelta=" + (c1.Steps - c0.Steps) + " oldAtomStunnedDelta=" + (c1.Stunned - c0.Stunned) + " oldAtomAppliedDelta=" + (c1.Applied - c0.Applied) + " oldAtomBuffedDelta=" + (c1.Buffed - c0.Buffed) + " oldAtomDeclinedDelta=" + (c1.Declined - c0.Declined) + " oldAtomDriftDelta=" + (c1.Drift - c0.Drift) + " oldControlExecDelta=" + (c1.ControlExec - c0.ControlExec) + " oldRally97ExecDelta=" + (c1.Rally97Exec - c0.Rally97Exec) + " oldTalentGrantExecDelta=" + (c1.TalentExec - c0.TalentExec) + " countersBefore[" + V19CtlAtomText(c0) + "] countersAfterPlay[" + V19CtlAtomText(c1) + "] deltaAfterPlay[" + V19CtlAtomDelta(c0, c1) + "]");
+        L(fx + " atomEventsAfterPlay:" + atomCast);
+        L(fx + " boardAfter:" + V6Board(ctx));
+        if (!pickRet || awaitAfter) E(fx + "_NOT_HIT_PICK_REJECTED: 点定合法目标 " + targetCardId + "@slot" + targetSlot + " 期望 pickReturn=true 且 Awaiting=false；实际 pickReturn=" + pickRet + " awaiting=" + awaitAfter + " energy=" + eBeforePick + "→" + eAfter + " counters[" + V19CtlAtomText(c1) + "]");
+        if (!landedOk || !costOk || !handOk || !cardsPlayedOk) E(fx + "_NOT_HIT_DEPLOY_OR_COST: 期望 " + cardId + " 真部署落场、扣" + def.Cost + "费 energy=" + eBeforePick + "→" + (eBeforePick - def.Cost) + "、手牌−1、CardsPlayedThisTurn+1；实际 landedSlot=" + carrierSlot + " energy=" + eBeforePick + "→" + eAfter + " hand=" + hBeforePick + "→" + hAfter + " cardsPlayed=" + cardsPlayed0 + "→" + cardsPlayed1);
+        if (!carrierOk) E(fx + "_NOT_HIT_CARRIER_STATE: " + cardId + " 落场应为 base 4/3/0/5 存活、owner=" + me + "、静态 rally、自身无 stun、无 TempBuff/TraitEffects；实际[" + carrierAfter + "]");
+        if (!targetStunOk) E(fx + "_NOT_HIT_TARGET_STUN: 期望目标 " + targetCardId + " 存活且 Has(stun)=true KwValue(stun)=1 IsStunned=true StunnedAtStartOfTurn=false 非残骸；实际[" + targetAfter + "]");
+        if (!targetPhysSame) E(fx + "_NOT_HIT_TARGET_PHYS: 除 stun 关键词外目标血量/攻/远/甲/存活/残骸/其它关键词/Temp/TraitRecs 应逐字不变；beforePhys[" + targetPhys0 + "] afterPhys[" + V19Phys(target) + "]");
+        if (!myWarlordSame || !foeWarlordSame) E(fx + "_NOT_HIT_WARLORDS_CHANGED: 非目标的己方督军/（部队目标场景）敌方督军应逐字不变；actual mySame=" + myWarlordSame + " foeSame=" + foeWarlordSame);
+        if (!boardCountOk) E(fx + "_NOT_HIT_BOARD_COUNT: 期望己方单位数+1(只多载体)、敌方单位数不变；实际 own " + ownUnitsBefore + "→" + V15UnitCount(ctx, me) + " foe " + foeUnitsBefore + "→" + V15UnitCount(ctx, foe));
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: v19 0 RNG；期望两段式出牌+触发 RNG 索引不变；实际 " + rng0 + "→" + rng1);
+        if (!deltaOk) E(fx + "_NOT_HIT_COUNTERS: 期望 v19 runs+1 calls+1 applied+1 declined0 drift0；旧 _atomKit 七计数/旧 Control/Rally97/TalentGrant/HealFixed/EC/EcMulti/SummonFixed 全部 delta0；实际 delta[" + V19CtlAtomDelta(c0, c1) + "]");
+        if (!atomTextOk) E(fx + "_NOT_HIT_ATOM_TEXT: 期望恰3条原子日志（CtlStunOne 返回真 + v19 step trigger0 ca130 control_stun_targeted + v19 summary fired=1）且含前缀 " + pref + "；实际见 atomEventsAfterPlay");
+        if (!oldRouteQuiet) E(fx + "_NOT_HIT_OLD_ROUTE_DOUBLE: 期望旧正文 `RALLY：「Stun an enemy」眩晕了` 0 条、旧 SAU17 `按原版 targetCriteria 36 格筛` 0 条（单 owner 不双发）；实际 oldStunLogs=" + oldStunLogs + " old36Logs=" + old36Logs);
+        L(fx + "_RESULT fixture=" + fx + " scenario=" + (targetHero ? "SAU17_HERO_OPTIONAL" : "CORE_MINION") + " card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " hiddenCardInjected=0 twoStagePick=1"
+            + " playCode=" + playCode + " playCodeNote=derived_from_pickReturn_landed_cost_hand_cardsPlayedDelta pickReturn=" + pickRet + " awaitingAtDrop=" + awaiting + " awaitingAfterPick=" + awaitAfter + " dropSlot=" + dropSlot + " landedSlot=" + carrierSlot + " carrierSlot=" + carrierSlot
+            + " energyBefore=" + eBeforeDrop + " energyBeforePick=" + eBeforePick + " energyAfter=" + eAfter + " costPaid=" + (eBeforePick - eAfter) + " handCountBefore=" + hBeforeDrop + " handCountBeforePick=" + hBeforePick + " handCountAfter=" + hAfter + " cardsPlayedBefore=" + cardsPlayed0 + " cardsPlayedAfter=" + cardsPlayed1 + " cardsPlayedDelta=" + (cardsPlayed1 - cardsPlayed0)
+            + " targetKind=" + targetKind + " targetCard=" + targetCardId + " targetName=" + (target.Name ?? "?") + " targetOwner=" + foe + " targetSlot=" + targetSlot + " targetInjected=" + (!targetHero) + " injectNote=" + injectNote
+            + " expectedV19RunsDelta=1 expectedV19CallsDelta=1 expectedV19AppliedDelta=1 expectedV19DeclinedDelta=0 expectedV19DriftDelta=0 expectedOldAtomDelta=0 expectedOldOwnersDelta=0"
+            + " v19RunsDelta=" + (c1.Runs - c0.Runs) + " v19CallsDelta=" + (c1.Calls - c0.Calls) + " v19AppliedDelta=" + (c1.VApplied - c0.VApplied) + " v19DeclinedDelta=" + (c1.VDeclined - c0.VDeclined) + " v19DriftDelta=" + (c1.VDrift - c0.VDrift)
+            + " oldAtomExecDelta=" + (c1.Exec - c0.Exec) + " oldAtomStepsDelta=" + (c1.Steps - c0.Steps) + " oldAtomAppliedDelta=" + (c1.Applied - c0.Applied) + " oldAtomStunnedDelta=" + (c1.Stunned - c0.Stunned) + " oldAtomBuffedDelta=" + (c1.Buffed - c0.Buffed) + " oldAtomDeclinedDelta=" + (c1.Declined - c0.Declined) + " oldAtomDriftDelta=" + (c1.Drift - c0.Drift)
+            + " oldControlExecDelta=" + (c1.ControlExec - c0.ControlExec) + " oldRally97ExecDelta=" + (c1.Rally97Exec - c0.Rally97Exec) + " oldTalentGrantExecDelta=" + (c1.TalentExec - c0.TalentExec) + " oldHealFixedCallsDelta=" + (c1.HealCalls - c0.HealCalls) + " oldHealFixedActualDelta=" + (c1.HealActual - c0.HealActual) + " oldEcHealCallsDelta=" + (c1.EcCalls - c0.EcCalls) + " oldEcHealedActualDelta=" + (c1.EcActual - c0.EcActual) + " oldEcMultiHealCallsDelta=" + (c1.EcMultiCalls - c0.EcMultiCalls) + " oldEcMultiHealActualDelta=" + (c1.EcMultiActual - c0.EcMultiActual) + " oldSummonFixedRunsDelta=" + (c1.SummonRuns - c0.SummonRuns) + " oldSummonFixedSummonedDelta=" + (c1.Summoned - c0.Summoned)
+            + " targetHasStun=" + (target.Has("stun") ? 1 : 0) + " targetKwStun=" + target.KwValue("stun") + " targetIsStunned=" + (target.IsStunned ? 1 : 0) + " targetStunnedAtStart=" + (target.StunnedAtStartOfTurn ? 1 : 0) + " targetAlive=" + (target.IsAlive ? 1 : 0) + " targetPhysUnchanged=" + targetPhysSame + " targetStunOk=" + targetStunOk
+            + " carrierOk=" + carrierOk + " landedOk=" + landedOk + " costOk=" + costOk + " handOk=" + handOk + " cardsPlayedOk=" + cardsPlayedOk + " othersSame=" + othersSame + " boardCountOk=" + boardCountOk + " rngBefore=" + rng0 + " rngAfter=" + rng1 + " rngSame=" + rngSame + " deltaOk=" + deltaOk + " atomTextOk=" + atomTextOk + " oldStunLogs=" + oldStunLogs + " old36Logs=" + old36Logs + " oldRouteQuiet=" + oldRouteQuiet + " afterPlayOk=" + afterOk
+            + " countersBefore[" + V19CtlAtomText(cBefore) + "] recordAfterDrop[" + V19CtlAtomText(cDrop) + "] countersAfterPlay[" + V19CtlAtomText(c1) + "] deltaAfterPlay[" + V19CtlAtomDelta(c0, c1) + "]"
+            + " targetBefore[" + targetSnap0 + "] targetAfter[" + targetAfter + "] carrierAfter[" + carrierAfter + "] myWarlordBefore[" + my0 + "] myWarlordAfter[" + V6Snap(wMy) + "] foeWarlordBefore[" + foe0 + "] foeWarlordAfter[" + V6Snap(wFoe) + "]"
+            + " atomEventsAfterPlay=[" + atomCast + "] NOTE=v19_control_stun_targeted_realVisibleHand_twoStagePick_realChosenEnemy_fixturePrep_onlyRaiseEnergy20_clearMinions_injectRealSW5_orUseOpeningFoeWarlord_noDirectInternalCall");
+        L(fx + " countersText=[" + V19CtlAtomText(V19CtlAtomNow()) + "] atomCountersText=" + RuleCore.StructuredAtomCountersForTest);
+    }
+
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+    //  会话502 · 原子引擎 v20 lane `codex145_unit_atoms`（trigger145 Codex 单位整卡首波 · 6卡9行）真 Player 定向 L2 夹具
+    //  范围：仅新增 5 个 case（ATOM_V20_CODEX_UM3 / UM96 / UM29 / UM26 / UM68）＋可选边界 ATOM_V20_CODEX_UM68_NOVEH
+    //        ＋本段 V20* 私有只读 helper/IEnumerator；⛔ 不改任何既有 case/helper/产品源码/truth/RNG。
+    //  认领：UM3|normal|0|0 · UM26|normal|0|0 · UM26|normal|0|1 · UM29|normal|1|0 · UM29|normal|1|1 · UM68|normal|0|0 · UM68|normal|0|1 · UM87|normal|1|0 · UM96|normal|0|0。
+    //  本段实跑范围：前五卡（UM3/UM96/UM29/UM26/UM68）核心 POS ＋ UM96 同局第二次触发（1 费真实非 Codex AM67 花光最后 1 点）＋ UM68 无载具边界。
+    //  ⛔ UM87（Roboute Guilliman）本段**不写**：真 Player 夹具入口已在既有 BattleDriver/战斗中途，没有换 P0 督军/hero 重开的现成 helper；
+    //     直接改 Ps.Warlord/Board[WarlordSlot] 属高风险侵入式状态改写，交给主对话用独立新局/产品既有换将入口另派；本文件不伪造英雄场景。
+    //  自然路径：EnsureMyTurn → RaiseEnergy(20) → 夹具仅设 Energy=卡实付印费(2/4/9/7/3)、V11ClearMinions、V18ClearOwnHand、可选 V11InjectEnemyUnit 真 CardFact 见证
+    //            → V12PlayUnit（AddToHand 真 CardInstance → drv.SimulatePlay(idx,0) → LocalAct → RuleCore.PlayCard 真扣费/落场 → 付完 Energy==0 且 Cost≥1 →
+    //              CheckCodex → FireTriggerAt("codex") → ExecuteStructuredPilotKeyword → Atom v20）。⛔ 不直调任何 TryExecute*ForTest/内部执行体。
+    //  计数：V20AtomNow/Text/Delta 含 v20 独立 10 计数（v20Runs/v20Steps/v20Hits/v20Declined/v20Drift/v20HealCalls/v20HealActual/v20StatHits/v20TraitHits/v20DrawCalls）
+    //        ＋旧 `_atomKit` 7 计数（executions/applied/stunned/buffed/steps/declined/drift）＋旧 v14/v15/v16/v17/v19/v18/旧 Codex145/TalentGrant 只读计数。
+    //        结果行只出现一次 `countersBefore[` 与唯一最终 `countersAfterPlay[`；UM96 首次触发后的中间快照叫 `recordAfterFirst[...]`，不是 countersAfter*。
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+
+    sealed class V20Atom
+    {
+        public int Runs, Steps, Hits, Declined, Drift, HealCalls, HealActual, StatHits, TraitHits, DrawCalls;
+        public int Exec, Applied, Stunned, Buffed, OldSteps, OldDeclined, OldDrift;
+        public int HfCalls, HfActual, EcCalls, EcActual, MultiCalls, MultiActual, SummonRuns, Summoned, CodexExec, CodexTmpl, CtlRuns, CtlCalls, CtlApplied, CtlDeclined, CtlDrift, CostCasts, CostPinned, TExec;
+    }
+
+    static V20Atom V20AtomNow()
+    {
+        return new V20Atom
+        {
+            Runs = RuleCore.StructuredAtomCodex145RunsForTest, Steps = RuleCore.StructuredAtomCodex145StepsForTest, Hits = RuleCore.StructuredAtomCodex145HitsForTest,
+            Declined = RuleCore.StructuredAtomCodex145DeclinedForTest, Drift = RuleCore.StructuredAtomCodex145DriftRejectsForTest,
+            HealCalls = RuleCore.StructuredAtomCodex145HealCallsForTest, HealActual = RuleCore.StructuredAtomCodex145HealActualForTest,
+            StatHits = RuleCore.StructuredAtomCodex145StatHitsForTest, TraitHits = RuleCore.StructuredAtomCodex145TraitHitsForTest, DrawCalls = RuleCore.StructuredAtomCodex145DrawCallsForTest,
+            Exec = RuleCore.StructuredAtomExecutionsForTest, Applied = RuleCore.StructuredAtomAppliedForTest, Stunned = RuleCore.StructuredAtomStunnedForTest,
+            Buffed = RuleCore.StructuredAtomBuffedForTest, OldSteps = RuleCore.StructuredAtomStepsForTest, OldDeclined = RuleCore.StructuredAtomDeclinedForTest, OldDrift = RuleCore.StructuredAtomDriftRejectsForTest,
+            HfCalls = RuleCore.StructuredAtomHealFixedCallsForTest, HfActual = RuleCore.StructuredAtomHealFixedActualForTest,
+            EcCalls = RuleCore.StructuredAtomEcHealCallsForTest, EcActual = RuleCore.StructuredAtomEcHealActualForTest,
+            MultiCalls = RuleCore.StructuredAtomEcMultiHealCallsForTest, MultiActual = RuleCore.StructuredAtomEcMultiHealActualForTest,
+            SummonRuns = RuleCore.StructuredAtomSummonFixedRunsForTest, Summoned = RuleCore.StructuredAtomSummonFixedSummonedForTest,
+            CodexExec = RuleCore.StructuredCodex145ExecutionsForTest, CodexTmpl = RuleCore.StructuredCodex145TemplateTriggersForTest,
+            CtlRuns = RuleCore.StructuredAtomControlStunRunsForTest, CtlCalls = RuleCore.StructuredAtomControlStunCallsForTest, CtlApplied = RuleCore.StructuredAtomControlStunAppliedForTest,
+            CtlDeclined = RuleCore.StructuredAtomControlStunDeclinedForTest, CtlDrift = RuleCore.StructuredAtomControlStunDriftRejectsForTest,
+            CostCasts = RuleCore.StructuredAtomCostReduceCastsForTest, CostPinned = RuleCore.StructuredAtomCostReducePinnedForTest,
+            TExec = RuleCore.StructuredTalentGrantExecutionsForTest,
+        };
+    }
+
+    static string V20AtomText(V20Atom c)
+    {
+        if (c == null) return "null";
+        return "v20Runs=" + c.Runs + " v20Steps=" + c.Steps + " v20Hits=" + c.Hits + " v20Declined=" + c.Declined + " v20Drift=" + c.Drift
+             + " v20HealCalls=" + c.HealCalls + " v20HealActual=" + c.HealActual + " v20StatHits=" + c.StatHits + " v20TraitHits=" + c.TraitHits + " v20DrawCalls=" + c.DrawCalls
+             + " executions=" + c.Exec + " applied=" + c.Applied + " stunned=" + c.Stunned + " buffed=" + c.Buffed + " steps=" + c.OldSteps + " declined=" + c.OldDeclined + " drift=" + c.OldDrift
+             + " healFixedCalls=" + c.HfCalls + " healFixedActual=" + c.HfActual + " ecHealCalls=" + c.EcCalls + " ecHealedActual=" + c.EcActual + " ecMultiHealCalls=" + c.MultiCalls + " ecMultiHealActual=" + c.MultiActual
+             + " summonFixedRuns=" + c.SummonRuns + " summonFixedSummoned=" + c.Summoned + " codex145Executions=" + c.CodexExec + " codex145TemplateTriggers=" + c.CodexTmpl
+             + " controlRuns=" + c.CtlRuns + " controlCalls=" + c.CtlCalls + " controlApplied=" + c.CtlApplied + " controlDeclined=" + c.CtlDeclined + " controlDrift=" + c.CtlDrift
+             + " costReduceCasts=" + c.CostCasts + " costReducePinned=" + c.CostPinned + " talentGrantExecutions=" + c.TExec;
+    }
+
+    static string V20AtomDelta(V20Atom b, V20Atom a)
+    {
+        if (b == null || a == null) return "null";
+        return "v20Runs" + Gof72UiSigned(a.Runs - b.Runs) + " v20Steps" + Gof72UiSigned(a.Steps - b.Steps) + " v20Hits" + Gof72UiSigned(a.Hits - b.Hits) + " v20Declined" + Gof72UiSigned(a.Declined - b.Declined)
+             + " v20Drift" + Gof72UiSigned(a.Drift - b.Drift) + " v20HealCalls" + Gof72UiSigned(a.HealCalls - b.HealCalls) + " v20HealActual" + Gof72UiSigned(a.HealActual - b.HealActual)
+             + " v20StatHits" + Gof72UiSigned(a.StatHits - b.StatHits) + " v20TraitHits" + Gof72UiSigned(a.TraitHits - b.TraitHits) + " v20DrawCalls" + Gof72UiSigned(a.DrawCalls - b.DrawCalls)
+             + " executions" + Gof72UiSigned(a.Exec - b.Exec) + " applied" + Gof72UiSigned(a.Applied - b.Applied) + " stunned" + Gof72UiSigned(a.Stunned - b.Stunned) + " buffed" + Gof72UiSigned(a.Buffed - b.Buffed)
+             + " steps" + Gof72UiSigned(a.OldSteps - b.OldSteps) + " declined" + Gof72UiSigned(a.OldDeclined - b.OldDeclined) + " drift" + Gof72UiSigned(a.OldDrift - b.OldDrift)
+             + " healFixedCalls" + Gof72UiSigned(a.HfCalls - b.HfCalls) + " healFixedActual" + Gof72UiSigned(a.HfActual - b.HfActual) + " ecHealCalls" + Gof72UiSigned(a.EcCalls - b.EcCalls) + " ecHealedActual" + Gof72UiSigned(a.EcActual - b.EcActual)
+             + " ecMultiHealCalls" + Gof72UiSigned(a.MultiCalls - b.MultiCalls) + " ecMultiHealActual" + Gof72UiSigned(a.MultiActual - b.MultiActual) + " summonFixedRuns" + Gof72UiSigned(a.SummonRuns - b.SummonRuns) + " summonFixedSummoned" + Gof72UiSigned(a.Summoned - b.Summoned)
+             + " codex145Executions" + Gof72UiSigned(a.CodexExec - b.CodexExec) + " codex145TemplateTriggers" + Gof72UiSigned(a.CodexTmpl - b.CodexTmpl)
+             + " controlRuns" + Gof72UiSigned(a.CtlRuns - b.CtlRuns) + " controlCalls" + Gof72UiSigned(a.CtlCalls - b.CtlCalls) + " controlApplied" + Gof72UiSigned(a.CtlApplied - b.CtlApplied) + " controlDeclined" + Gof72UiSigned(a.CtlDeclined - b.CtlDeclined) + " controlDrift" + Gof72UiSigned(a.CtlDrift - b.CtlDrift)
+             + " costReduceCasts" + Gof72UiSigned(a.CostCasts - b.CostCasts) + " costReducePinned" + Gof72UiSigned(a.CostPinned - b.CostPinned) + " talentGrantExecutions" + Gof72UiSigned(a.TExec - b.TExec);
+    }
+
+    /// <summary>v20 精确增量闸：v20 十计数按期望；旧 _atomKit 七计数/旧 v14–v19/旧 Codex145/TalentGrant 外所有旧 owner 计数 delta 恒 0（TalentGrant 是 UM29 ab0 的旧主，只打印不设 0 闸）。</summary>
+    static bool V20AtomDeltaOk(V20Atom b, V20Atom a, int runs, int steps, int hits, int declined, int drift, int hc, int ha, int sh, int th, int dc)
+    {
+        if (b == null || a == null) return false;
+        return a.Runs - b.Runs == runs && a.Steps - b.Steps == steps && a.Hits - b.Hits == hits && a.Declined - b.Declined == declined && a.Drift - b.Drift == drift
+            && a.HealCalls - b.HealCalls == hc && a.HealActual - b.HealActual == ha && a.StatHits - b.StatHits == sh && a.TraitHits - b.TraitHits == th && a.DrawCalls - b.DrawCalls == dc
+            && a.Exec - b.Exec == 0 && a.Applied - b.Applied == 0 && a.Stunned - b.Stunned == 0 && a.Buffed - b.Buffed == 0 && a.OldSteps - b.OldSteps == 0 && a.OldDeclined - b.OldDeclined == 0 && a.OldDrift - b.OldDrift == 0
+            && a.HfCalls - b.HfCalls == 0 && a.HfActual - b.HfActual == 0 && a.EcCalls - b.EcCalls == 0 && a.EcActual - b.EcActual == 0 && a.MultiCalls - b.MultiCalls == 0 && a.MultiActual - b.MultiActual == 0
+            && a.SummonRuns - b.SummonRuns == 0 && a.Summoned - b.Summoned == 0 && a.CodexExec - b.CodexExec == 0 && a.CodexTmpl - b.CodexTmpl == 0
+            && a.CtlRuns - b.CtlRuns == 0 && a.CtlCalls - b.CtlCalls == 0 && a.CtlApplied - b.CtlApplied == 0 && a.CtlDeclined - b.CtlDeclined == 0 && a.CtlDrift - b.CtlDrift == 0
+            && a.CostCasts - b.CostCasts == 0 && a.CostPinned - b.CostPinned == 0;
+    }
+
+    static string V20KeyDeltaPairs(V20Atom b, V20Atom a)
+    {
+        if (b == null || a == null) return "v20RunsDelta=null";
+        int rd = a.Runs - b.Runs, sd = a.Steps - b.Steps, hd = a.Hits - b.Hits, dd = a.Declined - b.Declined, gd = a.Drift - b.Drift, hc = a.HealCalls - b.HealCalls, ha = a.HealActual - b.HealActual, sh = a.StatHits - b.StatHits, th = a.TraitHits - b.TraitHits, dc = a.DrawCalls - b.DrawCalls;
+        return "v20RunsDelta=" + rd + " v20StepsDelta=" + sd + " v20HitsDelta=" + hd + " v20DeclinedDelta=" + dd + " v20DriftDelta=" + gd + " v20HealCallsDelta=" + hc + " v20HealActualDelta=" + ha + " v20StatHitsDelta=" + sh + " v20TraitHitsDelta=" + th + " v20DrawCallsDelta=" + dc
+             + " runsDelta=" + rd + " stepsDelta=" + sd + " hitsDelta=" + hd + " declinedDelta=" + dd + " driftDelta=" + gd + " healCallsDelta=" + hc + " healActualDelta=" + ha + " statHitsDelta=" + sh + " traitHitsDelta=" + th + " drawCallsDelta=" + dc;
+    }
+
+    static string V20OldDeltaPairs(V20Atom b, V20Atom a)
+    {
+        if (b == null || a == null) return "oldDelta=null";
+        return "oldAtomExecDelta=" + (a.Exec - b.Exec) + " oldAtomAppliedDelta=" + (a.Applied - b.Applied) + " oldAtomStunnedDelta=" + (a.Stunned - b.Stunned) + " oldAtomBuffedDelta=" + (a.Buffed - b.Buffed) + " oldAtomStepsDelta=" + (a.OldSteps - b.OldSteps) + " oldAtomDeclinedDelta=" + (a.OldDeclined - b.OldDeclined) + " oldAtomDriftDelta=" + (a.OldDrift - b.OldDrift)
+             + " oldHealFixedCallsDelta=" + (a.HfCalls - b.HfCalls) + " oldHealFixedActualDelta=" + (a.HfActual - b.HfActual) + " oldEcHealCallsDelta=" + (a.EcCalls - b.EcCalls) + " oldEcHealedActualDelta=" + (a.EcActual - b.EcActual) + " oldEcMultiCallsDelta=" + (a.MultiCalls - b.MultiCalls) + " oldEcMultiActualDelta=" + (a.MultiActual - b.MultiActual)
+             + " oldSummonFixedRunsDelta=" + (a.SummonRuns - b.SummonRuns) + " oldSummonFixedSummonedDelta=" + (a.Summoned - b.Summoned) + " oldCodex145ExecDelta=" + (a.CodexExec - b.CodexExec) + " oldCodex145TemplateTriggersDelta=" + (a.CodexTmpl - b.CodexTmpl)
+             + " oldTalentGrantExecDelta=" + (a.TExec - b.TExec) + " oldControlRunsDelta=" + (a.CtlRuns - b.CtlRuns) + " oldControlCallsDelta=" + (a.CtlCalls - b.CtlCalls) + " oldControlAppliedDelta=" + (a.CtlApplied - b.CtlApplied) + " oldControlDeclinedDelta=" + (a.CtlDeclined - b.CtlDeclined) + " oldControlDriftDelta=" + (a.CtlDrift - b.CtlDrift)
+             + " oldCostCastsDelta=" + (a.CostCasts - b.CostCasts) + " oldCostPinnedDelta=" + (a.CostPinned - b.CostPinned);
+    }
+
+    static string V20Snap(UnitState u)
+    {
+        if (u == null) return "unit=null";
+        return "instanceId=" + u.InstanceId + " " + V6Snap(u) + " ownerSeat=" + u.OwnerSeat + " isWarlord=" + (u.IsWarlord ? 1 : 0) + " exhausted=" + (u.Exhausted ? 1 : 0);
+    }
+
+    static string V20Plan(CardDef c)
+    {
+        if (c == null) return "card=null";
+        var snaps = RuleCore.StructuredAtomCodex145SnapshotForTest(c);
+        var s = snaps != null && snaps.Length == 1 ? snaps[0] : null;
+        string plan = s == null ? "null"
+            : "lane=" + s.Lane + "/kw=" + (s.Keyword ?? "null") + "/trig=" + s.TriggerNumber + "/owned=" + s.OwnedAbilityIndex + ":" + s.OwnedLogicStart + "+" + s.OwnedLogicCount
+              + "/steps=" + string.Join("+", s.StepKinds ?? new string[0]) + "/ca=" + string.Join(",", s.StepCa ?? new int[0]) + "/amounts=" + string.Join(",", s.StepAmount ?? new int[0])
+              + "/shapes=" + string.Join("+", s.StepTargetShapes ?? new string[0]) + "/melee=" + string.Join(",", s.StepMelee ?? new int[0]) + "/ranged=" + string.Join(",", s.StepRanged ?? new int[0])
+              + "/armour=" + string.Join(",", s.StepArmour ?? new int[0]) + "/health=" + string.Join(",", s.StepHealth ?? new int[0]) + "/traits=" + string.Join(",", s.StepTraits ?? new int[0])
+              + "/traitValues=" + string.Join(",", s.StepTraitValues ?? new int[0]) + "/expiry=" + string.Join(",", s.StepExpiry ?? new int[0]);
+        return "ownsCodex145=" + RuleCore.StructuredAtomOwnsCodex145ForTest(c) + " ownsKeywordCodex=" + RuleCore.StructuredAtomCodex145OwnsKeywordForTest(c, "codex") + " ownsKeywordRally=" + RuleCore.StructuredAtomCodex145OwnsKeywordForTest(c, "rally")
+             + " snapshots=" + (snaps != null ? snaps.Length : -1) + " genericSnapshots=" + RuleCore.StructuredAtomSnapshotForTest(c).Length + " snapshot=[" + plan + "]";
+    }
+
+    // ── ATOM_V20_CODEX_UM3：Energy=2 真手牌自然 PlayCard UM3 Firstborn → 2→0 → 真 Codex → atk1→2/rng2→3/hp2→3，敌方不变（休眠damage1不施放）──────
+    static IEnumerator RunAtomV20CodexUm3(BattleDriver drv)
+    {
+        string fx = "ATOM_V20_CODEX_UM3", cardId = "UM3";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx.IsOver) { E(fx + ": battle over before setup"); yield break; }
+        var def = FindCard(cardId); var foeDef = FindCard("AM12");
+        if (def == null || foeDef == null) { E(fx + ": CardDatabase 缺少真卡 UM3/AM12 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        ctx.Players[me].Energy = 2; ctx.Players[me].MaxEnergy = 20;   // 夹具仅设恰好等于印费：真 PlayCard 2→0 才过 Codex 闸
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        int foeSlot = BoardSlots.SlotOf(BoardSlots.Right, 1);
+        var foeUnit = V11InjectEnemyUnit(ctx, foe, foeSlot, foeDef);
+        if (foeUnit == null) { E(fx + "_NOT_HIT_SETUP: 无法注入敌方受伤靶 AM12 到 foe slot" + foeSlot + " ⇒ 如实中止"); yield break; }
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        string wMy0 = V17Snap(wMy), wFoe0 = V17Snap(wFoe), foeSnap0 = V20Snap(foeUnit); int foeHp0 = foeUnit.Health, foeMax0 = foeUnit.MaxHealth;
+        int e0 = ctx.Players[me].Energy, h0 = ctx.Players[me].Hand.Count, rng0 = ctx.RandomNumbersIndex, ev0 = ctx.Events.Count;
+        V20Atom aInit = V20AtomNow(); V20Atom a0 = V20AtomNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " attack=" + def.Attack + " ranged=" + def.RangedAttack + " health=" + def.Health + " armourKw=" + def.KwValue("armour") + " hasCodex=" + def.HasDefaultTrait(KeywordTable.Codex, out _));
+        L(fx + " planReadOnly: " + V20Plan(def));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] foeWitnessSlot=" + foeSlot + " foeAM12[" + foeSnap0 + "] myWarlord[" + wMy0 + "] foeWarlord[" + wFoe0 + "] turn=" + ctx.Turn + " active=" + ctx.Active + " energyFixtureSet=" + e0 + "/" + ctx.Players[me].MaxEnergy + " rngBefore=" + rng0);
+        L(fx + "_BEFORE_TRIGGER triggerKind=Codex145 prePlay=true energyBefore=" + e0 + " handCountBefore=" + h0 + " countersBefore[" + V20AtomText(a0) + "] boardBefore:" + V7Board(ctx));
+        var vCar = new V7Unit { Id = cardId };
+        yield return V12PlayUnit(drv, fx, "CasterUM3", cardId, vCar);
+        var u = vCar.U; int carSlot = u != null ? SlotOf(ctx, me, u) : -1;
+        if (vCar.Code != RuleCodes.OK || u == null || carSlot < 0 || ctx.IsOver) { E(fx + "_NOT_HIT_DEPLOY: UM3 真手牌出牌失败 code=" + vCar.Code + " slot=" + carSlot + " countersNow[" + V20AtomText(V20AtomNow()) + "] ⇒ 如实中止"); yield break; }
+        V20Atom a1 = V20AtomNow();
+        int eAfter = ctx.Players[me].Energy, hAfter = ctx.Players[me].Hand.Count, rng1 = ctx.RandomNumbersIndex;
+        string atomCast = AtomEngineEvents(ctx, ev0);
+        string uAfter = V20Snap(u), foeAfter = V20Snap(foeUnit);
+        bool deployOk = vCar.Code == RuleCodes.OK && carSlot >= 0 && carSlot != BoardSpec.WarlordSlot && u != null && u.Card != null && u.Card.Id == cardId && u.IsAlive && !u.IsRemnant && u.Has("codex");
+        bool energyOk = e0 == 2 && eAfter == 0 && h0 == 0 && hAfter == 0;
+        bool statsOk = u.Attack == 2 && u.RangedAttack == 3 && u.Armor == 0 && u.Health == 3 && u.MaxHealth == 3;
+        bool noTempTrait = V18TempCount(u) == 0 && V18TraitRecCount(u) == 0;
+        bool foeOk = String.Equals(foeAfter, foeSnap0, StringComparison.Ordinal) && foeUnit.Health == foeHp0 && foeUnit.MaxHealth == foeMax0;
+        bool heroesOk = String.Equals(V17Snap(wMy), wMy0, StringComparison.Ordinal) && String.Equals(V17Snap(wFoe), wFoe0, StringComparison.Ordinal);
+        bool rngSame = rng1 == rng0;
+        bool deltaOk = V20AtomDeltaOk(a0, a1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0);
+        string pref = "原子引擎[Codex145]·UM3·codex";
+        bool atomTextOk = atomCast.IndexOf(pref + "·step0", StringComparison.Ordinal) >= 0 && atomCast.IndexOf(" 已施加 addStats melee+1 range+1 armour+0 health+1", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("trigger 145 → ca40 addStats（ta20_self_buffSelf · 固定永久 1/1/0/1", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "：v20 trigger145 单位整卡结算完成 1 步（fired=1", StringComparison.Ordinal) >= 0 && V13Occurrences(atomCast, "原子引擎[") == 3;
+        bool oldGameplayLogOk = atomCast.IndexOf("[FixedDamage]", StringComparison.Ordinal) < 0 && atomCast.IndexOf("doDamage", StringComparison.Ordinal) < 0;
+        bool afterOk = deployOk && energyOk && statsOk && noTempTrait && foeOk && heroesOk && rngSame && deltaOk && atomTextOk && oldGameplayLogOk;
+        L(fx + "_AFTER_PLAY playCode=" + vCar.Code + " landedSlot=" + carSlot + " cost=" + def.Cost + " costPaid=" + (e0 - eAfter) + " energy=" + e0 + "→" + eAfter + " handCount=" + h0 + "→" + hAfter + " carrier[" + uAfter + "] foeWitness[" + foeAfter + "]");
+        L(fx + "_AFTER_PLAY_COUNTERS " + V20KeyDeltaPairs(a0, a1) + " " + V20OldDeltaPairs(a0, a1));
+        L(fx + " atomEventsAfterPlay:" + atomCast);
+        L(fx + " boardAfter:" + V7Board(ctx));
+        if (!deployOk || !energyOk) E(fx + "_NOT_HIT_DEPLOY_OR_COST: 期望 UM3 真手牌部署 code=0、落非督军格、扣2费 energy 2→0、手牌0→0；实际 code=" + vCar.Code + " slot=" + carSlot + " energy=" + e0 + "→" + eAfter + " hand=" + h0 + "→" + hAfter);
+        if (!statsOk || !noTempTrait) E(fx + "_NOT_HIT_STATS: 期望 UM3 atk1→2/rng2→3/hp2→3/3/arm0、无 Temp/TraitEffects 新增；实际[" + uAfter + "]");
+        if (!foeOk || !heroesOk) E(fx + "_NOT_HIT_DORMANT_DAMAGE_OR_WARLORDS: 期望休眠 damage1 不施放（敌方 AM12/双方督军逐字不变）；实际 foeSame=" + foeOk + " heroesSame=" + heroesOk + " foeAfter[" + foeAfter + "]");
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望触发当拍 RNG 不变；实际 " + rng0 + "→" + rng1);
+        if (!deltaOk) E(fx + "_NOT_HIT_COUNTERS: 期望 v20 runs+1 steps+1 hits+1 statHits+1 其余0、旧 _atomKit/旧 Codex145/所有旧结构化 owner delta0；实际 [" + V20AtomDelta(a0, a1) + "]");
+        if (!atomTextOk || !oldGameplayLogOk) E(fx + "_NOT_HIT_ATOM_TEXT: 期望恰3条 v20 日志（目标施加 addStats melee+1 range+1 armour+0 health+1、step 汇总、最终结算 fired=1）且无旧 FixedDamage/doDamage；实际见 atomEventsAfterPlay");
+        L(fx + "_RESULT fixture=" + fx + " scenario=CODEX_UM3_CORE card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " costPaid=" + (e0 - eAfter) + " energyBefore=" + e0 + " energyAfter=" + eAfter + " energyAfterPlay=" + eAfter + " playCode=" + vCar.Code + " landedSlot=" + carSlot
+            + " handCountBefore=" + h0 + " handCountAfter=" + hAfter + " trigger=145 lane=codex145_unit_atoms"
+            + " atkBefore=" + def.Attack + " atkAfter=" + u.Attack + " rngBefore=" + def.RangedAttack + " rngAfter=" + u.RangedAttack + " hpBefore=" + def.Health + " hpMaxBefore=" + def.Health + " hpAfter=" + u.Health + " hpMaxAfter=" + u.MaxHealth + " armBefore=" + def.KwValue("armour") + " armAfter=" + u.Armor
+            + " foeWitnessCard=AM12 foeHpBefore=" + foeHp0 + " foeHpAfter=" + foeUnit.Health + " foeMaxBefore=" + foeMax0 + " foeMaxAfter=" + foeUnit.MaxHealth + " foeUnchanged=" + foeOk + " warlordsUnchanged=" + heroesOk + " tempAfter=" + V18TempCount(u) + " traitRecsAfter=" + V18TraitRecCount(u) + " hasCodexAfter=" + u.Has("codex")
+            + " rngBeforeIdx=" + rng0 + " rngAfterIdx=" + rng1 + " rngSame=" + rngSame + " deployOk=" + deployOk + " energyOk=" + energyOk + " statsOk=" + statsOk + " noTempTrait=" + noTempTrait + " deltaOk=" + deltaOk + " atomTextOk=" + atomTextOk + " oldGameplayLogOk=" + oldGameplayLogOk
+            + " expectedV20RunsDelta=1 expectedV20StepsDelta=1 expectedV20HitsDelta=1 expectedV20StatHitsDelta=1 expectedV20HealCallsDelta=0 expectedV20HealActualDelta=0 expectedV20TraitHitsDelta=0 expectedV20DrawCallsDelta=0 expectedV20DeclinedDelta=0 expectedV20DriftDelta=0"
+            + " " + V20KeyDeltaPairs(a0, a1) + " " + V20OldDeltaPairs(a0, a1)
+            + " countersBefore[" + V20AtomText(a0) + "] countersAfterPlay[" + V20AtomText(a1) + "] deltaAfterPlay[" + V20AtomDelta(a0, a1) + "]"
+            + " carrierAfter[" + uAfter + "] foeWitnessAfter[" + foeAfter + "] myWarlordBefore[" + wMy0 + "] myWarlordAfter[" + V17Snap(wMy) + "] foeWarlordBefore[" + wFoe0 + "] foeWarlordAfter[" + V17Snap(wFoe) + "]"
+            + " atomEventsAfterPlay=[" + atomCast + "] afterPlayOk=" + afterOk + " NOTE=v20_UM3_realVisibleHand_realPlayCard_paid2to0_realCheckCodex_v20_ScbAddStats_self_melee1_range1_health1_perm_dormantDamage1NeverDealt_noDirectInternalCall");
+        L(fx + " countersText=[" + V20AtomText(V20AtomNow()) + "] oldAtomText=" + RuleCore.StructuredAtomCountersForTest);
+    }
+
+    // ── ATOM_V20_CODEX_UM96：Energy=4 真手牌 UM96 → 4→0 atk3→5；同局再设 Energy=1 真手牌 AM67(1费非Codex) 花光 → UM96 再触发 atk5→7（累计 runs2 hits2）────
+    static IEnumerator RunAtomV20CodexUm96(BattleDriver drv)
+    {
+        string fx = "ATOM_V20_CODEX_UM96", cardId = "UM96"; string spenderId = "AM67";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx.IsOver) { E(fx + ": battle over before setup"); yield break; }
+        var def = FindCard(cardId); var foeDef = FindCard("AM12"); var spenderDef = FindCard(spenderId);
+        if (def == null || foeDef == null || spenderDef == null) { E(fx + ": CardDatabase 缺少真卡 UM96/AM12/AM67 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        ctx.Players[me].Energy = 4; ctx.Players[me].MaxEnergy = 20;
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        int foeSlot = BoardSlots.SlotOf(BoardSlots.Right, 1);
+        var foeUnit = V11InjectEnemyUnit(ctx, foe, foeSlot, foeDef);
+        if (foeUnit == null) { E(fx + "_NOT_HIT_SETUP: 无法注入敌方见证 AM12 ⇒ 如实中止"); yield break; }
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        string wMy0 = V17Snap(wMy), wFoe0 = V17Snap(wFoe), foeSnap0 = V20Snap(foeUnit); int foeHp0 = foeUnit.Health;
+        int e0 = ctx.Players[me].Energy, h0 = ctx.Players[me].Hand.Count, rng0 = ctx.RandomNumbersIndex, ev0 = ctx.Events.Count;
+        V20Atom aInit = V20AtomNow(); V20Atom a0 = V20AtomNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " attack=" + def.Attack + " ranged=" + def.RangedAttack + " health=" + def.Health + " armourKw=" + def.KwValue("armour") + " hasCodex=" + def.HasDefaultTrait(KeywordTable.Codex, out _));
+        L(fx + " spenderDef: id=" + spenderDef.Id + " name=" + spenderDef.Name + " cost=" + spenderDef.Cost + " isUnit=" + spenderDef.IsUnit + " hasCodex=" + spenderDef.HasDefaultTrait(KeywordTable.Codex, out _));
+        L(fx + " planReadOnly: " + V20Plan(def));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] foeWitnessSlot=" + foeSlot + " foeAM12[" + foeSnap0 + "] myWarlord[" + wMy0 + "] foeWarlord[" + wFoe0 + "] turn=" + ctx.Turn + " active=" + ctx.Active + " energyFixtureSet=" + e0 + "/" + ctx.Players[me].MaxEnergy + " rngBefore=" + rng0);
+        L(fx + "_BEFORE_TRIGGER triggerKind=Codex145 prePlay=true energyBefore=" + e0 + " countersBefore[" + V20AtomText(a0) + "] boardBefore:" + V7Board(ctx));
+        var vCar = new V7Unit { Id = cardId };
+        yield return V12PlayUnit(drv, fx, "CasterUM96", cardId, vCar);
+        var u = vCar.U; int carSlot = u != null ? SlotOf(ctx, me, u) : -1;
+        if (vCar.Code != RuleCodes.OK || u == null || carSlot < 0 || ctx.IsOver) { E(fx + "_NOT_HIT_DEPLOY: UM96 真手牌出牌失败 code=" + vCar.Code + " slot=" + carSlot + " countersNow[" + V20AtomText(V20AtomNow()) + "] ⇒ 如实中止"); yield break; }
+        V20Atom a1 = V20AtomNow();
+        int eAfter1 = ctx.Players[me].Energy, hAfter1 = ctx.Players[me].Hand.Count, rng1 = ctx.RandomNumbersIndex, ev1 = ctx.Events.Count;
+        string atomFirst = AtomEngineEvents(ctx, ev0);
+        string uAfter1 = V20Snap(u);
+        bool firstDeployOk = vCar.Code == RuleCodes.OK && carSlot >= 0 && carSlot != BoardSpec.WarlordSlot && u.Card != null && u.Card.Id == cardId && u.IsAlive && !u.IsRemnant && u.Has("codex");
+        bool firstEnergyOk = e0 == 4 && eAfter1 == 0 && h0 == 0 && hAfter1 == 0;
+        bool firstStatsOk = u.Attack == 5 && u.RangedAttack == 2 && u.Armor == 1 && u.Health == 5 && u.MaxHealth == 5 && u.Has("codex");
+        bool firstNoTempTrait = V18TempCount(u) == 0 && V18TraitRecCount(u) == 0 && !u.Has("vanguard");
+        bool foeOk = String.Equals(V20Snap(foeUnit), foeSnap0, StringComparison.Ordinal) && foeUnit.Health == foeHp0;
+        bool heroesSame1 = String.Equals(V17Snap(wMy), wMy0, StringComparison.Ordinal) && String.Equals(V17Snap(wFoe), wFoe0, StringComparison.Ordinal);
+        bool firstDeltaOk = V20AtomDeltaOk(a0, a1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0);
+        bool firstRngSame = rng1 == rng0;
+        string pref = "原子引擎[Codex145]·UM96·codex";
+        bool firstAtomTextOk = atomFirst.IndexOf(pref + "·step0", StringComparison.Ordinal) >= 0 && atomFirst.IndexOf(" 已施加 addStats melee+2 range+0 armour+0 health+0", StringComparison.Ordinal) >= 0
+            && atomFirst.IndexOf("trigger 145 → ca40 addStats（ta20_self_buffSelf · 固定永久 2/0/0/0", StringComparison.Ordinal) >= 0
+            && atomFirst.IndexOf(pref + "：v20 trigger145 单位整卡结算完成 1 步（fired=1", StringComparison.Ordinal) >= 0 && V13Occurrences(atomFirst, "原子引擎[") == 3;
+        bool firstOk = firstDeployOk && firstEnergyOk && firstStatsOk && firstNoTempTrait && foeOk && heroesSame1 && firstDeltaOk && firstRngSame && firstAtomTextOk;
+        L(fx + "_AFTER_FIRST_PLAY playCode=" + vCar.Code + " landedSlot=" + carSlot + " cost=" + def.Cost + " costPaid=" + (e0 - eAfter1) + " energy=" + e0 + "→" + eAfter1 + " handCount=" + h0 + "→" + hAfter1 + " carrier[" + uAfter1 + "] recordAfterFirst[" + V20AtomText(a1) + "] deltaAfterFirst[" + V20AtomDelta(a0, a1) + "]");
+        L(fx + " atomEventsAfterFirstPlay:" + atomFirst);
+        if (!firstDeployOk || !firstEnergyOk) E(fx + "_NOT_HIT_FIRST_DEPLOY_OR_COST: 期望 UM96 真部署 code=0、扣4费 energy 4→0、手牌0→0；实际 code=" + vCar.Code + " slot=" + carSlot + " energy=" + e0 + "→" + eAfter1 + " hand=" + h0 + "→" + hAfter1);
+        if (!firstStatsOk || !firstNoTempTrait) E(fx + "_NOT_HIT_FIRST_STATS: 期望 atk3→5/rng2/arm1/hp5/5、无 vanguard/Temp/TraitEffects（activeAbility 不跑）；实际[" + uAfter1 + "]");
+        if (!foeOk || !heroesSame1) E(fx + "_NOT_HIT_FIRST_OTHERS: 敌方见证与双方督军应逐字不变；实际 foeSame=" + foeOk + " heroesSame=" + heroesSame1);
+        if (!firstRngSame) E(fx + "_NOT_HIT_FIRST_RNG: 期望首触发当拍 RNG 不变；实际 " + rng0 + "→" + rng1);
+        if (!firstDeltaOk) E(fx + "_NOT_HIT_FIRST_COUNTERS: 期望 v20 runs1 steps1 hits1 statHits1 其它0、旧计数 delta0；实际 [" + V20AtomDelta(a0, a1) + "]");
+        if (!firstAtomTextOk) E(fx + "_NOT_HIT_FIRST_ATOM_TEXT: 期望恰3条 v20 日志（addStats melee+2 施加、汇总、fired=1）；实际见 atomEventsAfterFirstPlay");
+
+        // 第二次触发：同一在场 UM96，用真 1 费非 Codex 单位 AM67 花光最后 1 点能量（真 PlayCard→CheckCodex 扫己方在场带 codex 的 UM96）
+        ctx.Players[me].Energy = 1; ctx.Players[me].MaxEnergy = 20;
+        int eBefore2 = ctx.Players[me].Energy, hBefore2 = ctx.Players[me].Hand.Count, rngBefore2 = ctx.RandomNumbersIndex;
+        V20Atom a1b = V20AtomNow();
+        L(fx + "_BEFORE_SECOND_TRIGGER energy=" + eBefore2 + "/" + ctx.Players[me].MaxEnergy + " spender=" + spenderId + " countersBeforeSecond[" + V20AtomText(a1b) + "]");
+        var vSp = new V7Unit { Id = spenderId };
+        yield return V12PlayUnit(drv, fx, "SpenderAM67", spenderId, vSp);
+        var sp = vSp.U; int spSlot = sp != null ? SlotOf(ctx, me, sp) : -1;
+        V20Atom a2 = V20AtomNow();
+        int eAfter2 = ctx.Players[me].Energy, hAfter2 = ctx.Players[me].Hand.Count, rng2 = ctx.RandomNumbersIndex;
+        string atomSecond = AtomEngineEvents(ctx, ev1); string atomAll = AtomEngineEvents(ctx, ev0); string uAfter2 = V20Snap(u);
+        bool secondSpenderDeployOk = vSp.Code == RuleCodes.OK && sp != null && sp.Card != null && sp.Card.Id == spenderId && spSlot >= 0 && spSlot != BoardSpec.WarlordSlot && spSlot != carSlot && eBefore2 == 1;
+        bool secondEnergyOk = eAfter2 == 0 && hBefore2 == 0 && hAfter2 == 0;
+        bool secondStatsOk = u.Attack == 7 && u.RangedAttack == 2 && u.Armor == 1 && u.Health == 5 && u.MaxHealth == 5 && V18TempCount(u) == 0 && V18TraitRecCount(u) == 0 && !u.Has("vanguard");
+        bool secondFoeOk = String.Equals(V20Snap(foeUnit), foeSnap0, StringComparison.Ordinal) && String.Equals(V17Snap(wMy), wMy0, StringComparison.Ordinal) && String.Equals(V17Snap(wFoe), wFoe0, StringComparison.Ordinal);
+        bool secondDeltaOk = V20AtomDeltaOk(a1, a2, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0);
+        bool cumulativeDeltaOk = V20AtomDeltaOk(a0, a2, 2, 2, 2, 0, 0, 0, 0, 2, 0, 0);
+        bool secondRngSame = rng2 == rng1 && rng2 == rngBefore2;
+        bool secondAtomTextOk = atomSecond.IndexOf(pref + "·step0", StringComparison.Ordinal) >= 0 && atomSecond.IndexOf(" 已施加 addStats melee+2 range+0 armour+0 health+0", StringComparison.Ordinal) >= 0
+            && atomSecond.IndexOf(pref + "：v20 trigger145 单位整卡结算完成 1 步（fired=1", StringComparison.Ordinal) >= 0 && V13Occurrences(atomSecond, "原子引擎[") == 3 && V13Occurrences(atomAll, "原子引擎[") == 6;
+        bool secondOk = secondSpenderDeployOk && secondEnergyOk && secondStatsOk && secondFoeOk && secondDeltaOk && cumulativeDeltaOk && secondRngSame && secondAtomTextOk;
+        L(fx + "_AFTER_SECOND_PLAY playCode=" + vSp.Code + " spenderSlot=" + spSlot + " spenderCost=" + spenderDef.Cost + " costPaid=" + (eBefore2 - eAfter2) + " energy=" + eBefore2 + "→" + eAfter2 + " handCount=" + hBefore2 + "→" + hAfter2 + " carrier[" + uAfter2 + "] spender[" + V20Snap(sp) + "] recordAfterSecond[" + V20AtomText(a2) + "] deltaAfterSecond[" + V20AtomDelta(a1, a2) + "] deltaCumulative[" + V20AtomDelta(a0, a2) + "]");
+        L(fx + " atomEventsAfterSecondPlay:" + atomSecond);
+        if (!secondSpenderDeployOk || !secondEnergyOk) E(fx + "_NOT_HIT_SECOND_DEPLOY_OR_COST: 期望 1 费非 Codex AM67 真部署 code=0、Energy 1→0、手牌0→0；实际 code=" + vSp.Code + " slot=" + spSlot + " energy=" + eBefore2 + "→" + eAfter2 + " hand=" + hBefore2 + "→" + hAfter2);
+        if (!secondStatsOk) E(fx + "_NOT_HIT_SECOND_STATS: 期望同一在场 UM96 再触发 atk5→7、rng2/arm1/hp5/5、无 Temp/Trait；实际[" + uAfter2 + "]");
+        if (!secondDeltaOk || !cumulativeDeltaOk) E(fx + "_NOT_HIT_SECOND_COUNTERS: 期望第二次 runs+1 steps+1 hits+1 statHits+1、累计 runs2 steps2 hits2 statHits2、declined0 drift0、旧计数 delta0；实际 second[" + V20AtomDelta(a1, a2) + "] cumulative[" + V20AtomDelta(a0, a2) + "]");
+        if (!secondFoeOk) E(fx + "_NOT_HIT_SECOND_OTHERS: 敌方见证/双方督军应逐字不变；实际见 boardAfter");
+        if (!secondRngSame) E(fx + "_NOT_HIT_SECOND_RNG: 期望第二次触发当拍 RNG 不变；实际 " + rngBefore2 + "→" + rng2);
+        if (!secondAtomTextOk) E(fx + "_NOT_HIT_SECOND_ATOM_TEXT: 期望第二次新增恰3条、累计6条 v20 日志；实际 secondCount=" + V13Occurrences(atomSecond, "原子引擎[") + " totalCount=" + V13Occurrences(atomAll, "原子引擎["));
+        bool afterOk = firstOk && secondOk;
+        L(fx + "_AFTER_PLAY playCode1=" + vCar.Code + " playCode2=" + vSp.Code + " landedSlot=" + carSlot + " spenderSlot=" + spSlot + " cost=" + def.Cost + " costPaidFirst=" + (e0 - eAfter1) + " costPaidSecond=" + (eBefore2 - eAfter2) + " energyBefore=" + e0 + " energyAfterFirst=" + eAfter1 + " energyBeforeSecond=" + eBefore2 + " energyAfterSecond=" + eAfter2 + " afterPlayOk=" + afterOk);
+        L(fx + " boardAfter:" + V7Board(ctx));
+        L(fx + "_RESULT fixture=" + fx + " scenario=CODEX_UM96_CORE_PLUS_SECOND_TRIGGER card=" + cardId + " cardName=" + (def.Name ?? "?") + " spender=" + spenderId + " spenderName=" + (spenderDef.Name ?? "?") + " cost=" + def.Cost + " spenderCost=" + spenderDef.Cost + " costPaid=" + (e0 - eAfter1) + " costPaidFirst=" + (e0 - eAfter1) + " costPaidSecond=" + (eBefore2 - eAfter2)
+            + " energyBefore=" + e0 + " energyAfterFirst=" + eAfter1 + " energyBeforeSecond=" + eBefore2 + " energyAfterSecond=" + eAfter2 + " energyAfter=" + eAfter2 + " playCode1=" + vCar.Code + " playCode2=" + vSp.Code + " playCode=" + vCar.Code + " landedSlot=" + carSlot + " spenderSlot=" + spSlot + " trigger=145 lane=codex145_unit_atoms"
+            + " handCountBefore=" + h0 + " handCountAfterFirst=" + hAfter1 + " handCountBeforeSecond=" + hBefore2 + " handCountAfterSecond=" + hAfter2
+            + " atkBefore=" + def.Attack + " atkAfterFirst=" + 5 + " atkAfterSecond=" + u.Attack + " atkAfter=" + u.Attack + " rngBefore=" + def.RangedAttack + " rngAfterFirst=" + 2 + " rngAfterSecond=" + u.RangedAttack + " rngAfter=" + u.RangedAttack + " hpBefore=" + def.Health + " hpMaxBefore=" + def.Health + " hpAfterFirst=" + 5 + " hpAfter=" + u.Health + " hpMaxAfter=" + u.MaxHealth + " armBefore=" + def.KwValue("armour") + " armAfterFirst=" + 1 + " armAfterSecond=" + u.Armor + " armAfter=" + u.Armor
+            + " tempAfter=" + V18TempCount(u) + " traitRecsAfter=" + V18TraitRecCount(u) + " hasVanguardAfter=" + u.Has("vanguard") + " hasCodexAfter=" + u.Has("codex") + " foeHpBefore=" + foeHp0 + " foeHpAfter=" + foeUnit.Health + " foeUnchanged=" + secondFoeOk + " warlordsUnchanged=" + secondFoeOk
+            + " rngBeforeIdx=" + rng0 + " rngAfterFirstIdx=" + rng1 + " rngBeforeSecondIdx=" + rngBefore2 + " rngAfterSecondIdx=" + rng2 + " rngSame=" + (firstRngSame && secondRngSame)
+            + " firstDeployOk=" + firstDeployOk + " firstEnergyOk=" + firstEnergyOk + " firstStatsOk=" + firstStatsOk + " firstNoTempTrait=" + firstNoTempTrait + " firstDeltaOk=" + firstDeltaOk + " firstAtomTextOk=" + firstAtomTextOk
+            + " secondSpenderDeployOk=" + secondSpenderDeployOk + " secondEnergyOk=" + secondEnergyOk + " secondStatsOk=" + secondStatsOk + " secondDeltaOk=" + secondDeltaOk + " cumulativeDeltaOk=" + cumulativeDeltaOk + " secondAtomTextOk=" + secondAtomTextOk
+            + " expectedV20RunsDelta=2 expectedV20StepsDelta=2 expectedV20HitsDelta=2 expectedV20StatHitsDelta=2 expectedV20HealCallsDelta=0 expectedV20HealActualDelta=0 expectedV20TraitHitsDelta=0 expectedV20DrawCallsDelta=0 expectedV20DeclinedDelta=0 expectedV20DriftDelta=0"
+            + " " + V20KeyDeltaPairs(a0, a2) + " " + V20OldDeltaPairs(a0, a2)
+            + " countersBefore[" + V20AtomText(a0) + "] recordAfterFirst[" + V20AtomText(a1) + "] countersAfterPlay[" + V20AtomText(a2) + "] deltaAfterFirst[" + V20AtomDelta(a0, a1) + "] deltaAfterSecond[" + V20AtomDelta(a1, a2) + "] deltaAfterPlay[" + V20AtomDelta(a0, a2) + "]"
+            + " carrierAfterFirst[" + uAfter1 + "] carrierAfterSecond[" + uAfter2 + "] spenderAfter[" + V20Snap(sp) + "] foeWitnessAfter[" + V20Snap(foeUnit) + "] myWarlordBefore[" + wMy0 + "] myWarlordAfter[" + V17Snap(wMy) + "] foeWarlordBefore[" + wFoe0 + "] foeWarlordAfter[" + V17Snap(wFoe) + "]"
+            + " atomEventsAfterFirstPlay=[" + atomFirst + "] atomEventsAfterSecondPlay=[" + atomSecond + "] afterPlayOk=" + afterOk + " NOTE=v20_UM96_realVisibleHand_realPlayCard_paid4to0_atk3to5_perm_then_real1costNonCodexAM67_spendsLastManaInPlayCodexUM96_retriggers_atk5to7_cumulativeRuns2Steps2Hits2StatHits2_noActive_noTemp_noTrait_noDirectInternalCall");
+        L(fx + " countersText=[" + V20AtomText(V20AtomNow()) + "] oldAtomText=" + RuleCore.StructuredAtomCountersForTest);
+    }
+
+    // ── ATOM_V20_CODEX_UM29：Energy=9 真手牌 UM29 Captain Sicarius → 9→0；满血 row0 HealUnit5 声明5实际0 + row1 TbApplyTrait vanguard untilPlayerTurnStart 层1 ──────
+    static IEnumerator RunAtomV20CodexUm29(BattleDriver drv)
+    {
+        string fx = "ATOM_V20_CODEX_UM29", cardId = "UM29"; string tokenId = "0544047df88d2ba4cad9c17ff080c0eb";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx.IsOver) { E(fx + ": battle over before setup"); yield break; }
+        var def = FindCard(cardId);
+        if (def == null) { E(fx + ": CardDatabase 缺少真卡 UM29 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        ctx.Players[me].Energy = 9; ctx.Players[me].MaxEnergy = 20;
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        string wMy0 = V17Snap(wMy), wFoe0 = V17Snap(wFoe);
+        int e0 = ctx.Players[me].Energy, h0 = ctx.Players[me].Hand.Count, rng0 = ctx.RandomNumbersIndex, ev0 = ctx.Events.Count;
+        V20Atom aInit = V20AtomNow(); V20Atom a0 = V20AtomNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " attack=" + def.Attack + " ranged=" + def.RangedAttack + " health=" + def.Health + " armourKw=" + def.KwValue("armour") + " hasCodex=" + def.HasDefaultTrait(KeywordTable.Codex, out _));
+        L(fx + " planReadOnly: " + V20Plan(def));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] myWarlord[" + wMy0 + "] foeWarlord[" + wFoe0 + "] turn=" + ctx.Turn + " active=" + ctx.Active + " energyFixtureSet=" + e0 + "/" + ctx.Players[me].MaxEnergy + " rngBefore=" + rng0);
+        L(fx + "_BEFORE_TRIGGER triggerKind=Codex145 prePlay=true energyBefore=" + e0 + " countersBefore[" + V20AtomText(a0) + "] boardBefore:" + V7Board(ctx));
+        var vCar = new V7Unit { Id = cardId };
+        yield return V12PlayUnit(drv, fx, "CasterUM29", cardId, vCar);
+        var u = vCar.U; int carSlot = u != null ? SlotOf(ctx, me, u) : -1;
+        if (vCar.Code != RuleCodes.OK || u == null || carSlot < 0 || ctx.IsOver) { E(fx + "_NOT_HIT_DEPLOY: UM29 真手牌出牌失败 code=" + vCar.Code + " slot=" + carSlot + " countersNow[" + V20AtomText(V20AtomNow()) + "] ⇒ 如实中止"); yield break; }
+        V20Atom a1 = V20AtomNow();
+        int eAfter = ctx.Players[me].Energy, hAfter = ctx.Players[me].Hand.Count, rng1 = ctx.RandomNumbersIndex;
+        string atomCast = AtomEngineEvents(ctx, ev0); string uAfter = V20Snap(u);
+        int ownNonWarlord = V17CountNonWarlord(ctx, me), foeNonWarlord = V17CountNonWarlord(ctx, foe), tokenOnOwn = V17CountCard(ctx, me, tokenId), tokenOnFoe = V17CountCard(ctx, foe, tokenId);
+        bool deployOk = vCar.Code == RuleCodes.OK && carSlot >= 0 && carSlot != BoardSpec.WarlordSlot && u.Card != null && u.Card.Id == cardId && u.IsAlive && !u.IsRemnant && u.Has("codex");
+        bool energyOk = e0 == 9 && eAfter == 0;
+        bool statsOk = u.Attack == 10 && u.RangedAttack == 7 && u.Armor == 0 && u.Health == 10 && u.MaxHealth == 10;
+        bool vanguardOk = u.Has("vanguard") && u.KwValue("vanguard") == 1 && V18TempCount(u) == 1 && V18TraitRecCount(u) == 1;
+        bool noTalentTokenOnBoard = tokenOnOwn == 0 && tokenOnFoe == 0 && ownNonWarlord == 1 && foeNonWarlord == 0;
+        bool heroesOk = String.Equals(V17Snap(wMy), wMy0, StringComparison.Ordinal) && String.Equals(V17Snap(wFoe), wFoe0, StringComparison.Ordinal);
+        bool rngSame = rng1 == rng0;
+        bool deltaOk = V20AtomDeltaOk(a0, a1, 1, 2, 1, 0, 0, 1, 0, 0, 1, 0);
+        string pref = "原子引擎[Codex145]·UM29·codex";
+        bool atomTextOk = atomCast.IndexOf(pref + "·step0", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("ca20 doHeal 固定 5（ta20_self）⇒ HealUnit(", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("声明 5 实际回血 0", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("trigger 145 → ca20 doHeal 固定 5（truth 解码 · ta20_self；休眠残键只入闸/投影、⛔ 不施放）目标 1 个 · 成功回血目标 0", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "·step1", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("addTrait trait=980（vanguard）tv=0 到期=untilPlayerTurnStart 之前已有=False", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("trigger 145 → ca40 addTrait（ta20_self_buffSelf · trait=980 · untilPlayerTurnStart · 休眠残键只入闸/投影）⇒ 目标 1 个 · 成功 1", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "：v20 trigger145 单位整卡结算完成 2 步（fired=1", StringComparison.Ordinal) >= 0 && V13Occurrences(atomCast, "原子引擎[") == 5;
+        bool afterOk = deployOk && energyOk && statsOk && vanguardOk && noTalentTokenOnBoard && heroesOk && rngSame && deltaOk && atomTextOk;
+        L(fx + "_AFTER_PLAY playCode=" + vCar.Code + " landedSlot=" + carSlot + " cost=" + def.Cost + " costPaid=" + (e0 - eAfter) + " energy=" + e0 + "→" + eAfter + " handCount=" + h0 + "→" + hAfter + " carrier[" + uAfter + "] recordAfterPlay[" + V20AtomText(a1) + "] delta[" + V20AtomDelta(a0, a1) + "]");
+        L(fx + "_AFTER_PLAY_COUNTERS " + V20KeyDeltaPairs(a0, a1) + " " + V20OldDeltaPairs(a0, a1));
+        L(fx + " atomEventsAfterPlay:" + atomCast);
+        L(fx + " boardAfter:" + V7Board(ctx));
+        if (!deployOk || !energyOk) E(fx + "_NOT_HIT_DEPLOY_OR_COST: 期望 UM29 真手牌部署 code=0、落非督军格、扣9费 energy 9→0；实际 code=" + vCar.Code + " slot=" + carSlot + " energy=" + e0 + "→" + eAfter);
+        if (!statsOk || !vanguardOk) E(fx + "_NOT_HIT_STATS_OR_VANGUARD: 期望 base atk10/rng7/arm0/hp10/10 不变、Has(vanguard)=true KwValue=1 TempBuffs=1 TraitEffects=1；实际[" + uAfter + "]");
+        if (!noTalentTokenOnBoard) E(fx + "_NOT_HIT_DORMANT_SUMMON: 期望休眠 summon=[Greatest Deeds " + tokenId + "] 不召出：己方非督军单位仅UM29=1、双方无token；实际 ownNonWarlord=" + ownNonWarlord + " foeNonWarlord=" + foeNonWarlord + " tokenOwn=" + tokenOnOwn + " tokenFoe=" + tokenOnFoe);
+        if (!heroesOk) E(fx + "_NOT_HIT_WARLORDS: 双方督军应逐字不变；实际 mySame=" + String.Equals(V17Snap(wMy), wMy0, StringComparison.Ordinal) + " foeSame=" + String.Equals(V17Snap(wFoe), wFoe0, StringComparison.Ordinal));
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望触发起因未掷骰 RNG 不变；实际 " + rng0 + "→" + rng1);
+        if (!deltaOk) E(fx + "_NOT_HIT_COUNTERS: 期望 v20 runs1 steps2 hits1 healCalls1 healActual0 traitHits1 statHits0 drawCalls0 declined0 drift0、旧计数/旧Codex145 delta0（TalentGrant 旧主另计只打印）；实际 [" + V20AtomDelta(a0, a1) + "]");
+        if (!atomTextOk) E(fx + "_NOT_HIT_ATOM_TEXT: 期望恰5条 v20 日志（step0 ca20 目标声明5实际0＋汇总；step1 ca40 addTrait trait980 vanguard untilPlayerTurnStart 目标成功1＋汇总；最终 fired=1 fired 2步）；实际见 atomEventsAfterPlay");
+        L(fx + "_RESULT fixture=" + fx + " scenario=CODEX_UM29_CORE card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " costPaid=" + (e0 - eAfter) + " energyBefore=" + e0 + " energyAfter=" + eAfter + " energyAfterPlay=" + eAfter + " playCode=" + vCar.Code + " landedSlot=" + carSlot + " handCountBefore=" + h0 + " handCountAfter=" + hAfter + " trigger=145 lane=codex145_unit_atoms"
+            + " atkBefore=" + def.Attack + " atkAfter=" + u.Attack + " rngBefore=" + def.RangedAttack + " rngAfter=" + u.RangedAttack + " hpBefore=" + def.Health + " hpMaxBefore=" + def.Health + " hpAfter=" + u.Health + " hpMaxAfter=" + u.MaxHealth + " armBefore=" + def.KwValue("armour") + " armAfter=" + u.Armor
+            + " vanguardBefore=" + def.KwValue("vanguard") + " vanguardAfter=" + u.KwValue("vanguard") + " tempBuffsAfter=" + V18TempCount(u) + " traitRecsAfter=" + V18TraitRecCount(u) + " hasVanguardAfter=" + u.Has("vanguard") + " hasCodexAfter=" + u.Has("codex")
+            + " healDeclared=5 healActual=" + (a1.HealActual - a0.HealActual) + " healCalls=" + (a1.HealCalls - a0.HealCalls) + " ownNonWarlordUnitsAfter=" + ownNonWarlord + " foeNonWarlordUnitsAfter=" + foeNonWarlord + " greatestDeedsOnOwn=" + tokenOnOwn + " greatestDeedsOnFoe=" + tokenOnFoe + " noDormantSummon=" + noTalentTokenOnBoard
+            + " rngBeforeIdx=" + rng0 + " rngAfterIdx=" + rng1 + " rngSame=" + rngSame + " deployOk=" + deployOk + " energyOk=" + energyOk + " statsOk=" + statsOk + " vanguardOk=" + vanguardOk + " heroesOk=" + heroesOk + " deltaOk=" + deltaOk + " atomTextOk=" + atomTextOk
+            + " expectedV20RunsDelta=1 expectedV20StepsDelta=2 expectedV20HitsDelta=1 expectedV20HealCallsDelta=1 expectedV20HealActualDelta=0 expectedV20StatHitsDelta=0 expectedV20TraitHitsDelta=1 expectedV20DrawCallsDelta=0 expectedV20DeclinedDelta=0 expectedV20DriftDelta=0"
+            + " " + V20KeyDeltaPairs(a0, a1) + " " + V20OldDeltaPairs(a0, a1)
+            + " countersBefore[" + V20AtomText(a0) + "] countersAfterPlay[" + V20AtomText(a1) + "] deltaAfterPlay[" + V20AtomDelta(a0, a1) + "]"
+            + " carrierAfter[" + uAfter + "] myWarlordBefore[" + wMy0 + "] myWarlordAfter[" + V17Snap(wMy) + "] foeWarlordBefore[" + wFoe0 + "] foeWarlordAfter[" + V17Snap(wFoe) + "]"
+            + " atomEventsAfterPlay=[" + atomCast + "] afterPlayOk=" + afterOk + " NOTE=v20_UM29_realVisibleHand_realPlayCard_paid9to0_realCheckCodex_row0_HealUnit_self5_declared5_actual0_fullhp_dormantBuffAndSummonNotFired_row1_TbApplyTrait_trait980_vanguard_untilPlayerTurnStart_temp1_traitRec1_dormantSummonNotFired_noDirectInternalCall");
+        L(fx + " countersText=[" + V20AtomText(V20AtomNow()) + "] oldAtomText=" + RuleCore.StructuredAtomCountersForTest);
+    }
+
+    // ── ATOM_V20_CODEX_UM26：Energy=7 真手牌 UM26 → 7→0；row0 RuleCore.Draw 己方抽1（手牌0→1/牌库−1）；row1 己方督军获 shield 永久（TbApplyTrait 80）──────
+    static IEnumerator RunAtomV20CodexUm26(BattleDriver drv)
+    {
+        string fx = "ATOM_V20_CODEX_UM26", cardId = "UM26";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx.IsOver) { E(fx + ": battle over before setup"); yield break; }
+        var def = FindCard(cardId);
+        if (def == null) { E(fx + ": CardDatabase 缺少真卡 UM26 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        ctx.Players[me].Energy = 7; ctx.Players[me].MaxEnergy = 20;
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        string wMy0 = V17Snap(wMy), wFoe0 = V17Snap(wFoe);
+        int myShield0 = wMy.KwValue("shield"), foeShield0 = wFoe.KwValue("shield"), myTr0 = V18TraitRecCount(wMy), foeTr0 = V18TraitRecCount(wFoe), myTmp0 = V18TempCount(wMy), foeTmp0 = V18TempCount(wFoe);
+        int myAtk0 = wMy.Attack, myRng0 = wMy.RangedAttack, myArm0 = wMy.Armor, myHp0 = wMy.Health, myMax0 = wMy.MaxHealth; string foeStats0 = V18StatSnap(wFoe);
+        int deck0 = ctx.Players[me].Deck.Count; var deckIdsBefore = new HashSet<int>(); for (int i = 0; i < ctx.Players[me].Deck.Count; i++) { var di = ctx.Players[me].Deck[i]; if (di != null) deckIdsBefore.Add(di.Id); }
+        int e0 = ctx.Players[me].Energy, h0 = ctx.Players[me].Hand.Count, rng0 = ctx.RandomNumbersIndex, ev0 = ctx.Events.Count;
+        V20Atom aInit = V20AtomNow(); V20Atom a0 = V20AtomNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " attack=" + def.Attack + " ranged=" + def.RangedAttack + " health=" + def.Health + " armourKw=" + def.KwValue("armour") + " hasCodex=" + def.HasDefaultTrait(KeywordTable.Codex, out _));
+        L(fx + " planReadOnly: " + V20Plan(def));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] deckBefore=" + deck0 + " handBefore=" + h0 + " myWarlord[" + wMy0 + "] myWarlordShieldBefore=" + myShield0 + " myWarlordTraitRecsBefore=" + myTr0 + " foeWarlord[" + wFoe0 + "] foeShieldBefore=" + foeShield0 + " turn=" + ctx.Turn + " active=" + ctx.Active + " energyFixtureSet=" + e0 + "/" + ctx.Players[me].MaxEnergy + " rngBefore=" + rng0);
+        L(fx + "_BEFORE_TRIGGER triggerKind=Codex145 prePlay=true energyBefore=" + e0 + " countersBefore[" + V20AtomText(a0) + "] boardBefore:" + V7Board(ctx));
+        var vCar = new V7Unit { Id = cardId };
+        yield return V12PlayUnit(drv, fx, "CasterUM26", cardId, vCar);
+        var u = vCar.U; int carSlot = u != null ? SlotOf(ctx, me, u) : -1;
+        if (vCar.Code != RuleCodes.OK || u == null || carSlot < 0 || ctx.IsOver) { E(fx + "_NOT_HIT_DEPLOY: UM26 真手牌出牌失败 code=" + vCar.Code + " slot=" + carSlot + " countersNow[" + V20AtomText(V20AtomNow()) + "] ⇒ 如实中止"); yield break; }
+        V20Atom a1 = V20AtomNow();
+        int eAfter = ctx.Players[me].Energy, hAfter = ctx.Players[me].Hand.Count, deckAfter = ctx.Players[me].Deck.Count, rng1 = ctx.RandomNumbersIndex;
+        var drawn = hAfter > 0 ? ctx.Players[me].Hand[0] : null; bool drawnFromBeforeDeck = drawn != null && deckIdsBefore.Contains(drawn.Id);
+        bool drawnGoneFromDeck = drawn != null; if (drawn != null) for (int i = 0; i < ctx.Players[me].Deck.Count; i++) { var di = ctx.Players[me].Deck[i]; if (di != null && di.Id == drawn.Id) { drawnGoneFromDeck = false; break; } }
+        string atomCast = AtomEngineEvents(ctx, ev0); string uAfter = V20Snap(u), wMyAfter = V17Snap(wMy), wFoeAfter = V17Snap(wFoe);
+        int myShieldAfter = wMy.KwValue("shield"), foeShieldAfter = wFoe.KwValue("shield"), myTrAfter = V18TraitRecCount(wMy), foeTrAfter = V18TraitRecCount(wFoe), myTmpAfter = V18TempCount(wMy), foeTmpAfter = V18TempCount(wFoe);
+        bool deployOk = vCar.Code == RuleCodes.OK && carSlot >= 0 && carSlot != BoardSpec.WarlordSlot && u.Card != null && u.Card.Id == cardId && u.IsAlive && !u.IsRemnant && u.Has("codex");
+        bool energyOk = e0 == 7 && eAfter == 0 && h0 == 0 && hAfter == 1 && deck0 >= 1 && deckAfter == deck0 - 1;
+        bool drawOk = drawn != null && drawn.Card != null && drawnFromBeforeDeck && drawnGoneFromDeck;
+        bool carrierStatsOk = u.Attack == 8 && u.RangedAttack == 5 && u.Armor == 0 && u.Health == 8 && u.MaxHealth == 8 && V18TempCount(u) == 0 && V18TraitRecCount(u) == 0;
+        bool myShieldOk = wMy.Has("shield") && myShield0 == 0 && myShieldAfter == 1 && myTrAfter == myTr0 + 1 && myTmpAfter == myTmp0;
+        bool myOtherStatsOk = wMy.Attack == myAtk0 && wMy.RangedAttack == myRng0 && wMy.Armor == myArm0 && wMy.Health == myHp0 && wMy.MaxHealth == myMax0;
+        bool foeOk = String.Equals(wFoeAfter, wFoe0, StringComparison.Ordinal) && foeShieldAfter == foeShield0 && foeShieldAfter == 0 && foeTrAfter == foeTr0 && foeTmpAfter == foeTmp0 && String.Equals(V18StatSnap(wFoe), foeStats0, StringComparison.Ordinal);
+        bool rngSame = rng1 == rng0;
+        bool deltaOk = V20AtomDeltaOk(a0, a1, 1, 2, 2, 0, 0, 0, 0, 0, 1, 1);
+        string pref = "原子引擎[Codex145]·UM26·codex";
+        bool atomTextOk = atomCast.IndexOf(pref + "·step0", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("ca0 drawCard（draw_self_pa10 · playersAffected=Self · 固定 1 张）⇒ RuleCore.Draw(owner=" + me + ") 已调用", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "·step1", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("addTrait trait=80（shield）tv=0 到期=永久 之前已有=False", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("trigger 145 → ca30 addTrait（ta120_friendly_hero · trait=80 · 永久 · 休眠残键只入闸/投影）⇒ 目标 1 个 · 成功 1", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "：v20 trigger145 单位整卡结算完成 2 步（fired=2", StringComparison.Ordinal) >= 0 && V13Occurrences(atomCast, "原子引擎[") == 4;
+        bool afterOk = deployOk && energyOk && drawOk && carrierStatsOk && myShieldOk && myOtherStatsOk && foeOk && rngSame && deltaOk && atomTextOk;
+        L(fx + "_AFTER_PLAY playCode=" + vCar.Code + " landedSlot=" + carSlot + " cost=" + def.Cost + " costPaid=" + (e0 - eAfter) + " energy=" + e0 + "→" + eAfter + " handCount=" + h0 + "→" + hAfter + " deckCount=" + deck0 + "→" + deckAfter + " drawnCard=" + (drawn != null && drawn.Card != null ? drawn.Card.Id : "null") + " drawnInstanceId=" + (drawn != null ? drawn.Id : -1) + " carrier[" + uAfter + "] myWarlord[" + wMyAfter + "] foeWarlordUnchanged=" + foeOk + " recordAfterPlay[" + V20AtomText(a1) + "] delta[" + V20AtomDelta(a0, a1) + "]");
+        L(fx + "_AFTER_PLAY_COUNTERS " + V20KeyDeltaPairs(a0, a1) + " " + V20OldDeltaPairs(a0, a1));
+        L(fx + " atomEventsAfterPlay:" + atomCast);
+        L(fx + " boardAfter:" + V7Board(ctx));
+        if (!deployOk || !energyOk) E(fx + "_NOT_HIT_DEPLOY_OR_COST: 期望 UM26 真手牌部署 code=0、扣7费 energy 7→0、牌库" + deck0 + "→" + (deck0 - 1) + "、手牌0→1；实际 code=" + vCar.Code + " slot=" + carSlot + " energy=" + e0 + "→" + eAfter + " hand=" + h0 + "→" + hAfter + " deck=" + deck0 + "→" + deckAfter);
+        if (!drawOk) E(fx + "_NOT_HIT_DRAW: 期望手牌新增恰1张且来自原牌库、牌库顶该实例移除；实际 drawn=" + (drawn != null && drawn.Card != null ? drawn.Card.Id : "null") + "#" + (drawn != null ? drawn.Id : -1) + " fromBeforeDeck=" + drawnFromBeforeDeck + " goneFromDeck=" + drawnGoneFromDeck);
+        if (!myShieldOk || !myOtherStatsOk) E(fx + "_NOT_HIT_OWN_WARLORD_SHIELD: 期望己方督军 shield KwValue " + myShield0 + "→" + myShieldAfter + "、TraitEffects " + myTr0 + "→" + (myTr0 + 1) + "、TempBuffs不变、其它属性逐字不变；实际 shield=" + myShieldAfter + " traitRecs=" + myTrAfter + " temp=" + myTmpAfter + " wMyAfter[" + wMyAfter + "]");
+        if (!foeOk) E(fx + "_NOT_HIT_FOE_WARLORD: 期望敌方督军逐字不变且无 shield；实际 before[" + wFoe0 + "] after[" + wFoeAfter + "]");
+        if (!carrierStatsOk) E(fx + "_NOT_HIT_CARRIER_STATS: 期望 UM26 自身 base 8/5/0/8 存活、无 Temp/TraitEffects；实际[" + uAfter + "]");
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望抽1+加盾当拍 RNG 不变；实际 " + rng0 + "→" + rng1);
+        if (!deltaOk) E(fx + "_NOT_HIT_COUNTERS: 期望 v20 runs1 steps2 hits2 drawCalls1 traitHits1 其余0、旧计数/旧Codex145 delta0；实际 [" + V20AtomDelta(a0, a1) + "]");
+        if (!atomTextOk) E(fx + "_NOT_HIT_ATOM_TEXT: 期望恰4条 v20 日志（step0 RuleCore.Draw owner=" + me + "；step1 addTrait trait=80 shield 永久目标成功1＋汇总；最终 fired=2 两步）；实际见 atomEventsAfterPlay");
+        L(fx + "_RESULT fixture=" + fx + " scenario=CODEX_UM26_CORE card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " costPaid=" + (e0 - eAfter) + " energyBefore=" + e0 + " energyAfter=" + eAfter + " energyAfterPlay=" + eAfter + " playCode=" + vCar.Code + " landedSlot=" + carSlot + " handCountBefore=" + h0 + " handCountAfter=" + hAfter + " deckCountBefore=" + deck0 + " deckCountAfter=" + deckAfter + " drawnCard=" + (drawn != null && drawn.Card != null ? drawn.Card.Id : "null") + " drawnInstanceId=" + (drawn != null ? drawn.Id : -1) + " drawnFromBeforeDeck=" + drawnFromBeforeDeck + " drawnGoneFromDeck=" + drawnGoneFromDeck + " trigger=145 lane=codex145_unit_atoms"
+            + " atkBefore=" + def.Attack + " atkAfter=" + u.Attack + " rngBefore=" + def.RangedAttack + " rngAfter=" + u.RangedAttack + " hpBefore=" + def.Health + " hpMaxBefore=" + def.Health + " hpAfter=" + u.Health + " hpMaxAfter=" + u.MaxHealth + " armBefore=" + def.KwValue("armour") + " armAfter=" + u.Armor
+            + " myWarlordShieldBefore=" + myShield0 + " myWarlordShieldAfter=" + myShieldAfter + " myWarlordTraitRecsBefore=" + myTr0 + " myWarlordTraitRecsAfter=" + myTrAfter + " myWarlordTempBuffsBefore=" + myTmp0 + " myWarlordTempBuffsAfter=" + myTmpAfter + " myWarlordAtkAfter=" + wMy.Attack + " myWarlordRngAfter=" + wMy.RangedAttack + " myWarlordArmourAfter=" + wMy.Armor + " myWarlordHpAfter=" + wMy.Health + "/" + wMy.MaxHealth
+            + " foeWarlordShieldBefore=" + foeShield0 + " foeWarlordShieldAfter=" + foeShieldAfter + " foeWarlordTraitRecsBefore=" + foeTr0 + " foeWarlordTraitRecsAfter=" + foeTrAfter + " foeWarlordTempBuffsAfter=" + foeTmpAfter + " foeWarlordUnchanged=" + foeOk
+            + " carrierTempAfter=" + V18TempCount(u) + " carrierTraitRecsAfter=" + V18TraitRecCount(u) + " hasCodexAfter=" + u.Has("codex") + " rngBeforeIdx=" + rng0 + " rngAfterIdx=" + rng1 + " rngSame=" + rngSame
+            + " deployOk=" + deployOk + " energyOk=" + energyOk + " drawOk=" + drawOk + " carrierStatsOk=" + carrierStatsOk + " myShieldOk=" + myShieldOk + " myOtherStatsOk=" + myOtherStatsOk + " foeOk=" + foeOk + " deltaOk=" + deltaOk + " atomTextOk=" + atomTextOk
+            + " expectedV20RunsDelta=1 expectedV20StepsDelta=2 expectedV20HitsDelta=2 expectedV20DrawCallsDelta=1 expectedV20TraitHitsDelta=1 expectedV20StatHitsDelta=0 expectedV20HealCallsDelta=0 expectedV20HealActualDelta=0 expectedV20DeclinedDelta=0 expectedV20DriftDelta=0"
+            + " " + V20KeyDeltaPairs(a0, a1) + " " + V20OldDeltaPairs(a0, a1)
+            + " countersBefore[" + V20AtomText(a0) + "] countersAfterPlay[" + V20AtomText(a1) + "] deltaAfterPlay[" + V20AtomDelta(a0, a1) + "]"
+            + " carrierAfter[" + uAfter + "] myWarlordBefore[" + wMy0 + "] myWarlordAfter[" + wMyAfter + "] foeWarlordBefore[" + wFoe0 + "] foeWarlordAfter[" + wFoeAfter + "]"
+            + " atomEventsAfterPlay=[" + atomCast + "] afterPlayOk=" + afterOk + " NOTE=v20_UM26_realVisibleHand_realPlayCard_paid7to0_realCheckCodex_row0_RuleCoreDraw_self1_hand0to1_deckMinus1_topFromOriginalDeck_row1_TbApplyTrait_trait80_shield_perm_onOwnWarlordOnly_enemyUnchanged_noDirectInternalCall");
+        L(fx + " countersText=[" + V20AtomText(V20AtomNow()) + "] oldAtomText=" + RuleCore.StructuredAtomCountersForTest);
+    }
+
+    // ── ATOM_V20_CODEX_UM68：友方真 Vehicle AM67(甲0,血1/3)/AM25(甲1,血1/4)+非Vehicle AM12(血2/3)+敌方AM67(血1/3)；Energy=3 真手牌 UM68 → 3→0；两行各命中2 ─────
+    static IEnumerator RunAtomV20CodexUm68(BattleDriver drv)
+    {
+        string fx = "ATOM_V20_CODEX_UM68", cardId = "UM68";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx.IsOver) { E(fx + ": battle over before setup"); yield break; }
+        var def = FindCard(cardId); var vDef = FindCard("AM67"); var v2Def = FindCard("AM25"); var infDef = FindCard("AM12");
+        if (def == null || vDef == null || v2Def == null || infDef == null) { E(fx + ": CardDatabase 缺少真卡 UM68/AM67/AM25/AM12 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        ctx.Players[me].Energy = 3; ctx.Players[me].MaxEnergy = 20;
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        int v1Slot = BoardSlots.SlotOf(BoardSlots.Right, 1), v2Slot = BoardSlots.SlotOf(BoardSlots.Right, 2), infSlot = BoardSlots.SlotOf(BoardSlots.Right, 3);
+        var v1 = V11InjectEnemyUnit(ctx, me, v1Slot, vDef); var v2 = V11InjectEnemyUnit(ctx, me, v2Slot, v2Def); var inf = V11InjectEnemyUnit(ctx, me, infSlot, infDef); var ev = V11InjectEnemyUnit(ctx, foe, v1Slot, vDef);
+        if (v1 == null || v2 == null || inf == null || ev == null) { E(fx + "_NOT_HIT_SETUP: 无法注入见证 AM67/AM25/AM12/敌方AM67（slots " + v1Slot + "/" + v2Slot + "/" + infSlot + "/foe" + v1Slot + "）⇒ 如实中止"); yield break; }
+        v1.Health = 1; v2.Health = 1; inf.Health = 2; ev.Health = 1;   // 夹具预备：载具受损以观察真 HealUnit 实际回血；非载具受损作阴性旁观
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        string wMy0 = V17Snap(wMy), wFoe0 = V17Snap(wFoe), v1Snap0 = V20Snap(v1), v2Snap0 = V20Snap(v2), infSnap0 = V20Snap(inf), evSnap0 = V20Snap(ev);
+        int v1Arm0 = v1.Armor, v1Kw0 = v1.KwValue("armour"), v1Hp0 = v1.Health, v1Max0 = v1.MaxHealth, v2Arm0 = v2.Armor, v2Kw0 = v2.KwValue("armour"), v2Hp0 = v2.Health, v2Max0 = v2.MaxHealth, infArm0 = inf.Armor, infHp0 = inf.Health;
+        int e0 = ctx.Players[me].Energy, h0 = ctx.Players[me].Hand.Count, rng0 = ctx.RandomNumbersIndex, ev0 = ctx.Events.Count;
+        V20Atom aInit = V20AtomNow(); V20Atom a0 = V20AtomNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " attack=" + def.Attack + " ranged=" + def.RangedAttack + " health=" + def.Health + " armourKw=" + def.KwValue("armour") + " hasCodex=" + def.HasDefaultTrait(KeywordTable.Codex, out _));
+        L(fx + " planReadOnly: " + V20Plan(def));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] v1AM67@own" + v1Slot + "[" + v1Snap0 + "] v2AM25@own" + v2Slot + "[" + v2Snap0 + "] infAM12@own" + infSlot + "[" + infSnap0 + "] enemyAM67@foe" + v1Slot + "[" + evSnap0 + "] myWarlord[" + wMy0 + "] foeWarlord[" + wFoe0 + "] turn=" + ctx.Turn + " active=" + ctx.Active + " energyFixtureSet=" + e0 + "/" + ctx.Players[me].MaxEnergy + " rngBefore=" + rng0);
+        L(fx + "_BEFORE_TRIGGER triggerKind=Codex145 prePlay=true energyBefore=" + e0 + " countersBefore[" + V20AtomText(a0) + "] boardBefore:" + V7Board(ctx));
+        var vCar = new V7Unit { Id = cardId };
+        yield return V12PlayUnit(drv, fx, "CasterUM68", cardId, vCar);
+        var u = vCar.U; int carSlot = u != null ? SlotOf(ctx, me, u) : -1;
+        if (vCar.Code != RuleCodes.OK || u == null || carSlot < 0 || ctx.IsOver) { E(fx + "_NOT_HIT_DEPLOY: UM68 真手牌出牌失败 code=" + vCar.Code + " slot=" + carSlot + " countersNow[" + V20AtomText(V20AtomNow()) + "] ⇒ 如实中止"); yield break; }
+        V20Atom a1 = V20AtomNow();
+        int eAfter = ctx.Players[me].Energy, hAfter = ctx.Players[me].Hand.Count, rng1 = ctx.RandomNumbersIndex;
+        string atomCast = AtomEngineEvents(ctx, ev0); string uAfter = V20Snap(u);
+        bool deployOk = vCar.Code == RuleCodes.OK && carSlot >= 0 && carSlot != BoardSpec.WarlordSlot && carSlot != v1Slot && carSlot != v2Slot && carSlot != infSlot && u.Card != null && u.Card.Id == cardId && u.IsAlive && !u.IsRemnant && u.Has("codex");
+        bool energyOk = e0 == 3 && eAfter == 0 && h0 == 0 && hAfter == 0;
+        bool v1Ok = v1.Armor == 1 && v1.KwValue("armour") == 1 && v1.Health == 3 && v1.MaxHealth == v1Max0 && v1Max0 == 3 && v1.Attack == vDef.Attack && v1.RangedAttack == vDef.RangedAttack && v1.IsAlive && !v1.IsRemnant;
+        bool v2Ok = v2.Armor == 2 && v2.KwValue("armour") == 2 && v2.Health == 3 && v2.MaxHealth == v2Max0 && v2Max0 == 4 && v2.Attack == v2Def.Attack && v2.RangedAttack == v2Def.RangedAttack && v2.IsAlive && !v2.IsRemnant;
+        bool infOk = String.Equals(V20Snap(inf), infSnap0, StringComparison.Ordinal) && inf.Armor == 0 && inf.Health == 2;
+        bool evOk = String.Equals(V20Snap(ev), evSnap0, StringComparison.Ordinal) && ev.Armor == 0 && ev.Health == 1;
+        bool heroesOk = String.Equals(V17Snap(wMy), wMy0, StringComparison.Ordinal) && String.Equals(V17Snap(wFoe), wFoe0, StringComparison.Ordinal);
+        bool carrierOk = u.Attack == 4 && u.RangedAttack == 3 && u.Armor == 0 && u.Health == 4 && u.MaxHealth == 4 && V18TempCount(u) == 0 && V18TraitRecCount(u) == 0;
+        bool noTempOnTargets = V18TempCount(v1) == 0 && V18TempCount(v2) == 0 && V18TraitRecCount(v1) == 0 && V18TraitRecCount(v2) == 0;
+        bool rngSame = rng1 == rng0;
+        bool deltaOk = V20AtomDeltaOk(a0, a1, 1, 2, 4, 0, 0, 2, 4, 2, 0, 0);
+        string pref = "原子引擎[Codex145]·UM68·codex";
+        bool atomTextOk = atomCast.IndexOf(pref + "·step0", StringComparison.Ordinal) >= 0 && V13Occurrences(atomCast, " 已施加 addStats melee+0 range+0 armour+1 health+0") == 2
+            && atomCast.IndexOf("trigger 145 → ca30 addStats（ta10_friendly_vehicle_minions · 固定永久 0/0/1/0 · 休眠残键只入闸/投影）⇒ 目标 2 个 · 成功 2", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "·step1", StringComparison.Ordinal) >= 0 && V13Occurrences(atomCast, "ca20 doHeal 固定 2（ta10_friendly_vehicle_minions）⇒ HealUnit(") == 2 && V13Occurrences(atomCast, "声明 2 实际回血 2") == 2
+            && atomCast.IndexOf("trigger 145 → ca20 doHeal 固定 2（truth 解码 · ta10_friendly_vehicle_minions；休眠残键只入闸/投影、⛔ 不施放）目标 2 个 · 成功回血目标 2", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "：v20 trigger145 单位整卡结算完成 2 步（fired=4", StringComparison.Ordinal) >= 0 && V13Occurrences(atomCast, "原子引擎[") == 7;
+        bool afterOk = deployOk && energyOk && v1Ok && v2Ok && infOk && evOk && heroesOk && carrierOk && noTempOnTargets && rngSame && deltaOk && atomTextOk;
+        L(fx + "_AFTER_PLAY playCode=" + vCar.Code + " landedSlot=" + carSlot + " cost=" + def.Cost + " costPaid=" + (e0 - eAfter) + " energy=" + e0 + "→" + eAfter + " handCount=" + h0 + "→" + hAfter + " carrier[" + uAfter + "] v1AM67[" + V20Snap(v1) + "] v2AM25[" + V20Snap(v2) + "] infAM12[" + V20Snap(inf) + "] enemyAM67[" + V20Snap(ev) + "] recordAfterPlay[" + V20AtomText(a1) + "] delta[" + V20AtomDelta(a0, a1) + "]");
+        L(fx + "_AFTER_PLAY_COUNTERS " + V20KeyDeltaPairs(a0, a1) + " " + V20OldDeltaPairs(a0, a1));
+        L(fx + " atomEventsAfterPlay:" + atomCast);
+        L(fx + " boardAfter:" + V7Board(ctx));
+        if (!deployOk || !energyOk) E(fx + "_NOT_HIT_DEPLOY_OR_COST: 期望 UM68 真手牌部署 code=0、落非督军非见证格、扣3费 energy 3→0、手牌0→0；实际 code=" + vCar.Code + " slot=" + carSlot + " energy=" + e0 + "→" + eAfter + " hand=" + h0 + "→" + hAfter);
+        if (!v1Ok) E(fx + "_NOT_HIT_VEHICLE_AM67: 期望友方 AM67 Armour 0→1 KwValue 1、Health 1→3/3、Max仍3、攻/远不变存活；实际[" + V20Snap(v1) + "]");
+        if (!v2Ok) E(fx + "_NOT_HIT_VEHICLE_AM25: 期望友方 AM25 Armour 1→2 KwValue 2（印1+1不双加）、Health 1→3/4、Max仍4、攻/远不变存活；实际[" + V20Snap(v2) + "]");
+        if (!infOk || !evOk) E(fx + "_NOT_HIT_NEGATIVE_WITNESS: 期望非Vehicle友方AM12(甲0血2)与敌方Vehicle AM67(甲0血1)逐字不变；实际 inf[" + V20Snap(inf) + "] enemy[" + V20Snap(ev) + "]");
+        if (!heroesOk) E(fx + "_NOT_HIT_WARLORDS: 双方督军应逐字不变；实际 mySame=" + String.Equals(V17Snap(wMy), wMy0, StringComparison.Ordinal) + " foeSame=" + String.Equals(V17Snap(wFoe), wFoe0, StringComparison.Ordinal));
+        if (!carrierOk) E(fx + "_NOT_HIT_CARRIER_STATS: UM68 自己非Vehicle应 base atk4/rng3/arm0/hp4/4、无Temp/TraitEffects；实际[" + uAfter + "]");
+        if (!noTempOnTargets) E(fx + "_NOT_HIT_TEMP_TRAIT: 期望载具见证 TempBuffs/TraitEffects 均0（Tb不用于此，armour加的是关键词Armour）；实际 v1 temp=" + V18TempCount(v1) + " tr=" + V18TraitRecCount(v1) + " v2 temp=" + V18TempCount(v2) + " tr=" + V18TraitRecCount(v2));
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望 ta10 两行自动全体无裁剪、触发当拍 RNG 不变；实际 " + rng0 + "→" + rng1);
+        if (!deltaOk) E(fx + "_NOT_HIT_COUNTERS: 期望 v20 runs1 steps2 hits4 statHits2 healCalls2 healActual4 traitHits0 drawCalls0 declined0 drift0、旧计数/旧Codex145 delta0；实际 [" + V20AtomDelta(a0, a1) + "]");
+        if (!atomTextOk) E(fx + "_NOT_HIT_ATOM_TEXT: 期望恰7条 v20 日志（step0 两目标 addStats armour+1 各1＋汇总成功2；step1 两目标 ca20 HealUnit 声明2实际2各1＋汇总成功回血2；最终 fired=4 两步）；实际见 atomEventsAfterPlay");
+        L(fx + "_RESULT fixture=" + fx + " scenario=CODEX_UM68_CORE_TWO_VEHICLES card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " costPaid=" + (e0 - eAfter) + " energyBefore=" + e0 + " energyAfter=" + eAfter + " energyAfterPlay=" + eAfter + " playCode=" + vCar.Code + " landedSlot=" + carSlot + " carrierSlot=" + carSlot + " handCountBefore=" + h0 + " handCountAfter=" + hAfter + " trigger=145 lane=codex145_unit_atoms"
+            + " carrierAtkBefore=" + def.Attack + " carrierAtkAfter=" + u.Attack + " carrierRngAfter=" + u.RangedAttack + " carrierArmourBefore=" + def.KwValue("armour") + " carrierArmourAfter=" + u.Armor + " carrierHpBefore=" + def.Health + " carrierHpAfter=" + u.Health + "/" + u.MaxHealth
+            + " AM67Slot=" + v1Slot + " AM67ArmourBefore=" + v1Arm0 + " AM67ArmourAfter=" + v1.Armor + " AM67ArmourKwBefore=" + v1Kw0 + " AM67ArmourKwAfter=" + v1.KwValue("armour") + " AM67HealthBefore=" + v1Hp0 + " AM67HealthMaxBefore=" + v1Max0 + " AM67HealthAfter=" + v1.Health + " AM67HealthMaxAfter=" + v1.MaxHealth
+            + " AM25Slot=" + v2Slot + " AM25ArmourBefore=" + v2Arm0 + " AM25ArmourAfter=" + v2.Armor + " AM25ArmourKwBefore=" + v2Kw0 + " AM25ArmourKwAfter=" + v2.KwValue("armour") + " AM25HealthBefore=" + v2Hp0 + " AM25HealthMaxBefore=" + v2Max0 + " AM25HealthAfter=" + v2.Health + " AM25HealthMaxAfter=" + v2.MaxHealth
+            + " infAM12Slot=" + infSlot + " infAM12ArmourBefore=" + infArm0 + " infAM12ArmourAfter=" + inf.Armor + " infAM12HealthBefore=" + infHp0 + " infAM12HealthAfter=" + inf.Health + " infAM12Unchanged=" + infOk
+            + " enemyAM67Slot=" + v1Slot + " enemyAM67ArmourBefore=0 enemyAM67ArmourAfter=" + ev.Armor + " enemyAM67HealthBefore=1 enemyAM67HealthAfter=" + ev.Health + " enemyAM67Unchanged=" + evOk + " warlordsUnchanged=" + heroesOk + " tempOnTargets=" + (V18TempCount(v1) + V18TempCount(v2)) + " traitRecsOnTargets=" + (V18TraitRecCount(v1) + V18TraitRecCount(v2))
+            + " allyVehicleTargets=2 healedVehicles=2 healDeclaredTotal=4 healActualTotal=" + (a1.HealActual - a0.HealActual) + " rngBeforeIdx=" + rng0 + " rngAfterIdx=" + rng1 + " rngSame=" + rngSame
+            + " deployOk=" + deployOk + " energyOk=" + energyOk + " v1Ok=" + v1Ok + " v2Ok=" + v2Ok + " infOk=" + infOk + " evOk=" + evOk + " heroesOk=" + heroesOk + " carrierOk=" + carrierOk + " noTempOnTargets=" + noTempOnTargets + " deltaOk=" + deltaOk + " atomTextOk=" + atomTextOk
+            + " expectedV20RunsDelta=1 expectedV20StepsDelta=2 expectedV20HitsDelta=4 expectedV20StatHitsDelta=2 expectedV20HealCallsDelta=2 expectedV20HealActualDelta=4 expectedV20TraitHitsDelta=0 expectedV20DrawCallsDelta=0 expectedV20DeclinedDelta=0 expectedV20DriftDelta=0"
+            + " " + V20KeyDeltaPairs(a0, a1) + " " + V20OldDeltaPairs(a0, a1)
+            + " countersBefore[" + V20AtomText(a0) + "] countersAfterPlay[" + V20AtomText(a1) + "] deltaAfterPlay[" + V20AtomDelta(a0, a1) + "]"
+            + " carrierAfter[" + uAfter + "] v1AM67After[" + V20Snap(v1) + "] v2AM25After[" + V20Snap(v2) + "] infAM12After[" + V20Snap(inf) + "] enemyAM67After[" + V20Snap(ev) + "] myWarlordBefore[" + wMy0 + "] myWarlordAfter[" + V17Snap(wMy) + "] foeWarlordBefore[" + wFoe0 + "] foeWarlordAfter[" + V17Snap(wFoe) + "]"
+            + " atomEventsAfterPlay=[" + atomCast + "] afterPlayOk=" + afterOk + " NOTE=v20_UM68_realVisibleHand_realPlayCard_paid3to0_realCheckCodex_row0_ScbAddStats_armourPlus1_twoOwnVehiclesOnly_AM25PrintedArmour1to2_row1_HealUnit2_twoSameVehiclesActual2each_total4_dormantBuffArmourNotReapplied_infNonVehicle_and_enemyUntouched_noDirectInternalCall");
+        L(fx + " countersText=[" + V20AtomText(V20AtomNow()) + "] oldAtomText=" + RuleCore.StructuredAtomCountersForTest);
+    }
+
+    // ── ATOM_V20_CODEX_UM68_NOVEH（可选边界）：己方仅受伤非Vehicle步兵 AM12(血2/3)，无载具；Energy=3 真手牌 UM68 → 认领两行但合法0目标：hits0 declined1 ──
+    static IEnumerator RunAtomV20CodexUm68NoVeh(BattleDriver drv)
+    {
+        string fx = "ATOM_V20_CODEX_UM68_NOVEH", cardId = "UM68";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx.IsOver) { E(fx + ": battle over before setup"); yield break; }
+        var def = FindCard(cardId); var infDef = FindCard("AM12");
+        if (def == null || infDef == null) { E(fx + ": CardDatabase 缺少真卡 UM68/AM12 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        ctx.Players[me].Energy = 3; ctx.Players[me].MaxEnergy = 20;
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        int infSlot = BoardSlots.SlotOf(BoardSlots.Right, 1);
+        var inf = V11InjectEnemyUnit(ctx, me, infSlot, infDef);
+        if (inf == null) { E(fx + "_NOT_HIT_SETUP: 无法注入己方非Vehicle步兵 AM12 ⇒ 如实中止"); yield break; }
+        inf.Health = 2;
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        string wMy0 = V17Snap(wMy), wFoe0 = V17Snap(wFoe), infSnap0 = V20Snap(inf);
+        int e0 = ctx.Players[me].Energy, h0 = ctx.Players[me].Hand.Count, rng0 = ctx.RandomNumbersIndex, ev0 = ctx.Events.Count;
+        V20Atom aInit = V20AtomNow(); V20Atom a0 = V20AtomNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " hasCodex=" + def.HasDefaultTrait(KeywordTable.Codex, out _));
+        L(fx + " planReadOnly: " + V20Plan(def));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] onlyNonVehicleAllyAM12@own" + infSlot + "[" + infSnap0 + "] (no friendly Vehicle on board) myWarlord[" + wMy0 + "] foeWarlord[" + wFoe0 + "] turn=" + ctx.Turn + " active=" + ctx.Active + " energyFixtureSet=" + e0 + "/" + ctx.Players[me].MaxEnergy + " rngBefore=" + rng0);
+        L(fx + "_BEFORE_TRIGGER triggerKind=Codex145 prePlay=true energyBefore=" + e0 + " countersBefore[" + V20AtomText(a0) + "] boardBefore:" + V7Board(ctx));
+        var vCar = new V7Unit { Id = cardId };
+        yield return V12PlayUnit(drv, fx, "CasterUM68NoVeh", cardId, vCar);
+        var u = vCar.U; int carSlot = u != null ? SlotOf(ctx, me, u) : -1;
+        if (vCar.Code != RuleCodes.OK || u == null || carSlot < 0 || ctx.IsOver) { E(fx + "_NOT_HIT_DEPLOY: UM68 真手牌出牌失败 code=" + vCar.Code + " slot=" + carSlot + " countersNow[" + V20AtomText(V20AtomNow()) + "] ⇒ 如实中止"); yield break; }
+        V20Atom a1 = V20AtomNow();
+        int eAfter = ctx.Players[me].Energy, hAfter = ctx.Players[me].Hand.Count, rng1 = ctx.RandomNumbersIndex;
+        string atomCast = AtomEngineEvents(ctx, ev0); string uAfter = V20Snap(u);
+        bool deployOk = vCar.Code == RuleCodes.OK && carSlot >= 0 && carSlot != BoardSpec.WarlordSlot && carSlot != infSlot && u.Card != null && u.Card.Id == cardId && u.IsAlive && !u.IsRemnant && u.Has("codex");
+        bool energyOk = e0 == 3 && eAfter == 0 && h0 == 0 && hAfter == 0;
+        bool carrierOk = u.Attack == 4 && u.RangedAttack == 3 && u.Armor == 0 && u.Health == 4 && u.MaxHealth == 4 && V18TempCount(u) == 0 && V18TraitRecCount(u) == 0;
+        bool infOk = String.Equals(V20Snap(inf), infSnap0, StringComparison.Ordinal) && inf.Armor == 0 && inf.Health == 2 && inf.MaxHealth == 3;
+        bool heroesOk = String.Equals(V17Snap(wMy), wMy0, StringComparison.Ordinal) && String.Equals(V17Snap(wFoe), wFoe0, StringComparison.Ordinal);
+        bool rngSame = rng1 == rng0;
+        bool deltaOk = V20AtomDeltaOk(a0, a1, 1, 2, 0, 1, 0, 0, 0, 0, 0, 0);
+        string pref = "原子引擎[Codex145]·UM68·codex";
+        bool atomTextOk = atomCast.IndexOf(pref + "·step0", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("trigger 145 → ca30 addStats（ta10_friendly_vehicle_minions · 固定永久 0/0/1/0 · 休眠残键只入闸/投影）⇒ 目标 0 个 · 成功 0", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "·step1", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("trigger 145 → ca20 doHeal 固定 2（truth 解码 · ta10_friendly_vehicle_minions；休眠残键只入闸/投影、⛔ 不施放）目标 0 个 · 成功回血目标 0", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "：v20 trigger145 单位整卡结算完成 2 步（fired=0", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("declined=1", StringComparison.Ordinal) >= 0 && V13Occurrences(atomCast, "原子引擎[") == 3;
+        bool afterOk = deployOk && energyOk && carrierOk && infOk && heroesOk && rngSame && deltaOk && atomTextOk;
+        L(fx + "_AFTER_PLAY playCode=" + vCar.Code + " landedSlot=" + carSlot + " cost=" + def.Cost + " costPaid=" + (e0 - eAfter) + " energy=" + e0 + "→" + eAfter + " handCount=" + h0 + "→" + hAfter + " carrier[" + uAfter + "] onlyAllyAM12[" + V20Snap(inf) + "] recordAfterPlay[" + V20AtomText(a1) + "] delta[" + V20AtomDelta(a0, a1) + "]");
+        L(fx + "_AFTER_PLAY_COUNTERS " + V20KeyDeltaPairs(a0, a1) + " " + V20OldDeltaPairs(a0, a1));
+        L(fx + " atomEventsAfterPlay:" + atomCast);
+        L(fx + " boardAfter:" + V7Board(ctx));
+        if (!deployOk || !energyOk) E(fx + "_NOT_HIT_DEPLOY_OR_COST: 期望 UM68 真手牌部署 code=0、扣3费 energy 3→0、手牌0→0；实际 code=" + vCar.Code + " slot=" + carSlot + " energy=" + e0 + "→" + eAfter + " hand=" + h0 + "→" + hAfter);
+        if (!carrierOk || !infOk || !heroesOk) E(fx + "_NOT_HIT_ZERO_TARGET_SAFETY: 期望 UM68 base 4/3/0/4 无Temp/Trait、受伤非Vehicle AM12(甲0血2/3)与双方督军逐字不变；实际 carrier[" + uAfter + "] inf[" + V20Snap(inf) + "] heroesSame=" + heroesOk);
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望 ta10 空表零目标零RNG；实际 " + rng0 + "→" + rng1);
+        if (!deltaOk) E(fx + "_NOT_HIT_COUNTERS: 期望 v20 runs1 steps2 hits0 declined1 drift0 healCalls0 healActual0 statHits0 traitHits0 drawCalls0、旧计数/旧Codex145 delta0；实际 [" + V20AtomDelta(a0, a1) + "]");
+        if (!atomTextOk) E(fx + "_NOT_HIT_ATOM_TEXT: 期望恰3条 v20 日志（step0 目标0成功0；step1 成功回血目标0；最终 fired=0 两步且计数 declined=1）；实际见 atomEventsAfterPlay");
+        L(fx + "_RESULT fixture=" + fx + " scenario=CODEX_UM68_NO_FRIENDLY_VEHICLE_BOUNDARY card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " costPaid=" + (e0 - eAfter) + " energyBefore=" + e0 + " energyAfter=" + eAfter + " energyAfterPlay=" + eAfter + " playCode=" + vCar.Code + " landedSlot=" + carSlot + " carrierSlot=" + carSlot + " handCountBefore=" + h0 + " handCountAfter=" + hAfter + " trigger=145 lane=codex145_unit_atoms"
+            + " carrierAtkBefore=" + def.Attack + " carrierAtkAfter=" + u.Attack + " carrierRngAfter=" + u.RangedAttack + " carrierArmourBefore=" + def.KwValue("armour") + " carrierArmourAfter=" + u.Armor + " carrierHpBefore=" + def.Health + " carrierHpAfter=" + u.Health + "/" + u.MaxHealth + " carrierTempAfter=" + V18TempCount(u) + " carrierTraitRecsAfter=" + V18TraitRecCount(u)
+            + " onlyAllyAM12Slot=" + infSlot + " onlyAllyAM12ArmourBefore=0 onlyAllyAM12ArmourAfter=" + inf.Armor + " onlyAllyAM12HealthBefore=2 onlyAllyAM12HealthAfter=" + inf.Health + "/" + inf.MaxHealth + " onlyAllyAM12Unchanged=" + infOk + " friendlyVehiclesOnBoard=0 warlordsUnchanged=" + heroesOk
+            + " rngBeforeIdx=" + rng0 + " rngAfterIdx=" + rng1 + " rngSame=" + rngSame + " deployOk=" + deployOk + " energyOk=" + energyOk + " carrierOk=" + carrierOk + " infOk=" + infOk + " heroesOk=" + heroesOk + " deltaOk=" + deltaOk + " atomTextOk=" + atomTextOk
+            + " expectedV20RunsDelta=1 expectedV20StepsDelta=2 expectedV20HitsDelta=0 expectedV20DeclinedDelta=1 expectedV20DriftDelta=0 expectedV20HealCallsDelta=0 expectedV20HealActualDelta=0 expectedV20StatHitsDelta=0 expectedV20TraitHitsDelta=0 expectedV20DrawCallsDelta=0"
+            + " " + V20KeyDeltaPairs(a0, a1) + " " + V20OldDeltaPairs(a0, a1)
+            + " countersBefore[" + V20AtomText(a0) + "] countersAfterPlay[" + V20AtomText(a1) + "] deltaAfterPlay[" + V20AtomDelta(a0, a1) + "]"
+            + " carrierAfter[" + uAfter + "] onlyAllyAM12After[" + V20Snap(inf) + "] myWarlordBefore[" + wMy0 + "] myWarlordAfter[" + V17Snap(wMy) + "] foeWarlordBefore[" + wFoe0 + "] foeWarlordAfter[" + V17Snap(wFoe) + "]"
+            + " atomEventsAfterPlay=[" + atomCast + "] afterPlayOk=" + afterOk + " NOTE=v20_UM68_noFriendlyVehicle_realVisibleHand_realPlayCard_paid3to0_realCheckCodex_runs1_steps2_claimed_but_legalZeroTargets_hits0_declined1_noHealUnitCall_noStat_noRng_noStateOnInjuredNonVehicleAM12_noDirectInternalCall");
+        L(fx + " countersText=[" + V20AtomText(V20AtomNow()) + "] oldAtomText=" + RuleCore.StructuredAtomCountersForTest);
+    }
+
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+    //  会话503 · 原子引擎 v21 lane `tactic_body_heal_and_buff`（owner `atom_heal_buff_tactics`）真 Player 定向 L2 夹具
+    //  范围：只新增 4 个 case（ATOM_V21_HB_SOR41 / SAU54 / GOF42 / NEXUS）＋本段 V21* 私有只读 helper/IEnumerator；
+    //        ⛔ 不改任何既有 case/helper/产品源码/truth/RNG；⛔ 不直调 TryExecute*ForTest/内部执行体当 L2 证据。
+    //  认领（4卡8行整卡，产品 v21 已合入主仓 md5 23d9943b…）：SOR41|0|0 heal2 ta10 友方H/M → |0|1 bt1 Armour+2 ta10 untilPlayerTurnStart；
+    //        SAU54|0|0 heal5 ta120 → |0|1 bt1 melee+2 ta120 永久（休眠 heal4 不施放）；GOF42|0|0 bt3 concussive930 ta120 untilPlayerTurnStart → |0|1 heal5 ta120（休眠 buff armour+5 不施加）；
+    //        7831725387c8a774dbdf5b6492d928e0|0|0 heal1 ta10 → |0|1 bt1 melee+1/ranged+1 ta10 untilEndOfTurn（隐藏真 CardDef，同 v15 Quail 先例）。
+    //  自然路径：EnsureMyTurn → RaiseEnergy(20/20) → V11ClearMinions 清空双方非督军 → V18ClearOwnHand → V11InjectEnemyUnit 注入真卡见证（己方受伤 AM12、己方满血 AM25、己方残骸 AM12、敌方 SW5）
+    //            → 夹具直设督军当前 Health 预备受伤 → AddToHand 真 CardInstance → 取 engineHandIdx → drv.SimulatePlay(engineHandIdx, -1)（四卡 targeted=0 非点定战术；
+    //              真 LocalAct → RuleCore.PlayCard/PlayTacticCore → PlayTacticBodyDeferred → RunTacticBodyOpsWithDamageHealOwner → TryExecuteStructuredAtomTactic → v21）
+    //            → PumpActionQueues + WaitForSeconds(1.5) + PumpActionQueues。只读 ctx.Events/ActionLog/Tally/UnitState/RuleCore.*ForTest。
+    //  计数：V21AtomNow/Text/Delta 含 v21 独立十计数 v21Runs/v21Steps/v21Hits/v21Declined/v21Drift/v21Heals/v21HealActual/v21StatHits/v21TraitHits ＋ V20AtomNow 旧计数全量（旧 _atomKit 七项、v14/v15/v16/v17/v18/v19/v20 各旧 owner）。
+    //        hits=实际回血>0 目标数 + Stat 成功目标数 + Trait 成功目标数；满血 Heals 调用计入、healActual0、不计 hits；statHits 每目标每行一次。
+    //        结果行只出现一次 `countersBefore[` 与唯一最终 `countersAfterPlay[`/`deltaAfterPlay[`；其余日志不用方括号计数标记。
+    //  ⛔ 未写：满血变体/跨回合到期（PTS/EOT）/空池 declined 的 Player 场景——已在 Editor B517 覆盖（1678/0/0）；本段只做四卡核心 POS 真 Player 读数。
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+
+    sealed class V21Atom
+    {
+        public int Runs, Steps, Hits, Declined, Drift, Heals, HealActual, StatHits, TraitHits;
+        public V20Atom Old;
+    }
+
+    static V21Atom V21AtomNow()
+    {
+        return new V21Atom
+        {
+            Runs = RuleCore.StructuredAtomHealBuffRunsForTest, Steps = RuleCore.StructuredAtomHealBuffStepsForTest, Hits = RuleCore.StructuredAtomHealBuffHitsForTest,
+            Declined = RuleCore.StructuredAtomHealBuffDeclinedForTest, Drift = RuleCore.StructuredAtomHealBuffDriftForTest,
+            Heals = RuleCore.StructuredAtomHealBuffHealsForTest, HealActual = RuleCore.StructuredAtomHealBuffHealActualForTest,
+            StatHits = RuleCore.StructuredAtomHealBuffStatHitsForTest, TraitHits = RuleCore.StructuredAtomHealBuffTraitHitsForTest,
+            Old = V20AtomNow(),
+        };
+    }
+
+    static string V21AtomText(V21Atom c)
+    {
+        if (c == null) return "null";
+        return "v21Runs=" + c.Runs + " v21Steps=" + c.Steps + " v21Hits=" + c.Hits + " v21Declined=" + c.Declined + " v21Drift=" + c.Drift
+             + " v21Heals=" + c.Heals + " v21HealActual=" + c.HealActual + " v21StatHits=" + c.StatHits + " v21TraitHits=" + c.TraitHits
+             + " | " + V20AtomText(c.Old);
+    }
+
+    static string V21AtomDelta(V21Atom b, V21Atom a)
+    {
+        if (b == null || a == null) return "null";
+        return "v21Runs" + Gof72UiSigned(a.Runs - b.Runs) + " v21Steps" + Gof72UiSigned(a.Steps - b.Steps) + " v21Hits" + Gof72UiSigned(a.Hits - b.Hits) + " v21Declined" + Gof72UiSigned(a.Declined - b.Declined) + " v21Drift" + Gof72UiSigned(a.Drift - b.Drift)
+             + " v21Heals" + Gof72UiSigned(a.Heals - b.Heals) + " v21HealActual" + Gof72UiSigned(a.HealActual - b.HealActual) + " v21StatHits" + Gof72UiSigned(a.StatHits - b.StatHits) + " v21TraitHits" + Gof72UiSigned(a.TraitHits - b.TraitHits)
+             + " || " + V20AtomDelta(b.Old, a.Old);
+    }
+
+    static string V21KeyDeltaPairs(V21Atom b, V21Atom a)
+    {
+        if (b == null || a == null) return "v21RunsDelta=null";
+        int rd = a.Runs - b.Runs, sd = a.Steps - b.Steps, hd = a.Hits - b.Hits, dd = a.Declined - b.Declined, gd = a.Drift - b.Drift, hc = a.Heals - b.Heals, ha = a.HealActual - b.HealActual, sh = a.StatHits - b.StatHits, th = a.TraitHits - b.TraitHits;
+        return "v21RunsDelta=" + rd + " v21StepsDelta=" + sd + " v21HitsDelta=" + hd + " v21DeclinedDelta=" + dd + " v21DriftDelta=" + gd + " v21HealsDelta=" + hc + " v21HealActualDelta=" + ha + " v21StatHitsDelta=" + sh + " v21TraitHitsDelta=" + th
+             + " runsDelta=" + rd + " stepsDelta=" + sd + " hitsDelta=" + hd + " declinedDelta=" + dd + " driftDelta=" + gd + " healsDelta=" + hc + " healActualDelta=" + ha + " statHitsDelta=" + sh + " traitHitsDelta=" + th;
+    }
+
+    /// <summary>v21 精确增量闸：本 lane 十计数按期望；旧 _atomKit 七项 / v14–v20 所有旧 owner 计数 / TalentGrant 全 delta 0。</summary>
+    static bool V21AtomDeltaOk(V21Atom b, V21Atom a, int runs, int steps, int hits, int declined, int drift, int heals, int ha, int sh, int th)
+    {
+        if (b == null || a == null || b.Old == null || a.Old == null) return false;
+        return a.Runs - b.Runs == runs && a.Steps - b.Steps == steps && a.Hits - b.Hits == hits && a.Declined - b.Declined == declined && a.Drift - b.Drift == drift
+            && a.Heals - b.Heals == heals && a.HealActual - b.HealActual == ha && a.StatHits - b.StatHits == sh && a.TraitHits - b.TraitHits == th
+            && V20AtomDeltaOk(b.Old, a.Old, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) && a.Old.TExec - b.Old.TExec == 0;
+    }
+
+    static string V21Plan(CardDef c)
+    {
+        if (c == null) return "card=null";
+        bool owns = RuleCore.StructuredAtomOwnsHealBuffTacticForTest(c);
+        var snaps = RuleCore.StructuredAtomHealBuffSnapshotForTest(c);
+        var s = snaps != null && snaps.Length == 1 ? snaps[0] : null;
+        string plan = s == null ? "null"
+            : "lane=" + s.Lane + "/cardType=" + s.CardType + "/targeted=" + s.Targeted + "/maxTargets=" + s.MaxTargets + "/traits=[" + (s.TraitsCanon ?? "") + "]"
+              + "/steps=" + string.Join("+", s.StepKinds ?? new string[0]) + "/shapes=" + string.Join("+", s.StepTargetShapes ?? new string[0]) + "/ca=" + string.Join(",", s.StepCa ?? new int[0]) + "/amounts=" + string.Join(",", s.StepAmount ?? new int[0])
+              + "/melee=" + string.Join(",", s.StepMelee ?? new int[0]) + "/ranged=" + string.Join(",", s.StepRanged ?? new int[0]) + "/armour=" + string.Join(",", s.StepArmour ?? new int[0]) + "/health=" + string.Join(",", s.StepHealth ?? new int[0])
+              + "/traits=" + string.Join(",", s.StepTraits ?? new int[0]) + "/traitValues=" + string.Join(",", s.StepTraitValues ?? new int[0]) + "/expiry=" + string.Join(",", s.StepExpiry ?? new int[0])
+              + "/dormantHeal=" + string.Join(",", s.StepDormantHeal ?? new int[0]) + "/dormantBuffArmour=" + string.Join(",", s.StepDormantBuffArmour ?? new int[0]) + "/dormantBuffTrait=" + string.Join(",", s.StepDormantBuffTrait ?? new int[0]);
+        return "ownsHealBuffTactic=" + owns + " snapshots=" + (snaps != null ? snaps.Length : -1) + " genericSnapshots=" + RuleCore.StructuredAtomSnapshotForTest(c).Length + " snapshot=[" + plan + "]";
+    }
+
+    // ── v21 只读状态摘要 helpers（不改任何状态）────────────────────────────────────────────────────────
+    static string V21Kws(UnitState u)
+    {
+        if (u == null || u.Keywords == null) return "";
+        var keys = new List<string>();
+        foreach (var kv in u.Keywords) keys.Add(kv.Key + "=" + kv.Value);
+        keys.Sort(StringComparer.Ordinal);
+        return string.Join(",", keys.ToArray());
+    }
+
+    static string V21TmpDump(UnitState u)
+    {
+        if (u == null || u.TempBuffs == null) return "";
+        var sb = new StringBuilder();
+        for (int i = 0; i < u.TempBuffs.Count; i++)
+        {
+            var b = u.TempBuffs[i]; if (b == null) continue;
+            if (sb.Length > 0) sb.Append(';');
+            sb.Append(b.IsKeyword ? "K:" : "N:").Append(b.Name).Append('=').Append(b.Value).Append("@o").Append(b.Owner).Append("/t").Append(b.TargetOwner)
+              .Append(b.UntilMyNextTurn ? "/myNext" : (b.UntilOpponentNextTurn ? "/oppNext" : "/eot")).Append(b.Permanent ? "/perm" : "").Append(b.Extrinsic ? "/extr" : "").Append(b.TraitRec != null ? "/rec" : "");
+        }
+        return sb.ToString();
+    }
+
+    static string V21RecDump(UnitState u)
+    {
+        if (u == null || u.TraitEffects == null) return "";
+        var sb = new StringBuilder();
+        for (int i = 0; i < u.TraitEffects.Count; i++)
+        {
+            var r = u.TraitEffects[i]; if (r == null) continue;
+            if (sb.Length > 0) sb.Append(';');
+            sb.Append(r.Trait).Append('=').Append(r.TraitValue).Append("@t").Append(r.TimingBits).Append(r.StructuredW2 ? "W" : "").Append(r.Extrinsic ? "X" : "").Append(r.Permanent ? "P" : "").Append("bt").Append(r.BuffType);
+        }
+        return sb.ToString();
+    }
+
+    static string V21Snap(UnitState u)
+    {
+        if (u == null) return "unit=null";
+        return "instanceId=" + u.InstanceId + " id=" + (u.Card != null ? u.Card.Id : "?") + " name=" + (u.Name ?? "?") + " atk=" + u.Attack + " rng=" + u.RangedAttack + " arm=" + u.Armor + " hp=" + u.Health + "/" + u.MaxHealth
+             + " alive=" + (u.IsAlive ? 1 : 0) + " rem=" + (u.IsRemnant ? 1 : 0) + " tmp=" + V18TempCount(u) + " tr=" + V18TraitRecCount(u) + " kw[" + V21Kws(u) + "] temps{" + V21TmpDump(u) + "} recs{" + V21RecDump(u) + "}";
+    }
+
+    /// <summary>TempBuff 逐格：IsKeyword/Name/Value/Owner=TargetOwner=owner/UntilMyNextTurn/UntilOpponentNextTurn=false/非 Permanent/TraitRec 有无。</summary>
+    static bool V21HasTemp(UnitState u, bool isKeyword, string name, int value, int owner, bool untilMyNextTurn, bool wantTraitRec)
+    {
+        if (u == null || u.TempBuffs == null) return false;
+        for (int i = 0; i < u.TempBuffs.Count; i++)
+        {
+            var b = u.TempBuffs[i]; if (b == null) continue;
+            if (b.IsKeyword == isKeyword && b.Name == name && b.Value == value && b.Owner == owner && b.TargetOwner == owner && b.UntilMyNextTurn == untilMyNextTurn && !b.UntilOpponentNextTurn && !b.Permanent && !b.Extrinsic && (b.TraitRec != null) == wantTraitRec) return true;
+        }
+        return false;
+    }
+
+    static int V21CountTempNamed(UnitState u, string name)
+    {
+        int n = 0;
+        if (u == null || u.TempBuffs == null) return 0;
+        for (int i = 0; i < u.TempBuffs.Count; i++) { var b = u.TempBuffs[i]; if (b != null && b.Name == name) n++; }
+        return n;
+    }
+
+    static int V21RecCountT(UnitState u, string key, int timingBits)
+    {
+        int n = 0;
+        if (u == null || u.TraitEffects == null) return 0;
+        for (int i = 0; i < u.TraitEffects.Count; i++) { var r = u.TraitEffects[i]; if (r != null && r.Trait == key && r.BuffType == UnitState.BuffTypeAddTrait && r.TimingBits == timingBits && !r.Extrinsic) n++; }
+        return n;
+    }
+
+    static bool V21RecOkT(UnitState u, string key, int value, int timingBits)
+    {
+        if (u == null || u.TraitEffects == null) return false;
+        for (int i = 0; i < u.TraitEffects.Count; i++)
+        {
+            var r = u.TraitEffects[i];
+            if (r != null && r.Trait == key && r.BuffType == UnitState.BuffTypeAddTrait && r.TraitValue == value && r.TimingBits == timingBits && r.StructuredW2 && !r.Extrinsic && !r.Permanent && r.MarkOfChaosType == 0 && r.DaemonHostType == 0) return true;
+        }
+        return false;
+    }
+
+    // ── ATOM_V21_HB_SOR41：Conviction of Faith（3费，targeted=0）真手牌自然出牌 ──────────────────────────────
+    //  真见证：己方督军（Health=Max−30 预备受伤，回2实际2）＋己方 AM12 Flamer Trooper(Health=1 受伤，回2实际2)＋己方 AM25(满血，回0)＋己方残骸(AM12, IsRemnant=true，不入池)；
+    //          敌方 SW5 Hunting Wolf ＋ 敌方督军（旁观不变）。ta10 friendlyUnits=1 includeHero=1 includeMinions=1：目标=督军+AM12+AM25 共3；残骸/敌方不入池。
+    //  期望：energy20→17、code0、手牌−1进弃牌、不落场；督军/AM12/AM25 各 Armour 基线+2 且各 TempBuff +1（IsKeyword=false Name=armour Value2 Owner=TargetOwner=我 UntilMyNextTurn=true 非Permanent 无TraitRec）；
+    //        Health：督军 +2实际2、AM12 1→3实际2、AM25满血不变；Attack/Ranged/MaxHealth 不变；无 TraitEffects 新增；残骸/敌SW5/敌督军逐字不变；
+    //        Heal 事件2条合计4、Tally.HealDoneOf(me)+4、敌0；RNG当拍不变；旧计数全 delta0。
+    //        Δv21：runs+1 steps+2 hits+5（回血目标2+护甲成功3） declined0 drift0 heals+3 healActual+4 statHits+3 traitHits0。
+    //        日志9条：step0 逐目标3+汇总1（目标3/成功回血2/声明6/实际4）→ step1 逐目标3（armour+2 … TempBuffs 0→1 src=atomv21:SOR41#1）+汇总1（目标3/成功3）→ final fired=5。
+    static IEnumerator RunAtomV21HbSor41(BattleDriver drv)
+    {
+        string fx = "ATOM_V21_HB_SOR41", cardId = "SOR41";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx.IsOver) { E(fx + ": battle over before setup"); yield break; }
+        var def = FindCard(cardId); var defA12 = FindCard("AM12"); var defA25 = FindCard("AM25"); var defFoe = FindCard("SW5");
+        if (def == null || defA12 == null || defA25 == null || defFoe == null) { E(fx + ": CardDatabase 缺真卡 SOR41/AM12/AM25/SW5 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        if (wMy == null || wFoe == null) { E(fx + "_NOT_HIT_SETUP: 缺督军对象"); yield break; }
+        int sA = BoardSlots.SlotOf(BoardSlots.Right, 1), sB = BoardSlots.SlotOf(BoardSlots.Right, 2), sR = BoardSlots.SlotOf(BoardSlots.Right, 3), sE = BoardSlots.SlotOf(BoardSlots.Right, 1);
+        var allyA = V11InjectEnemyUnit(ctx, me, sA, defA12); var allyB = V11InjectEnemyUnit(ctx, me, sB, defA25); var rem = V11InjectEnemyUnit(ctx, me, sR, defA12, -1, true); var enemy = V11InjectEnemyUnit(ctx, foe, sE, defFoe);
+        if (allyA == null || allyB == null || rem == null || enemy == null) { E(fx + "_NOT_HIT_SETUP: 见证注入失败 slots=" + sA + "/" + sB + "/" + sR + "/" + sE + " ⇒ 如实中止"); yield break; }
+        // 夹具预备（仅当前 Health，不改攻/远/甲/上限/临时状态、不耗 RNG）：督军留足 ≥2 点空血、AM12 受伤 1 点、AM25 设满血、残骸保持注入的 IsRemnant=true。
+        int wMax = wMy.MaxHealth; int wStart = Math.Max(1, wMax - 30); wMy.Health = wStart;
+        int aMax = allyA.MaxHealth; int aStart = Math.Min(1, aMax); allyA.Health = aStart;
+        int bMax = allyB.MaxHealth; allyB.Health = bMax;
+        int wActual = Math.Min(2, Math.Max(0, wMax - wStart));
+        int aActual = Math.Min(2, Math.Max(0, aMax - aStart));
+        int bActual = Math.Min(2, Math.Max(0, bMax - allyB.Health));
+        int expHealActual = wActual + aActual + bActual; int expHealHits = (wActual > 0 ? 1 : 0) + (aActual > 0 ? 1 : 0) + (bActual > 0 ? 1 : 0);
+        int expStatHits = 3; int expHeals = 3; int expHits = expHealHits + expStatHits;
+        bool prepOk = cleared >= 0 && wMax >= 3 && (wMax - wStart) >= 2 && aMax >= 3 && aStart == 1 && aActual == 2 && wActual == 2 && bActual == 0 && rem.IsRemnant && enemy.IsAlive && allyA.IsAlive && allyB.IsAlive && wMy.IsAlive;
+        int armW0 = wMy.Armor, armA0 = allyA.Armor, armB0 = allyB.Armor, kwArmW0 = wMy.KwValue("armour"), kwArmA0 = allyA.KwValue("armour"), kwArmB0 = allyB.KwValue("armour");
+        int atkW0 = wMy.Attack, rngW0 = wMy.RangedAttack, atkA0 = allyA.Attack, rngA0 = allyA.RangedAttack, atkB0 = allyB.Attack, rngB0 = allyB.RangedAttack;
+        int tmpW0 = V18TempCount(wMy), trW0 = V18TraitRecCount(wMy);
+        string wMy0 = V21Snap(wMy), wFoe0 = V21Snap(wFoe), aS0 = V21Snap(allyA), bS0 = V21Snap(allyB), rem0 = V21Snap(rem), enemy0 = V21Snap(enemy);
+        int ownUnitsBefore = V15UnitCount(ctx, me), foeUnitsBefore = V15UnitCount(ctx, foe);
+        var inst = AddToHand(ctx, me, def); int engineHandIdx = ctx.Players[me].Hand.IndexOf(inst);
+        int e0 = ctx.Players[me].Energy, h0 = ctx.Players[me].Hand.Count, d0 = ctx.Players[me].Discard.Count, rng0 = ctx.RandomNumbersIndex, evPlay = ctx.Events.Count, alCast = ctx.ActionLog.Count, tally0 = ctx.Tally.HealDoneOf(me), tallyFoe0 = ctx.Tally.HealDoneOf(foe);
+        V21Atom c0 = V21AtomNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " hasActive=" + def.HasActiveAbility + " desc=" + (def.Desc ?? ""));
+        L(fx + " planReadOnly: " + V21Plan(def));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] slotsA12/A25/rem/enemy=" + sA + "/" + sB + "/" + sR + "/" + sE + " prepOk=" + prepOk + " myWarlordMaxHp=" + wMax + " myWarlordHpPrep=" + wStart + " AM12MaxHp=" + aMax + " AM12HpPrep=" + aStart + " AM25MaxHp=" + bMax + " AM25HpFull=" + allyB.Health + " remnantPre=" + rem0 + " turn=" + ctx.Turn + " active=" + ctx.Active + " energyBeforePlay=" + e0 + " handIndex=" + engineHandIdx);
+        L(fx + " baselineSnaps: myWarlord[" + wMy0 + "] allyAM12[" + aS0 + "] allyAM25[" + bS0 + "] friendlyRemnantAM12[" + rem0 + "] enemySW5[" + enemy0 + "] foeWarlord[" + wFoe0 + "]");
+        if (engineHandIdx < 0) { E(fx + "_NOT_HIT_NO_ENGINE_HAND_INDEX: AddToHand(SOR41) 后 Hand.IndexOf(inst)<0 handCount=" + h0 + " ⇒ 如实中止"); yield break; }
+        int playCode = drv.SimulatePlay(engineHandIdx, -1);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        V21Atom c1 = V21AtomNow();
+        int eAfter = ctx.Players[me].Energy, hAfter = ctx.Players[me].Hand.Count, dAfter = ctx.Players[me].Discard.Count, rng1 = ctx.RandomNumbersIndex;
+        string atomCast = AtomEngineEvents(ctx, evPlay);
+        string wMy1 = V21Snap(wMy), aS1 = V21Snap(allyA), bS1 = V21Snap(allyB), rem1 = V21Snap(rem), enemy1 = V21Snap(enemy), wFoe1 = V21Snap(wFoe);
+        bool playOk = playCode == RuleCodes.OK;
+        bool energyOk = e0 == 20 && eAfter == 17 && eAfter == e0 - 3;
+        bool handDiscardOk = h0 == 1 && hAfter == h0 - 1 && dAfter == d0 + 1 && !Gof72UiInHand(ctx, me, inst) && Gof72UiInDiscard(ctx, me, inst);
+        bool noUnitAdded = V15UnitCount(ctx, me) == ownUnitsBefore && V15UnitCount(ctx, foe) == foeUnitsBefore && FindOnBoard(ctx, me, cardId) == null;
+        bool wOk = wMy.IsAlive && wMy.Health == wStart + wActual && wMy.MaxHealth == wMax && wMy.Armor == armW0 + 2 && wMy.KwValue("armour") == kwArmW0 + 2 && wMy.Attack == atkW0 && wMy.RangedAttack == rngW0
+            && V18TempCount(wMy) == tmpW0 + 1 && V21HasTemp(wMy, false, "armour", 2, me, true, false) && V18TraitRecCount(wMy) == trW0;
+        bool aOk = allyA.IsAlive && allyA.Health == aStart + aActual && allyA.MaxHealth == aMax && allyA.Armor == armA0 + 2 && allyA.KwValue("armour") == kwArmA0 + 2 && allyA.Attack == atkA0 && allyA.RangedAttack == rngA0
+            && V18TempCount(allyA) == 1 && V21HasTemp(allyA, false, "armour", 2, me, true, false) && V18TraitRecCount(allyA) == 0;
+        bool bOk = allyB.IsAlive && allyB.Health == bMax && allyB.MaxHealth == bMax && allyB.Armor == armB0 + 2 && allyB.KwValue("armour") == kwArmB0 + 2 && allyB.Attack == atkB0 && allyB.RangedAttack == rngB0
+            && V18TempCount(allyB) == 1 && V21HasTemp(allyB, false, "armour", 2, me, true, false) && V18TraitRecCount(allyB) == 0;
+        bool remnantOk = String.Equals(rem1, rem0, StringComparison.Ordinal) && rem.IsRemnant && rem.Armor == 0 && V18TempCount(rem) == 0;
+        bool enemyOk = String.Equals(enemy1, enemy0, StringComparison.Ordinal) && V18TempCount(enemy) == 0 && enemy.KwValue("armour") == 0;
+        bool foeWarlordOk = String.Equals(wFoe1, wFoe0, StringComparison.Ordinal) && V18TempCount(wFoe) == 0;
+        int healEv = V15HealEventCount(ctx, alCast), healAmt = V15HealEventAmount(ctx, alCast), tallyDelta = ctx.Tally.HealDoneOf(me) - tally0, tallyFoeDelta = ctx.Tally.HealDoneOf(foe) - tallyFoe0;
+        bool healSignalOk = healEv == expHealHits && healAmt == expHealActual && tallyDelta == expHealActual && tallyFoeDelta == 0;
+        bool rngSame = rng1 == rng0;
+        bool deltaOk = V21AtomDeltaOk(c0, c1, 1, 2, expHits, 0, 0, expHeals, expHealActual, expStatHits, 0);
+        string pref = "原子引擎[HealBuff]·SOR41·tactic";
+        int iHealSum = atomCast.IndexOf(pref + "·step0：ca20 doHeal 固定治疗 2", StringComparison.Ordinal);
+        int iStatSum = atomCast.IndexOf(pref + "·step1：ca30 buffOthers untilPlayerTurnStart", StringComparison.Ordinal);
+        int iFinal = atomCast.IndexOf(pref + "：v21 治疗+增益整卡结算完成 2 步（fired=" + expHits + " runs=1 steps=2 hits=" + expHits + " declined=0 drift=0 healCalls=3 healActual=" + expHealActual + " statHits=3 traitHits=0）", StringComparison.Ordinal);
+        bool atomTextOk = iHealSum >= 0 && iStatSum > iHealSum && iFinal > iStatSum
+            && atomCast.IndexOf(pref + "·step0：「", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("）⇒ HealUnit 声明 2 实际治疗=2", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("ca20 doHeal 固定治疗 2 · ta10_friendly_hero_minions · ca20 只读 healCriteria（vo0 固定不掷骰）", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("目标 3 个 · 成功回血 " + expHealHits + " · 声明总量 6 · 实际治疗=" + expHealActual + "（休眠残键只入闸/投影、⛔不施放）", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "·step1：「", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("untilPlayerTurnStart(施放者下个回合开始撤) addStats melee+0 ranged+0 armour+2 health+0 ⇒ 已施加", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("TempBuffs 0→1 src=atomv21:SOR41#1（唯一原语 TsbApplyAddStats）", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("ca30 buffOthers untilPlayerTurnStart(施放者下个回合开始撤) addStats（ta10_friendly_hero_minions · 固定值 fold=1 · 休眠残键只入闸/投影、⛔不施放）⇒ 目标 3 个 · 成功 3", StringComparison.Ordinal) >= 0
+            && V13Occurrences(atomCast, "原子引擎[") == 9;
+        bool noLegacyLog = !V18HasEventText(ctx, evPlay, "战术卡：「");
+        bool afterOk = prepOk && playOk && energyOk && handDiscardOk && noUnitAdded && wOk && aOk && bOk && remnantOk && enemyOk && foeWarlordOk && healSignalOk && rngSame && deltaOk && atomTextOk && noLegacyLog;
+        L(fx + "_AFTER_PLAY_STATE myWarlord[" + wMy1 + "] allyAM12[" + aS1 + "] allyAM25[" + bS1 + "] friendlyRemnantAM12[" + rem1 + "] enemySW5[" + enemy1 + "] foeWarlord[" + wFoe1 + "]");
+        L(fx + "_AFTER_PLAY_COUNTERS deltaOk=" + deltaOk + " healEvents=" + healEv + " healEventAmount=" + healAmt + " tallyDelta=" + tallyDelta + " foeTallyDelta=" + tallyFoeDelta + " rngBefore=" + rng0 + " rngAfter=" + rng1 + " rngSame=" + rngSame + " " + V21KeyDeltaPairs(c0, c1) + " " + V20OldDeltaPairs(c0.Old, c1.Old));
+        L(fx + " boardAfter:" + V7Board(ctx));
+        if (!prepOk) E(fx + "_NOT_HIT_PRECONDITION: 期望督军 Max≥3 且留≥2空血(actual2)、AM12 Max≥3 且Health=1(actual2)、AM25满血(actual0)、残骸IsRemnant；实际 wMax=" + wMax + " wStart=" + wStart + " aMax=" + aMax + " aStart=" + aStart + " bMax=" + bMax + " bHealth=" + allyB.Health + " rem=" + rem.IsRemnant);
+        if (!playOk || !energyOk || !handDiscardOk || !noUnitAdded) E(fx + "_NOT_HIT_PLAY_COST_HAND: 期望 code=0、energy20→17、手牌1→0进弃牌、不落场、双方单位数不变；实际 code=" + playCode + " energy=" + e0 + "→" + eAfter + " hand=" + h0 + "→" + hAfter + " discard=" + d0 + "→" + dAfter + " inHand=" + Gof72UiInHand(ctx, me, inst) + " inDiscard=" + Gof72UiInDiscard(ctx, me, inst));
+        if (!wOk || !aOk || !bOk) E(fx + "_NOT_HIT_TARGETS_HEAL_OR_ARMOUR: 期望 ta10 三目标按实际回血(督军 " + wStart + "→" + (wStart + wActual) + "、AM12 " + aStart + "→" + (aStart + aActual) + "、AM25满血不变) 且各 Armour 基线+2、TempBuff armour=2 UntilMyNextTurn Owner=我 ×1、攻/远/上限/TraitRec不变；实际 wOk=" + wOk + " aOk=" + aOk + " bOk=" + bOk + " wMy=[" + wMy1 + "] allyA=[" + aS1 + "] allyB=[" + bS1 + "]");
+        if (!remnantOk || !enemyOk || !foeWarlordOk) E(fx + "_NOT_HIT_EXCLUSION: 期望残骸(IsRemnant)/敌方SW5/敌方督军逐字不变且无 TempBuff/armour；实际 remnantOk=" + remnantOk + " enemyOk=" + enemyOk + " foeWarlordOk=" + foeWarlordOk);
+        if (!healSignalOk) E(fx + "_NOT_HIT_HEAL_SIGNAL: 期望 Heal 事件" + expHealHits + "条合计" + expHealActual + "、Tally.HealDoneOf(me)+" + expHealActual + "、敌0；实际 events=" + healEv + " amount=" + healAmt + " tallyDelta=" + tallyDelta + " foeTallyDelta=" + tallyFoeDelta);
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望出牌当拍 RNG 不变；实际 " + rng0 + "→" + rng1);
+        if (!deltaOk) E(fx + "_NOT_HIT_COUNTERS: 期望 v21 runs+1 steps+2 hits+" + expHits + " declined0 drift0 heals+3 healActual+" + expHealActual + " statHits+3 traitHits0、旧计数全0；实际 [" + V21AtomDelta(c0, c1) + "]");
+        if (!atomTextOk || !noLegacyLog) E(fx + "_NOT_HIT_ATOM_TEXT: 期望恰9条 HealBuff 日志且顺序 step0治疗(逐目标3+汇总目标3/成功回血" + expHealHits + "/声明6/实际" + expHealActual + ")→step1护甲(逐目标3含src=atomv21:SOR41#1+汇总目标3/成功3)→final fired=" + expHits + "；无旧正文 战术卡：「；实际见 atomEventsAfterPlay");
+        L(fx + "_RESULT fixture=" + fx + " scenario=SOR41_HEAL2_THEN_ARMOUR2_PTS_MULTI_TA10 card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " targeted=" + def.Targeted + " hiddenCardInjected=0 directSimulatePlay=1 engineHandIdx=" + engineHandIdx
+            + " countersBefore[" + V21AtomText(c0) + "]"
+            + " playCode=" + playCode + " energyBefore=" + e0 + " energyAfter=" + eAfter + " energyAfterPlay=" + eAfter + " costPaid=" + (e0 - eAfter) + " handCountBefore=" + h0 + " handCountAfter=" + hAfter + " discardBefore=" + d0 + " discardAfter=" + dAfter + " inDiscard=" + Gof72UiInDiscard(ctx, me, inst) + " inHand=" + Gof72UiInHand(ctx, me, inst) + " tacticOnBoard=" + (FindOnBoard(ctx, me, cardId) != null) + " ownUnitsBefore=" + ownUnitsBefore + " ownUnitsAfter=" + V15UnitCount(ctx, me) + " foeUnitsBefore=" + foeUnitsBefore + " foeUnitsAfter=" + V15UnitCount(ctx, foe)
+            + " targetCount=3 ta10RemnantExcluded=" + remnantOk + " enemyExcluded=" + enemyOk
+            + " myWarlordName=" + (wMy.Name ?? "?") + " myWarlordMaxHp=" + wMax + " myWarlordHpBefore=" + wStart + " myWarlordHpAfter=" + wMy.Health + " myWarlordHealActual=" + wActual + " myWarlordArmourBefore=" + armW0 + " myWarlordArmourAfter=" + wMy.Armor + " myWarlordAttackBefore=" + atkW0 + " myWarlordAttackAfter=" + wMy.Attack + " myWarlordRangedBefore=" + rngW0 + " myWarlordRangedAfter=" + wMy.RangedAttack + " myWarlordMaxHpAfter=" + wMy.MaxHealth + " myWarlordTempsBefore=" + tmpW0 + " myWarlordTempsAfter=" + V18TempCount(wMy) + " myWarlordTraitRecsBefore=" + trW0 + " myWarlordTraitRecsAfter=" + V18TraitRecCount(wMy)
+            + " allyAM12MaxHp=" + aMax + " allyAM12HpBefore=" + aStart + " allyAM12HpAfter=" + allyA.Health + " allyAM12HealActual=" + aActual + " allyAM12ArmourBefore=" + armA0 + " allyAM12ArmourAfter=" + allyA.Armor + " allyAM12AttackBefore=" + atkA0 + " allyAM12AttackAfter=" + allyA.Attack + " allyAM12RangedBefore=" + rngA0 + " allyAM12RangedAfter=" + allyA.RangedAttack + " allyAM12TempsAfter=" + V18TempCount(allyA) + " allyAM12TraitRecsAfter=" + V18TraitRecCount(allyA)
+            + " allyAM25MaxHp=" + bMax + " allyAM25HpBefore=" + bMax + " allyAM25HpAfter=" + allyB.Health + " allyAM25HealActual=" + bActual + " allyAM25ArmourBefore=" + armB0 + " allyAM25ArmourAfter=" + allyB.Armor + " allyAM25AttackBefore=" + atkB0 + " allyAM25AttackAfter=" + allyB.Attack + " allyAM25RangedBefore=" + rngB0 + " allyAM25RangedAfter=" + allyB.RangedAttack + " allyAM25TempsAfter=" + V18TempCount(allyB) + " allyAM25TraitRecsAfter=" + V18TraitRecCount(allyB)
+            + " healEvents=" + healEv + " healEventAmount=" + healAmt + " tallyHealDoneDelta=" + tallyDelta + " foeTallyDelta=" + tallyFoeDelta + " healSignalOk=" + healSignalOk
+            + " expectedV21RunsDelta=1 expectedV21StepsDelta=2 expectedV21HitsDelta=" + expHits + " expectedV21DeclinedDelta=0 expectedV21DriftDelta=0 expectedV21HealsDelta=3 expectedV21HealActualDelta=" + expHealActual + " expectedV21StatHitsDelta=3 expectedV21TraitHitsDelta=0 expectedOldDelta=0"
+            + " " + V21KeyDeltaPairs(c0, c1) + " " + V20OldDeltaPairs(c0.Old, c1.Old)
+            + " countersAfterPlay[" + V21AtomText(c1) + "] deltaAfterPlay[" + V21AtomDelta(c0, c1) + "]"
+            + " myWarlordBefore[" + wMy0 + "] myWarlordAfter[" + wMy1 + "] allyAM12Before[" + aS0 + "] allyAM12After[" + aS1 + "] allyAM25Before[" + bS0 + "] allyAM25After[" + bS1 + "] friendlyRemnantBefore[" + rem0 + "] friendlyRemnantAfter[" + rem1 + "] enemySW5Before[" + enemy0 + "] enemySW5After[" + enemy1 + "] foeWarlordBefore[" + wFoe0 + "] foeWarlordAfter[" + wFoe1 + "]"
+            + " rngBeforeIdx=" + rng0 + " rngAfterIdx=" + rng1 + " rngSame=" + rngSame + " prepOk=" + prepOk + " playOk=" + playOk + " energyOk=" + energyOk + " handDiscardOk=" + handDiscardOk + " noUnitAdded=" + noUnitAdded + " wOk=" + wOk + " aOk=" + aOk + " bOk=" + bOk + " remnantOk=" + remnantOk + " enemyOk=" + enemyOk + " foeWarlordOk=" + foeWarlordOk + " rngUnchanged=" + rngSame + " deltaOk=" + deltaOk + " atomTextOk=" + atomTextOk + " noLegacyLog=" + noLegacyLog
+            + " atomEventsAfterPlay=[" + atomCast + "] afterPlayOk=" + afterOk + " NOTE=v21_SOR41_realVisibleHand_realPlayCard_paid3to0_ta10FriendlyHeroAndMinions_heal2actual2plus2plus0_armourPlus2UntilPlayerTurnStartTemp_only_dormantNone_rngUnchanged");
+        L(fx + " atomCountersTextAfter=" + V21AtomText(V21AtomNow()));
+    }
+
+    // ── ATOM_V21_HB_SAU54：Conquering Tyrant（6费，targeted=0）真手牌自然出牌 ──────────────────────────────
+    //  真见证：己方督军（Health=Max−9 预备受伤，HealUnit5 实际5）＋己方受伤 AM12(Health=1，非 ta120 目标旁观不变)＋敌方 SW5。ta120=GetHero(actingCard.isPlayer=施放方)=仅己方督军。
+    //  期望：energy20→14、code0、手牌−1进弃牌、不落场；督军 Health→(Max−9)+5、Attack 基线+2 永久、Ranged/Armour/MaxHealth 不变、TempBuffs/TraitEffects 不增、无 concussive/armour 新增；AM12/敌SW5/敌督军逐字不变。
+    //        休眠 heal{4,4} 不再治疗（Heal 事件仅1条amt5、Tally+5）；RNG当拍不变；旧计数全 delta0。
+    //        Δv21：runs+1 steps+2 hits+2（回血成功1+melee stat成功1） declined0 drift0 heals+1 healActual+5 statHits+1 traitHits0。
+    //        日志5条：step0 逐目标1（HealUnit声明5实际5）+汇总1（目标1/成功回血1/声明5/实际5）→ step1 逐目标1（永久 addStats melee+2 … 永久无 TempBuff ScbApplyAddStats）+汇总1（永久 addStats 目标1成功1）→ final fired=2。
+    static IEnumerator RunAtomV21HbSau54(BattleDriver drv)
+    {
+        string fx = "ATOM_V21_HB_SAU54", cardId = "SAU54";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx.IsOver) { E(fx + ": battle over before setup"); yield break; }
+        var def = FindCard(cardId); var defA12 = FindCard("AM12"); var defFoe = FindCard("SW5");
+        if (def == null || defA12 == null || defFoe == null) { E(fx + ": CardDatabase 缺真卡 SAU54/AM12/SW5 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        if (wMy == null || wFoe == null) { E(fx + "_NOT_HIT_SETUP: 缺督军对象"); yield break; }
+        int sA = BoardSlots.SlotOf(BoardSlots.Right, 1), sE = BoardSlots.SlotOf(BoardSlots.Right, 1);
+        var ally = V11InjectEnemyUnit(ctx, me, sA, defA12); var enemy = V11InjectEnemyUnit(ctx, foe, sE, defFoe);
+        if (ally == null || enemy == null) { E(fx + "_NOT_HIT_SETUP: 见证注入失败 slots=" + sA + "/" + sE + " ⇒ 如实中止"); yield break; }
+        int wMax = wMy.MaxHealth; int wStart = Math.Max(1, wMax - 9); wMy.Health = wStart;
+        ally.Health = Math.Min(1, ally.MaxHealth);
+        int wActual = Math.Min(5, Math.Max(0, wMax - wStart));
+        int expHits = (wActual > 0 ? 1 : 0) + 1; // 回血实际>0 目标数 + ScbAddStats 成功1
+        bool prepOk = cleared >= 0 && wMax >= 9 && wActual == 5 && wStart < wMax && ally.IsAlive && enemy.IsAlive && wMy.IsAlive;
+        int atkW0 = wMy.Attack, rngW0 = wMy.RangedAttack, armW0 = wMy.Armor, kwArmW0 = wMy.KwValue("armour"), kwConcW0 = wMy.KwValue("concussive"), kwConcAlias0 = wMy.KwValue("concussion");
+        int tmpW0 = V18TempCount(wMy), trW0 = V18TraitRecCount(wMy);
+        string wMy0 = V21Snap(wMy), wFoe0 = V21Snap(wFoe), ally0 = V21Snap(ally), enemy0 = V21Snap(enemy);
+        int ownUnitsBefore = V15UnitCount(ctx, me), foeUnitsBefore = V15UnitCount(ctx, foe);
+        var inst = AddToHand(ctx, me, def); int engineHandIdx = ctx.Players[me].Hand.IndexOf(inst);
+        int e0 = ctx.Players[me].Energy, h0 = ctx.Players[me].Hand.Count, d0 = ctx.Players[me].Discard.Count, rng0 = ctx.RandomNumbersIndex, evPlay = ctx.Events.Count, alCast = ctx.ActionLog.Count, tally0 = ctx.Tally.HealDoneOf(me), tallyFoe0 = ctx.Tally.HealDoneOf(foe);
+        V21Atom c0 = V21AtomNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " hasActive=" + def.HasActiveAbility + " desc=" + (def.Desc ?? ""));
+        L(fx + " planReadOnly: " + V21Plan(def));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] allyAM12Slot=" + sA + " enemySW5Slot=" + sE + " prepOk=" + prepOk + " myWarlordMaxHp=" + wMax + " myWarlordHpPrep=" + wStart + " allyAM12HpPrep=" + ally.Health + "/" + ally.MaxHealth + " turn=" + ctx.Turn + " active=" + ctx.Active + " energyBeforePlay=" + e0 + " handIndex=" + engineHandIdx);
+        L(fx + " baselineSnaps: myWarlord[" + wMy0 + "] allyAM12[" + ally0 + "] enemySW5[" + enemy0 + "] foeWarlord[" + wFoe0 + "]");
+        if (engineHandIdx < 0) { E(fx + "_NOT_HIT_NO_ENGINE_HAND_INDEX: AddToHand(SAU54) 后 Hand.IndexOf(inst)<0 handCount=" + h0 + " ⇒ 如实中止"); yield break; }
+        int playCode = drv.SimulatePlay(engineHandIdx, -1);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        V21Atom c1 = V21AtomNow();
+        int eAfter = ctx.Players[me].Energy, hAfter = ctx.Players[me].Hand.Count, dAfter = ctx.Players[me].Discard.Count, rng1 = ctx.RandomNumbersIndex;
+        string atomCast = AtomEngineEvents(ctx, evPlay);
+        string wMy1 = V21Snap(wMy), ally1 = V21Snap(ally), enemy1 = V21Snap(enemy), wFoe1 = V21Snap(wFoe);
+        bool playOk = playCode == RuleCodes.OK;
+        bool energyOk = e0 == 20 && eAfter == 14 && eAfter == e0 - 6;
+        bool handDiscardOk = h0 == 1 && hAfter == h0 - 1 && dAfter == d0 + 1 && !Gof72UiInHand(ctx, me, inst) && Gof72UiInDiscard(ctx, me, inst);
+        bool noUnitAdded = V15UnitCount(ctx, me) == ownUnitsBefore && V15UnitCount(ctx, foe) == foeUnitsBefore && FindOnBoard(ctx, me, cardId) == null;
+        bool wOk = wMy.IsAlive && wMy.Health == wStart + wActual && wMy.MaxHealth == wMax && wMy.Health == Math.Min(wMax, wStart + 5) && wMy.Attack == atkW0 + 2 && wMy.RangedAttack == rngW0 && wMy.Armor == armW0 && wMy.KwValue("armour") == kwArmW0
+            && wMy.KwValue("concussive") == kwConcW0 && wMy.KwValue("concussion") == kwConcAlias0 && V18TempCount(wMy) == tmpW0 && V21CountTempNamed(wMy, "armour") == 0 && V18TraitRecCount(wMy) == trW0;
+        bool allyOk = String.Equals(ally1, ally0, StringComparison.Ordinal) && ally.Health == Math.Min(1, ally.MaxHealth) && ally.Armor == ally.Card.KwValue("armour") && V18TempCount(ally) == 0 && V18TraitRecCount(ally) == 0;
+        bool enemyOk = String.Equals(enemy1, enemy0, StringComparison.Ordinal) && V18TempCount(enemy) == 0;
+        bool foeWarlordOk = String.Equals(wFoe1, wFoe0, StringComparison.Ordinal) && V18TempCount(wFoe) == 0 && wFoe.KwValue("concussive") == 0;
+        int healEv = V15HealEventCount(ctx, alCast), healAmt = V15HealEventAmount(ctx, alCast), tallyDelta = ctx.Tally.HealDoneOf(me) - tally0, tallyFoeDelta = ctx.Tally.HealDoneOf(foe) - tallyFoe0;
+        bool healSignalOk = healEv == 1 && healAmt == wActual && tallyDelta == wActual && tallyFoeDelta == 0;
+        bool rngSame = rng1 == rng0;
+        bool deltaOk = V21AtomDeltaOk(c0, c1, 1, 2, expHits, 0, 0, 1, wActual, 1, 0);
+        string pref = "原子引擎[HealBuff]·SAU54·tactic";
+        int iHealSum = atomCast.IndexOf(pref + "·step0：ca20 doHeal 固定治疗 5", StringComparison.Ordinal);
+        int iStatSum = atomCast.IndexOf(pref + "·step1：ca30 buffOthers 永久 addStats", StringComparison.Ordinal);
+        int iFinal = atomCast.IndexOf(pref + "：v21 治疗+增益整卡结算完成 2 步（fired=" + expHits + " runs=1 steps=2 hits=" + expHits + " declined=0 drift=0 healCalls=1 healActual=" + wActual + " statHits=1 traitHits=0）", StringComparison.Ordinal);
+        bool atomTextOk = iHealSum >= 0 && iStatSum > iHealSum && iFinal > iStatSum
+            && atomCast.IndexOf(pref + "·step0：「", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("ca20 doHeal 固定 5（ta120_caster_hero）⇒ HealUnit 声明 5 实际治疗=" + wActual + "（Health " + wStart + "/" + wMax + "→" + wMy.Health + "/" + wMax + "）", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("ca20 doHeal 固定治疗 5 · ta120_caster_hero · ca20 只读 healCriteria（vo0 固定不掷骰）⇒ 目标 1 个 · 成功回血 1 · 声明总量 5 · 实际治疗=" + wActual + "（休眠残键只入闸/投影、⛔不施放）", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "·step1：「", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("ca30 buffOthers 永久 addStats melee+2 ranged+0 armour+0 health+0 ⇒ 已施加", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("永久无 TempBuff（唯一原语 ScbApplyAddStats）", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("ca30 buffOthers 永久 addStats（ta120_caster_hero · 固定值 fold=1 · 休眠残键只入闸/投影、⛔不施放）⇒ 目标 1 个 · 成功 1", StringComparison.Ordinal) >= 0
+            && V13Occurrences(atomCast, "原子引擎[") == 5 && V13Occurrences(atomCast, "HealUnit 声明 5") == 1 && atomCast.IndexOf("armour+5", StringComparison.Ordinal) < 0;
+        bool noLegacyLog = !V18HasEventText(ctx, evPlay, "战术卡：「");
+        bool afterOk = prepOk && playOk && energyOk && handDiscardOk && noUnitAdded && wOk && allyOk && enemyOk && foeWarlordOk && healSignalOk && rngSame && deltaOk && atomTextOk && noLegacyLog;
+        L(fx + "_AFTER_PLAY_STATE myWarlord[" + wMy1 + "] allyAM12[" + ally1 + "] enemySW5[" + enemy1 + "] foeWarlord[" + wFoe1 + "]");
+        L(fx + "_AFTER_PLAY_COUNTERS deltaOk=" + deltaOk + " healEvents=" + healEv + " healEventAmount=" + healAmt + " tallyDelta=" + tallyDelta + " foeTallyDelta=" + tallyFoeDelta + " rngBefore=" + rng0 + " rngAfter=" + rng1 + " rngSame=" + rngSame + " " + V21KeyDeltaPairs(c0, c1) + " " + V20OldDeltaPairs(c0.Old, c1.Old));
+        L(fx + " boardAfter:" + V7Board(ctx));
+        if (!prepOk) E(fx + "_NOT_HIT_PRECONDITION: 期望督军 Max≥9 且 Health=Max−9(声明5实际5)、AM12受伤存活；实际 wMax=" + wMax + " wStart=" + wStart + " actual=" + wActual);
+        if (!playOk || !energyOk || !handDiscardOk || !noUnitAdded) E(fx + "_NOT_HIT_PLAY_COST_HAND: 期望 code=0、energy20→14、手牌1→0进弃牌、不落场；实际 code=" + playCode + " energy=" + e0 + "→" + eAfter + " hand=" + h0 + "→" + hAfter + " discard=" + d0 + "→" + dAfter);
+        if (!wOk) E(fx + "_NOT_HIT_WARLORD_HEAL_PERMANENT_MELEE: 期望督军 Health " + wStart + "→" + (wStart + wActual) + "(Max " + wMax + ")、Attack " + atkW0 + "→" + (atkW0 + 2) + " 永久、Ranged/Armour/MaxHealth/TempBuffs/TraitEffects/concussive 不变；实际[" + wMy1 + "]");
+        if (!allyOk || !enemyOk || !foeWarlordOk) E(fx + "_NOT_HIT_NON_TARGETS: 期望 ta120 只取施放方督军：己方 AM12(仍 " + ally.Health + "/" + ally.MaxHealth + " 伤血未治未加攻)、敌方 SW5、敌方督军逐字不变；实际 allyOk=" + allyOk + " enemyOk=" + enemyOk + " foeWarlordOk=" + foeWarlordOk);
+        if (!healSignalOk) E(fx + "_NOT_HIT_HEAL_SIGNAL: 期望仅1条 Heal 事件 amt=" + wActual + "、Tally+ " + wActual + "、敌0（休眠 heal{4,4} 不二次治疗）；实际 events=" + healEv + " amount=" + healAmt + " tallyDelta=" + tallyDelta);
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望出牌当拍 RNG 不变；实际 " + rng0 + "→" + rng1);
+        if (!deltaOk) E(fx + "_NOT_HIT_COUNTERS: 期望 v21 runs+1 steps+2 hits+" + expHits + " declined0 drift0 heals+1 healActual+" + wActual + " statHits+1 traitHits0、旧计数全0；实际 [" + V21AtomDelta(c0, c1) + "]");
+        if (!atomTextOk || !noLegacyLog) E(fx + "_NOT_HIT_ATOM_TEXT: 期望恰5条 HealBuff 日志（step0 逐目标1+汇总 目标1/成功回血1/声明5/实际" + wActual + "；step1 永久melee+2 逐目标1 ScbApplyAddStats+汇总目标1成功1；final fired=" + expHits + "），仅1次 HealUnit声明5、无 armour+5、无旧正文；实际见 atomEventsAfterPlay");
+        L(fx + "_RESULT fixture=" + fx + " scenario=SAU54_HEAL5_THEN_PERMANENT_MELEE2_TA120_CASTER_HERO card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " targeted=" + def.Targeted + " hiddenCardInjected=0 directSimulatePlay=1 engineHandIdx=" + engineHandIdx
+            + " countersBefore[" + V21AtomText(c0) + "]"
+            + " playCode=" + playCode + " energyBefore=" + e0 + " energyAfter=" + eAfter + " energyAfterPlay=" + eAfter + " costPaid=" + (e0 - eAfter) + " handCountBefore=" + h0 + " handCountAfter=" + hAfter + " discardBefore=" + d0 + " discardAfter=" + dAfter + " inDiscard=" + Gof72UiInDiscard(ctx, me, inst) + " inHand=" + Gof72UiInHand(ctx, me, inst) + " tacticOnBoard=" + (FindOnBoard(ctx, me, cardId) != null) + " ownUnitsBefore=" + ownUnitsBefore + " ownUnitsAfter=" + V15UnitCount(ctx, me) + " foeUnitsBefore=" + foeUnitsBefore + " foeUnitsAfter=" + V15UnitCount(ctx, foe)
+            + " targetCount=1 ta120OnlyCasterWarlord=1"
+            + " myWarlordName=" + (wMy.Name ?? "?") + " myWarlordMaxHp=" + wMax + " myWarlordHpBefore=" + wStart + " myWarlordHpAfter=" + wMy.Health + " myWarlordHealActual=" + wActual + " myWarlordAttackBefore=" + atkW0 + " myWarlordAttackAfter=" + wMy.Attack + " myWarlordRangedBefore=" + rngW0 + " myWarlordRangedAfter=" + wMy.RangedAttack + " myWarlordArmourBefore=" + armW0 + " myWarlordArmourAfter=" + wMy.Armor + " myWarlordMaxHpAfter=" + wMy.MaxHealth + " myWarlordTempsBefore=" + tmpW0 + " myWarlordTempsAfter=" + V18TempCount(wMy) + " myWarlordTraitRecsBefore=" + trW0 + " myWarlordTraitRecsAfter=" + V18TraitRecCount(wMy) + " myWarlordConcussiveAfter=" + wMy.KwValue("concussive") + " dormantHeal4Events=0"
+            + " allyAM12Name=" + (ally.Name ?? "?") + " allyAM12HpBefore=" + ally.Health + " allyAM12HpAfter=" + ally.Health + " allyAM12AttackBefore=" + ally.Attack + " allyAM12AttackAfter=" + ally.Attack + " allyAM12ArmourAfter=" + ally.Armor + " allyAM12TempsAfter=" + V18TempCount(ally) + " allyUnchanged=" + allyOk
+            + " healEvents=" + healEv + " healEventAmount=" + healAmt + " tallyHealDoneDelta=" + tallyDelta + " foeTallyDelta=" + tallyFoeDelta + " healSignalOk=" + healSignalOk
+            + " expectedV21RunsDelta=1 expectedV21StepsDelta=2 expectedV21HitsDelta=" + expHits + " expectedV21DeclinedDelta=0 expectedV21DriftDelta=0 expectedV21HealsDelta=1 expectedV21HealActualDelta=" + wActual + " expectedV21StatHitsDelta=1 expectedV21TraitHitsDelta=0 expectedOldDelta=0"
+            + " " + V21KeyDeltaPairs(c0, c1) + " " + V20OldDeltaPairs(c0.Old, c1.Old)
+            + " countersAfterPlay[" + V21AtomText(c1) + "] deltaAfterPlay[" + V21AtomDelta(c0, c1) + "]"
+            + " myWarlordBefore[" + wMy0 + "] myWarlordAfter[" + wMy1 + "] allyAM12Before[" + ally0 + "] allyAM12After[" + ally1 + "] enemySW5Before[" + enemy0 + "] enemySW5After[" + enemy1 + "] foeWarlordBefore[" + wFoe0 + "] foeWarlordAfter[" + wFoe1 + "]"
+            + " rngBeforeIdx=" + rng0 + " rngAfterIdx=" + rng1 + " rngSame=" + rngSame + " prepOk=" + prepOk + " playOk=" + playOk + " energyOk=" + energyOk + " handDiscardOk=" + handDiscardOk + " noUnitAdded=" + noUnitAdded + " wOk=" + wOk + " allyOk=" + allyOk + " enemyOk=" + enemyOk + " foeWarlordOk=" + foeWarlordOk + " rngUnchanged=" + rngSame + " deltaOk=" + deltaOk + " atomTextOk=" + atomTextOk + " noLegacyLog=" + noLegacyLog
+            + " atomEventsAfterPlay=[" + atomCast + "] afterPlayOk=" + afterOk + " NOTE=v21_SAU54_realVisibleHand_realPlayCard_paid6to0_ta120CasterWarlord_heal5actual5_meleePlus2PermanentTemp0_dormantHeal4NeverCast_noRng_noOldCounters");
+        L(fx + " atomCountersTextAfter=" + V21AtomText(V21AtomNow()));
+    }
+
+    // ── ATOM_V21_HB_GOF42：Da Irongob（4费，targeted=0）真手牌自然出牌 ─────────────────────────────────────
+    //  真见证：己方督军（Health=Max−9 预备受伤，先 concussive 后 HealUnit5 实际5）＋己方受伤 AM12(Health=1，非 ta120 旁观不变)＋敌方 SW5。ta120=仅施放方督军。
+    //  期望：energy20→16、code0、手牌−1进弃牌、不落场；督军先得 trait930 concussive（规范键：Has("concussive")=true、KwValue 基线+1、TraitEffects +1 且一条 timingBits=2 StructuredW2 trait=concussive value1、keyword TempBuff IsKeyword=true Name=concussive Value1 Owner=TargetOwner=我 UntilMyNextTurn=true TraitRec非null）；
+    //        再 HealUnit5 → Health (Max−9)+5；Armour 与 armour 关键词不变（休眠 buff armour+5 ⛔不施放）、无 armour TempBuff；Attack/Ranged/MaxHealth 不变；AM12/敌SW5/敌督军逐字不变。
+    //        休眠残键不施加 ⇒ statHits0/traitHits1；RNG当拍不变；旧计数全 delta0。Δv21：runs+1 steps+2 hits+2（trait成功1+回血成功1）declined0 drift0 heals+1 healActual+5 statHits0 traitHits+1。
+    //        日志5条且顺序 truth 原序：step0 特性逐目标1（timingBits=2 TbApplyTrait）+汇总1 → step1 治疗逐目标1+汇总1 → final fired=2。
+    static IEnumerator RunAtomV21HbGof42(BattleDriver drv)
+    {
+        string fx = "ATOM_V21_HB_GOF42", cardId = "GOF42";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx.IsOver) { E(fx + ": battle over before setup"); yield break; }
+        var def = FindCard(cardId); var defA12 = FindCard("AM12"); var defFoe = FindCard("SW5");
+        if (def == null || defA12 == null || defFoe == null) { E(fx + ": CardDatabase 缺真卡 GOF42/AM12/SW5 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        if (wMy == null || wFoe == null) { E(fx + "_NOT_HIT_SETUP: 缺督军对象"); yield break; }
+        int sA = BoardSlots.SlotOf(BoardSlots.Right, 1), sE = BoardSlots.SlotOf(BoardSlots.Right, 1);
+        var ally = V11InjectEnemyUnit(ctx, me, sA, defA12); var enemy = V11InjectEnemyUnit(ctx, foe, sE, defFoe);
+        if (ally == null || enemy == null) { E(fx + "_NOT_HIT_SETUP: 见证注入失败 slots=" + sA + "/" + sE + " ⇒ 如实中止"); yield break; }
+        int wMax = wMy.MaxHealth; int wStart = Math.Max(1, wMax - 9); wMy.Health = wStart;
+        ally.Health = Math.Min(1, ally.MaxHealth);
+        int wActual = Math.Min(5, Math.Max(0, wMax - wStart));
+        int expHits = (wActual > 0 ? 1 : 0) + 1; // trait成功1 + 回血实际>0目标1
+        bool prepOk = cleared >= 0 && wMax >= 9 && wActual == 5 && wStart < wMax && ally.IsAlive && enemy.IsAlive && wMy.IsAlive;
+        int atkW0 = wMy.Attack, rngW0 = wMy.RangedAttack, armW0 = wMy.Armor, kwArmW0 = wMy.KwValue("armour");
+        int kwConc0 = wMy.KwValue("concussive"), tmpW0 = V18TempCount(wMy), trW0 = V18TraitRecCount(wMy);
+        string wMy0 = V21Snap(wMy), wFoe0 = V21Snap(wFoe), ally0 = V21Snap(ally), enemy0 = V21Snap(enemy);
+        int ownUnitsBefore = V15UnitCount(ctx, me), foeUnitsBefore = V15UnitCount(ctx, foe);
+        var inst = AddToHand(ctx, me, def); int engineHandIdx = ctx.Players[me].Hand.IndexOf(inst);
+        int e0 = ctx.Players[me].Energy, h0 = ctx.Players[me].Hand.Count, d0 = ctx.Players[me].Discard.Count, rng0 = ctx.RandomNumbersIndex, evPlay = ctx.Events.Count, alCast = ctx.ActionLog.Count, tally0 = ctx.Tally.HealDoneOf(me), tallyFoe0 = ctx.Tally.HealDoneOf(foe);
+        V21Atom c0 = V21AtomNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " hasActive=" + def.HasActiveAbility + " desc=" + (def.Desc ?? ""));
+        L(fx + " planReadOnly: " + V21Plan(def));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] allyAM12Slot=" + sA + " enemySW5Slot=" + sE + " prepOk=" + prepOk + " myWarlordMaxHp=" + wMax + " myWarlordHpPrep=" + wStart + " allyAM12HpPrep=" + ally.Health + "/" + ally.MaxHealth + " turn=" + ctx.Turn + " active=" + ctx.Active + " energyBeforePlay=" + e0 + " handIndex=" + engineHandIdx);
+        L(fx + " baselineSnaps: myWarlord[" + wMy0 + "] allyAM12[" + ally0 + "] enemySW5[" + enemy0 + "] foeWarlord[" + wFoe0 + "]");
+        if (engineHandIdx < 0) { E(fx + "_NOT_HIT_NO_ENGINE_HAND_INDEX: AddToHand(GOF42) 后 Hand.IndexOf(inst)<0 handCount=" + h0 + " ⇒ 如实中止"); yield break; }
+        int playCode = drv.SimulatePlay(engineHandIdx, -1);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        V21Atom c1 = V21AtomNow();
+        int eAfter = ctx.Players[me].Energy, hAfter = ctx.Players[me].Hand.Count, dAfter = ctx.Players[me].Discard.Count, rng1 = ctx.RandomNumbersIndex;
+        string atomCast = AtomEngineEvents(ctx, evPlay);
+        string wMy1 = V21Snap(wMy), ally1 = V21Snap(ally), enemy1 = V21Snap(enemy), wFoe1 = V21Snap(wFoe);
+        bool playOk = playCode == RuleCodes.OK;
+        bool energyOk = e0 == 20 && eAfter == 16 && eAfter == e0 - 4;
+        bool handDiscardOk = h0 == 1 && hAfter == h0 - 1 && dAfter == d0 + 1 && !Gof72UiInHand(ctx, me, inst) && Gof72UiInDiscard(ctx, me, inst);
+        bool noUnitAdded = V15UnitCount(ctx, me) == ownUnitsBefore && V15UnitCount(ctx, foe) == foeUnitsBefore && FindOnBoard(ctx, me, cardId) == null;
+        bool traitOk = wMy.Has("concussive") && wMy.KwValue("concussive") == kwConc0 + 1 && V18TraitRecCount(wMy) == trW0 + 1 && V21RecCountT(wMy, "concussive", 2) == 1 && V21RecCountT(wMy, "concussive", 0) == 0 && V21RecOkT(wMy, "concussive", 1, 2)
+            && V21HasTemp(wMy, true, "concussive", 1, me, true, true) && V18TempCount(wMy) == tmpW0 + 1;
+        bool healOk = wMy.Health == wStart + wActual && wMy.Health == Math.Min(wMax, wStart + 5) && wMy.MaxHealth == wMax;
+        bool noDormantArmour = wMy.Armor == armW0 && wMy.KwValue("armour") == kwArmW0 && V21CountTempNamed(wMy, "armour") == 0;
+        bool otherStatsOk = wMy.Attack == atkW0 && wMy.RangedAttack == rngW0 && wMy.IsAlive;
+        bool allyOk = String.Equals(ally1, ally0, StringComparison.Ordinal) && ally.Health == Math.Min(1, ally.MaxHealth) && V18TempCount(ally) == 0 && V18TraitRecCount(ally) == 0 && ally.KwValue("concussive") == 0;
+        bool enemyOk = String.Equals(enemy1, enemy0, StringComparison.Ordinal) && V18TempCount(enemy) == 0;
+        bool foeWarlordOk = String.Equals(wFoe1, wFoe0, StringComparison.Ordinal) && V18TempCount(wFoe) == 0 && wFoe.KwValue("concussive") == 0;
+        int healEv = V15HealEventCount(ctx, alCast), healAmt = V15HealEventAmount(ctx, alCast), tallyDelta = ctx.Tally.HealDoneOf(me) - tally0, tallyFoeDelta = ctx.Tally.HealDoneOf(foe) - tallyFoe0;
+        bool healSignalOk = healEv == 1 && healAmt == wActual && tallyDelta == wActual && tallyFoeDelta == 0;
+        bool rngSame = rng1 == rng0;
+        bool deltaOk = V21AtomDeltaOk(c0, c1, 1, 2, expHits, 0, 0, 1, wActual, 0, 1);
+        string pref = "原子引擎[HealBuff]·GOF42·tactic";
+        int iTraitSum = atomCast.IndexOf(pref + "·step0：ca30 buffOthers untilPlayerTurnStart", StringComparison.Ordinal);
+        int iHealSum = atomCast.IndexOf(pref + "·step1：ca20 doHeal 固定治疗 5", StringComparison.Ordinal);
+        int iFinal = atomCast.IndexOf(pref + "：v21 治疗+增益整卡结算完成 2 步（fired=" + expHits + " runs=1 steps=2 hits=" + expHits + " declined=0 drift=0 healCalls=1 healActual=" + wActual + " statHits=0 traitHits=1）", StringComparison.Ordinal);
+        bool atomTextOk = iTraitSum >= 0 && iHealSum > iTraitSum && iFinal > iHealSum
+            && atomCast.IndexOf(pref + "·step0：「", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("ca30 buffOthers addTrait(3) concussive(930) traitValue=0（写入层数 1）untilPlayerTurnStart(施放者下个回合开始撤) ⇒ 已施加 KwValue " + kwConc0 + "→" + (kwConc0 + 1) + " 限时TempBuff " + tmpW0 + "→" + (tmpW0 + 1) + " timingBits=2（唯一原语 TbApplyTrait）", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("ca30 buffOthers untilPlayerTurnStart(施放者下个回合开始撤) addTrait(3) concussive(930) traitValue=0（写入层数 1 · ta120_caster_hero · 休眠属性残键只入闸/投影、⛔不施加）⇒ 目标 1 个 · 成功 1", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "·step1：「", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("ca20 doHeal 固定 5（ta120_caster_hero）⇒ HealUnit 声明 5 实际治疗=" + wActual + "（Health " + wStart + "/" + wMax + "→" + wMy.Health + "/" + wMax + "）", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("ca20 doHeal 固定治疗 5 · ta120_caster_hero · ca20 只读 healCriteria（vo0 固定不掷骰）⇒ 目标 1 个 · 成功回血 1 · 声明总量 5 · 实际治疗=" + wActual + "（休眠残键只入闸/投影、⛔不施放）", StringComparison.Ordinal) >= 0
+            && V13Occurrences(atomCast, "原子引擎[") == 5 && atomCast.IndexOf("armour+5", StringComparison.Ordinal) < 0 && atomCast.IndexOf("addStats", StringComparison.Ordinal) < 0;
+        bool noLegacyLog = !V18HasEventText(ctx, evPlay, "战术卡：「");
+        bool afterOk = prepOk && playOk && energyOk && handDiscardOk && noUnitAdded && traitOk && healOk && noDormantArmour && otherStatsOk && allyOk && enemyOk && foeWarlordOk && healSignalOk && rngSame && deltaOk && atomTextOk && noLegacyLog;
+        L(fx + "_AFTER_PLAY_STATE myWarlord[" + wMy1 + "] allyAM12[" + ally1 + "] enemySW5[" + enemy1 + "] foeWarlord[" + wFoe1 + "]");
+        L(fx + "_AFTER_PLAY_COUNTERS deltaOk=" + deltaOk + " healEvents=" + healEv + " healEventAmount=" + healAmt + " tallyDelta=" + tallyDelta + " foeTallyDelta=" + tallyFoeDelta + " rngBefore=" + rng0 + " rngAfter=" + rng1 + " rngSame=" + rngSame + " " + V21KeyDeltaPairs(c0, c1) + " " + V20OldDeltaPairs(c0.Old, c1.Old));
+        L(fx + " boardAfter:" + V7Board(ctx));
+        if (!prepOk) E(fx + "_NOT_HIT_PRECONDITION: 期望督军 Max≥9 且 Health=Max−9(声明5实际5)、AM12受伤存活；实际 wMax=" + wMax + " wStart=" + wStart + " actual=" + wActual);
+        if (!playOk || !energyOk || !handDiscardOk || !noUnitAdded) E(fx + "_NOT_HIT_PLAY_COST_HAND: 期望 code=0、energy20→16、手牌1→0进弃牌、不落场；实际 code=" + playCode + " energy=" + e0 + "→" + eAfter + " hand=" + h0 + "→" + hAfter + " discard=" + d0 + "→" + dAfter);
+        if (!traitOk) E(fx + "_NOT_HIT_TRAIT_CONCUSSIVE_PTS: 期望督军 concussive KwValue " + kwConc0 + "→" + (kwConc0 + 1) + "、TraitEffects 一条 timingBits=2 StructuredW2 trait=concussive value1、keyword TempBuff1 UntilMyNextTurn TraitRec；实际[" + wMy1 + "]");
+        if (!healOk || !noDormantArmour || !otherStatsOk) E(fx + "_NOT_HIT_HEAL_OR_DORMANT_ARMOUR: 期望督军 Health " + wStart + "→" + (wStart + wActual) + "/" + wMax + "、Armour 仍 " + armW0 + "（休眠 armour+5 不施加、无 armour Temp）、Attack/Ranged/MaxHealth 不变；实际[" + wMy1 + "]");
+        if (!allyOk || !enemyOk || !foeWarlordOk) E(fx + "_NOT_HIT_NON_TARGETS: 期望 ta120 只取施放方督军：己方受伤 AM12、敌方 SW5、敌方督军逐字不变且无 concussive；实际 allyOk=" + allyOk + " enemyOk=" + enemyOk + " foeWarlordOk=" + foeWarlordOk);
+        if (!healSignalOk) E(fx + "_NOT_HIT_HEAL_SIGNAL: 期望仅1条 Heal 事件 amt=" + wActual + "、Tally+" + wActual + "、敌0；实际 events=" + healEv + " amount=" + healAmt + " tallyDelta=" + tallyDelta);
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望出牌当拍 RNG 不变；实际 " + rng0 + "→" + rng1);
+        if (!deltaOk) E(fx + "_NOT_HIT_COUNTERS: 期望 v21 runs+1 steps+2 hits+" + expHits + " declined0 drift0 heals+1 healActual+" + wActual + " statHits0 traitHits+1、旧计数全0；实际 [" + V21AtomDelta(c0, c1) + "]");
+        if (!atomTextOk || !noLegacyLog) E(fx + "_NOT_HIT_ATOM_TEXT: 期望恰5条 HealBuff 日志且顺序先 concussive930(timingBits=2) 后 heal5：step0 逐目标1+汇总 目标1成功1 → step1 逐目标1+汇总 目标1/成功回血1/声明5/实际" + wActual + " → final fired=" + expHits + "；无 addStats/armour+5/旧正文；实际见 atomEventsAfterPlay");
+        L(fx + "_RESULT fixture=" + fx + " scenario=GOF42_CONCUSSIVE930_PTS_THEN_HEAL5_TA120_CASTER_HERO card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " targeted=" + def.Targeted + " hiddenCardInjected=0 directSimulatePlay=1 engineHandIdx=" + engineHandIdx
+            + " countersBefore[" + V21AtomText(c0) + "]"
+            + " playCode=" + playCode + " energyBefore=" + e0 + " energyAfter=" + eAfter + " energyAfterPlay=" + eAfter + " costPaid=" + (e0 - eAfter) + " handCountBefore=" + h0 + " handCountAfter=" + hAfter + " discardBefore=" + d0 + " discardAfter=" + dAfter + " inDiscard=" + Gof72UiInDiscard(ctx, me, inst) + " inHand=" + Gof72UiInHand(ctx, me, inst) + " tacticOnBoard=" + (FindOnBoard(ctx, me, cardId) != null) + " ownUnitsBefore=" + ownUnitsBefore + " ownUnitsAfter=" + V15UnitCount(ctx, me) + " foeUnitsBefore=" + foeUnitsBefore + " foeUnitsAfter=" + V15UnitCount(ctx, foe)
+            + " targetCount=1 ta120OnlyCasterWarlord=1"
+            + " myWarlordName=" + (wMy.Name ?? "?") + " myWarlordMaxHp=" + wMax + " myWarlordHpBefore=" + wStart + " myWarlordHpAfter=" + wMy.Health + " myWarlordHealActual=" + wActual + " myWarlordAttackBefore=" + atkW0 + " myWarlordAttackAfter=" + wMy.Attack + " myWarlordRangedBefore=" + rngW0 + " myWarlordRangedAfter=" + wMy.RangedAttack + " myWarlordArmourBefore=" + armW0 + " myWarlordArmourAfter=" + wMy.Armor + " myWarlordMaxHpAfter=" + wMy.MaxHealth
+            + " myWarlordTempsBefore=" + tmpW0 + " myWarlordTempsAfter=" + V18TempCount(wMy) + " myWarlordTraitRecsBefore=" + trW0 + " myWarlordTraitRecsAfter=" + V18TraitRecCount(wMy) + " myWarlordConcussiveBefore=" + kwConc0 + " myWarlordConcussiveAfter=" + wMy.KwValue("concussive") + " myWarlordConcussiveRecCountT2=" + V21RecCountT(wMy, "concussive", 2) + " myWarlordConcussiveRecOkT=" + V21RecOkT(wMy, "concussive", 1, 2) + " myWarlordConcussiveKeywordTemp=" + V21HasTemp(wMy, true, "concussive", 1, me, true, true)
+            + " myWarlordArmourTempNamedCount=" + V21CountTempNamed(wMy, "armour") + " myWarlordArmourKwBefore=" + kwArmW0 + " myWarlordArmourKwAfter=" + wMy.KwValue("armour") + " dormantArmour5Applied=0"
+            + " allyAM12Name=" + (ally.Name ?? "?") + " allyAM12HpBefore=" + ally.Health + " allyAM12HpAfter=" + ally.Health + " allyAM12AttackBefore=" + ally.Attack + " allyAM12AttackAfter=" + ally.Attack + " allyAM12ArmourAfter=" + ally.Armor + " allyAM12TempsAfter=" + V18TempCount(ally) + " allyAM12ConcussiveAfter=" + ally.KwValue("concussive") + " allyUnchanged=" + allyOk
+            + " healEvents=" + healEv + " healEventAmount=" + healAmt + " tallyHealDoneDelta=" + tallyDelta + " foeTallyDelta=" + tallyFoeDelta + " healSignalOk=" + healSignalOk
+            + " expectedV21RunsDelta=1 expectedV21StepsDelta=2 expectedV21HitsDelta=" + expHits + " expectedV21DeclinedDelta=0 expectedV21DriftDelta=0 expectedV21HealsDelta=1 expectedV21HealActualDelta=" + wActual + " expectedV21StatHitsDelta=0 expectedV21TraitHitsDelta=1 expectedOldDelta=0"
+            + " " + V21KeyDeltaPairs(c0, c1) + " " + V20OldDeltaPairs(c0.Old, c1.Old)
+            + " countersAfterPlay[" + V21AtomText(c1) + "] deltaAfterPlay[" + V21AtomDelta(c0, c1) + "]"
+            + " myWarlordBefore[" + wMy0 + "] myWarlordAfter[" + wMy1 + "] allyAM12Before[" + ally0 + "] allyAM12After[" + ally1 + "] enemySW5Before[" + enemy0 + "] enemySW5After[" + enemy1 + "] foeWarlordBefore[" + wFoe0 + "] foeWarlordAfter[" + wFoe1 + "]"
+            + " rngBeforeIdx=" + rng0 + " rngAfterIdx=" + rng1 + " rngSame=" + rngSame + " prepOk=" + prepOk + " playOk=" + playOk + " energyOk=" + energyOk + " handDiscardOk=" + handDiscardOk + " noUnitAdded=" + noUnitAdded + " traitOk=" + traitOk + " healOk=" + healOk + " noDormantArmour=" + noDormantArmour + " otherStatsOk=" + otherStatsOk + " allyOk=" + allyOk + " enemyOk=" + enemyOk + " foeWarlordOk=" + foeWarlordOk + " rngUnchanged=" + rngSame + " deltaOk=" + deltaOk + " atomTextOk=" + atomTextOk + " noLegacyLog=" + noLegacyLog
+            + " atomEventsAfterPlay=[" + atomCast + "] afterPlayOk=" + afterOk + " NOTE=v21_GOF42_realVisibleHand_realPlayCard_paid4to0_truthOrder_trait930ConcussivePTS_Then_Heal5actual5_dormantBuffArmour5NeverApplied_noTempArmour_noRng_noOldCounters");
+        L(fx + " atomCountersTextAfter=" + V21AtomText(V21AtomNow()));
+    }
+
+    // ── ATOM_V21_HB_NEXUS：Nexus of Devotion（隐藏真 CardDef 783172…，2费，targeted=0）真手牌注入自然出牌 ─────────────────────
+    //  隐藏卡同 v15 Quail 先例：FindCard(CardDatabase.Load 1142 池) 真 CardDef；AddToHand → engineHandIdx → drv.SimulatePlay(idx,-1)。
+    //  真见证：己方督军（Health=Max−30 预备受伤，回1实际1）＋己方 AM12(Health=1，回1实际1)＋己方 AM25(满血，回0)＋己方残骸(AM12, IsRemnant=true，不入池)；敌方 SW5＋敌方督军。
+    //  期望：energy20→18、code0、手牌−1进弃牌、不落场；ta10 三目标：Health 督军+1实际1、AM12 1→2实际1、AM25满血不变；随后每目标 Attack+1、RangedAttack+1、Armour 不变、MaxHealth 不变、TraitEffects不增、各 TempBuff +2（IsKeyword=false Name=attack Value1 与 Name=ranged Value1，Owner=TargetOwner=我 UntilMyNextTurn=false 即本回合末撤，非Permanent 无TraitRec）；
+    //        残骸/敌SW5/敌督军逐字不变；Heal 事件2条合计2、Tally.HealDoneOf(me)+2、敌0；RNG当拍不变；旧计数全 delta0。
+    //        Δv21：runs+1 steps+2 hits+5（回血成功2+stat成功3）declined0 drift0 heals+3 healActual+2 statHits+3 traitHits0。
+    //        日志9条：step0 逐目标3+汇总1（目标3/成功回血2/声明3/实际2）→ step1 untilEndOfTurn addStats melee+1 ranged+1 逐目标3（TempBuffs 0→2 src=atomv21:<id>#1 TsbApplyAddStats）+汇总1（目标3/成功3）→ final fired=5。⛔ 不在本场景结束回合（EOT到期由 Editor B517 验证）。
+    static IEnumerator RunAtomV21HbNexus(BattleDriver drv)
+    {
+        string fx = "ATOM_V21_HB_NEXUS", cardId = "7831725387c8a774dbdf5b6492d928e0";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx.IsOver) { E(fx + ": battle over before setup"); yield break; }
+        var def = FindCard(cardId); var defA12 = FindCard("AM12"); var defA25 = FindCard("AM25"); var defFoe = FindCard("SW5");
+        if (def == null || defA12 == null || defA25 == null || defFoe == null) { E(fx + ": CardDatabase 缺真卡 隐藏Nexus(783172…)/AM12/AM25/SW5 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        if (wMy == null || wFoe == null) { E(fx + "_NOT_HIT_SETUP: 缺督军对象"); yield break; }
+        int sA = BoardSlots.SlotOf(BoardSlots.Right, 1), sB = BoardSlots.SlotOf(BoardSlots.Right, 2), sR = BoardSlots.SlotOf(BoardSlots.Right, 3), sE = BoardSlots.SlotOf(BoardSlots.Right, 1);
+        var allyA = V11InjectEnemyUnit(ctx, me, sA, defA12); var allyB = V11InjectEnemyUnit(ctx, me, sB, defA25); var rem = V11InjectEnemyUnit(ctx, me, sR, defA12, -1, true); var enemy = V11InjectEnemyUnit(ctx, foe, sE, defFoe);
+        if (allyA == null || allyB == null || rem == null || enemy == null) { E(fx + "_NOT_HIT_SETUP: 见证注入失败 slots=" + sA + "/" + sB + "/" + sR + "/" + sE + " ⇒ 如实中止"); yield break; }
+        int wMax = wMy.MaxHealth; int wStart = Math.Max(1, wMax - 30); wMy.Health = wStart;
+        int aMax = allyA.MaxHealth; int aStart = Math.Min(1, aMax); allyA.Health = aStart;
+        int bMax = allyB.MaxHealth; allyB.Health = bMax;
+        int wActual = Math.Min(1, Math.Max(0, wMax - wStart));
+        int aActual = Math.Min(1, Math.Max(0, aMax - aStart));
+        int bActual = Math.Min(1, Math.Max(0, bMax - allyB.Health));
+        int expHealActual = wActual + aActual + bActual; int expHealHits = (wActual > 0 ? 1 : 0) + (aActual > 0 ? 1 : 0) + (bActual > 0 ? 1 : 0);
+        int expStatHits = 3; int expHeals = 3; int expHits = expHealHits + expStatHits;
+        bool prepOk = cleared >= 0 && wMax >= 3 && (wMax - wStart) >= 1 && aMax >= 3 && aStart == 1 && wActual == 1 && aActual == 1 && bActual == 0 && rem.IsRemnant && enemy.IsAlive && allyA.IsAlive && allyB.IsAlive && wMy.IsAlive;
+        int armW0 = wMy.Armor, armA0 = allyA.Armor, armB0 = allyB.Armor, kwArmW0 = wMy.KwValue("armour"), kwArmA0 = allyA.KwValue("armour"), kwArmB0 = allyB.KwValue("armour");
+        int atkW0 = wMy.Attack, rngW0 = wMy.RangedAttack, atkA0 = allyA.Attack, rngA0 = allyA.RangedAttack, atkB0 = allyB.Attack, rngB0 = allyB.RangedAttack;
+        int tmpW0 = V18TempCount(wMy), trW0 = V18TraitRecCount(wMy);
+        string wMy0 = V21Snap(wMy), wFoe0 = V21Snap(wFoe), aS0 = V21Snap(allyA), bS0 = V21Snap(allyB), rem0 = V21Snap(rem), enemy0 = V21Snap(enemy);
+        int ownUnitsBefore = V15UnitCount(ctx, me), foeUnitsBefore = V15UnitCount(ctx, foe);
+        var inst = AddToHand(ctx, me, def); int engineHandIdx = ctx.Players[me].Hand.IndexOf(inst);
+        int e0 = ctx.Players[me].Energy, h0 = ctx.Players[me].Hand.Count, d0 = ctx.Players[me].Discard.Count, rng0 = ctx.RandomNumbersIndex, evPlay = ctx.Events.Count, alCast = ctx.ActionLog.Count, tally0 = ctx.Tally.HealDoneOf(me), tallyFoe0 = ctx.Tally.HealDoneOf(foe);
+        V21Atom c0 = V21AtomNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " hasActive=" + def.HasActiveAbility + " desc=" + (def.Desc ?? ""));
+        L(fx + " planReadOnly: " + V21Plan(def));
+        L(fx + " setup: hiddenCardInjected=1 clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] slotsA12/A25/rem/enemy=" + sA + "/" + sB + "/" + sR + "/" + sE + " prepOk=" + prepOk + " myWarlordMaxHp=" + wMax + " myWarlordHpPrep=" + wStart + " AM12MaxHp=" + aMax + " AM12HpPrep=" + aStart + " AM25MaxHp=" + bMax + " AM25HpFull=" + allyB.Health + " turn=" + ctx.Turn + " active=" + ctx.Active + " energyBeforePlay=" + e0 + " handIndex=" + engineHandIdx);
+        L(fx + " baselineSnaps: myWarlord[" + wMy0 + "] allyAM12[" + aS0 + "] allyAM25[" + bS0 + "] friendlyRemnantAM12[" + rem0 + "] enemySW5[" + enemy0 + "] foeWarlord[" + wFoe0 + "]");
+        if (engineHandIdx < 0) { E(fx + "_NOT_HIT_NO_ENGINE_HAND_INDEX: AddToHand(隐藏 Nexus 真 CardDef) 后 Hand.IndexOf(inst)<0 handCount=" + h0 + " ⇒ 如实中止"); yield break; }
+        int playCode = drv.SimulatePlay(engineHandIdx, -1);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        V21Atom c1 = V21AtomNow();
+        int eAfter = ctx.Players[me].Energy, hAfter = ctx.Players[me].Hand.Count, dAfter = ctx.Players[me].Discard.Count, rng1 = ctx.RandomNumbersIndex;
+        string atomCast = AtomEngineEvents(ctx, evPlay);
+        string wMy1 = V21Snap(wMy), aS1 = V21Snap(allyA), bS1 = V21Snap(allyB), rem1 = V21Snap(rem), enemy1 = V21Snap(enemy), wFoe1 = V21Snap(wFoe);
+        bool playOk = playCode == RuleCodes.OK;
+        bool energyOk = e0 == 20 && eAfter == 18 && eAfter == e0 - 2;
+        bool handDiscardOk = h0 == 1 && hAfter == h0 - 1 && dAfter == d0 + 1 && !Gof72UiInHand(ctx, me, inst) && Gof72UiInDiscard(ctx, me, inst);
+        bool noUnitAdded = V15UnitCount(ctx, me) == ownUnitsBefore && V15UnitCount(ctx, foe) == foeUnitsBefore && FindOnBoard(ctx, me, cardId) == null;
+        bool wOk = wMy.IsAlive && wMy.Health == wStart + wActual && wMy.MaxHealth == wMax && wMy.Attack == atkW0 + 1 && wMy.RangedAttack == rngW0 + 1 && wMy.Armor == armW0 && wMy.KwValue("armour") == kwArmW0
+            && V18TempCount(wMy) == tmpW0 + 2 && V21HasTemp(wMy, false, "attack", 1, me, false, false) && V21HasTemp(wMy, false, "ranged", 1, me, false, false) && V18TraitRecCount(wMy) == trW0;
+        bool aOk = allyA.IsAlive && allyA.Health == aStart + aActual && allyA.MaxHealth == aMax && allyA.Attack == atkA0 + 1 && allyA.RangedAttack == rngA0 + 1 && allyA.Armor == armA0 && allyA.KwValue("armour") == kwArmA0
+            && V18TempCount(allyA) == 2 && V21HasTemp(allyA, false, "attack", 1, me, false, false) && V21HasTemp(allyA, false, "ranged", 1, me, false, false) && V18TraitRecCount(allyA) == 0;
+        bool bOk = allyB.IsAlive && allyB.Health == bMax && allyB.MaxHealth == bMax && allyB.Attack == atkB0 + 1 && allyB.RangedAttack == rngB0 + 1 && allyB.Armor == armB0 && allyB.KwValue("armour") == kwArmB0
+            && V18TempCount(allyB) == 2 && V21HasTemp(allyB, false, "attack", 1, me, false, false) && V21HasTemp(allyB, false, "ranged", 1, me, false, false) && V18TraitRecCount(allyB) == 0;
+        bool remnantOk = String.Equals(rem1, rem0, StringComparison.Ordinal) && rem.IsRemnant && rem.Attack == rem.Card.Attack && rem.RangedAttack == rem.Card.RangedAttack && V18TempCount(rem) == 0;
+        bool enemyOk = String.Equals(enemy1, enemy0, StringComparison.Ordinal) && V18TempCount(enemy) == 0 && enemy.Attack == enemy.Card.Attack && enemy.RangedAttack == enemy.Card.RangedAttack;
+        bool foeWarlordOk = String.Equals(wFoe1, wFoe0, StringComparison.Ordinal) && V18TempCount(wFoe) == 0;
+        int healEv = V15HealEventCount(ctx, alCast), healAmt = V15HealEventAmount(ctx, alCast), tallyDelta = ctx.Tally.HealDoneOf(me) - tally0, tallyFoeDelta = ctx.Tally.HealDoneOf(foe) - tallyFoe0;
+        bool healSignalOk = healEv == expHealHits && healAmt == expHealActual && tallyDelta == expHealActual && tallyFoeDelta == 0;
+        bool rngSame = rng1 == rng0;
+        bool deltaOk = V21AtomDeltaOk(c0, c1, 1, 2, expHits, 0, 0, expHeals, expHealActual, expStatHits, 0);
+        string pref = "原子引擎[HealBuff]·" + cardId + "·tactic";
+        int iHealSum = atomCast.IndexOf(pref + "·step0：ca20 doHeal 固定治疗 1", StringComparison.Ordinal);
+        int iStatSum = atomCast.IndexOf(pref + "·step1：ca30 buffOthers untilEndOfTurn", StringComparison.Ordinal);
+        int iFinal = atomCast.IndexOf(pref + "：v21 治疗+增益整卡结算完成 2 步（fired=" + expHits + " runs=1 steps=2 hits=" + expHits + " declined=0 drift=0 healCalls=3 healActual=" + expHealActual + " statHits=3 traitHits=0）", StringComparison.Ordinal);
+        bool atomTextOk = iHealSum >= 0 && iStatSum > iHealSum && iFinal > iStatSum
+            && atomCast.IndexOf(pref + "·step0：「", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("）⇒ HealUnit 声明 1 实际治疗=1", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("ca20 doHeal 固定治疗 1 · ta10_friendly_hero_minions · ca20 只读 healCriteria（vo0 固定不掷骰）", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("目标 3 个 · 成功回血 " + expHealHits + " · 声明总量 3 · 实际治疗=" + expHealActual + "（休眠残键只入闸/投影、⛔不施放）", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf(pref + "·step1：「", StringComparison.Ordinal) >= 0 && atomCast.IndexOf("untilEndOfTurn(本回合末撤) addStats melee+1 ranged+1 armour+0 health+0 ⇒ 已施加", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("TempBuffs 0→2 src=atomv21:" + cardId + "#1（唯一原语 TsbApplyAddStats）", StringComparison.Ordinal) >= 0
+            && atomCast.IndexOf("ca30 buffOthers untilEndOfTurn(本回合末撤) addStats（ta10_friendly_hero_minions · 固定值 fold=1 · 休眠残键只入闸/投影、⛔不施放）⇒ 目标 3 个 · 成功 3", StringComparison.Ordinal) >= 0
+            && V13Occurrences(atomCast, "原子引擎[") == 9;
+        bool noLegacyLog = !V18HasEventText(ctx, evPlay, "战术卡：「");
+        bool afterOk = prepOk && playOk && energyOk && handDiscardOk && noUnitAdded && wOk && aOk && bOk && remnantOk && enemyOk && foeWarlordOk && healSignalOk && rngSame && deltaOk && atomTextOk && noLegacyLog;
+        L(fx + "_AFTER_PLAY_STATE myWarlord[" + wMy1 + "] allyAM12[" + aS1 + "] allyAM25[" + bS1 + "] friendlyRemnantAM12[" + rem1 + "] enemySW5[" + enemy1 + "] foeWarlord[" + wFoe1 + "]");
+        L(fx + "_AFTER_PLAY_COUNTERS deltaOk=" + deltaOk + " healEvents=" + healEv + " healEventAmount=" + healAmt + " tallyDelta=" + tallyDelta + " foeTallyDelta=" + tallyFoeDelta + " rngBefore=" + rng0 + " rngAfter=" + rng1 + " rngSame=" + rngSame + " " + V21KeyDeltaPairs(c0, c1) + " " + V20OldDeltaPairs(c0.Old, c1.Old));
+        L(fx + " boardAfter:" + V7Board(ctx));
+        if (!prepOk) E(fx + "_NOT_HIT_PRECONDITION: 期望督军留≥1空血(actual1)、AM12 Max≥3 且Health=1(actual1)、AM25满血(actual0)、残骸IsRemnant；实际 wMax=" + wMax + " wStart=" + wStart + " aMax=" + aMax + " aStart=" + aStart + " bMax=" + bMax + " bHealth=" + allyB.Health + " rem=" + rem.IsRemnant);
+        if (!playOk || !energyOk || !handDiscardOk || !noUnitAdded) E(fx + "_NOT_HIT_PLAY_COST_HAND: 期望 code=0、energy20→18、手牌1→0进弃牌、不落场、双方单位数不变；实际 code=" + playCode + " energy=" + e0 + "→" + eAfter + " hand=" + h0 + "→" + hAfter + " discard=" + d0 + "→" + dAfter + " inHand=" + Gof72UiInHand(ctx, me, inst) + " inDiscard=" + Gof72UiInDiscard(ctx, me, inst));
+        if (!wOk || !aOk || !bOk) E(fx + "_NOT_HIT_TARGETS_HEAL_OR_EOT_STATS: 期望 ta10 三目标按实际回血(督军 " + wStart + "→" + (wStart + wActual) + "、AM12 " + aStart + "→" + (aStart + aActual) + "、AM25满血不变) 且各 Attack+1/Ranged+1/Armour不变/MaxHealth不变/TraitRec不变/TempBuff attack1+ranged1 UntilMyNextTurn=false ×2；实际 wOk=" + wOk + " aOk=" + aOk + " bOk=" + bOk + " wMy=[" + wMy1 + "] allyA=[" + aS1 + "] allyB=[" + bS1 + "]");
+        if (!remnantOk || !enemyOk || !foeWarlordOk) E(fx + "_NOT_HIT_EXCLUSION: 期望残骸(IsRemnant)/敌方SW5/敌方督军逐字不变且无攻/远 TempBuff；实际 remnantOk=" + remnantOk + " enemyOk=" + enemyOk + " foeWarlordOk=" + foeWarlordOk);
+        if (!healSignalOk) E(fx + "_NOT_HIT_HEAL_SIGNAL: 期望 Heal 事件" + expHealHits + "条合计" + expHealActual + "、Tally.HealDoneOf(me)+" + expHealActual + "、敌0；实际 events=" + healEv + " amount=" + healAmt + " tallyDelta=" + tallyDelta + " foeTallyDelta=" + tallyFoeDelta);
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望出牌当拍 RNG 不变；实际 " + rng0 + "→" + rng1);
+        if (!deltaOk) E(fx + "_NOT_HIT_COUNTERS: 期望 v21 runs+1 steps+2 hits+" + expHits + " declined0 drift0 heals+3 healActual+" + expHealActual + " statHits+3 traitHits0、旧计数全0；实际 [" + V21AtomDelta(c0, c1) + "]");
+        if (!atomTextOk || !noLegacyLog) E(fx + "_NOT_HIT_ATOM_TEXT: 期望恰9条 HealBuff 日志且顺序 step0治疗(逐目标3+汇总目标3/成功回血" + expHealHits + "/声明3/实际" + expHealActual + ")→step1 untilEndOfTurn攻远(逐目标3含src=atomv21:<id>#1+汇总目标3/成功3)→final fired=" + expHits + "；无旧正文 战术卡：「；实际见 atomEventsAfterPlay");
+        L(fx + "_RESULT fixture=" + fx + " scenario=NEXUS_HIDDEN_REAL_CARDDEF_HEAL1_THEN_MELEE1_RANGED1_EOT_TA10 card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " targeted=" + def.Targeted + " hiddenCardInjected=1 directSimulatePlay=1 engineHandIdx=" + engineHandIdx
+            + " countersBefore[" + V21AtomText(c0) + "]"
+            + " playCode=" + playCode + " energyBefore=" + e0 + " energyAfter=" + eAfter + " energyAfterPlay=" + eAfter + " costPaid=" + (e0 - eAfter) + " handCountBefore=" + h0 + " handCountAfter=" + hAfter + " discardBefore=" + d0 + " discardAfter=" + dAfter + " inDiscard=" + Gof72UiInDiscard(ctx, me, inst) + " inHand=" + Gof72UiInHand(ctx, me, inst) + " tacticOnBoard=" + (FindOnBoard(ctx, me, cardId) != null) + " ownUnitsBefore=" + ownUnitsBefore + " ownUnitsAfter=" + V15UnitCount(ctx, me) + " foeUnitsBefore=" + foeUnitsBefore + " foeUnitsAfter=" + V15UnitCount(ctx, foe)
+            + " targetCount=3 ta10RemnantExcluded=" + remnantOk + " enemyExcluded=" + enemyOk
+            + " myWarlordName=" + (wMy.Name ?? "?") + " myWarlordMaxHp=" + wMax + " myWarlordHpBefore=" + wStart + " myWarlordHpAfter=" + wMy.Health + " myWarlordHealActual=" + wActual + " myWarlordAttackBefore=" + atkW0 + " myWarlordAttackAfter=" + wMy.Attack + " myWarlordRangedBefore=" + rngW0 + " myWarlordRangedAfter=" + wMy.RangedAttack + " myWarlordArmourBefore=" + armW0 + " myWarlordArmourAfter=" + wMy.Armor + " myWarlordMaxHpAfter=" + wMy.MaxHealth + " myWarlordTempsBefore=" + tmpW0 + " myWarlordTempsAfter=" + V18TempCount(wMy) + " myWarlordTraitRecsBefore=" + trW0 + " myWarlordTraitRecsAfter=" + V18TraitRecCount(wMy)
+            + " allyAM12MaxHp=" + aMax + " allyAM12HpBefore=" + aStart + " allyAM12HpAfter=" + allyA.Health + " allyAM12HealActual=" + aActual + " allyAM12AttackBefore=" + atkA0 + " allyAM12AttackAfter=" + allyA.Attack + " allyAM12RangedBefore=" + rngA0 + " allyAM12RangedAfter=" + allyA.RangedAttack + " allyAM12ArmourBefore=" + armA0 + " allyAM12ArmourAfter=" + allyA.Armor + " allyAM12TempsAfter=" + V18TempCount(allyA) + " allyAM12TraitRecsAfter=" + V18TraitRecCount(allyA)
+            + " allyAM25MaxHp=" + bMax + " allyAM25HpBefore=" + bMax + " allyAM25HpAfter=" + allyB.Health + " allyAM25HealActual=" + bActual + " allyAM25AttackBefore=" + atkB0 + " allyAM25AttackAfter=" + allyB.Attack + " allyAM25RangedBefore=" + rngB0 + " allyAM25RangedAfter=" + allyB.RangedAttack + " allyAM25ArmourBefore=" + armB0 + " allyAM25ArmourAfter=" + allyB.Armor + " allyAM25TempsAfter=" + V18TempCount(allyB) + " allyAM25TraitRecsAfter=" + V18TraitRecCount(allyB)
+            + " healEvents=" + healEv + " healEventAmount=" + healAmt + " tallyHealDoneDelta=" + tallyDelta + " foeTallyDelta=" + tallyFoeDelta + " healSignalOk=" + healSignalOk
+            + " expectedV21RunsDelta=1 expectedV21StepsDelta=2 expectedV21HitsDelta=" + expHits + " expectedV21DeclinedDelta=0 expectedV21DriftDelta=0 expectedV21HealsDelta=3 expectedV21HealActualDelta=" + expHealActual + " expectedV21StatHitsDelta=3 expectedV21TraitHitsDelta=0 expectedOldDelta=0"
+            + " " + V21KeyDeltaPairs(c0, c1) + " " + V20OldDeltaPairs(c0.Old, c1.Old)
+            + " countersAfterPlay[" + V21AtomText(c1) + "] deltaAfterPlay[" + V21AtomDelta(c0, c1) + "]"
+            + " myWarlordBefore[" + wMy0 + "] myWarlordAfter[" + wMy1 + "] allyAM12Before[" + aS0 + "] allyAM12After[" + aS1 + "] allyAM25Before[" + bS0 + "] allyAM25After[" + bS1 + "] friendlyRemnantBefore[" + rem0 + "] friendlyRemnantAfter[" + rem1 + "] enemySW5Before[" + enemy0 + "] enemySW5After[" + enemy1 + "] foeWarlordBefore[" + wFoe0 + "] foeWarlordAfter[" + wFoe1 + "]"
+            + " rngBeforeIdx=" + rng0 + " rngAfterIdx=" + rng1 + " rngSame=" + rngSame + " prepOk=" + prepOk + " playOk=" + playOk + " energyOk=" + energyOk + " handDiscardOk=" + handDiscardOk + " noUnitAdded=" + noUnitAdded + " wOk=" + wOk + " aOk=" + aOk + " bOk=" + bOk + " remnantOk=" + remnantOk + " enemyOk=" + enemyOk + " foeWarlordOk=" + foeWarlordOk + " rngUnchanged=" + rngSame + " deltaOk=" + deltaOk + " atomTextOk=" + atomTextOk + " noLegacyLog=" + noLegacyLog
+            + " atomEventsAfterPlay=[" + atomCast + "] afterPlayOk=" + afterOk + " NOTE=v21_NEXUS_hidden_real_CardDef_injected_realVisibleHand_realPlayCard_paid2to0_ta10FriendlyHeroAndMinions_heal1actual1plus1plus0_meleePlus1RangedPlus1UntilEndOfTurnTemp2_noRng_noOldCounters_noEndTurnPerformed_expiryEditorOnly");
+        L(fx + " atomCountersTextAfter=" + V21AtomText(V21AtomNow()));
+    }
+
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+    //  会话503 · 原子引擎 v22 lane `keyword_unit_ec19_noise_marine`（EC19 Threnodic Noise Marine 整卡两行）真 Player 定向 L2 夹具
+    //  范围：仅新增 1 个 case ATOM_V22_EC19_HURT ＋本段 V22* 私有只读 helper/IEnumerator；⛔ 不改既有 case/helper/产品/truth/RNG。
+    //  产品（只读；owner atom_ec19_threnodic）：EC19 可见 EmperorsChildren 部队 · 真费3 · base 攻1/远4/血4/甲0 · 印 ecstasy=2。
+    //    唯一 ability ab0 trigger715 Ecstasy ctx40：logic[0] ca40 buffSelf ta20 self bt3 addTrait trait220 bloodThirst tv0（永久可叠层；TbApplyTrait）；
+    //      logic[1] ca20 doHeal ta20 self heal{1,1,vo0} 固定治1（RuleCore.HealUnit）；同行 buff{bt3,trait220} 休眠残键只入闸/投影、不二次施放。
+    //    ForTest 只读：StructuredAtomEc19RunsForTest/StepsForTest/TraitAppliedForTest/HealCallsForTest/HealActualForTest/DeclinedForTest/DriftRejectsForTest/
+    //      StructuredAtomOwnsEc19ForTest/StructuredAtomEc19OwnsKeywordForTest/StructuredAtomEc19SnapshotForTest/StructuredAtomEc19CountersForTest。
+    //  场景 ATOM_V22_EC19_HURT（单局两次向下越线；核心 POS）：
+    //    EnsureMyTurn → RaiseEnergy(20) → 夹具仅设 Energy=9 → V11ClearMinions → V18ClearOwnHand → V11InjectEnemyUnit 真 CardDef AM12 作敌方见证
+    //      → V12PlayUnit 真手牌自然 PlayCard EC19（AddToHand→drv.SimulatePlay(idx,0)→真 PlayCard 扣3费落场；能量 9→6）。
+    //    承伤入口（测试预备，非产品自动伤害）：生产唯一 Hurt 的公开自检口 RuleCore.HurtWithSourceForTest(ctx,u,2,source) + RuleCore.PumpActionQueues(ctx)
+    //      → 真 RuleCore.Hurt→HurtCore→ApplyDamage→CheckEcstasyCrossing（无回合闸）→FireTriggerOnBoard("ecstasy")→…→Atom v22。⛔ 不直调 TryExecute*/内部执行体、不写假日志/假计数。
+    //    第一拍：Health 4→2（甲0 实伤2；hpBefore4>X2 且 2≤2 未将死）→ 先 TbApplyTrait 给载体永久 bloodthirst 层0→1（TraitEffects 1条 TraitValue1/Temp0/ActionQuota1→2）→ 后 HealUnit 声明1实际1：Health 2→3/4。
+    //    第二拍（回血到3后再越线，证无一次性标记/可叠层）：Health 3→1 → 血嗜层1→2（同一记录 TraitValue1→2、Temp0、Quota仍2）→ Heal 实际1：Health 1→2/4。
+    //    Δ（V22 独立七计数）：第一拍 runs+1 steps+2 traitApplied+1 healCalls+1 healActual+1 declined0 drift0；第二拍增量同；累计 runs+2 steps+4 traitApplied+2 healCalls+2 healActual+2 declined0 drift0。
+    //    旧 `_atomKit` 七计数、旧 v14 EcHealCalls/Actual、旧 v15 HealFixedCalls/Actual、旧 v16 EcMultiHealCalls/Actual、旧 v17/v18/v19/v20 计数每段/最终 delta 全 0。
+    //    日志：每拍 atomEvents 恰3条 `原子引擎[Ec19]·EC19·ecstasy`（step0 ca40/TbApplyTrait 真/层数变化 → step1 ca20/HealUnit 声明1实际1/休眠残键不施放 → summary fired=2）；旧正文 `卡表 healCriteria`/`给了 1 个目标` 0 条（不双跑）。
+    //    只读只写口径：写仅限 EnsureMyTurn/V12PlayUnit/RaiseEnergy/V11ClearMinions/V18ClearOwnHand/V11InjectEnemyUnit 与生产 HurtWithSourceForTest+PumpActionQueues；失败全部 E(fx+"_NOT_HIT_*") 如实记录不伪造。仅定向 L2 证据，不是批验收/核销。
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+
+    sealed class V22Atom
+    {
+        public int Runs, Steps, TraitApplied, HealCalls, HealActual, Declined, Drift;
+        public int Exec, Applied, Stunned, Buffed, OldSteps, OldDeclined, OldDrift;
+        public int EcCalls, EcActual, HfCalls, HfActual, MultiCalls, MultiActual;
+        public int SummonRuns, Summoned, CostCasts, CostPinned;
+        public int CtlRuns, CtlCalls, CtlApplied, CtlDeclined, CtlDrift;
+        public int CxRuns, CxSteps, CxHits, CxDeclined, CxDrift, CxHealCalls, CxHealActual, CxStatHits, CxTraitHits, CxDrawCalls;
+    }
+
+    static V22Atom V22AtomNow()
+    {
+        return new V22Atom
+        {
+            Runs = RuleCore.StructuredAtomEc19RunsForTest, Steps = RuleCore.StructuredAtomEc19StepsForTest, TraitApplied = RuleCore.StructuredAtomEc19TraitAppliedForTest,
+            HealCalls = RuleCore.StructuredAtomEc19HealCallsForTest, HealActual = RuleCore.StructuredAtomEc19HealActualForTest, Declined = RuleCore.StructuredAtomEc19DeclinedForTest, Drift = RuleCore.StructuredAtomEc19DriftRejectsForTest,
+            Exec = RuleCore.StructuredAtomExecutionsForTest, Applied = RuleCore.StructuredAtomAppliedForTest, Stunned = RuleCore.StructuredAtomStunnedForTest, Buffed = RuleCore.StructuredAtomBuffedForTest,
+            OldSteps = RuleCore.StructuredAtomStepsForTest, OldDeclined = RuleCore.StructuredAtomDeclinedForTest, OldDrift = RuleCore.StructuredAtomDriftRejectsForTest,
+            EcCalls = RuleCore.StructuredAtomEcHealCallsForTest, EcActual = RuleCore.StructuredAtomEcHealActualForTest,
+            HfCalls = RuleCore.StructuredAtomHealFixedCallsForTest, HfActual = RuleCore.StructuredAtomHealFixedActualForTest,
+            MultiCalls = RuleCore.StructuredAtomEcMultiHealCallsForTest, MultiActual = RuleCore.StructuredAtomEcMultiHealActualForTest,
+            SummonRuns = RuleCore.StructuredAtomSummonFixedRunsForTest, Summoned = RuleCore.StructuredAtomSummonFixedSummonedForTest,
+            CostCasts = RuleCore.StructuredAtomCostReduceCastsForTest, CostPinned = RuleCore.StructuredAtomCostReducePinnedForTest,
+            CtlRuns = RuleCore.StructuredAtomControlStunRunsForTest, CtlCalls = RuleCore.StructuredAtomControlStunCallsForTest, CtlApplied = RuleCore.StructuredAtomControlStunAppliedForTest,
+            CtlDeclined = RuleCore.StructuredAtomControlStunDeclinedForTest, CtlDrift = RuleCore.StructuredAtomControlStunDriftRejectsForTest,
+            CxRuns = RuleCore.StructuredAtomCodex145RunsForTest, CxSteps = RuleCore.StructuredAtomCodex145StepsForTest, CxHits = RuleCore.StructuredAtomCodex145HitsForTest, CxDeclined = RuleCore.StructuredAtomCodex145DeclinedForTest,
+            CxDrift = RuleCore.StructuredAtomCodex145DriftRejectsForTest, CxHealCalls = RuleCore.StructuredAtomCodex145HealCallsForTest, CxHealActual = RuleCore.StructuredAtomCodex145HealActualForTest,
+            CxStatHits = RuleCore.StructuredAtomCodex145StatHitsForTest, CxTraitHits = RuleCore.StructuredAtomCodex145TraitHitsForTest, CxDrawCalls = RuleCore.StructuredAtomCodex145DrawCallsForTest,
+        };
+    }
+
+    static string V22AtomText(V22Atom c)
+    {
+        if (c == null) return "null";
+        return "v22Runs=" + c.Runs + " v22Steps=" + c.Steps + " v22TraitApplied=" + c.TraitApplied + " v22HealCalls=" + c.HealCalls + " v22HealActual=" + c.HealActual + " v22Declined=" + c.Declined + " v22DriftRejects=" + c.Drift
+             + " v22CountersText=[" + RuleCore.StructuredAtomEc19CountersForTest + "]"
+             + " executions=" + c.Exec + " applied=" + c.Applied + " stunned=" + c.Stunned + " buffed=" + c.Buffed + " steps=" + c.OldSteps + " declined=" + c.OldDeclined + " drift=" + c.OldDrift
+             + " ecHealCalls=" + c.EcCalls + " ecHealedActual=" + c.EcActual + " healFixedCalls=" + c.HfCalls + " healFixedActual=" + c.HfActual + " ecMultiHealCalls=" + c.MultiCalls + " ecMultiHealActual=" + c.MultiActual
+             + " summonFixedRuns=" + c.SummonRuns + " summonFixedSummoned=" + c.Summoned + " costReduceCasts=" + c.CostCasts + " costReducePinned=" + c.CostPinned
+             + " controlRuns=" + c.CtlRuns + " controlCalls=" + c.CtlCalls + " controlApplied=" + c.CtlApplied + " controlDeclined=" + c.CtlDeclined + " controlDrift=" + c.CtlDrift
+             + " codex145Runs=" + c.CxRuns + " codex145Steps=" + c.CxSteps + " codex145Hits=" + c.CxHits + " codex145Declined=" + c.CxDeclined + " codex145Drift=" + c.CxDrift
+             + " codex145HealCalls=" + c.CxHealCalls + " codex145HealActual=" + c.CxHealActual + " codex145StatHits=" + c.CxStatHits + " codex145TraitHits=" + c.CxTraitHits + " codex145DrawCalls=" + c.CxDrawCalls;
+    }
+
+    static string V22AtomDelta(V22Atom b, V22Atom a)
+    {
+        if (b == null || a == null) return "null";
+        return "v22Runs" + Gof72UiSigned(a.Runs - b.Runs) + " v22Steps" + Gof72UiSigned(a.Steps - b.Steps) + " v22TraitApplied" + Gof72UiSigned(a.TraitApplied - b.TraitApplied)
+             + " v22HealCalls" + Gof72UiSigned(a.HealCalls - b.HealCalls) + " v22HealActual" + Gof72UiSigned(a.HealActual - b.HealActual) + " v22Declined" + Gof72UiSigned(a.Declined - b.Declined) + " v22DriftRejects" + Gof72UiSigned(a.Drift - b.Drift)
+             + " oldAtomExec" + Gof72UiSigned(a.Exec - b.Exec) + " oldAtomApplied" + Gof72UiSigned(a.Applied - b.Applied) + " oldAtomStunned" + Gof72UiSigned(a.Stunned - b.Stunned) + " oldAtomBuffed" + Gof72UiSigned(a.Buffed - b.Buffed)
+             + " oldAtomSteps" + Gof72UiSigned(a.OldSteps - b.OldSteps) + " oldAtomDeclined" + Gof72UiSigned(a.OldDeclined - b.OldDeclined) + " oldAtomDrift" + Gof72UiSigned(a.OldDrift - b.OldDrift)
+             + " oldEcHealCalls" + Gof72UiSigned(a.EcCalls - b.EcCalls) + " oldEcHealedActual" + Gof72UiSigned(a.EcActual - b.EcActual) + " oldHealFixedCalls" + Gof72UiSigned(a.HfCalls - b.HfCalls) + " oldHealFixedActual" + Gof72UiSigned(a.HfActual - b.HfActual)
+             + " oldEcMultiHealCalls" + Gof72UiSigned(a.MultiCalls - b.MultiCalls) + " oldEcMultiHealActual" + Gof72UiSigned(a.MultiActual - b.MultiActual)
+             + " oldSummonFixedRuns" + Gof72UiSigned(a.SummonRuns - b.SummonRuns) + " oldSummonFixedSummoned" + Gof72UiSigned(a.Summoned - b.Summoned) + " oldCostReduceCasts" + Gof72UiSigned(a.CostCasts - b.CostCasts) + " oldCostReducePinned" + Gof72UiSigned(a.CostPinned - b.CostPinned)
+             + " oldControlRuns" + Gof72UiSigned(a.CtlRuns - b.CtlRuns) + " oldControlCalls" + Gof72UiSigned(a.CtlCalls - b.CtlCalls) + " oldControlApplied" + Gof72UiSigned(a.CtlApplied - b.CtlApplied) + " oldControlDeclined" + Gof72UiSigned(a.CtlDeclined - b.CtlDeclined) + " oldControlDrift" + Gof72UiSigned(a.CtlDrift - b.CtlDrift)
+             + " oldCodex145Runs" + Gof72UiSigned(a.CxRuns - b.CxRuns) + " oldCodex145Steps" + Gof72UiSigned(a.CxSteps - b.CxSteps) + " oldCodex145Hits" + Gof72UiSigned(a.CxHits - b.CxHits) + " oldCodex145Declined" + Gof72UiSigned(a.CxDeclined - b.CxDeclined) + " oldCodex145Drift" + Gof72UiSigned(a.CxDrift - b.CxDrift)
+             + " oldCodex145HealCalls" + Gof72UiSigned(a.CxHealCalls - b.CxHealCalls) + " oldCodex145HealActual" + Gof72UiSigned(a.CxHealActual - b.CxHealActual) + " oldCodex145StatHits" + Gof72UiSigned(a.CxStatHits - b.CxStatHits) + " oldCodex145TraitHits" + Gof72UiSigned(a.CxTraitHits - b.CxTraitHits) + " oldCodex145DrawCalls" + Gof72UiSigned(a.CxDrawCalls - b.CxDrawCalls);
+    }
+
+    /// <summary>v22 精确增量闸：v22 七计数按期望；旧 `_atomKit` 七计数、旧 v14/v15/v16 诊断、旧 v17/v18/v19/v20 全部 delta 恒 0。</summary>
+    static bool V22AtomDeltaOk(V22Atom b, V22Atom a, int runs, int steps, int traitApplied, int healCalls, int healActual, int declined, int drift)
+    {
+        if (b == null || a == null) return false;
+        return a.Runs - b.Runs == runs && a.Steps - b.Steps == steps && a.TraitApplied - b.TraitApplied == traitApplied && a.HealCalls - b.HealCalls == healCalls
+            && a.HealActual - b.HealActual == healActual && a.Declined - b.Declined == declined && a.Drift - b.Drift == drift
+            && a.Exec - b.Exec == 0 && a.Applied - b.Applied == 0 && a.Stunned - b.Stunned == 0 && a.Buffed - b.Buffed == 0 && a.OldSteps - b.OldSteps == 0 && a.OldDeclined - b.OldDeclined == 0 && a.OldDrift - b.OldDrift == 0
+            && a.EcCalls - b.EcCalls == 0 && a.EcActual - b.EcActual == 0 && a.HfCalls - b.HfCalls == 0 && a.HfActual - b.HfActual == 0 && a.MultiCalls - b.MultiCalls == 0 && a.MultiActual - b.MultiActual == 0
+            && a.SummonRuns - b.SummonRuns == 0 && a.Summoned - b.Summoned == 0 && a.CostCasts - b.CostCasts == 0 && a.CostPinned - b.CostPinned == 0
+            && a.CtlRuns - b.CtlRuns == 0 && a.CtlCalls - b.CtlCalls == 0 && a.CtlApplied - b.CtlApplied == 0 && a.CtlDeclined - b.CtlDeclined == 0 && a.CtlDrift - b.CtlDrift == 0
+            && a.CxRuns - b.CxRuns == 0 && a.CxSteps - b.CxSteps == 0 && a.CxHits - b.CxHits == 0 && a.CxDeclined - b.CxDeclined == 0 && a.CxDrift - b.CxDrift == 0
+            && a.CxHealCalls - b.CxHealCalls == 0 && a.CxHealActual - b.CxHealActual == 0 && a.CxStatHits - b.CxStatHits == 0 && a.CxTraitHits - b.CxTraitHits == 0 && a.CxDrawCalls - b.CxDrawCalls == 0;
+    }
+
+    static string V22KeyDeltaPairs(V22Atom b, V22Atom a)
+    {
+        if (b == null || a == null) return "v22RunsDelta=null";
+        int rd = a.Runs - b.Runs, sd = a.Steps - b.Steps, td = a.TraitApplied - b.TraitApplied, hcd = a.HealCalls - b.HealCalls, had = a.HealActual - b.HealActual, dd = a.Declined - b.Declined, gd = a.Drift - b.Drift;
+        return "v22RunsDelta=" + rd + " v22StepsDelta=" + sd + " v22TraitAppliedDelta=" + td + " v22HealCallsDelta=" + hcd + " v22HealActualDelta=" + had + " v22DeclinedDelta=" + dd + " v22DriftDelta=" + gd
+             + " ec19RunsDelta=" + rd + " ec19StepsDelta=" + sd + " ec19TraitAppliedDelta=" + td + " ec19HealCallsDelta=" + hcd + " ec19HealActualDelta=" + had + " ec19DeclinedDelta=" + dd + " ec19DriftDelta=" + gd
+             + " runsDelta=" + rd + " stepsDelta=" + sd + " traitAppliedDelta=" + td + " healCallsDelta=" + hcd + " healActualDelta=" + had + " declinedDelta=" + dd + " driftDelta=" + gd;
+    }
+
+    static string V22OldDeltaPairs(V22Atom b, V22Atom a)
+    {
+        if (b == null || a == null) return "oldDelta=null";
+        return "oldAtomExecDelta=" + (a.Exec - b.Exec) + " oldAtomAppliedDelta=" + (a.Applied - b.Applied) + " oldAtomStunnedDelta=" + (a.Stunned - b.Stunned) + " oldAtomBuffedDelta=" + (a.Buffed - b.Buffed) + " oldAtomStepsDelta=" + (a.OldSteps - b.OldSteps) + " oldAtomDeclinedDelta=" + (a.OldDeclined - b.OldDeclined) + " oldAtomDriftDelta=" + (a.OldDrift - b.OldDrift)
+             + " oldEcHealCallsDelta=" + (a.EcCalls - b.EcCalls) + " oldEcHealedActualDelta=" + (a.EcActual - b.EcActual) + " oldHealFixedCallsDelta=" + (a.HfCalls - b.HfCalls) + " oldHealFixedActualDelta=" + (a.HfActual - b.HfActual) + " oldEcMultiHealCallsDelta=" + (a.MultiCalls - b.MultiCalls) + " oldEcMultiHealActualDelta=" + (a.MultiActual - b.MultiActual)
+             + " oldSummonFixedRunsDelta=" + (a.SummonRuns - b.SummonRuns) + " oldSummonFixedSummonedDelta=" + (a.Summoned - b.Summoned) + " oldCostReduceCastsDelta=" + (a.CostCasts - b.CostCasts) + " oldCostReducePinnedDelta=" + (a.CostPinned - b.CostPinned)
+             + " oldControlRunsDelta=" + (a.CtlRuns - b.CtlRuns) + " oldControlCallsDelta=" + (a.CtlCalls - b.CtlCalls) + " oldControlAppliedDelta=" + (a.CtlApplied - b.CtlApplied) + " oldControlDeclinedDelta=" + (a.CtlDeclined - b.CtlDeclined) + " oldControlDriftDelta=" + (a.CtlDrift - b.CtlDrift)
+             + " oldCodex145RunsDelta=" + (a.CxRuns - b.CxRuns) + " oldCodex145StepsDelta=" + (a.CxSteps - b.CxSteps) + " oldCodex145HitsDelta=" + (a.CxHits - b.CxHits) + " oldCodex145DeclinedDelta=" + (a.CxDeclined - b.CxDeclined) + " oldCodex145DriftDelta=" + (a.CxDrift - b.CxDrift)
+             + " oldCodex145HealCallsDelta=" + (a.CxHealCalls - b.CxHealCalls) + " oldCodex145HealActualDelta=" + (a.CxHealActual - b.CxHealActual) + " oldCodex145StatHitsDelta=" + (a.CxStatHits - b.CxStatHits) + " oldCodex145TraitHitsDelta=" + (a.CxTraitHits - b.CxTraitHits) + " oldCodex145DrawCallsDelta=" + (a.CxDrawCalls - b.CxDrawCalls);
+    }
+
+    static string V22KwText(UnitState u)
+    {
+        if (u == null || u.Keywords == null) return "null";
+        var sb = new StringBuilder();
+        foreach (var kv in u.Keywords) { if (sb.Length > 0) sb.Append(','); sb.Append(kv.Key).Append('=').Append(kv.Value); }
+        return sb.ToString();
+    }
+
+    static string V22TraitRecText(UnitState u)
+    {
+        if (u == null || u.TraitEffects == null) return "null";
+        var sb = new StringBuilder();
+        for (int i = 0; i < u.TraitEffects.Count; i++)
+        {
+            var r = u.TraitEffects[i]; if (r == null) continue; if (sb.Length > 0) sb.Append(" || ");
+            sb.Append("trait=").Append(r.Trait ?? "null").Append(" buffType=").Append(r.BuffType).Append(" traitValue=").Append(r.TraitValue).Append(" stackType=").Append(r.StackType)
+              .Append(" extrinsic=").Append(r.Extrinsic ? 1 : 0).Append(" timingBits=").Append(r.TimingBits).Append(" permanent=").Append(r.Permanent ? 1 : 0).Append(" structuredW2=").Append(r.StructuredW2 ? 1 : 0).Append(" source=").Append(r.Source ?? "null");
+        }
+        return sb.ToString();
+    }
+
+    static int V22TempCount(UnitState u) { return u != null && u.TempBuffs != null ? u.TempBuffs.Count : -1; }
+
+    static string V22Snap(UnitState u)
+    {
+        if (u == null) return "unit=null";
+        return "instanceId=" + u.InstanceId + " id=" + (u.Card != null ? u.Card.Id : "?") + " name=" + (u.Name ?? "?") + " ownerSeat=" + u.OwnerSeat + " isWarlord=" + (u.IsWarlord ? 1 : 0)
+             + " atk=" + u.Attack + " rng=" + u.RangedAttack + " arm=" + u.Armor + " hp=" + u.Health + "/" + u.MaxHealth + " alive=" + (u.IsAlive ? 1 : 0) + " remnant=" + (u.IsRemnant ? 1 : 0)
+             + " exhausted=" + (u.Exhausted ? 1 : 0) + " cannotAttackThisTurn=" + (u.CannotAttackThisTurn ? 1 : 0) + " sumSickness=" + (u.SummonSickness ? 1 : 0) + " actionQuota=" + RuleCore.ActionQuota(u)
+             + " tempBuffs=" + (u.TempBuffs != null ? u.TempBuffs.Count : -1) + " traitRecs=" + (u.TraitEffects != null ? u.TraitEffects.Count : -1) + " kwCount=" + (u.Keywords != null ? u.Keywords.Count : -1)
+             + " ecstasyKw=" + u.KwValue("ecstasy") + " bloodthirstKw=" + u.KwValue("bloodthirst") + " hasBloodThirst=" + (u.Has("bloodthirst") ? 1 : 0) + " kw={" + V22KwText(u) + "} rec={" + V22TraitRecText(u) + "}";
+    }
+
+    static string V22Plan(CardDef c)
+    {
+        if (c == null) return "card=null";
+        var snaps = RuleCore.StructuredAtomEc19SnapshotForTest(c);
+        var s = snaps != null && snaps.Length == 1 ? snaps[0] : null;
+        string plan = s == null ? "null"
+            : "lane=" + s.Lane + "/owner=" + s.Owner + "/atom=" + s.Atom + "/kw=" + s.Keyword + "/trig=" + s.TriggerNumber + "/ab=" + s.AbilityIndex + "/ctx=" + s.AbilityContext + "/logicCount=" + s.LogicCount + "/cardType=" + s.CardType
+              + "/steps=" + string.Join("+", s.StepKinds ?? new string[0]) + "/ca=" + string.Join(",", s.StepCa ?? new int[0]) + "/ta=" + string.Join(",", s.StepTa ?? new int[0])
+              + "/traitNumbers=" + string.Join(",", s.StepTraitNumber ?? new int[0]) + "/traitValues=" + string.Join(",", s.StepTraitValue ?? new int[0]) + "/expiry=" + string.Join(",", s.StepExpiry ?? new int[0]) + "/healAmounts=" + string.Join(",", s.StepHealAmount ?? new int[0])
+              + "/traitKey=" + s.TraitKey + "#" + s.TraitKeyInternalValue + "/healShape=" + s.HealTargetShape + "/heal=" + s.HealMin + ".." + s.HealMax + "/vo" + s.HealValueOptions + "/healRows=" + s.HealRows + "/dormant=" + s.DormantBuffType + "/" + s.DormantTrait + "/" + s.DormantTraitValue
+              + "/printedCard=" + s.CardCost + "/" + s.CardMelee + "/" + s.CardRange + "/" + s.CardHealth + "/" + s.CardArmour + "/X" + s.CardEcstasyX + "/logicCanonRows=" + (s.LogicCanons != null && s.LogicCanons.Length > 0 && s.LogicCanons[0] != null ? s.LogicCanons[0].Length : -1);
+        return "ownsEc19=" + RuleCore.StructuredAtomOwnsEc19ForTest(c) + " ownsKeywordEcstasy=" + RuleCore.StructuredAtomEc19OwnsKeywordForTest(c, "ecstasy") + " snapshots=" + (snaps != null ? snaps.Length : -1) + " genericSnapshots=" + RuleCore.StructuredAtomSnapshotForTest(c).Length + " snapshot=[" + plan + "]";
+    }
+
+    static int V22EventIndex(BattleContext ctx, int from, string needle)
+    {
+        if (ctx == null || ctx.Events == null || string.IsNullOrEmpty(needle)) return -1;
+        for (int i = Math.Max(0, from); i < ctx.Events.Count; i++) { string s = ctx.Events[i]; if (s != null && s.IndexOf(needle, StringComparison.Ordinal) >= 0) return i; }
+        return -1;
+    }
+
+    static int V22CountEvent(BattleContext ctx, int from, string needle)
+    {
+        if (ctx == null || ctx.Events == null || string.IsNullOrEmpty(needle)) return 0;
+        int n = 0; for (int i = Math.Max(0, from); i < ctx.Events.Count; i++) { string s = ctx.Events[i]; if (s != null && s.IndexOf(needle, StringComparison.Ordinal) >= 0) n++; } return n;
+    }
+
+    static int V22HealEventCount(BattleContext ctx, int from)
+    {
+        int n = 0; if (ctx == null || ctx.ActionLog == null) return 0;
+        for (int i = Math.Max(0, from); i < ctx.ActionLog.Count; i++) { var e = ctx.ActionLog[i]; if (e != null && e.Kind == EvtKind.Heal) n++; } return n;
+    }
+
+    static int V22HealEventAmount(BattleContext ctx, int from)
+    {
+        int n = 0; if (ctx == null || ctx.ActionLog == null) return 0;
+        for (int i = Math.Max(0, from); i < ctx.ActionLog.Count; i++) { var e = ctx.ActionLog[i]; if (e != null && e.Kind == EvtKind.Heal) n += e.Amount; } return n;
+    }
+
+    static int V22HealEventOwner(BattleContext ctx, int from)
+    {
+        if (ctx == null || ctx.ActionLog == null) return -9;
+        for (int i = Math.Max(0, from); i < ctx.ActionLog.Count; i++) { var e = ctx.ActionLog[i]; if (e != null && e.Kind == EvtKind.Heal) return e.Player; } return -9;
+    }
+
+    // ── ATOM_V22_EC19_HURT：真手牌部署 EC19（9→6，扣3）→ 夹具用生产 Hurt 自检口真承伤2 越线两次：4→2→治1→3/4，层1/tv1；3→1→治1→2/4，层2/tv2/同一记录；旧计数全0 ──────
+    static IEnumerator RunAtomV22Ec19Hurt(BattleDriver drv)
+    {
+        string fx = "ATOM_V22_EC19_HURT", cardId = "EC19";
+        string source1 = "WF_TEST_FIXTURE_ATOM_V22_EC19_HURT1", source2 = "WF_TEST_FIXTURE_ATOM_V22_EC19_HURT2";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx == null || ctx.IsOver) { E(fx + ": battle over/null ctx before setup"); yield break; }
+        var def = FindCard(cardId); var foeDef = FindCard("AM12");
+        if (def == null || foeDef == null) { E(fx + ": CardDatabase 缺少真卡 EC19/AM12 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        ctx.Players[me].Energy = 9; ctx.Players[me].MaxEnergy = 20;   // 夹具仅设足够能量：真 PlayCard 实扣印费 3 → 9→6
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        int foeSlot = BoardSlots.SlotOf(BoardSlots.Right, 1);
+        var foeUnit = V11InjectEnemyUnit(ctx, foe, foeSlot, foeDef);
+        if (foeUnit == null) { E(fx + "_NOT_HIT_SETUP: 无法注入敌方见证 AM12 到 foe slot" + foeSlot + " ⇒ 如实中止"); yield break; }
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        string lane = "keyword_unit_ec19_noise_marine", owner = "atom_ec19_threnodic";
+        int turn0 = ctx.Turn;
+        string wMy0 = V17Snap(wMy), wFoe0 = V17Snap(wFoe), foeSnap0 = V22Snap(foeUnit);
+        int foeHp0 = foeUnit.Health, foeMax0 = foeUnit.MaxHealth;
+        int e0 = ctx.Players[me].Energy, h0 = ctx.Players[me].Hand.Count, rngBeforeDeploy = ctx.RandomNumbersIndex, ev0 = ctx.Events.Count, al0 = ctx.ActionLog.Count;
+        int tally0 = ctx.Tally.HealDoneOf(me);
+        V22Atom a0 = V22AtomNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " attack=" + def.Attack + " ranged=" + def.RangedAttack + " health=" + def.Health + " armourKw=" + def.KwValue("armour") + " hasEcstasy=" + def.Has(KeywordTable.Ecstasy) + " ecstasyX=" + def.EcstasyX + " hasBloodThirstInitially=" + def.Has("bloodthirst"));
+        L(fx + " planReadOnly: " + V22Plan(def));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] foeWitnessCard=AM12 foeWitnessSlot=" + foeSlot + " foeWitnessBefore[" + foeSnap0 + "] myWarlord[" + wMy0 + "] foeWarlord[" + wFoe0 + "] turn=" + ctx.Turn + " active=" + ctx.Active + " energyFixtureSet=" + e0 + "/" + ctx.Players[me].MaxEnergy + " handCountBefore=" + h0 + " rngBefore=" + rngBeforeDeploy + " tallyHealDoneOfMeBefore=" + tally0 + " countersBefore[" + V22AtomText(a0) + "] boardBefore:" + V7Board(ctx));
+
+        // ── 真手牌自然部署（V12PlayUnit：AddToHand → drv.SimulatePlay → RuleCore.PlayCard 真扣3费/落非督军格）──
+        var vCar = new V7Unit { Id = cardId };
+        yield return V12PlayUnit(drv, fx, "CasterEC19", cardId, vCar);
+        var u = vCar.U; int carSlot = u != null ? SlotOf(ctx, me, u) : -1;
+        if (vCar.Code != RuleCodes.OK || u == null || carSlot < 0 || ctx.IsOver) { E(fx + "_NOT_HIT_DEPLOY: EC19 真手牌出牌失败 code=" + vCar.Code + " slot=" + carSlot + " recordAfterDeploy[" + V22AtomText(V22AtomNow()) + "] ⇒ 如实中止"); yield break; }
+        V22Atom aDep = V22AtomNow(); int eAfterDep = ctx.Players[me].Energy, hAfterDep = ctx.Players[me].Hand.Count, rngAfterDeploy = ctx.RandomNumbersIndex;
+        int hpAfterDeploy = u.Health; string depSnap = V22Snap(u);
+        int ecstasyKwAfterDeploy = u.KwValue("ecstasy"), btKwAfterDeploy = u.KwValue("bloodthirst"), quotaAfterDeploy = RuleCore.ActionQuota(u), tempAfterDeploy = V18TempCount(u), traitRecAfterDeploy = V18TraitRecCount(u), kwCountAfterDeploy = u.Keywords != null ? u.Keywords.Count : -1;
+        bool deployOk = vCar.Code == RuleCodes.OK && carSlot >= 0 && carSlot != BoardSpec.WarlordSlot && u.IsAlive && !u.IsRemnant && u.Card != null && u.Card.Id == cardId;
+        bool costOk = e0 == 9 && eAfterDep == 6 && (e0 - eAfterDep) == def.Cost && def.Cost == 3 && h0 == 0 && hAfterDep == 0;
+        bool depStatsOk = u.Attack == 1 && u.RangedAttack == 4 && u.Armor == 0 && u.Health == 4 && u.MaxHealth == 4 && def.Attack == 1 && def.RangedAttack == 4 && def.Health == 4 && def.KwValue("armour") == 0;
+        bool depKwOk = u.Has(KeywordTable.Ecstasy) && u.KwValue("ecstasy") == 2 && !u.Has("bloodthirst") && u.KwValue("bloodthirst") == 0 && u.Keywords != null && u.Keywords.Count == 1 && RuleCore.ActionQuota(u) == 1;
+        bool depCleanOk = V18TempCount(u) == 0 && V18TraitRecCount(u) == 0;
+        bool depFoeOk = String.Equals(V22Snap(foeUnit), foeSnap0, StringComparison.Ordinal) && foeUnit.Health == foeHp0 && foeUnit.MaxHealth == foeMax0 && String.Equals(V17Snap(wMy), wMy0, StringComparison.Ordinal) && String.Equals(V17Snap(wFoe), wFoe0, StringComparison.Ordinal);
+        bool depRngSame = rngAfterDeploy == rngBeforeDeploy;
+        bool depDeltaOk = V22AtomDeltaOk(a0, aDep, 0, 0, 0, 0, 0, 0, 0);
+        bool afterDeployOk = deployOk && costOk && depStatsOk && depKwOk && depCleanOk && depFoeOk && depRngSame && depDeltaOk;
+        L(fx + "_AFTER_DEPLOY playCode=" + vCar.Code + " landedSlot=" + carSlot + " cost=" + def.Cost + " costPaid=" + (e0 - eAfterDep) + " energy=" + e0 + "→" + eAfterDep + " handCount=" + h0 + "→" + hAfterDep + " carrierAfterDeploy[" + depSnap + "] recordAfterDeploy[" + V22AtomText(aDep) + "] afterDeployOk=" + afterDeployOk);
+        if (!deployOk || !costOk) E(fx + "_NOT_HIT_DEPLOY_OR_COST: 期望 EC19 真手牌部署 code=0、落非督军格、扣3费 energy 9→6、手牌0→0；实际 code=" + vCar.Code + " slot=" + carSlot + " energy=" + e0 + "→" + eAfterDep + " hand=" + h0 + "→" + hAfterDep + " carrier[" + depSnap + "]");
+        if (!depStatsOk || !depKwOk || !depCleanOk) E(fx + "_NOT_HIT_DEPLOY_BASELINE: 期望 EC19 base atk1/rng4/arm0/hp4/4、印 ecstasyKw2、无 bloodthirst、ActionQuota1、Temp0/TraitRec0；实际[" + depSnap + "]");
+        if (!depFoeOk || !depRngSame || !depDeltaOk) E(fx + "_NOT_HIT_DEPLOY_OTHERS_OR_COUNTERS: 期望部署不伤及敌方AM12/双方督军、RNG不变、v22/旧计数delta全0；实际 foeOk=" + depFoeOk + " rng " + rngBeforeDeploy + "→" + rngAfterDeploy + " delta[" + V22AtomDelta(a0, aDep) + "]");
+        if (ctx.Active != me || !u.IsAlive) { E(fx + ": after deploy active=" + ctx.Active + " me=" + me + " alive=" + u.IsAlive + " over=" + ctx.IsOver + " ⇒ 如实中止"); yield break; }
+
+        // ── 第一拍：真承伤 2（生产 Hurt 自检口 + Pump；甲0 实伤2）→ 4→2 越线 → ca40 bloodthirst(永久/层1) → ca20 HealUnit 1 → 3/4 ──
+        V22Atom aBefore1 = V22AtomNow();
+        int hpBefore1 = u.Health, maxBefore1 = u.MaxHealth, atkBefore1 = u.Attack, rngAtkBefore1 = u.RangedAttack, armBefore1 = u.Armor, quotaBefore1 = RuleCore.ActionQuota(u), ecstasyBefore1 = u.KwValue("ecstasy"), btBefore1 = u.KwValue("bloodthirst");
+        int rngBeforeHit1 = ctx.RandomNumbersIndex, evHit1 = ctx.Events.Count, alHit1 = ctx.ActionLog.Count, tallyBefore1 = ctx.Tally.HealDoneOf(me);
+        L(fx + "_BEFORE_HURT1 hook=RuleCore.HurtWithSourceForTest amount=2 source=" + source1 + " healthBefore=" + hpBefore1 + " maxHealth=" + maxBefore1 + " atkBefore=" + atkBefore1 + " rangedBefore=" + rngAtkBefore1 + " armourBefore=" + armBefore1 + " actionQuotaBefore=" + quotaBefore1 + " ecstasyKwBefore=" + ecstasyBefore1 + " bloodthirstKwBefore=" + btBefore1 + " rngBeforeIdx=" + rngBeforeHit1 + " tallyHealDoneBefore=" + tallyBefore1 + " recordBeforeHurt1[" + V22AtomText(aBefore1) + "]");
+        int dealt1 = RuleCore.HurtWithSourceForTest(ctx, u, 2, source1);
+        RuleCore.PumpActionQueues(ctx);
+        V22Atom a1 = V22AtomNow();
+        int hpAfter1 = u.Health, rngAfterHit1 = ctx.RandomNumbersIndex;
+        int ecstasyAfter1 = u.KwValue("ecstasy"), btLayer1 = u.KwValue("bloodthirst"), kwCount1 = u.Keywords != null ? u.Keywords.Count : -1, quotaAfter1 = RuleCore.ActionQuota(u), tempAfter1 = V18TempCount(u), traitRecCountAfter1 = V18TraitRecCount(u);
+        string recAfter1 = V22TraitRecText(u); string atomCast1 = AtomEngineEvents(ctx, evHit1);
+        int healEvents1 = V22HealEventCount(ctx, alHit1), healAmount1 = V22HealEventAmount(ctx, alHit1), healOwner1 = V22HealEventOwner(ctx, alHit1), tallyAfter1 = ctx.Tally.HealDoneOf(me);
+        string firstSnap = V22Snap(u);
+        UnitState.TraitEffectRecord rec1 = u.TraitEffects != null && u.TraitEffects.Count == 1 ? u.TraitEffects[0] : null;
+        bool firstStatsOk = dealt1 == 2 && u.IsAlive && hpAfter1 == 3 && u.MaxHealth == 4 && u.Attack == 1 && u.RangedAttack == 4 && u.Armor == 0 && V22TempCount(u) == 0;
+        bool firstTraitOk = u.Has(KeywordTable.BloodThirst) && btLayer1 == 1 && ecstasyAfter1 == 2 && kwCount1 == 2 && quotaBefore1 == 1 && quotaAfter1 == 2 && traitRecCountAfter1 == 1 && tempAfter1 == 0
+            && rec1 != null && rec1.Trait == "bloodthirst" && rec1.BuffType == 3 && rec1.TraitValue == 1 && rec1.StackType == UnitState.TraitStackAdd && !rec1.Extrinsic && rec1.TimingBits == 0 && !rec1.Permanent && rec1.StructuredW2 && rec1.Source == u.Name;
+        bool firstHealOk = healEvents1 == 1 && healAmount1 == 1 && healOwner1 == me && tallyAfter1 - tallyBefore1 == 1;
+        bool firstFoeOk = String.Equals(V22Snap(foeUnit), foeSnap0, StringComparison.Ordinal) && foeUnit.Health == foeHp0 && foeUnit.MaxHealth == foeMax0 && String.Equals(V17Snap(wMy), wMy0, StringComparison.Ordinal) && String.Equals(V17Snap(wFoe), wFoe0, StringComparison.Ordinal);
+        bool firstRngSame = rngAfterHit1 == rngBeforeHit1 && rngAfterHit1 == rngBeforeDeploy;
+        bool firstDeltaOk = V22AtomDeltaOk(aBefore1, a1, 1, 2, 1, 1, 1, 0, 0);
+        string pref = "原子引擎[Ec19]·EC19·ecstasy";
+        bool firstTextOk = atomCast1.IndexOf(pref + "·step0", StringComparison.Ordinal) >= 0 && atomCast1.IndexOf("trigger 715 → ca40 buffSelf", StringComparison.Ordinal) >= 0 && atomCast1.IndexOf("trait=220（bloodthirst）tv=0", StringComparison.Ordinal) >= 0 && atomCast1.IndexOf("到期=永久", StringComparison.Ordinal) >= 0
+            && atomCast1.IndexOf("TbApplyTrait 返回真：已施加到载体自身", StringComparison.Ordinal) >= 0 && atomCast1.IndexOf("嗜血层数 0→1", StringComparison.Ordinal) >= 0 && atomCast1.IndexOf("TraitEffects 0→1", StringComparison.Ordinal) >= 0 && atomCast1.IndexOf("TempBuffs 0→0", StringComparison.Ordinal) >= 0 && atomCast1.IndexOf("ActionQuota 现 2", StringComparison.Ordinal) >= 0
+            && atomCast1.IndexOf("runs=1 steps=1 traitApplied=1 healCalls=0 healActual=0 declined=0 drift=0", StringComparison.Ordinal) >= 0
+            && atomCast1.IndexOf(pref + "·step1", StringComparison.Ordinal) >= 0 && atomCast1.IndexOf("ca20 doHeal 固定 1", StringComparison.Ordinal) >= 0 && atomCast1.IndexOf("休眠残键", StringComparison.Ordinal) >= 0 && atomCast1.IndexOf("⛔不二次施加", StringComparison.Ordinal) >= 0
+            && atomCast1.IndexOf("唯一口 RuleCore.HealUnit 声明 1 实际回血 1", StringComparison.Ordinal) >= 0 && atomCast1.IndexOf("Health 2/4→3/4", StringComparison.Ordinal) >= 0 && atomCast1.IndexOf("runs=1 steps=2 traitApplied=1 healCalls=1 healActual=1 declined=0 drift=0", StringComparison.Ordinal) >= 0
+            && atomCast1.IndexOf(pref + "：v22 EC19 整卡结算完成 2 步", StringComparison.Ordinal) >= 0 && atomCast1.IndexOf("fired=2 traitHits=1 healHits=1 healDeclared=1 healActual=1 runs=1 steps=2 traitApplied=1 healCalls=1 healActual=1 declined=0 drift=0", StringComparison.Ordinal) >= 0
+            && V13Occurrences(atomCast1, "原子引擎[") == 3;
+        int h1Cross = V22EventIndex(ctx, evHit1, "越过阈值（4 → 2，阈值 2）—— 触发"), h1Header = V22EventIndex(ctx, evHit1, "触发 ECSTASY：「Gain Blood Thirst and Heal 1」"), h1Step0 = V22EventIndex(ctx, evHit1, pref + "·step0"), h1Step1 = V22EventIndex(ctx, evHit1, pref + "·step1"), h1Sum = V22EventIndex(ctx, evHit1, pref + "：v22 EC19 整卡结算完成 2 步");
+        bool firstOrderOk = h1Cross >= 0 && h1Header > h1Cross && h1Step0 > h1Header && h1Step1 > h1Step0 && h1Sum > h1Step1;
+        bool firstLegacyQuiet = V22CountEvent(ctx, evHit1, "卡表 `healCriteria`") == 0 && V22CountEvent(ctx, evHit1, "给了 1 个目标") == 0 && V22CountEvent(ctx, evHit1, "原子引擎[Ec18]") == 0 && V22CountEvent(ctx, evHit1, "原子引擎[Heal]") == 0;
+        bool firstHurtOk = firstStatsOk && firstTraitOk && firstHealOk && firstFoeOk && firstRngSame && firstDeltaOk && firstTextOk && firstOrderOk && firstLegacyQuiet;
+        L(fx + "_AFTER_HURT1 dealt=" + dealt1 + " hp=" + hpBefore1 + "→" + hpAfter1 + "/" + u.MaxHealth + " atk=" + u.Attack + " rng=" + u.RangedAttack + " arm=" + u.Armor + " maxHealth=" + u.MaxHealth + " alive=" + (u.IsAlive ? 1 : 0) + " ecstasyKw=" + ecstasyAfter1 + " bloodthirstLayer=" + btLayer1 + " hasBloodThirst=" + (u.Has("bloodthirst") ? 1 : 0) + " kwCount=" + kwCount1 + " actionQuota=" + quotaAfter1 + " tempBuffs=" + tempAfter1 + " traitEffectsCount=" + traitRecCountAfter1 + " traitRecord=[" + recAfter1 + "] healEvents=" + healEvents1 + " healAmount=" + healAmount1 + " healOwner=" + healOwner1 + " tallyHealDoneDelta=" + (tallyAfter1 - tallyBefore1) + " rngAfterIdx=" + rngAfterHit1 + " eventsOrder[cross=" + h1Cross + ",header=" + h1Header + ",step0=" + h1Step0 + ",step1=" + h1Step1 + ",sum=" + h1Sum + "] firstStatsOk=" + firstStatsOk + " firstTraitOk=" + firstTraitOk + " firstHealOk=" + firstHealOk + " firstFoeOk=" + firstFoeOk + " firstRngSame=" + firstRngSame + " firstDeltaOk=" + firstDeltaOk + " firstTextOk=" + firstTextOk + " firstOrderOk=" + firstOrderOk + " firstLegacyQuiet=" + firstLegacyQuiet + " recordAfterFirstHurt[" + V22AtomText(a1) + "] deltaAfterFirstHurt[" + V22AtomDelta(aBefore1, a1) + "] firstHurtOk=" + firstHurtOk);
+        L(fx + " atomEventsAfterFirstHurt:" + atomCast1);
+        if (!firstStatsOk) E(fx + "_NOT_HIT_FIRST_STATS: 期望真承伤2后 EC19 存活 Health 4→3/4、Attack1/RangedAttack4/Armour0/MaxHealth4/Temp0；实际 dealt=" + dealt1 + " hp=" + hpAfter1 + "/" + u.MaxHealth + " atk=" + u.Attack + " rng=" + u.RangedAttack + " arm=" + u.Armor + " alive=" + u.IsAlive + " temp=" + V22TempCount(u));
+        if (!firstTraitOk) E(fx + "_NOT_HIT_FIRST_TRAIT: 期望 bloodthirst 层0→1、TraitEffects恰1条 TraitValue1/bt3/stack10/ext0/timing0/permanent0/w2true/source=Name、ecstasy2、ActionQuota1→2、Temp0；实际[" + V22Snap(u) + "]");
+        if (!firstHealOk) E(fx + "_NOT_HIT_FIRST_HEAL: 期望 EvtKind.Heal恰1条 Amount1 Player=me、Tally.HealDoneOf(me)+1；实际 n=" + healEvents1 + " amt=" + healAmount1 + " owner=" + healOwner1 + " tallyΔ=" + (tallyAfter1 - tallyBefore1));
+        if (!firstFoeOk) E(fx + "_NOT_HIT_FIRST_OTHERS: 期望敌方见证AM12/双方督军逐字不变；实际 foeSame=" + String.Equals(V22Snap(foeUnit), foeSnap0, StringComparison.Ordinal) + " heroesSame=" + (String.Equals(V17Snap(wMy), wMy0, StringComparison.Ordinal) && String.Equals(V17Snap(wFoe), wFoe0, StringComparison.Ordinal)));
+        if (!firstRngSame) E(fx + "_NOT_HIT_FIRST_RNG: 期望承伤/触发/两原语0 RNG，索引仍等于部署前；实际 deploy前=" + rngBeforeDeploy + " hit1前=" + rngBeforeHit1 + " hit1后=" + rngAfterHit1);
+        if (!firstDeltaOk) E(fx + "_NOT_HIT_FIRST_COUNTERS: 期望 v22 runs+1 steps+2 traitApplied+1 healCalls+1 healActual+1 declined0 drift0；旧 _atomKit/v14/v15/v16/v17/v18/v19/v20 delta全0；实际 delta[" + V22AtomDelta(aBefore1, a1) + "]");
+        if (!firstTextOk) E(fx + "_NOT_HIT_FIRST_ATOM_TEXT: 期望恰3条 `原子引擎[Ec19]·EC19·ecstasy` 日志：step0(ca40/TbApplyTrait真/层0→1/Quota2/counters)、step1(ca20固定1实际1 Health2/4→3/4/休眠残键不施放)、summary(fired=2 traitHits1 healHits1)；实际见 atomEventsAfterFirstHurt");
+        if (!firstOrderOk || !firstLegacyQuiet) E(fx + "_NOT_HIT_FIRST_ORDER_OR_LEGACY: 期望 越线→触发头→step0→step1→summary 顺序且旧正文 healCriteria/给了1个目标/旧Heal日志0条（单owner不双跑）；实际 order[cross=" + h1Cross + " header=" + h1Header + " step0=" + h1Step0 + " step1=" + h1Step1 + " sum=" + h1Sum + "] legacyHealCriteria=" + V22CountEvent(ctx, evHit1, "卡表 `healCriteria`") + " legacyTargets=" + V22CountEvent(ctx, evHit1, "给了 1 个目标"));
+        if (!u.IsAlive) { E(fx + ": EC19 第一拍后不存活 ⇒ 不做第二拍，如实中止"); yield break; }
+
+        // ── 第二拍（同局）：已回血到 3 (>X2) 再真承伤 2 → 3→1 再向下越线 → 血嗜同刻 add 层 1→2（同一记录 TraitValue 2）→ HealUnit 再 +1 → 2/4 ──
+        V22Atom aBefore2 = V22AtomNow();
+        int hpBefore2 = u.Health, rngBeforeHit2 = ctx.RandomNumbersIndex, evHit2 = ctx.Events.Count, alHit2 = ctx.ActionLog.Count, tallyBefore2 = ctx.Tally.HealDoneOf(me);
+        int btBefore2 = u.KwValue("bloodthirst"), quotaBefore2 = RuleCore.ActionQuota(u);
+        L(fx + "_BEFORE_HURT2 hook=RuleCore.HurtWithSourceForTest amount=2 source=" + source2 + " healthBefore=" + hpBefore2 + " maxHealth=" + u.MaxHealth + " bloodthirstLayerBefore=" + btBefore2 + " actionQuotaBefore=" + quotaBefore2 + " rngBeforeIdx=" + rngBeforeHit2 + " tallyHealDoneBefore=" + tallyBefore2 + " recordBeforeHurt2[" + V22AtomText(aBefore2) + "]");
+        int dealt2 = RuleCore.HurtWithSourceForTest(ctx, u, 2, source2);
+        RuleCore.PumpActionQueues(ctx);
+        V22Atom a2 = V22AtomNow();
+        int hpAfter2 = u.Health, rngAfterHit2 = ctx.RandomNumbersIndex;
+        int ecstasyAfter2 = u.KwValue("ecstasy"), btLayer2 = u.KwValue("bloodthirst"), kwCount2 = u.Keywords != null ? u.Keywords.Count : -1, quotaAfter2 = RuleCore.ActionQuota(u), tempAfter2 = V18TempCount(u), traitRecCountAfter2 = V18TraitRecCount(u);
+        string recAfter2 = V22TraitRecText(u); string atomCast2 = AtomEngineEvents(ctx, evHit2);
+        int healEvents2 = V22HealEventCount(ctx, alHit2), healAmount2 = V22HealEventAmount(ctx, alHit2), healOwner2 = V22HealEventOwner(ctx, alHit2), tallyAfter2 = ctx.Tally.HealDoneOf(me);
+        UnitState.TraitEffectRecord rec2 = u.TraitEffects != null && u.TraitEffects.Count == 1 ? u.TraitEffects[0] : null;
+        bool secondStatsOk = dealt2 == 2 && u.IsAlive && hpBefore2 == 3 && hpAfter2 == 2 && u.MaxHealth == 4 && u.Attack == 1 && u.RangedAttack == 4 && u.Armor == 0 && V22TempCount(u) == 0;
+        bool secondTraitOk = u.Has(KeywordTable.BloodThirst) && btLayer2 == 2 && ecstasyAfter2 == 2 && kwCount2 == 2 && quotaBefore2 == 2 && quotaAfter2 == 2 && traitRecCountAfter2 == 1 && tempAfter2 == 0
+            && rec2 != null && rec2.Trait == "bloodthirst" && rec2.BuffType == 3 && rec2.TraitValue == 2 && rec2.StackType == UnitState.TraitStackAdd && !rec2.Extrinsic && rec2.TimingBits == 0 && !rec2.Permanent && rec2.StructuredW2 && rec2.Source == u.Name
+            && rec1 != null && ReferenceEquals(rec1, rec2);
+        bool secondHealOk = healEvents2 == 1 && healAmount2 == 1 && healOwner2 == me && tallyAfter2 - tallyBefore2 == 1;
+        bool secondFoeOk = String.Equals(V22Snap(foeUnit), foeSnap0, StringComparison.Ordinal) && foeUnit.Health == foeHp0 && foeUnit.MaxHealth == foeMax0 && String.Equals(V17Snap(wMy), wMy0, StringComparison.Ordinal) && String.Equals(V17Snap(wFoe), wFoe0, StringComparison.Ordinal);
+        bool secondRngSame = rngAfterHit2 == rngBeforeHit2 && rngAfterHit2 == rngBeforeDeploy;
+        bool secondDeltaOk = V22AtomDeltaOk(aBefore2, a2, 1, 2, 1, 1, 1, 0, 0);
+        bool cumulativeDeltaOk = V22AtomDeltaOk(a0, a2, 2, 4, 2, 2, 2, 0, 0);
+        bool secondTextOk = atomCast2.IndexOf(pref + "·step0", StringComparison.Ordinal) >= 0 && atomCast2.IndexOf("嗜血层数 1→2", StringComparison.Ordinal) >= 0 && atomCast2.IndexOf("TraitEffects 1→1", StringComparison.Ordinal) >= 0 && atomCast2.IndexOf("TempBuffs 0→0", StringComparison.Ordinal) >= 0 && atomCast2.IndexOf("ActionQuota 现 2", StringComparison.Ordinal) >= 0
+            && atomCast2.IndexOf("runs=2 steps=3 traitApplied=2 healCalls=1 healActual=1 declined=0 drift=0", StringComparison.Ordinal) >= 0
+            && atomCast2.IndexOf(pref + "·step1", StringComparison.Ordinal) >= 0 && atomCast2.IndexOf("实际回血 1", StringComparison.Ordinal) >= 0 && atomCast2.IndexOf("Health 1/4→2/4", StringComparison.Ordinal) >= 0 && atomCast2.IndexOf("runs=2 steps=4 traitApplied=2 healCalls=2 healActual=2 declined=0 drift=0", StringComparison.Ordinal) >= 0
+            && atomCast2.IndexOf(pref + "：v22 EC19 整卡结算完成 2 步", StringComparison.Ordinal) >= 0 && atomCast2.IndexOf("fired=2 traitHits=1 healHits=1 healDeclared=1 healActual=1 runs=2 steps=4 traitApplied=2 healCalls=2 healActual=2 declined=0 drift=0", StringComparison.Ordinal) >= 0
+            && V13Occurrences(atomCast2, "原子引擎[") == 3;
+        int h2Cross = V22EventIndex(ctx, evHit2, "越过阈值（3 → 1，阈值 2）—— 触发"), h2Header = V22EventIndex(ctx, evHit2, "触发 ECSTASY：「Gain Blood Thirst and Heal 1」"), h2Step0 = V22EventIndex(ctx, evHit2, pref + "·step0"), h2Step1 = V22EventIndex(ctx, evHit2, pref + "·step1"), h2Sum = V22EventIndex(ctx, evHit2, pref + "：v22 EC19 整卡结算完成 2 步");
+        bool secondOrderOk = h2Cross >= 0 && h2Header > h2Cross && h2Step0 > h2Header && h2Step1 > h2Step0 && h2Sum > h2Step1;
+        bool secondLegacyQuiet = V22CountEvent(ctx, evHit2, "卡表 `healCriteria`") == 0 && V22CountEvent(ctx, evHit2, "给了 1 个目标") == 0 && V22CountEvent(ctx, evHit2, "原子引擎[Ec18]") == 0 && V22CountEvent(ctx, evHit2, "原子引擎[Heal]") == 0;
+        bool secondHurtOk = secondStatsOk && secondTraitOk && secondHealOk && secondFoeOk && secondRngSame && secondDeltaOk && cumulativeDeltaOk && secondTextOk && secondOrderOk && secondLegacyQuiet;
+        L(fx + "_AFTER_HURT2 dealt=" + dealt2 + " hp=" + hpBefore2 + "→" + hpAfter2 + "/" + u.MaxHealth + " atk=" + u.Attack + " rng=" + u.RangedAttack + " arm=" + u.Armor + " maxHealth=" + u.MaxHealth + " alive=" + (u.IsAlive ? 1 : 0) + " ecstasyKw=" + ecstasyAfter2 + " bloodthirstLayer=" + btLayer2 + " hasBloodThirst=" + (u.Has("bloodthirst") ? 1 : 0) + " kwCount=" + kwCount2 + " actionQuota=" + quotaAfter2 + " tempBuffs=" + tempAfter2 + " traitEffectsCount=" + traitRecCountAfter2 + " traitRecord=[" + recAfter2 + "] sameRecordAsFirst=" + (rec1 != null && ReferenceEquals(rec1, rec2)) + " healEvents=" + healEvents2 + " healAmount=" + healAmount2 + " healOwner=" + healOwner2 + " tallyHealDoneDelta=" + (tallyAfter2 - tallyBefore2) + " rngAfterIdx=" + rngAfterHit2 + " eventsOrder[cross=" + h2Cross + ",header=" + h2Header + ",step0=" + h2Step0 + ",step1=" + h2Step1 + ",sum=" + h2Sum + "] secondStatsOk=" + secondStatsOk + " secondTraitOk=" + secondTraitOk + " secondHealOk=" + secondHealOk + " secondFoeOk=" + secondFoeOk + " secondRngSame=" + secondRngSame + " secondDeltaOk=" + secondDeltaOk + " cumulativeDeltaOk=" + cumulativeDeltaOk + " secondTextOk=" + secondTextOk + " secondOrderOk=" + secondOrderOk + " secondLegacyQuiet=" + secondLegacyQuiet + " recordAfterSecondHurt[" + V22AtomText(a2) + "] deltaAfterSecondHurt[" + V22AtomDelta(aBefore2, a2) + "] secondHurtOk=" + secondHurtOk);
+        L(fx + " atomEventsAfterSecondHurt:" + atomCast2);
+        if (!secondStatsOk) E(fx + "_NOT_HIT_SECOND_STATS: 期望第二拍真承伤2后 EC19 存活 Health 3→1 越线再治1→2/4、Attack1/RangedAttack4/Armour0/MaxHealth4/Temp0；实际 dealt=" + dealt2 + " hp=" + hpBefore2 + "→" + hpAfter2 + "/" + u.MaxHealth + " atk=" + u.Attack + " rng=" + u.RangedAttack + " arm=" + u.Armor + " alive=" + u.IsAlive + " temp=" + V22TempCount(u));
+        if (!secondTraitOk) E(fx + "_NOT_HIT_SECOND_TRAIT: 期望 bloodthirst 层1→2、同一 TraitEffects 记录 TraitValue 1→2（count仍1）/bt3/stack10/ext0/timing0/permanent0/w2true/source=Name、ActionQuota仍2、Temp0；实际[" + V22Snap(u) + "] sameRec=" + (rec1 != null && ReferenceEquals(rec1, rec2)));
+        if (!secondHealOk) E(fx + "_NOT_HIT_SECOND_HEAL: 期望第二拍 EvtKind.Heal恰1条 Amount1 Player=me、Tally.HealDoneOf(me)+1；实际 n=" + healEvents2 + " amt=" + healAmount2 + " owner=" + healOwner2 + " tallyΔ=" + (tallyAfter2 - tallyBefore2));
+        if (!secondFoeOk) E(fx + "_NOT_HIT_SECOND_OTHERS: 期望敌方见证AM12/双方督军逐字不变；实际 foeSame=" + String.Equals(V22Snap(foeUnit), foeSnap0, StringComparison.Ordinal) + " heroesSame=" + (String.Equals(V17Snap(wMy), wMy0, StringComparison.Ordinal) && String.Equals(V17Snap(wFoe), wFoe0, StringComparison.Ordinal)));
+        if (!secondRngSame) E(fx + "_NOT_HIT_SECOND_RNG: 期望第二拍承伤/触发/两原语0 RNG，索引仍等于部署前；实际 deploy前=" + rngBeforeDeploy + " hit2前=" + rngBeforeHit2 + " hit2后=" + rngAfterHit2);
+        if (!secondDeltaOk || !cumulativeDeltaOk) E(fx + "_NOT_HIT_SECOND_COUNTERS: 期望第二拍增量 runs+1 steps+2 traitApplied+1 healCalls+1 healActual+1 declined0 drift0 且累计 runs2 steps4 traitApplied2 healCalls2 healActual2 declined0 drift0；旧计数delta全0；实际 increment[" + V22AtomDelta(aBefore2, a2) + "] cumulative[" + V22AtomDelta(a0, a2) + "]");
+        if (!secondTextOk) E(fx + "_NOT_HIT_SECOND_ATOM_TEXT: 期望第二拍恰3条 `原子引擎[Ec19]` 日志：step0(嗜血层1→2/TraitEffects1→1/runs=2 steps=3...)、step1(Health1/4→2/4/runs=2 steps=4...)、summary(fired=2 runs=2 steps=4 traitHits1... healActual2)；实际见 atomEventsAfterSecondHurt");
+        if (!secondOrderOk || !secondLegacyQuiet) E(fx + "_NOT_HIT_SECOND_ORDER_OR_LEGACY: 期望第二拍 越线(3→1)→触发头→step0→step1→summary 顺序且旧正文日志0条；实际 order[cross=" + h2Cross + " header=" + h2Header + " step0=" + h2Step0 + " step1=" + h2Step1 + " sum=" + h2Sum + "] legacyHealCriteria=" + V22CountEvent(ctx, evHit2, "卡表 `healCriteria`") + " legacyTargets=" + V22CountEvent(ctx, evHit2, "给了 1 个目标"));
+
+        // ── 最终读数（afterPlay = 两拍之后；唯一初始与最终计数快照只在 RESULT 行内）──
+        int eFinal = ctx.Players[me].Energy, hFinal = ctx.Players[me].Hand.Count, rngFinal = ctx.RandomNumbersIndex, tallyFinal = ctx.Tally.HealDoneOf(me);
+        int healEventsAll = V22HealEventCount(ctx, al0), healAmountAll = V22HealEventAmount(ctx, al0);
+        string finalSnap = V22Snap(u), foeFinalSnap = V22Snap(foeUnit), wMyFinal = V17Snap(wMy), wFoeFinal = V17Snap(wFoe);
+        bool foeUnchanged = String.Equals(foeFinalSnap, foeSnap0, StringComparison.Ordinal) && foeUnit.Health == foeHp0 && foeUnit.MaxHealth == foeMax0;
+        bool warlordsUnchanged = String.Equals(wMyFinal, wMy0, StringComparison.Ordinal) && String.Equals(wFoeFinal, wFoe0, StringComparison.Ordinal);
+        bool finalRngSame = rngFinal == rngBeforeDeploy;
+        bool finalBoardOk = ctx.Active == me && ctx.Turn == turn0 && u.IsAlive && V17CountNonWarlord(ctx, me) == 1 && V17CountNonWarlord(ctx, foe) == 1;
+        bool allOldZero = V22AtomDeltaOk(a0, a2, 2, 4, 2, 2, 2, 0, 0);
+        bool atomTextAllOk = V13Occurrences(AtomEngineEvents(ctx, ev0), "原子引擎[") == 6 && V22CountEvent(ctx, ev0, "卡表 `healCriteria`") == 0 && V22CountEvent(ctx, ev0, "给了 1 个目标") == 0;
+        bool afterPlayOk = afterDeployOk && firstHurtOk && secondHurtOk && allOldZero && atomTextAllOk && finalRngSame && foeUnchanged && warlordsUnchanged && finalBoardOk && eFinal == 6 && hFinal == 0 && rngFinal == rngBeforeDeploy && tallyFinal - tally0 == 2 && healEventsAll == 2 && healAmountAll == 2;
+        L(fx + "_RESULT fixture=" + fx + " scenario=EC19_ECSTASY_TWOCROSS card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " costPaid=" + (e0 - eAfterDep) + " energyBefore=" + e0 + " energyAfterDeploy=" + eAfterDep + " energyAfter=" + eFinal + " energyAfterPlay=" + eFinal + " playCode=" + vCar.Code + " landedSlot=" + carSlot + " hiddenCardInjected=0 realVisibleHand=1"
+            + " trigger=715 lane=" + lane + " owner=" + owner + " hiddenHurtHook=0 fixtureHurtHook=RuleCore.HurtWithSourceForTest hurtAmount1=2 hurtAmount2=2 hurtDealt1=" + dealt1 + " hurtDealt2=" + dealt2 + " handCountBefore=" + h0 + " handCountAfterDeploy=" + hAfterDep + " handCountAfter=" + hFinal
+            + " atkBefore=" + def.Attack + " rangedBefore=" + def.RangedAttack + " armourBefore=" + def.KwValue("armour") + " healthBefore=" + hpBefore1 + " healthMax=4" + " healthAfterDeploy=" + hpAfterDeploy + " healthAfter1=" + hpAfter1 + " healthAfter2=" + hpAfter2 + " hpAfterDeploy=" + hpAfterDeploy + " hpAfterFirstHurt=" + hpAfter1 + " hpAfterSecondHurt=" + hpAfter2 + " hpMaxAfter=" + u.MaxHealth
+            + " atkAfter=" + u.Attack + " rangedAfter=" + u.RangedAttack + " armourAfter=" + u.Armor + " aliveAfter=" + (u.IsAlive ? 1 : 0) + " exhaustedAfter=" + (u.Exhausted ? 1 : 0) + " actionQuotaBefore=" + quotaBefore1 + " actionQuotaAfterDeploy=" + quotaAfterDeploy + " actionQuotaAfter1=" + quotaAfter1 + " actionQuotaAfter2=" + quotaAfter2
+            + " ecstasyKwBefore=" + ecstasyBefore1 + " ecstasyKwAfterDeploy=" + ecstasyKwAfterDeploy + " ecstasyKwAfter1=" + ecstasyAfter1 + " ecstasyKwAfter2=" + ecstasyAfter2 + " bloodthirstKwBefore=" + btBefore1 + " bloodthirstKwAfterDeploy=" + btKwAfterDeploy + " bloodthirstLayerAfter1=" + btLayer1 + " bloodthirstLayerAfter2=" + btLayer2 + " hasBloodThirstAfterDeploy=" + (btKwAfterDeploy > 0 ? 1 : 0) + " hasBloodThirstAfter1=" + (btLayer1 > 0 ? 1 : 0) + " hasBloodThirstAfter2=" + (btLayer2 > 0 ? 1 : 0) + " kwCountAfterDeploy=" + kwCountAfterDeploy + " kwCountAfter2=" + kwCount2
+            + " tempBuffsAfterDeploy=" + tempAfterDeploy + " tempBuffsAfter1=" + tempAfter1 + " tempBuffsAfter2=" + tempAfter2 + " traitEffectsCountAfterDeploy=" + traitRecAfterDeploy + " traitEffectsCountAfter1=" + traitRecCountAfter1 + " traitEffectsCountAfter2=" + traitRecCountAfter2 + " traitEffectsAfter1=[" + recAfter1 + "] traitEffectsAfter2=[" + recAfter2 + "] sameRecordAfterSecond=" + (rec1 != null && ReferenceEquals(rec1, rec2))
+            + " traitKey=" + (rec2 != null ? rec2.Trait : "null") + " traitBuffType=" + (rec2 != null ? rec2.BuffType : -1) + " traitValueAfter1=" + (rec1 != null ? rec1.TraitValue : -1) + " traitValueAfter2=" + (rec2 != null ? rec2.TraitValue : -1) + " traitStackType=" + (rec2 != null ? rec2.StackType : -1) + " traitTimingBits=" + (rec2 != null ? rec2.TimingBits : -1) + " traitExtrinsic=" + (rec2 != null && rec2.Extrinsic) + " traitPermanent=" + (rec2 != null && rec2.Permanent) + " traitStructuredW2=" + (rec2 != null && rec2.StructuredW2) + " traitSource=" + (rec2 != null ? (rec2.Source ?? "null") : "null")
+            + " healEventsAfter1=" + healEvents1 + " healAmountAfter1=" + healAmount1 + " healEventsAfter2=" + healEvents2 + " healAmountAfter2=" + healAmount2 + " healEventsAll=" + healEventsAll + " healAmountAll=" + healAmountAll + " healOwnerLast=" + healOwner2 + " tallyHealDoneDeltaAfter1=" + (tallyAfter1 - tallyBefore1) + " tallyHealDoneDeltaAfter2=" + (tallyAfter2 - tallyBefore2) + " tallyHealDoneDeltaAll=" + (tallyFinal - tally0)
+            + " " + V22KeyDeltaPairs(a0, a2) + " " + V22OldDeltaPairs(a0, a2)
+            + " firstHurtRunsDelta=" + (a1.Runs - aBefore1.Runs) + " firstHurtStepsDelta=" + (a1.Steps - aBefore1.Steps) + " firstHurtTraitAppliedDelta=" + (a1.TraitApplied - aBefore1.TraitApplied) + " firstHurtHealCallsDelta=" + (a1.HealCalls - aBefore1.HealCalls) + " firstHurtHealActualDelta=" + (a1.HealActual - aBefore1.HealActual) + " firstHurtDeclinedDelta=" + (a1.Declined - aBefore1.Declined) + " firstHurtDriftDelta=" + (a1.Drift - aBefore1.Drift)
+            + " secondHurtRunsDelta=" + (a2.Runs - aBefore2.Runs) + " secondHurtStepsDelta=" + (a2.Steps - aBefore2.Steps) + " secondHurtTraitAppliedDelta=" + (a2.TraitApplied - aBefore2.TraitApplied) + " secondHurtHealCallsDelta=" + (a2.HealCalls - aBefore2.HealCalls) + " secondHurtHealActualDelta=" + (a2.HealActual - aBefore2.HealActual) + " secondHurtDeclinedDelta=" + (a2.Declined - aBefore2.Declined) + " secondHurtDriftDelta=" + (a2.Drift - aBefore2.Drift)
+            + " expectedRunsDelta=2 expectedStepsDelta=4 expectedTraitAppliedDelta=2 expectedHealCallsDelta=2 expectedHealActualDelta=2 expectedDeclinedDelta=0 expectedDriftDelta=0 expectedOldAtomDelta=0 expectedOldV14Delta=0 expectedOldV15Delta=0 expectedOldV16Delta=0 expectedOldV17toV20Delta=0"
+            + " rngBefore=" + rngBeforeDeploy + " rngAfterDeploy=" + rngAfterDeploy + " rngBeforeHit1Idx=" + rngBeforeHit1 + " rngAfterHit1Idx=" + rngAfterHit1 + " rngBeforeHit2Idx=" + rngBeforeHit2 + " rngAfterHit2Idx=" + rngAfterHit2 + " rngAfter=" + rngFinal + " rngBeforeIdx=" + rngBeforeDeploy + " rngAfterIdx=" + rngFinal + " rngSame=" + finalRngSame + " rngDeploySame=" + depRngSame + " rngHit1Same=" + firstRngSame + " rngHit2Same=" + secondRngSame
+            + " deployOk=" + deployOk + " costOk=" + costOk + " depStatsOk=" + depStatsOk + " depKwOk=" + depKwOk + " depCleanOk=" + depCleanOk + " depFoeOk=" + depFoeOk + " depDeltaOk=" + depDeltaOk + " afterDeployOk=" + afterDeployOk
+            + " firstStatsOk=" + firstStatsOk + " firstTraitOk=" + firstTraitOk + " firstHealOk=" + firstHealOk + " firstFoeOk=" + firstFoeOk + " firstRngSame=" + firstRngSame + " firstDeltaOk=" + firstDeltaOk + " firstTextOk=" + firstTextOk + " firstOrderOk=" + firstOrderOk + " firstLegacyQuiet=" + firstLegacyQuiet + " firstHurtOk=" + firstHurtOk
+            + " secondStatsOk=" + secondStatsOk + " secondTraitOk=" + secondTraitOk + " secondHealOk=" + secondHealOk + " secondFoeOk=" + secondFoeOk + " secondRngSame=" + secondRngSame + " secondDeltaOk=" + secondDeltaOk + " cumulativeDeltaOk=" + cumulativeDeltaOk + " secondTextOk=" + secondTextOk + " secondOrderOk=" + secondOrderOk + " secondLegacyQuiet=" + secondLegacyQuiet + " secondHurtOk=" + secondHurtOk
+            + " atomTextAllOk=" + atomTextAllOk + " finalRngSame=" + finalRngSame + " foeUnchanged=" + foeUnchanged + " warlordsUnchanged=" + warlordsUnchanged + " finalBoardOk=" + finalBoardOk + " activeFinal=" + ctx.Active + " turnFinal=" + ctx.Turn + " ownNonWarlordAfter=" + V17CountNonWarlord(ctx, me) + " foeNonWarlordAfter=" + V17CountNonWarlord(ctx, foe)
+            + " countersBefore[" + V22AtomText(a0) + "] countersAfterPlay[" + V22AtomText(a2) + "] deltaAfterPlay[" + V22AtomDelta(a0, a2) + "] deltaAfterFirstHurt[" + V22AtomDelta(a0, a1) + "] recordAfterDeploy[" + V22AtomText(aDep) + "] recordAfterFirstHurt[" + V22AtomText(a1) + "]"
+            + " carrierBeforeDeploy=notYetDeployed carrierAfterDeploy[" + depSnap + "] carrierAfterFirstHurt[" + firstSnap + "] carrierAfter[" + finalSnap + "] foeWitnessBefore[" + foeSnap0 + "] foeWitnessAfter[" + foeFinalSnap + "] myWarlordBefore[" + wMy0 + "] myWarlordAfter[" + wMyFinal + "] foeWarlordBefore[" + wFoe0 + "] foeWarlordAfter[" + wFoeFinal + "]"
+            + " atomEventsAfterFirstHurt=[" + atomCast1 + "] atomEventsAfterSecondHurt=[" + atomCast2 + "] atomEventsAll=[" + AtomEngineEvents(ctx, ev0) + "] afterPlayOk=" + afterPlayOk + " NOTE=v22_EC19_realVisibleHand_realPlayCard_paid3_9to6_then_fixture_test_hook_production_HurtWithSourceForTest_2x2_real_CheckEcstasyCrossing_noTurnGate_Active0_v22_TbApplyTrait_trait220_bloodthirst_permanentStack1to2_sameRecordTraitValue2_then_HealUnit1_4to3then2_oldCountersZero_noDirectInternalCall");
+        L(fx + " countersText=[" + V22AtomText(V22AtomNow()) + "] ec19CountersText=" + RuleCore.StructuredAtomEc19CountersForTest + " oldAtomText=" + RuleCore.StructuredAtomCountersForTest);
     }
 }
