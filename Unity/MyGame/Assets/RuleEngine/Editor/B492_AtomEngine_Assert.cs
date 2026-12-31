@@ -157,7 +157,7 @@ public static class B492_AtomEngine_Assert
 
         // 明确不认领的邻近形状（同类触发但非固定点伤原子 / 特殊自伤形态 / 其它 owner 的卡）
         // 会话494：AM25/EC25/GSC9/GSC28 已归 v3 AddStats/组合（见 B494）；这里换成同邻域仍不归原子引擎的形状（ctx50/playersAffected/带valueOptions/未绑定trigger510）。
-        string[] notOurs = { "SOR8", "SOR27", "AM14", "AM31", "AM37", "EC7", "EC30", "GSC32", "GSC20", "GSC25", "GSC16", "GOF66", "GOF79", "SW5", "SOR15", "SOR26" };
+        string[] notOurs = { "SOR8", "SOR27", "AM14", "AM31", "AM37", "EC19", "EC30", "GSC32", "GSC20", "GSC25", "GSC16", "GOF66", "GOF79", "SW5", "SOR15", "SOR26" };
         for (int i = 0; i < notOurs.Length; i++)
         {
             var c = Get(pool, notOurs[i]);

@@ -192,7 +192,7 @@ public static class B493_AtomCompose_Assert
     static void NegOtherTactics(OwnerAssertReporter R, List<CardDef> pool)
     {
         ResetMine();
-        string[] notOurs = { "BL73", "GOF30", "GOF52", "BL50", "BL42", "AM53", "GOF60", "DA24", "AM67", "UM72" };
+        string[] notOurs = { "ASH39", "GOF30", "GOF52", "BL50", "BL42", "AM53", "GOF60", "DA24", "AM67", "UM72" };
         for (int i = 0; i < notOurs.Length; i++)
         {
             var c = Get(pool, notOurs[i]);
@@ -202,9 +202,9 @@ public static class B493_AtomCompose_Assert
         var ctx = Ctx(pool, SeedBase + 5);
         var m = PlaceReady(ctx, 1, 0, FakeUnit("B493_NEG", 1, 5));
         int hp0 = m.Health; int r0 = ctx.RandomNumbersIndex; int fired;
-        bool claimed = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, Get(pool, "BL73"), m, out fired);
+        bool claimed = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, Get(pool, "ASH39"), m, out fired);
         R.Ok(!claimed && fired == 0 && Exec == 0 && Steps == 0 && Applied == 0 && Stunned == 0 && Declined == 0 && Drift == 0 && m.Health == hp0 && !m.Has(KeywordTable.Stun) && ctx.RandomNumbersIndex == r0,
-            "neg.BL73.direct.falseNoEffect", "claimed=" + claimed + " fired=" + fired + " " + Counters());
+            "neg.ASH39.direct.falseNoEffect", "claimed=" + claimed + " fired=" + fired + " " + Counters());
         bool claimed2 = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, Get(pool, "GOF30"), m, out fired);
         R.Ok(!claimed2 && fired == 0 && Exec == 0 && Steps == 0 && m.Health == hp0, "neg.GOF30.direct.falseNoEffect", "claimed=" + claimed2 + " " + Counters());
     }

@@ -116,7 +116,7 @@ public static class B494_AtomAddStats_Assert
             R.Ok(!RuleCore.StructuredAtomOwnsTacticBodyForTest(c), "data." + id + ".notTacticLane", "unit plan must not be tactic plan");
         }
         // 邻近但不在 v3 封闭形状内的卡：全部不认领
-        string[] notOurs = { "AM14", "GSC32", "EC30", "GSC16", "EC7", "EC19", "GSC69", "SOR27", "SOR23", "BL12", "BL21", "DA70", "SAU4", "SW5", "GOF66", "SOR15" };
+        string[] notOurs = { "AM14", "GSC32", "EC30", "GSC16", "EC28", "EC19", "GSC69", "SOR27", "SOR23", "BL12", "BL21", "DA70", "SAU4", "SW5", "GOF66", "SOR15" };
         for (int i = 0; i < notOurs.Length; i++)
         {
             var c = Get(pool, notOurs[i]);
@@ -207,7 +207,7 @@ public static class B494_AtomAddStats_Assert
         bool c = RuleCore.StructuredAtomTryExecuteKeywordForTest(ctx, gsc28, "regiment", null, out fired);
         R.Ok(!c && fired == 0 && gsc28.Attack == atk0 && Exec == 0 && Steps == 0 && Buffed == 0 && Stunned == 0 && Declined == 0 && ctx.RandomNumbersIndex == r0, "neg.GSC28.wrongKeyword.falseNoEffect", "claimed=" + c + " fired=" + fired + " " + Counters());
 
-        string[] ids = { "AM14", "GSC32", "EC30", "GSC16", "EC7", "SOR27", "BL12" };
+        string[] ids = { "AM14", "GSC32", "EC30", "GSC16", "EC19", "SOR27", "BL12" };
         string[] kws = { "regiment", "ambush", "ecstasy", "ambush", "ecstasy", "penitence", "penitence" };
         for (int i = 0; i < ids.Length; i++)
         {

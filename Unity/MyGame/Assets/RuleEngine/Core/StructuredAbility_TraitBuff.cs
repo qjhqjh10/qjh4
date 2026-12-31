@@ -229,6 +229,8 @@ namespace RuleEngine
                 case 70: return "stealth";
                 case 80: return "shield";
                 case 220: return "bloodthirst";
+                case 930: return "concussive";   // 会话495 v6：纯增量补键（原表缺）；TbApplyTrait 按它取规范键。纯存在词，traitValue 0 → 内部层数 1。旧 W2 41 行无 930。
+                case 980: return "vanguard";     // 会话495 v6：纯增量补键（原表缺；与 GatedTrait GtTraitKeyOfNumber:166 / KeywordTable.Vanguard 同字）。旧 W2 41 行无 980。
                 case 310: return "invulnerable";
                 case 350: return "blast";
                 case 460: return "flank";
@@ -239,6 +241,7 @@ namespace RuleEngine
                 case 1120: return "shuriken";
                 case 1160: return "longrange";
                 case 1170: return "markerlight";
+                case 1240: return "stomp";       // 会话495 v7：纯增量补键（原表缺；与 TargetCriteriaEval.TraitNameOf(1240)="stomp" / KeywordTable.Prefixes "stomp" 同字）。纯存在词，traitValue 0 → 内部层数 1。旧 W2/W7 41+7 行无 1240。
                 case 1260: return "huntmark";
                 default: return null;
             }
