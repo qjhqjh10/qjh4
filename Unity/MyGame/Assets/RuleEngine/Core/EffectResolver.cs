@@ -2055,7 +2055,7 @@ namespace RuleEngine
             // **要选目标**的才要求给格位；`Refill 2 Energy` / `Draw 2 cards` 这类随便放哪都行。
             // 「这一格能不能选」用**结算时那一份判据**（`IsLegalPick` → `AddSide`）——
             // 另写一份会出现「拖拽高亮说能选、打出去却空过」。
-            var spec = EffectText.PickTarget(ops);
+            var spec = RuleCore.TacticPickTarget(card, ops);   // 会话496：有效选靶规格 = 旧正文 PickTarget 优先（非空逐字原值）；旧值为 null 时才取原子 truth 选靶投影（GOF72 一族 own/troop/Count=1）
             // 🆕 会话474：B03 波1 truth ta10(auto-all) 且整条正文 owner 已确认的战术卡无需玩家点定目标；旧正文把某些复数筛选措辞（实测 ASH40 your Vehicles）误标成需点定目标时，按 truth 视为无需点定（只影响本波白名单 ta10 行）。
             if (spec != null && (RuleCore.StructuredStatCostBuffTacticIsAutoAll(card, chosen) || RuleCore.StructuredTimedStatBuffTacticIsAutoAll(card, chosen) || RuleCore.StructuredTraitBuffTacticIsAutoAll(card, chosen) || RuleCore.StructuredManaHandBuffTacticIsAutoAll(card, chosen) || RuleCore.StructuredSpecialBuffTacticIsAutoAll(card, chosen) || RuleCore.StructuredControlTacticIsAutoAll(card, chosen))) spec = null;
             // 🆕 2026-10-22（`W64` · `B-16`）：**选目标那条 op** 自己带的结构化条件行 ——
@@ -2113,10 +2113,10 @@ namespace RuleEngine
                 // ⚠️ 2026-11-01（`B113W2` · `B-208`）：**pick 层故意传 `includeRemnants: true`**（= 行为逐字不变）——
                 //   这一层镜像的是原版 `IsValidTarget`（另一条谓词，对残骸的态度**未核**），不是 36 格 criteria；
                 //   而结算层单目标那一支会 `list.Add(chosen)`（`ResolveTargets` 的 `spec.Count == 1` 支）⇒ 不会分叉。
-                AddSide(pool, ctx.Players[owner], false, troopOnly, -1, stealthGate: true, includeRemnants: true);
+                AddSide(pool, ctx.Players[owner], false, troopOnly, -1, stealthGate: true, includeRemnants: !IsAtomTruthPickSpec(spec));   // 会话496：仅 truth 合成投影规格（includeRemnants=0）剔残骸；旧正文规格仍 true
             if (spec.Side == "enemy" || spec.Side == "any")
                 AddSide(pool, ctx.Players[1 - owner], true, troopOnly, owner, stealthGate: true,
-                        tacticCaster: tacticCaster, includeRemnants: true);   // ⚠️ 同上一句：pick 层行为逐字不变（`B-208`）
+                        tacticCaster: tacticCaster, includeRemnants: !IsAtomTruthPickSpec(spec));   // ⚠️ 同上一句：pick 层行为逐字不变（`B-208`）；会话496：仅 truth 合成投影规格剔残骸（该规格 Side=own，此支不参与）
             // ⚠️ **必须和结算那一侧读同一份筛**（2026-09-13 A4 批 2 修）——
             //    以前只筛阵营 + 「排不排除督军」，兵种 / 已受伤 / 正在祈祷 三道筛漏在这儿
             //    ⇒ **拖拽时高亮说能选、松手打出去却空过**（那正是 `CanPlayTactic` 注释点名的毛病）。
@@ -2166,7 +2166,7 @@ namespace RuleEngine
             IReadOnlyList<EffectOp> ops = card.TriggerOps(KeywordTable.Rally);
             if (ops == null || ops.Count == 0)
                 ops = EffectText.Parse(card.Desc, out _, out _, card: card);
-            var spec = ops != null ? EffectText.PickTarget(ops) : null;
+            var spec = ops != null ? RuleCore.TacticPickTarget(card, ops) : null;   // 会话496：有效选靶规格（旧正文优先；旧为 null 时取原子 truth 投影）
             if (spec == null) return empty;
 
             var pool = new List<UnitState>();
@@ -2178,10 +2178,10 @@ namespace RuleEngine
                 // ⚠️ 2026-11-01（`B113W2` · `B-208`）：**pick 层故意传 `includeRemnants: true`**（= 行为逐字不变）——
                 //   这一层镜像的是原版 `IsValidTarget`（另一条谓词，对残骸的态度**未核**），不是 36 格 criteria；
                 //   而结算层单目标那一支会 `list.Add(chosen)`（`ResolveTargets` 的 `spec.Count == 1` 支）⇒ 不会分叉。
-                AddSide(pool, ctx.Players[owner], false, troopOnly, -1, stealthGate: true, includeRemnants: true);
+                AddSide(pool, ctx.Players[owner], false, troopOnly, -1, stealthGate: true, includeRemnants: !IsAtomTruthPickSpec(spec));   // 会话496：仅 truth 合成投影规格（includeRemnants=0）剔残骸；旧正文规格仍 true
             if (spec.Side == "enemy" || spec.Side == "any")
                 AddSide(pool, ctx.Players[1 - owner], true, troopOnly, owner, stealthGate: true,
-                        tacticCaster: tacticCaster, includeRemnants: true);   // ⚠️ 同上一句：pick 层行为逐字不变（`B-208`）
+                        tacticCaster: tacticCaster, includeRemnants: !IsAtomTruthPickSpec(spec));   // ⚠️ 同上一句：pick 层行为逐字不变（`B-208`）；会话496：仅 truth 合成投影规格剔残骸（该规格 Side=own，此支不参与）
             CardDef.ConditionSpec pickCond = null;
             for (int i = 0; i < ops.Count; i++)
                 if (ops[i] != null && ReferenceEquals(ops[i].Target, spec)) { pickCond = ops[i].TargetCondition; break; }
@@ -2189,7 +2189,7 @@ namespace RuleEngine
             //    ⛔ 别把预览塞进 `pool` 再统一筛：`ApplyStructuredConditionFilter` 遇到「判不了」
             //    是**整条不筛**（它 `return` 掉整轮），预览若被判不了会把**棋盘那批的筛也一起废掉**。
             ApplyTargetFilters(ctx, pool, spec, quiet: true, structuredCondition: pickCond, targetsAffected: TargetsAffectedForOp(ops, spec)); ApplyCardTargetCriteriaFilter(ctx, pool, owner, card, quiet: true, thisCard: asIfOnBoard);   // 🆕 2026-11-01（`B114_W40` · `B-278`）：**棋盘那批也传载体** —— 原版对**每一个**候选都传 `thisCard`（`RawCardScript__IsValidTarget.c:44` 第 1 实参）；只有战术卡那一路仍为 `null`（手牌里那份没有 `UnitState` 载体）。⛔ `sideOverride` **不能**传（棋盘候选的侧必须 `SideOf` 现查）｜v47（`B-177`）：与 `IsLegalPick` **同一格**（高亮与轻判不许分叉；这里管「这张卡现在能点谁」）
-            if (asIfOnBoard != null && asIfOnBoard.IsAlive && !(troopOnly && asIfOnBoard.IsWarlord)
+            if (asIfOnBoard != null && asIfOnBoard.IsAlive && !(troopOnly && asIfOnBoard.IsWarlord) && !(IsAtomTruthPickSpec(spec) && asIfOnBoard.IsRemnant)   // 会话496：truth 合成投影规格残骸不进池（includeRemnants=0）
                 && !pool.Contains(asIfOnBoard))
             {
                 var probe = new List<UnitState> { asIfOnBoard };
@@ -2624,7 +2624,7 @@ namespace RuleEngine
             var ops = RuleCore.TacticOpsOf(card, ctx);   // 2026-11-03（B121_E03F_DATA）：唯一取值口（普通卡 = EffectText.Parse 逐字不变；变身卡 = 一条 warlordtransform op）
             // 🆕 会话474：B03 波1 truth ta10(auto-all) 整条正文 owner 卡——原版无需点定目标；清掉旧文本/调用方误带的 pickedByPlayer/targetSlot，后续 EvtKind.Play.Target* 与正文 chosen 均按无点定目标处理（防误触 Synapse 复读）。
             if (RuleCore.StructuredStatCostBuffTacticIsAutoAll(card, pickedByPlayer) || RuleCore.StructuredTimedStatBuffTacticIsAutoAll(card, pickedByPlayer) || RuleCore.StructuredTraitBuffTacticIsAutoAll(card, pickedByPlayer) || RuleCore.StructuredManaHandBuffTacticIsAutoAll(card, pickedByPlayer) || RuleCore.StructuredSpecialBuffTacticIsAutoAll(card, pickedByPlayer) || RuleCore.StructuredControlTacticIsAutoAll(card, pickedByPlayer)) { pickedByPlayer = null; targetSlot = -1; }
-            string side = EffectText.PickSide(ops);
+            string side = RuleCore.TacticPickSide(card, ops);   // 会话496：有效选靶侧（旧正文 PickSide 非空逐字原值；为空时才取原子 truth 投影 Side，GOF72→"own"）
 
             // 🔴 **2026-10-26（批次 9 · 执行代理 `E9ER`）：「点定的那个单位」优先，格号只当兜底。**
             //   判据：原版 `_ResolvePlayCardFromHand…:905-940` 把**目标 CardScript 引用**写进 `action+0x20`，
@@ -2710,7 +2710,7 @@ namespace RuleEngine
             //       `targetIsPlayer = e.TargetPlayer == _me`（→ `WFModuleCollisions` /
             //       `WFModuleTransformModifier`），且 `_animfxLastEvent.TargetSlot` 还喂
             //       `targetIsWarlord` ⇒ 填了会改**靶向战术卡**那条特效的输入。
-            bool targeted = EffectText.PickTarget(ops) != null && chosen != null;
+            bool targeted = RuleCore.TacticPickTarget(card, ops) != null && chosen != null;   // 会话496：有效选靶规格（旧正文优先；否则 truth 投影）
             ctx.Emit(new BattleEvent
             {
                 Kind = EvtKind.Play,

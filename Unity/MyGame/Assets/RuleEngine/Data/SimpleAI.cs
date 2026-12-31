@@ -484,7 +484,7 @@ namespace RuleEngine
             {
                 List<string> unparsed, partial;
                 var ops = EffectText.Parse(card.Desc, out unparsed, out partial, card: card);
-                var spec = EffectText.PickTarget(ops);
+                var spec = RuleCore.TacticPickTarget(card, ops);   // 会话496：有效选靶规格（旧正文 PickTarget 非空逐字原值；旧为 null 时取原子 truth 投影，GOF72→own）
                 rel = spec == null ? -1 : (spec.Side == "enemy" ? 1 : spec.Side == "own" ? 0 : -1);
                 _targetSideCache[card.Id] = rel;
             }

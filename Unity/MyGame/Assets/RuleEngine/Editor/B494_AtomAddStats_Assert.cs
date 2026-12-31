@@ -5,7 +5,7 @@
 //   · POS ：AM25 regiment：远程 5→6、近战不变；EC25 ecstasy：近战 5→7、远程 0 不变；GSC9 ambush：近战 4→6、远程 1→3；
 //            GSC28 ambush 组合：先 AddStats 自己近战 7→9，再 Stun 敌方（督军/随从随机1且仅1个被晕），敌方血量不变；计数 exec/steps/buffed(/stunned)。
 //   · EDGE：GSC28 敌方唯一目标已被眩晕（traitsFilter=100 excludeTrait=1 排除）⇒ Stun 0 目标，AddStats 仍生效（buffed1 stunned0，不整体 declined）。
-//   · NEG ：AM14(ctx50)/GSC32(playersAffected10)/EC30(valueOptions40)/GSC16(多 ability)/EC7(ca30 buffOthers)/BL12(未绑定trigger510) 不认领；错关键字直接入口 false 零计数零变化。
+//   · NEG ：AM31/GSC15/EC30(valueOptions40)/GSC16(多 ability)/EC7(ca30 buffOthers)/BL12(未绑定trigger510) 不认领 v3；错关键字直接入口 false 零计数零变化。（会话498：AM14/GSC32 已归独立 lane v12 keyword_unit_positive_stats，从 v3 负向名单移出；v3 形状闸不变。）
 // ⚠️ 离屏 ownerprobe 绿只是内环快测；Unity Editor L1 / 全量由主对话权威复跑。仅实现级，不是验收。
 using System;
 using System.Collections.Generic;
@@ -115,8 +115,8 @@ public static class B494_AtomAddStats_Assert
             R.Ok(RuleCore.StructuredAtomOwnsKeywordForTest(c, ExpectedKw[k]), "data." + id + ".owns." + ExpectedKw[k], "owns expected keyword");
             R.Ok(!RuleCore.StructuredAtomOwnsTacticBodyForTest(c), "data." + id + ".notTacticLane", "unit plan must not be tactic plan");
         }
-        // 邻近但不在 v3 封闭形状内的卡：全部不认领
-        string[] notOurs = { "AM14", "GSC32", "EC30", "GSC16", "EC28", "EC19", "GSC69", "SOR27", "SOR23", "BL12", "BL21", "DA70", "SAU4", "SW5", "GOF66", "SOR15" };
+        // 邻近但不在 v3 封闭形状内的卡：全部不认领（会话498：AM14/GSC32 已归独立 lane v12 keyword_unit_positive_stats；本列表换成同触发仍未认领的 AM31/GSC15——v3 口径不变）
+        string[] notOurs = { "AM31", "GSC15", "EC30", "GSC16", "EC28", "EC19", "GSC20", "SOR8", "SOR23", "BL12", "BL21", "DA70", "SAU4", "SW5", "GOF66", "SOR15" };
         for (int i = 0; i < notOurs.Length; i++)
         {
             var c = Get(pool, notOurs[i]);
@@ -207,7 +207,8 @@ public static class B494_AtomAddStats_Assert
         bool c = RuleCore.StructuredAtomTryExecuteKeywordForTest(ctx, gsc28, "regiment", null, out fired);
         R.Ok(!c && fired == 0 && gsc28.Attack == atk0 && Exec == 0 && Steps == 0 && Buffed == 0 && Stunned == 0 && Declined == 0 && ctx.RandomNumbersIndex == r0, "neg.GSC28.wrongKeyword.falseNoEffect", "claimed=" + c + " fired=" + fired + " " + Counters());
 
-        string[] ids = { "AM14", "GSC32", "EC30", "GSC16", "EC19", "SOR27", "BL12" };
+        // 会话498：AM14/regiment、GSC32/ambush 已归独立 v12 lane（正确 keyword 应被 v12 认领，不再是 v3「不认领」负例）；同位置换成同触发仍未认领的 AM31/regiment、GSC15/ambush。
+        string[] ids = { "AM31", "GSC15", "EC30", "GSC16", "EC19", "SOR8", "BL12" };
         string[] kws = { "regiment", "ambush", "ecstasy", "ambush", "ecstasy", "penitence", "penitence" };
         for (int i = 0; i < ids.Length; i++)
         {

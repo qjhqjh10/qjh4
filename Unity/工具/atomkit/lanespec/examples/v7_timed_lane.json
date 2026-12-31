@@ -1,0 +1,13 @@
+{
+ "lane": "tactic_body_buffonly_timed",
+ "symbol": "_atomBuffOnlyTimed",
+ "rows_per_card": 2,
+ "cards": [
+  "DA50",
+  "GOF101",
+  "SAU44",
+  "TAU43",
+  "TAU74",
+  "e01e8e933ad574b44bce5473ae486667"
+ ]
+}

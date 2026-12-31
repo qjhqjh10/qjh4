@@ -1,0 +1,19 @@
+# gatekit lane policy · v7 tactic_body_buffonly_timed（纯增益战术正文：每卡两行 ca30 buffOthers，AddStats/AddTrait，永久/untilEndOfTurn/untilPlayerTurnStart）
+# 只声明「政策」（lane 接受什么形状、白名单、到期码、旧快照键）；逐卡 canon/行事实由 gategen.py 从 live truth + gt_canon 导出。
+lane      tactic_body_buffonly_timed
+class     v7
+cardtype  20 tactic
+rows      2..2
+bind      none
+chosen    30
+pa        0
+expiries  permanent=0 untilEndOfTurn=1 untilPlayerTurnStart=2
+atom      AddStats buffType=1 stats=melee,range,armour,health nonneg anypos
+atom      AddTrait buffType=3 traits=310,350,460,980,1240 numeric=350:1..3 else=0 dormant=melee,range zero=armour,health
+shape     ta30_chosen                           ta=30
+shape     ta10_friendly_hero_minions            ta=10 friendly=1 hero=1 minions=1
+shape     ta10_friendly_hero_minions_trait680    ta=10 friendly=1 hero=1 minions=1 traits=680
+shape     ta90_friendly_hero_minions_trait1240   ta=90 friendly=1 hero=1 minions=1 traits=1240
+shape     ta90_friendly_hero_minions_trait1240_exclude ta=90 friendly=1 hero=1 minions=1 traits=1240 exTrait=1
+shape     ta90_friendly_minions_kw5              ta=90 friendly=1 minions=1 kw=5
+cards     DA50 GOF101 SAU44 TAU43 TAU74 e01e8e933ad574b44bce5473ae486667

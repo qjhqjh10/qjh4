@@ -7456,7 +7456,7 @@ namespace RuleEngine
             //    ⚠️ 是否「还在场上」的判定**收口到 `StunStillOnBoard`**（单一判定口）——
             //    它同时解决「翻面后棋盘上占位的是【另一个】`UnitState`」这件事（挂错对象 = 静默丢）。
             var stunVictim = StunStillOnBoard(ctx, tgtP, tgtSlot, target, targetDied);
-            if (stunVictim != null && attacker.Has("concussion"))
+            if (stunVictim != null && HasConcussiveTrait(attacker))
             {
                 // 🆕 同一件事的**另一个发生点**（`When an enemy receives a Stun, …`）：
                 //    Concussion 造成的也是「被眩晕」，卡面分不出来 ⇒ 走**同一个**事件。
@@ -17611,7 +17611,7 @@ namespace RuleEngine
                                                   UnitState victim, bool victimDied)
         {
             if (ctx == null || dealer == null || victim == null) return;
-            if (!dealer.Has("concussion")) return;
+            if (!HasConcussiveTrait(dealer)) return;
             var stunVictim = StunStillOnBoard(ctx, victimOwner, victimSlot, victim, victimDied);
             if (stunVictim == null) return;
             if (StunBlockedByTraits(victim))

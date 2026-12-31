@@ -1215,8 +1215,8 @@ namespace CardPresentation
                                    + "（两块棋盘都试）。⚠️ 这一档仍然可能跨侧错打。");
                 return "";
             }
-            string side = RuleEngine.EffectText.PickSide(
-                RuleEngine.EffectText.Parse(def.Desc, out _, out _, card: def)) ?? "";
+            string side = RuleEngine.RuleCore.TacticPickSide(def,
+                RuleEngine.EffectText.Parse(def.Desc, out _, out _, card: def)) ?? "";   // 会话496：有效选靶侧（旧正文 PickSide 优先；旧为空时取原子 truth 投影，GOF72→"own"）
             _sideByCardId[key] = side;
             return side;
         }

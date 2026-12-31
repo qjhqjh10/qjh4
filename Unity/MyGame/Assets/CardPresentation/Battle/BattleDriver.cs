@@ -8223,7 +8223,7 @@ namespace CardPresentation
         {
             if (def == null || def.IsUnit) return "";
             var ops = RuleEngine.EffectText.Parse(def.Desc, out _, out _, card: def);
-            return RuleEngine.EffectText.PickSide(ops);
+            return RuleEngine.RuleCore.TacticPickSide(def, ops);   // 会话496：有效选靶侧（旧正文 PickSide 优先；旧为空时取原子 truth 投影）
         }
 
         /// <summary>非单位卡**按格号**解析时，引擎读的是**哪一侧**的棋盘（返回座位号；-1 = 不适用 = 单位卡）。

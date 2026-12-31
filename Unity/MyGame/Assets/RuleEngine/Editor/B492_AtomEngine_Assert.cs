@@ -157,7 +157,8 @@ public static class B492_AtomEngine_Assert
 
         // 明确不认领的邻近形状（同类触发但非固定点伤原子 / 特殊自伤形态 / 其它 owner 的卡）
         // 会话494：AM25/EC25/GSC9/GSC28 已归 v3 AddStats/组合（见 B494）；这里换成同邻域仍不归原子引擎的形状（ctx50/playersAffected/带valueOptions/未绑定trigger510）。
-        string[] notOurs = { "SOR8", "SOR27", "AM14", "AM31", "AM37", "EC19", "EC30", "GSC32", "GSC20", "GSC25", "GSC16", "GOF66", "GOF79", "SW5", "SOR15", "SOR26" };
+        // 会话498：AM14/AM37/GSC32 已归原子引擎 v12 keyword_unit_positive_stats（独立 lane，见 B506）；换成仍未认领的邻形 EC57/GOF17/UM3（多 ability/未绑触发/复杂第二段，B506 NEG 实测 v12 不认领）。
+        string[] notOurs = { "SOR8", "SOR10", "EC57", "AM31", "GOF17", "EC19", "EC30", "UM3", "GSC20", "GSC25", "GSC16", "GOF66", "GOF79", "SW5", "SOR15", "SOR26" };
         for (int i = 0; i < notOurs.Length; i++)
         {
             var c = Get(pool, notOurs[i]);
@@ -319,9 +320,9 @@ public static class B492_AtomEngine_Assert
         int r0 = ctx4.RandomNumbersIndex, fired;
         bool c1 = RuleCore.StructuredAtomTryExecuteKeywordForTest(ctx4, gof66, "penitence", null, out fired);
         R.Ok(!c1 && fired == 0 && Exec == 0 && Applied == 0 && Declined == 0 && Drift == 0 && ctx4.RandomNumbersIndex == r0, "edge.nonShape.GOF66.falseNoCount", "claimed=" + c1 + " fired=" + fired + " " + Counters());
-        var sor27 = PlaceReady(ctx4, 0, 1, Get(pool, "SOR27"));
-        bool c2 = RuleCore.StructuredAtomTryExecuteKeywordForTest(ctx4, sor27, "penitence", null, out fired);
-        R.Ok(!c2 && fired == 0 && Exec == 0 && Applied == 0 && Declined == 0, "edge.nonAtomShape.SOR27.falseNoCount", "claimed=" + c2 + " fired=" + fired + " " + Counters());
+        var sor8 = PlaceReady(ctx4, 0, 1, Get(pool, "SOR8"));
+        bool c2 = RuleCore.StructuredAtomTryExecuteKeywordForTest(ctx4, sor8, "penitence", null, out fired);
+        R.Ok(!c2 && fired == 0 && Exec == 0 && Applied == 0 && Declined == 0, "edge.nonAtomShape.SOR8.falseNoCount", "claimed=" + c2 + " fired=" + fired + " " + Counters());
 
         // 不在场/无归属载体：直接入口不认领（false、零计数、零随机）
         var orphan = new UnitState(ctx4.NewInstance(Get(pool, "GSC11")), false);
