@@ -346,7 +346,12 @@ namespace RuleEngine
             // 🆕 会话474 · B06 波2：B02/B03 也未命中（返回值 0）⇒ 交抽牌/牌库流转族的关键词路定向抽牌入口（自己的严格形状闸；不归它管的卡返回 0）。
             int dh = ExecuteStructuredDamageHealKeyword(ctx, carrier, keyword, chosen);
             if (dh != 0) return dh;
-            return ExecuteStructuredDrawDeckKeyword(ctx, carrier, keyword, chosen);
+            int dd = ExecuteStructuredDrawDeckKeyword(ctx, carrier, keyword, chosen);
+            if (dd != 0) return dd;
+            // 🆕 会话492 · 可组合原子引擎 v1（形状驱动、不认卡号）：既有 owner 全未命中后由它接；不归它管的返回 false 保持原返回值 0。
+            int atomFired;
+            if (TryExecuteStructuredAtomKeyword(ctx, carrier, keyword, chosen, out atomFired)) return atomFired;
+            return 0;
         }
 
         /// <summary>数值触发队列体内调用：只有 triggerNumber == 该卡 truth 行的 trigger 才进入（462 的 0 与 463 的 560/80/120/301/580 同一判据）。</summary>

@@ -127,6 +127,9 @@ public class BattleAutoDrive : MonoBehaviour
         //    换牌完成 + 等完 2 s 之后、第一步之前，按环境变量把指定进攻环境卡灌给选定座位的督军。
         //    只影响 `-wfdrive`/`-wfhuman` 这条自动驱动；未设环境变量时这里立刻返回，日志/节奏/规则零变化。
         InjectTestEnvCards();
+        // 🔶 仅测试（非原版/非产品路径）：定向动态证据夹具（会话491，见 `BattleDirectedFixture.cs`）。
+        //    默认关：`WF_AUTODRIVE_TEST_FIXTURE` 未设 ⇒ 该方法第一条 `yield break`，零注入/零日志/零状态变化。
+        yield return BattleDirectedFixture.RunIfRequested(_drv);
 
         // ---- 3. 一步步驱到结束 -----------------------------------------------
         int n = 0;

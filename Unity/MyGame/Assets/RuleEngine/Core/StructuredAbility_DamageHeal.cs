@@ -548,6 +548,9 @@ namespace RuleEngine
         internal static void RunTacticBodyOpsWithDamageHealOwner(BattleContext ctx, int p, CardDef card, List<EffectOp> ops, UnitState chosen,
                                                                   List<string> unresolvedSink, bool[] paidFlags, List<BattleEvent> groupSinks, int[] groupOfOp)
         {
+            // 🆕 会话493 · 通用原子引擎 v2：战术正文多原子组合（truth logic 行序：FixedDamage→Stun 等）。不归原子引擎管的卡返回 false，原链逐字继续。
+            int atomTacticFired;
+            if (TryExecuteStructuredAtomTactic(ctx, p, card, chosen, out atomTacticFired)) return;
             if (StructuredDamageHealOwnsTacticBody(card, chosen))
             {
                 RunStructuredDamageHealTacticBody(ctx, p, card, chosen, "结构化·" + (card != null ? (card.Id ?? card.Name) : "?") + "·tactic");

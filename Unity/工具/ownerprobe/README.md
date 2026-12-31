@@ -53,6 +53,9 @@ bash Unity/工具/ownerprobe/ownerprobe.sh -q <你的断言类名>
 | **B485_Gof79_Assert**（会话485） | 209 / 0 / 0 | 209 / 0 / 0 | Unity 权威一次 209/0/0 与 ownerprobe run2 终值一致；首跑 Unity 无红 | `_tmp_view/s485_ab/main_unity/B485_Gof79_Assert_run1.log` |
 | **B485_Unstable81_Assert**（会话485 家族18行） | 271 / 0 / 0 | 271 / 0 / 0 | Unity 权威一次 271/0/0 与 ownerprobe run3 终值一致；首跑 Unity 无红 | `_tmp_view/s485_ab/main_unity/B485_Unstable81_Assert_run1.log` |
 | **B486_Pray655_Assert**（会话486 家族23行·挂载阶段窄口径） | 300 / 0 / 0 | 300 / 0 / 0 | Unity 权威一次 300/0/0 与 ownerprobe run2 终值一致；首跑 Unity 无红 | `_tmp_view/s486_pray/main_unity/B486_Pray655_Assert_run1.log` |
+| **B492_AtomEngine_Assert**（会话492 通用原子引擎 v1·FixedDamage 形状驱动 7 行） | 125 / 0 / 0 | 125 / 0 / 0 | Unity 权威一次 125/0/0 与 ownerprobe 终值一致（`--brief all` green=18 total=18 rc=0）；首跑即绿 | `_tmp_view/s492_atoms/unity/B492_AtomEngine_Assert_run1.log` |
+| **B493_AtomCompose_Assert**（会话493 原子引擎 v2·首个多原子组合 FixedDamage→Stun·ASH45/AM42 战术） | 43 / 0 / 0 | 43 / 0 / 0 | Unity 权威一次 43/0/0 与 ownerprobe 终值一致（`--brief all` green=19 total=19 rc=0）；首跑仅断言日志文案一红、修断言后绿 | `_tmp_view/s493_atoms/unity/B493_AtomCompose_Assert_run1.log` |
+| **B494_AtomAddStats_Assert**（会话494 原子引擎 v3·第三原子 AddStats + 组合形状2 AddStats→Stun·AM25/EC25/GSC9 单原子 + GSC28） | 87 / 0 / 0 | 87 / 0 / 0 | Unity 权威一次 87/0/0 与 ownerprobe 终值一致（`--brief all` green=20 total=20 rc=0）；首跑仅断言找错一行日志、修断言后绿 | `_tmp_view/s494_atoms/unity/B494_AtomAddStats_Assert_run1.log` |
 | **B482_Rally97_Assert** ★ | 101 / 0 / 0（expectedDrift=68） | 101 / 0 / 0（expectedDrift=68） | 102 条 Tag 行逐字同序 + 产品诊断 34,552 行多重集完全一致 | `_tmp_view/s483_runs/B482_Rally97_Assert_final.log` |
 | **B483_Ash73_Assert** ★ | 67 / 0 / 0 | 67 / 0 / 0 | 69 条 Tag 行逐字同序 + 产品诊断 34,452 行多重集完全一致 | `_tmp_view/s483_runs/B483_Ash73_Assert_run3.log` |
 | **B482_Gsc45_Assert** ★ | 94 / 0 / 0 | 94 / 0 / 0 | 97 条 Tag 行逐字同序 + 产品诊断 34,421 行多重集完全一致 | `_tmp_view/s483_runs/B482_Gsc45_Assert_final.log` |
