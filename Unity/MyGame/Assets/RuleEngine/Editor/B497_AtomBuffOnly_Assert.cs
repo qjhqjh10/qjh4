@@ -968,7 +968,7 @@ public static class B497_AtomBuffOnly_Assert
             R.Ok(Get(pool, units[i]) != null && !claimedT && firedT == 0 && ZeroCounts() && (Full(chosen) + " || " + Full(veh) + " || " + Full(foe)) == sig && ctx.RandomNumbersIndex == ri0, "neg.tacticEntry.rejectsNonTacticUnit." + units[i], "claimed=" + claimedT + " fired=" + firedT + " " + Counters());
         }
         // (c) 邻形/限时邻形/别的形状：不认领。
-        string[] neighbors = { "GOF100", "UM42", "TL45", "SOR46", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "ASH39", "TAU45", "ASH63", "SAU43", "GOF36", "GOF43" };
+        string[] neighbors = { "GOF100", "BL39", "BL40", "SOR46", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "ASH39", "GOF85", "ASH63", "SAU43", "GOF36", "GOF43" };
         for (int i = 0; i < neighbors.Length; i++)
         {
             var c = Get(pool, neighbors[i]);

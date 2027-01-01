@@ -63,6 +63,9 @@
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B518_AtomV6V7Resolver_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B519_AtomEc19_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B517_AtomHealBuffTactics_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B520_AtomRowComposer_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B521_AtomRowComposerLineA_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B522_AtomRowComposerLineB_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B513_AtomCostReduce_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B514_AtomControl_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B482_Gsc45_Assert.cs" />

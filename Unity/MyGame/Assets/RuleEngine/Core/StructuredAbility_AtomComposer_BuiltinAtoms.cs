@@ -1,0 +1,427 @@
+// StructuredAbility_AtomComposer_BuiltinAtoms.cs — 会话505 · 扩展内核内置原子 handler：Heal（ca20 固定治疗）/ AddStats（ca30 bt1 固定非负正增量，永久·EOT·PTS）/ AddTrait（ca30 bt3 已映射特性，永久·EOT·PTS）
+//
+// 来源 = 会话504 V23 的一体式解码/执行/投影，逐字迁移；语义、日志、计数口径、休眠残键处理全部不变。
+//   · TryDecodeRow：truth 行解码（三态）。ca20 → 仅 HealHandler 认领；ca30 bt1 → AddStatsHandler；ca30 bt3 → AddTraitHandler（AddStats 对非 bt1 返回 NotMine 让位）。
+//       "preamble"（修饰/兄弟载荷中性闸）从旧通用行闸迁入本模块，三 handler 共用；休眠残键只入 row.Dormant，⛔ ExecuteRow 绝不读取施加。
+//   · RuntimeProjectionWhy（行级）：三者都调用 AtomBuiltinRuntimeRowHealColumnWhy —— abilityHeal 投影列只落 ca20 非中性 heal 行（Heal 验等值；其它内置原子验该列必须为空）。
+//   · RuntimeCardProjectionWhy（整卡级）：AddStatsHandler 兼管整卡 abilityBuffs 旁表审计（含休眠残键携带者；原 V23 投影 ⑤ 逐字迁入）——每卡只跑一次（AddTrait/Heal 返回 null）。
+//   · ExecuteRow：逐目标调用既有唯一原语 HealUnit / ScbApplyAddStats / TsbApplyAddStats / TbApplyTrait；逐字日志 + 计数（_atomRowComposerHealCalls/HealActual/StatHits/TraitHits）。
+//       日志里的 "ta30_chosen" 字样是 v23 内置三原子的既有口径（内置 ta30 适配器专用），新原子请写自己的日志文案。
+// ⛔ 后续并行线不要改本文件（线 A 新原子放自己的 Core 模块 + 自己的槽注册；线 B 目标是新适配器，不改内置 handler）。
+using System;
+using System.Collections.Generic;
+
+namespace RuleEngine
+{
+    public static partial class RuleCore
+    {
+        // ── 内置原子载荷（handler 私有；只读视图交给既有原语）────────────────────────────────────────────────
+        sealed class AtomHealPayload : AtomRowPayload
+        {
+            internal int Amount;
+        }
+
+        sealed class AtomAddStatsPayload : AtomRowPayload
+        {
+            internal int Melee, Ranged, Armour, Health, Expiry;              // Expiry: TbPerm(0) / TbUntilEndOfTurn(1) / TbUntilPlayerTurnStart(2)
+            internal StructuredStatCostBuffRow StatRow;                      // 永久 AddStats 交给 ScbApplyAddStats（限时行 null）
+            internal StructuredTimedStatBuffRow TimedRow;                    // 限时 AddStats 交给 TsbApplyAddStats（永久行 null）
+        }
+
+        sealed class AtomAddTraitPayload : AtomRowPayload
+        {
+            internal int TraitNumber, TraitValue, Expiry;
+            internal string TraitKey;                                        // TbTraitKeyOfNumber 规范键
+            internal StructuredTraitBuffRow TraitRow;                        // 交给 TbApplyTrait
+        }
+
+        /// <summary>内置原子注册（固定顺序 Heal → AddStats → AddTrait；仅由内核初始化调用）。</summary>
+        internal static void AtomComposerRegisterBuiltinAtoms()
+        {
+            AtomComposerRegisterHandler(AtomHealHandler.Instance);
+            AtomComposerRegisterHandler(AtomAddStatsHandler.Instance);
+            AtomComposerRegisterHandler(AtomAddTraitHandler.Instance);
+        }
+
+        // ── truth 严格解码辅助（逐字来自 V23）──────────────────────────────────────────────────────────────
+        /// <summary>活动 BuffDto 时限解码：恰为 永久(五旗全0) / untilEndOfTurn=1 / untilPlayerTurnStart=1 之一；其余三档或组合拒认。返回 null=吻合。</summary>
+        static string AtomRowComposerDecodeExpiry(CardAbilitiesTruth.BuffDto b, out int expiry)
+        {
+            expiry = TbPerm;
+            if (b == null) return "buff 缺席";
+            int eot = b.untilEndOfTurn, pts = b.untilPlayerTurnStart;
+            if (b.untilEnemyTurnStart != 0 || b.untilFollowingPlayerTurnStart != 0 || b.untilNextAttack != 0)
+                return "untilEnemyTurnStart/untilFollowingPlayerTurnStart/untilNextAttack 非零（时限只收 永久/EOT/PTS 三档）";
+            if (eot != 0 && eot != 1) return "untilEndOfTurn=" + eot + "∉{0,1}";
+            if (pts != 0 && pts != 1) return "untilPlayerTurnStart=" + pts + "∉{0,1}";
+            if (eot == 1 && pts == 1) return "untilEndOfTurn 与 untilPlayerTurnStart 同时置位";
+            expiry = eot == 1 ? TbUntilEndOfTurn : (pts == 1 ? TbUntilPlayerTurnStart : TbPerm);
+            return null;
+        }
+
+        /// <summary>活动 AddStats(bt1) 解码：固定 vo0 非负且至少一项>0 的增量、无 trait/cost/random/旗标/文本/附魔；时限 永久/EOT/PTS。返回 null=吻合。</summary>
+        static string AtomRowComposerDecodeAddStats(CardAbilitiesTruth.BuffDto b, out int melee, out int ranged, out int armour, out int health, out int expiry)
+        {
+            melee = ranged = armour = health = 0; expiry = TbPerm;
+            if (b == null) return "buff 缺席";
+            if (b.buffType != 1) return "buffType=" + b.buffType + "≠1(addStats)";
+            if (!AtomCodex145BuffOtherFieldsZero(b)) return "bt1 夹带旗标/文本/附魔（permanentBuff/doNotStack/extrinsic/markOfChaos/…/effectText/enchantment 须全中性）";
+            if (b.trait != 0 || b.traitValue != 0) return "bt1 活动行夹带 trait/traitValue";
+            if (b.meleeAttackValueOptions != 0 || b.rangeAttackValueOptions != 0 || b.armourValueOptions != 0 || b.healthValueOptions != 0) return "bt1 动态取值选项≠0（只收固定值）";
+            if (b.costChange != 0 || b.costValueOptions != 0 || b.randomValueChange != 0) return "bt1 夹带 cost/random";
+            int ex; string ew = AtomRowComposerDecodeExpiry(b, out ex);
+            if (ew != null) return "bt1 " + ew;
+            expiry = ex;
+            melee = b.meleeAttackChange; ranged = b.rangeAttackChange; armour = b.armourChange; health = b.healthChange;
+            if (melee < 0 || ranged < 0 || armour < 0 || health < 0) return "bt1 负增量不归本 composer（只收增益）";
+            if (melee == 0 && ranged == 0 && armour == 0 && health == 0) return "bt1 全零增量";
+            return null;
+        }
+
+        /// <summary>活动 AddTrait(bt3) 解码：已映射 trait>0、数值词 tv>0 / 纯存在词 tv=0、旗标中性、时限 永久/EOT/PTS；四属性增量是休眠残键（要求非负，只入闸/投影）。返回 null=吻合。</summary>
+        static string AtomRowComposerDecodeAddTrait(CardAbilitiesTruth.BuffDto b, out int traitNumber, out int traitValue, out int expiry, out int dormantMelee, out int dormantRanged, out int dormantArmour, out int dormantHealth)
+        {
+            traitNumber = traitValue = 0; expiry = TbPerm; dormantMelee = dormantRanged = dormantArmour = dormantHealth = 0;
+            if (b == null) return "buff 缺席";
+            if (b.buffType != 3) return "buffType=" + b.buffType + "≠3(addTrait)";
+            if (!AtomCodex145BuffOtherFieldsZero(b)) return "bt3 夹带旗标/文本/附魔（doNotStack/permanentBuff/extrinsic/markOfChaos/…/effectText/enchantment 须全中性）";
+            if (b.meleeAttackValueOptions != 0 || b.rangeAttackValueOptions != 0 || b.armourValueOptions != 0 || b.healthValueOptions != 0) return "bt3 动态属性选项≠0（休眠属性残键只收固定常数）";
+            if (b.costChange != 0 || b.costValueOptions != 0 || b.randomValueChange != 0) return "bt3 夹带 cost/random";
+            int ex; string ew = AtomRowComposerDecodeExpiry(b, out ex);
+            if (ew != null) return "bt3 " + ew;
+            expiry = ex;
+            int tn = b.trait, tv = b.traitValue;
+            if (tn <= 0) return "bt3 trait=" + tn + "≤0";
+            string key = TbTraitKeyOfNumber(tn);
+            if (string.IsNullOrEmpty(key)) return "bt3 trait=" + tn + " 未映射（TbTraitKeyOfNumber=null）";
+            if (TbIsValuedTrait(key)) { if (tv <= 0) return "bt3 数值词 " + key + "(" + tn + ") traitValue=" + tv + "≤0"; }
+            else { if (tv != 0) return "bt3 纯存在词 " + key + "(" + tn + ") traitValue=" + tv + "≠0"; }
+            int dm = b.meleeAttackChange, dr = b.rangeAttackChange, da = b.armourChange, dh = b.healthChange;
+            if (dm < 0 || dr < 0 || da < 0 || dh < 0) return "bt3 休眠属性残键出现负增量（本 composer 只收非负残键）";
+            traitNumber = tn; traitValue = tv; dormantMelee = dm; dormantRanged = dr; dormantArmour = da; dormantHealth = dh;
+            return null;
+        }
+
+        /// <summary>ca20 行休眠 buff 残键解码：只认「本身可按 AddStats 或 AddTrait 活动解码器严格解码」的残形；只入闸/快照/投影，⛔ 绝不施加。</summary>
+        static string AtomRowComposerDecodeDormantBuff(CardAbilitiesTruth.BuffDto b, out int buffType, out int traitNumber, out int traitValue, out int melee, out int ranged, out int armour, out int health, out int expiry)
+        {
+            buffType = traitNumber = traitValue = melee = ranged = armour = health = 0; expiry = TbPerm;
+            if (b == null) return "buff 缺席";
+            if (b.buffType == 1)
+            {
+                int dm, dr, da, dh, dex; string w = AtomRowComposerDecodeAddStats(b, out dm, out dr, out da, out dh, out dex);
+                if (w != null) return "ca20 休眠 buff(bt1) 不在封闭残形：" + w;
+                buffType = 1; melee = dm; ranged = dr; armour = da; health = dh; expiry = dex; return null;
+            }
+            if (b.buffType == 3)
+            {
+                int tn, tv, dex, dm, dr, da, dh; string w = AtomRowComposerDecodeAddTrait(b, out tn, out tv, out dex, out dm, out dr, out da, out dh);
+                if (w != null) return "ca20 休眠 buff(bt3) 不在封闭残形：" + w;
+                buffType = 3; traitNumber = tn; traitValue = tv; melee = dm; ranged = dr; armour = da; health = dh; expiry = dex; return null;
+            }
+            return "ca20 休眠 buff buffType=" + b.buffType + " 不在已核残键形状 {bt1 addStats, bt3 addTrait}";
+        }
+
+        /// <summary>内置三原子的 truth 行前置闸（旧 V23 通用行闸迁入：修饰 + 兄弟载荷中性）。仅 buff/heal（本行活性块）由各 handler 自行解码；
+        /// 其余 payload 兄弟块 (damage / handBuff / manaBuff / summon) 若由新原子认领，须由新 handler 先于内置 handler 认领其 ca 并在自己模块内解码（内置 handler 只认 ca20/ca30）。</summary>
+        static string AtomBuiltinRowPreambleWhy(CardAbilitiesTruth.LogicDto lg)
+        {
+            if (lg.playersAffected != 0) return "playersAffected=" + lg.playersAffected + "≠0";
+            if (lg.furtherMultiplier != 0) return "furtherMultiplier=" + lg.furtherMultiplier + "≠0";
+            if (lg.chanceOfHappening != 0) return "chanceOfHappening=" + lg.chanceOfHappening + "≠0（概率/随机不归本 composer）";
+            if (lg.checkIfCasterInPlay != 0) return "checkIfCasterInPlay≠0";
+            if (!AtomRowComposerCriteriaStrictNeutral(lg.multiplier)) return "multiplier 非缺席（动态倍率/重复不归本 composer）";
+            if (!PilotTruthDamageNeutral(lg.damage)) return "damage 非中性（伤害不归本 composer）";
+            if (!AtomRowComposerHandBuffNeutral(lg.handBuff) || !PilotTruthManaNeutral(lg.manaBuff)) return "handBuff/manaBuff 非中性";
+            if (!PilotTruthSummonNeutral(lg.summon)) return "summon 非中性";
+            return null;
+        }
+
+        /// <summary>ca30 buffOthers 的休眠 heal 残键闸（只认固定正等值 vo0；只入闸/投影，⛔ 不二次治疗）。返回 null=吻合/中性；dormantHeal=残键额。</summary>
+        static string AtomBuiltinDormantHealWhy(CardAbilitiesTruth.LogicDto lg, out int dormantHeal)
+        {
+            dormantHeal = 0;
+            if (lg.heal == null || PilotTruthHealNeutral(lg.heal)) return null;
+            if (lg.heal.valueOptions != 0 || lg.heal.minValue <= 0 || lg.heal.minValue != lg.heal.maxValue) return "buffOthers 夹带非白名单休眠 heal（只认固定正等值 vo0）";
+            dormantHeal = lg.heal.minValue;
+            return null;
+        }
+
+        // ── 运行期投影（handler 所有）──────────────────────────────────────────────────────────────────────
+        /// <summary>abilityHeal 投影列核对（行级）：运行期 abilityHeal 只落 chosenAbility==20 且 heal 非中性行；truth 该行非 ca20 固定治疗读点 ⇒ 运行期必须为空。
+        /// 内置三 handler 都调用本函数（Heal 行验等值；AddStats/AddTrait 行验该列必须为空），与原 V23 ④ 的 heal 分支逐字一致。</summary>
+        internal static string AtomBuiltinRuntimeRowHealColumnWhy(CardDef card, CardAbilitiesTruth.CardDto tc, int ai, int li)
+        {
+            bool truthHas = tc != null && tc.abilities != null && ai >= 0 && ai < tc.abilities.Length && tc.abilities[ai] != null && tc.abilities[ai].logic != null && li >= 0 && li < tc.abilities[ai].logic.Length && tc.abilities[ai].logic[li] != null;
+            bool healExpected = truthHas && tc.abilities[ai].logic[li].chosenAbility == 20 && tc.abilities[ai].logic[li].heal != null && !PilotTruthHealNeutral(tc.abilities[ai].logic[li].heal);
+            var rh = card.AbilityHealAt(ai, li);
+            if (!healExpected) { if (rh != null) return "runtime abilityHeal(" + ai + "," + li + ") 非空（truth 该行非 ca20 固定治疗读点）"; }
+            else
+            {
+                var h = tc.abilities[ai].logic[li].heal;
+                if (rh == null || rh.Ab != ai || rh.Lg != li || rh.Min != h.minValue || rh.Max != h.maxValue || rh.ValueOptions != h.valueOptions)
+                    return "runtime abilityHeal(" + ai + "," + li + ") 与 truth heal 投影不一致";
+            }
+            return null;
+        }
+
+        /// <summary>整卡 abilityBuffs 旁表审计（原 V23 投影 ⑤ 逐字）：truth 每行非中性 buff（含 ca20 休眠残键 / bt3 休眠属性残键携带者）在运行期旁表恰一行且逐格相等；只投影不施加。</summary>
+        internal static string AtomBuiltinRuntimeBuffsTableWhy(CardDef card, CardAbilitiesTruth.CardDto tc)
+        {
+            var buffs = CardDatabase.AbilityBuffsOf(card);
+            if (buffs == null) return "runtime abilityBuffs 未知（旧表）";
+            int eb = 0;
+            var seen = new bool[buffs.Count];
+            for (int ai = 0; ai < tc.abilities.Length; ai++)
+            {
+                var ab2 = tc.abilities[ai];
+                for (int li = 0; li < ab2.logic.Length; li++)
+                {
+                    var lg = ab2.logic[li];
+                    bool nn = lg.buff != null && !PilotTruthBuffNeutral(lg.buff);
+                    if (nn) eb++;
+                    int found = -1;
+                    for (int k = 0; k < buffs.Count; k++) { var b = buffs[k]; if (b != null && b.Ab == ai && b.Lg == li) { found = k; break; } }
+                    if (!nn) { if (found >= 0) return "runtime abilityBuffs 多出 (" + ai + "," + li + ")（truth 该行 buff 中性）"; continue; }
+                    if (found < 0) return "runtime abilityBuffs 缺 truth(" + ai + "," + li + ")";
+                    string bw = AtomSingleAddTraitRuntimeDormantBuffWhy(buffs[found], ai, li, lg.buff);
+                    if (bw != null) return "v23 " + bw;
+                    seen[found] = true;
+                }
+            }
+            if (buffs.Count != eb) return "runtime abilityBuffs 行数=" + buffs.Count + "≠truth 非中性 buff " + eb;
+            for (int k = 0; k < seen.Length; k++) if (!seen[k]) return "runtime abilityBuffs[" + k + "] 无对应 truth 行";
+            return null;
+        }
+
+        // ════════════════════════════════════════════════════════════════════════════════════════════════════
+        //  内置原子 1 · Heal（ca20 doHeal：ta30_chosen，固定 vo0 min==max>0 → HealUnit(ctx,target,amount,false)）
+        // ════════════════════════════════════════════════════════════════════════════════════════════════════
+        internal sealed class AtomHealHandler : AtomRowHandler
+        {
+            internal static readonly AtomHealHandler Instance = new AtomHealHandler();
+            AtomHealHandler() { }
+
+            internal override string Kind { get { return AtomRowComposerKindHeal; } }
+            internal override TargetPayloadRole TargetRole { get { return TargetPayloadRole.Heal; } }
+
+            internal override AtomRowDecodeOutcome TryDecodeRow(AtomRowDecodeContext dc, AtomRowComposerRowPlan row, out string why)
+            {
+                why = null;
+                var lg = row.Logic;
+                if (lg.chosenAbility != 20) return AtomRowDecodeOutcome.NotMine;
+                string pw = AtomBuiltinRowPreambleWhy(lg);
+                if (pw != null) { why = pw; return AtomRowDecodeOutcome.Rejected; }
+                if (dc.Target == null || dc.Target.Subject != AtomRowTargetSubject.Unit) { why = "ca20 doHeal 只收单位目标行（当前目标适配器 " + (dc.Target != null ? dc.Target.Shape : "null") + "）"; return AtomRowDecodeOutcome.Rejected; }
+                // ca20 doHeal：只读 healCriteria（固定 vo0 min==max>0）；同行 buff 是 ca20 不读残键（只认严格可解码残形）。
+                var h = lg.heal;
+                if (h == null || h.valueOptions != 0 || h.minValue <= 0 || h.minValue != h.maxValue) { why = "ca20 doHeal heal 非固定正等值 vo0"; return AtomRowDecodeOutcome.Rejected; }
+                if (lg.buff != null && !PilotTruthBuffNeutral(lg.buff))
+                {
+                    int bt, tn, tv, dm, dr, da, dh, dex;
+                    string dw = AtomRowComposerDecodeDormantBuff(lg.buff, out bt, out tn, out tv, out dm, out dr, out da, out dh, out dex);
+                    if (dw != null) { why = dw; return AtomRowDecodeOutcome.Rejected; }
+                    var d = row.Dormant;
+                    d.BuffType = bt; d.BuffTrait = tn; d.BuffTraitValue = tv; d.BuffMelee = dm; d.BuffRanged = dr; d.BuffArmour = da; d.BuffHealth = dh; d.BuffExpiry = dex;
+                }
+                row.Payload = new AtomHealPayload { Amount = h.minValue };
+                return AtomRowDecodeOutcome.Accepted;
+            }
+
+            internal override string RuntimeProjectionWhy(AtomRowProjectionContext pc)
+            {
+                if (pc == null || pc.Card == null || pc.Truth == null) return "runtime abilityHeal 核对上下文为空";
+                return AtomBuiltinRuntimeRowHealColumnWhy(pc.Card, pc.Truth, pc.AbilityIndex, pc.LogicIndex);
+            }
+
+            internal override int ExecuteRow(AtomRowExecuteContext ec)
+            {
+                var st = ec.Step; var payload = (AtomHealPayload)st.Payload; int amount = payload.Amount;
+                var ctx = ec.Ctx; var targets = ec.Targets; string by = ec.By;
+                int declared = 0, stepActual = 0, stepHits = 0;
+                for (int k = 0; k < targets.Count; k++)
+                {
+                    var t = targets[k];
+                    if (t == null) continue;
+                    _atomRowComposerHealCalls++;
+                    int before = t.Health;
+                    int actual = HealUnit(ctx, t, amount, false);
+                    declared += amount;
+                    stepActual += actual;
+                    if (actual > 0) { _atomRowComposerHealActual += actual; stepHits++; }
+                    ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca20 doHeal 固定 " + amount + "（ta30_chosen 点定目标）⇒ HealUnit 声明 " + amount + " 实际治疗=" + actual + "（Health " + before + "/" + t.MaxHealth + "→" + t.Health + "/" + t.MaxHealth + (t.IsRemnant ? "（残骸）" : "") + "）");
+                }
+                ctx.Log(by + "：ca20 doHeal 固定治疗 " + amount + " · ta30_chosen 点定 chosen · ca20 只读 healCriteria（vo0 固定不掷骰）⇒ 目标 " + targets.Count + " 个 · 成功回血 " + stepHits + " · 声明总量 " + declared + " · 实际治疗=" + stepActual + "（休眠残键只入闸/投影、⛔不施放）；计数[" + AtomRowComposerCountersText() + "]");
+                return stepHits;
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════════════════════════════════════════════
+        //  内置原子 2 · AddStats（ca30 buffOthers · bt1 addStats：固定非负正增量，永久 Scb / EOT·PTS Tsb）
+        // ════════════════════════════════════════════════════════════════════════════════════════════════════
+        internal sealed class AtomAddStatsHandler : AtomRowHandler
+        {
+            internal static readonly AtomAddStatsHandler Instance = new AtomAddStatsHandler();
+            AtomAddStatsHandler() { }
+
+            internal override string Kind { get { return AtomRowComposerKindAddStats; } }
+
+            internal override AtomRowDecodeOutcome TryDecodeRow(AtomRowDecodeContext dc, AtomRowComposerRowPlan row, out string why)
+            {
+                why = null;
+                var lg = row.Logic;
+                if (lg.chosenAbility != 30) return AtomRowDecodeOutcome.NotMine;
+                string pw = AtomBuiltinRowPreambleWhy(lg);
+                if (pw != null) { why = pw; return AtomRowDecodeOutcome.Rejected; }
+                // ca30 buffOthers：只读 buffEffect；同行 heal 是 ca30 不读残键（只认固定正等值 vo0，只入闸/投影）。
+                if (lg.buff == null || PilotTruthBuffNeutral(lg.buff)) { why = "buffOthers buff 缺席/中性"; return AtomRowDecodeOutcome.Rejected; }
+                int dormantHeal; string hw = AtomBuiltinDormantHealWhy(lg, out dormantHeal);
+                if (hw != null) { why = hw; return AtomRowDecodeOutcome.Rejected; }
+                var b = lg.buff;
+                if (b.buffType != 1) return AtomRowDecodeOutcome.NotMine;   // bt1 归本 handler；其它 buffType 交后续 handler（bt3 → AddTrait）
+                int m, r, a, hp, ex; string dw = AtomRowComposerDecodeAddStats(b, out m, out r, out a, out hp, out ex);
+                if (dw != null) { why = "buffOthers " + dw; return AtomRowDecodeOutcome.Rejected; }
+                if (dc.Target == null || dc.Target.Subject != AtomRowTargetSubject.Unit) { why = "ca30 buffOthers addStats 只收单位目标行（当前目标适配器 " + (dc.Target != null ? dc.Target.Shape : "null") + "）"; return AtomRowDecodeOutcome.Rejected; }
+                var c = lg.targetCriteria;
+                string cid = dc.CardId; string display = dc.DisplayName;
+                int ta = dc.Target.Ta;
+                var payload = new AtomAddStatsPayload { Melee = m, Ranged = r, Armour = a, Health = hp, Expiry = ex };
+                if (ex == TbPerm)
+                {
+                    payload.StatRow = new StructuredStatCostBuffRow
+                    {
+                        CardId = cid, TriggerNumber = 0, Keyword = null, Ca = 30, Pa = 0, Melee = m, Ranged = r, Armour = a, Health = hp,
+                        Ta = ta, FriendlyUnits = c.friendlyUnits, EnemyUnits = c.enemyUnits, IncludeHero = c.includeHero, IncludeMinions = c.includeMinions, IncludeSelf = c.includeSelf,
+                        KeywordFilter = c.keywordFilter, TraitsFilter = c.traitsFilter,
+                    };
+                }
+                else
+                {
+                    payload.TimedRow = new StructuredTimedStatBuffRow
+                    {
+                        CardId = cid, Name = display, Tactic = true, Keyword = null, TriggerNumber = 0, Ca = 30, Pa = 0, Melee = m, Ranged = r, Armour = a, Health = hp,
+                        Expiry = ex == TbUntilEndOfTurn ? TtbUntilEndOfTurn : TtbUntilPlayerTurnStart,
+                        Ta = ta, FriendlyUnits = c.friendlyUnits, EnemyUnits = c.enemyUnits, IncludeHero = c.includeHero, IncludeMinions = c.includeMinions, IncludeSelf = c.includeSelf,
+                        KeywordFilter = c.keywordFilter, TraitsFilter = c.traitsFilter,
+                    };
+                }
+                row.Dormant.HealAmount = dormantHeal;
+                row.Payload = payload;
+                return AtomRowDecodeOutcome.Accepted;
+            }
+
+            internal override string RuntimeProjectionWhy(AtomRowProjectionContext pc)
+            {
+                if (pc == null || pc.Card == null || pc.Truth == null) return "runtime abilityHeal 核对上下文为空";
+                return AtomBuiltinRuntimeRowHealColumnWhy(pc.Card, pc.Truth, pc.AbilityIndex, pc.LogicIndex);
+            }
+
+            /// <summary>整卡投影钩：内置 AddStats 兼管 abilityBuffs 旁表审计（含其它行的休眠残键；与原 V23 投影 ⑤ 逐字一致）。</summary>
+            internal override string RuntimeCardProjectionWhy(AtomRowCardProjectionContext pc)
+            {
+                if (pc == null || pc.Card == null || pc.Truth == null || pc.Truth.abilities == null) return "内部 truth/steps 为空";
+                return AtomBuiltinRuntimeBuffsTableWhy(pc.Card, pc.Truth);
+            }
+
+            internal override int ExecuteRow(AtomRowExecuteContext ec)
+            {
+                var st = ec.Step; var payload = (AtomAddStatsPayload)st.Payload;
+                var ctx = ec.Ctx; var targets = ec.Targets; string by = ec.By;
+                int stepHits = 0;
+                bool timed = payload.Expiry != TbPerm;
+                string expiryLabel = payload.Expiry == TbUntilEndOfTurn ? "untilEndOfTurn(本回合末撤)" : (payload.Expiry == TbUntilPlayerTurnStart ? "untilPlayerTurnStart(施放者下个回合开始撤)" : "永久");
+                for (int k = 0; k < targets.Count; k++)
+                {
+                    var t = targets[k];
+                    if (t == null) continue;
+                    int atk0 = t.Attack, rng0 = t.RangedAttack, arm0 = t.Armor, hp0 = t.Health, mhp0 = t.MaxHealth;
+                    int tb0 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
+                    bool ok = timed ? TsbApplyAddStats(ctx, t, payload.TimedRow, ec.Owner, ec.CastToken, by) : ScbApplyAddStats(ctx, t, payload.StatRow, 1, by);
+                    int tb1 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
+                    if (ok) { _atomRowComposerStatHits++; stepHits++; }
+                    ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca30 buffOthers " + expiryLabel + " addStats melee+" + payload.Melee + " ranged+" + payload.Ranged + " armour+" + payload.Armour + " health+" + payload.Health + " ⇒ " + (ok ? "已施加" : "未施加（已死/残骸/无可变属性等）") + " atk " + atk0 + "→" + t.Attack + " rng " + rng0 + "→" + t.RangedAttack + " arm " + arm0 + "→" + t.Armor + " hp " + hp0 + "/" + mhp0 + "→" + t.Health + "/" + t.MaxHealth + (timed ? " TempBuffs " + tb0 + "→" + tb1 + " src=" + ec.CastToken : " 永久无 TempBuff") + "（唯一原语 " + (timed ? "TsbApplyAddStats" : "ScbApplyAddStats") + "）");
+                }
+                ctx.Log(by + "：ca30 buffOthers " + expiryLabel + " addStats（ta30_chosen · 固定值 fold=1 · 休眠残键只入闸/投影、⛔不施放）⇒ 目标 " + targets.Count + " 个 · 成功 " + stepHits + "；计数[" + AtomRowComposerCountersText() + "]");
+                return stepHits;
+            }
+        }
+
+        // ════════════════════════════════════════════════════════════════════════════════════════════════════
+        //  内置原子 3 · AddTrait（ca30 buffOthers · bt3 addTrait：已映射 trait，永久·EOT·PTS → TbApplyTrait）
+        // ════════════════════════════════════════════════════════════════════════════════════════════════════
+        internal sealed class AtomAddTraitHandler : AtomRowHandler
+        {
+            internal static readonly AtomAddTraitHandler Instance = new AtomAddTraitHandler();
+            AtomAddTraitHandler() { }
+
+            internal override string Kind { get { return AtomRowComposerKindAddTrait; } }
+
+            internal override AtomRowDecodeOutcome TryDecodeRow(AtomRowDecodeContext dc, AtomRowComposerRowPlan row, out string why)
+            {
+                why = null;
+                var lg = row.Logic;
+                if (lg.chosenAbility != 30) return AtomRowDecodeOutcome.NotMine;
+                string pw = AtomBuiltinRowPreambleWhy(lg);
+                if (pw != null) { why = pw; return AtomRowDecodeOutcome.Rejected; }
+                if (lg.buff == null || PilotTruthBuffNeutral(lg.buff)) { why = "buffOthers buff 缺席/中性"; return AtomRowDecodeOutcome.Rejected; }
+                int dormantHeal; string hw = AtomBuiltinDormantHealWhy(lg, out dormantHeal);
+                if (hw != null) { why = hw; return AtomRowDecodeOutcome.Rejected; }
+                var b = lg.buff;
+                if (b.buffType != 3) return AtomRowDecodeOutcome.NotMine;   // bt3 归本 handler（bt1 已由 AddStats 先认领）
+                int tn, tv, ex, dm, dr, da, dh; string dw = AtomRowComposerDecodeAddTrait(b, out tn, out tv, out ex, out dm, out dr, out da, out dh);
+                if (dw != null) { why = "buffOthers " + dw; return AtomRowDecodeOutcome.Rejected; }
+                if (dc.Target == null || dc.Target.Subject != AtomRowTargetSubject.Unit) { why = "ca30 buffOthers addTrait 只收单位目标行（当前目标适配器 " + (dc.Target != null ? dc.Target.Shape : "null") + "）"; return AtomRowDecodeOutcome.Rejected; }
+                string key = TbTraitKeyOfNumber(tn);
+                var c = lg.targetCriteria;
+                string cid = dc.CardId; string display = dc.DisplayName;
+                int ta = dc.Target.Ta;
+                var payload = new AtomAddTraitPayload
+                {
+                    TraitNumber = tn, TraitValue = tv, TraitKey = key, Expiry = ex,
+                    TraitRow = new StructuredTraitBuffRow
+                    {
+                        CardId = cid, Name = display, Tactic = true, Keyword = null, TriggerNumber = 0, Ca = 30, Pa = 0, TraitNumber = tn, TraitValue = tv, Expiry = ex,
+                        Ta = ta, FriendlyUnits = c.friendlyUnits, EnemyUnits = c.enemyUnits, IncludeHero = c.includeHero, IncludeMinions = c.includeMinions, IncludeSelf = c.includeSelf,
+                        KeywordFilter = c.keywordFilter, TraitsFilter = c.traitsFilter, ExcludeTrait = c.excludeTrait, MaxTargets = c.maxTargets, TargetSelectMethod = c.targetSelectMethod,
+                    },
+                };
+                // 休眠残键：ca30 bt3 活动 buff 的属性增量（UM42 行0 ranged+2 等）与同行休眠 heal（ASH50 行1 heal5）只入闸/快照/投影。
+                var d = row.Dormant;
+                d.BuffType = 3; d.BuffTrait = tn; d.BuffTraitValue = tv; d.BuffMelee = dm; d.BuffRanged = dr; d.BuffArmour = da; d.BuffHealth = dh; d.BuffExpiry = ex;
+                d.HealAmount = dormantHeal;
+                row.Payload = payload;
+                return AtomRowDecodeOutcome.Accepted;
+            }
+
+            internal override string RuntimeProjectionWhy(AtomRowProjectionContext pc)
+            {
+                if (pc == null || pc.Card == null || pc.Truth == null) return "runtime abilityHeal 核对上下文为空";
+                return AtomBuiltinRuntimeRowHealColumnWhy(pc.Card, pc.Truth, pc.AbilityIndex, pc.LogicIndex);
+            }
+
+            internal override int ExecuteRow(AtomRowExecuteContext ec)
+            {
+                var st = ec.Step; var payload = (AtomAddTraitPayload)st.Payload;
+                var ctx = ec.Ctx; var targets = ec.Targets; string by = ec.By;
+                int stepHits = 0;
+                string keyword = payload.TraitKey ?? TbTraitKeyOfNumber(payload.TraitNumber) ?? "?";
+                int writeVal = TbInternalValue(payload.TraitValue);
+                int timingBits = TbTimingBits(payload.Expiry);
+                bool timed = payload.Expiry != TbPerm;
+                string expiryLabel = payload.Expiry == TbUntilEndOfTurn ? "untilEndOfTurn(本回合末撤)" : (payload.Expiry == TbUntilPlayerTurnStart ? "untilPlayerTurnStart(施放者下个回合开始撤)" : "永久");
+                for (int k = 0; k < targets.Count; k++)
+                {
+                    var t = targets[k];
+                    if (t == null) continue;
+                    int kv0 = t.KwValue(keyword), tb0 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
+                    bool ok = TbApplyTrait(ctx, t, payload.TraitRow, ec.Owner, ec.SourceName, by);
+                    int kv1 = t.KwValue(keyword), tb1 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
+                    if (ok) { _atomRowComposerTraitHits++; stepHits++; }
+                    ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca30 buffOthers addTrait(3) " + keyword + "(" + payload.TraitNumber + ") traitValue=" + payload.TraitValue + "（写入层数 " + writeVal + "）" + expiryLabel + " ⇒ " + (ok ? "已施加" : "未施加（已死/残骸/拒收等）") + " KwValue " + kv0 + "→" + kv1 + (timed ? " 限时TempBuff " + tb0 + "→" + tb1 + " timingBits=" + timingBits : " 永久无 TempBuff") + "（唯一原语 TbApplyTrait）");
+                }
+                ctx.Log(by + "：ca30 buffOthers " + expiryLabel + " addTrait(3) " + keyword + "(" + payload.TraitNumber + ") traitValue=" + payload.TraitValue + "（写入层数 " + writeVal + " · ta30_chosen · 休眠属性残键只入闸/投影、⛔不施加）⇒ 目标 " + targets.Count + " 个 · 成功 " + stepHits + "；计数[" + AtomRowComposerCountersText() + "]");
+                return stepHits;
+            }
+        }
+    }
+}

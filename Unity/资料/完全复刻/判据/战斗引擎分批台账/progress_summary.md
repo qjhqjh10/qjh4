@@ -7,43 +7,43 @@
 
 | row_status（行级现状） | 行数 | 占1814 | 口径 |
 |---|---|---|---|
-| 已实现(Editor绿) | 557 | 30.71% | 当前有确认非正文owner且Editor断言绿的基线行（白名单+主动直派）；仅实现级 |
-| 未开工(待批) | 1247 | 68.74% | 尚无确认的结构化/直派owner，待所属批实现；不等于已确认bug |
+| 已实现(Editor绿) | 571 | 31.48% | 当前有确认非正文owner且Editor断言绿的基线行（白名单+主动直派）；仅实现级 |
+| 未开工(待批) | 1233 | 67.97% | 尚无确认的结构化/直派owner，待所属批实现；不等于已确认bug |
 | 免测（证据） | 10 | 0.55% | 有证据归档为免测；须带evidence_id |
 | 合计 | 1814 | 100.00% | 官方1129张的normal/active/alt truth行；不含13张自设计、不含39环境卡 |
 
-- **已实现(Editor绿) = 557 / 1814（30.71%）**，全部为官方行，按上下文：active=36、normal=521。
-  - 来源落点：confirmed_gap=1、dedicated_direct_active_ca320=1、dedicated_direct_active_ca462=31、fallback_dedicated_ca50_text_empty=1、structured_data_driven_whitelist=15、unknown_generic_text_main=504、unknown_legacy_active_ops=4。
+- **已实现(Editor绿) = 571 / 1814（31.48%）**，全部为官方行，按上下文：active=36、normal=535。
+  - 来源落点：confirmed_gap=1、dedicated_direct_active_ca320=1、dedicated_direct_active_ca462=31、fallback_dedicated_ca50_text_empty=1、structured_data_driven_whitelist=15、unknown_generic_text_main=518、unknown_legacy_active_ops=4。
 - 其中白名单结构化15行分布在 B06 2 / B08 8 / B09 5；主动直派32行全在 B11（ca462 31 + ca320 1）。**47行是“已确认非正文owner”的窄口径**：条件性ca50兜底1行（B07，GSC45 ab0/lg1，Editor B123_E1 35/0只证该路）初始仍记`未开工(待批)`、计入下方1766，不计入47；“ca3仅表现待核”10行同样仍记`未开工(待批)`，未先当免测。
 - GAP登记 = 0 行（无）；对应issue：无。
 - **批验收通过（代理验收） = 0 行；当前没有任何批/行被台账记为批验收通过。** Editor 全量宿主回归最新已复跑 **17368/17368**（会话494最终树，含原子引擎v1–v3 与 GOF79/Unstable81/Pray655，见 EV-494-RULEENGINE-FULL；B00初始基线为17349/17349）——它是宿主回归基线，不是原版动态对拍，也不是全卡正确率。
-- 未开工行占比 68.74% 只描述“尚无确认结构化owner”，不表示这些行今天在游戏里全部失效；旧正文路可能部分能跑，但未以原版truth为唯一owner，未计入实现/验收分子。
+- 未开工行占比 67.97% 只描述“尚无确认结构化owner”，不表示这些行今天在游戏里全部失效；旧正文路可能部分能跑，但未以原版truth为唯一owner，未计入实现/验收分子。
 
 ## 二、卡级派生状态（由逐行现状聚合，不另存、不手工改）
 
 | 卡级派生状态 | 卡数 | 占1142 | 口径 |
 |---|---|---|---|
-| 已实现(Editor绿) | 341 | 29.86% | 官方卡且其全部truth行均`已实现(Editor绿)`（仅实现级；未批验收，仍需过B15静态层/批验收） |
+| 已实现(Editor绿) | 348 | 30.47% | 官方卡且其全部truth行均`已实现(Editor绿)`（仅实现级；未批验收，仍需过B15静态层/批验收） |
 | 部分已实现 | 122 | 10.68% | 官方卡既有已实现(Editor绿)行又有未开工行；任何一行未闭环，整卡不得为完成 |
-| 未开工(待批) | 573 | 50.18% | 官方legacy_generic_fallback卡，全部行未开工（路由级主路判定，不表示卡内没有已实现行以外的贴片） |
+| 未开工(待批) | 566 | 49.56% | 官方legacy_generic_fallback卡，全部行未开工（路由级主路判定，不表示卡内没有已实现行以外的贴片） |
 | 免测 | 85 | 7.44% | 官方85张无任何效果树的白板/关键词单位：免的是truth效果行实现；不等于整卡免验，仍待B15静态层与自然局回归 |
 | 自设计扩展(单列) | 13 | 1.14% | 🔶TRANSFORM_* 13张自设计，不进官方分子分母、不计原版完成度 |
 | 其他（见行台账） | 8 | 0.70% | 见行台账 |
 | 合计 | 1142 | 100.00% | 1142 = 官方1129（可见1005+隐藏124）+ 自设计13 |
 
-- 官方1129卡口径（可见1005与隐藏124分开、同权重；对外两套都报）：全行`已实现(Editor绿)` **341** 张、部分已实现 **122** 张、全未开工 **573** 张、GAP登记 **0** 张、免测 **85** 张。官方卡的批验收通过/整卡验收通过均为 **0** 张（B15静态层未建、无批验收证据）。
-- 全行Editor绿341张：1bfe0893592c9dd40bed8d68d5d2b516、4d4b9170663891f488c0e96ee8e55ba1、4eec3b13d157dae48b14ed412169e692、507f79fa60945d04e93fe806aca912b7、5b5425f6e2848b449807bd1643d0d936、67adbc7f7bce2bd4c8f6937fab3134e5、684196db974ab254090f39ef6e89868c、6ba4b132d24528844a86304f8ce67833、6e4f9040e8cc59641a32f29e33ea4cbc、6e6d14006d8e9514b83a6c99e572081c、70199b6f183ec364082ca16e62f3d0cb、7693f2b21b2f85644b739da990bc2216、7831725387c8a774dbdf5b6492d928e0、7a01882fe4610244292d16b15f4b873e、9215799995ff7a941b14737e27021032、9238c27730a0c424288d46ed0f4a742c、98cd4c021d615174aba88df6012219c4、98d3c65702746b04baf7f5ead1a9e507、AM1、AM14、AM19、AM25、AM26、AM27、AM29、AM32、AM37、AM40、AM41、AM42、AM45、AM46、AM5、AM50、AM51、AM53、AM57、AM6、AM61、AM67、AM7、AM71、AM74、ASH13、ASH14、ASH15、ASH16、ASH19、ASH20、ASH29、ASH32、ASH33、ASH35、ASH37、ASH40、ASH42、ASH43、ASH45、ASH47、ASH51、ASH55、ASH65、ASH66、ASH67、ASH69、ASH70、ASH73、ASH77、ASH8、ASH83、BL14、BL15、BL18、BL20、BL22、BL23、BL31、BL42、BL50、BL53、BL54、BL62、BL66、BL68、BL70、BL71、BL73、BL75、DA10、DA17、DA21、DA24、DA26、DA30、DA31、DA35、DA4、DA47、DA50、DA53、DA54、DA55、DA6、DA60、DA61、DA67、DA69、DA8、DA9、EC11、EC13、EC14、EC16、EC18、EC19、EC2、EC21、EC24、EC25、EC32、EC34、EC35、EC43、EC5、EC53、EC6、EC7、EC8、GOF10、GOF101、GOF14、GOF18、GOF23、GOF25、GOF31、GOF33、GOF37、GOF40、GOF42、GOF45、GOF47、GOF58、GOF60、GOF61、GOF62、GOF63、GOF64、GOF65、GOF66、GOF67、GOF7、GOF70、GOF71、GOF72、GOF78、GOF79、GOF81、GOF83、GOF89、GOF9、GOF92、GOF97、GOF98、GSC11、GSC18、GSC20、GSC21、GSC23、GSC24、GSC25、GSC28、GSC31、GSC32、GSC38、GSC42、GSC43、GSC45、GSC54、GSC57、GSC58、GSC6、GSC63、GSC67、GSC69、GSC9、SAU1、SAU13、SAU15、SAU17、SAU2、SAU24、SAU25、SAU26、SAU28、SAU29、SAU3、SAU34、SAU38、SAU42、SAU44、SAU51、SAU52、SAU54、SAU6、SAU60、SAU65、SAU67、SAU69、SAU72、SAU73、SAU9、SOR14、SOR21、SOR27、SOR32、SOR33、SOR40、SOR41、SOR43、SW10、SW12、SW13、SW22、SW25、SW27、SW28、SW30、SW37、SW39、SW4、SW45、SW50、SW52、SW54、SW55、SW6、TAU10、TAU12、TAU15、TAU18、TAU20、TAU21、TAU33、TAU35、TAU36、TAU37、TAU38、TAU39、TAU41、TAU42、TAU43、TAU44、TAU46、TAU49、TAU50、TAU52、TAU53、TAU54、TAU55、TAU67、TAU69、TAU7、TAU71、TAU72、TAU73、TAU74、TAU9、TL11、TL14、TL17、TL22、TL23、TL25、TL26、TL27、TL28、TL31、TL32、TL33、TL39、TL41、TL42、TL44、TL48、TL51、TL54、TL63、TL64、TL73、UM1、UM100、UM107、UM11、UM13、UM16、UM17、UM2、UM21、UM22、UM23、UM24、UM25、UM26、UM28、UM29、UM3、UM30、UM31、UM32、UM33、UM36、UM38、UM41、UM43、UM44、UM53、UM55、UM56、UM57、UM59、UM60、UM67、UM68、UM69、UM71、UM72、UM74、UM78、UM79、UM81、UM82、UM9、a58e05916eb5e994daa0349cbe237001、aa45079b714e3ff498549e533c5954a1、b3735ef3d1408d544b0947e31f898e20、b551c8351ebe5784faf9912b573eaf93、c06453b330af61745beb5fa567ba863e、d19e8b68aaa9a884781d06697ad237a6、e01e8e933ad574b44bce5473ae486667、eb17cd22c6a5d7941a7456838d927ab1、f279c5cf1c3e16e4db6b9df4d941ad11（均为可见官方卡；仅实现级）。
+- 官方1129卡口径（可见1005与隐藏124分开、同权重；对外两套都报）：全行`已实现(Editor绿)` **348** 张、部分已实现 **122** 张、全未开工 **566** 张、GAP登记 **0** 张、免测 **85** 张。官方卡的批验收通过/整卡验收通过均为 **0** 张（B15静态层未建、无批验收证据）。
+- 全行Editor绿348张：1bfe0893592c9dd40bed8d68d5d2b516、4d4b9170663891f488c0e96ee8e55ba1、4eec3b13d157dae48b14ed412169e692、507f79fa60945d04e93fe806aca912b7、5b5425f6e2848b449807bd1643d0d936、67adbc7f7bce2bd4c8f6937fab3134e5、684196db974ab254090f39ef6e89868c、6ba4b132d24528844a86304f8ce67833、6e4f9040e8cc59641a32f29e33ea4cbc、6e6d14006d8e9514b83a6c99e572081c、70199b6f183ec364082ca16e62f3d0cb、7693f2b21b2f85644b739da990bc2216、7831725387c8a774dbdf5b6492d928e0、7a01882fe4610244292d16b15f4b873e、9215799995ff7a941b14737e27021032、9238c27730a0c424288d46ed0f4a742c、98cd4c021d615174aba88df6012219c4、98d3c65702746b04baf7f5ead1a9e507、AM1、AM14、AM19、AM25、AM26、AM27、AM29、AM32、AM37、AM40、AM41、AM42、AM45、AM46、AM5、AM50、AM51、AM53、AM57、AM6、AM61、AM67、AM7、AM71、AM74、ASH13、ASH14、ASH15、ASH16、ASH19、ASH20、ASH29、ASH32、ASH33、ASH35、ASH37、ASH40、ASH42、ASH43、ASH45、ASH47、ASH50、ASH51、ASH55、ASH65、ASH66、ASH67、ASH69、ASH70、ASH73、ASH77、ASH8、ASH83、BL14、BL15、BL18、BL20、BL22、BL23、BL31、BL42、BL44、BL50、BL53、BL54、BL62、BL66、BL68、BL70、BL71、BL73、BL75、DA10、DA17、DA21、DA24、DA26、DA30、DA31、DA35、DA4、DA47、DA50、DA53、DA54、DA55、DA6、DA60、DA61、DA67、DA69、DA8、DA9、EC11、EC13、EC14、EC16、EC18、EC19、EC2、EC21、EC24、EC25、EC32、EC34、EC35、EC37、EC43、EC5、EC53、EC6、EC7、EC8、GOF10、GOF101、GOF14、GOF18、GOF23、GOF25、GOF31、GOF33、GOF37、GOF40、GOF42、GOF45、GOF47、GOF58、GOF60、GOF61、GOF62、GOF63、GOF64、GOF65、GOF66、GOF67、GOF7、GOF70、GOF71、GOF72、GOF78、GOF79、GOF81、GOF83、GOF89、GOF9、GOF92、GOF97、GOF98、GSC11、GSC18、GSC20、GSC21、GSC23、GSC24、GSC25、GSC28、GSC31、GSC32、GSC38、GSC42、GSC43、GSC45、GSC54、GSC57、GSC58、GSC6、GSC63、GSC67、GSC69、GSC9、SAU1、SAU13、SAU15、SAU17、SAU2、SAU24、SAU25、SAU26、SAU28、SAU29、SAU3、SAU34、SAU38、SAU42、SAU44、SAU51、SAU52、SAU54、SAU6、SAU60、SAU65、SAU67、SAU69、SAU72、SAU73、SAU9、SOR14、SOR21、SOR27、SOR32、SOR33、SOR40、SOR41、SOR43、SW10、SW12、SW13、SW22、SW25、SW27、SW28、SW30、SW37、SW39、SW4、SW45、SW50、SW52、SW54、SW55、SW6、TAU10、TAU12、TAU15、TAU18、TAU20、TAU21、TAU33、TAU35、TAU36、TAU37、TAU38、TAU39、TAU41、TAU42、TAU43、TAU44、TAU45、TAU46、TAU49、TAU50、TAU52、TAU53、TAU54、TAU55、TAU67、TAU69、TAU7、TAU71、TAU72、TAU73、TAU74、TAU9、TL11、TL14、TL17、TL22、TL23、TL25、TL26、TL27、TL28、TL31、TL32、TL33、TL39、TL41、TL42、TL43、TL44、TL45、TL48、TL51、TL54、TL63、TL64、TL73、UM1、UM100、UM107、UM11、UM13、UM16、UM17、UM2、UM21、UM22、UM23、UM24、UM25、UM26、UM28、UM29、UM3、UM30、UM31、UM32、UM33、UM36、UM38、UM41、UM42、UM43、UM44、UM53、UM55、UM56、UM57、UM59、UM60、UM67、UM68、UM69、UM71、UM72、UM74、UM78、UM79、UM81、UM82、UM9、a58e05916eb5e994daa0349cbe237001、aa45079b714e3ff498549e533c5954a1、b3735ef3d1408d544b0947e31f898e20、b551c8351ebe5784faf9912b573eaf93、c06453b330af61745beb5fa567ba863e、d19e8b68aaa9a884781d06697ad237a6、e01e8e933ad574b44bce5473ae486667、eb17cd22c6a5d7941a7456838d927ab1、f279c5cf1c3e16e4db6b9df4d941ad11（均为可见官方卡；仅实现级）。
 - 部分已实现122张：32张`mixed_direct_active`（31张修女会/基因盗贼主动ca462直派卡 + SW9 ca320；其普通/其余主动行仍旧正文）+ AM10（白名单结构化行Editor绿，但同卡另有主动ca30旧路行未开工）。整卡不得因部分行绿而报完成。
 
 ## 三、逐批进度（13个互斥行批；B02–B14，合计1814）
 
 | 批ID | 机制 | 波次 | 行数 | 卡数 | 可见卡数 | 已实现(Editor绿)行 | 未开工(待批)行 | GAP登记行 | 批验收通过（代理验收）行 | 其他状态行 | Editor绿口径行占比 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| B02_damage_heal | 伤害与治疗族 | 第1波 | 311 | 261 | 227 | 111 | 200 | 0 | 0 | 0 | 35.69% |
-| B03_stat_cost_buff | 属性/费用数值增益族 | 第2波 | 355 | 307 | 246 | 107 | 248 | 0 | 0 | 0 | 30.14% |
-| B04_trait_special_buff | 特性/关键词/特殊附魔式增益族 | 第2波 | 328 | 283 | 252 | 134 | 194 | 0 | 0 | 0 | 40.85% |
-| B05_control_leave | 控制/离场/移动族 | 第2波 | 67 | 62 | 57 | 22 | 45 | 0 | 0 | 0 | 32.84% |
-| B06_draw_deck | 抽牌/牌库流转族 | 第2波 | 100 | 81 | 71 | 7 | 93 | 0 | 0 | 0 | 7.00% |
+| B02_damage_heal | 伤害与治疗族 | 第1波 | 311 | 261 | 227 | 114 | 197 | 0 | 0 | 0 | 36.66% |
+| B03_stat_cost_buff | 属性/费用数值增益族 | 第2波 | 355 | 307 | 246 | 110 | 245 | 0 | 0 | 0 | 30.99% |
+| B04_trait_special_buff | 特性/关键词/特殊附魔式增益族 | 第2波 | 328 | 283 | 252 | 140 | 188 | 0 | 0 | 0 | 42.68% |
+| B05_control_leave | 控制/离场/移动族 | 第2波 | 67 | 62 | 57 | 23 | 44 | 0 | 0 | 0 | 34.33% |
+| B06_draw_deck | 抽牌/牌库流转族 | 第2波 | 100 | 81 | 71 | 8 | 92 | 0 | 0 | 0 | 8.00% |
 | B07_hand_mana | 手牌增益/资源族 | 第2波 | 71 | 63 | 57 | 18 | 53 | 0 | 0 | 0 | 25.35% |
 | B08_summon_reanimate | 战场召唤/复活族 | 第3波 | 108 | 77 | 68 | 12 | 96 | 0 | 0 | 0 | 11.11% |
 | B09_create_autoplay | 造牌入手/自动打出族 | 第3波 | 91 | 75 | 58 | 6 | 85 | 0 | 0 | 0 | 6.59% |
@@ -52,7 +52,7 @@
 | B12_dispatch_script | 后续结算/脚本化攻击/选择玩牌族 | 第4波 | 63 | 57 | 47 | 2 | 61 | 0 | 0 | 0 | 3.17% |
 | B13_trigger_effects | 触发衍生/特殊效果族 | 第4波 | 21 | 21 | 21 | 6 | 15 | 0 | 0 | 0 | 28.57% |
 | B14_vfx_only | 仅表现/空效果核销 | 第4波尾 | 10 | 10 | 5 | 0 | 0 | 0 | 0 | 10 | 0.00% |
-| 成员合计（可重复） | 13个互斥行批 | — | 1814 | 1525 | 1337 | 557 | 1247 | 0 | 0 | 10 | 30.71% |
+| 成员合计（可重复） | 13个互斥行批 | — | 1814 | 1525 | 1337 | 571 | 1233 | 0 | 0 | 10 | 31.48% |
 
 注：批内“卡数/可见卡数”是该批行涉及的去重卡数，可跨批重复计（1044张有行卡合计出现1468次卡-批成员：671张属1批、323张属2批、49张属3批、1张属4批，方案§3.3）。表内占比只是实现级口径（已实现(Editor绿)行/该批行），**不是验收率**；B03/B04/B07等当前全为未开工。
 
@@ -60,11 +60,11 @@
 
 | 批ID | 批内卡数 | 批内全行已实现(Editor绿)卡 | 批内部分已实现卡 | 批内含GAP登记卡 | 批内全未开工卡 |
 |---|---|---|---|---|---|
-| B02_damage_heal | 261 | 101 | 3 | 0 | 157 |
-| B03_stat_cost_buff | 307 | 100 | 0 | 0 | 207 |
-| B04_trait_special_buff | 283 | 126 | 1 | 0 | 156 |
-| B05_control_leave | 62 | 21 | 0 | 0 | 41 |
-| B06_draw_deck | 81 | 6 | 1 | 0 | 74 |
+| B02_damage_heal | 261 | 104 | 3 | 0 | 154 |
+| B03_stat_cost_buff | 307 | 103 | 0 | 0 | 204 |
+| B04_trait_special_buff | 283 | 131 | 1 | 0 | 151 |
+| B05_control_leave | 62 | 22 | 0 | 0 | 40 |
+| B06_draw_deck | 81 | 7 | 1 | 0 | 73 |
 | B07_hand_mana | 63 | 18 | 0 | 0 | 45 |
 | B08_summon_reanimate | 77 | 12 | 0 | 0 | 65 |
 | B09_create_autoplay | 75 | 6 | 0 | 0 | 69 |
@@ -73,7 +73,7 @@
 | B12_dispatch_script | 57 | 2 | 0 | 0 | 55 |
 | B13_trigger_effects | 21 | 6 | 0 | 0 | 15 |
 | B14_vfx_only | 10 | 0 | 0 | 0 | 0 |
-| 卡-批成员合计（可重复） | 1525 | 499 | 36 | 0 | 980 |
+| 卡-批成员合计（可重复） | 1525 | 512 | 36 | 0 | 967 |
 
 - B11的32行直派已实现分散在36张卡：仅SW9一张在B11内全部行已实现（ca320直派1行）；其余31张修女会/基因盗贼卡各有1行ca462直派已实现，但同卡在本批仍有其它主动旧路行未开工，故只算“批内部分已实现卡”。
 - B06两张（DA8、UM69 ca0抽牌）、B08八张（AM10/TAU67/SAU1/SAU13/SAU69/TL14/GSC31/GOF83 ca70召唤）、B09五张（SW13/BL62/SAU72/EC34/AM26 ca100造牌）在各自批内全行Editor绿；它们仍不是批验收通过。
@@ -115,14 +115,14 @@
 
 | kind | 条数 |
 |---|---|
-| editor | 181 |
-| build | 18 |
+| editor | 197 |
+| build | 20 |
 | player_natural | 13 |
-| player_injected | 93 |
+| player_injected | 104 |
 | oracle | 6 |
-| static | 143 |
+| static | 177 |
 | inventory | 8 |
-| 合计 | 462 |
+| 合计 | 525 |
 
 - 每条登记相对 `d:/4` 路径、定位行/字段、关键读数、实际 sha256+md5+文件大小、来源运行、采集人、文件mtime日期与备注；哈希为B00初始化时现算，不是猜值。
 - 基线：RuleEngineTest_s467_r3 17349/17349（Editor宿主回归）；最终Player DLL md5 `c5709d84dadd58ed54a759fe256caa25`（8,651,264 B）；R468e_DEFAULT默认无注入自然局 turn=10 Winner=1 settled=true settle_count=1 capped=false，仅默认回归代表。

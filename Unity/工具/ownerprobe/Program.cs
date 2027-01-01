@@ -52,6 +52,9 @@ namespace OwnerProbeHost
 
             { "B518_AtomV6V7Resolver_Assert", new Baseline { Pass = 410, Fail = 0, Gap = 0, Src = "Unity s502 main (2027-01-01): [B518ATOMV67R] PASS=410 FAIL=0 GAP=0 TOTAL=410" } },
             { "B519_AtomEc19_Assert", new Baseline { Pass = 500, Fail = 0, Gap = 0, Src = "Unity s503 main (2027-01-01): [B519ATOMEC19] PASS=500 FAIL=0 GAP=0 TOTAL=500" } },
+            { "B520_AtomRowComposer_Assert", new Baseline { Pass = 1746, Fail = 0, Gap = 0, Src = "Unity s504 main (2027-01-01): [B520ATOMROWC] PASS=1746 FAIL=0 GAP=0 TOTAL=1746" } },
+            { "B521_AtomRowComposerLineA_Assert", new Baseline { Pass = 142, Fail = 0, Gap = 0, Src = "Unity s505 main (2027-01-01): [B521AROWA] PASS=142 FAIL=0 GAP=0 TOTAL=142" } },
+            { "B522_AtomRowComposerLineB_Assert", new Baseline { Pass = 168, Fail = 0, Gap = 0, Src = "Unity s505 main (2027-01-01): [B522AROWB] PASS=168 FAIL=0 GAP=0 TOTAL=168" } },
             { "B482_Rally97_Assert", new Baseline { Pass = 101, Fail = 0, Gap = 0, Src = "Unity s483 final: [B482RALLY97] TOTAL pass=101 fail=0 gap=0 (expectedDrift=68)" } },
             { "B483_Ash73_Assert", new Baseline { Pass = 67, Fail = 0, Gap = 0, Src = "Unity s483 run3: [B483ASH73] PASS=67 FAIL=0 GAP=0 TOTAL=67" } },
             { "B482_Gsc45_Assert", new Baseline { Pass = 94, Fail = 0, Gap = 0, Src = "Unity s483 final: [B482GSC45] TOTAL pass=94 fail=0 gap=0" } },

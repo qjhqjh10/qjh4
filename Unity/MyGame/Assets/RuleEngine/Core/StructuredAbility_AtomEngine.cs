@@ -1364,7 +1364,15 @@ namespace RuleEngine
             // v21：普通战术正文 治疗＋增益/特性 混合整卡 lane（仅事实表登记卡在此专属分流；漂移整卡拒认交回旧路；未登记卡下方旧分流逐字不变）。
             if (AtomHealBuffIsFactCard(card)) return TryExecuteStructuredAtomHealBuffTactic(ctx, owner, card, chosen, out fired);
             StructuredAtomPlan plan;
-            if (!TryCompileStructuredAtomPlan(card, out plan)) return false;
+            // v23 接线前置：旧通用原子编译（v4/v6/v7/v9/v10/v11/v13/v15…）先判；下面 v23 只在旧编译 false 且未记旧 Drift 时尝试（旧 v1–v22 行为逐字不变）。
+            int oldAtomDriftBeforeV23 = _atomKit.DriftRejects;
+            if (!TryCompileStructuredAtomPlan(card, out plan))
+            {
+                // v23：通用行序列组合执行器（不认卡号、无逐卡事实表；truth 封闭形状 + 运行期投影）。旧 v1–v22 全部未认领才到这里；
+                // 旧 lane 运行期漂移（上面已记旧 Drift）⇒ v23 不接手，逐字 return false 交回旧 ResolveOps 正文主路。未命中静默 false 零计数零 Drift。
+                if (_atomKit.DriftRejects == oldAtomDriftBeforeV23 && TryExecuteStructuredAtomRowComposerTactic(ctx, owner, card, chosen, out fired)) return true;
+                return false;
+            }
             // v6：纯增益战术正文 [AddStats/AddTrait ×2] 永久（独立 lane；Synapse 守卫/目标表解齐/计数都在执行体内，旧 v4/v5 分支逐字未动）。
             if (plan.Lane == AtomLaneTacticBuffOnly)
                 return TryExecuteStructuredAtomBuffOnlyTactic(ctx, owner, card, chosen, plan, out fired);
