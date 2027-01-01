@@ -32,7 +32,9 @@ public static class B525_AtomRowComposerLineA2_Assert
     static readonly string[] BaselineV23Ids = { IdBl44, IdEc37, IdTau45 };
     // 会话506 主对话合并适配：本线新增 SAU43；并行线 B 条件格同时新增 SOR75 ⇒ 合并后全池自然认领恰 9 卡（原 7 + SAU43 + SOR75）。
     // 会话507 最小原位适配：内置 ca20/ca30 休眠残块封闭闸放开后 UM54 Light Cover 由 v23 自然认领 ⇒ 9 卡 → 10 卡；其余期望/条数/强度不变。
-    static readonly string[] ClaimedIdsSorted = { "ASH50", "BL44", "EC37", "SAU43", "SOR75", "TAU45", "TL43", "TL45", "UM42", "UM54" };
+    // 会话508 最小原位适配：线 B 新增 ta90 适配器后 SOR46（AddTrait/AddTrait）由 v23 整卡自然认领 ⇒ 10→11 卡（+SOR46）。
+    // 会话509 最小原位适配（四线合并实测）：11→16 卡。+ASH39/+DA41/+DA59（LineA.Stun ta90、BuffMana ca60），以及 Destroy 与 ta110/ca60 同时合入后才闭合的隐藏 24fcaf45…(Destroy/Stun) 与 DA58(Destroy/BuffMana×2)。仍精确硬钉。
+    static readonly string[] ClaimedIdsSorted = { "24fcaf45556573549b922c06cad3aa2c", "ASH39", "ASH50", "BL44", "DA41", "DA58", "DA59", "EC37", "SAU43", "SOR46", "SOR75", "TAU45", "TL43", "TL45", "UM42", "UM54" };
 
     // ── 计数（v23 九计数 + 旧 _atomKit / v21 对照；全只读 ForTest）────────────────────────────────────────
     static int Runs { get { return RuleCore.StructuredAtomRowComposerRunsForTest; } }
@@ -223,7 +225,7 @@ public static class B525_AtomRowComposerLineA2_Assert
         }
         laneIds.Sort(StringComparer.Ordinal);
         string gotIds = string.Join(",", laneIds.ToArray());
-        R.Ok(laneCount == 10 && gotIds == string.Join(",", ClaimedIdsSorted), "data.pool.exactClaimSet.baseline7plusSAU43", "n=" + laneCount + " ids=" + gotIds);
+        R.Ok(laneCount == 16 && gotIds == string.Join(",", ClaimedIdsSorted), "data.pool.exactClaimSet.s509merge16Cards", "n=" + laneCount + " ids=" + gotIds);
         R.Ok(AllZero(Now()), "data.poolScan.noCountersNoDrift.noOldCounters", KD(Now(), Now()));
 
         // ② 基线 7 卡不回归（旧四内置 + 并行线首波 EC37/TAU45/BL44 逐卡仍在、kind 不变）
@@ -304,9 +306,10 @@ public static class B525_AtomRowComposerLineA2_Assert
             new[] { "AM43", "Recon Operation：abilities=2 非单 ability；bt4 行 + ca0 行" },
             new[] { "SOR47", "Miraculous Feat：abilities=2 trigger605；bt4 trait310 invulnerable 非本批值域" },
             new[] { "GSC73", "Spotter Ridgerunner：unit 非战术帧" },
-            new[] { "DA41", "Martial Superiority：ca60 (A2 未选，内置帧 runtime abilityMana 列不认)" },
+            // 会话509 最小原位适配：DA41 Martial Superiority / DA59 Grim Effigy 现由 LineA.BuffMana(ca60) + 内置 Heal 正当整卡认领，移出负例；原位换仍未收编邻卡 SW43 / BL50，负例数仍17。
+            new[] { "SW43", "Anvil of Endurance：会话509 替代负例——双 ability/ta90 邻形仍未收编（实测 v23 gate=false）" },
             new[] { "DA52", "March of Vengeance：ca60×2 + 休眠 buff bt1 traitValue1 (A2 未选)" },
-            new[] { "DA59", "Grim Effigy：ca60×2 带休眠 damage+handBuff (A2 未选)" },
+            new[] { "BL50", "Execution：会话509 替代负例——单行 ca110 ta30 cond40 仍未收编（实测 v23 gate=false）" },
             new[] { "DA49", "Hunt the Fallen：row0 ca0 fm2 非固定1张 + row1 ca60 动态 multiplier" },
             new[] { "BL51", "Hosts of Chaos：row0 ca0 fm2 + row1 ca100 ta150 动态倍率" },
             new[] { "GSC50", "Clandestine Operation：row0 ca100 ta180 choiceResolution 动态选牌" },

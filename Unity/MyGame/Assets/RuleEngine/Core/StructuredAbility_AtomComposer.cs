@@ -257,6 +257,14 @@ namespace RuleEngine
             internal virtual string RuntimeProjectionWhy(AtomRowProjectionContext pc) { return null; }
             /// <summary>运行期投影核对（整卡级，内置帧在逐行循环后对每个已注册 handler 调用一次）。返回 null=吻合，否则为 Drift 原因。</summary>
             internal virtual string RuntimeCardProjectionWhy(AtomRowCardProjectionContext pc) { return null; }
+            /// <summary>🆕 会话509 · 运行期 abilityMana 投影列核对（行级；内置帧原逐行直判改经本钩）。默认口径（内置 Heal/AddStats/AddTrait 与既有线 A 原子）：
+            /// 本行 truth 不读能量 ⇒ runtime abilityMana(ai,li) 必须为空，非空即 Drift（与旧内置帧逐行检查同文案同口径）。认领 ca60 buffMana 的 handler 覆盖为逐格核对 truth。</summary>
+            internal virtual string RuntimeManaProjectionWhy(AtomRowProjectionContext pc)
+            {
+                if (pc == null || pc.Card == null) return "runtime abilityMana 核对上下文为空";
+                if (pc.Card.AbilityManaBuffAt(pc.AbilityIndex, pc.LogicIndex) != null) return "runtime abilityMana(" + pc.AbilityIndex + "," + pc.LogicIndex + ") 非空（truth 无能量载荷）";
+                return null;
+            }
             /// <summary>按已解目标逐目标执行并写日志；返回本步 fired（命中数，口径由 handler 定义：内置 Heal=实际回血>0 目标数；AddStats/Trait=原语返回真次数）。</summary>
             internal abstract int ExecuteRow(AtomRowExecuteContext ec);
         }
@@ -669,6 +677,8 @@ namespace RuleEngine
             _atomRowComposerRuns = 0; _atomRowComposerSteps = 0; _atomRowComposerHits = 0; _atomRowComposerDeclined = 0; _atomRowComposerDriftRejects = 0;
             _atomRowComposerHealCalls = 0; _atomRowComposerHealActual = 0; _atomRowComposerStatHits = 0; _atomRowComposerTraitHits = 0; _atomRowComposerCastSeq = 0;
             _atomRowComposerDriftNoted.Clear();
+            ResetLineAManaBuffCounters();   // 🆕 会话509：本原子独立计数随内核 Reset 一并归零（旧 9 字段口径逐字不变）
+            ResetLineACreateFixedCounters();   // 🆕 会话510：LineA.CreateFixed 独立计数随内核 Reset 一并归零（旧 9 字段口径逐字不变）
         }
         static string AtomRowComposerCountersText()
         {

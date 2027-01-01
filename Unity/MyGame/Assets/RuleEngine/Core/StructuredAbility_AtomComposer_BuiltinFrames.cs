@@ -300,7 +300,9 @@ namespace RuleEngine
                 // ④ 36 格逐行 + damage/heal/mana 逐行（含 truth 之外不得多出行）
                 if (!card.AbilityTargetCriteriaVersioned) return "runtime abilityTargetCriteria 未知（旧表）";
                 if (!card.HasAbilityDamage || !card.HasAbilityHeal || !card.HasAbilityManaBuff || !card.HasAbilitySummon) return "runtime 载荷列未知（旧表）";
-                if (card.AbilityManaBuffSole() != null) return "runtime abilityMana 有行（本形状 truth 全行 manaBuff 中性）";
+                // 🆕 会话509：旧早退闸 `AbilityManaBuffSole()!=null ⇒ Drift` 删除——合法的 ca60 buffMana 行运行期必有 abilityMana 投影（长度可恰为 1，如 DA41）。
+                //   该列的核对全部下沉到下面逐行 `st.Handler.RuntimeManaProjectionWhy(pc)`（默认实现保持「非能量原子行 runtime mana 非空 ⇒ Drift」旧口径；
+                //   LineA.BuffMana 覆盖为 truth⇔runtime 十一格逐格核对）＋ !truthHas 分支的「多出行」直判；非 ca60 卡逐字同旧行为。
                 for (int ai = 0; ai <= tc.abilities.Length; ai++)
                 {
                     for (int li = 0; li < 8; li++)
@@ -334,7 +336,9 @@ namespace RuleEngine
                         string hp = st.Handler.RuntimeProjectionWhy(pc);
                         if (hp != null) return hp;
                         if (st.TargetAdapter != null) { string ap = st.TargetAdapter.RuntimeProjectionWhy(pc); if (ap != null) return ap; }
-                        if (card.AbilityManaBuffAt(ai, li) != null) return "runtime abilityMana(" + ai + "," + li + ") 非空（truth 无能量载荷）";
+                        // 🆕 会话509：abilityMana 列交 handler 行级投影钩（旧直判 = 本钩默认实现；ca60 buffMana handler 认领自己的投影行并逐格核对）。
+                        string mp = st.Handler.RuntimeManaProjectionWhy(pc);
+                        if (mp != null) return mp;
                     }
                 }
                 // ⑤ abilityBuffs：truth 每行非中性 buff（含 ca20 休眠残键 / bt3 休眠属性残键携带者）在运行期旁表恰一行且逐格相等；只投影不施加 → handler 整卡投影钩（内置 AddStats 兼管）

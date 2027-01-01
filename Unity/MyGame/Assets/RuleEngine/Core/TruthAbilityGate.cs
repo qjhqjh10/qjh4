@@ -265,6 +265,52 @@ namespace RuleEngine
             return Finish(r, GateVerdict.Pass, null);
         }
 
+        /// <summary>🆕 会话510 · 线 C C1-b：**从手牌打出的战术牌自身的付费 ability 闸**（trigger600 UseSpiritStone / trigger605 UseFaith）。
+        /// 原版 `RawCardScript__OnCardPlayedWithTarget.c:59-79`：打出牌的 `thisCard == actingCard == 被打出的那张牌`，`targetCard = 玩家点定目标`；
+        /// 因此 `CardAbility__CanTriggerAbility.c:103-111` 的门槛分支**恒走**：当前灵石/信仰须 ≥1 且 ≥ ability.triggerValue(+0x20)。
+        /// 与 <see cref="Evaluate"/> 的差别只有两处（都是原版事实，不改 Evaluate 一字节）：① 载体是战术牌本身、不是棋盘 UnitState —— 本重载按「thisCard==actingCard 恒成立」直接读 trig.CurrentFaith/CurrentSpiritStone；
+        /// ② abilityContext=50(InPlayOrCemetery)：原版在「正在结算的这张打出牌」回调里视为在场/墓地成员（recon A189；`IsRightContext.c:52-77`），不查棋盘格或弃牌堆（引擎入弃牌在正文/付费拍之后）。
+        /// ⛔ 只服务 LineC 付费战术帧的封闭形：trigger∈{600,605}、abilityContext==50、triggerValue&gt;0、ability 级 acting/target/board/multiCount 闸全缺席、priority==0、randomAbilityChoice==0。
+        /// 其余形状一律 Unsupported（调用方整卡不认领回旧路）。纯只读，不扣费、不写状态、不掷骰；扣费仍归 ResolveOne(payOnly:true)。
+        /// 战术付费**没有免付/强制档**：原版 600 扣款与 605 门槛的唯一发起点是 OnCardPlayedWithTarget（thisCard==actingCard），77 号强制动作只针对在场单位。</summary>
+        public static GateResult EvaluateForPlayedCard(BattleContext ctx, TruthAbilityTriggerContext trig, CardAbilitiesTruth.AbilityDto ability)
+        {
+            var r = new GateResult();
+            if (ability == null) return Finish(r, GateVerdict.Unsupported, "ability 为 null");
+            if (trig == null) trig = new TruthAbilityTriggerContext();
+            if (trig.TriggerNumber >= 0 && ability.trigger != trig.TriggerNumber)
+                return Finish(r, GateVerdict.Reject, "trigger 不符：ability.trigger=" + ability.trigger + " ≠ 请求 " + trig.TriggerNumber);
+            if (ability.trigger != UseSpiritStone && ability.trigger != UseFaith)
+                return Finish(r, GateVerdict.Unsupported, "EvaluateForPlayedCard 只判 trigger600/605 付费 ability（实得 " + ability.trigger + "）");
+            if (ability.priority != 0 || ability.randomAbilityChoice != 0)
+                return Finish(r, GateVerdict.Unsupported, "priority/randomAbilityChoice≠0：本重载只收封闭无闸形");
+            if (!RuleCore.AtomRowComposerCriteriaStrictNeutral(ability.multiCountCriteria))
+                return Finish(r, GateVerdict.Unsupported, "multiCountCriteria 非空：多次触发放大器，不在付费门槛重载内");
+            // 与付费战术帧 TryDecodeTruth 同一份严格中性判据（比 CriteriaActive/TruthCriteriaAbsent 多覆盖 BoardCriteria 自有标量 playerTurn/countOptions/triggerIf/referenceValue 与嵌套 countCriteria）。
+            if (!RuleCore.AtomRowComposerCriteriaStrictNeutral(ability.actingCardCriteria) || !RuleCore.AtomRowComposerCriteriaStrictNeutral(ability.targetCriteria) || !RuleCore.AtomRowComposerCriteriaStrictNeutral(ability.boardCriteria))
+                return Finish(r, GateVerdict.Unsupported, "ability 级 acting/target/board criteria 非缺席：本重载只收封闭无闸形");
+            if (ability.abilityContext != 50)
+                return Finish(r, GateVerdict.Unsupported, "abilityContext=" + ability.abilityContext + "≠50：本重载只服务正在结算的打出手牌（InPlayOrCemetery）");
+            if (trig.OwnerSeat < 0 || trig.OwnerSeat > 1)
+                return Finish(r, GateVerdict.Unsupported, "需要施放方座位 owner（本次没给）");
+            r.Read("triggerValue"); r.Read("abilityContext");
+            int tv = ability.triggerValue;
+            if (tv <= 0) return Finish(r, GateVerdict.Unsupported, "triggerValue=" + tv + "≤0：只收正整数门槛");
+            if (ability.trigger == UseSpiritStone)
+            {
+                if (!trig.CurrentSpiritStone.HasValue) return Finish(r, GateVerdict.Unsupported, "triggerValue(600) 是灵魂石门槛，但上下文没给 CurrentSpiritStone");
+                int have = trig.CurrentSpiritStone.Value;
+                if (have <= 0 || tv > have) return Finish(r, GateVerdict.Reject, "triggerValue(600)=" + tv + " > 当前灵魂石 " + have + "（或当前为 0）");
+            }
+            else
+            {
+                if (!trig.CurrentFaith.HasValue) return Finish(r, GateVerdict.Unsupported, "triggerValue(605) 是信仰门槛，但上下文没给 CurrentFaith");
+                int have = trig.CurrentFaith.Value;
+                if (have <= 0 || tv > have) return Finish(r, GateVerdict.Reject, "triggerValue(605)=" + tv + " > 当前信仰 " + have + "（或当前为 0）");
+            }
+            return Finish(r, GateVerdict.Pass, null);
+        }
+
         static GateVerdict EvalCriteria(BattleContext ctx, int owner, UnitState thisCard, CardAbilitiesTruth.CriteriaDto c,
                                         UnitState candidate, UnitState targetCard, UnitState actingCard, int? sideOverride, out string why)
         {

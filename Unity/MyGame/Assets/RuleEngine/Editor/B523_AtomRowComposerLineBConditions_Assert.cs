@@ -34,7 +34,9 @@ public static class B523_AtomRowComposerLineBConditions_Assert
     static readonly string[] BaselineIds = { IdTl43, IdAsh50, IdTl45, IdUm42 };
     // 本 worktree 基线（会话505 交付）：原四卡 + 线 B BL44 + 线 A EC37/TAU45 = 7 卡；会话506 线 B 条件格新增 SOR75 1 卡 2 行、并行线 A2 RemoveTrait 新增 SAU43 1 卡 3 行 ⇒ 合并后恰 9 卡（主对话合并时最小期望适配）。
     // 会话507 最小原位适配：内置 ca20/ca30 休眠残块封闭闸放开后 UM54 Light Cover（AddStats/AddTrait 两行）由 v23 自然认领 ⇒ 9 卡 → 10 卡；其余期望/条数/强度不变。
-    static readonly string[] ClaimIdsSorted = { "ASH50", "BL44", "EC37", "SAU43", "SOR75", "TAU45", "TL43", "TL45", "UM42", "UM54" };
+    // 会话508 最小原位适配：线 B 新增 ta90 适配器后 SOR46（ta90 + conditionsFilter=40 damaged）由 v23 整卡自然认领 ⇒ 10→11 卡（+SOR46）。
+    // 会话509 最小原位适配（四线合并实测）：11→16 卡。+ASH39/+DA41/+DA59，以及 Destroy 与 ta110/ca60 同时合入后才闭合的隐藏 24fcaf45…(Must Know: Destroy/Stun) 与 DA58(Fury of the Unforgiven: Destroy/BuffMana×2)。仍精确硬钉。
+    static readonly string[] ClaimIdsSorted = { "24fcaf45556573549b922c06cad3aa2c", "ASH39", "ASH50", "BL44", "DA41", "DA58", "DA59", "EC37", "SAU43", "SOR46", "SOR75", "TAU45", "TL43", "TL45", "UM42", "UM54" };
     // 同形/邻近但由旧 owner 或形状/帧拒认的卡（逐个 gate 必须 false；只作回归证据，⛔ 不是认领白名单）。
     static readonly string[] NotV23Probe =
     {
@@ -45,8 +47,9 @@ public static class B523_AtomRowComposerLineBConditions_Assert
         // v6/v7/v10/v15 等旧 atom lane（TryCompileStructuredAtomPlan 先认领）
         "DA50", "SAU44", "TAU73", "AM50", "AM74", "GOF101", "GOF72", "GOF98", "TAU74",
         "AM45", "UM33", "SOR40", "TL44", "TAU43", "e01e8e933ad574b44bce5473ae486667", "GOF18", "TAU12", "TL27",
-        // 邻形：row1 ta90(本线未注册) + conditionsFilter=40 damaged ⇒ TryClassify NotMine，静默零 Drift
-        "SOR46"
+        // 邻形：SOR46（row1 ta90 + conditionsFilter=40 damaged）已于会话508 由线 B ta90 适配器真归属 v23，不再列此负向探针（正例见 B530）。
+        // 改用仍静默不认领的 SW43（双 ability ta90 邻形）保持探针数与负向强度。
+        "SW43"
     };
     // 只读枚举面（会话505 explore.py 的 24 张：整卡帧闸 + 每行均可被内置 Heal/AddStats/AddTrait 解码的 trigger0 战术）。本线口径 = 该全集 ∩ v23 认领 == 原四卡 + BL44 + SOR75。
     static readonly string[] BuiltinUniverseIds =
@@ -239,8 +242,8 @@ public static class B523_AtomRowComposerLineBConditions_Assert
             }
         }
         laneIds.Sort(StringComparer.Ordinal); builtinClaimed.Sort(StringComparer.Ordinal);
-        R.Ok(laneCount == 10 && string.Join(",", laneIds.ToArray()) == string.Join(",", ClaimIdsSorted), "data.pool.exactClaimSet.baseline7plusSOR75", "n=" + laneCount + " ids=" + string.Join(",", laneIds.ToArray()) + " kinds=" + string.Join(" ", kindInfo.ToArray()));
-        R.Ok(builtinClaimed.Count == 6 && string.Join(",", builtinClaimed.ToArray()) == "ASH50,BL44,SOR75,TL43,TL45,UM42", "data.pool.builtinAtomUniverseClaimSet.exact.baseline4plusBL44plusSOR75", "n=" + builtinClaimed.Count + " ids=" + string.Join(",", builtinClaimed.ToArray()) + " universe=" + BuiltinUniverseIds.Length + " totalV23Claims=" + laneCount);
+        R.Ok(laneCount == 16 && string.Join(",", laneIds.ToArray()) == string.Join(",", ClaimIdsSorted), "data.pool.exactClaimSet.s509merge16Cards", "n=" + laneCount + " ids=" + string.Join(",", laneIds.ToArray()) + " kinds=" + string.Join(" ", kindInfo.ToArray()));
+        R.Ok(builtinClaimed.Count == 7 && string.Join(",", builtinClaimed.ToArray()) == "ASH50,BL44,SOR46,SOR75,TL43,TL45,UM42", "data.pool.builtinAtomUniverseClaimSet.exact.baseline4plusBL44plusSOR75", "n=" + builtinClaimed.Count + " ids=" + string.Join(",", builtinClaimed.ToArray()) + " universe=" + BuiltinUniverseIds.Length + " totalV23Claims=" + laneCount);
         R.Ok(AllZero(Now()), "data.poolScan.noCountersNoDrift", KD(Now(), Now()));
         // ② 原四卡 + 线 A/B 基线三卡仍归 v23（regression：只新增 SOR75，原 7 卡不丢）
         foreach (var id in BaselineIds)
@@ -322,10 +325,11 @@ public static class B523_AtomRowComposerLineBConditions_Assert
         bool am50Owned = am50 != null && (RuleCore.StructuredAtomOwnsBuffOnlyTacticForTest(am50) || RuleCore.StructuredAtomOwnsTimedBuffTacticForTest(am50));
         R.Ok(da50Owned && sau44Owned && tau73Owned && am50Owned, "data.oldOwner.v6v7BuffOnlyOrTimedStillOwns.DA50_SAU44_TAU73_AM50", "DA50=" + da50Owned + " SAU44=" + sau44Owned + " TAU73=" + tau73Owned + " AM50=" + am50Owned);
         R.Ok(AllZero(Now()), "data.oldOwnerPredicates.noV23Counters", KD(Now(), Now()));
-        // ⑧ 邻形 SOR46（ta90 + conditionsFilter=40 damaged）：线 B 只放开 243 ⇒ 仍静默不认领、零 Drift、快照空
+        // ⑧ 邻形 SOR46（ta90 + conditionsFilter=40 damaged）：会话508 线 B ta90 适配器接入后由 v23 自然认领（AddTrait flank 永久 + AddTrait blast3 EOT），快照恰 1 条、零 Drift
         var sor46 = Get(pool, IdSor46); int d0 = Drift;
         bool o46 = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(sor46);
-        SnapshotProbe(R, "data.neighbor.SOR46.ta90cond40.notClaimedSilently.zeroDrift.emptySnapshot", sor46, o46, Drift - d0);
+        var sn46 = RuleCore.StructuredAtomRowComposerSnapshotForTest(sor46);
+        R.Ok(sor46 != null && o46 && Drift - d0 == 0 && sn46 != null && sn46.Length == 1 && sn46[0].StepKinds != null && string.Join("/", sn46[0].StepKinds) == "AddTrait/AddTrait", "data.neighbor.SOR46.ta90cond40.nowClaimed_addTraitAddTrait_snapshot1.zeroDrift", "present=" + (sor46 != null) + " owns=" + o46 + " driftDelta=" + (Drift - d0) + " snap=" + (sn46 == null ? -1 : sn46.Length));
         R.Ok(AllZero(Now()), "data.neighbor.zeroCountersZeroDrift", KD(Now(), Now()));
         R.Ok(!RuleCore.StructuredAtomOwnsRowComposerTacticForTest(null) && Empty(RuleCore.StructuredAtomRowComposerSnapshotForTest(null)), "data.nullCard.rejected.emptySnapshot", "ok");
         R.Ok(AllZero(Now()), "data.end.zeroCountersZeroDrift", KD(Now(), Now()));

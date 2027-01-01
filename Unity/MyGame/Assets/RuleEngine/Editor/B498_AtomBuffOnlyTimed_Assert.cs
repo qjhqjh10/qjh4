@@ -14,7 +14,7 @@
 //           TAU74 督军只 +3 不 Flank、Beast 只 +3、残骸/已死/null 零生效、直接入口敌方步兵 row0 ta30 不筛仍 +3 而 row1 friendly 拒不给 Flank；真实 AM19 已有 flank1 → 永久叠到 2；
 //           SAU44 运行时给督军加 destroyer 当前词 → 督军也吃 +2（累计+3）；残骸/已死 Destroyer 不入池。Synapse：六卡直接入口整表/点定让路零计数零状态；DA50 自然手牌让回旧复读路（旧路自行近似结算）。
 //   · NEG ：错入口（v7 走关键词入口 / 部队与旧 lane 走战术入口）；41 个邻形/旧 lane 不归 v7；旧 v6 AM45 与 v4 TL44 行为不变；运行期投影漂移若干例 ⇒ Drift+1 整卡回落；
-//           truth 漂移若干例 ⇒ false 零计数零 Drift；恢复后再认领。
+//           truth 漂移若干例 ⇒ false 零计数零 Drift；恢复后再认领。（会话508：TAU74 row0 bt1 fm=1 为正向例外——旧 v7 仍拒、回落 v23 正当接手整卡 fm1×1，见 TruthFallbackToV23Case。）
 // ⚠️ 离屏 ownerprobe 绿只是内环快测；Unity Editor L1 / 全量由主对话权威复跑。仅 Editor 实现级，不是验收。
 using System;
 using System.Collections.Generic;
@@ -1058,7 +1058,8 @@ public static class B498_AtomBuffOnlyTimed_Assert
             R.Ok(Get(pool, units[i]) != null && !claimedT && firedT == 0 && ZeroCounts() && (Rich(chosen) + " || " + Rich(veh) + " || " + Rich(foe)) == sig && ctx.RandomNumbersIndex == ri0, "neg.tacticEntry.rejectsNonTacticUnit." + units[i], "claimed=" + claimedT + " fired=" + firedT + " " + Counters());
         }
         // (c) 邻形/限时邻形/其它 owner 的卡：v7 不认领（全部经 probe 预核 atom 未收编）。
-        string[] neighbors = { "GOF100", "BL39", "BL40", "SOR46", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "ASH39", "GOF85", "ASH63", "GOF99", "GOF36", "GOF43",
+        // 会话509：ASH39 现由 v23 正当认领，本 v7 直调负例换仍未收编邻卡 BL50（原名单无 BL50；其它项不变）。
+        string[] neighbors = { "GOF100", "BL39", "BL40", "SW43", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "BL50", "GOF85", "ASH63", "GOF99", "GOF36", "GOF43",
             "GOF52", "SW56", "GSC45", "GOF4", "TAU42", "GOF60", "DA24", "AM67", "UM72" };
         for (int i = 0; i < neighbors.Length; i++)
         {
@@ -1231,6 +1232,54 @@ public static class B498_AtomBuffOnlyTimed_Assert
         R.Ok(RuleCore.StructuredAtomOwnsTimedBuffTacticForTest(card) && ZeroCounts() && after == before, "neg.truthDrift." + name + ".restoredOwnsAgain", Counters());
     }
 
+    /// <summary>会话508 最小原位适配（ta90 适配器合入后）：TAU74 row0(ca30 bt1 EOT melee+3 ta30) fm 0→1 后旧 v7 TimedBuffOnly 仍拒（旧计数零增），
+    /// 回落链由 v23 通用原子组合器正当接手整卡：fm=1 ⇒ 有效倍率×1，row0 仍只本回合近战+3（TempBuff attack3 EOT）；row1 ta90 friendly minions keyword5 AddTrait flank460 永久仅命中友方步兵部队（inf），其它单位不动。
+    /// 随后 EndTurn：限时攻击回滚到 base2、Temp0，永久 flank 记录仍在；旧 v7 计数零增、v23 计数冻结；还原 truth 后旧 v7 重新拥有且 v23 不再认领。</summary>
+    static void TruthFallbackToV23Case(OwnerAssertReporter R, List<CardDef> pool, int seed, string name, string id, TruthMutation mutate, TruthMutation restore)
+    {
+        RuleCore.ResetStructuredAtomRowComposerForTest(); ResetMine();
+        var ctx = Ctx(pool, seed);
+        var hero0 = ctx.Players[0].Warlord;
+        var inf = PlaceReady(ctx, 0, 0, FakeUnit("B498_TD_INF", 2, 4, 1, KwInfantry));
+        var veh = PlaceReady(ctx, 0, 1, FakeUnit("B498_TD_VEH", 3, 6, 2, KwVehicle));
+        var stomp = PlaceReady(ctx, 0, 2, Get(pool, "GOF79"));
+        var des = PlaceReady(ctx, 0, 3, Get(pool, "SAU18"));
+        var foe = PlaceReady(ctx, 1, 0, FakeUnit("B498_TD_FOE", 2, 4, 1, KwInfantry));
+        var card = Get(pool, id); var tc = CardAbilitiesTruth.Find(id);
+        if (hero0 == null || inf == null || veh == null || stomp == null || des == null || foe == null || card == null || tc == null)
+        {
+            R.Ok(false, "fallback.truthDrift." + name + ".setup", "null");
+            R.Ok(false, "fallback.truthDrift." + name + ".restoredOldV7OwnsAgain", "setup-null");
+            RuleCore.ResetStructuredAtomRowComposerForTest(); return;
+        }
+        var chosen = DriftChosen(id, inf, veh, stomp);
+        string bHero = Rich(hero0), bInf = Rich(inf), bVeh = Rich(veh), bStomp = Rich(stomp), bDes = Rich(des), bFoe = Rich(foe);
+        int ri0 = ctx.RandomNumbersIndex; int ev0 = ctx.Events.Count;
+        bool claimed = false; int fired = -1; string why = "";
+        mutate(tc);
+        try { claimed = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, card, chosen, out fired); why = Counters(); }
+        finally { restore(tc); }
+        int v23Runs = RuleCore.StructuredAtomRowComposerRunsForTest, v23Steps = RuleCore.StructuredAtomRowComposerStepsForTest, v23Hits = RuleCore.StructuredAtomRowComposerHitsForTest, v23Declined = RuleCore.StructuredAtomRowComposerDeclinedForTest, v23Drift = RuleCore.StructuredAtomRowComposerDriftForTest;
+        int v23Heals = RuleCore.StructuredAtomRowComposerHealsForTest, v23HealActual = RuleCore.StructuredAtomRowComposerHealActualForTest, v23Stat = RuleCore.StructuredAtomRowComposerStatHitsForTest, v23Trait = RuleCore.StructuredAtomRowComposerTraitHitsForTest;
+        bool infOk = inf.Attack == 5 && inf.RangedAttack == 1 && inf.Armor == 0 && inf.Health == 4 && inf.MaxHealth == 4 && inf.IsAlive && inf.Has("flank") && inf.KwValue("flank") == 1 && RecOkT(inf, "flank", 1, 0) && RecCountT(inf, "flank", 0) == 1 && RecCountT(inf, "flank", 1) == 0 && RecCountT(inf, "flank", 2) == 0
+            && inf.TraitEffects != null && inf.TraitEffects.Count == 1 && TempCount(inf) == 1 && HasTemp(inf, false, "attack", 3, 0, false, false);
+        bool othersOk = Rich(hero0) == bHero && Rich(veh) == bVeh && Rich(stomp) == bStomp && Rich(des) == bDes && Rich(foe) == bFoe;
+        bool v23Ok = v23Runs == 1 && v23Steps == 2 && v23Hits == 2 && v23Declined == 0 && v23Drift == 0 && v23Heals == 0 && v23HealActual == 0 && v23Stat == 1 && v23Trait == 1;
+        int logs = CountLog(ctx, ev0, "原子引擎[RowComposer]");
+        bool logOk = logs == 5 && CountLog(ctx, ev0, "原子引擎[RowComposer]·TAU74·tactic：") == 1 && CountLog(ctx, ev0, "v23 通用行序列组合结算完成 2 步") == 1 && CountLog(ctx, ev0, "fired=2 runs=1 steps=2 hits=2 declined=0 drift=0 heals=0 healActual=0 statHits=1 traitHits=1") == 1 && CountLog(ctx, ev0, "原子引擎[AddStats") == 0 && CountLog(ctx, ev0, "原子引擎[AddTrait") == 0;
+        R.Ok(claimed && fired == 2 && ZeroCounts() && ctx.RandomNumbersIndex == ri0 && infOk && othersOk && v23Ok && logOk,
+            "fallback.truthDrift." + name + ".oldV7Rejects.v23ComposerClaimsWholeCard.fm1Times1.row0TimedMelee3.tempAttack3.row1PermanentFlankInfantryOnly.runs1_steps2_hits2_stat1_trait1.oldCountersZero",
+            "claimed=" + claimed + " fired=" + fired + " old[" + why + "] v23[runs=" + v23Runs + " steps=" + v23Steps + " hits=" + v23Hits + " declined=" + v23Declined + " drift=" + v23Drift + " heals=" + v23Heals + " healActual=" + v23HealActual + " statHits=" + v23Stat + " traitHits=" + v23Trait + "] logs=" + logs + " rng=" + ri0 + "→" + ctx.RandomNumbersIndex + " inf=" + Rich(inf));
+        EndAndPump(ctx);
+        bool expiredOk = ctx.Active == 1 && inf.Attack == 2 && inf.RangedAttack == 1 && inf.Armor == 0 && inf.Health == 4 && inf.MaxHealth == 4 && inf.Has("flank") && inf.KwValue("flank") == 1 && RecOkT(inf, "flank", 1, 0) && RecCountT(inf, "flank", 0) == 1 && inf.TraitEffects != null && inf.TraitEffects.Count == 1 && TempCount(inf) == 0 && !HasTemp(inf, false, "attack", 3, 0, false, false);
+        bool restoredV7 = RuleCore.StructuredAtomOwnsTimedBuffTacticForTest(card);
+        bool v23Gate = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(card);
+        bool v23Frozen = RuleCore.StructuredAtomRowComposerRunsForTest == v23Runs && RuleCore.StructuredAtomRowComposerStepsForTest == v23Steps && RuleCore.StructuredAtomRowComposerHitsForTest == v23Hits && RuleCore.StructuredAtomRowComposerDeclinedForTest == v23Declined && RuleCore.StructuredAtomRowComposerDriftForTest == v23Drift && RuleCore.StructuredAtomRowComposerStatHitsForTest == v23Stat && RuleCore.StructuredAtomRowComposerTraitHitsForTest == v23Trait;
+        R.Ok(expiredOk && ZeroCounts() && v23Frozen && restoredV7 && !v23Gate, "fallback.truthDrift." + name + ".afterEndTurn.timedAttack3GoneBackTo2.permanentFlankRemains.temp0.oldCountersZero.v23Frozen.restoredOldV7OwnsAgain",
+            "active=" + ctx.Active + " inf=" + Rich(inf) + " old[" + Counters() + "] v23Frozen=" + v23Frozen + " restoredV7=" + restoredV7 + " v23Gate=" + v23Gate + " beforeInf=" + bInf);
+        RuleCore.ResetStructuredAtomRowComposerForTest(); ResetMine();
+    }
+
     static void NegTruthDrift(OwnerAssertReporter R, List<CardDef> pool)
     {
         int s = SeedBase + 1200;
@@ -1295,7 +1344,8 @@ public static class B498_AtomBuffOnlyTimed_Assert
         TruthDriftCase(R, pool, s++, "TAU74_row0UntilEndOfTurn1to0", "TAU74", tc => { TL(tc, 0).buff.untilEndOfTurn = 0; }, tc => { TL(tc, 0).buff.untilEndOfTurn = 1; });
         TruthDriftCase(R, pool, s++, "TAU74_row0UntilNextAttack1", "TAU74", tc => { TL(tc, 0).buff.untilNextAttack = 1; }, tc => { TL(tc, 0).buff.untilNextAttack = 0; });
         TruthDriftCase(R, pool, s++, "TAU74_row0FriendlyUnits0to1", "TAU74", tc => { TL(tc, 0).targetCriteria.friendlyUnits = 1; }, tc => { TL(tc, 0).targetCriteria.friendlyUnits = 0; });
-        TruthDriftCase(R, pool, s++, "TAU74_row0FurtherMultiplier1", "TAU74", tc => { TL(tc, 0).furtherMultiplier = 1; }, tc => { TL(tc, 0).furtherMultiplier = 0; });
+        // 会话508 最小原位适配：原 `TAU74_row0FurtherMultiplier1` 期望「整条链不认领」已过时——ta90 适配器合入 + bt1 fm 放行后，旧 v7 仍拒但 v23 composer 正当接手整卡（fm=1×1，row0 EOT melee+3、row1 永久 flank）；改 fallback 正向验证。
+        TruthFallbackToV23Case(R, pool, s++, "TAU74_row0FurtherMultiplier1", "TAU74", tc => { TL(tc, 0).furtherMultiplier = 1; }, tc => { TL(tc, 0).furtherMultiplier = 0; });
         TruthDriftCase(R, pool, s++, "TAU74_row1Trait460to980", "TAU74", tc => { TL(tc, 1).buff.trait = 980; }, tc => { TL(tc, 1).buff.trait = 460; });
         TruthDriftCase(R, pool, s++, "TAU74_row1UntilEndOfTurn1", "TAU74", tc => { TL(tc, 1).buff.untilEndOfTurn = 1; }, tc => { TL(tc, 1).buff.untilEndOfTurn = 0; });
         TruthDriftCase(R, pool, s++, "TAU74_row1KeywordFilter5to10", "TAU74", tc => { TL(tc, 1).targetCriteria.keywordFilter = 10; }, tc => { TL(tc, 1).targetCriteria.keywordFilter = 5; });

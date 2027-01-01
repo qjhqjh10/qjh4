@@ -1377,6 +1377,8 @@ namespace RuleEngine
                 if (_atomKit.DriftRejects == oldAtomDriftBeforeV23 && TryExecuteStructuredAtomRowComposerTactic(ctx, owner, card, chosen, out fired)) return true;
                 // 会话507 · W3-D2a：ca100 多模板随机池（普通战术正文；旧 v1–v23 全部未认领且旧 Drift 未增才尝试；独立计数 _choiceCa100Kit）。
                 if (_atomKit.DriftRejects == oldAtomDriftBeforeV23 && TryExecuteStructuredChoiceCa100Tactic(ctx, owner, card, chosen, out fired)) return true;
+                // 会话509 · D2b：ca70/ca100 动态池纯随机（普通战术正文 trigger0；旧 v1–v23/D2a 全部未认领且旧 Drift 未增才尝试；独立计数 _choiceDynKit）。
+                if (_atomKit.DriftRejects == oldAtomDriftBeforeV23 && TryExecuteStructuredChoiceDynamicPoolTactic(ctx, owner, card, chosen, out fired)) return true;
                 return false;
             }
             // v6：纯增益战术正文 [AddStats/AddTrait ×2] 永久（独立 lane；Synapse 守卫/目标表解齐/计数都在执行体内，旧 v4/v5 分支逐字未动）。

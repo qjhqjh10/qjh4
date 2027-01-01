@@ -35,6 +35,20 @@ namespace RuleEngine
             // 会话506 · 线 A 第二阶段（A3）：ca30 buffOthers · buffType4 removeTrait（纯存在词 stealth(70)/camouflage(985) → 整条摘 trait）。
             //   实现见 StructuredAbility_AtomComposer_LineA_RemoveTrait.cs；不注册新适配器/帧（复用内置 ta30 与 LineB ta10_allfiltered_clean 等既有形状）。
             AtomComposerRegisterHandler(LineARemoveTraitHandler.Instance);   // Kind = "LineA.RemoveTrait"
+            // 会话509 · 线 A 第四原子：ca110 destroy（只解 chosenAbility==110 行；已注册单位适配器 ta30/ta10 clean/ta90/ta110 封闭形 → 唯一原语 CtlDestroyOne；
+            //   实现见 StructuredAbility_AtomComposer_LineA_Destroy.cs；不认卡号，不注册新适配器/帧）。
+            AtomComposerRegisterHandler(LineADestroyHandler.Instance);       // Kind = "LineA.Destroy"
+            // 会话509 · 线 A A4：ca60 buffMana 固定资源增量（实现见 StructuredAbility_AtomComposer_LineA_Mana.cs）。
+            //   · 非单位适配器 linea_ca60_mana：只认 chosenAbility==60 的行（Subject=Player，Resolve=Ok+空表）；排在列尾、线 B/C 之前，不抢任何非 ca60 行。
+            //   · handler LineA.BuffMana：manaBuff 固定正增量封闭形 → 既有唯一 ca60 行原语 RunManaBuffRowOfEnchantment；自带运行期 abilityMana 列核对钩。
+            AtomComposerRegisterTargetAdapter(LineACa60ManaAdapter.Instance);
+            AtomComposerRegisterHandler(LineAManaBuffHandler.Instance);       // Kind = "LineA.BuffMana"
+            // 会话510 · 线 A A4：ca100 createCardInHand 固定模板确定造牌（实现见 StructuredAbility_AtomComposer_LineA_CreateFixed.cs）。
+            //   · 非单位适配器 linea_ca100_create_fixed：只认 chosenAbility==100 且 unitsToSummon 非空 +（单模板 或 固定列表 all!=0）的行（Subject=Player，Resolve=Ok+空表）；
+            //     排在列尾（内置 ta30_chosen 之后、线 B/C 之前）；动态池空表/多模板随机一律 NotMine 交 D2b/D2a/旧 owner。
+            //   · handler LineA.CreateFixed：唯一原语 RunCreateCardInHandRowOfEnchantment（B115）；同行休眠残键只入闸/投影不施加。
+            AtomComposerRegisterTargetAdapter(LineACa100CreateFixedAdapter.Instance);
+            AtomComposerRegisterHandler(LineACreateFixedHandler.Instance);   // Kind = "LineA.CreateFixed"
         }
     }
 }

@@ -848,9 +848,16 @@ public static class B507_TargetResolver_Assert
             R.Ok(i110.Status == TargetStatus.Indeterminate && i110.Error == "criteria_indeterminate" && i110.Ordered.Count == 0 && !string.IsNullOrEmpty(i110.Detail), "neg.indeterminate.ta110.traitsFilterUnknownNoPartial", Code(i110));
             var dNull = RuleCore.ResolveUnitTargets(new UnitTargetRequest { Ctx = adj.Ctx, CasterSeat = 0, Chosen = null, CriteriaRow = new CardAbilitiesTruth.CriteriaDto { targetsAffected = 110, friendlyUnits = 1, includeHero = 1, includeMinions = 1, includeRemnants = 1 } });
             R.Ok(dNull.Status == TargetStatus.Empty && dNull.Ordered.Count == 0 && dNull.Error == null, "neg.ta110.nullAnchor.empty", Code(dNull));
+            // 会话510 原版口径：ta110 不再以 !Chosen.IsAlive 前置判空——锚点已死但仍在棋盘列表 ⇒ 照原版取相邻友方（右翼锚6：先外 slot7 后内 slot5），零 RNG、不筛死活。
             adj.Own[6].Health = 0;
-            var dDead = RuleCore.ResolveUnitTargets(new UnitTargetRequest { Ctx = adj.Ctx, CasterSeat = 0, Chosen = adj.Own[6], CriteriaRow = new CardAbilitiesTruth.CriteriaDto { targetsAffected = 110, friendlyUnits = 1, includeHero = 1, includeMinions = 1, includeRemnants = 1 } });
-            R.Ok(dDead.Status == TargetStatus.Empty && dDead.Ordered.Count == 0 && dDead.Error == null, "neg.ta110.deadAnchor.emptyNoNeighborLookup", Code(dDead));
+            var deadAnchorCriteria = new CardAbilitiesTruth.CriteriaDto { targetsAffected = 110, friendlyUnits = 1, includeHero = 1, includeMinions = 1, includeRemnants = 1 };
+            var dDead = RuleCore.ResolveUnitTargets(new UnitTargetRequest { Ctx = adj.Ctx, CasterSeat = 0, Chosen = adj.Own[6], CriteriaRow = deadAnchorCriteria });
+            // 真正 Empty 负例：把锚点从棋盘数组移除（不在列表）后才无相邻可解，仍 Ok/Empty 语义：Empty、空表、零 RNG、无错误。
+            adj.Ctx.Players[0].Board[6] = null;
+            var dRemoved = RuleCore.ResolveUnitTargets(new UnitTargetRequest { Ctx = adj.Ctx, CasterSeat = 0, Chosen = adj.Own[6], CriteriaRow = deadAnchorCriteria });
+            R.Ok(dDead.Status == TargetStatus.Ok && dDead.Error == null && dDead.Ordered != null && dDead.Ordered.Count == 2 && SameRefs(dDead.Ordered, Arr(adj.Own[7], adj.Own[5])) && dDead.RandomDraws == 0 && dDead.PreCutCandidates == null
+                && dRemoved.Status == TargetStatus.Empty && dRemoved.Error == null && dRemoved.Ordered != null && dRemoved.Ordered.Count == 0 && dRemoved.RandomDraws == 0,
+                "orig.ta110.deadAnchorStillInBoardList.okOuterThenInner.removedFromBoard.empty", "dead=" + Code(dDead) + " | removed=" + Code(dRemoved));
         }
         else R.Ok(false, "neg.adjacency", "fixture");
 

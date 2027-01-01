@@ -72,6 +72,16 @@
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B526_AtomRowComposerDormantPolicy_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B527_AtomRowComposerLineC_PaidDamage_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B528_ChoiceD2aMultiTemplate_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B529_AtomAddStatsScaling_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B530_AtomTargetSurfaceTa90Ta110_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B531_AtomDestroy_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B532_AtomBuffMana_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B533_AtomLineATargetSurface_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B534_StructuredChoiceDynamicPool_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B535_PaidTacticFrame_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B536_TargetResolverParity_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B537_TargetFilterSurface_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B538_AtomCreateFixed_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B513_AtomCostReduce_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B514_AtomControl_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B482_Gsc45_Assert.cs" />

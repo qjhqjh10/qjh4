@@ -30,7 +30,9 @@ public static class B520_AtomRowComposer_Assert
     // 会话505：原内置四卡＋并行线 A（EC37/TAU45）与线 B（BL44）自然新增认领（7 卡）。
     // 会话506 最小原位适配：线 B 条件格（243 isPraying）闭合后 SOR75 由 v23 整卡认领（2 行）；线 A2 RemoveTrait 闭合后 SAU43 由 v23 整卡认领（3 行）⇒ 期望集合 7 卡 → 9 卡；仍精确认领集合硬钉，条数/行为断言不变。
     // 会话507 最小原位适配：内置 ca20/ca30 休眠残块封闭闸放开后，UM54 Light Cover（ca30 bt1/ca30 bt3 两行，同行休眠 handBuff+manaBuff）由 v23 整卡自然认领 ⇒ 期望集合 9 卡 → 10 卡；仍精确认领集合硬钉。
-    static readonly string[] IdsSorted = { IdAsh50, "BL44", "EC37", "SAU43", "SOR75", "TAU45", IdTl43, IdTl45, IdUm42, "UM54" };
+    // 会话509 最小原位适配（四线合并实测）：11→16 卡。+ASH39(AddTrait/LineA.Stun)、+DA41(Heal/LineA.BuffMana)、+DA59(LineA.BuffMana×2)，
+    // 以及只在 Destroy 与 ta110/ca60 同时合入后才闭合的两张：隐藏 24fcaf45…「Must Know」(LineA.Destroy/LineA.Stun)、DA58「Fury of the Unforgiven」(LineA.Destroy/LineA.BuffMana×2)。仍精确硬钉，条数不变。
+    static readonly string[] IdsSorted = { "24fcaf45556573549b922c06cad3aa2c", "ASH39", IdAsh50, "BL44", "DA41", "DA58", "DA59", "EC37", "SAU43", "SOR46", "SOR75", "TAU45", IdTl43, IdTl45, IdUm42, "UM54" };
 
     // ── 计数访问器（全部只读 v23 自有计数；旧计数仅作 delta 对照）──────────────────────────────────────────
     static int Runs { get { return RuleCore.StructuredAtomRowComposerRunsForTest; } }
@@ -225,7 +227,9 @@ public static class B520_AtomRowComposer_Assert
         laneIds.Sort(StringComparer.Ordinal);
         // 会话506 最小原位适配：laneCount 7→9（+SOR75 Devout Serenity 条件格 cond243 闭合、+SAU43 Solar Pulse RemoveTrait 闭合）；其余期望与断言强度不变。
         // 会话507 最小原位适配：laneCount 9→10（+UM54 Light Cover：ca30 行休眠 handBuff/manaBuff 封闭残形入闸、运行期 Buffs 旁表镜像审计）；仍精确硬钉。
-        R.Ok(laneCount == 10 && string.Join(",", laneIds.ToArray()) == string.Join(",", IdsSorted), "data.pool.exactClaimSet.onlyASH50_TL43_TL45_UM42", "n=" + laneCount + " ids=" + string.Join(",", laneIds.ToArray()));
+        // 会话508 最小原位适配：laneCount 10→11（+SOR46 Furious Reprisal：线 B 新 ta90 适配器认领 row1 ta90 cond40 damaged；row0 ta30 flank + row1 ta90 blast3 EOT）；仍精确硬钉。
+        // 会话509：线A BuffMana(ca60)/Destroy(ca110)/ta90-ta110 目标面合入后，完整合并世界实测自然认领 16 卡（含仅在合并后闭合的隐藏 24fcaf45… 与 DA58）；仍精确硬钉。
+        R.Ok(laneCount == 16 && string.Join(",", laneIds.ToArray()) == string.Join(",", IdsSorted), "data.pool.exactClaimSet.s509merge16Cards", "n=" + laneCount + " ids=" + string.Join(",", laneIds.ToArray()));
         R.Ok(AllZero(Now()), "data.poolScan.noCountersNoDrift", KD(Now(), Now()));
         // ② 逐卡：只 v23 认领；旧 v1–v22 谓词/专用快照全拒；快照恰 1 条
         foreach (var id in Ids)
@@ -594,14 +598,28 @@ public static class B520_AtomRowComposer_Assert
         ResetMine();
     }
 
+    /// <summary>会话508：OwnerDriftMatrix 只对三张卡的 bt1 AddStats 行 furtherMultiplier（truth 0→1）放行；其它卡/行/叶子一律不免。</summary>
+    static bool Bt1AddStatsFmLeafAllowed(string id, string path)
+    {
+        if (id == IdTl43 && path == "$.TL43.abilities[0].logic[1].furtherMultiplier") return true;   // TL43 row1 = ca30 bt1 EOT melee+2
+        if (id == IdTl45 && path == "$.TL45.abilities[0].logic[1].furtherMultiplier") return true;   // TL45 row1 = ca30 bt1 EOT ranged+3
+        if (id == IdUm42 && path == "$.UM42.abilities[0].logic[1].furtherMultiplier") return true;   // UM42 row1 = ca30 bt1 永久 melee+1/ranged+1
+        return false;
+    }
+
     static void SectionNegTruth(OwnerAssertReporter R, List<CardDef> pool)
     {
         // ① 自动矩阵：对四卡 live truth 每个数值/字符串叶子逐个突变（含休眠残键），全部必须不再认领（整卡拒认）
+        //    会话508 最小原位适配：原版 PlayAbility:185-237 → AdjustCardEffect → NewBuffStat vo0 证明 ca30 bt1 AddStats 的 furtherMultiplier>0 是活性倍率，
+        //    TL43/TL45/UM42 的 bt1 行 fm 叶子突变为 1 后「仍认领」是新正确期望（执行语义由 B529 钉：truth raw×fm）；这里只逐路径放行这三叶并核对确实各放行 1 个，
+        //    其它所有叶子（含 ASH50 的 bt3 fm、TL43 row0 Heal 的 fm）仍必须整卡拒认。条数/其它漂移断言不变。
         foreach (var id in Ids)
         {
             ResetMine(); var card = Get(pool, id);
             var bad = OwnerDriftMatrix.Run(id, delegate { return RuleCore.StructuredAtomOwnsRowComposerTacticForTest(card); }, delegate(string path) { ResetMine(); });
-            R.Ok(bad.Count == 0, "neg.truthMatrix." + id + ".allAbilityTreeLeavesRejected", "bad=" + OwnerDriftMatrix.Join(bad, 10) + " " + KD(Now(), Now()));
+            int allowedBt1Fm = bad.RemoveAll(delegate(string p) { return Bt1AddStatsFmLeafAllowed(id, p); });
+            int wantAllowed = (id == IdTl43 || id == IdTl45 || id == IdUm42) ? 1 : 0;
+            R.Ok(bad.Count == 0 && allowedBt1Fm == wantAllowed, "neg.truthMatrix." + id + ".allLeavesRejectedExceptAllowedBt1AddStatsFm", "allowedBt1Fm=" + allowedBt1Fm + "/" + wantAllowed + " bad=" + OwnerDriftMatrix.Join(bad, 10) + " " + KD(Now(), Now()));
             ResetMine();
             R.Ok(RuleCore.StructuredAtomOwnsRowComposerTacticForTest(card) && MineZero(Now()), "neg.truthMatrix." + id + ".restoredReclaims.zeroCounters", KD(Now(), Now()));
             ResetMine();
@@ -630,7 +648,9 @@ public static class B520_AtomRowComposer_Assert
         TruthDriftCase(R, pool, "TL43.logicRowRemoved", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var o = tc.abilities[0].logic; tc.abilities[0].logic = new[] { o[0] }; return delegate { tc.abilities[0].logic = o; }; });
         TruthDriftCase(R, pool, "TL43.logicOrderSwapped_stillComposableShapeButRuntimeOrderMismatch", IdTl43, true, delegate(CardAbilitiesTruth.CardDto tc) { var o = tc.abilities[0].logic; tc.abilities[0].logic = new[] { o[1], o[0] }; return delegate { tc.abilities[0].logic = o; }; });
         TruthDriftCase(R, pool, "TL43.playersAffectedInjected", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.playersAffected; lg.playersAffected = 10; return delegate { lg.playersAffected = o; }; });
-        TruthDriftCase(R, pool, "TL43.furtherMultiplierInjected", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.furtherMultiplier; lg.furtherMultiplier = 2; return delegate { lg.furtherMultiplier = o; }; });
+        // 会话508 最小原位适配：原 `TL43.furtherMultiplierInjected`（logic[1] bt1 fm=2 期望静默拒）已过时——bt1 AddStats fm>0 现在被认领并按倍率施加（正向执行由 B529 direct/natural TL43.fm2 钉住）。
+        // 本条改钉「同卡 row0 ca20 Heal 的 furtherMultiplier 注入仍静默拒认、零 Drift 零计数、还原重新认领」，保留 fm 负例强度；矩阵的 ASH50 bt3 fm 叶子仍拒。
+        TruthDriftCase(R, pool, "TL43.healRowFurtherMultiplierInjected", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[0]; var o = lg.furtherMultiplier; lg.furtherMultiplier = 2; return delegate { lg.furtherMultiplier = o; }; });
         TruthDriftCase(R, pool, "TL43.chanceOfHappeningInjected50", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.chanceOfHappening; lg.chanceOfHappening = 50; return delegate { lg.chanceOfHappening = o; }; });
         TruthDriftCase(R, pool, "TL43.checkIfCasterInPlayInjected", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[0]; var o = lg.checkIfCasterInPlay; lg.checkIfCasterInPlay = 1; return delegate { lg.checkIfCasterInPlay = o; }; });
         TruthDriftCase(R, pool, "TL43.multiplierInjected", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.multiplier; lg.multiplier = new CardAbilitiesTruth.CriteriaDto { targetsAffected = 10, enemyUnits = 1, includeHero = 1, includeMinions = 1 }; return delegate { lg.multiplier = o; }; });

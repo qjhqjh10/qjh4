@@ -6,7 +6,8 @@
 //   · AbilityLogic__PlayAbility.c:1178/1262/1295/1303  chosenAbility==0x14(20) 只读 +0x48 healCriteria → HealOneCharacter/HealMultipleCharacters；不读 damage(+0x40)/buff(+0x50)/handBuff(+0x60)/manaBuff(+0x68)/summon(+0x58)。
 //   · AbilityLogic__PlayAbility.c:1179/1186-1188  chosenAbility==0x1e(30)（及 0x1f）只读 +0x50 buffEffect → GetNewInstanceOfThisEffect → AdjustCardEffect → BattleManager.AddEffect；不读 damage/heal/handBuff/manaBuff/summon。
 //   · AbilityLogic__PlayAbility.c:685-686 `if (iVar8 == 0x3c)` 才读 +0x68 manaBuff（ca60）；:1377 `if (iVar8 != 0x32) return;` 之后 :1393 才读 +0x60 handBuff（ca50 buffHand）。字段偏移 clean AbilityLogic.cs:14-28。
-//   · furtherMultiplier 不是死字段：PlayAbility 前导把 local_178（目标数）乘 furtherMultiplier(+0x38)，经 AdjustCardEffect(param_4=local_178) → NewBuffStat（AbilityLogic__NewBuffStat.c:61-62 `if (param_4 != 0) uVar10 = param_4 * param_6`）参与活性 bt1 数值 ⇒ 仍必须为 0。
+//   · furtherMultiplier 不是死字段：PlayAbility 前导把 local_178 基准（multiplier 条件命中数；any⇒1）在 fm>0 时乘 furtherMultiplier(+0x38)，经 AdjustCardEffect(param_4=local_178) → NewBuffStat（AbilityLogic__NewBuffStat.c:66-68 vo0 `param_4 = param_4 * param_6`）参与活性 bt1 数值。
+//     会话508：ca30 bt1 AddStats 放行 fm（fm>0 才乘，否则×1；公式/执行见 B529）；Heal/AddTrait（含 bt3 休眠属性）仍拒 fm≠0。
 // 口径：真池 CardDatabase.Load + live truth；POS = 真手牌 RuleCore.PlayCard(ctx,0,handIdx,targetSlot) 自然出牌；EDGE 用同一原子分派公共入口 RuleCore.StructuredAtomTryExecuteTacticForTest。
 //       ⛔ 不按卡号认领（认领面由 live truth 形状 + 运行期投影 + 旧 lane 优先决定）；本文件只钉策略封闭边界与真读数。仅 Editor/ownerprobe L1 实现级自测，不是原版动态对拍/批验收。
 using System;
@@ -27,10 +28,13 @@ public static class B526_AtomRowComposerDormantPolicy_Assert
     const string IdUm54 = "UM54";
 
     // 会话507 认领面 = 会话506 的 9 卡 + 本轮新增 1 卡 UM54 Light Cover（AddStats/AddTrait）= 10 卡。
-    static readonly string[] ClaimIdsSorted = { "ASH50", "BL44", "EC37", "SAU43", "SOR75", "TAU45", "TL43", "TL45", "UM42", "UM54" };
+    // 会话508 最小原位适配：线 B 新增 ta90 适配器后 SOR46（AddTrait/AddTrait）由 v23 整卡自然认领 ⇒ 10→11 卡（+SOR46）。
+    // 会话509 最小原位适配（四线合并实测）：11→16 卡。+ASH39/+DA41/+DA59，以及 Destroy 与 ta110/ca60 同时合入后才闭合的隐藏 24fcaf45…(Must Know: Destroy/Stun) 与 DA58(Destroy/BuffMana×2)；仍精确硬钉。
+    static readonly string[] ClaimIdsSorted = { "24fcaf45556573549b922c06cad3aa2c", "ASH39", "ASH50", "BL44", "DA41", "DA58", "DA59", "EC37", "SAU43", "SOR46", "SOR75", "TAU45", "TL43", "TL45", "UM42", "UM54" };
     static readonly string[] ExpectedKindInfo =
     {
-        "ASH50[Heal/AddTrait]", "BL44[AddTrait/AddTrait]", "EC37[LineA.FixedDamage/LineA.Draw]", "SAU43[AddTrait/LineA.RemoveTrait/LineA.RemoveTrait]", "SOR75[AddTrait/Heal]",
+        "24fcaf45556573549b922c06cad3aa2c[LineA.Destroy/LineA.Stun]", "ASH39[AddTrait/LineA.Stun]", "ASH50[Heal/AddTrait]", "BL44[AddTrait/AddTrait]", "DA41[Heal/LineA.BuffMana]", "DA58[LineA.Destroy/LineA.BuffMana/LineA.BuffMana]", "DA59[LineA.BuffMana/LineA.BuffMana]",
+        "EC37[LineA.FixedDamage/LineA.Draw]", "SAU43[AddTrait/LineA.RemoveTrait/LineA.RemoveTrait]", "SOR46[AddTrait/AddTrait]", "SOR75[AddTrait/Heal]",
         "TAU45[LineA.Stun/AddTrait]", "TL43[Heal/AddStats]", "TL45[AddTrait/AddStats]", "UM42[AddTrait/AddStats]", "UM54[AddStats/AddTrait]"
     };
     // 会话506 基线 9 卡（旧四内置 + 并行线 A/B/C 的 5 卡）：本文件只做认领/种类/旧例回归；完整行为矩阵仍由 B520/B521/B522/B523/B524/B525 钉住。
@@ -43,10 +47,11 @@ public static class B526_AtomRowComposerDormantPolicy_Assert
     };
     // 邻形仍拒认（真池未开工卡；逐个 gate 必须 false、快照空、零计数零 Drift）：
     //   GOF35/GOF36/GOF74 = 休眠 damage 属封闭族但 furtherMultiplier=1（活性数值修饰，⛔ 不放宽）；SOR60 = row0 ca30 bt1+休眠 damage 已过闸、row1 ta113 无适配器 + row2 ca60 ⇒ 整卡不闭合；
-    //   SW40/SW59/SW61/SOR59/UM73/BL74/DA73/DA74/GSC53/SAU53/26d4… = 活性载荷/目标/修饰/别 ca 不合；SOR46 = ta90；ASH56 = 单行；ASH72 = maxTargets≠0。
+    //   SW40/SW59/SW61/SOR59/UM73/BL74/DA73/DA74/GSC53/SAU53/26d4… = 活性载荷/目标/修饰/别 ca 不合；ASH56 = 单行；ASH72 = maxTargets≠0。
+    //   会话508 最小原位适配：SOR46 已由线 B ta90 适配器真归属 v23（不再属拒认环；正例见 B530）；改用仍静默不认领的 SW43（双 ability ta90 邻形）保持探针数 18。
     static readonly string[] RingRejected =
     {
-        "GOF35", "GOF36", "GOF74", "SOR60", "SW59", "SW61", "SW40", "SOR59", "UM73", "BL74", "DA73", "DA74", "GSC53", "SAU53", "26d4ded12b28a3742b5c8fc155e29803", "SOR46", "ASH56", "ASH72"
+        "GOF35", "GOF36", "GOF74", "SOR60", "SW59", "SW61", "SW40", "SOR59", "UM73", "BL74", "DA73", "DA74", "GSC53", "SAU53", "26d4ded12b28a3742b5c8fc155e29803", "SW43", "ASH56", "ASH72"
     };
 
     // ── 计数访问器（v23 自有 9 计数 + 旧 _atomKit / v21 对照；全只读 ForTest）────────────────────────────────
@@ -220,8 +225,8 @@ public static class B526_AtomRowComposerDormantPolicy_Assert
             kindInfo.Add(c.Id + "[" + ks + "]");
         }
         laneIds.Sort(StringComparer.Ordinal); kindInfo.Sort(StringComparer.Ordinal);
-        R.Ok(laneIds.Count == 10 && string.Join(",", laneIds.ToArray()) == string.Join(",", ClaimIdsSorted), "data.pool.exactClaimSet.s506ninePlusUM54", "n=" + laneIds.Count + " ids=" + string.Join(",", laneIds.ToArray()));
-        R.Ok(kindInfo.Count == ExpectedKindInfo.Length && string.Join(" ", kindInfo.ToArray()) == string.Join(" ", ExpectedKindInfo), "data.pool.claimKinds.exact.oldNineUnchanged.UM54AddStatsThenAddTrait", string.Join(" ", kindInfo.ToArray()));
+        R.Ok(laneIds.Count == 16 && string.Join(",", laneIds.ToArray()) == string.Join(",", ClaimIdsSorted), "data.pool.exactClaimSet.s509merge16Cards", "n=" + laneIds.Count + " ids=" + string.Join(",", laneIds.ToArray()));
+        R.Ok(kindInfo.Count == ExpectedKindInfo.Length && string.Join(" ", kindInfo.ToArray()) == string.Join(" ", ExpectedKindInfo), "data.pool.claimKinds.exact.s509merge16Cards", string.Join(" ", kindInfo.ToArray()));
         R.Ok(AllZero(Now()), "data.poolScan.readonly.noCountersNoDrift", KD(Now(), Now()));
 
         // 会话506 基线 9 卡逐卡仍在（旧 owner 未被新策略扰动）
@@ -498,6 +503,39 @@ public static class B526_AtomRowComposerDormantPolicy_Assert
         ResetMine();
     }
 
+    /// <summary>会话508 正向期望：ca30 bt1 AddStats 的 furtherMultiplier>0 是原版活性倍率（PlayAbility:185-237 → AdjustCardEffect → NewBuffStat vo0；见 B529）。
+    /// UM54 row0 fm 0→1 ⇒ 形状仍被认领且快照1条；有效倍率=1、实加仍只 armour+1；runs1/steps2/hits2/statHits1/traitHits1；还原后仍认领。</summary>
+    static void TruthBt1ScalingAcceptCase(OwnerAssertReporter R, List<CardDef> pool, string name, string id)
+    {
+        ResetMine(); var card = Get(pool, id); var tc = CardAbilitiesTruth.Find(id);
+        bool before = card != null && tc != null && RuleCore.StructuredAtomOwnsRowComposerTacticForTest(card);
+        ResetMine();
+        var ctx = Ctx(pool, SeedBase + 560); var target = Place(ctx, 0, 2, Troop("B526_FM1_TARGET_INFANTRY", 2, 5, 1));
+        var lg = tc != null ? tc.abilities[0].logic[0] : null; int o = 0; string err = null; bool claimed = false, second = false, executed = false, restored = false; int snapLen = -1, fired = -1, ri0 = ctx.RandomNumbersIndex; Kit k0 = new Kit();
+        try
+        {
+            if (lg == null || target == null) throw new InvalidOperationException("missing truth logic/target");
+            o = lg.furtherMultiplier; lg.furtherMultiplier = 1;
+            claimed = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(card);
+            second = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(card);
+            var snap = RuleCore.StructuredAtomRowComposerSnapshotForTest(card); snapLen = snap == null ? -1 : snap.Length;
+            ResetMine(); k0 = Now();
+            executed = DirectTactic(ctx, 0, card, target, out fired);
+        }
+        catch (Exception e) { err = e.GetType().Name + ": " + e.Message; }
+        finally { if (lg != null) lg.furtherMultiplier = o; }
+        try { restored = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(card); } catch (Exception e3) { err = (err ?? "") + " recheck:" + e3.Message; }
+        var k = Now();
+        bool ok = err == null && before && claimed && second && executed && snapLen == 1 && fired == 2 && Um54Fm1StateOk(target, ctx.RandomNumbersIndex == ri0) && Delta(k0, k, 1, 2, 2, 0, 0, 0, 1, 1) && restored;
+        R.Ok(ok, "pos.truthScaling." + name + ".bt1Fm1Accepted.claimedAgain.snapshot1.armourStillPlus1Only.camouflagePermTemp0.noRng.runs1_steps2_hits2_stat1_trait1.restored",
+            "err=" + (err ?? "-") + " before=" + before + " claimed=" + claimed + "/" + second + " executed=" + executed + " snap=" + snapLen + " fired=" + fired + " " + CoreStats(target) + " " + TraitDump(target) + " " + KD(k0, k) + " restored=" + restored);
+        ResetMine();
+    }
+    static bool Um54Fm1StateOk(UnitState target, bool rngSame)
+    {
+        return rngSame && target != null && target.Armor == 1 && target.Attack == 2 && target.RangedAttack == 1 && target.Health == 5 && target.MaxHealth == 5 && TempCount(target) == 0 && target.KwValue("camouflage") == 1 && RecOkT(target, "camouflage", 1, 0) && RecCountT(target, "camouflage", 0) == 1;
+    }
+
     static void SectionNegTruth(OwnerAssertReporter R, List<CardDef> pool)
     {
         ResetMine();
@@ -558,8 +596,8 @@ public static class B526_AtomRowComposerDormantPolicy_Assert
         TruthDriftCase(R, pool, "UM54.r0.damageNegative_rejected", IdUm54, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[0]; var o = lg.damage; lg.damage = new CardAbilitiesTruth.DamageDto { minDamage = -1, maxDamage = -1, damageType = 0, valueOptions = 0 }; return delegate { lg.damage = o; }; });
         TruthDriftCase(R, pool, "UM54.r0.damageZeroMinMax2_rejected", IdUm54, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[0]; var o = lg.damage; lg.damage = new CardAbilitiesTruth.DamageDto { minDamage = 0, maxDamage = 2, damageType = 0, valueOptions = 0 }; return delegate { lg.damage = o; }; });
         TruthDriftCase(R, pool, "TL43.r0.ca20damageRange1to2_rejected", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[0]; var o = lg.damage; lg.damage = new CardAbilitiesTruth.DamageDto { minDamage = 1, maxDamage = 2, damageType = 0, valueOptions = 0 }; return delegate { lg.damage = o; }; });
-        // ④ 修饰字段仍全中性（⛔ 不放宽 furtherMultiplier 等）
-        TruthDriftCase(R, pool, "UM54.r0.furtherMultiplier0to1_rejected", IdUm54, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[0]; var o = lg.furtherMultiplier; lg.furtherMultiplier = 1; return delegate { lg.furtherMultiplier = o; }; });
+        // ④ 修饰字段：会话508 起仅 ca30 bt1 AddStats 放行 furtherMultiplier（原版倍率，B529 钉公式/执行）；其余修饰仍全拒、bt3 的 fm 仍拒。
+        TruthBt1ScalingAcceptCase(R, pool, "UM54.r0.furtherMultiplier0to1", IdUm54);
         TruthDriftCase(R, pool, "UM54.r1.furtherMultiplier0to2_rejected", IdUm54, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.furtherMultiplier; lg.furtherMultiplier = 2; return delegate { lg.furtherMultiplier = o; }; });
         TruthDriftCase(R, pool, "UM54.r0.playersAffected0to10_rejected", IdUm54, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[0]; var o = lg.playersAffected; lg.playersAffected = 10; return delegate { lg.playersAffected = o; }; });
         TruthDriftCase(R, pool, "UM54.r0.chanceOfHappening0to50_rejected", IdUm54, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[0]; var o = lg.chanceOfHappening; lg.chanceOfHappening = 50; return delegate { lg.chanceOfHappening = o; }; });

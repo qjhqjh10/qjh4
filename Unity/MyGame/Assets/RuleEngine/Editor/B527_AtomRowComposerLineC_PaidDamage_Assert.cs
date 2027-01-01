@@ -29,7 +29,9 @@ public static class B527_AtomRowComposerLineC_PaidDamage_Assert
     static readonly string[] Slice4 = { "SOR23", "SOR67", "SOR71", "SOR38" };
     static readonly string[] Old10 = { "ASH33", "ASH35", "ASH65", "ASH67", "ASH77", "ASH83", "ASH8", "ASH14", "ASH20", "ASH32" };
     // 会话507 主对话合并适配：并行线 W1 休眠残块策略闭合 UM54 ⇒ v23 战术正文只读门全集为 s506 的 9 卡 + UM54 = 10 卡；线 C 两新付费卡仍不在其中。
-    static readonly string[] V23Baseline9 = { "ASH50", "BL44", "EC37", "SAU43", "SOR75", "TAU45", "TL43", "TL45", "UM42", "UM54" };
+    // 会话508 最小原位适配：线 B 新增 ta90 适配器后 SOR46（AddTrait/AddTrait）由 v23 整卡自然认领 ⇒ 期望 10→11 卡（+SOR46）。
+    // 会话509 最小原位适配（四线合并实测）：11→16 卡。+ASH39/+DA41/+DA59，以及 Destroy 与 ta110/ca60 同时合入后才闭合的隐藏 24fcaf45…(Destroy/Stun) 与 DA58(Destroy/BuffMana×2)。仍精确硬钉。
+    static readonly string[] V23Baseline9 = { "24fcaf45556573549b922c06cad3aa2c", "ASH39", "ASH50", "BL44", "DA41", "DA58", "DA59", "EC37", "SAU43", "SOR46", "SOR75", "TAU45", "TL43", "TL45", "UM42", "UM54" };
     /// <summary>相邻普通战术（truth 含 ca10 ta10 似形）：新适配器/放宽后的 FixedDamage 均不得让 v23 正文只读门新认领它们。</summary>
     static readonly string[] AdjacentTacticsStayUnclaimed = { "GOF99", "BL58", "AM57", "UM38" };
 
@@ -323,7 +325,7 @@ public static class B527_AtomRowComposerLineC_PaidDamage_Assert
         for (int i = 0; i < pool.Count; i++) { var c = pool[i]; if (c != null && RuleCore.StructuredAtomOwnsRowComposerTacticForTest(c)) v23.Add(c.Id); }
         v23.Sort(StringComparer.Ordinal);
         var exp23 = new List<string>(V23Baseline9); exp23.Sort(StringComparer.Ordinal);
-        R.Ok(v23.Count == 10 && string.Join(",", v23.ToArray()) == string.Join(",", exp23.ToArray()), "reg.v23TacticBodyReadOnlyGate.claimSetUnchanged9.zeroIncrement", "n=" + v23.Count + " ids=" + string.Join(",", v23.ToArray()));
+        R.Ok(v23.Count == 16 && string.Join(",", v23.ToArray()) == string.Join(",", exp23.ToArray()), "reg.v23TacticBodyReadOnlyGate.s509merge16Cards.zeroIncrement", "n=" + v23.Count + " ids=" + string.Join(",", v23.ToArray()));
         foreach (var id in AdjacentTacticsStayUnclaimed)
         {
             var c = Get(pool, id); var ts = c != null ? RuleCore.StructuredAtomRowComposerSnapshotForTest(c) : null;

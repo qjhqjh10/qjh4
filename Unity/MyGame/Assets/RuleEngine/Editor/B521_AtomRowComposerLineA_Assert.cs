@@ -205,7 +205,8 @@ public static class B521_AtomRowComposerLineA_Assert
             laneIds.Sort(StringComparer.Ordinal); oursIds.Sort(StringComparer.Ordinal); otherIds.Sort(StringComparer.Ordinal);
             string gotIds = string.Join(",", laneIds.ToArray()); string gotOurs = string.Join(",", oursIds.ToArray()); string gotOthers = string.Join(",", otherIds.ToArray());
             bool oldAll = laneIds.Contains(IdTl43) && laneIds.Contains(IdAsh50) && laneIds.Contains(IdTl45) && laneIds.Contains(IdUm42);
-            R.Ok(oldAll && gotOurs == "EC37,SAU43,TAU45", "data.pool.lineAClaimedCards.exactlyEC37_TAU45.oldFourStillClaimed.othersCarryNoLineAStep", "totalClaimed=" + laneCount + " ids=" + gotIds + " | LineA-owned=" + gotOurs + " | otherLines=" + gotOthers);
+            // 会话509 四线合并实测：LineA-carrying 认领卡由 3→8：+ASH39(LineA.Stun)、+DA41(LineA.BuffMana)、+DA59(BuffMana×2)、+隐藏24fcaf45…(Destroy/Stun)、+DA58(Destroy/BuffMana×2)；原 EC37/SAU43/TAU45 不动，其余8卡仍不带任何 LineA.* 步骤。仍精确硬钉。
+            R.Ok(oldAll && gotOurs == "24fcaf45556573549b922c06cad3aa2c,ASH39,DA41,DA58,DA59,EC37,SAU43,TAU45", "data.pool.lineAClaimedCards.exactEightInS509MergeWorld.oldFourStillClaimed.othersCarryNoLineAStep", "totalClaimed=" + laneCount + " ids=" + gotIds + " | LineA-owned=" + gotOurs + " | otherLines=" + gotOthers);
             R.Ok(laneCount >= 6 && laneCount == oursIds.Count + otherIds.Count && otherIds.Count >= 4, "data.pool.totalClaimSet.observedAtLeastSix.onlyOurTwoCarryLineAKinds", "total=" + laneCount + " ours=" + gotOurs + " otherLines=" + gotOthers);
             R.Ok(AllZero(Now()), "data.poolScan.noCountersNoDrift.noOldCounters", KD(Now(), Now()));
 
@@ -306,8 +307,9 @@ public static class B521_AtomRowComposerLineA_Assert
                 new[] { "GSC50", "Clandestine Operation：row0 ca100 createCardInHand；row1 ca0 Self 干净 draw 但整卡不闭合" },
                 new[] { "TL71", "Toxic Entanglement：卡级 maxTargets=1；row0 ca130 ta30 夹带 enemy/includeMinions/traitsFilter100/conditionsFilter220/excludeTrait/excludeCondition/maxTargets1；row1 ca30 tv5/maxTargets" },
                 new[] { "5a8a11b2a89796f48b34fbec8db6f452", "Antrak Silk：abilityContext=50≠0；row1 ca30 bt1 untilEOT 带休眠 damage{1,1}" },
-                new[] { "24fcaf45556573549b922c06cad3aa2c", "Must Know：row0 ca110 destroy ta30；row1 ca130 ta110 非纯 ta30" },
-                new[] { "ASH39", "Deadly Ambush：row0 ca30 ta90 friendly；row1 ca130 ta90 敌方" },
+                // 会话509 最小原位适配：隐藏 24fcaf45…「Must Know」(Destroy ta30→Stun ta110) 与 ASH39「Deadly Ambush」(AddTrait ta90→Stun ta90 敌) 在 LineA.Destroy/Stun 目标参数化 + ca60 合入后已合法整卡认领，移出负例；原位换仍未收编邻卡 SW43 / BL50，负例数仍23。
+                new[] { "SW43", "Anvil of Endurance：会话509 替代负例——双 ability/ta90 邻形仍未收编（实测 v23 gate=false）" },
+                new[] { "BL50", "Execution：会话509 替代负例——单行 ca110 ta30 cond40 仍未收编（实测 v23 gate=false）" },
                 new[] { "EC41", "Internal Rivalry：row0 ca10 ta10 friendly dmg1（非 ta30）；row1 ca30 buffType8 markOfChaos" },
                 new[] { "GOF99", "Skrag Every Stash!：row0 ca10 ta10 敌方+traitsFilter70；row1 ca30 buffType4 trait70" },
                 new[] { "SAU56", "Methodical Destruction：row0 ca110 destroy ta30；row1 ca10 ta110 damage{2..3,damageType=5,valueOptions=90} 随机非 Normal" },

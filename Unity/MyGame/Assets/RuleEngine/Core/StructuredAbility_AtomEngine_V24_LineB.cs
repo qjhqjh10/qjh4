@@ -30,6 +30,11 @@ namespace RuleEngine
             AtomComposerRegisterTargetAdapter(LineBTa10AllFilteredCleanAdapter.Instance);   // Shape = "ta10_allfiltered_clean"
             // ta120 friendlyHero（显式 ActingCard=WarlordOfSide(ctx, owner) → 施放方督军单例）。
             AtomComposerRegisterTargetAdapter(LineBTa120FriendlyHeroAdapter.Instance);      // Shape = "ta120_friendly_hero"
+            // 会话508 · 线 B 扩展 II（模块 StructuredAbility_AtomComposer_LineB_Ta90Ta110.cs；只收共享契约 ResolveUnitTargets 完整处理的封闭形）：
+            // ta90 targetIfMeetsCriteria：施放时点定目标 Chosen 入单例池 → 唯一谓词 TargetCriteriaEval.Matches 全套常规格 → Ok[chosen]/Empty。
+            AtomComposerRegisterTargetAdapter(LineBTa90TargetIfMeetsCriteriaAdapter.Instance);   // Shape = "ta90_target_if_meets_criteria"
+            // ta110 adjacentToTargetIfMeetsCriteria：以 Chosen 为锚 → MobEvent300Rules.AdjacentUnits 原序（不含锚点）→ Matches → Resolver 尾段裁剪（随机档 CommitRandom）。
+            AtomComposerRegisterTargetAdapter(LineBTa110AdjacentToChosenAdapter.Instance);       // Shape = "ta110_adjacent_to_chosen"
             // ta20 self 不注册：内置 handler 只认 ca20/ca30，且战术正文无在场 UnitState thisCard（详见模块头注）。
         }
     }

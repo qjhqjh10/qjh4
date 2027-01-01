@@ -11,6 +11,9 @@
 //       原版 AbilityLogic.PlayAbility ca20(0x14) 支只读 healCriteria、ca30(0x1e) 支只读 buffEffect；同行 damage/handBuff/manaBuff（及 ca20 的 buff / ca30 的 heal）是死数据残块。
 //       只把「已实读封闭族」放行入闸（damage 固定正等值 Normal vo0；handBuff 手牌减费残形；manaBuff amt1/friendly1/refill1），⛔ 不写 row.Dormant、⛔ ExecuteRow 不读不施加；修饰（含 furtherMultiplier）仍必须全中性。
 //       运行期投影：`AtomBuiltinRuntimeBuffsTableWhy` 追加审计 truth 非中性 handBuff 的运行期镜像行（IsHandBuff=true）；abilityMana 投影本就不落 ca30 行（实测 AbilityManaBuffAt==null）。其余投影（damage/heal/summon/条件/Buffs buff 行）逐字不变。
+//   · 🆕 会话508 · ca30 bt1 AddStats 原版倍率（PlayAbility 前导 local_178 × fm>0 → AdjustCardEffect → NewBuffStat vo0 raw×mult）：详见 StructuredAbility_AtomComposer_AddStatsScaling.cs 头注。
+//       仅 bt1 AddStats 解码放行 furtherMultiplier（fm>0 才乘，否则基准 1；本封闭形 multiplier=any ⇒ 基准 1）；ExecuteRow 以 有效倍率=raw×(fm>0?fm:1) 施加，永久/限时同口径、四属性同倍率。
+//       Heal/AddTrait（含 bt3 休眠属性）仍拒 fm≠0；休眠残键仍只入闸/投影。
 // ⛔ 后续并行线不要改本文件（线 A 新原子放自己的 Core 模块 + 自己的槽注册；线 B 目标是新适配器，不改内置 handler）。
 using System;
 using System.Collections.Generic;
@@ -30,6 +33,7 @@ namespace RuleEngine
             internal int Melee, Ranged, Armour, Health, Expiry;              // Expiry: TbPerm(0) / TbUntilEndOfTurn(1) / TbUntilPlayerTurnStart(2)
             internal StructuredStatCostBuffRow StatRow;                      // 永久 AddStats 交给 ScbApplyAddStats（限时行 null）
             internal StructuredTimedStatBuffRow TimedRow;                    // 限时 AddStats 交给 TsbApplyAddStats（永久行 null）
+            internal int FurtherMultiplier;                                  // 会话508：truth fm(+0x38) 原值；有效倍率=fm>0?fm:1（payload 数值列仍存 truth 原始增量，⛔ 不写成缩放值）
         }
 
         sealed class AtomAddTraitPayload : AtomRowPayload
@@ -198,8 +202,16 @@ namespace RuleEngine
         /// 休眠块只过闸：⛔ 不写入 row.Dormant（内核结构不动）、⛔ ExecuteRow 不读、不施加、不二次结算。</summary>
         static string AtomBuiltinRowPreambleWhy(CardAbilitiesTruth.LogicDto lg)
         {
+            return AtomBuiltinRowPreambleCore(lg, false);
+        }
+
+        /// <summary>会话508：原版 PlayAbility 前导（:185-237）只在 fm&gt;0 时把 local_178 乘 fm；ca30 bt1 AddStats 固定增量经 AdjustCardEffect→NewBuffStat vo0 实受其缩放。
+        /// 故只对 ca30 bt1 行放行 furtherMultiplier（allowAddStatsScaling=true；fm&lt;=0 视为不乘=基准 1，fm&gt;0 乘原值）。其余修饰/休眠闸逐字不变；
+        /// 单参 AtomBuiltinRowPreambleWhy = core(false)：Heal / AddTrait 等仍拒 fm≠0。</summary>
+        static string AtomBuiltinRowPreambleCore(CardAbilitiesTruth.LogicDto lg, bool allowAddStatsScaling)
+        {
             if (lg.playersAffected != 0) return "playersAffected=" + lg.playersAffected + "≠0";
-            if (lg.furtherMultiplier != 0) return "furtherMultiplier=" + lg.furtherMultiplier + "≠0";
+            if (!allowAddStatsScaling && lg.furtherMultiplier != 0) return "furtherMultiplier=" + lg.furtherMultiplier + "≠0";
             if (lg.chanceOfHappening != 0) return "chanceOfHappening=" + lg.chanceOfHappening + "≠0（概率/随机不归本 composer）";
             if (lg.checkIfCasterInPlay != 0) return "checkIfCasterInPlay≠0";
             if (!AtomRowComposerCriteriaStrictNeutral(lg.multiplier)) return "multiplier 非缺席（动态倍率/重复不归本 composer）";
@@ -392,7 +404,8 @@ namespace RuleEngine
                 why = null;
                 var lg = row.Logic;
                 if (lg.chosenAbility != 30) return AtomRowDecodeOutcome.NotMine;
-                string pw = AtomBuiltinRowPreambleWhy(lg);
+                // 会话508：仅 bt1 AddStats 放行 furtherMultiplier（原版倍率）；bt3 等仍走原全中性 preamble（AddTrait 自己再拒 fm≠0）。
+                string pw = AtomBuiltinRowPreambleCore(lg, lg.buff != null && lg.buff.buffType == 1);
                 if (pw != null) { why = pw; return AtomRowDecodeOutcome.Rejected; }
                 // ca30 buffOthers：只读 buffEffect；同行 heal 是 ca30 不读残键（只认固定正等值 vo0，只入闸/投影）。
                 if (lg.buff == null || PilotTruthBuffNeutral(lg.buff)) { why = "buffOthers buff 缺席/中性"; return AtomRowDecodeOutcome.Rejected; }
@@ -406,7 +419,7 @@ namespace RuleEngine
                 var c = lg.targetCriteria;
                 string cid = dc.CardId; string display = dc.DisplayName;
                 int ta = dc.Target.Ta;
-                var payload = new AtomAddStatsPayload { Melee = m, Ranged = r, Armour = a, Health = hp, Expiry = ex };
+                var payload = new AtomAddStatsPayload { Melee = m, Ranged = r, Armour = a, Health = hp, Expiry = ex, FurtherMultiplier = lg.furtherMultiplier };
                 if (ex == TbPerm)
                 {
                     payload.StatRow = new StructuredStatCostBuffRow
@@ -450,6 +463,13 @@ namespace RuleEngine
                 var ctx = ec.Ctx; var targets = ec.Targets; string by = ec.By;
                 int stepHits = 0;
                 bool timed = payload.Expiry != TbPerm;
+                // 会话508 · 原版 PlayAbility:185-237 → AdjustCardEffect → NewBuffStat vo0（见 StructuredAbility_AtomComposer_AddStatsScaling.cs 头注）：
+                //   local_178 基准来自 multiplier 条件（本封闭形严格中性 any ⇒ 1），仅 fm>0 时 ×fm；ca30 每个目标同一倍率，永久/限时同口径，四属性同倍率。
+                //   ⛔ 不按 targets.Count / 实际命中数缩放；已死/残骸/空项由唯一原语各自拒收，不影响倍数。
+                int scale = AtomAddStatsEffectiveMultiplier(payload.FurtherMultiplier);
+                int effMelee = AtomAddStatsScaleValue(payload.Melee, scale), effRanged = AtomAddStatsScaleValue(payload.Ranged, scale), effArmour = AtomAddStatsScaleValue(payload.Armour, scale), effHealth = AtomAddStatsScaleValue(payload.Health, scale);
+                StructuredTimedStatBuffRow timedRow = timed && scale != 1 ? AtomAddStatsScaledTimedRow(payload.TimedRow, scale) : payload.TimedRow;
+                string scaleNote = scale == 1 ? "" : " ×" + scale + "（原版倍率 fold=" + scale + "：furtherMultiplier=" + payload.FurtherMultiplier + ">0，multiplier=any 基准1；truth raw×" + scale + "）";
                 string expiryLabel = payload.Expiry == TbUntilEndOfTurn ? "untilEndOfTurn(本回合末撤)" : (payload.Expiry == TbUntilPlayerTurnStart ? "untilPlayerTurnStart(施放者下个回合开始撤)" : "永久");
                 for (int k = 0; k < targets.Count; k++)
                 {
@@ -457,12 +477,13 @@ namespace RuleEngine
                     if (t == null) continue;
                     int atk0 = t.Attack, rng0 = t.RangedAttack, arm0 = t.Armor, hp0 = t.Health, mhp0 = t.MaxHealth;
                     int tb0 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
-                    bool ok = timed ? TsbApplyAddStats(ctx, t, payload.TimedRow, ec.Owner, ec.CastToken, by) : ScbApplyAddStats(ctx, t, payload.StatRow, 1, by);
+                    // 永久：既有唯一原语 ScbApplyAddStats(…, fold) 直接把四项 ×fold（fold 恒 ≥1：>0 为 fm 原值，否则 1）。限时：唯一原语 TsbApplyAddStats 无 fold 形参 ⇒ 传同倍率缩放后的行副本。
+                    bool ok = timed ? TsbApplyAddStats(ctx, t, timedRow, ec.Owner, ec.CastToken, by) : ScbApplyAddStats(ctx, t, payload.StatRow, scale, by);
                     int tb1 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
                     if (ok) { _atomRowComposerStatHits++; stepHits++; }
-                    ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca30 buffOthers " + expiryLabel + " addStats melee+" + payload.Melee + " ranged+" + payload.Ranged + " armour+" + payload.Armour + " health+" + payload.Health + " ⇒ " + (ok ? "已施加" : "未施加（已死/残骸/无可变属性等）") + " atk " + atk0 + "→" + t.Attack + " rng " + rng0 + "→" + t.RangedAttack + " arm " + arm0 + "→" + t.Armor + " hp " + hp0 + "/" + mhp0 + "→" + t.Health + "/" + t.MaxHealth + (timed ? " TempBuffs " + tb0 + "→" + tb1 + " src=" + ec.CastToken : " 永久无 TempBuff") + "（唯一原语 " + (timed ? "TsbApplyAddStats" : "ScbApplyAddStats") + "）");
+                    ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca30 buffOthers " + expiryLabel + " addStats melee+" + effMelee + " ranged+" + effRanged + " armour+" + effArmour + " health+" + effHealth + scaleNote + " ⇒ " + (ok ? "已施加" : "未施加（已死/残骸/无可变属性等）") + " atk " + atk0 + "→" + t.Attack + " rng " + rng0 + "→" + t.RangedAttack + " arm " + arm0 + "→" + t.Armor + " hp " + hp0 + "/" + mhp0 + "→" + t.Health + "/" + t.MaxHealth + (timed ? " TempBuffs " + tb0 + "→" + tb1 + " src=" + ec.CastToken : " 永久无 TempBuff") + "（唯一原语 " + (timed ? "TsbApplyAddStats" : "ScbApplyAddStats") + "）");
                 }
-                ctx.Log(by + "：ca30 buffOthers " + expiryLabel + " addStats（ta30_chosen · 固定值 fold=1 · 休眠残键只入闸/投影、⛔不施放）⇒ 目标 " + targets.Count + " 个 · 成功 " + stepHits + "；计数[" + AtomRowComposerCountersText() + "]");
+                ctx.Log(by + "：ca30 buffOthers " + expiryLabel + " addStats（ta30_chosen · 固定值 fold=" + scale + scaleNote + " · 休眠残键只入闸/投影、⛔不施放）⇒ 目标 " + targets.Count + " 个 · 成功 " + stepHits + "；计数[" + AtomRowComposerCountersText() + "]");
                 return stepHits;
             }
         }

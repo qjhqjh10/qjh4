@@ -48,6 +48,12 @@ namespace RuleEngine
             //   · 行原子沿用线 A 既有的 LineA.FixedDamage（其 ta10 闸只接受上面两个已注册干净适配器 + 各自封闭形）；本槽不新增 handler。
             //   · 两个付费帧（trigger605_faith 等）的行白名单同步放开「ca10 + LineA.FixedDamage + 已注册干净 ta10 适配器」；SOR12/SOR36 整卡由 trigger605_faith 自然认领，其他行为逐字不变。
             AtomComposerRegisterTargetAdapter(LineCTa10EnemyRandomCropAdapter.Instance); // Shape = "ta10_enemy_random_crop"
+
+            // 会话510 · 线 C C1-b 付费战术复合帧（实现见 StructuredAbility_AtomComposer_LineC_PaidTactics.cs；不认卡号，按 truth 封闭形状整卡通用解码）：
+            //   · 两个入口帧只作框架注册（ParticipatesInTacticBodyCompile=false ⇒ 不进内置正文只读门/快照），由 LineCPaidTacticExecuteCore 在真实战术正文队列体里调用；
+            //     不新增 handler/适配器（复用内置 Heal/AddStats/AddTrait、线 A FixedDamage/Draw、线 B ta10_allfiltered_clean / ta110_adjacent_to_chosen 与内置 ta30_chosen）。
+            AtomComposerRegisterEntryFrame(LineCTrigger605TacticFrame.Instance); // FrameKey = "trigger605_tactic_faith", Order = 100
+            AtomComposerRegisterEntryFrame(LineCTrigger600TacticFrame.Instance); // FrameKey = "trigger600_tactic_spiritstone", Order = 100
         }
     }
 }

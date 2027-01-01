@@ -3,21 +3,31 @@
 // ── 范围（只注册进 LineA 槽；⛔ 不改内核 / Builtin* / V23 / AtomEngine / truth / 旧 lane）────────────────────────────────
 //   普通打出的单 ability trigger0 战术（≥2 行）里，三种既有唯一原语的通用正文原子；不认卡号、不读 row.Dormant 施加：
 //   · LineA.FixedDamage（ca10 doDamage）：原版 AbilityLogic.PlayAbility case 10（`d:/2/tools/cpp2il/out_il2csharp/Assembly-CSharp/AbilityLogic.cs:1408` 起）
-//       只读 damageCriteria{min,max,damageType,valueOptions} 与 possibleTargets，走 DealMultiDamage → 唯一伤害口 Hurt。
-//       本 handler 只收：ta30_chosen 点定单位目标；固定正整数 Normal（min==max>0、valueOptions=0、damageType=0）；
+//       只读 damageCriteria{min,max,damageType,valueOptions} 与 possibleTargets（preamble `GetTargets(targetCriteria,…,checkMaxTargets=1,…)` 存 +0x78），
+//       走 DealMultiDamage（G `BattleManager__DealMultiDamage.c`：把整张 possibleTargets 原样交给 BattleAction 9 入队，不按 ta/卡种二次筛）→ 唯一伤害口 Hurt。
+//       本 handler 只收：固定正整数 Normal（min==max>0、valueOptions=0、damageType=0）；
 //       修饰全中性（playersAffected/furtherMultiplier/chanceOfHappening/checkIfCasterInPlay 全 0、multiplier 严格缺席）；
 //       兄弟载荷 heal/buff/handBuff/manaBuff/summon 全中性（原版 ca10 不读它们；非中性残形留给旧 lane，本批不收）。
-//       🆕 会话507（线 C 付费帧第二档）：目标面另收两种「已注册干净 ta10 适配器 + 各自封闭 truth 形状」的单位行（仍要求上面全部载荷/修饰严格中性）：
-//         · 线 B 既有 `ta10_allfiltered_clean`（LineBTa10AllFilteredCleanAdapter）→ 仅敌方全池无裁剪封闭形（SOR36：enemyUnits=1、includeHero=includeMinions=includeRemnants=1、maxTargets=0/method=0、其余全中性）；
-//         · 线 C 新 `ta10_enemy_random_crop`（LineCTa10EnemyRandomCropAdapter）→ 仅敌方随从随机裁剪封闭形（SOR12：enemyUnits=1、includeMinions=1、其余池旗 0、maxTargets∈[1,16]、method∈{0,4}、其余全中性）。
-//         筛选/裁剪/抽签全在唯一共享 ResolveUnitTargets（maxTargets 随机裁剪由 ctx.GetRandomInt 无放回抽签）；本 handler ⛔ 不筛不裁不掷骰，其它 ta/未知适配器/非封闭形一律 Rejected。
+//       🆕 会话507（线 C 付费帧第二档）：目标面收到 ta10_allfiltered_clean（SOR36 形）/ ta10_enemy_random_crop（SOR12 形）。
+//       🆕 会话509（目标面参数化）：目标收件不再按 ta/形状写死 —— 凡 `AtomRowTargetSpec.Subject==Unit`、目标由**已注册的封闭单位目标适配器**
+//         （内核 `_atomRowTargetAdaptersByShape` 注册表同一实例；`LineAClosedUnitTargetWhy` 纯只读核 spec.Shape/绑定适配器/Subject/Ta）提供者一律可组合：
+//         ta30_chosen · ta10_allfiltered_clean（任意干净 01 池旗组合，含友方/双向/排除督军/cond243）· ta10_enemy_random_crop（封闭纯敌方随从随机裁剪，适配器已放开任意 ca，原子适用性归本 handler）·
+//         ta120_friendly_hero · ta90_target_if_meets_criteria · ta110_adjacent_to_chosen。原版 ca10 只把 possibleTargets 全量交 DealMultiDamage，不过滤卡种/死活：
+//         督军/残骸/友方目标由唯一原语 Hurt 按原版逐目标口径处理（与旧 v9/v11 ta10 全池/残骸、ta30 点定督军同口）；已死目标与 v9/v11 同口径跳过。
+//         筛选/排序/裁剪/抽签全在 TargetAdapter→唯一共享 ResolveUnitTargets（maxTargets 随机裁剪由 ctx.GetRandomInt 无放回抽签）→ 本 handler ⛔ 不筛不裁不掷骰；
+//         未注册适配器/非单位 Subject/形状不一致一律 Rejected。以上载荷/修饰封闭闸逐字未放宽；⛔ 不认卡号。
+//       ⚠️ 线 C 付费帧白名单仍只收 ta10：`LineAFixedDamageTa10TargetWhy`（本文件保留，语义逐字不变）现在只服务 `LineCPaidRowOwnershipWhy`，不是本 handler 的总闸。
 //       执行：每个存活目标一次 `Hurt(ctx, t, Amount, by+"·伤害", actingCard:null, deathType: DeathTypeOfSource(ctx,0), kind: DamageKind.Spell)`
-//       —— 与旧 v9/v11 固定伤害 lane 同参同唯一口（ta10 行同样逐目标同一调用，含残骸按原语自判），⛔ 不另写扣血；已死/离场目标跳过（同 v9/v11）。hits = 调用了 Hurt 的存活目标数。0 RNG（ta10 的随机裁剪 RNG 在预解阶段由 Resolver 消耗，不在执行阶段）。
-//   · LineA.Stun（ca130 Stun）：原版 PlayAbility case stun（`AbilityLogic.cs:1511` 起）
-//       对 possibleTargets 逐个 battleManager.AddStun(target, priority, checkIfCasterInPlay, thisCard, blockPlayerActions)，不读 damage/buff/概率/倍率。
-//       本 handler 只收：ta30_chosen 点定单位目标；修饰全中性；兄弟载荷 damage/heal/buff/handBuff/manaBuff/summon 全中性（只收无闸固定形）。
+//       —— 与旧 v9/v11 固定伤害 lane 同参同唯一口（含残骸/督军按原语自判），⛔ 不另写扣血；已死/离场目标跳过（同 v9/v11）。hits = 调用了 Hurt 的存活目标数。0 RNG（ta10/ta110 随机裁剪的 RNG 在预解阶段由 Resolver 消耗，不在执行阶段）。
+//       日志：ta30_chosen 与旧两个 ta10 敌方封闭形文案逐字不变（旧断言钉住）；ta10 其它干净形与新 ta90/ta110/ta120 形按实际适配器形状标注（不再冒充 ta30/敌方池）。
+//   · LineA.Stun（ca130 Stun）：原版 PlayAbility case stun（G `AbilityLogic__PlayAbility.c:642-658`，iVar8==0x82）
+//       对 possibleTargets 逐个 battleManager.AddStun(param_2,target,priority,checkIfCasterInPlay,thisCard,blockPlayerActions)，遍历全部收件不按 ta/卡种二次筛，不读 damage/buff/概率/倍率。
+//       本 handler 只收：修饰全中性；兄弟载荷 damage/heal/buff/handBuff/manaBuff/summon 全中性（只收无闸固定形）；
+//       🆕 会话509：目标收件同 FixedDamage 走 `LineAClosedUnitTargetWhy` 注册表参数化（ta30_chosen / ta10_allfiltered_clean / ta10_enemy_random_crop / ta120_friendly_hero / ta90_target_if_meets_criteria / ta110_adjacent_to_chosen）。
+//         原版 AddStun 对每个 possibleTarget 无条件入队；逐目标资格/是否真晕全在唯一原语（`BattleManager__AddStun.c` → ResolveAction 0x11 → `CardScript__Stun.c:42-101`：
+//         RawCardScript.IsUnit 且 cardState∈{2,15,3,17} 且不带 unstunnable(250) 才挂 stun(100)；残骸/不在场/非单位返回 0）。故 ta90 chosen 不满足→Empty、ta110 邻居含将死/残骸→原语自判、ta120 己方督军→同原语对 hero 判定，均适用且不另写规则。
 //       执行：逐目标既有唯一原语 `CtlStunOne(ctx, t, by, ec.SourceName)`（StructuredAbility_Control.cs；与 v19 / 旧控制 lane 同参：by=步骤前缀、source=卡名）。
-//       hits = CtlStunOne 返回 true 的个数（首次眩晕/已晕重施加/无敌护盾照晕均真；非单位/不在场/unstunnable 假；不叠层由原语负责）。0 RNG。
+//       hits = CtlStunOne 返回 true 的个数（首次眩晕/已晕重施加/无敌护盾照晕均真；非单位/不在场/残骸/unstunnable 假；不叠层由原语负责）。0 RNG（随机裁剪 RNG 归预解阶段 Resolver）。
 //   · LineA.Draw（ca0 drawCard）：原版 PlayAbility case drawCard（clean `AbilityLogic.cs:391` 起）+ AddDrawCard（`:118`）
 //       只读 playersAffected（Both/Self 给 thisCard.isPlayer 侧；Enemy 给对侧）、乘数 num23 =（multiplier.targetsAffected==any ? 1 : GetTargets(multiplier)）+ furtherMultiplier>0 时相乘、
 //       以及 targetCriteria.targetsAffected==any 才 manager.AddDrawCard 抽牌库顶；否则走 AddDrawSpecificCard 选牌（不在本批）。
@@ -73,6 +83,39 @@ namespace RuleEngine
             return AtomBuiltinRuntimeRowHealColumnWhy(pc.Card, pc.Truth, pc.AbilityIndex, pc.LogicIndex);
         }
 
+        // ── 共用（会话509）· 目标收件参数化：注册表驱动的封闭单位目标适配器判据（纯只读；不筛候选/不裁剪/不掷骰/不认卡号）──────
+        /// <summary>会话509：目标收件闸。凡绑定适配器是内核目标注册表 `_atomRowTargetAdaptersByShape` 里的同一实例、且其 Subject==Unit（封闭单位目标面）者即属「已注册封闭单位适配器」。
+        /// 这里只核注册事实，不硬编码 ta/shape 列表：内核注册表是唯一真相 ⇒ 以后任何经审注册的封闭 Unit 适配器自动与 LineA 原子可组合；Player/None 适配器（如 linea_ca0_draw_any）不在此列。
+        /// ⛔ 本函数不读候选单位、不调 Matches、不触及 RNG/状态。</summary>
+        internal static bool LineAClosedUnitAdapterRegistered(AtomRowTargetAdapter adapter)
+        {
+            if (adapter == null) return false;
+            string shape = adapter.Shape;
+            if (string.IsNullOrEmpty(shape)) return false;
+            AtomRowTargetAdapter registered;
+            if (!_atomRowTargetAdaptersByShape.TryGetValue(shape, out registered)) return false;
+            if (!ReferenceEquals(registered, adapter)) return false;
+            return adapter.Subject == AtomRowTargetSubject.Unit;
+        }
+
+        /// <summary>会话509：LineA 单位原子（FixedDamage/Stun）的目标规格验收：返回 null=可交该行绑定的适配器去 Resolve；非 null=Rejected 原因。
+        /// 条件：spec 非空且 Subject==Unit；row.TargetAdapter 是已注册封闭单位适配器；spec.Shape 与绑定适配器 Shape 逐字一致；spec.Ta 与 truth criteria.targetsAffected 一致。
+        /// 之后真正的收件人表一律由 TargetAdapter.Resolve → 唯一共享契约 ResolveUnitTargets 给出（含筛选/原序相邻/随机裁剪）；handler 不再看 ta 白名单。</summary>
+        internal static string LineAClosedUnitTargetWhy(AtomRowComposerRowPlan row, AtomRowTargetSpec t)
+        {
+            if (t == null) return "目标规格缺席";
+            if (t.Subject != AtomRowTargetSubject.Unit) return "非单位目标行（" + t.Subject + "/" + (t.Shape ?? "null") + "）";
+            var adapter = row != null ? row.TargetAdapter : null;
+            if (adapter == null) return "未绑定目标适配器";
+            if (!LineAClosedUnitAdapterRegistered(adapter))
+                return "目标适配器 " + (adapter.Shape ?? "null") + " 不在已注册封闭单位适配器注册表（Subject=" + adapter.Subject + "）";
+            if (!string.Equals(t.Shape, adapter.Shape, StringComparison.Ordinal))
+                return "shape=" + (t.Shape ?? "null") + " 与绑定适配器 " + adapter.Shape + " 不一致";
+            int cta = t.Criteria != null ? t.Criteria.targetsAffected : 0;
+            if (t.Ta != cta) return "spec.Ta=" + t.Ta + "≠criteria.targetsAffected " + cta;
+            return null;
+        }
+
         // ════════════════════════════════════════════════════════════════════════════════════════════════════
         //  线 A 原子 1 · FixedDamage（ca10 doDamage · ta30_chosen · 固定正整数 Normal / vo0 → 唯一原语 Hurt）
         // ════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -107,27 +150,24 @@ namespace RuleEngine
                 if (!AtomRowComposerHandBuffNeutral(lg.handBuff)) { why = "LineA.FixedDamage 兄弟 handBuff 非中性（ca10 不读；本批只收中性残形）"; return AtomRowDecodeOutcome.Rejected; }
                 if (!PilotTruthManaNeutral(lg.manaBuff)) { why = "LineA.FixedDamage 兄弟 manaBuff 非中性（ca10 不读；本批只收中性残形）"; return AtomRowDecodeOutcome.Rejected; }
                 if (!PilotTruthSummonNeutral(lg.summon)) { why = "LineA.FixedDamage 兄弟 summon 非中性（ca10 不读；本批只收中性残形）"; return AtomRowDecodeOutcome.Rejected; }
-                // 4) 目标：ta30_chosen 点定单位行（内置 ta30 适配器 shape；旧行为逐字不变）；会话507 起另收两个已注册干净 ta10 适配器的封闭形（敌方全池无裁剪 / 敌方随从随机裁剪）。
-                //    不接 ta10 的其它筛选形、ta20/ta110/ta90/ta120…：非已证适配器/非封闭形一律 Rejected（交旧 lane/整卡不认领）。
+                // 4) 目标（🆕 会话509 参数化）：不再按 ta/形状写死白名单。凡由已注册封闭单位目标适配器提供的单位行一律可组合
+                //    （ta30_chosen / ta10_allfiltered_clean / ta10_enemy_random_crop / ta120_friendly_hero / ta90_target_if_meets_criteria / ta110_adjacent_to_chosen …）。
+                //    原版 ca10 只把 possibleTargets 原样交 DealMultiDamage；收件人表由绑定适配器 Resolve → 唯一 ResolveUnitTargets 解出。未注册/非单位/不一致 → Rejected。
                 var t = dc.Target;
-                if (t == null || t.Subject != AtomRowTargetSubject.Unit)
-                { why = "LineA.FixedDamage 只收 ta30_chosen 点定单位目标行（当前 " + (t != null ? t.Subject + "/" + t.Shape + "/ta" + t.Ta : "null") + "）"; return AtomRowDecodeOutcome.Rejected; }
-                bool ta30Chosen = t.Ta == 30 && string.Equals(t.Shape, AtomRowComposerShapeTa30, StringComparison.Ordinal);
-                if (!ta30Chosen)
+                string tw = LineAClosedUnitTargetWhy(row, t);
+                if (tw != null)
                 {
-                    string tw = LineAFixedDamageTa10TargetWhy(row, t);
-                    if (tw != null)
-                    {
-                        why = "LineA.FixedDamage 只收 ta30_chosen 点定单位目标行或已证 ta10 敌方池（ta10_allfiltered_clean·敌方全池无裁剪 / ta10_enemy_random_crop·敌方随从随机裁剪）（当前 " + (t != null ? t.Subject + "/" + t.Shape + "/ta" + t.Ta : "null") + "：" + tw + "）";
-                        return AtomRowDecodeOutcome.Rejected;
-                    }
+                    why = "LineA.FixedDamage 只收由已注册封闭单位目标适配器提供目标的单位行（当前 " + (t != null ? t.Subject + "/" + (t.Shape ?? "null") + "/ta" + t.Ta : "null") + "：" + tw + "）";
+                    return AtomRowDecodeOutcome.Rejected;
                 }
                 row.Payload = new LineAFixedDamagePayload { Amount = d.minDamage, DamageType = d.damageType };
                 return AtomRowDecodeOutcome.Accepted;
             }
 
             /// <summary>会话507 · ca10 固定伤害的 ta10 目标闸（纯读）：只认「已注册的干净适配器实例 + shape 一致 + 该行 truth targetCriteria 满足对应封闭形」。
-            /// ⛔ 不筛候选、不裁剪、不掷骰；返回 null=接受，非 null=Rejected 原因。ta30 不走这里（旧路逐字保留）。</summary>
+            /// ⛔ 不筛候选、不裁剪、不掷骰；返回 null=接受，非 null=Rejected 原因。
+            /// 🆕 会话509：本函数不再是 LineA.FixedDamage handler 的总目标闸（TryDecodeRow 改走注册表驱动的 LineAClosedUnitTargetWhy）；
+            ///   它保留原语义逐字不动，现役唯一调用点 = 线 C 付费帧白名单 `LineCPaidRowOwnershipWhy`（付费帧继续只收已证 ta10 封闭形 SOR12/SOR36，行为不变）。</summary>
             internal static string LineAFixedDamageTa10TargetWhy(AtomRowComposerRowPlan row, AtomRowTargetSpec t)
             {
                 if (t == null || t.Ta != 10) return "ta=" + (t != null ? t.Ta : -1) + "∉{10,30}";
@@ -185,6 +225,24 @@ namespace RuleEngine
                 return null;
             }
 
+            /// <summary>会话509 · 日志兼容判定（只读，不参与接受/拒绝）：是否正是会话507 时代 FixedDamage 仅有的两个 ta10 敌方封闭形
+            /// （ta10_enemy_random_crop 实例，或 ta10_allfiltered_clean 且同时满足干净闸与旧的「纯敌方全池无裁剪」钉死形）。
+            /// 只有这两种旧形继续输出旧日志文案「ta10 敌方池·…」；新开放的 ta10 其它干净形（友方/双向/排除等）与新 ta90/ta110/ta120 形走新标注。</summary>
+            static bool LineAFixedDamageLegacyTa10EnemyShape(AtomRowComposerRowPlan step)
+            {
+                if (step == null || step.TargetAdapter == null || step.Target == null || step.Logic == null) return false;
+                if (step.Target.Ta != 10) return false;
+                if (ReferenceEquals(step.TargetAdapter, LineCTa10EnemyRandomCropAdapter.Instance))
+                    return string.Equals(step.TargetShape, LineCPaidShapeTa10EnemyRandomCrop, StringComparison.Ordinal);
+                if (ReferenceEquals(step.TargetAdapter, LineBTa10AllFilteredCleanAdapter.Instance))
+                {
+                    if (!string.Equals(step.TargetShape, LineBShapeTa10AllFilteredClean, StringComparison.Ordinal)) return false;
+                    var c = step.Logic.targetCriteria;
+                    return c != null && LineBTa10CleanCriteriaWhy(c) == null && LineAFixedDamageTa10EnemyAllCriteriaWhy(c) == null;
+                }
+                return false;
+            }
+
             internal override string RuntimeProjectionWhy(AtomRowProjectionContext pc)
             {
                 return LineARuntimeRowHealColumnWhy(pc);
@@ -195,10 +253,28 @@ namespace RuleEngine
                 var p = (LineAFixedDamagePayload)ec.Step.Payload;
                 var ctx = ec.Ctx; var targets = ec.Targets; string by = ec.By;
                 int stepHits = 0; int deadSkipped = 0;
-                // 日志只读标注（不改施加/计数）：ta30 行文案与旧版逐字相同；ta10 行标明目标适配器形状（随机裁剪 RNG 已在预解由 Resolver 消耗）。
-                bool ta10Pool = ec.Step != null && ec.Step.Target != null && ec.Step.Target.Ta == 10;
-                string ta30OrTa10 = ta10Pool ? ("ta10 敌方池·" + (ec.Step.TargetShape ?? "?")) : "ta30_chosen";
-                string targetMode = ta10Pool ? ("ta10 敌方池 · 适配器 " + (ec.Step.TargetShape ?? "?")) : "ta30_chosen 点定目标";
+                // 日志只读标注（不改施加/计数）：ta30_chosen 与旧两个 ta10 敌方封闭形文案与旧版逐字相同；其余（ta10 其它干净形 / ta90 / ta110 / ta120）按实际适配器形状标注。
+                //   随机裁剪 RNG 已在预解阶段由 Resolver 消耗，执行阶段仍 0 RNG。
+                bool ta10LegacyEnemy = LineAFixedDamageLegacyTa10EnemyShape(ec.Step);
+                bool ta30Chosen = ec.Step != null && ec.Step.Target != null && ec.Step.Target.Ta == 30 && string.Equals(ec.Step.TargetShape, AtomRowComposerShapeTa30, StringComparison.Ordinal);
+                string ta30OrTa10, targetMode;
+                if (ta10LegacyEnemy)
+                {
+                    ta30OrTa10 = "ta10 敌方池·" + (ec.Step.TargetShape ?? "?");
+                    targetMode = "ta10 敌方池 · 适配器 " + (ec.Step.TargetShape ?? "?");
+                }
+                else if (ta30Chosen)
+                {
+                    ta30OrTa10 = "ta30_chosen";
+                    targetMode = "ta30_chosen 点定目标";
+                }
+                else
+                {
+                    string shp = ec.Step != null ? (ec.Step.TargetShape ?? "?") : "?";
+                    int taNow = ec.Step != null && ec.Step.Target != null ? ec.Step.Target.Ta : 0;
+                    ta30OrTa10 = "适配器 " + shp + "·ta" + taNow;
+                    targetMode = "适配器 " + shp + " · ta" + taNow;
+                }
                 for (int k = 0; k < targets.Count; k++)
                 {
                     var t = targets[k];
@@ -245,10 +321,16 @@ namespace RuleEngine
                 if (!PilotTruthDamageNeutral(lg.damage)) { why = "LineA.Stun 带非中性 damage{min=" + lg.damage.minDamage + ",max=" + lg.damage.maxDamage + ",type=" + lg.damage.damageType + ",vo=" + lg.damage.valueOptions + "}（休眠伤害残块不归本批 Stun 封闭形）"; return AtomRowDecodeOutcome.Rejected; }
                 if (!PilotTruthHealNeutral(lg.heal) || !PilotTruthBuffNeutral(lg.buff) || !AtomRowComposerHandBuffNeutral(lg.handBuff) || !PilotTruthManaNeutral(lg.manaBuff) || !PilotTruthSummonNeutral(lg.summon))
                 { why = "LineA.Stun 兄弟载荷 heal/buff/handBuff/manaBuff/summon 非中性（只收无闸固定形）"; return AtomRowDecodeOutcome.Rejected; }
-                // 3) 目标：ta30_chosen 点定单位行。
+                // 3) 目标（🆕 会话509 参数化）：不再限定 ta30_chosen。凡由已注册封闭单位目标适配器提供的单位行一律可组合
+                //    （ta30_chosen / ta10_allfiltered_clean / ta10_enemy_random_crop / ta120_friendly_hero / ta90_target_if_meets_criteria / ta110_adjacent_to_chosen …）。
+                //    原版 ca130 对 possibleTargets 全量逐个 AddStun，不二次筛；逐目标资格/免疫/残骸/督军口径全在唯一原语 CtlStunOne（CardScript.Stun）。未注册/非单位/不一致 → Rejected。
                 var t = dc.Target;
-                if (t == null || t.Subject != AtomRowTargetSubject.Unit || t.Ta != 30 || !string.Equals(t.Shape, AtomRowComposerShapeTa30, StringComparison.Ordinal))
-                { why = "LineA.Stun 只收 ta30_chosen 点定单位目标行（当前 " + (t != null ? t.Subject + "/" + t.Shape + "/ta" + t.Ta : "null") + "）"; return AtomRowDecodeOutcome.Rejected; }
+                string tw = LineAClosedUnitTargetWhy(row, t);
+                if (tw != null)
+                {
+                    why = "LineA.Stun 只收由已注册封闭单位目标适配器提供目标的单位行（当前 " + (t != null ? t.Subject + "/" + (t.Shape ?? "null") + "/ta" + t.Ta : "null") + "：" + tw + "）";
+                    return AtomRowDecodeOutcome.Rejected;
+                }
                 row.Payload = new LineAStunPayload { Ca = 130 };
                 return AtomRowDecodeOutcome.Accepted;
             }
@@ -263,6 +345,10 @@ namespace RuleEngine
                 var p = (LineAStunPayload)ec.Step.Payload;
                 var ctx = ec.Ctx; var targets = ec.Targets; string by = ec.By;
                 string source = ec.SourceName;   // 与旧 v19/控制 lane 同口径：by=步骤前缀、source=来源卡名
+                // 日志只读标注：ta30_chosen 文案与旧版逐字相同（旧断言钉住）；其余形状按实际适配器标注目标表来源。
+                bool ta30Chosen = ec.Step != null && ec.Step.Target != null && ec.Step.Target.Ta == 30 && string.Equals(ec.Step.TargetShape, AtomRowComposerShapeTa30, StringComparison.Ordinal);
+                string stunTargetTag = ta30Chosen ? "ta30_chosen 点定目标" : ("适配器 " + (ec.Step != null ? (ec.Step.TargetShape ?? "?") : "?") + " · ta" + (ec.Step != null && ec.Step.Target != null ? ec.Step.Target.Ta : 0));
+                string stunSummaryTag = ta30Chosen ? "ta30_chosen" : ("适配器 " + (ec.Step != null ? (ec.Step.TargetShape ?? "?") : "?") + " · ta" + (ec.Step != null && ec.Step.Target != null ? ec.Step.Target.Ta : 0));
                 int stepHits = 0;
                 for (int k = 0; k < targets.Count; k++)
                 {
@@ -271,9 +357,9 @@ namespace RuleEngine
                     bool already = t.Has(KeywordTable.Stun);       // 仅日志读状态；施加/重施加/免疫全由唯一原语判定
                     bool ok = CtlStunOne(ctx, t, by, source);
                     if (ok) stepHits++;
-                    ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca130 Stun（ta30_chosen 点定目标 · 无闸固定形 · 不读 damage/buff/概率）⇒ 唯一原语 CtlStunOne(by=\"" + by + "\", source=\"" + source + "\") " + (ok ? "返回真：已施加/重施加" : "返回假（非单位/不在场/unstunnable 免疫等）未施加") + (already ? "（此前已带 stun：不叠层、重播状态广播）" : "") + " Stun层=" + t.KwValue(KeywordTable.Stun));
+                    ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca130 Stun（" + stunTargetTag + " · 无闸固定形 · 不读 damage/buff/概率）⇒ 唯一原语 CtlStunOne(by=\"" + by + "\", source=\"" + source + "\") " + (ok ? "返回真：已施加/重施加" : "返回假（非单位/不在场/unstunnable 免疫等）未施加") + (already ? "（此前已带 stun：不叠层、重播状态广播）" : "") + " Stun层=" + t.KwValue(KeywordTable.Stun));
                 }
-                ctx.Log(by + "：ca130 Stun（LineA.Stun · ta30_chosen · 唯一原语 CtlStunOne · 时限/免疫/重施加口径全在原语）⇒ 目标 " + targets.Count + " 个 · 成功 " + stepHits + "；计数[" + AtomRowComposerCountersText() + "]");
+                ctx.Log(by + "：ca130 Stun（LineA.Stun · " + stunSummaryTag + " · 唯一原语 CtlStunOne · 时限/免疫/重施加口径全在原语）⇒ 目标 " + targets.Count + " 个 · 成功 " + stepHits + "；计数[" + AtomRowComposerCountersText() + "]");
                 return stepHits;
             }
         }

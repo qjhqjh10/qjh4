@@ -5,6 +5,9 @@
 //     `LineBTa10AllFilteredCleanAdapter`（Shape ta10_allfiltered_clean，注册在本适配器之前）分类；本文件不抢它，也不重复注册。
 //   · 本文件只补线 B 明示「裁剪留 B2」的那一格：ta10 + maxTargets>0 的随机裁剪。线 B 的 clean 适配器对 maxTargets!=0 返回 NotMine，
 //     内核按注册序继续问到本适配器。本适配器只认 chosenAbility==10（ca10 doDamage）的封闭形，不替其它原子/其它 ca 抢行。
+//   🆕 会话509（LineA 目标面参数化）：本适配器分类放开到 chosenAbility∈{10 doDamage, 130 Stun}（LineA.FixedDamage / LineA.Stun 两个单位原子共用同一份封闭形；
+//     Stun×ta10_enemy_random_crop 因此可组合，随机裁剪仍只在 ResolveUnitTargets 预解由 Resolver 掷骰）。其它 ca（20/30/40/110…）仍 NotMine，逐字旧行为：
+//     例如 ca30 的 ta10 随机裁剪形不归 v23 也不触发旧 lane 编译副作用（B522 BL44 突变负例口径不变）；付费帧白名单未改仍只放行 FixedDamage+ta10 旧封闭形。
 //
 // ── 原版/共享契约锚点（只读实读；不改锚点表）──────────────────────────────────────────────────────────────────────────
 //   · `d:/2/tools/decomp_full/AbilityLogic__GetTargets.c:972-990` ta10 allFiltered 建在场池；`:1081-1163` 公共 FilterMethods.CheckIfMeetsCriteria；
@@ -19,7 +22,7 @@
 //   · 本适配器不筛选、不排序、不掷骰：只做 truth 形状归属；筛选/裁剪/随机全部交上面这一份共享实现。
 //
 // ── 封闭形（SOR12 实读；纯 truth 字段，不认卡号）──────────────────────────────────────────────────────────────────────
-//   chosenAbility==10（ca10 doDamage；只服务固定伤害原子，其余 ca 让给别人/整卡不认）；
+//   chosenAbility∈{10（ca10 doDamage → LineA.FixedDamage）, 130（ca130 Stun → LineA.Stun）}（会话509：只放开这两个已实读「遍历 possibleTargets 全量施加」的单位原子；其它 ca 仍让给别人/整卡不认）；
 //   targetCriteria 非空且：targetsAffected==10；friendlyUnits==0；enemyUnits==1；includeMinions==1；
 //   includeHero==0、includeRemnants==0、includeSpells==0、includeWhispers==0、includeWeapons==0、includeHeroParts==0（SOR12 只收存活非残骸敌方随从）；
 //   includeSelf==0、excludeNotSelf==0、excludeSimilarCards==0、excludeTargetted==0、excludeFriendlyHero==0、excludeEnemyHero==0；
@@ -61,11 +64,11 @@ namespace RuleEngine
 
             internal override string Shape { get { return LineCPaidShapeTa10EnemyRandomCrop; } }
 
-            /// <summary>只认 chosenAbility==10 且 targetCriteria 属 LineCPaidTa10EnemyRandomCropCriteriaWhy 的封闭形；其余 NotMine。</summary>
+            /// <summary>只认 chosenAbility∈{10,130}（会话509：LineA.FixedDamage/LineA.Stun）且 targetCriteria 属 LineCPaidTa10EnemyRandomCropCriteriaWhy 的封闭形；其余 NotMine。</summary>
             internal override bool TryClassify(CardAbilitiesTruth.CardDto tc, int abilityIndex, int logicIndex, CardAbilitiesTruth.LogicDto lg, out AtomRowTargetSpec spec, out string why)
             {
                 spec = null; why = null;
-                if (lg == null || lg.chosenAbility != 10) return false;
+                if (lg == null || (lg.chosenAbility != 10 && lg.chosenAbility != 130)) return false;
                 string cw = LineCPaidTa10EnemyRandomCropCriteriaWhy(lg.targetCriteria);
                 if (cw != null) { why = cw; return false; }
                 spec = AtomRowTargetSpec.FromCriteria(LineCPaidShapeTa10EnemyRandomCrop, AtomRowTargetSubject.Unit, lg.targetCriteria);

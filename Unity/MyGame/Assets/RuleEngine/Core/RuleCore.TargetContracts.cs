@@ -571,8 +571,13 @@ namespace RuleEngine
         //   [T2] `:194-207` ta90 targetIfMeetsCriteria / `:747-759` = targetCard 非空先入池、不 return → 落公共 Matches；
         //        Matches ta90 先身份（候选==targetCard）再继续全套常规格；chosen null ⇒ 空池。既有 Atom v9 BL73/BL73/GOF98 同口径。
         //   [T3] `:1046-1060` ta110 adjacentToTargetIfMeetsCriteria = `GetAdjacentUnits(bm, targetCard)` 原序（不含锚点）→ 公共 Matches；
-        //        锚点 targetCard 非 null 才建池。既有 v9 `AtomTacticDamageRowsResolveAdjacent`：chosen null 或 !IsAlive ⇒ 空表；
+        //        分支只判 `targetCard(param_5) != null`，**不判锚点死活**（clean `AbilityLogic.cs` 同形：`if (targetCard != null) { pooledPossibleTargets =
+        //        manager.GetAdjacentUnits(targetCard); }`）。`BattleManager__GetAdjacentUnits.c:5-18` 只按锚点 `+0x40` 所属方取该方 MinionManager；
+        //        `MinionManager__GetAdjacentUnits.c:18-118` 在己方两条部队 List（`+0x60/+0x68`，含督军位）按引用定位锚点后取邻位，不读死活/残骸位
+        //        ⇒ 锚点已死但仍是棋盘列表成员时原版照常取邻；锚点不在列表 ⇒ 空表。chosen==null ⇒ 空表（原版此处不回落 actingCard，见 [T7]）。
         //        邻居原表不先滤死活（`MobEvent300Rules.AdjacentUnits` 原序保留督军/残骸/将死者，过滤交 Matches）；结果按原表去重保序。
+        //        历史：会话498–509 曾前置 `!Chosen.IsAlive ⇒ Empty`（比原版严，旧 B507/B515 钉过该旧口径）；会话510 按原版去掉该前置。
+        //        既有 v9 `AtomTacticDamageRowsResolveAdjacent` 是另一份旧实现，不在本合同内，未改。
         //   [T4] `:721-737` ta120 friendlyHero：取 actingCard(param_4) 一侧 `GetHero(actingCard.isPlayer)` 单例直接返回，不筛不裁。
         //        ⚠️ 规则档案 A017 文字写 thisCard.isPlayer；Ghidra 与 clean 均为 actingCard.__field_isPlayer。本合同只实现原版代码口径：
         //        必须显式给 ActingCard；ActingCard==null ⇒ InvalidRequest（不拿 ThisCard 冒充 actingCard）。acting≠this 的实例未动态对拍。
@@ -585,6 +590,33 @@ namespace RuleEngine
         //        default（0 / 4 等）= 循环 N 次 `idx=BattleManager.GetRandomInt(0,pool.Count)`→Add(pool[idx])→RemoveAt(idx)，无放回；
         //        2/3 依赖 `GetValueInPlay()`（b__26_3/b__26_4，未在 P1 复核值语义）；5 Ghidra 控制流含未命名 `uVar14`，且旧 RuleCore 注释与之有分歧
         //        ⇒ 按简报 2/3/5 等一律 Unsupported，不猜。`OrderBy` 为稳定排序 ⇒ 并列保持传入池序。
+        //   [T7] actingCard 回落（`targetCard ?? actingCard`）的**精确作用域**（会话510 实读 Ghidra + clean，两版互证）：
+        //        原版 `AbilityLogic.GetTargets(BattleManager manager, TargetCriteria criteria, CardScript thisCard, CardScript actingCard,
+        //        CardScript targetCard, bool checkMaxTargets)` 的 `targetCard = actingCard` 只写在 ta180 `choiceResolution`（`0xb4`）分支**内部**：
+        //        Ghidra `AbilityLogic__GetTargets.c:89` `if (iVar6 == 0xb4) { … }` 块内 `:156-158` `op_Equality(param_5,0)` ⇒ `param_5 = param_4`；
+        //        clean `AbilityLogic.cs` 同处（choiceResolution 的 random-created 全集块）`targetCard == null ? actingCard : targetCard`，只用于
+        //        `traitsFilter == mutation` 时逐 RawCard 调 `HasSingleUseMutation`。clean 的参数 `targetCard` 全程无重赋值，Ghidra 的 `param_5`
+        //        重赋值只在 `0xb4` 分支体内生效 ⇒ **不是所有 ta 共用**。各 ta 读到 null targetCard 的原版行为：
+        //          ta180 choiceResolution : 仅此档回落 actingCard（且只影响 mutation 过滤；池本身是 RawCard 全集，不是 UnitState 收件人）。
+        //          ta30 target / ta220 targetCountTraits : `if (targetCard != null) Add(targetCard)`；null ⇒ 不追加（clean :3202-3222）。
+        //          ta90 targetIfMeetsCriteria : `if (targetCard != null) Add(targetCard)`；null ⇒ 池保持空（Ghidra :747-758 / clean :3725-3731）。
+        //          ta110 adjacentToTargetIfMeetsCriteria : `if (targetCard != null) pooled = GetAdjacentUnits(targetCard)`；null ⇒ 池空（:1046-1059）。
+        //          ta20 self : Add(thisCard)，与 targetCard 无关；ta10 allFiltered : GetUnitsInPlayList 自动池，与 targetCard 无关。
+        //          ta120 friendlyHero : 取 `actingCard.__field_isPlayer` 侧督军单例（clean :3708-3714；本 Resolver 要求显式 ActingCard）；与 targetCard 无关。
+        //          ta240 lowestHealth : flag2 取 thisCard.isPlayer + 两侧旗；与 targetCard/actingCard 均无关。
+        //        载体类型：原版三者皆 `CardScript`（含战术/法术等任意在场或打出的牌）；`UnitTargetRequest.ActingCard` 只有 `UnitState`（棋盘单位），
+        //        无法无损表达「刚打出的战术牌本身」。因 ta90/ta110/ta30/ta120 都不消费 actingCard 回落，该类型缺口不影响这些档；
+        //        ta180 在本 Resolver 仍未开放（非 UnitState 收件人，Unsupported `ta_not_opened_p0:180`），本会话不伪补。
+        //        ⇒ 会话510 不把 ActingCard 接进 ta90/ta110 的 chosen 兜底（那会与原版相反）；只加机读作用域声明
+        //        `TargetContractsActingCardFallbackApplies(int)` 供后续 ta180/CaScope 线使用。
+
+        /// <summary>原版 `AbilityLogic.GetTargets` 的 `targetCard ?? actingCard` 回落是否适用于该 targetsAffected（证据 [T7]）。
+        /// **只有 ta180 choiceResolution**（Ghidra `AbilityLogic__GetTargets.c:89` 分支块内 :156-158；clean `targetCard == null ? actingCard : targetCard`）；
+        /// ta30/ta220/ta90/ta110/ta120/ta20/ta10/ta240 等一律 false —— null targetCard 就按 null 处理。纯只读常量判断，不读 ctx、不改分派。</summary>
+        public static bool TargetContractsActingCardFallbackApplies(int targetsAffected)
+        {
+            return targetsAffected == 180;
+        }
 
         static UnitTargetResolution TargetContractsTargetResult(TargetStatus status, IReadOnlyList<UnitState> ordered, string error, string detail = null)
         {
@@ -822,6 +854,7 @@ namespace RuleEngine
         /// <summary>只读解算一条 truth logic 行的 UnitState 收件人（TargetResolver v1，纯查询；证据/边界见上方 [T1]–[T6]）。
         /// 直接档：ta20→[ThisCard]、ta30/ta220→[Chosen]/Empty、ta120→actingCard 侧督军、ta240→最低生命单例（见范围注）；
         /// 筛选档：ta10 / ta90 / ta110 → 唯一 `TargetCriteriaEval.Matches`（36格+条件行），三值 null ⇒ Indeterminate 不部分保留；
+        /// ta110 锚点只判非 null（[T3]）：已死但仍在棋盘列表 ⇒ 照常取邻过 Matches；不在列表 ⇒ Empty。
         /// 公共尾段裁剪：随机档 0/4 按 CommitRandom 分离；1/6/7 确定性稳定排序。其余 ta/选法/形状 ⇒ Unsupported。
         /// P0 兼容：B504 旧负例 `CriteriaRow={targetsAffected:10}`（两侧旗 0/0）与 `{targetsAffected:240}`（0/0）保持旧码。</summary>
         public static UnitTargetResolution ResolveUnitTargets(in UnitTargetRequest req)
@@ -901,7 +934,8 @@ namespace RuleEngine
                 }
                 else if (ta == 90)
                 {
-                    // [T2] ta90：chosen 非空先入单例池，再过 Matches 全套（ta90 身份相符后继续常规格）；chosen null ⇒ 空池。
+                    // [T2] ta90：chosen 非空先入单例池，再过 Matches 全套（ta90 身份相符后继续常规格）；chosen null ⇒ 空池
+                    // （原版 :747-758 只看 param_5 != null；不回落 ActingCard，见 [T7]）。
                     if (r.Chosen == null) return TargetContractsTargetResult(TargetStatus.Empty, TargetContractsEmptyUnits, null);
                     string gap;
                     bool? ok = TargetCriteriaEval.Matches(ctx, r.CasterSeat, set, r.Chosen, cond, r.ThisCard, r.Chosen, out gap, null, r.ActingCard);
@@ -910,8 +944,10 @@ namespace RuleEngine
                 }
                 else
                 {
-                    // [T3] ta110：锚点 null/已死 ⇒ 空；否则 AdjacentUnits 原序（不含锚点；不预滤死活，过滤交 Matches），去重保序。
-                    if (r.Chosen == null || !r.Chosen.IsAlive) return TargetContractsTargetResult(TargetStatus.Empty, TargetContractsEmptyUnits, null);
+                    // [T3] ta110：锚点只判 null（原版 :1046-1059 `if (targetCard != null)`，分支无 IsAlive 判断）⇒ 空只来自 chosen==null。
+                    // 已死但仍是棋盘列表成员（含督军位）⇒ AdjacentUnits 按引用定位照常取邻；已离场/不在任何列表 ⇒ AdjacentUnits 自身返回空表。
+                    // 邻表原序（不含锚点；不预滤死活，过滤交 Matches），去重保序；尾段裁剪/RNG 合同不变。
+                    if (r.Chosen == null) return TargetContractsTargetResult(TargetStatus.Empty, TargetContractsEmptyUnits, null);
                     var raw = MobEvent300Rules.AdjacentUnits(ctx, r.Chosen);
                     for (int i = 0; i < raw.Count; i++)
                     {

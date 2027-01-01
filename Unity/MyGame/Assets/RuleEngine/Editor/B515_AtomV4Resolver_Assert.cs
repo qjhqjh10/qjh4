@@ -688,9 +688,9 @@ public static class B515_AtomV4Resolver_Assert
         R.Ok(AtomLogCount(ctx, ev0) == 1 && LogIdx(ctx, ev0, "原子引擎[AddStats]·AM74·step0") < 0 && LogIdx(ctx, ev0, "组合步骤") < 0 && LogIdx(ctx, ev0, "tactic：按 truth logic") < 0, "b515.neg.AM74.unknownKindAdjacent.noRow0Log.noSummary.onlyGapLine", "atoms=" + AtomLogCount(ctx, ev0) + " " + Tail(ctx, ev0));
     }
 
-    /// <summary>★ 新裁定钉死：AM74 ta110 已死锚点。旧 v4 未判活会给相邻两友军各 +2 远程（fired=2/buffed=2/declined=0）；契约 !chosen.IsAlive ⇒ Empty ⇒ row1 零目标。
-    /// 直调执行入口属 test-only（自然 PlayCard 已由 DefenseNaturalDeadTargetRejected 证明 ErrNoTargetAvailable）。</summary>
-    static void NegAm74DeadAnchorNewRuling(OwnerAssertReporter R, List<CardDef> pool)
+    /// <summary>会话510 原版对齐（resolver 去掉 ta110 的 !Chosen.IsAlive 前置）：AM74 ta110 已死锚点仍在棋盘列表 ⇒ 照原版取相邻两友军，row1 实加 ranged+2：fired=2/buffed=2/declined=0、exec1 steps2；
+    /// 顺序先外后内（ADJ_OUTER slot7 0→2，ADJ_INNER slot5 1→3），dead/far/hero/enemy 不变。直调执行入口属 test-only（自然 PlayCard 仍由 DefenseNaturalDeadTargetRejected 证明 ErrNoTargetAvailable）。</summary>
+    static void Am74DeadAnchorOriginalParity(OwnerAssertReporter R, List<CardDef> pool)
     {
         ResetMine();
         var ctx = Ctx(pool, SeedBase + 43);
@@ -706,20 +706,27 @@ public static class B515_AtomV4Resolver_Assert
         string sDead = Stat(dead), sIn = Stat(adjInner), sOut = Stat(adjOuter), sFar = Stat(farAlly), sH0 = Stat(hero0), sH1 = Stat(hero1), sEnemy = Stat(enemy);
         int ri0 = ctx.RandomNumbersIndex; int ev0 = ctx.Events.Count;
         int fired; bool claimed = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, Get(pool, "AM74"), dead, out fired);
-        R.Ok(claimed && fired == 0, "b515.neg.AM74.deadAnchor.claimed.fired0.newRulingContractEmpty", "claimed=" + claimed + " fired=" + fired + " " + Counters());
-        R.Ok(Stat(dead) == sDead && Stat(adjInner) == sIn && Stat(adjOuter) == sOut && Stat(farAlly) == sFar && Stat(hero0) == sH0 && Stat(hero1) == sH1 && Stat(enemy) == sEnemy, "b515.neg.AM74.deadAnchor.zeroStateChange.neighboursWouldHaveBeenBuffByOldV4", "dead=" + Stat(dead) + " inner=" + Stat(adjInner) + " outer=" + Stat(adjOuter) + " far=" + Stat(farAlly));
-        R.Ok(adjInner.RangedAttack == 1 && adjOuter.RangedAttack == 0 && dead.RangedAttack == 2 && dead.Health == 0, "b515.neg.AM74.deadAnchor.explicit.neighbourRangedUntouched.deadRangedUntouched", "inner.rng=" + adjInner.RangedAttack + " outer.rng=" + adjOuter.RangedAttack + " dead.rng=" + dead.RangedAttack + " dead.hp=" + dead.Health);
-        R.Ok(Exec == 1 && Steps == 2 && Buffed == 0 && Declined == 1 && Applied == 0 && Stunned == 0 && Drift == 0, "b515.neg.AM74.deadAnchor.counters.exec1.steps2.buffed0.declined1", Counters());
+        R.Ok(claimed && fired == 2, "b515.originalParity.AM74.deadAnchor.claimed.fired2", "claimed=" + claimed + " fired=" + fired + " " + Counters());
+        // 原版结果：dead 锚点本身不变（仍死、攻/远/甲/血原样）；两相邻友军仅远程各 +2（inner 1→3、outer 0→2），攻击/护甲/生命不变；far/hero0/hero1/enemy 逐字不变。
+        R.Ok(Stat(dead) == sDead && adjInner.Attack == 3 && adjInner.RangedAttack == 3 && adjInner.Armor == 0 && adjInner.Health == 5 && adjInner.MaxHealth == 5 && adjOuter.Attack == 1 && adjOuter.RangedAttack == 2 && adjOuter.Armor == 0 && adjOuter.Health == 3 && adjOuter.MaxHealth == 3 && Stat(farAlly) == sFar && Stat(hero0) == sH0 && Stat(hero1) == sH1 && Stat(enemy) == sEnemy,
+            "b515.originalParity.AM74.deadAnchor.deadUnchanged.twoNeighboursGetRangedPlus2.farHeroesEnemyUntouched", "dead=" + Stat(dead) + " inner=" + Stat(adjInner) + " outer=" + Stat(adjOuter) + " far=" + Stat(farAlly));
+        R.Ok(adjInner.RangedAttack == 3 && adjOuter.RangedAttack == 2 && dead.RangedAttack == 2 && dead.Health == 0, "b515.originalParity.AM74.deadAnchor.explicit.neighbourRangedPlus2.deadRangedUntouched", "inner.rng=" + adjInner.RangedAttack + " outer.rng=" + adjOuter.RangedAttack + " dead.rng=" + dead.RangedAttack + " dead.hp=" + dead.Health);
+        R.Ok(Exec == 1 && Steps == 2 && Buffed == 2 && Declined == 0 && Applied == 0 && Stunned == 0 && Drift == 0, "b515.originalParity.AM74.deadAnchor.counters.exec1.steps2.buffed2.declined0", Counters());
         R.Ok(ctx.RandomNumbersIndex == ri0, "b515.neg.AM74.deadAnchor.noRngConsumed", "rng " + ri0 + "→" + ctx.RandomNumbersIndex);
         int i0 = LogIdx(ctx, ev0, "原子引擎[AddStats]·AM74·step0：组合步骤 0/2"); int i1 = LogIdx(ctx, ev0, "原子引擎[AddStats]·AM74·step1：组合步骤 1/2"); int iS = LogIdx(ctx, ev0, "原子引擎[AddStats+AddStats]·AM74·tactic");
         string L0 = i0 >= 0 ? ctx.Events[i0] : ""; string L1 = i1 >= 0 ? ctx.Events[i1] : ""; string LS = iS >= 0 ? ctx.Events[iS] : "";
         R.Ok(i0 >= 0 && i1 > i0 && iS > i1 && AtomLogCount(ctx, ev0) == 3 && LogIdx(ctx, ev0, "目标解算判不了") < 0, "b515.neg.AM74.deadAnchor.logs.threeNormalLines.notIndeterminateFallback", "i0=" + i0 + " i1=" + i1 + " iS=" + iS + " atoms=" + AtomLogCount(ctx, ev0) + " " + Tail(ctx, ev0));
         R.Ok(L0.IndexOf(ShT30, StringComparison.Ordinal) >= 0 && L0.IndexOf("ranged+2", StringComparison.Ordinal) >= 0 && L0.IndexOf("生效 0/1 个目标", StringComparison.Ordinal) >= 0 && L0.IndexOf("#0 B515_AM_DEAD_CHOSEN(slot=6)", StringComparison.Ordinal) >= 0
             && L0.IndexOf("RangedAttack 2→2", StringComparison.Ordinal) >= 0 && L0.IndexOf("✗未生效", StringComparison.Ordinal) >= 0 && L0.EndsWith("计数[executions=1,applied=0,stunned=0,buffed=0,steps=1,declined=0]", StringComparison.Ordinal), "b515.neg.AM74.deadAnchor.log.step0.ta30StillListsDeadChosen.applyFails", L0);
-        R.Ok(L1.IndexOf(ShT110, StringComparison.Ordinal) >= 0 && L1.IndexOf("ranged+2", StringComparison.Ordinal) >= 0 && L1.IndexOf("生效 0/0 个目标（目标表为空）", StringComparison.Ordinal) >= 0
-            && L1.IndexOf("B515_AM_DEAD_ADJ", StringComparison.Ordinal) < 0 && L1.IndexOf("B515_AM_DEAD_CHOSEN", StringComparison.Ordinal) < 0 && L1.IndexOf("B515_AM_DEAD_FAR", StringComparison.Ordinal) < 0 && L1.IndexOf("B515_HERO", StringComparison.Ordinal) < 0
-            && L1.EndsWith("计数[executions=1,applied=0,stunned=0,buffed=0,steps=2,declined=0]", StringComparison.Ordinal), "b515.neg.AM74.deadAnchor.log.step1.ta110EmptyTable.noNeighbourListed", L1);
-        R.Ok(LS.IndexOf("buffHits=0", StringComparison.Ordinal) >= 0 && LS.IndexOf("2 步", StringComparison.Ordinal) >= 0 && LS.EndsWith("计数[executions=1,applied=0,stunned=0,buffed=0,steps=2,declined=1]", StringComparison.Ordinal), "b515.neg.AM74.deadAnchor.log.summary.buffHits0.declined1", LS);
+        // 原版日志：step1 ta110 仍列两相邻友军，原序先 OUTER(slot7) 后 INNER(slot5)，两行均生效；dead/far/hero 不列入。
+        R.Ok(L1.IndexOf(ShT110, StringComparison.Ordinal) >= 0 && L1.IndexOf("ranged+2", StringComparison.Ordinal) >= 0 && L1.IndexOf("生效 2/2 个目标", StringComparison.Ordinal) >= 0
+            && L1.IndexOf("#0 B515_AM_DEAD_ADJ_OUTER(slot=7)", StringComparison.Ordinal) >= 0 && L1.IndexOf("#1 B515_AM_DEAD_ADJ_INNER(slot=5)", StringComparison.Ordinal) >= 0
+            && L1.IndexOf("#0 B515_AM_DEAD_ADJ_OUTER(slot=7)", StringComparison.Ordinal) < L1.IndexOf("#1 B515_AM_DEAD_ADJ_INNER(slot=5)", StringComparison.Ordinal)
+            && L1.IndexOf("B515_AM_DEAD_ADJ_OUTER(slot=7) Attack 1→1 RangedAttack 0→2 Armour 0→0 Health 3/3→3/3 ✓", StringComparison.Ordinal) >= 0
+            && L1.IndexOf("B515_AM_DEAD_ADJ_INNER(slot=5) Attack 3→3 RangedAttack 1→3 Armour 0→0 Health 5/5→5/5 ✓", StringComparison.Ordinal) >= 0
+            && L1.IndexOf("B515_AM_DEAD_CHOSEN", StringComparison.Ordinal) < 0 && L1.IndexOf("B515_AM_DEAD_FAR", StringComparison.Ordinal) < 0 && L1.IndexOf("B515_HERO", StringComparison.Ordinal) < 0
+            && L1.EndsWith("计数[executions=1,applied=0,stunned=0,buffed=2,steps=2,declined=0]", StringComparison.Ordinal), "b515.originalParity.AM74.deadAnchor.log.step1.ta110ListsOuterThenInner.bothApplied", L1);
+        R.Ok(LS.IndexOf("buffHits=2", StringComparison.Ordinal) >= 0 && LS.IndexOf("2 步", StringComparison.Ordinal) >= 0 && LS.EndsWith("计数[executions=1,applied=0,stunned=0,buffed=2,steps=2,declined=0]", StringComparison.Ordinal), "b515.originalParity.AM74.deadAnchor.log.summary.buffHits2.buffed2.declined0", LS);
     }
 
     /// <summary>自然出牌不可选死目标：三张卡各自 PlayCard(targetSlot=已死单位所在格) ⇒ ErrNoTargetAvailable(18)、零原子计数、零日志、零扣费、手牌仍在、状态与 RNG 不变。证明旧 v4 死锚点洞只能由直调执行入口触达。</summary>
@@ -781,7 +788,7 @@ public static class B515_AtomV4Resolver_Assert
             R.Section("EDGE_TL44", delegate { EdgeTl44RemnantAlive(R, pool); EdgeTl44Dead(R, pool); EdgeTl44SynapseNatural(R, pool); EdgeTl44ChosenNull(R, pool); });
             R.Section("EDGE_GOF98", delegate { EdgeGof98NonBeastChosen(R, pool); EdgeGof98EnemyBeastChosen(R, pool); EdgeGof98WarlordChosen(R, pool); EdgeGof98RemnantBeastChosen(R, pool); EdgeGof98ChosenNull(R, pool); });
             R.Section("EDGE_AM74", delegate { EdgeAm74OuterRemnantExcluded(R, pool); EdgeAm74InnerRemnantExcluded(R, pool); EdgeAm74OnlyWarlordAdjacent(R, pool); EdgeAm74AloneOnBoard(R, pool); EdgeAm74BothAdjacentRemnants(R, pool); EdgeAm74ChosenNull(R, pool); });
-            R.Section("NEG", delegate { NegGof98UnplacedIndeterminate(R, pool); NegAm74UnknownKindIndeterminate(R, pool); NegAm74DeadAnchorNewRuling(R, pool); });
+            R.Section("NEG", delegate { NegGof98UnplacedIndeterminate(R, pool); NegAm74UnknownKindIndeterminate(R, pool); Am74DeadAnchorOriginalParity(R, pool); });
             R.Section("DEFENSE", delegate { DefenseNaturalDeadTargetRejected(R, pool); DefenseSynapseDirectGuardUnchanged(R, pool); });
         }
         catch (Exception e) { R.Ok(false, "b515.host.exception", e.GetType().Name + ": " + e.Message + "\n" + e.StackTrace); }

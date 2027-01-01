@@ -8,7 +8,7 @@
 //            AM74 手牌打出 → chosen 远程+2、相邻两友方部队各远程+2（chosen 不再多吃 row1）；非相邻/督军/敌方不变；buffed=3。
 //   · EDGE：ta90 chosen 非 Beast/敌方/督军 → 仅 row0；残骸只收带 healthChange 的行；已死 0 生效 declined1；ta110 chosen 无相邻部队（仅督军邻）→ 仅 row0；
 //            Synapse chosen → 整卡 false 零计数零变化（天然出牌则由旧正文链/突触接管）。
-//   · NEG ：邻形卡/错入口 false 零计数；运行期投影漂移（trigger行/buff/36格/damage/heal）⇒ Drift+1 整条回落零变化；truth 漂移（delta/fm/until/target/ctx）⇒ false。
+//   · NEG ：邻形卡/错入口 false 零计数；运行期投影漂移（trigger行/buff/36格/damage/heal）⇒ Drift+1 整条回落零变化；truth 漂移（delta/fm/until/target/ctx）⇒ false（会话508：GOF98 row1 bt1 fm=1 为正向例外——旧 v4 仍拒、回落 v23 正当接手整卡 fm1×1，见 TruthFallbackToV23Case）。
 // ⚠️ 离屏 ownerprobe 绿只是内环快测；Unity Editor L1 / 全量由主对话权威复跑。仅 Editor 实现级，不是验收。
 using System;
 using System.Collections.Generic;
@@ -108,6 +108,13 @@ public static class B495_AtomBuffOthers_Assert
     {
         for (int i = Math.Max(0, from); i < ctx.Events.Count; i++) { string s = ctx.Events[i]; if (s != null && s.IndexOf(needle, StringComparison.Ordinal) >= 0) return i; }
         return -1;
+    }
+
+    static int CountLog(BattleContext ctx, int from, string needle)
+    {
+        int n = 0;
+        for (int i = Math.Max(0, from); i < ctx.Events.Count; i++) { string s = ctx.Events[i]; if (s != null && s.IndexOf(needle, StringComparison.Ordinal) >= 0) n++; }
+        return n;
     }
 
     static string Tail(BattleContext ctx, int from, int max = 12)
@@ -522,7 +529,8 @@ public static class B495_AtomBuffOthers_Assert
         var adj = PlaceReady(ctx, 0, 6, FakeUnit("B495_NEG_ADJ", 2, 4, 1, KwInfantry));
         if (chosen == null || adj == null) { R.Ok(false, "neg.direct.setup", "null"); return; }
         string sC = Stat(chosen), sA = Stat(adj); int ri0 = ctx.RandomNumbersIndex;
-        string[] ids = { "GOF30", "GOF74", "GOF52", "BL50", "GOF31", "TL31", "UM41", "GSC43", "TAU49", "ASH39", "BL39" };
+        // 会话509：ASH39 现由 v23 composer 正当认领（ta10 Stun + AddTrait），本 v4 直调负例换仍未收编邻卡 SW43。
+        string[] ids = { "GOF30", "GOF74", "GOF52", "BL50", "GOF31", "TL31", "UM41", "GSC43", "TAU49", "SW43", "BL39" };
         for (int i = 0; i < ids.Length; i++)
         {
             int fired; bool claimed = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, Get(pool, ids[i]), chosen, out fired);
@@ -632,6 +640,44 @@ public static class B495_AtomBuffOthers_Assert
         R.Ok(RuleCore.StructuredAtomOwnsBuffOthersTacticForTest(Get(pool, id)) && ZeroCounts(), "neg.truthDrift." + name + ".restoredOwnsAgain", Counters());
     }
 
+    /// <summary>会话508 最小原位适配（ta90 适配器合入后）：GOF98 row1(ca30 bt1 ta90 friendly minions keywordBeast35 melee+2) fm 0→1 后旧 v4 BuffOthers 仍拒（旧计数零增），
+    /// 回落链由 v23 通用原子组合器正当接手整卡：row0 ta30 chosen bt1 health+2 永久（fm0×1；当前+上限 4/4→6/6）、row1 ta90 仅命中带 Beast(35) 的友方部队 bt1 melee+2 永久（fm=1×1，实加 +2 一次）；
+    /// 本夹具 chosen=友方 Beast(3/4/1) 同时被两行命中 → atk3→5、hp4/4→6/6；友方 Infantry 邻军不动；两行永久无 Temp/无 trait。还原 truth 后旧 v4 复位且 v23 不再认领/计数冻结。</summary>
+    static void TruthFallbackToV23Case(OwnerAssertReporter R, List<CardDef> pool, string name, string id, bool beast, TruthMutation mutate, TruthMutation restore)
+    {
+        RuleCore.ResetStructuredAtomRowComposerForTest(); ResetMine();
+        var ctx = Ctx(pool, SeedBase + 50 + name.Length);
+        var chosen = PlaceReady(ctx, 0, 5, FakeUnit("B495_TD_" + name, 3, 4, 1, beast ? KwBeast : KwInfantry));
+        var adj = PlaceReady(ctx, 0, 6, FakeUnit("B495_TD_ADJ_" + name, 2, 4, 1, KwInfantry));
+        var card = Get(pool, id); var tc = CardAbilitiesTruth.Find(id);
+        if (chosen == null || adj == null || card == null || tc == null)
+        {
+            R.Ok(false, "fallback.truthDrift." + name + ".setup", "null");
+            R.Ok(false, "fallback.truthDrift." + name + ".restoredOldV4OwnsAgain", "setup-null");
+            RuleCore.ResetStructuredAtomRowComposerForTest(); return;
+        }
+        string beforeChosen = Stat(chosen), beforeAdj = Stat(adj); int ri0 = ctx.RandomNumbersIndex; int ev0 = ctx.Events.Count;
+        bool claimed = false; int fired = -1; string why = "";
+        mutate(tc);
+        try { claimed = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, card, chosen, out fired); why = Counters(); }
+        finally { restore(tc); }
+        int v23Runs = RuleCore.StructuredAtomRowComposerRunsForTest, v23Steps = RuleCore.StructuredAtomRowComposerStepsForTest, v23Hits = RuleCore.StructuredAtomRowComposerHitsForTest, v23Declined = RuleCore.StructuredAtomRowComposerDeclinedForTest, v23Drift = RuleCore.StructuredAtomRowComposerDriftForTest;
+        int v23Heals = RuleCore.StructuredAtomRowComposerHealsForTest, v23HealActual = RuleCore.StructuredAtomRowComposerHealActualForTest, v23Stat = RuleCore.StructuredAtomRowComposerStatHitsForTest, v23Trait = RuleCore.StructuredAtomRowComposerTraitHitsForTest;
+        bool chosenOk = chosen.Attack == 5 && chosen.RangedAttack == 1 && chosen.Armor == 0 && chosen.Health == 6 && chosen.MaxHealth == 6 && chosen.IsAlive && chosen.TempBuffs != null && chosen.TempBuffs.Count == 0 && chosen.TraitEffects != null && chosen.TraitEffects.Count == 0 && chosen.KwValue("flank") == 0;
+        bool adjOk = Stat(adj) == beforeAdj;
+        bool v23Ok = v23Runs == 1 && v23Steps == 2 && v23Hits == 2 && v23Declined == 0 && v23Drift == 0 && v23Heals == 0 && v23HealActual == 0 && v23Stat == 2 && v23Trait == 0;
+        int logs = CountLog(ctx, ev0, "原子引擎[RowComposer]");
+        bool logOk = logs == 5 && CountLog(ctx, ev0, "原子引擎[RowComposer]·GOF98·tactic：") == 1 && CountLog(ctx, ev0, "v23 通用行序列组合结算完成 2 步") == 1 && CountLog(ctx, ev0, "fired=2 runs=1 steps=2 hits=2 declined=0 drift=0 heals=0 healActual=0 statHits=2 traitHits=0") == 1;
+        R.Ok(claimed && fired == 2 && ZeroCounts() && ctx.RandomNumbersIndex == ri0 && chosenOk && adjOk && v23Ok && logOk,
+            "fallback.truthDrift." + name + ".oldV4Rejects.v23ComposerClaimsWholeCard.row0Health2CurAndMax.row1Ta90BeastMelee2Only.fm1Times1.oldCountersZero",
+            "claimed=" + claimed + " fired=" + fired + " old[" + why + "] v23[runs=" + v23Runs + " steps=" + v23Steps + " hits=" + v23Hits + " declined=" + v23Declined + " drift=" + v23Drift + " heals=" + v23Heals + " healActual=" + v23HealActual + " statHits=" + v23Stat + " traitHits=" + v23Trait + "] logs=" + logs + " rng=" + ri0 + "→" + ctx.RandomNumbersIndex + " chosen[" + beforeChosen + "]→[" + Stat(chosen) + "] adj[" + beforeAdj + "]→[" + Stat(adj) + "]");
+        bool restoredV4 = RuleCore.StructuredAtomOwnsBuffOthersTacticForTest(card);
+        bool v23Gate = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(card);
+        bool v23Frozen = RuleCore.StructuredAtomRowComposerRunsForTest == v23Runs && RuleCore.StructuredAtomRowComposerStepsForTest == v23Steps && RuleCore.StructuredAtomRowComposerHitsForTest == v23Hits && RuleCore.StructuredAtomRowComposerDriftForTest == v23Drift && RuleCore.StructuredAtomRowComposerStatHitsForTest == v23Stat && RuleCore.StructuredAtomRowComposerTraitHitsForTest == v23Trait;
+        R.Ok(restoredV4 && !v23Gate && ZeroCounts() && v23Frozen, "fallback.truthDrift." + name + ".restoredOldV4OwnsAgain.v23NotOwner.countersFrozen", "restoredV4=" + restoredV4 + " v23Gate=" + v23Gate + " old[" + Counters() + "] v23Frozen=" + v23Frozen);
+        RuleCore.ResetStructuredAtomRowComposerForTest(); ResetMine();
+    }
+
     static void NegTruthDrift(OwnerAssertReporter R, List<CardDef> pool)
     {
         TruthDriftCase(R, pool, "TL44_buffArmour2to3", "TL44", false,
@@ -643,7 +689,8 @@ public static class B495_AtomBuffOthers_Assert
         TruthDriftCase(R, pool, "TL44_abilityContext40", "TL44", false,
             delegate (CardAbilitiesTruth.CardDto tc) { tc.abilities[0].abilityContext = 40; },
             delegate (CardAbilitiesTruth.CardDto tc) { tc.abilities[0].abilityContext = 0; });
-        TruthDriftCase(R, pool, "GOF98_fm1", "GOF98", true,
+        // 会话508 最小原位适配：原 `GOF98_fm1` 期望「整条链不认领」已过时——ta90 适配器合入 + bt1 fm 放行后，旧 v4 仍拒但 v23 composer 正当接手整卡（fm=1×1，实加同旧语义）；改 fallback 正向验证。
+        TruthFallbackToV23Case(R, pool, "GOF98_fm1", "GOF98", true,
             delegate (CardAbilitiesTruth.CardDto tc) { tc.abilities[0].logic[1].furtherMultiplier = 1; },
             delegate (CardAbilitiesTruth.CardDto tc) { tc.abilities[0].logic[1].furtherMultiplier = 0; });
         TruthDriftCase(R, pool, "GOF98_buffUntilEndOfTurn", "GOF98", true,

@@ -202,9 +202,10 @@ public static class B493_AtomCompose_Assert
         var ctx = Ctx(pool, SeedBase + 5);
         var m = PlaceReady(ctx, 1, 0, FakeUnit("B493_NEG", 1, 5));
         int hp0 = m.Health; int r0 = ctx.RandomNumbersIndex; int fired;
-        bool claimed = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, Get(pool, "ASH39"), m, out fired);
+        // 会话509 最小原位适配：ASH39 现由 v23（LineA.Stun ta10_enemy_random_crop + AddTrait）正当认领，旧 v2/v3 直调探针换仍未认领邻卡 SW43；上方旧 v2 predicate 名单保留 ASH39（旧 predicate 仍 false）。
+        bool claimed = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, Get(pool, "SW43"), m, out fired);
         R.Ok(!claimed && fired == 0 && Exec == 0 && Steps == 0 && Applied == 0 && Stunned == 0 && Declined == 0 && Drift == 0 && m.Health == hp0 && !m.Has(KeywordTable.Stun) && ctx.RandomNumbersIndex == r0,
-            "neg.ASH39.direct.falseNoEffect", "claimed=" + claimed + " fired=" + fired + " " + Counters());
+            "neg.SW43.direct.falseNoEffect", "claimed=" + claimed + " fired=" + fired + " " + Counters());
         bool claimed2 = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, Get(pool, "GOF30"), m, out fired);
         R.Ok(!claimed2 && fired == 0 && Exec == 0 && Steps == 0 && m.Health == hp0, "neg.GOF30.direct.falseNoEffect", "claimed=" + claimed2 + " " + Counters());
     }
