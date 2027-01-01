@@ -583,7 +583,8 @@ public static class B496_AtomEc7Bl73_Assert
             R.Ok(!c19 && fired == 0 && ec19.Attack == a19 && ec19.RangedAttack == r19 && ec19.Health == h19 && ec19.Has(KeywordTable.Stun) == (hb19 != 0), "neg.EC9.ecstasyNeighbour.notClaimed", "claimed=" + c19 + " fired=" + fired + " " + Counters());
         }
         // 会话509：ASH39 现归 v23（不再是未收编邻形）；负例换仍未认领邻卡 SW43，保留 GOF30/BL50 与零计数强度。
-        string[] tactIds = { "SW43", "GOF30", "BL50" };
+        // 会话516 最小原位适配：GOF30 现由 damage_next 新帧正当认领并真结算（fired=2，级联污染 BL50），移出直调负表；原位换仍未收编真卡 GOF43，条数不变。
+        string[] tactIds = { "SW43", "GOF43", "BL50" };
         string sEnemy0 = Stat(enemy);
         for (int i = 0; i < tactIds.Length; i++)
         {

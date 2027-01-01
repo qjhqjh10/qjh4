@@ -80,6 +80,7 @@ namespace RuleEngine
             _tacticCostChangeRuns = 0; _tacticCostChangeSteps = 0; _tacticCostChangeHits = 0; _tacticCostChangeDeclined = 0; _tacticCostChangeDriftRejects = 0;
             _tacticCostChangeCardsPinned = 0; _tacticCostChangeCastSeq = 0;
             _tacticCostChangeDriftNoted.Clear();
+            ResetTacticCostChange2Counters();   // 会话516 costchange2：第二波独立计数/运行期上一跳表随本族 Reset 一并归零
         }
         static string TacticCostChangeCountersText()
         {
@@ -426,7 +427,9 @@ namespace RuleEngine
             }
             internal static bool IsOurKind(string kind)
             {
-                return string.Equals(kind, TacticCostChangeKindBuffEffectCost, StringComparison.Ordinal);
+                return string.Equals(kind, TacticCostChangeKindBuffEffectCost, StringComparison.Ordinal)
+                    || string.Equals(kind, TacticCostChangeKindHandBuffCost, StringComparison.Ordinal)        // 会话516 costchange2：ca50 限次限时手牌改费
+                    || string.Equals(kind, TacticCostChangeKindPrevFilteredCost, StringComparison.Ordinal);  // 会话516 costchange2：ca30 bt2 ta150 上一跳筛选
             }
 
             internal override bool TryDecodeTruth(CardDef card, CardAbilitiesTruth.CardDto tc, out AtomRowComposerPlan plan, out string why)
@@ -463,7 +466,8 @@ namespace RuleEngine
                 string cid = tc.id ?? "?";
                 string display = string.IsNullOrEmpty(tc.name) ? cid : tc.name;
                 List<AtomRowComposerRowPlan> steps;
-                if (!AtomComposerDecodeRowList(card, tc, 0, cid, display, out steps, out why) || steps == null) return false;
+                // 会话516 costchange2：本帧私有整卡解码 = 内核 AtomComposerDecodeRowList 同一三态口径 + 本帧私有适配器/私有优先路由/C2 封闭休眠放宽（见 TacticCostChange2.cs）
+                if (!TacticCostChangeDecodeRowListFull(card, tc, 0, cid, display, out steps, out why) || steps == null) return false;
                 if (steps.Count != lgs.Length) { why = "内部 steps 数≠truth 行数"; return false; }
                 bool anyOwn = false;
                 for (int i = 0; i < steps.Count; i++)
@@ -589,7 +593,7 @@ namespace RuleEngine
                             continue;
                         }
                         var lgD = tc.abilities[ai].logic[li];
-                        string cw = AtomCodex145RuntimeCriteriaWhy(cs, lgD.targetCriteria, ai, li);
+                        string cw = TacticCostChangeRuntimeCriteriaWhyExact(cs, lgD.targetCriteria, ai, li);   // 会话516 costchange2：逐格同 AtomCodex145RuntimeCriteriaWhy，另核 filterSpecificCards 运行期镜像（高王 b3dce3 ta50 白名单）
                         if (cw != null) return cw;
                         var rd = card.AbilityDamageAt(ai, li);
                         var d = lgD.damage;
@@ -652,20 +656,32 @@ namespace RuleEngine
                 string byRoot = TacticCostChangeLogRoot + "·" + plan.CardId;
                 string castToken = "atomcc:" + plan.CardId + "#" + (++_tacticCostChangeCastSeq);
                 int totalHits = 0;
-                for (int i = 0; i < n; i++)
+                // 会话516 costchange2：上一跳目标表作用域（栈式保存/还原；只在本帧 Dispatch 内可见，不写 ctx.PreviousAbilityTargets）
+                var prevScopeSave = TacticCostChange2PrevScopeEnter();
+                try
                 {
-                    var st = plan.Steps[i];
-                    if (st == null || st.Handler == null) return false;
-                    var targets = resolved != null && i < resolved.Length && resolved[i] != null ? resolved[i] : new List<UnitState>();
-                    _tacticCostChangeSteps++;
-                    string by = byRoot + "·step" + i;
-                    var ec = new AtomRowExecuteContext
+                    for (int i = 0; i < n; i++)
                     {
-                        Ctx = ctx, Owner = req.Owner, Card = req.Card, Plan = plan, Step = st, StepIndex = i, Targets = targets, By = by, ByRoot = byRoot,
-                        SourceName = sourceName, CastToken = castToken, Frame = plan.Frame, Binding = plan.Binding,
-                    };
-                    totalHits += st.Handler.ExecuteRow(ec);
+                        var st = plan.Steps[i];
+                        if (st == null || st.Handler == null) return false;
+                        var targets = resolved != null && i < resolved.Length && resolved[i] != null ? resolved[i] : new List<UnitState>();
+                        _tacticCostChangeSteps++;
+                        string by = byRoot + "·step" + i;
+                        var ec = new AtomRowExecuteContext
+                        {
+                            Ctx = ctx, Owner = req.Owner, Card = req.Card, Plan = plan, Step = st, StepIndex = i, Targets = targets, By = by, ByRoot = byRoot,
+                            SourceName = sourceName, CastToken = castToken, Frame = plan.Frame, Binding = plan.Binding,
+                        };
+                        // 上一跳生产者（LineA.DrawExpanded 牌库顶抽）：按原版 GetNextCardsInDeck 口径在执行前快照下一跳表；执行后发布（整表覆盖）
+                        List<TacticCostChangePrevEntry> predicted;
+                        bool isProducer = TacticCostChange2TryPredictPreviousTargets(ctx, req.Owner, st, out predicted);
+                        if (TacticCostChange2IsRelaxedDrawStep(plan, st)) _tcc2RelaxedDrawDecodes++;   // 会话516：C2 私有封闭放宽绑定的 ca0 行（仅执行期计数）
+                        int stepHits = st.Handler.ExecuteRow(ec);
+                        if (isProducer) TacticCostChange2PrevPublish(predicted);
+                        totalHits += stepHits;
+                    }
                 }
+                finally { TacticCostChange2PrevScopeExit(prevScopeSave); }
                 fired = totalHits;
                 _tacticCostChangeHits += totalHits;
                 if (totalHits == 0) _tacticCostChangeDeclined++;
@@ -683,6 +699,8 @@ namespace RuleEngine
             public int RowCount, CardType, Targeted, MaxTargets;
             public string[] Kind, TargetShape, RowLogicCanons;
             public int[] Ca, Ta, Delta, Mode, ExpireEot, DormantPa, DormantFm, DormantTrait, DormantHeal, DormantHandBuff, DormantManaBuff, DormantDamage;
+            // 会话516 costchange2：TacticCostChange.HandBuffCost 行的只读快照列（其它行保持 0）
+            public int[] HandCostChange, HandPlayersAffected, HandLimitedUses, HandNumberOfUses, HandUntilEot, HandLogicPa, HandLogicCriteriaTa, HandDormantBuffType, HandDormantBuffDelta, HandDormantBuffEot;
         }
 
         static TacticCostChangeSnapshot TacticCostChangeSnapshotOf(AtomRowComposerPlan p)
@@ -693,6 +711,7 @@ namespace RuleEngine
                 CardId = p.CardId, Name = p.Name, FrameKey = p.FrameKey, RowCount = n, CardType = tc.cardType, Targeted = tc.targeted, MaxTargets = tc.maxTargets,
                 Kind = new string[n], TargetShape = new string[n], RowLogicCanons = new string[n], Ca = new int[n], Ta = new int[n], Delta = new int[n], Mode = new int[n], ExpireEot = new int[n],
                 DormantPa = new int[n], DormantFm = new int[n], DormantTrait = new int[n], DormantHeal = new int[n], DormantHandBuff = new int[n], DormantManaBuff = new int[n], DormantDamage = new int[n],
+                HandCostChange = new int[n], HandPlayersAffected = new int[n], HandLimitedUses = new int[n], HandNumberOfUses = new int[n], HandUntilEot = new int[n], HandLogicPa = new int[n], HandLogicCriteriaTa = new int[n], HandDormantBuffType = new int[n], HandDormantBuffDelta = new int[n], HandDormantBuffEot = new int[n],
             };
             for (int i = 0; i < n; i++)
             {
@@ -703,6 +722,12 @@ namespace RuleEngine
                 {
                     s.Delta[i] = cp.Delta; s.Mode[i] = cp.Mode; s.ExpireEot[i] = cp.UntilEndOfTurn; s.DormantPa[i] = cp.DormantPa; s.DormantFm[i] = cp.DormantFm; s.DormantTrait[i] = cp.DormantTrait;
                     s.DormantHeal[i] = cp.DormantHeal; s.DormantHandBuff[i] = cp.DormantHandBuff; s.DormantManaBuff[i] = cp.DormantManaBuff; s.DormantDamage[i] = cp.DormantDamage;
+                }
+                var hp = st.Payload as TacticCostChangeHandBuffPayload;
+                if (hp != null)
+                {
+                    s.HandCostChange[i] = hp.CostChange; s.HandPlayersAffected[i] = hp.HandPlayersAffected; s.HandLimitedUses[i] = hp.LimitedUses; s.HandNumberOfUses[i] = hp.NumberOfUses; s.HandUntilEot[i] = hp.UntilEndOfTurn;
+                    s.HandLogicPa[i] = hp.DormantLogicPa; s.HandLogicCriteriaTa[i] = hp.DormantLogicCriteriaTa; s.HandDormantBuffType[i] = hp.DormantBuffType; s.HandDormantBuffDelta[i] = hp.DormantBuffDelta; s.HandDormantBuffEot[i] = hp.DormantBuffEot;
                 }
             }
             return s;

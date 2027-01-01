@@ -106,6 +106,8 @@ namespace RuleEngine
         const int TbPerm = 0;
         const int TbUntilEndOfTurn = 1;
         const int TbUntilPlayerTurnStart = 2;
+        // 会话516 buffothers3b：第三档 untilEnemyTurnStart。既有 TempBuff.UntilOpponentNextTurn 位 + 既有 timingBits bit2（=0x04，与 EffectResolver.TimingBitsOfDuration("untilEnemyTurnStart") 同值）⇒ 同 trait 同刻合并键与 EOT/PTS 分开。
+        const int TbUntilEnemyTurnStart = 3;
         const string TbSrcPrefix = "B476|";
 
         /// <summary>B04 W2 一行：truth 形状审计快照 + 所属通道（Tactic=true 战术正文路；Keyword!=null 兵种关键词路；两者皆非 ⇒ 仅数值触发路）。</summary>
@@ -261,6 +263,7 @@ namespace RuleEngine
         {
             if (expiry == TbUntilEndOfTurn) return 0x01;
             if (expiry == TbUntilPlayerTurnStart) return 0x02;
+            if (expiry == TbUntilEnemyTurnStart) return 0x04;   // 会话516：bit2 untilEnemyTurnStart（旧行永不传该值 ⇒ 旧 timingBits 逐字不变）
             return 0;
         }
 
@@ -558,10 +561,11 @@ namespace RuleEngine
         /// 永久：ApplyTraitEffect(buffType3, timingBits0) 一条记录，同 trait 同刻自动累加（原版 case3 ⑤）。
         /// 限时：ApplyTraitEffect(buffType3, timingBits=bit0/bit1) + AddTempBuff(IsKeyword=true, TraitRec=该记录, Owner=TargetOwner=owner)。
         /// </summary>
-        static bool TbApplyTrait(BattleContext ctx, UnitState target, StructuredTraitBuffRow w, int owner, string sourceName, string by)
+        static bool TbApplyTrait(BattleContext ctx, UnitState target, StructuredTraitBuffRow w, int owner, string sourceName, string by, string traitKeyOverride = null)
         {
             if (ctx == null || target == null || target.Card == null || !target.IsAlive || w == null) return false;
-            string keyword = TbTraitKeyOfNumber(w.TraitNumber);
+            // 会话516：调用方（BuffOthers3）可显式给出规范键（扩展映射 sentry/sniper/fast）；旧调用不传 ⇒ 逐字走 TbTraitKeyOfNumber。
+            string keyword = !string.IsNullOrEmpty(traitKeyOverride) ? traitKeyOverride : TbTraitKeyOfNumber(w.TraitNumber);
             if (string.IsNullOrEmpty(keyword)) return false;
             // G CardScript__AddEffect.c:159-170：残骸只收 buffType1+healthChange!=0 或 buffType90；buffType3 对残骸整条不生效。
             if (target.IsRemnant && !target.IsLeavingRemnant)
@@ -590,7 +594,7 @@ namespace RuleEngine
                     Owner = owner,
                     TargetOwner = owner,                         // +0x33 到期归属方 = 施放者（⛔ 不是持效果方）
                     UntilMyNextTurn = w.Expiry == TbUntilPlayerTurnStart,
-                    UntilOpponentNextTurn = false,               // 本波无 untilEnemyTurnStart；两个都 false ⇒ 回合末撤（+0x32）
+                    UntilOpponentNextTurn = w.Expiry == TbUntilEnemyTurnStart,   // 会话516：+0x34（宿敌回合开始撤）；旧两档恒 false ⇒ 逐字原行为
                     Src = TbSrcPrefix + w.CardId,
                     SourceCard = sourceName ?? w.Name,
                     Extrinsic = false,

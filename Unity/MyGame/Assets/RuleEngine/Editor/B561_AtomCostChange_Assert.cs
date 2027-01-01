@@ -48,8 +48,8 @@ public static class B561_AtomCostChange_Assert
     static readonly string[] NewClaimIds = { "ASH36", "7c45a641ec845994097d185af58715f6", "UM62" };
     // 会话514 合并世界最小适配（最终口径，仅期望）：本文件私有镜像只并入 costchange 线时，旧 50 卡之外只有本帧 3 张；主仓并入 damage2b 线（trigger0_tactic_atom_mix，Order=120）最终只认领 2 张单 ability 整卡 —— GOF99 [TacticDamageBulk.Damage/LineA.RemoveTrait]、SAU56 [LineA.Destroy/TacticDamageBulk.Damage]（原多 ability 8901e35c… 已由产品卡闸让路旧路，不在任何新帧认领集内，亦不在本表）。旧 50 卡之外共 5 张，逐 id + kinds 钉死他线 2 张（实测，非放宽）；它们不由本帧认领，本帧自有计数/断言不动。
     // 会话515 最小原位适配：主仓并入 buffothers3 线（trigger0_tactic_buffothers3_bulk，Order=6）后再多 3 张他线认领卡（Hardwired Destruction / Master of Arms / GOF36 Scrag ’Em），逐 id+kinds 钉死；本帧自有认领/计数/断言不动。
-    static readonly string[] PeerClaimIds = { "GOF99", "SAU56", "461354d98aa5e3142afa4eb4922e5456", "55b8e3d2040f86d4190ffb1a91abb5ed", "GOF36" };
-    static readonly string[] PeerClaimKinds = { "TacticDamageBulk.Damage/LineA.RemoveTrait", "LineA.Destroy/TacticDamageBulk.Damage", "BuffOthers3.AddStats/BuffOthers3.AddStats", "BuffOthers3.AddTrait/BuffOthers3.AddStats", "BuffOthers3.AddTrait/BuffOthers3.AddTrait" };
+    static readonly string[] PeerClaimIds = { "GOF99", "SAU56", "461354d98aa5e3142afa4eb4922e5456", "55b8e3d2040f86d4190ffb1a91abb5ed", "GOF36", "3e99603a7b7b2c54c8f1ad40250ee2ae", "508002f5d7ee54f4686aefa2e6adce41", "8425b809e9e64e24f9035f709f5aaee4", "9f4e1b7ea9f00da458c6a859a4e958c8", "ASH53", "EC40", "GOF30", "GSC59", "SAU58", "SOR58", "UM39", "b14d1db2b0730d649b3bec35af100363", "b3dce3f10cc118541910156ec8da1d9b", "c4ff279078605aa42942c8dd16b77147", "cbc9d98e39cc7fb4fa6f94c7e69bda18", "dcbd28525888ce54aaa93a47ba4de1e6", "e874c2bd84895e64694daa44bd5fd5c2", "ef596edae1828bd46bfc4348535a3acc" };
+    static readonly string[] PeerClaimKinds = { "TacticDamageBulk.Damage/LineA.RemoveTrait", "LineA.Destroy/TacticDamageBulk.Damage", "BuffOthers3.AddStats/BuffOthers3.AddStats", "BuffOthers3.AddTrait/BuffOthers3.AddStats", "BuffOthers3.AddTrait/BuffOthers3.AddTrait", "LineA.DrawExpanded/TacticCostChange.PrevFilteredCost", "BuffOthers3.AddStats/BuffOthers3.AddTrait", "BuffOthers3.AddStats/BuffOthers3.AddTrait/BuffOthers3.AddStats", "BuffOthers3.AddStats/BuffOthers3.AddTrait", "LineA.DrawExpanded", "LineA.FixedDamage/EventCtx.FollowUpSchedule", "TacticDamageBulk.Damage/TacticDamageNext.StunDormant", "TacticDamageNext.HandScaledDamage", "TacticCostChange.BuffEffectCost/LineA.DrawExpanded", "LineA.DrawExpanded", "EventCtx.FollowUpSchedule", "BuffOthers3.AddTrait", "LineA.DrawExpanded/TacticCostChange.BuffEffectCost", "LineA.DrawExpanded", "LineA.CreateFixed/TacticCostChange.HandBuffCost", "LineA.DrawExpanded", "BuffOthers3.AddStats", "BuffOthers3.AddTrait/BuffOthers3.AddStats" };
 
     // ── 计数访问器（只读 ForTest）──────────────────────────────────────────────────────────────────────────
     static int ORuns { get { return RuleCore.StructuredTacticCostChangeRunsForTest; } }
@@ -228,7 +228,7 @@ public static class B561_AtomCostChange_Assert
         }
         newIds.Sort(StringComparer.Ordinal);
         Kit kScan = Now();
-        R.Ok(claimed.Count == 58 && newIds.Count == 8 && unknown.Length == 0 && missingOld.Length == 0 && kindsBad.Length == 0, "DATA.fullPool.claimed58.old50KindsVerbatim.newExactly8OwnCostChange3PlusDamage2bPeer2PlusBuffOthers3Peer3", "claimed=" + claimed.Count + " oldMissing=[" + missingOld + "] kindsBad=[" + kindsBad + "] new=[" + string.Join(",", newIds) + "] unknown=[" + unknown + "]");
+        R.Ok(claimed.Count == 76 && newIds.Count == 26 && unknown.Length == 0 && missingOld.Length == 0 && kindsBad.Length == 0, "DATA.fullPool.claimed58.old50KindsVerbatim.newExactly8OwnCostChange3PlusDamage2bPeer2PlusBuffOthers3Peer3", "claimed=" + claimed.Count + " oldMissing=[" + missingOld + "] kindsBad=[" + kindsBad + "] new=[" + string.Join(",", newIds) + "] unknown=[" + unknown + "]");
         R.Ok(kScan.ORuns == 0 && kScan.OSteps == 0 && kScan.OHits == 0 && kScan.ODeclined == 0 && kScan.ODrift == 0 && kScan.OPinned == 0 && BuiltinExecSame(kScan0, kScan) && (kScan.BDrift - kScan0.BDrift) == 2 && OldSame(kScan0, kScan) && OthersSame(kScan0, kScan), "DATA.fullPoolScan.noOwnCounters.noExecCounters.s512KnownBoundaryKernelDriftOnly2", KD(kScan0, kScan) + " kernelDriftΔ=" + (kScan.BDrift - kScan0.BDrift));
         // 旧改费 owner 让路：旧卡仍不被 composer 认领，且本族解码明确 NotMine（零计数）
         ResetAll(); Kit kl0 = Now();
@@ -253,7 +253,7 @@ public static class B561_AtomCostChange_Assert
         bool tuOk = n53 != null && n53.Length == 1 && string.Join("/", n53[0].StepKinds) == "TacticUtility.HandBuffCost" && n61 != null && n61.Length == 1 && string.Join("/", n61[0].StepKinds) == "TacticUtility.HandBuffCost";
         R.Ok(v18a && v18b && mhb && stc && g45 && tuOk, "DATA.legacyOwners.predicatesStillOwn.v18_2_mhb_5_statcost_1_gsc45_1_tacticutility_2", "v18=" + v18a + "/" + v18b + " mhb=" + mhb + " stc=" + stc + " gsc45=" + g45 + " utilityKinds=" + tuOk);
         // 非成员（未认领）：不得被本族拉进来
-        string[] blocked = { "3e99603a7b7b2c54c8f1ad40250ee2ae", "0544047df88d2ba4cad9c17ff080c0eb", "ASH44", "SAU58", "cbc9d98e39cc7fb4fa6f94c7e69bda18", "TAU48", "EC61", "AM52", "DA40", "GSC64", "GOF107", "UM75", "AM62", "BL56", "b3dce3f10cc118541910156ec8da1d9b", "GSC75", "TAU51", "TL47", "SAU55", "AM54", "DA56", "GSC55", "GOF34", "ASH56" };
+        string[] blocked = { "GOF43", "0544047df88d2ba4cad9c17ff080c0eb", "ASH44", "GOF52", "SW56", "TAU48", "EC61", "AM52", "DA40", "GSC64", "GOF107", "UM75", "AM62", "BL56", "GOF74", "GSC75", "TAU51", "TL47", "SAU55", "AM54", "DA56", "GSC55", "GOF34", "ASH56" };
         var badBlocked = new StringBuilder(); int nBlocked = 0;
         foreach (var id in blocked)
         {
@@ -450,6 +450,7 @@ public static class B561_AtomCostChange_Assert
         ResetAll(); Kit k0 = Now();
         var tu = CardAbilitiesTruth.Find("UM62"); var lg = tu.abilities[0].logic[0]; var b = lg.buff; var c = lg.targetCriteria; var ab = tu.abilities[0];
         int hits = 0; var miss = new StringBuilder();
+        int pa10Accepted = 0;
         void Try(string label, Action mut, Action restore, string needle)
         {
             try { mut(); string w; var s = RuleCore.TacticCostChangeDecodeSnapshotForTest(tu, out w); if (s == null && w != null && w.IndexOf(needle, StringComparison.Ordinal) >= 0) hits++; else miss.Append(label).Append("→[").Append(s != null ? "ACCEPTED" : (w ?? "null")).Append("] "); } finally { restore(); }
@@ -483,12 +484,16 @@ public static class B561_AtomCostChange_Assert
         int tf = c.traitsFilter; Try("traits1200", () => c.traitsFilter = 1200, () => c.traitsFilter = tf, "夹带阵营/特性/条件");
         int ta = c.targetsAffected; Try("ta52unsupported", () => c.targetsAffected = 52, () => c.targetsAffected = ta, "非已注册目标形状");
         int ih = c.includeHero; Try("includeHero1", () => c.includeHero = 1, () => c.includeHero = ih, "夹带其它卡种");
-        int pa = lg.playersAffected; Try("pa10builtinGate", () => lg.playersAffected = 10, () => lg.playersAffected = pa, "playersAffected=10");
+        int pa = lg.playersAffected;
+        // 会话516 范围更新（costchange2 合入，通用扩面 C1）：原版 ca30 bt2 不读 playersAffected（AbilityLogic__PlayAbility ca30 支只读 +0x50 buffEffect），
+        // 本帧 handler 先问后 pa10 为合法休眠残键只入闸不施加 ⇒ 变异态由「内置 AddStats 前导拒 pa10」改为本帧整卡接受，解码 DormantPa[0]=10 而费用增量/目标/行数不变；还原后仍接受。其余 32 个字段变异仍逐格拒认。
+        string paWhy = null;
+        try { lg.playersAffected = 10; var paSnap = RuleCore.TacticCostChangeDecodeSnapshotForTest(tu, out paWhy); if (paSnap != null && paSnap.RowCount == 2 && paSnap.Delta[0] == -1 && paSnap.Ta[0] == 51 && paSnap.DormantPa[0] == 10 && paSnap.DormantPa[1] == 0) pa10Accepted++; } finally { lg.playersAffected = pa; }
         var om = lg.multiplier; Try("multiplierNonNeutral", () => lg.multiplier = new CardAbilitiesTruth.CriteriaDto { targetsAffected = 10 }, () => lg.multiplier = om, "multiplier");
         int ch = lg.chanceOfHappening; Try("chance25", () => lg.chanceOfHappening = 25, () => lg.chanceOfHappening = ch, "chanceOfHappening=25");
         int ck = lg.checkIfCasterInPlay; Try("checkCaster1", () => lg.checkIfCasterInPlay = 1, () => lg.checkIfCasterInPlay = ck, "checkIfCasterInPlay");
         string wb; var back = RuleCore.TacticCostChangeDecodeSnapshotForTest(tu, out wb);
-        R.Ok(hits == 33 && back != null && back.RowCount == 2 && back.Delta[0] == -1 && back.Ta[0] == 51, "NEG.liveUM62.33FieldMutationsRejected.thenRestoredAccepted", "hits=" + hits + "/33 miss=[" + miss + "] restored=" + (back != null) + " " + wb);
+        R.Ok(hits == 32 && pa10Accepted == 1 && back != null && back.RowCount == 2 && back.Delta[0] == -1 && back.Ta[0] == 51 && back.DormantPa[0] == 0, "NEG.liveUM62.33FieldMutations.32Rejected.pa10NowAcceptedAsCostChange2DormantWidening.thenRestoredAccepted", "hits=" + hits + "/32 pa10Accepted=" + pa10Accepted + " paWhy=" + (paWhy ?? "null") + " miss=[" + miss + "] restored=" + (back != null) + " " + wb);
 
         // 合成 DTO 整卡闸
         var okTc = OneRow("B561_NEG_BASE", CostRow(51, -1)); string baseWhy; var baseSnap = RuleCore.TacticCostChangeDecodeSnapshotForTest(okTc, out baseWhy);

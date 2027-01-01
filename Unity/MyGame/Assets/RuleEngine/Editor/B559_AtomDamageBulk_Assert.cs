@@ -180,7 +180,7 @@ public static class B559_AtomDamageBulk_Assert
         for (int i = 0; i < pool.Count; i++) if (pool[i] != null && RuleCore.StructuredAtomOwnsRowComposerTacticForTest(pool[i])) owned.Add(pool[i].Id);
         owned.Sort(StringComparer.Ordinal);
         // 会话514 最小原位适配（最终合并实测，damage2b 卡闸只收单 ability 整卡后）：本帧自有认领面不动（上面 data.frame.claims 仍恰 16 张新卡、全 1 行投影 ok，gof 的 16 张全部单 ability）；仅整池 v23 gate owned 接续 50→55（+SAU56/GOF99 由 damage2b 新帧 trigger0_tactic_atom_mix 认领，其 kinds 含 TacticDamageBulk.Damage 但自有计数/Drift 仍零；+ASH36/7c45a641…/UM62 由 costchange 新帧认领，不产生本帧计数；原多 ability 的 8901e35c… 已被新帧卡闸让路旧路，不在认领集内也不产生本帧计数）。内核已知边界 Drift 仍 2、本帧自有 DriftRejects 仍 0，逐格不动。
-        R.Ok(owned.Count == 58 && RuleCore.StructuredAtomRowComposerDriftForTest == 2 && RuleCore.StructuredTacticDamageBulkDriftRejectsForTest == 0, "data.gate.fullPoolOwned58AfterS515Merges.kernelKnownBoundaryDrift2.myDrift0", "owned=" + owned.Count + " drift=" + RuleCore.StructuredAtomRowComposerDriftForTest + " myDrift=" + RuleCore.StructuredTacticDamageBulkDriftRejectsForTest);
+        R.Ok(owned.Count == 76 && RuleCore.StructuredAtomRowComposerDriftForTest == 2 && RuleCore.StructuredTacticDamageBulkDriftRejectsForTest == 0, "data.gate.fullPoolOwned58AfterS515Merges.kernelKnownBoundaryDrift2.myDrift0", "owned=" + owned.Count + " drift=" + RuleCore.StructuredAtomRowComposerDriftForTest + " myDrift=" + RuleCore.StructuredTacticDamageBulkDriftRejectsForTest);
         int baseOk = 0, newOk = 0, baseClean = 0;
         foreach (var id in BaseIds)
         {

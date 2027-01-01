@@ -166,6 +166,7 @@ namespace RuleEngine
             internal AtomRowEntryBinding Binding;          // 触发/付费/归属绑定（骨架）
             internal List<AtomRowComposerRowPlan> Steps;   // truth 行序
             internal CardAbilitiesTruth.CardDto Truth;
+            internal int RootFriendly, RootEnemy;   // 会话516 · 主动能力帧：truth 根闸候选侧旗（friendlyUnits/enemyUnits；其余帧默认 0，零行为变化）
         }
 
         // ── 钩子上下文 ─────────────────────────────────────────────────────────────────────────────────────
@@ -201,6 +202,7 @@ namespace RuleEngine
             internal BattleContext Ctx;
             internal int Owner;                            // 施放方座位（CasterSeat）
             internal CardDef Card;
+            internal UnitState Carrier;                    // 会话516 · 主动能力帧：施放者本体（Active.* 原子 actingCard；其余帧 null，零行为变化）
             internal AtomRowComposerPlan Plan;
             internal AtomRowComposerRowPlan Step;
             internal int StepIndex;
@@ -218,6 +220,7 @@ namespace RuleEngine
             internal BattleContext Ctx;
             internal int Owner;
             internal CardDef Card;
+            internal UnitState Carrier;                    // 会话516 · 主动能力帧：施放者本体（其余帧 null）
             internal UnitState Chosen;
         }
 
@@ -375,6 +378,10 @@ namespace RuleEngine
                 RegisterRowComposerTacticUtilityBulk();   // 会话513 healmana：实用原子批量帧 trigger0_tactic_utility_bulk（Order=100，注册末位）
                 RegisterRowComposerTacticCostChange();   // 会话514 costchange：普通战术 trigger0 改费原子族 trigger0_tactic_costchange_bulk（Order=-20；只认含 TacticCostChange.* 新 kind 的整卡）
                 RegisterRowComposerTacticAtomMix();   // 会话514 damage2b：晚位多原子混排帧 trigger0_tactic_atom_mix（Order=120，严格晚于全部既有战术正文帧）
+                RegisterRowComposerTacticDrawNext();   // 会话516 draw_next：普通战术 trigger0 纯抽牌正文兜底帧 trigger0_tactic_draw_next（Order=110，早于 AtomMix=120 以保留旧末帧诊断；只追加注册）
+                RegisterRowComposerTacticDamageNext();   // 会话516 damage_next：伤害族下一波 trigger0_tactic_damage_next（Order=130，严格晚于全部既有战术正文帧；vo80 HandScaled + ca130 StunDormant）
+                RegisterRowComposerActiveAbility();   // 会话516 actduty：主动能力帧 ActiveAbilityFrame（trigger400_active_duty_fixed_stun；ParticipatesInTacticBodyCompile=false ⇒ 不进战术正文编译/只读门/快照）
+                RegisterRowComposerEventCtxFollowUp410();   // 会话516 eventctx_exec：事件上下文泵首切 trigger410 follow-up（ca320 调度原子 + frame trigger0_tactic_followup410，Order=130 末位）
             }
         }
 
@@ -697,6 +704,9 @@ namespace RuleEngine
             ResetBuffOthers3Counters();   // 会话515 buffothers3：BuffOthers3 独立计数随内核 Reset 一并归零
             ResetTacticAtomMixCounters();   // 会话514 damage2b：TacticAtomMix 独立计数随内核 Reset 一并归零
             ResetTacticCostChangeCounters();   // 会话514 costchange：TacticCostChange 独立计数随内核 Reset 一并归零
+            ResetTacticDrawNextCounters();   // 会话516 draw_next：TacticDrawNext 独立计数随内核 Reset 一并归零
+            ResetTacticDamageNextCounters();   // 会话516 damage_next：TacticDamageNext 独立计数随内核 Reset 一并归零
+            ResetAtomFollowUp410Counters();   // 会话516 eventctx_exec：follow-up410 票据泵独立计数随内核 Reset 一并归零
         }
         static string AtomRowComposerCountersText()
         {

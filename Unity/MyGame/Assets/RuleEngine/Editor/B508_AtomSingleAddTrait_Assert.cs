@@ -1257,7 +1257,14 @@ public static class B508_AtomSingleAddTrait_Assert
     // 原「整卡拒绝零状态」过时；改为钉新实际归属＋真实施放（己方督军与 Darkstrider 各 blast+3 本回合、静态关键词保留、敌方与休眠 heal/mana 不生效），条数/断言数不变。其余变异仍走原负例。
     static bool BuffOthers3AcceptsMutatedTruth(string name)
     {
-        return name == "GOF64_ab0lg0_furtherMultiplier0to1" || name == "GOF64_ab0lg0_healAdded" || name == "GOF64_ab0lg0_manaBuffAdded";
+        // 会话516 范围更新（buffothers3b 扩面）：隐藏旧 atom-lane 卡 Flickerjump 67adbc7f… 的三行（lg0 shuriken1120 tv1 EOT / lg1 flying390 tv0 EOT / lg2 flank460 tv0 永久）
+        // 在 truth 变异态下：旧 v13 事实表仍恰拒（零计数、快照空、还原后重新认领），但变异真值均为合法 ca30 bt3 增益形——
+        //   ① 任一 lg.furtherMultiplier 0→1：bt3 恒等 ×1 允许，语义不变；② 任一 lg 注入休眠 heal{1..1}；③ 任一 lg 注入休眠 manaBuff+1 —— 后者二者是原版 ca30 bt3 不读的休眠残键，只入闸不施加。
+        // 故新帧 BuffOthers3 整卡正当认领三行并真结算到 chosen=TAU12 Darkstrider；真池原值仍由旧 lane 认领，kernelDrift 仍 2。
+        if (name == "GOF64_ab0lg0_furtherMultiplier0to1" || name == "GOF64_ab0lg0_healAdded" || name == "GOF64_ab0lg0_manaBuffAdded") return true;
+        const string flickerPrefix = "67adbc7f7bce2bd4c8f6937fab3134e5_ab0lg";
+        if (!name.StartsWith(flickerPrefix, StringComparison.Ordinal)) return false;
+        return name.EndsWith("_furtherMultiplier0to1", StringComparison.Ordinal) || name.EndsWith("_healAdded", StringComparison.Ordinal) || name.EndsWith("_manaBuffAdded", StringComparison.Ordinal);
     }
 
     static void TruthDriftCase(OwnerAssertReporter R, List<CardDef> pool, int seed, string name, string id, TruthMut mutate)
@@ -1280,13 +1287,34 @@ public static class B508_AtomSingleAddTrait_Assert
         {
             var h0 = ctx.Players[0].Warlord; var h1 = ctx.Players[1].Warlord; UnitState fr = null; var frList = ctx.Players[0].Board;
             for (int bi = 0; bi < frList.Length; bi++) { var u = frList[bi]; if (u != null && !object.ReferenceEquals(u, h0)) { fr = u; break; } }
-            bool b3 = RuleCore.StructuredBuffOthers3RunsForTest == 1 && RuleCore.StructuredBuffOthers3StepsForTest == 1 && RuleCore.StructuredBuffOthers3HitsForTest == 2 && RuleCore.StructuredBuffOthers3DeclinedForTest == 0 && RuleCore.StructuredBuffOthers3DriftRejectsForTest == 0 && RuleCore.StructuredBuffOthers3StatHitsForTest == 0 && RuleCore.StructuredBuffOthers3TraitHitsForTest == 2;
-            bool applied = h0 != null && h1 != null && fr != null && fr.Card != null && fr.Card.Id == "TAU12"
-                && h0.KwValue("blast") == 3 && TempCount(h0) == 1 && RecOk(h0, "blast", 1, 3) && h1.KwValue("blast") == 0 && TempCount(h1) == 0
-                && fr.KwValue("blast") == 3 && TempCount(fr) == 1 && RecOk(fr, "blast", 1, 3) && fr.KwValue("stealth") == 1 && fr.KwValue("rally") == 1 && fr.KwValue("talent") == 1;
-            R.Ok(err == null && claimed && fired == 2 && ZeroCounts() && snapLen == 0 && b3 && applied && after == before && ctx.RandomNumbersIndex == ri0,
-                "neg.truthDrift." + name + ".nowWholeCardAttributedToBuffOthers3NewFrame.blast3EotAppliedToFriendlyHeroAndMinion.dormantHealManaInert.v13ZeroCounters",
-                "err=" + (err ?? "-") + " claimed=" + claimed + " fired=" + fired + " snap=" + snapLen + " " + Counters() + " B3[runs=" + RuleCore.StructuredBuffOthers3RunsForTest + " steps=" + RuleCore.StructuredBuffOthers3StepsForTest + " hits=" + RuleCore.StructuredBuffOthers3HitsForTest + " declined=" + RuleCore.StructuredBuffOthers3DeclinedForTest + " drift=" + RuleCore.StructuredBuffOthers3DriftRejectsForTest + " stat=" + RuleCore.StructuredBuffOthers3StatHitsForTest + " trait=" + RuleCore.StructuredBuffOthers3TraitHitsForTest + "] H0 " + (h0 == null ? "null" : Temps(h0)) + " || FR " + (fr == null ? "null" : Rich(fr)));
+            bool isFlicker = id == "67adbc7f7bce2bd4c8f6937fab3134e5";
+            int expSteps = isFlicker ? 3 : 1, expHits = isFlicker ? 3 : 2, expTraitHits = isFlicker ? 3 : 2, expFired = isFlicker ? 3 : 2;
+            bool b3 = RuleCore.StructuredBuffOthers3RunsForTest == 1 && RuleCore.StructuredBuffOthers3StepsForTest == expSteps && RuleCore.StructuredBuffOthers3HitsForTest == expHits && RuleCore.StructuredBuffOthers3DeclinedForTest == 0 && RuleCore.StructuredBuffOthers3DriftRejectsForTest == 0 && RuleCore.StructuredBuffOthers3StatHitsForTest == 0 && RuleCore.StructuredBuffOthers3TraitHitsForTest == expTraitHits;
+            string appliedWhy; bool applied;
+            if (isFlicker)
+            {
+                // 会话516 实测（9 个变异收尾态一致）：chosen=TAU12 Darkstrider 2/4/0/3 血不变；得 shuriken=1 + flying=1（各一条 EOT 限时 TempBuff、TraitRec 非空）与 flank=1（永久记录）；静态关键词 stealth/rally/talent 保留；两督军与敌方 ASH62 Dire Avenger 原样。休眠 heal/manaBuff 不入状态。
+                bool frOk = chosen != null && chosen.Card != null && chosen.Card.Id == "TAU12"
+                    && chosen.Attack == 2 && chosen.RangedAttack == 4 && chosen.Armor == 0 && chosen.Health == 3 && chosen.MaxHealth == 3 && chosen.IsAlive
+                    && chosen.KwValue("stealth") == 1 && chosen.KwValue("rally") == 1 && chosen.KwValue("talent") == 1
+                    && chosen.KwValue("shuriken") == 1 && chosen.KwValue("flying") == 1 && chosen.KwValue("flank") == 1
+                    && TempCount(chosen) == 2 && RecOk(chosen, "shuriken", 1, 1) && RecOk(chosen, "flying", 1, 1) && RecOk(chosen, "flank", 0, 1) && RecCount(chosen, "shuriken", 1) == 1 && RecCount(chosen, "flying", 1) == 1 && RecCount(chosen, "flank", 0) == 1;
+                bool heroesOk = h0 != null && h1 != null && h0.Attack == 0 && h0.RangedAttack == 0 && h0.Armor == 0 && h0.Health == 34 && h0.MaxHealth == 40 && TempCount(h0) == 0
+                    && h1.Attack == 0 && h1.RangedAttack == 0 && h1.Armor == 0 && h1.Health == 30 && h1.MaxHealth == 40 && TempCount(h1) == 0;
+                applied = frOk && heroesOk; appliedWhy = "applied=" + applied + " frOk=" + frOk + " heroesOk=" + heroesOk;
+            }
+            else
+            {
+                applied = h0 != null && h1 != null && fr != null && fr.Card != null && fr.Card.Id == "TAU12"
+                    && h0.KwValue("blast") == 3 && TempCount(h0) == 1 && RecOk(h0, "blast", 1, 3) && h1.KwValue("blast") == 0 && TempCount(h1) == 0
+                    && fr.KwValue("blast") == 3 && TempCount(fr) == 1 && RecOk(fr, "blast", 1, 3) && fr.KwValue("stealth") == 1 && fr.KwValue("rally") == 1 && fr.KwValue("talent") == 1;
+                appliedWhy = "applied=" + applied;
+            }
+            string label = isFlicker
+                ? "neg.truthDrift." + name + ".nowWholeCardAttributedToBuffOthers3NewFrame.flickerjumpShuriken1Flying1EotFlank1PermAppliedToDarkstrider.dormantHealManaInert.v13ZeroCounters"
+                : "neg.truthDrift." + name + ".nowWholeCardAttributedToBuffOthers3NewFrame.blast3EotAppliedToFriendlyHeroAndMinion.dormantHealManaInert.v13ZeroCounters";
+            R.Ok(err == null && claimed && fired == expFired && ZeroCounts() && snapLen == 0 && b3 && applied && after == before && ctx.RandomNumbersIndex == ri0, label,
+                "err=" + (err ?? "-") + " claimed=" + claimed + " fired=" + fired + " snap=" + snapLen + " " + Counters() + " B3[runs=" + RuleCore.StructuredBuffOthers3RunsForTest + " steps=" + RuleCore.StructuredBuffOthers3StepsForTest + " hits=" + RuleCore.StructuredBuffOthers3HitsForTest + " declined=" + RuleCore.StructuredBuffOthers3DeclinedForTest + " drift=" + RuleCore.StructuredBuffOthers3DriftRejectsForTest + " stat=" + RuleCore.StructuredBuffOthers3StatHitsForTest + " trait=" + RuleCore.StructuredBuffOthers3TraitHitsForTest + "] " + appliedWhy + " tempChosen=" + TempCount(chosen) + " CHOSEN[" + (chosen == null ? "null" : Rich(chosen)) + "] H0 " + (h0 == null ? "null" : Temps(h0)) + " || FR " + (fr == null ? "null" : Rich(fr)));
         }
         else
         {

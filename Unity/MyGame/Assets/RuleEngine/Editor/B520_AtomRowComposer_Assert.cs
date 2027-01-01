@@ -36,7 +36,7 @@ public static class B520_AtomRowComposer_Assert
     // 会话512 最小原位适配（Wave4 summonbuff 合并世界实测）：20→23 卡。+9c3562ff…（隐藏 Path of Command：[LineA.SummonFixed]）、+SAU46（Spyder Nest：[LineA.SummonFixed/LineA.SummonFixed/LineA.VfxOnly]）、+e59ac9e4…（隐藏 Skyborne Deployment：[LineA.SummonFixed/LineA.SummonFixed]）；原 20 卡 kinds 逐字不变。仍精确硬钉，条数不变。
     // 会话513 最小原位适配（s512 三线合并实测：healmana + buffothers2 + damage2）：23→50 卡。新增 27 张：damage2 16 张[TacticDamageBulk.Damage]、buffothers2 7 张[BuffOthers2.*/LineA.FixedDamage/LineA.CreateFixed]、healmana AM47/GOF53/SOR61[TacticUtility.*/LineA.DrawExpanded]、跨 owner 协同隐藏 cc118386…[BuffOthers2.AddStats/TacticUtility.ResetDuty]；原 23 卡 kinds 逐字不变。仍精确硬钉，条数不变。
     // 会话514 最小原位适配（最终合并实测，damage2b 卡闸收紧为只收单 ability 整卡后）：50→55 卡。新增 5 张：SAU56[LineA.Destroy/TacticDamageBulk.Damage]、GOF99[TacticDamageBulk.Damage/LineA.RemoveTrait]（damage2b trigger0_tactic_atom_mix）；ASH36[LineA.Recall/TacticCostChange.BuffEffectCost]、隐藏 7c45a641…[LineA.Recall/TacticCostChange.BuffEffectCost]、UM62[TacticCostChange.BuffEffectCost/LineA.DrawExpanded]（costchange trigger0_tactic_costchange_bulk）；原 50 卡 kinds 逐字不变。8901e35c… 多 ability 整卡让路旧路不再认领。仍精确硬钉，条数不变。
-    static readonly string[] IdsSorted = { "24fcaf45556573549b922c06cad3aa2c", "27a4b748a7bf358499f038aa09895ead", "453b0e8f88e094a17866a6979f389ef5", "461354d98aa5e3142afa4eb4922e5456", "468db99b4b10d0745bab346df37d3fb2", "55b8e3d2040f86d4190ffb1a91abb5ed", "708c0306e73fd494eb0f718ddaeea48a", "760bd3afde513774d96d6492f995fd37", "7c45a641ec845994097d185af58715f6", "9c3562ffa183ede41b1626d9c9dc1e2f", "9e0eecf8cb9a8df49bf18cc5d9051109", "9f75a6fe11922eb409ffbad4ecdeb405", "AM39", "AM47", "ASH36", "ASH39", "ASH49", "ASH50", "BL44", "BL52", "DA41", "DA58", "DA59", "EC37", "GOF32", "GOF35", "GOF36", "GOF44", "GOF53", "GOF99", "GSC40", "SAU41", "SAU43", "SAU46", "SAU49", "SAU56", "SOR46", "SOR52", "SOR60", "SOR61", "SOR75", "TAU45", "TL43", "TL45", "TL46", "UM34", "UM37", "UM42", "UM54", "UM62", "a84a5b49f0ca9144585058db6987c2a0", "cc11838649ff68a40b7d5d2b9fccd2bc", "d3e99cb18b8cbba4081486f57f510f75", "e3b5735d801fcbd49aa8d3975a5b0c31", "e3d67d86f73f7564eb0bf886ec848af6", "e59ac9e46f4ea804784e954c3b820e77", "f45dd53721b645b4ab45d334edb986af", "f8260229254a09746af6d9ff7a9b0b54" };
+    static readonly string[] IdsSorted = { "24fcaf45556573549b922c06cad3aa2c", "27a4b748a7bf358499f038aa09895ead", "3e99603a7b7b2c54c8f1ad40250ee2ae", "453b0e8f88e094a17866a6979f389ef5", "461354d98aa5e3142afa4eb4922e5456", "468db99b4b10d0745bab346df37d3fb2", "508002f5d7ee54f4686aefa2e6adce41", "55b8e3d2040f86d4190ffb1a91abb5ed", "708c0306e73fd494eb0f718ddaeea48a", "760bd3afde513774d96d6492f995fd37", "7c45a641ec845994097d185af58715f6", "8425b809e9e64e24f9035f709f5aaee4", "9c3562ffa183ede41b1626d9c9dc1e2f", "9e0eecf8cb9a8df49bf18cc5d9051109", "9f4e1b7ea9f00da458c6a859a4e958c8", "9f75a6fe11922eb409ffbad4ecdeb405", "AM39", "AM47", "ASH36", "ASH39", "ASH49", "ASH50", "ASH53", "BL44", "BL52", "DA41", "DA58", "DA59", "EC37", "EC40", "GOF30", "GOF32", "GOF35", "GOF36", "GOF44", "GOF53", "GOF99", "GSC40", "GSC59", "SAU41", "SAU43", "SAU46", "SAU49", "SAU56", "SAU58", "SOR46", "SOR52", "SOR58", "SOR60", "SOR61", "SOR75", "TAU45", "TL43", "TL45", "TL46", "UM34", "UM37", "UM39", "UM42", "UM54", "UM62", "a84a5b49f0ca9144585058db6987c2a0", "b14d1db2b0730d649b3bec35af100363", "b3dce3f10cc118541910156ec8da1d9b", "c4ff279078605aa42942c8dd16b77147", "cbc9d98e39cc7fb4fa6f94c7e69bda18", "cc11838649ff68a40b7d5d2b9fccd2bc", "d3e99cb18b8cbba4081486f57f510f75", "dcbd28525888ce54aaa93a47ba4de1e6", "e3b5735d801fcbd49aa8d3975a5b0c31", "e3d67d86f73f7564eb0bf886ec848af6", "e59ac9e46f4ea804784e954c3b820e77", "e874c2bd84895e64694daa44bd5fd5c2", "ef596edae1828bd46bfc4348535a3acc", "f45dd53721b645b4ab45d334edb986af", "f8260229254a09746af6d9ff7a9b0b54" };
 
     // ── 计数访问器（全部只读 v23 自有计数；旧计数仅作 delta 对照）──────────────────────────────────────────
     static int Runs { get { return RuleCore.StructuredAtomRowComposerRunsForTest; } }
@@ -237,7 +237,7 @@ public static class B520_AtomRowComposer_Assert
         // 会话508 最小原位适配：laneCount 10→11（+SOR46 Furious Reprisal：线 B 新 ta90 适配器认领 row1 ta90 cond40 damaged；row0 ta30 flank + row1 ta90 blast3 EOT）；仍精确硬钉。
         // 会话509：线A BuffMana(ca60)/Destroy(ca110)/ta90-ta110 目标面合入后，完整合并世界实测自然认领 16 卡（含仅在合并后闭合的隐藏 24fcaf45… 与 DA58）；仍精确硬钉。
         // 会话511 最小原位适配：完整合并世界实测自然认领 20 卡（16→20：+SOR60/隐藏 27a4b748…/SAU41/SAU49）；仍精确硬钉，条数不变。
-        R.Ok(laneCount == 58 && string.Join(",", laneIds.ToArray()) == string.Join(",", IdsSorted), "data.pool.exactClaimSet.s515merge58Cards", "n=" + laneCount + " ids=" + string.Join(",", laneIds.ToArray()));
+        R.Ok(laneCount == 76 && string.Join(",", laneIds.ToArray()) == string.Join(",", IdsSorted), "data.pool.exactClaimSet.s515merge58Cards", "n=" + laneCount + " ids=" + string.Join(",", laneIds.ToArray()));
         R.Ok(KnownBoundaryDrift2Only(Now()), "data.poolScan.noCountersNoDrift", KD(Now(), Now()));
         // ② 逐卡：只 v23 认领；旧 v1–v22 谓词/专用快照全拒；快照恰 1 条
         foreach (var id in Ids)
@@ -308,7 +308,8 @@ public static class B520_AtomRowComposer_Assert
             new[] { "SW41", "two abilities; second boardCriteria(count)" },
             new[] { "ASH56", "handBuff+manaBuff on both rows" },
             new[] { "TAU62", "handBuff+manaBuff; second row dormant bt3 stats" },
-            new[] { IdMasterOfBattle, "random damage{3..5,type5,vo8}+doNotStack+unmapped trait1280; single row" },
+            // 会话516 最小原位适配：Master of Battle 现由 buffothers3b 扩面帧正当整卡认领（kinds=BuffOthers3.AddTrait；正例见 B568），移出异形拒认清单；原位换仍未收编真卡 GOF74。
+            new[] { "GOF74", "Grizzled Skarboy: 两行 ca30 buffOthers；动态/非中性 multiplier 仍未收编（实测 gate=false 快照空）" },
             new[] { "BL39", "single logic row (left to existing single-atom lane)" },
             new[] { "38871853fabb5244d8148766829230cd", "Refuse to Yield: multiplier + meleeAttackValueOptions=80 + doNotStack on row1; dormant buff doNotStack on row0" },
             // 会话507：UM54 Light Cover 已由 ca30 休眠残块封闭闸（handBuff 手牌减费残形 + manaBuff amt1/friendly1/refill1）整卡认领 ⇒ 从「真实异形拒认」清单移出（正例/负例矩阵见 B526）；条数与强度不变。
@@ -319,8 +320,10 @@ public static class B520_AtomRowComposer_Assert
             new[] { "BL43", "Daemonic Frenzy: ability-level targetCriteria + row1 meleeAttackValueOptions=201" },
             new[] { "ASH86", "Forewarned: two abilities; second trigger600 boardCriteria" },
             new[] { "UM86", "Assault Doctrine: multi ability incl trigger145 + doNotStack" },
-            new[] { "508002f5d7ee54f4686aefa2e6adce41", "Wreckin Ball: random damage type5 vo8 + extra criteria fields + second buff dormant attr" },
-            new[] { "9f4e1b7ea9f00da458c6a859a4e958c8", "More Dakka: random damage type5 vo8 + extra criteria fields" },
+            // 会话516 最小原位适配：Wreckin' Ball 现由 buffothers3b 扩面帧正当整卡认领（kinds=BuffOthers3.AddStats/BuffOthers3.AddTrait；正例见 B568）；原位换仍未收编真卡 BL40。
+            new[] { "BL40", "Legacy of Vengeance: 单行 ca30 buffOthers；按在场敌人数动态/非中性 multiplier 仍未收编（实测 gate=false 快照空）" },
+            // 会话516 最小原位适配：More Dakka 现由 buffothers3b 扩面帧正当整卡认领（kinds=BuffOthers3.AddStats/BuffOthers3.AddTrait；正例见 B568）；原位换仍未收编真卡 TAU51。
+            new[] { "TAU51", "Saviour Protocols: 单 ability 三行 ca50 buffHand + ca30 buffOthers + ca100 createCardInHand，整卡不闭合仍未收编（实测 gate=false 快照空）" },
         };
         int negOk = 0; var negBad = new List<string>();
         for (int i = 0; i < negs.Length; i++)

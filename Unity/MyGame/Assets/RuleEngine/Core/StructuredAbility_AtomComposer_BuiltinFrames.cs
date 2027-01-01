@@ -239,6 +239,19 @@ namespace RuleEngine
             // ── 运行期投影（V23 AtomRowComposerRuntimeProjectionWhy 逐字迁入；heal 列与 abilityBuffs 表交 handler 钩）──────────────
             internal override string RuntimeProjectionWhy(CardDef card, CardAbilitiesTruth.CardDto tc, AtomRowComposerPlan plan)
             {
+                return RuntimeProjectionCore(card, tc, plan, false);
+            }
+
+            /// <summary>会话516 buffothers3b：同体只读审计，额外放行 ab=-3 的只读 UI/AI 元数据 role="nontarget"（卡级 nonTargetScoringCriteria 的 AI 评分条件）与 role="avail"
+            /// （RawCardScript.targetsAvailableCounter(+0x298)；唯一消费者 BattleCardUI__ShowAvailableTargets = UI 可点目标提示）。先例 = TacticUtilityBulk / TacticCostChange 帧的私有 IsScoringMetadata。
+            /// ⛔ 仅 BuffOthers3 帧显式走本入口；内置/其它旧 owner 的 RuntimeProjectionWhy 仍走 core(false)，口径逐字不变。</summary>
+            internal static string RuntimeProjectionCoreForBuffOthers3(CardDef card, CardAbilitiesTruth.CardDto tc, AtomRowComposerPlan plan)
+            {
+                return RuntimeProjectionCore(card, tc, plan, true);
+            }
+
+            static string RuntimeProjectionCore(CardDef card, CardAbilitiesTruth.CardDto tc, AtomRowComposerPlan plan, bool allowBuffOthers3AiMeta)
+            {
                 if (card == null || tc == null || tc.abilities == null || plan == null || plan.Steps == null) return "内部 truth/steps 为空";
                 var steps = plan.Steps;
                 if (tc.abilities.Length == 0 || tc.abilities[0] == null || tc.abilities[0].logic == null) return "内部 truth/steps 为空";
@@ -371,6 +384,8 @@ namespace RuleEngine
                     var cnd = card.Conditions[i];
                     if (cnd == null) return "runtime unitConditions[" + i + "] 为空";
                     if (AtomRowComposerIsScoringMetadata(cnd)) continue;   // 卡级 AI 评分（ab=-3 role=targetscore）：不参与规则结算，只作只读元数据放行
+                    // 会话516 buffothers3b：仅 BuffOthers3 帧放行的只读 AI 评分 / UI 可用目标元数据（ab=-3）：nontarget=卡级 nonTargetScoringCriteria；avail=targetsAvailableCounter(UI 提示)。
+                    if (allowBuffOthers3AiMeta && cnd.Ability == -3 && (string.Equals(cnd.Role, "nontarget", StringComparison.Ordinal) || string.Equals(cnd.Role, "avail", StringComparison.Ordinal))) continue;
                     if (string.Equals(cnd.Role, "target", StringComparison.Ordinal)) { targetCondRows.Add(cnd); continue; }   // 执行闸投影行：下面按 truth 逐行核
                     return "runtime unitConditions[" + i + "] 非评分元数据行（ability=" + cnd.Ability + " logic=" + cnd.Logic + " role=" + (cnd.Role ?? "null") + " cond=" + cnd.Condition + "）⇒ 疑执行闸漂移";
                 }

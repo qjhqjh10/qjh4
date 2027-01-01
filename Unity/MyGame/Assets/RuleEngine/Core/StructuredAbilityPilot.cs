@@ -304,6 +304,9 @@ namespace RuleEngine
         internal static int ExecuteStructuredPilotKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen, MobEvent300Snapshot mobEvent = null)
         {
             if (carrier == null) return 0;
+            // 🆕 会话516 · actduty：主动能力帧 ActiveAbilityFrame（duty 固定伤/晕封闭形；非战术正文帧，只在这里由真实关键词队列体进入）。命中即返回 fired，旧文本 ResolveOps 不跑。
+            int activeAtomFired;
+            if (TryExecuteActiveAtomKeyword(ctx, carrier, keyword, chosen, out activeAtomFired)) return activeAtomFired;
             int laReanimKwFired;
             if (TryExecuteLineAReanimateUnitKeyword(ctx, carrier, keyword, chosen, out laReanimKwFired)) return laReanimKwFired;
             // 🆕 会话485 · B485-GOF79：GOF79 Beast Snagga Boy trigger0(Rally)+boardCriteria(己方 Beast≥1) → ca40 buffSelf 永久近战+1（自有白名单/整卡+运行期投影闸/独立计数；命中即返回，不与旧正文双发；漂移/闸不可判定 ⇒ false 原样下落）。

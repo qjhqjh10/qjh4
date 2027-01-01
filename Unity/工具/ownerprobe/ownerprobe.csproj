@@ -108,6 +108,12 @@
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B563_EnchantDownstream_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B565_HandBuffUsesFix_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B566_AtomBuffOthers3_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B567_AtomCostChange2_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B568_AtomBuffOthers3B_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B569_AtomDamageNext_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B570_AtomDrawNext_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B571_AtomFollowUp410_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B572_AtomActiveDuty_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B513_AtomCostReduce_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B514_AtomControl_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B482_Gsc45_Assert.cs" />

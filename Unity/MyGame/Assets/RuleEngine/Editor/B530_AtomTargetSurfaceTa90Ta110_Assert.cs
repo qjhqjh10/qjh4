@@ -291,7 +291,7 @@ public static class B530_AtomTargetSurfaceTa90Ta110_Assert
         // 会话512 最小原位适配（summonbuff）：V24_LineA 槽尾追加两适配器 linea_ca70_summon_fixed / linea_ca3_vfx_neutral，位于既有 LineA 适配器（…linea_ta10_only_remnants）之后、旧 LineB 适配器（ta10_allfiltered_clean…）之前；其余顺序逐字不变。
         // 会话513 最小原位适配（healmana）：新增 ca50 非单位适配器 tacticutility_ca50_handbuff 注册在适配器表末位（ta10_carrier_allfiltered 之后）；既有 18 个 shape 顺序逐字不变。（draw2 的 linea_ca0_draw_expanded 仍紧接 linea_ca0_draw_any。）
         // 会话514 最小原位适配（costchange）：新增 ca30 非单位适配器 costchange_card_zones（ta50/51/65，Subject=Player）注册在适配器表末位（tacticutility_ca50_handbuff 之后）；既有 19 个 shape 顺序逐字不变。damage2b 的 TacticAtomMix 不注册全局适配器（仅帧内私有目标形），故本表不再追加。
-        string exp = "ta30_chosen/linea_ca0_draw_any/linea_ca0_draw_expanded/linea_ca60_mana/linea_ca100_create_fixed/linea_ca250_autoplay_ta140/linea_ta10_only_remnants/linea_ca70_summon_fixed/linea_ca3_vfx_neutral/ta10_allfiltered_clean/ta120_friendly_hero/ta90_target_if_meets_criteria/ta110_adjacent_to_chosen/ta113_adjacent_to_friendly_warlord/ta115_adjacent_to_enemy_warlord/ta20_ca40_self/ta10_enemy_random_crop/ta10_carrier_allfiltered/tacticutility_ca50_handbuff/costchange_card_zones";
+        string exp = "ta30_chosen/linea_ca0_draw_any/linea_ca0_draw_expanded/linea_ca60_mana/linea_ca100_create_fixed/linea_ca250_autoplay_ta140/linea_ta10_only_remnants/linea_ca70_summon_fixed/linea_ca3_vfx_neutral/ta10_allfiltered_clean/ta120_friendly_hero/ta90_target_if_meets_criteria/ta110_adjacent_to_chosen/ta113_adjacent_to_friendly_warlord/ta115_adjacent_to_enemy_warlord/ta20_ca40_self/ta10_enemy_random_crop/ta10_carrier_allfiltered/tacticutility_ca50_handbuff/costchange_card_zones/eventctx_ca320_schedule";
         R.Ok(init && shapes == exp, "reg.targetAdapters.exactOrder.afterExistingLineB", "init=" + init + " shapes=" + shapes);
         int i10 = shapes.IndexOf("ta10_allfiltered_clean", StringComparison.Ordinal), i120 = shapes.IndexOf("ta120_friendly_hero", StringComparison.Ordinal), i90 = shapes.IndexOf("ta90_target_if_meets_criteria", StringComparison.Ordinal), i110 = shapes.IndexOf("ta110_adjacent_to_chosen", StringComparison.Ordinal);
         R.Ok(i10 >= 0 && i120 > i10 && i90 > i120 && i110 > i90, "reg.newShapesAfterExistingTwoLineBAdapters", "i10=" + i10 + " i120=" + i120 + " i90=" + i90 + " i110=" + i110);
@@ -336,7 +336,7 @@ public static class B530_AtomTargetSurfaceTa90Ta110_Assert
         // 会话513 最小原位适配：e3b5735d… War Howl 现由 buffothers2 扩面帧正当整卡认领（kinds=LineA.FixedDamage/BuffOthers2.AddTrait；入实测 50 集，见 B558/B529），移出本负向邻表；其余 7 张仍不归 v23。
         // 会话515 最小原位适配：GOF36(Scrag ’Em) 现由 buffothers3 新帧 trigger0_tactic_buffothers3_bulk 正当整卡认领（kinds=BuffOthers3.AddTrait/BuffOthers3.AddTrait，正例见 B566），移出本负向邻表；原位换仍未收编真卡 SAU58（实测 gate=false 快照空），邻表仍 7 张。
         // 会话514 最小原位适配：SAU56(Methodical Destruction) 现由 damage2b 新帧 trigger0_tactic_atom_mix 整卡正当认领（kinds=LineA.Destroy/TacticDamageBulk.Damage，入实测 56 集，见 B562/B531），移出本负向邻表；原位换仍未收编的真卡 SOR31（B526 拒认环实测 gate=false 快照空），其余 6 张不变，邻表仍 7 张。
-        var stillNo = new[] { "SW43", "ASH73", "GOF97", "SOR31", "TL27", "SOR43", "SAU58" };
+        var stillNo = new[] { "SW43", "ASH73", "GOF97", "SOR31", "TL27", "SOR43", "GOF43" };
         var noBad = new List<string>();
         for (int i = 0; i < stillNo.Length; i++)
         {

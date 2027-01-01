@@ -12241,6 +12241,12 @@ namespace RuleEngine
             if (!HasAlternativeAction(u, keyword)) return RuleCodes.ErrNoAction;
             if (u.IsStunned) return RuleCodes.ErrStunned;
             if (u.Exhausted) return RuleCodes.ErrExhausted;
+            // 会话516 · actduty：新主动能力帧 owned 的 duty 卡补齐原版 CanUseActiveAbility 的 hasActiveAbility（含 jam 压制/教程隐藏）与 cardState inPlay（非残骸）两道闸；其余卡逐字不变。
+            if (keyword == KeywordTable.Duty && ActiveAtomHandlesKeyword(ctx, u, keyword, null))
+            {
+                if (!u.ActiveAbilityAvailable) return RuleCodes.ErrNoAbility;
+                if (u.IsRemnant) return RuleCodes.ErrNotUnit;
+            }
             // 职责：**本局一次**（`Exhausted` 每回合重置，这个不重置）· ✅ 已复刻（2026-11-04 · `B140_WA` · 战-U3·T1 · 判据 `decomp_full/BattleManager__CanUseActiveAbility.c:92-97`：`HasCurrentTrait(param_2, 0x4c4 /*duty*/) && *(char*)(param_2 + 0x4C) != 0` ⇒ 原版读的是**「本局用过任一主动能力族（duty/ferocity/agenda/oath）」那个布尔位**，不是 `duty` 自己那一位；`+0x4C` 的四个写点 = `CardScript__UsedActiveAbility.c:29/34/41/50`。我们对应 `+0x4C` 的字段 = `ActiveAbilityUsed`（四族共用、本局一次；写点见 `:12215` 一带，清零点见 `UnitState.ActiveAbilityUsed` 的 doc）—— ⛔ 不是 `DutyUsed`（那一位只对 `duty` 置位，是 `CanUseAlternative` 自己的旧近似，两者分工见 `UnitState.cs:3126`））
             if (keyword == KeywordTable.Duty && u.ActiveAbilityUsed) return RuleCodes.ErrDutyUsed;
             return RuleCodes.OK;
@@ -12280,6 +12286,16 @@ namespace RuleEngine
                 if (sadPick != RuleCodes.OK) return sadPick;
                 structuredActiveEnemySide = sadSeat != p;
             }
+            // 🆕 会话516 · actduty：主动能力帧 owner（duty 固定伤→晕封闭形）——同一单 owner 口径：选靶按 truth 根 criteria（唯一口 CanUseAbilityTarget），非法/缺目标在写任何状态之前回 ErrTarget。
+            bool activeAtomOwned = !structuredActiveOwned && ActiveAtomHandlesKeyword(ctx, u, keyword, null);
+            UnitState activeAtomChosen = null; bool activeAtomEnemySide = false;
+            if (activeAtomOwned)
+            {
+                int atomSeat;
+                int atomPick = ActiveAtomResolvePickForCard(ctx, p, u, targetSlot, out activeAtomChosen, out atomSeat);
+                if (atomPick != RuleCodes.OK) return atomPick;
+                activeAtomEnemySide = atomSeat != p;
+            }
             u.LastAttackType = 4;   // 🆕 表现用：替代行动也走「技能」那一格（原版同）
             // 🆕 2026-10-18（`W5` · `K3` 第 9 个写点）：替代行动同样是 `ResolveActiveAbilityPlayed`
             //    那一支（`ferocity` 就在这三个关键词里），所以同样重挑。
@@ -12297,6 +12313,10 @@ namespace RuleEngine
             if (structuredActiveOwned)
             {   // 🆕 会话476 · B11-A：truth 点名的那一个目标（根部点选闸已经过；旧 PickTarget 只认正文里的 side/kind，不再参与）
                 chosen = structuredActiveChosen; pickedEnemySide = structuredActiveEnemySide;
+            }
+            else if (activeAtomOwned)
+            {   // 🆕 会话516 · actduty：新主动能力帧 owner 的点定目标（truth 根闸已过；不再走旧正文 PickTarget 的单侧近似）
+                chosen = activeAtomChosen; pickedEnemySide = activeAtomEnemySide;
             }
             else if (ops != null)
             {
@@ -12612,6 +12632,11 @@ namespace RuleEngine
                 UnitState picked; int seat;
                 return StructuredActiveDamageResolvePick(ctx, p, u, targetSlot, out picked, out seat) == RuleCodes.OK;
             }
+            if (ActiveAtomHandlesKeyword(ctx, u, keyword, null))
+            {   // 🆕 会话516 · actduty：与 UseAlternativeCore 同一选靶口（truth 根 criteria + CanUseAbilityTarget）
+                UnitState picked; int seat;
+                return ActiveAtomResolvePickForCard(ctx, p, u, targetSlot, out picked, out seat) == RuleCodes.OK;
+            }
             var ops = u.Card.TriggerOps(keyword);
             if (ops == null) return false;
             var spec = EffectText.PickTarget(ops);
@@ -12634,6 +12659,8 @@ namespace RuleEngine
             if (u == null || u.Card == null) return false;
             if (StructuredActiveDamageOwnsKeyword(u.Card, keyword))
                 return AlternativeResolvedTargetSide(ctx, p, slot, keyword, targetSlot) == targetSide;
+            if (ActiveAtomHandlesKeyword(ctx, u, keyword, null))
+                return AlternativeResolvedTargetSide(ctx, p, slot, keyword, targetSlot) == targetSide;
             return AlternativeTargetSide(ctx, p, slot, keyword) == targetSide;
         }
 
@@ -12645,6 +12672,14 @@ namespace RuleEngine
             if (!BoardSpec.IsValid(slot) || !BoardSpec.IsValid(targetSlot)) return -1;
             var u = ctx.Players[p].Board[slot];
             if (u == null || u.Card == null) return -1;
+            if (ActiveAtomHandlesKeyword(ctx, u, keyword, null))
+            {   // 🆕 会话516 · actduty：主动能力帧 owned 卡实际会被选中的座位（同一 resolver）
+                AtomRowComposerPlan atomPlan;
+                if (!ActiveAtomTryCompile(u.Card, out atomPlan)) return -1;
+                UnitState atomPicked; int atomSeat;
+                if (ActiveAtomResolvePick(ctx, p, u, atomPlan, targetSlot, out atomPicked, out atomSeat) != RuleCodes.OK) return -1;
+                return atomSeat;
+            }
             if (!StructuredActiveDamageOwnsKeyword(u.Card, keyword)) return -1;
             UnitState picked; int seat;
             if (StructuredActiveDamageResolvePick(ctx, p, u, targetSlot, out picked, out seat) != RuleCodes.OK) return -1;
@@ -12671,6 +12706,14 @@ namespace RuleEngine
                 if (plan.RootFriendly > 0 && plan.RootEnemy > 0) return AlternativeTargetSideBoth;
                 if (plan.RootEnemy > 0) return 1 - p;
                 if (plan.RootFriendly > 0) return p;
+                return -1;
+            }
+            AtomRowComposerPlan atomPlan;
+            if (ActiveAtomTryCompile(u.Card, out atomPlan) && string.Equals(keyword, KeywordTable.Duty, StringComparison.OrdinalIgnoreCase))
+            {   // 🆕 会话516 · actduty：主动能力帧根 truth criteria 的候选侧（duty 封闭形 = 仅敌方）
+                if (atomPlan.RootFriendly > 0 && atomPlan.RootEnemy > 0) return AlternativeTargetSideBoth;
+                if (atomPlan.RootEnemy > 0) return 1 - p;
+                if (atomPlan.RootFriendly > 0) return p;
                 return -1;
             }
             var ops = u.Card.TriggerOps(keyword);
@@ -12923,7 +12966,7 @@ namespace RuleEngine
             // 没写效果 = 不触发（不是「触发了但没效果」）—— 卡上没这条就不该有反馈
             if (ops == null && spec == null && skipDraw == null
                 && (ench == null || ench.Count == 0)
-                && !(only == null && opsOverride == null && u != null && u.Card != null && (StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen) || StructuredGatedControlR3HandlesKeyword(ctx, u, keyword, chosen) || StructuredMob300HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredMob97HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredCodex145HandlesKeyword(ctx, u, keyword, chosen) || StructuredRally97OwnsKeyword(u.Card, keyword) || StructuredGof79HandlesKeyword(ctx, u, keyword, chosen) || StructuredAtomHandlesKeyword(ctx, u, keyword, chosen) || AtomTriggerFramesHandlesKeyword(ctx, u, keyword, chosen)))) return false;   // 会话476 B11-A：active 固定直伤（duty/ferocity 4行）由 truth 行直派，正文 op 缺失也进派发   // 🆕 会话469 B02：结构化伤害/治疗白名单卡的正文 op 即使缺失，也由 truth 行直派（不因旧正文空而早退）｜会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路同闸
+                && !(only == null && opsOverride == null && u != null && u.Card != null && (StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || ActiveAtomHandlesKeyword(ctx, u, keyword, chosen) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen) || StructuredGatedControlR3HandlesKeyword(ctx, u, keyword, chosen) || StructuredMob300HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredMob97HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredCodex145HandlesKeyword(ctx, u, keyword, chosen) || StructuredRally97OwnsKeyword(u.Card, keyword) || StructuredGof79HandlesKeyword(ctx, u, keyword, chosen) || StructuredAtomHandlesKeyword(ctx, u, keyword, chosen) || AtomTriggerFramesHandlesKeyword(ctx, u, keyword, chosen)))) return false;   // 会话476 B11-A：active 固定直伤（duty/ferocity 4行）由 truth 行直派，正文 op 缺失也进派发   // 🆕 会话469 B02：结构化伤害/治疗白名单卡的正文 op 即使缺失，也由 truth 行直派（不因旧正文空而早退）｜会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路同闸
 
             // 递归保护：Rally 打死人 → 反噬 → 又打到带忏悔的单位 → …… 这类环**天生存在**
             // （规则书 :237「同时触发」那一节讲的就是它），靠深度上限截断
@@ -13022,7 +13065,7 @@ namespace RuleEngine
             //   ⚠️ **哪些关键词能这么判 = 数据说了算**（整族都是 `Play(0)` 的才判；混着
             //   `InPlayOrDying(40)` / `InCemetery||InPlay(50)` 的一律不判）—— 逐族分布与判据
             //   全写在 `ActorMustBeInPlayForTrigger` 的 doc 里（⛔ 别在这儿另写一份名单）。
-            bool structuredPilotOwned = only == null && opsOverride == null && u != null && u.Card != null && (StructuredPilotOwnsKeyword(u.Card, keyword) || StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen) || StructuredGatedControlR3HandlesKeyword(ctx, u, keyword, chosen) || StructuredMob300HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredMob97HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredCodex145HandlesKeyword(ctx, u, keyword, chosen) || StructuredRally97OwnsKeyword(u.Card, keyword) || StructuredGof79HandlesKeyword(ctx, u, keyword, chosen) || StructuredAtomHandlesKeyword(ctx, u, keyword, chosen) || AtomTriggerFramesHandlesKeyword(ctx, u, keyword, chosen)); // 会话477 W8 带闸addTrait（可判定才认领；Reject 仍认领并 0 效果）；会话462白名单卡×rally；会话476 B11-A active 固定直伤（truth owner；owned ⇒ 不跑旧 ResolveOps）；会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路并入；测试覆盖ops时不接管
+            bool structuredPilotOwned = only == null && opsOverride == null && u != null && u.Card != null && (StructuredPilotOwnsKeyword(u.Card, keyword) || StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || ActiveAtomHandlesKeyword(ctx, u, keyword, chosen) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen) || StructuredGatedControlR3HandlesKeyword(ctx, u, keyword, chosen) || StructuredMob300HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredMob97HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredCodex145HandlesKeyword(ctx, u, keyword, chosen) || StructuredRally97OwnsKeyword(u.Card, keyword) || StructuredGof79HandlesKeyword(ctx, u, keyword, chosen) || StructuredAtomHandlesKeyword(ctx, u, keyword, chosen) || AtomTriggerFramesHandlesKeyword(ctx, u, keyword, chosen)); // 会话477 W8 带闸addTrait（可判定才认领；Reject 仍认领并 0 效果）；会话462白名单卡×rally；会话476 B11-A active 固定直伤（truth owner；owned ⇒ 不跑旧 ResolveOps）；会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路并入；测试覆盖ops时不接管
             System.Action body = () => FireTriggerDeferred(ctx, u, keyword, owner, slot, chosen, subject,
                                                            only, opsGated, spec, ench, listenerSnap, ignoreRandomTrigger, structuredPilotOwned, mobEvent);
             if (deferSignal)
@@ -15739,6 +15782,11 @@ namespace RuleEngine
                 UnitState sadTarget; int sadSeat;
                 return StructuredActiveDamageResolvePick(ctx, p, u, targetSlot, out sadTarget, out sadSeat);
             }
+            if (ActiveAtomOwnsCard(u.Card))
+            {   // 🆕 会话516 · actduty：主动能力帧 owned 卡（duty 固定伤/晕）同样按 truth 根 criteria 校验点选目标（缺/非法 ⇒ ErrTarget，零状态）
+                UnitState atomTarget; int atomSeat;
+                return ActiveAtomResolvePickForCard(ctx, p, u, targetSlot, out atomTarget, out atomSeat);
+            }
             if (!ActiveAbilityNeedsPick(rows)) return RuleCodes.OK;
 
             if (!BoardSpec.IsValid(targetSlot)) return RuleCodes.ErrTarget;
@@ -15762,6 +15810,8 @@ namespace RuleEngine
             if (code != RuleCodes.OK) return code;
 
             var u = ctx.Players[p].Board[slot];
+            // 🆕 会话516 · actduty：主动能力帧 owned 卡（duty 固定伤/晕两行封闭形）整卡交 ActiveAbilityFrame 单一 owner（早于旧 plan 构建/正文 op 路径；⛔ 不半跑旧 RunActiveRowOps）。
+            if (ActiveAtomOwnsCard(u.Card)) return UseActiveAbilityCore_ActiveAtom(ctx, p, slot, targetSlot, u);
             string whyRows;
             var rows = ResolveActiveAbilityRows(ctx, p, u, out whyRows);
             if (rows == null)

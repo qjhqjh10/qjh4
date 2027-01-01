@@ -911,7 +911,7 @@ public static class B505_AtomFixedDamage_Assert
         string[] neighbors =
         {
             "SOR31", "SOR8", "GSC72", "ASH21", "EC29", "SW33",
-            "GOF100", "AM14", "AM37", "SW43", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "BL50", "GOF34", "ASH63", "SOR48", "SAU58", "GOF43",
+            "GOF100", "AM14", "AM37", "SW43", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "BL50", "GOF34", "ASH63", "SOR48", "GOF31", "GOF43",
             "GOF52", "SW56", "GSC45", "EC23", "TAU42", "GOF60", "DA24", "AM67", "UM72", "BL39", "BL40", "GOF4", "GOF74", "GOF85", "TL68", "UM80", "SOR54", "SOR56", "ASH64",
         };
         for (int i = 0; i < neighbors.Length; i++)

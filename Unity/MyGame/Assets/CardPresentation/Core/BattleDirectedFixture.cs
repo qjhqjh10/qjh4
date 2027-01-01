@@ -346,6 +346,26 @@ public static partial class BattleDirectedFixture
             case "ATOM_S514_F5_PATHOFCOMMAND": yield return RunS514F5PathOfCommand(drv); break;
             case "ATOM_S514_F5_SKYBORNE": yield return RunS514F5Skyborne(drv); break;
             case "ATOM_S514_F5_LEADBYEXAMPLE": yield return RunS514F5LeadByExample(drv); break;
+            // 会话516 · l2a · s515 新落账 7 卡 Player L2 定向夹具（只追加）
+            case "ATOM_S516A_EC38": yield return RunS516AEc38(drv); break;
+            case "ATOM_S516A_EC38_LOWHP": yield return RunS516AEc38LowHp(drv); break;
+            case "ATOM_S516A_EC51": yield return RunS516AEc51(drv); break;
+            case "ATOM_S516A_SOR57": yield return RunS516ASor57(drv); break;
+            case "ATOM_S516A_UM113": yield return RunS516AUm113(drv); break;
+            case "ATOM_S516A_HARDWIRED": yield return RunS516AHardwired(drv); break;
+            case "ATOM_S516A_HARDWIRED_DESTROYER": yield return RunS516AHardwiredDestroyer(drv); break;
+            case "ATOM_S516A_GOF36_INF": yield return RunS516AGof36Inf(drv); break;
+            case "ATOM_S516A_GOF36_VEHICLE": yield return RunS516AGof36Vehicle(drv); break;
+            case "ATOM_S516A_MOA": yield return RunS516AMoa(drv); break;
+            case "ATOM_S516A_MOA_CHOSEN_ENEMY": yield return RunS516AMoaChosenEnemy(drv); break;
+            // 会话516 · l2b · s514 五卡 + GOF53/SOR61 限次回原价 Player L2 定向夹具（只追加）
+            case "ATOM_S516_B_SAU56": yield return RunS516BSau56(drv); break;
+            case "ATOM_S516_B_GOF99": yield return RunS516BGof99(drv); break;
+            case "ATOM_S516_B_ASH36": yield return RunS516BAsh36(drv); break;
+            case "ATOM_S516_B_MASTER_OF_MANOEUVRE": yield return RunS516BMasterOfManoeuvre(drv); break;
+            case "ATOM_S516_B_UM62": yield return RunS516BUm62(drv); break;
+            case "ATOM_S516_B_GOF53_LIMITED": yield return RunS516BGof53Limited(drv); break;
+            case "ATOM_S516_B_SOR61_LIMITED": yield return RunS516BSor61Limited(drv); break;
             default: E("unknown fixture=\"" + raw + "\" ⇒ 什么都不做 (TEST-ONLY)"); yield break;
         }
         L("END fixture=" + fx + " turn=" + ctx.Turn + " active=" + ctx.Active + " over=" + ctx.IsOver + " winner=" + ctx.Winner);

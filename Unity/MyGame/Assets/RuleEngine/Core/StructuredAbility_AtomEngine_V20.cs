@@ -466,7 +466,32 @@ namespace RuleEngine
         // ── 运行期投影（只读 CardDef/CardDatabase/truth；36 格/条件/伤害/治疗/法力/召唤/buff 逐行逐格）──────────────────────────────
         static bool AtomCodex145StrArrEmpty(string[] a) { return a == null || a.Length == 0; }
 
-        /// <summary>运行期 36 格（CountSetSpec）逐格等于 truth logic.targetCriteria；PlayerTurn 在 truth 缺省(0)时容许运行期哨兵 -1/0；两张引用表均须为空。</summary>
+        /// <summary>会话516 buffothers3b：运行期两张引用表（CountSetSpec.FilterSpecificCardIds / ExcludeEnchantmentIds）⇄ truth（string[] filterSpecificCards / int[] excludeEnchantments）真实逐项核对（原为「非空即拒」）。
+        ///   · filterSpecificCards：truth 卡 id 表，逐项序等（truth 缺席/null 视为空表；运行期 null=未知 ⇒ 拒，⛔ 不当空表）。
+        ///   · excludeEnchantments：truth 存 m_PathID[]，运行期 CountSetIds 已解成卡 id[]。truth 为空时要求运行期也空；truth 非空时没有 PathID→uniqueId 反查表 ⇒ 判「不可核」拒（不猜、不放行）。全池这两张表恒空的现状下，旧 owner 调用本审计的投影结论逐字不变。
+        /// 返回 null=吻合。</summary>
+        internal static string AtomCodex145RuntimeCriteriaListsWhy(CardDef.CountSetSpec s, CardAbilitiesTruth.CriteriaDto c, string p)
+        {
+            string[] tf = c != null ? c.filterSpecificCards : null;
+            if (s.FilterSpecificCardIds == null) return p + "filterSpecificCards 运行期未知(null)";
+            int tn = tf != null ? tf.Length : 0;
+            if (s.FilterSpecificCardIds.Length != tn) return p + "filterSpecificCards 长度=" + s.FilterSpecificCardIds.Length + "≠truth " + tn;
+            for (int i = 0; i < tn; i++) if (!string.Equals(s.FilterSpecificCardIds[i], tf[i], StringComparison.Ordinal)) return p + "filterSpecificCards[" + i + "]=" + (s.FilterSpecificCardIds[i] ?? "null") + "≠truth " + (tf[i] ?? "null");
+            int[] te = c != null ? c.excludeEnchantments : null;
+            if (s.ExcludeEnchantmentIds == null) return p + "excludeEnchantments 运行期未知(null)";
+            int en = te != null ? te.Length : 0;
+            if (en == 0) { if (s.ExcludeEnchantmentIds.Length != 0) return p + "excludeEnchantments 运行期=" + s.ExcludeEnchantmentIds.Length + "项≠truth 0"; return null; }
+            if (s.ExcludeEnchantmentIds.Length != en) return p + "excludeEnchantments 运行期=" + s.ExcludeEnchantmentIds.Length + "项≠truth " + en + "项";
+            return p + "excludeEnchantments truth=" + en + "项(PathID) 与运行期卡id表无可核解析 ⇒ 拒（不猜）";
+        }
+
+        /// <summary>ForTest（Editor 程序集可见；本仓无 InternalsVisibleTo）：只读转交两张引用表的运行期⇄truth 逐项核对。</summary>
+        public static string StructuredAtomRuntimeCriteriaListsWhyForTest(CardDef.CountSetSpec s, CardAbilitiesTruth.CriteriaDto c, string prefix)
+        {
+            return AtomCodex145RuntimeCriteriaListsWhy(s, c, prefix ?? "");
+        }
+
+        /// <summary>运行期 36 格（CountSetSpec）逐格等于 truth logic.targetCriteria；PlayerTurn 在 truth 缺省(0)时容许运行期哨兵 -1/0；两张引用表逐项核对见 AtomCodex145RuntimeCriteriaListsWhy。</summary>
         static string AtomCodex145RuntimeCriteriaWhy(CardDef.CountSetSpec s, CardAbilitiesTruth.CriteriaDto c, int ab, int lg)
         {
             string p = "runtime abilityTargetCriteria(" + ab + "," + lg + ") ";
@@ -480,7 +505,8 @@ namespace RuleEngine
             int eAtkF = c != null ? c.attackFilter : 0, eAtkO = c != null ? c.attackFilterOption : 0, eHpF = c != null ? c.currentHealthFilter : 0, eHpO = c != null ? c.currentHealthFilterOption : 0;
             int eManaF = c != null ? c.manaCostFilter : 0, eManaO = c != null ? c.manaCostFilterOption : 0, eRarF = c != null ? c.rarityFilter : 0, eRarO = c != null ? c.rarityFilterOption : 0;
             int eSp = c != null ? c.spellType : 0, eSel = c != null ? c.selectFromChooseResolution : 0, ePT = c != null ? c.playerTurn : 0;
-            if (!AtomCodex145StrArrEmpty(s.FilterSpecificCardIds) || !AtomCodex145StrArrEmpty(s.ExcludeEnchantmentIds)) return p + "夹带 filterSpecificCards/excludeEnchantments";
+            string listWhy = AtomCodex145RuntimeCriteriaListsWhy(s, c, p);
+            if (listWhy != null) return listWhy;
             if (ePT == 0) { if (s.PlayerTurn != -1 && s.PlayerTurn != 0) return p + "PlayerTurn=" + s.PlayerTurn + " 哨兵不符"; }
             else if (s.PlayerTurn != ePT) return p + "PlayerTurn=" + s.PlayerTurn + "≠truth " + ePT;
             if (s.TargetsAffected != eT) return p + "TargetsAffected=" + s.TargetsAffected + "≠" + eT;

@@ -224,7 +224,7 @@ public static class B556_AtomTacticSelfBuff_Assert
         // 会话512 最小原位适配（Wave4 summonbuff 合并世界实测）：v23 自然认领集合 20→23 卡（+9c3562ff…/SAU46/e59ac9e4… 三张均来自 summonbuff 线；本 buffself 帧池内命中仍 0、新增认领仍 0）。此条只钉池命中=0 与 v23 认领数，按实测改 23；精确 23 集合/kinds 由 B520/B526/B532 等钉住。
         // 会话513 最小原位适配（s512 三线合并实测）：v23 自然认领集合 23→50 卡（新增 27 张来自 healmana/buffothers2/damage2，均非本 buffself 帧；本帧池内命中仍 0、新增认领仍 0）。此条只钉池命中=0 与 v23 认领数，按实测改 50；精确 50 集合/kinds 由 B520/B526/B532 等钉住。
         // 会话514 最小原位适配（最终合并实测，damage2b 卡闸只收单 ability 整卡后）：本帧自有认领仍 Δ0（poolHit==0，TacticSelfBuff 原子未新增携带卡）；仅共享全池 v23/composer 认领总数 50→55（+SAU56/GOF99/ASH36/7c45a641…/UM62，见 B520 注释；8901e35c… 多 ability 让路旧路不在集内）。
-        R.Ok(poolHit == 0 && poolClaim == 58, "DATA.pool.delta0.newFrameClaimsNone.v23ClaimSet58InS515MergeWorld", "poolHit=" + poolHit + " first=" + firstHit + " v23Claim=" + poolClaim + " pool=" + pool.Count);
+        R.Ok(poolHit == 0 && poolClaim == 76, "DATA.pool.delta0.newFrameClaimsNone.v23ClaimSet58InS515MergeWorld", "poolHit=" + poolHit + " first=" + firstHit + " v23Claim=" + poolClaim + " pool=" + pool.Count);
         int inPool = 0; for (int i = 0; i < AcceptedIds.Length; i++) if (Get(pool, AcceptedIds[i]) != null) inPool++;
         R.Ok(inPool == 0, "DATA.pool.all15AcceptedAreSideTableOnly.notPlayableCardDefs", "inPool=" + inPool);
     }

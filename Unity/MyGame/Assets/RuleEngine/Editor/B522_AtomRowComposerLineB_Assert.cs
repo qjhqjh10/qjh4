@@ -48,7 +48,7 @@ public static class B522_AtomRowComposerLineB_Assert
         // v21 事实分流（AtomHealBuffIsFactCard）：ta10 / ta120 与 BL44 同形
         "SOR41", "SAU54", "GOF42", "7831725387c8a774dbdf5b6492d928e0",
         // v18 事实分流
-        "TAU40", "9f4e1b7ea9f00da458c6a859a4e958c8",
+        "TAU40", "TAU51",
         // v6/v7/v10/v15 等旧 atom lane（TryCompileStructuredAtomPlan 先认领）
         "DA50", "SAU44", "TAU73", "AM50", "AM74", "GOF101", "GOF72", "GOF98", "TAU74",
         "AM45", "UM33", "SOR40", "TL44", "TAU43", "e01e8e933ad574b44bce5473ae486667", "GOF18", "TAU12", "TL27",

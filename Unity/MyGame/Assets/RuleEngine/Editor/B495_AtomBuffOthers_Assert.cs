@@ -530,7 +530,8 @@ public static class B495_AtomBuffOthers_Assert
         if (chosen == null || adj == null) { R.Ok(false, "neg.direct.setup", "null"); return; }
         string sC = Stat(chosen), sA = Stat(adj); int ri0 = ctx.RandomNumbersIndex;
         // 会话509：ASH39 现由 v23 composer 正当认领（ta10 Stun + AddTrait），本 v4 直调负例换仍未收编邻卡 SW43。
-        string[] ids = { "GOF30", "GOF74", "GOF52", "BL50", "GOF31", "TL31", "UM41", "GSC43", "TAU49", "SW43", "BL39" };
+        // 会话516 最小原位适配：GOF30 现由 damage_next 新帧正当认领并真结算（fired=2，级联污染后续邻例与 keyword 负例）；移出本 v4 直调负表，原位换仍未收编真卡 GOF43（实测 gate=false 零计数零状态），邻表条数/断言数不变。
+        string[] ids = { "GOF43", "GOF74", "GOF52", "BL50", "GOF31", "TL31", "UM41", "GSC43", "TAU49", "SW43", "BL39" };
         for (int i = 0; i < ids.Length; i++)
         {
             int fired; bool claimed = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, Get(pool, ids[i]), chosen, out fired);

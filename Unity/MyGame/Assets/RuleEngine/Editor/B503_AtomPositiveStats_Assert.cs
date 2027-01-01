@@ -761,7 +761,7 @@ public static class B503_AtomPositiveStats_Assert
         {
             "BL39", "BL40", "GOF4", "GOF74", "GOF85", "TL68", "UM80", "SOR54", "SOR56", "ASH64", "33eabec155f628440a426a4ba480ec24",
             "AM14", "AM37", "EC23", "EC56", "EC57", "DA70", "SAU32", "SAU4", "SOR19", "SOR7", "TAU70", "TL15", "TL75", "UM3", "GOF12", "GOF82", "TAU34", "GOF17", "GSC32", "BL12",
-            "GOF100", "SOR31", "SOR8", "SW43", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "BL50", "GOF34", "ASH63", "SOR48", "SAU58", "GOF43",
+            "GOF100", "SOR31", "SOR8", "SW43", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "BL50", "GOF34", "ASH63", "SOR48", "GOF31", "GOF43",
             "GOF52", "SW56", "GSC45", "GSC72", "TAU42", "GOF60", "DA24", "AM67", "UM72",
         };
         for (int i = 0; i < neighbors.Length; i++)
@@ -1088,8 +1088,10 @@ public static class B503_AtomPositiveStats_Assert
     // 不再整卡拒绝；原「零计数零状态」负例改为钉新实际归属/真实施放（条数/断言数不变），其余 100+ 变异仍走原负例。
     static bool BuffOthers3AcceptsMutatedTruth(string name)
     {
+        // 会话516 范围更新（buffothers3b 扩面）：旧 atom-lane 隐藏卡 Ramshackle 98d3c657… 的 truth 变异 lg0.furtherMultiplier 0→1 后旧路不接，
+        // 变异态 = 合法 ca30 bt1 永久 +health4 fm=1（恒等×1；同行休眠 damage{3..5 type5 vo8} 只入闸不施加）⇒ BuffOthers3 新帧整卡正当认领并真结算；真池原值仍归旧 lane（v13Owns=True）、kernelDrift 仍 2。
         return name == "6ba4b132d24528844a86304f8ce67833_lg0_fm0to1" || name == "7693f2b21b2f85644b739da990bc2216_lg0_fm0to1"
-            || name == "GOF33_lg0_fm0to1" || name == "GOF45_lg0_fm1to2";
+            || name == "GOF33_lg0_fm0to1" || name == "GOF45_lg0_fm1to2" || name == "98d3c65702746b04baf7f5ead1a9e507_lg0_fm0to1";
     }
 
     static void TruthDriftCase(OwnerAssertReporter R, List<CardDef> pool, int seed, string name, string id, TruthMut mutate)
@@ -1119,6 +1121,7 @@ public static class B503_AtomPositiveStats_Assert
             if (id == "6ba4b132d24528844a86304f8ce67833") st = heroBase && h0.Health == 34 && h0.MaxHealth == 40 && chosen.Attack == 5 && chosen.RangedAttack == 1 && chosen.Armor == 0 && chosen.Health == 7 && chosen.MaxHealth == 7 && chosen.TempBuffs.Count == 0;
             else if (id == "7693f2b21b2f85644b739da990bc2216") st = heroBase && h0.Health == 34 && h0.MaxHealth == 40 && chosen.Attack == 4 && chosen.RangedAttack == 2 && chosen.Armor == 0 && chosen.Health == 5 && chosen.MaxHealth == 5 && chosen.TempBuffs.Count == 2 && CountTempNamed(chosen, "attack", 1, 0, false) == 1 && CountTempNamed(chosen, "ranged", 1, 0, false) == 1;
             else if (name.StartsWith("GOF33", StringComparison.Ordinal)) st = h0.Attack == 0 && h0.RangedAttack == 0 && h0.Armor == 0 && h0.Health == 36 && h0.MaxHealth == 42 && h0.TempBuffs.Count == 0 && chosen.Attack == 3 && chosen.RangedAttack == 1 && chosen.Armor == 0 && chosen.Health == 7 && chosen.MaxHealth == 7 && chosen.TempBuffs.Count == 0;
+            else if (id == "98d3c65702746b04baf7f5ead1a9e507") st = heroBase && h0.Health == 34 && h0.MaxHealth == 40 && chosen.Attack == 3 && chosen.RangedAttack == 1 && chosen.Armor == 0 && chosen.Health == 9 && chosen.MaxHealth == 9 && chosen.TempBuffs.Count == 0;   // 会话516：实测同实例 5/5→9/9（+health4 永久，无 TempBuff）；督军 34/40 不动；休眠 damage 不掷骰不施加
             else st = h0.Attack == 4 && h0.RangedAttack == 0 && h0.Armor == 0 && h0.Health == 34 && h0.MaxHealth == 40 && h0.TempBuffs.Count == 1 && CountTempNamed(h0, "attack", 4, 0, false) == 1 && chosen.Attack == 7 && chosen.RangedAttack == 1 && chosen.Armor == 0 && chosen.Health == 5 && chosen.MaxHealth == 5 && chosen.TempBuffs.Count == 1 && CountTempNamed(chosen, "attack", 4, 0, false) == 1;
             R.Ok(err == null && claimed && fired == hits && ZeroCounts() && snapLen == 0 && b3 && st, "neg.truthDrift." + name + ".nowWholeCardAttributedToBuffOthers3NewFrame.appliedExpectedStats.v10ZeroCounters",
                 "err=" + (err ?? "-") + " claimed=" + claimed + " fired=" + fired + " snap=" + snapLen + " " + Counters() + " B3[runs=" + RuleCore.StructuredBuffOthers3RunsForTest + " steps=" + RuleCore.StructuredBuffOthers3StepsForTest + " hits=" + RuleCore.StructuredBuffOthers3HitsForTest + " declined=" + RuleCore.StructuredBuffOthers3DeclinedForTest + " drift=" + RuleCore.StructuredBuffOthers3DriftRejectsForTest + " stat=" + RuleCore.StructuredBuffOthers3StatHitsForTest + " trait=" + RuleCore.StructuredBuffOthers3TraitHitsForTest + "] state=" + after);

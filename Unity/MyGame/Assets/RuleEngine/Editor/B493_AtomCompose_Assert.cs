@@ -206,8 +206,9 @@ public static class B493_AtomCompose_Assert
         bool claimed = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, Get(pool, "SW43"), m, out fired);
         R.Ok(!claimed && fired == 0 && Exec == 0 && Steps == 0 && Applied == 0 && Stunned == 0 && Declined == 0 && Drift == 0 && m.Health == hp0 && !m.Has(KeywordTable.Stun) && ctx.RandomNumbersIndex == r0,
             "neg.SW43.direct.falseNoEffect", "claimed=" + claimed + " fired=" + fired + " " + Counters());
-        bool claimed2 = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, Get(pool, "GOF30"), m, out fired);
-        R.Ok(!claimed2 && fired == 0 && Exec == 0 && Steps == 0 && m.Health == hp0, "neg.GOF30.direct.falseNoEffect", "claimed=" + claimed2 + " " + Counters());
+        // 会话516 最小原位适配：GOF30(Attack Squig) 现由 damage_next 新帧 trigger0_tactic_damage_next 正当整卡认领（kinds=TacticDamageBulk.Damage/TacticDamageNext.StunDormant，正例见 B569），不再能作本旧 v2/v3 直调负例；原位换仍未收编真卡 GOF43（实测 gate=false 零计数零状态）。
+        bool claimed2 = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, Get(pool, "GOF43"), m, out fired);
+        R.Ok(!claimed2 && fired == 0 && Exec == 0 && Steps == 0 && m.Health == hp0, "neg.GOF43.direct.falseNoEffect", "claimed=" + claimed2 + " " + Counters());
     }
 
     public static void Run()

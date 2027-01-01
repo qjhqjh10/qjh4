@@ -98,6 +98,12 @@ namespace OwnerProbeHost
             { "B563_EnchantDownstream_Assert", new Baseline { Pass = 50, Fail = 0, Gap = 0, Src = "Unity s515 main (2027-01-02): [B563ENCHDS] PASS=50 FAIL=0 GAP=0 TOTAL=50" } },
             { "B565_HandBuffUsesFix_Assert", new Baseline { Pass = 59, Fail = 0, Gap = 0, Src = "Unity s515 main (2027-01-02): [B565HB] PASS=59 FAIL=0 GAP=0 TOTAL=59" } },
             { "B566_AtomBuffOthers3_Assert", new Baseline { Pass = 122, Fail = 0, Gap = 0, Src = "Unity s515 main (2027-01-02): [B566BUFFO3] PASS=122 FAIL=0 GAP=0 TOTAL=122" } },
+            { "B567_AtomCostChange2_Assert", new Baseline { Pass = 73, Fail = 0, Gap = 0, Src = "Unity s516 main (2027-01-02): [B567CC2] PASS=73 FAIL=0 GAP=0 TOTAL=73" } },
+            { "B568_AtomBuffOthers3B_Assert", new Baseline { Pass = 117, Fail = 0, Gap = 0, Src = "Unity s516 main (2027-01-02): [B568BO3B] PASS=117 FAIL=0 GAP=0 TOTAL=117" } },
+            { "B569_AtomDamageNext_Assert", new Baseline { Pass = 116, Fail = 0, Gap = 0, Src = "Unity s516 main (2027-01-02): [B569DMGN] PASS=116 FAIL=0 GAP=0 TOTAL=116" } },
+            { "B570_AtomDrawNext_Assert", new Baseline { Pass = 142, Fail = 0, Gap = 0, Src = "Unity s516 main (2027-01-02): [B570DRAWN] PASS=142 FAIL=0 GAP=0 TOTAL=142" } },
+            { "B572_AtomActiveDuty_Assert", new Baseline { Pass = 137, Fail = 0, Gap = 0, Src = "Unity s516 main (2027-01-02): [B572ACTDUTY] TOTAL pass=137 fail=0 gap=0 (记录行渲染为 PASS=137)" } },
+            { "B571_AtomFollowUp410_Assert", new Baseline { Pass = 129, Fail = 0, Gap = 0, Src = "Unity s516 main (2027-01-02): [B571FUP410] PASS=129 FAIL=0 GAP=0 TOTAL=129" } },
             // B543_ChoiceS0_Assert 不登记单一基线：ownerprobe net8 走 RAW oracle 分支 133 条，Unity Editor 无 cards_raw.json 走 ENGINE/SIDE/TRUTH 核对分支 109 条（均 fail=0 gap=0）；两端条数不同，登记任一会让另一端 baseline-mismatch，故保留 baseline=none（详见交接511）。
             { "B482_Rally97_Assert", new Baseline { Pass = 101, Fail = 0, Gap = 0, Src = "Unity s483 final: [B482RALLY97] TOTAL pass=101 fail=0 gap=0 (expectedDrift=68)" } },
             { "B483_Ash73_Assert", new Baseline { Pass = 67, Fail = 0, Gap = 0, Src = "Unity s483 run3: [B483ASH73] PASS=67 FAIL=0 GAP=0 TOTAL=67" } },

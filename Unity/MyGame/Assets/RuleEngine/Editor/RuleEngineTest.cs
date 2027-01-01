@@ -30188,6 +30188,8 @@ public static partial class RuleEngineTest
             //   （判据 → `EffectResolver.PlayTargetPoolAsIfDeployed` 的方法体）。
             //   ⛔ 别把这一条改成黑名单 / 让扫描跳过它：将来「真**落地**」的新入口还是要被这张表拦下来。
             { "PlayTargetPoolAsIfDeployed", "F2 预览支：临时 UnitState 算目标池，不落地" },
+            // 🆕 2026-01-02（s516 · eventctx_exec）：follow-up 410 票据出队时，为 TruthAbilityGate 的 ctx50 闸造一个**只读预览载体** `new UnitState(inst,false)`（弃牌堆里的调度卡，用完即弃；不入棋盘、不发召唤广播/不走部署钩子，不写 inst）。与 F2 预览支同类，不是新落地入口。
+            { "AtomFollowUp410ResolveTicket", "s516 eventctx：弃牌堆调度卡只读预览 UnitState（仅 TruthAbilityGate ctx50 求值），不落地" },
             // 🆕 **2026-10-29（`B95_A3` · 交接 §四 A3）**：`TransformUnit`（`Core/TransformUnit_B94B12.cs:178`）
             //   = 原版 `BattleManager.ResolveTransformUnit` 的**在场单位变身**入口（原版是同一个 `CardScript` 上换
             //   `rawCardData`；我们 `Instance` / `Card` 都 readonly ⇒ 发新 `UnitState` 顶替原格，**实例号沿用**）。
@@ -33631,10 +33633,14 @@ public static partial class RuleEngineTest
                   "★ ⑦ 整个 `Core/` 里 `EvtKind.Play` 合计 **3** = **2 个发出点** + **1 处消费**"
                 + "（`BattleContext.AppendLog` 那 1 处 Play+Deploy 合并；`RuleCore.CardsPlayedString` 的读点已于 2026-10-28 按原版删掉）"
                 + "｜🧨 任何地方多一处 ⇒ 红");
-            Check(CountOf(sbAll.ToString(), "EvtKind.Ability"), 6,
-                  "★ ⑦ ……`EvtKind.Ability` 全目录合计 **6** = **4 个发出点**（`UseAbility`/`UseOathAbility`/`UseAlternative`/`UseActiveAbility`）+ **1 个读点**（`RuleCore.cs:18677`，2026-11-04 `B141-W43b`）"
+            // 🔴 **2026-01-02 s516 就地改期望值 6→7（铁律 5）**：active_exec 新增 `Core/StructuredAbility_AtomComposer_ActiveAbility.cs` 的
+            //   `UseActiveAbilityCore_ActiveAtom`（truth 原生主动入口 UseActiveAbility 的 owned 卡分流体）按原版照发**同一条** `EvtKind.Ability`
+            //   ⇒ 多 1 个正当发出点（owned 卡走分流后旧 UseActiveAbility 不再发；非 owned 卡仍旧路发，不双发）。
+            //   两文件计数 `two=RuleCore.cs+EffectResolver.cs` 仍是 5（新发出点在独立 partial 文件里，不在 `two`）；全目录 6→7。
+            Check(CountOf(sbAll.ToString(), "EvtKind.Ability"), 7,
+                  "★ ⑦ ……`EvtKind.Ability` 全目录合计 **7** = **5 个发出点**（`UseAbility`/`UseOathAbility`/`UseAlternative`/`UseActiveAbility` + s516 `ActiveAbility.cs` 的 `UseActiveAbilityCore_ActiveAtom`）+ **1 个读点**（`RuleCore.cs:18677`，2026-11-04 `B141-W43b`）"
                 + " + `BattleEvent.ToString()` 里 `case EvtKind.Ability:` 那 1 处**消费**（显示用，不是发出点）"
-                + "（🔴 **2026-10-27 `B87_A3` 就地改期望值 4→5**；🔴 **2026-11-05 `B150` 5→6** —— 多的是那个读点，同上面那条）｜🧨 同上");
+                + "（🔴 **2026-10-27 `B87_A3` 就地改期望值 4→5**；🔴 **2026-11-05 `B150` 5→6** —— 多的是那个读点；🔴 **2026-01-02 s516 active_exec 6→7** —— 多的是 ActiveAbility.cs 主动分流体对 owned 卡发的正当一条）｜🧨 同上");
         }
 
         // ==============================================================

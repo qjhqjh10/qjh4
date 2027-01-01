@@ -211,7 +211,7 @@ public static class B521_AtomRowComposerLineA_Assert
             // 会话509 四线合并实测：LineA-carrying 认领卡由 3→8：+ASH39(LineA.Stun)、+DA41(LineA.BuffMana)、+DA59(BuffMana×2)、+隐藏24fcaf45…(Destroy/Stun)、+DA58(Destroy/BuffMana×2)；原 EC37/SAU43/TAU45 不动，其余8卡仍不带任何 LineA.* 步骤。仍精确硬钉。
             // 会话511 最小原位适配（Wave4 合并世界实测）：LineA-carrying 认领卡 8→12：+27a4b748…(LineA.Reanimate)、+SAU41(LineA.Reanimate)、+SAU49(LineA.Reanimate)、+SOR60(AddStats/AddStats/LineA.BuffMana)；原 8 卡仍在，其余 8 卡仍不带任何 LineA.* 步骤。仍精确硬钉。
             // 会话514 最小原位适配（damage2b + costchange 合并世界实测）：LineA-carrying 认领卡 20→25：+7c45a641…(LineA.Recall/TacticCostChange.BuffEffectCost)、+ASH36(LineA.Recall/TacticCostChange.BuffEffectCost)、+GOF99(TacticDamageBulk.Damage/LineA.RemoveTrait)、+SAU56(LineA.Destroy/TacticDamageBulk.Damage)、+UM62(TacticCostChange.BuffEffectCost/LineA.DrawExpanded)；原 20 卡仍在且顺序逐字不变，其余 31 张已认领卡仍不带任何 LineA.* 步骤。仍精确硬钉。注：UM62 第2步 LineA.DrawExpanded 计入本谓词（同 AM47）。damage2b 正文级 8901e35c… 仅 TacticDamageBulk.Damage 不带 LineA.*，归 otherLines。
-            R.Ok(oldAll && gotOurs == "24fcaf45556573549b922c06cad3aa2c,27a4b748a7bf358499f038aa09895ead,760bd3afde513774d96d6492f995fd37,7c45a641ec845994097d185af58715f6,9c3562ffa183ede41b1626d9c9dc1e2f,AM47,ASH36,ASH39,DA41,DA58,DA59,EC37,GOF99,SAU41,SAU43,SAU46,SAU49,SAU56,SOR60,TAU45,UM62,e3b5735d801fcbd49aa8d3975a5b0c31,e3d67d86f73f7564eb0bf886ec848af6,e59ac9e46f4ea804784e954c3b820e77,f8260229254a09746af6d9ff7a9b0b54", "data.pool.lineAClaimedCards.exactTwentyFiveInS514MergeWorld.oldFourStillClaimed.othersCarryNoLineAStep", "totalClaimed=" + laneCount + " ids=" + gotIds + " | LineA-owned=" + gotOurs + " | otherLines=" + gotOthers);
+            R.Ok(oldAll && gotOurs == "24fcaf45556573549b922c06cad3aa2c,27a4b748a7bf358499f038aa09895ead,3e99603a7b7b2c54c8f1ad40250ee2ae,760bd3afde513774d96d6492f995fd37,7c45a641ec845994097d185af58715f6,9c3562ffa183ede41b1626d9c9dc1e2f,AM47,ASH36,ASH39,ASH53,DA41,DA58,DA59,EC37,EC40,GOF99,SAU41,SAU43,SAU46,SAU49,SAU56,SAU58,SOR58,SOR60,TAU45,UM62,b3dce3f10cc118541910156ec8da1d9b,c4ff279078605aa42942c8dd16b77147,cbc9d98e39cc7fb4fa6f94c7e69bda18,dcbd28525888ce54aaa93a47ba4de1e6,e3b5735d801fcbd49aa8d3975a5b0c31,e3d67d86f73f7564eb0bf886ec848af6,e59ac9e46f4ea804784e954c3b820e77,f8260229254a09746af6d9ff7a9b0b54", "data.pool.lineAClaimedCards.exactTwentyFiveInS514MergeWorld.oldFourStillClaimed.othersCarryNoLineAStep", "totalClaimed=" + laneCount + " ids=" + gotIds + " | LineA-owned=" + gotOurs + " | otherLines=" + gotOthers);
             R.Ok(laneCount >= 6 && laneCount == oursIds.Count + otherIds.Count && otherIds.Count >= 4, "data.pool.totalClaimSet.observedAtLeastSix.onlyOurTwoCarryLineAKinds", "total=" + laneCount + " ours=" + gotOurs + " otherLines=" + gotOthers);
             R.Ok(KnownBoundaryDrift2Only(Now()), "data.poolScan.noCountersNoDrift.noOldCounters", KD(Now(), Now()));
 
@@ -301,12 +301,12 @@ public static class B521_AtomRowComposerLineA_Assert
             // ⑦ 真卡负例：本批明确不收的形状（每张真卡均须不被 v23 认领、零计数零 Drift）
             var negs = new[]
             {
-                new[] { "GOF30", "Attack Squig：row0 ca10 furtherMultiplier=1 + 休眠 bt1 buff{armour+1,health+3,healthValueOptions=17}；row1 ca130 fm=1 + 休眠 bt3 buff{untilPlayerTurnStart,trait100,healthValueOptions=17}" },
+                new[] { "GOF74", "Grizzled Skarboy：会话516 替代负例——两行 ca30 buffOthers 带动态/非中性 multiplier，仍未收编（实测 v23 gate=false 快照空）" },
                 new[] { "GOF52", "Toxic Bonfire：row0 ca10 dmg2 + summon{GOF1×2,summonAllTargets=1}；row1 ca130 + 同 summon（非中性兄弟载荷）" },
                 new[] { "SW59", "Orbital Defences：row0 ca10 dmg1 带 handBuff(untilEOT bt2 cost-1 limitedUses1/numberOfUses1 ta50)+manaBuff(+1 friendly refill)；row1 ca30 bt3 trait1260 + 休眠 damage + handBuff/manaBuff" },
                 new[] { "SW61", "Halls of Legend：row0 ca30 bt3 trait80 armour+1 带 handBuff+manaBuff；row1 ca0 带 buff bt3+handBuff+manaBuff（复杂 draw）" },
                 new[] { "SW44", "Death Shun：row0 ca30 ta30+friendly/includeMinions/conditionsFilter221 非纯 ta30；row1 ca0 带 targetCriteria 筛+bt3 trait1260 buff" },
-                new[] { "3e99603a7b7b2c54c8f1ad40250ee2ae", "Convoke the Circle：row0 ca0 Self furtherMultiplier=3（倍率抽 3，非本批固定 1 张）；row1 ca30 buffType2 costChange-3 ta150" },
+                new[] { "BL40", "Legacy of Vengeance：会话516 替代负例——单行 ca30 buffOthers 按在场敌人数动态 modifier，仍未收编（实测 v23 gate=false 快照空）" },
                 new[] { "BL51", "Hosts of Chaos：row0 ca0 Self furtherMultiplier=2（动态倍率 draw）；row1 ca100 召唤" },
                 new[] { "DA49", "Hunt the Fallen：row0 ca0 Self furtherMultiplier=2；row1 ca60 buffMana" },
                 new[] { "GSC50", "Clandestine Operation：row0 ca100 createCardInHand；row1 ca0 Self 干净 draw 但整卡不闭合" },
@@ -323,9 +323,9 @@ public static class B521_AtomRowComposerLineA_Assert
                 new[] { "UM52", "Firestrike Turrets：单行 ca10 固定伤害（同上）" },
                 new[] { "BL39", "Hideous Mutation：单行 ca30（同上）" },
                 new[] { "GOF34", "Prophet of the Waaagh!：单行 ca0 targetCriteria ta65 friendly/includeSpells/maxTargets1/selectFromChooseResolution1 + handBuff(untilEOT bt2 cost-2)（选牌+手牌减费复杂 draw）" },
-                new[] { "SOR58", "Devout Warriors：两条 ability(trigger0/605)，各 ca0 选牌 ta65；非单 ability trigger0" },
-                new[] { "c4ff279078605aa42942c8dd16b77147", "Scryer's Gaze：单行 ca0 ta65 friendly/includeSpells/maxTargets1 + 休眠 damage{2,2}+buff{range-2 PTS}" },
-                new[] { "b14d1db2b0730d649b3bec35af100363", "Master of Battle：单行 ca30 ta30 friendly；同行休眠 damage{3..5,damageType5,valueOptions8} 随机 + trait1280 未映射" },
+                new[] { "TAU51", "Saviour Protocols：会话516 替代负例——单 ability 三行 ca50 buffHand + ca30 buffOthers + ca100 createCardInHand 非本批闭形，仍未收编（实测 v23 gate=false 快照空）" },
+                new[] { "TL47", "Hive Fleet Leviathan：会话516 替代负例——三行 ca50 buffHand + ca30 buffOthers + ca0 drawCard，maxTargets=1，仍未收编（实测 v23 gate=false 快照空）" },
+                new[] { "GSC75", "Roaming Outriders：会话516 替代负例——两 abilities / multiCountCriteria + doDamageMultiRandom + stun + buffOthers，仍未收编（实测 v23 gate=false 快照空）" },
             };
             int negOk = 0; var negBad = new List<string>();
             foreach (var e in negs)

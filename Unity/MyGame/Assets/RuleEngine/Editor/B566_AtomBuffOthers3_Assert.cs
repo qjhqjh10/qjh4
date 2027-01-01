@@ -274,6 +274,28 @@ public static class B566_AtomBuffOthers3_Assert
         // ② 全池精确认领（生产门 StructuredAtomOwnsRowComposerTacticForTest，真池 1142）：58 卡 = 旧 55 逐字 + 新 3 逐 id/kinds。
         HardReset(); var oldExp = new Dictionary<string, string>(StringComparer.Ordinal); for (int i = 0; i < Old55.Length; i++) { int p = Old55[i].IndexOf('|'); oldExp[Old55[i].Substring(0, p)] = Old55[i].Substring(p + 1); }
         var newExp = new Dictionary<string, string>(StringComparer.Ordinal); for (int i = 0; i < NewIds.Length; i++) newExp[NewIds[i]] = NewKinds[i];
+        // 会话516 范围更新（76 卡合并世界）：主仓又合入 costchange2/draw_next/damage_next/buffothers3b/eventctx 等线，全池自然认领 58→76。
+        // 旧 55 与原 New3 逐字不变；余下 18 张他线/本帧扩面新卡逐 id+kinds 钉死（实测，非放宽）。
+        var extExp = new Dictionary<string, string>(StringComparer.Ordinal);
+        extExp["3e99603a7b7b2c54c8f1ad40250ee2ae"] = "LineA.DrawExpanded,TacticCostChange.PrevFilteredCost";
+        extExp["508002f5d7ee54f4686aefa2e6adce41"] = "BuffOthers3.AddStats,BuffOthers3.AddTrait";
+        extExp["8425b809e9e64e24f9035f709f5aaee4"] = "BuffOthers3.AddStats,BuffOthers3.AddTrait,BuffOthers3.AddStats";
+        extExp["9f4e1b7ea9f00da458c6a859a4e958c8"] = "BuffOthers3.AddStats,BuffOthers3.AddTrait";
+        extExp["ASH53"] = "LineA.DrawExpanded";
+        extExp["EC40"] = "LineA.FixedDamage,EventCtx.FollowUpSchedule";
+        extExp["GOF30"] = "TacticDamageBulk.Damage,TacticDamageNext.StunDormant";
+        extExp["GSC59"] = "TacticDamageNext.HandScaledDamage";
+        extExp["SAU58"] = "TacticCostChange.BuffEffectCost,LineA.DrawExpanded";
+        extExp["SOR58"] = "LineA.DrawExpanded";
+        extExp["UM39"] = "EventCtx.FollowUpSchedule";
+        extExp["b14d1db2b0730d649b3bec35af100363"] = "BuffOthers3.AddTrait";
+        extExp["b3dce3f10cc118541910156ec8da1d9b"] = "LineA.DrawExpanded,TacticCostChange.BuffEffectCost";
+        extExp["c4ff279078605aa42942c8dd16b77147"] = "LineA.DrawExpanded";
+        extExp["cbc9d98e39cc7fb4fa6f94c7e69bda18"] = "LineA.CreateFixed,TacticCostChange.HandBuffCost";
+        extExp["dcbd28525888ce54aaa93a47ba4de1e6"] = "LineA.DrawExpanded";
+        extExp["e874c2bd84895e64694daa44bd5fd5c2"] = "BuffOthers3.AddStats";
+        extExp["ef596edae1828bd46bfc4348535a3acc"] = "BuffOthers3.AddTrait,BuffOthers3.AddStats";
+        int extOk = 0;
         int claims = 0, oldOk = 0, newOk = 0, badCount = 0; var bad = new List<string>(); var newSeen = new List<string>();
         for (int i = 0; i < pool.Count; i++)
         {
@@ -286,11 +308,12 @@ public static class B566_AtomBuffOthers3_Assert
             string kinds = string.Join(",", snaps[0].StepKinds); string exp;
             if (newExp.TryGetValue(c.Id, out exp)) { newSeen.Add(c.Id); if (kinds == exp && snaps[0].Lane == "tactic_body_row_composer") newOk++; else { badCount++; bad.Add(c.Id + ":newKinds=" + kinds); } }
             else if (oldExp.TryGetValue(c.Id, out exp)) { if (kinds == exp && snaps[0].Lane == "tactic_body_row_composer") oldOk++; else { badCount++; bad.Add(c.Id + ":oldKinds=" + kinds + " exp=" + exp); } }
+            else if (extExp.TryGetValue(c.Id, out exp)) { if (kinds == exp && snaps[0].Lane == "tactic_body_row_composer") extOk++; else { badCount++; bad.Add(c.Id + ":extKinds=" + kinds + " exp=" + exp); } }
             else { badCount++; bad.Add(c.Id + ":unexpectedOwnerKinds=" + kinds); }
         }
         newSeen.Sort(StringComparer.Ordinal); var newSeenJoined = string.Join("|", newSeen.ToArray());
-        R.Ok(claims == 58 && oldOk == 55 && newOk == 3 && badCount == 0 && newSeenJoined == string.Join("|", new[] { IdMasterOfArms, IdHardwired, IdScragEm }.SortOrdinal()), "DATA.pool.v23Claims58.exactIdsAndKinds.old55Unchanged.new3BuffOthers3", "claims=" + claims + " oldOk=" + oldOk + "/55 newOk=" + newOk + "/3 newSeen=[" + newSeenJoined + "] bad=" + string.Join(";", bad.ToArray()));
-        R.Ok(oldOk == 55 && newOk == 3, "DATA.pool.oldOwnersNotStolen.newFrameOnlyAdds3", "oldOk=" + oldOk + " newOk=" + newOk);
+        R.Ok(claims == 76 && oldOk == 55 && newOk == 3 && extOk == 18 && badCount == 0 && newSeenJoined == string.Join("|", new[] { IdMasterOfArms, IdHardwired, IdScragEm }.SortOrdinal()), "DATA.pool.v23Claims76.exactIdsAndKinds.old55Unchanged.new3BuffOthers3.ext18MergedLines", "claims=" + claims + " oldOk=" + oldOk + "/55 newOk=" + newOk + "/3 extOk=" + extOk + "/18 newSeen=[" + newSeenJoined + "] bad=" + string.Join(";", bad.ToArray()));
+        R.Ok(oldOk == 55 && newOk == 3 && extOk == 18, "DATA.pool.oldOwnersNotStolen.newFrameOnlyAdds3", "oldOk=" + oldOk + " newOk=" + newOk + " extOk=" + extOk);
         int kernelDrift = RuleCore.StructuredAtomRowComposerDriftForTest;
         R.Ok(kernelDrift == 2 && MDrift == 0 && MRuns == 0 && MSteps == 0 && MHits == 0 && MDeclined == 0 && MStat == 0 && MTrait == 0, "DATA.pool.scan.onlyKnownBoundaryDrift2.ownDrift0.zeroExecCounters", "kernelDrift=" + kernelDrift + " " + KD(new Kit(), Now()));
         // 已知边界两张仍不被本帧认领：Cadian Honour / GOF38（前者非普通战术形状/后归 BuffOthers2 Order5 形状）；均不在 claims 集。
@@ -309,7 +332,8 @@ public static class B566_AtomBuffOthers3_Assert
         R.Ok(legTot >= 20 && legOk == legTot && AllCountersZero(Now()), "DATA.legacyStructuredOwners.yield.notStolen.zeroOwnCounters", "ok=" + legOk + "/" + legTot + " bad=" + string.Join(";", legBad.ToArray()));
 
         // ④ 非普通战术（运行期 SpellType≠0）仍拒：真池真 CardDef；本帧单独询问（ForTest）给出 SpellType 原因，零 Drift 零计数。
-        HardReset(); string[] nonPlain = { "e874c2bd84895e64694daa44bd5fd5c2", "ef596edae1828bd46bfc4348535a3acc", "b14d1db2b0730d649b3bec35af100363", "ASH56" };
+        HardReset(); // 会话516 范围更新：Codicil 270 三卡（e874…/ef59…/b14d…）现由 buffothers3b 白名单 {0,270} 正当整卡认领（正例见 B568），移出非普通战术负向表；原位换仍被运行期 SpellType 白名单拒绝的真卡：Diabolic Strength(90)/Antrak Silk(260)/Enhanced Aggression(240)，ASH56(210) 原样，条数仍 4。
+        string[] nonPlain = { "7bf8ce67fb6be4744ae44345a5b465fd", "5a8a11b2a89796f48b34fbec8db6f452", "GSC53", "ASH56" };
         for (int i = 0; i < nonPlain.Length; i++)
         {
             var c = Get(pool, nonPlain[i]); var tc = CardAbilitiesTruth.Find(nonPlain[i]); string pw;
@@ -320,12 +344,13 @@ public static class B566_AtomBuffOthers3_Assert
         R.Ok(AllCountersZero(Now()), "DATA.nonPlain.pureZeroCounters", KD(new Kit(), Now()));
 
         // ⑤ 投影不闭合的白名单行：Wreckin Ball / More Dakka（bt3 行带 GOF* 白名单）/ Worst Temper（l1 白名单）在形状层直接拒（⛔ 不产生新 Drift），零计数。
-        HardReset(); string[] whitelistLive = { "508002f5d7ee54f4686aefa2e6adce41", "9f4e1b7ea9f00da458c6a859a4e958c8", "8425b809e9e64e24f9035f709f5aaee4" };
+        // 会话516 范围更新：Wreckin Ball/More Dakka/Worst Temper 三卡的白名单投影已由 buffothers3b 实算放行并整卡认领（正例见 B568），不再于形状层拒。原位换仍被本帧形状层拒绝的真卡：GOF74 / BL40 / DA73（动态或非中性 multiplier）。
+        HardReset(); string[] whitelistLive = { "GOF74", "BL40", "DA73" };
         for (int i = 0; i < whitelistLive.Length; i++)
         {
             var c = Get(pool, whitelistLive[i]); var tc = CardAbilitiesTruth.Find(whitelistLive[i]); string why;
             var s = Snap(tc, out why);
-            R.Ok(c != null && tc != null && s == null && why != null && why.IndexOf("filterSpecificCards", StringComparison.Ordinal) >= 0 && MDrift == 0, "DATA.whitelistNotProjected.shapeRejected.zeroDrift." + whitelistLive[i], "snap=" + (s != null) + " why=" + why);
+            R.Ok(c != null && tc != null && s == null && why != null && why.IndexOf("multiplier", StringComparison.Ordinal) >= 0 && MDrift == 0, "DATA.dynamicMultiplierStillRejected.shapeRejected.zeroDrift." + whitelistLive[i], "snap=" + (s != null) + " why=" + why);
         }
         R.Ok(AllCountersZero(Now()), "DATA.whitelist.pureDecodeZeroCountersZeroDrift", KD(new Kit(), Now()));
         HardReset();
@@ -572,7 +597,8 @@ public static class B566_AtomBuffOthers3_Assert
         { var b = Bt1(1, 0, 0, 0); b.permanentBuff = 1; Reject(R, "NEG.bt1.permanentBuffFlag.rejected", TcWith("B566_N_PERM", b), "夹带旗标"); }
         { var b = Bt1(1, 0, 0, 0); b.doNotStack = 2; Reject(R, "NEG.bt1.doNotStack2.gateI.rejected", TcWith("B566_N_DNS2", b), "doNotStack"); }
         { var b = Bt1(1, 0, 0, 0); b.untilEndOfTurn = 1; b.untilPlayerTurnStart = 1; Reject(R, "NEG.bt1.bothExpiryFlags.rejected", TcWith("B566_N_EXP2", b), "同时置位"); }
-        { var b = Bt1(1, 0, 0, 0); b.untilEnemyTurnStart = 1; Reject(R, "NEG.bt1.untilEnemyTurnStart.rejected(expiryOnlyPermEotPts)", TcWith("B566_N_EXPE", b), "untilEnemyTurnStart"); }
+        // 会话516 范围更新：untilEnemyTurnStart=1 已成为本帧第四档合法到期（UETS，真卡 Worst Temper 正例见 B568）；负例改测同旗标域外值 2（仍拒：bt1 untilEnemyTurnStart=2∉{0,1}）。
+        { var b = Bt1(1, 0, 0, 0); b.untilEnemyTurnStart = 2; Reject(R, "NEG.bt1.untilEnemyTurnStart2.outOfDomain.rejected(uets0or1Only)", TcWith("B566_N_EXPE", b), "untilEnemyTurnStart=2"); }
         { var b = Bt1(1, 0, 0, 0); b.effectName = "TL49"; Reject(R, "NEG.bt1.effectNameNotOpenedHere(strictAsBuiltin).rejected", TcWith("B566_N_EN", b), "夹带旗标/文本"); }
         { var b = Bt1(1, 0, 0, 0); b.untilEndOfTurn = 1; b.doNotStack = 1; b.effectText = "X"; Reject(R, "NEG.bt1.dns1.withEffectText.rejected", TcWith("B566_N_DNST", b), "夹带其它旗标/文本"); }
         { var b = Bt1(1, 0, 0, 0); b.costChange = 1; Reject(R, "NEG.bt1.costChangeCarried.rejected", TcWith("B566_N_COST", b), "夹带 cost/random"); }
@@ -582,11 +608,13 @@ public static class B566_AtomBuffOthers3_Assert
         { var tc = Tc("B566_N_TFM3", Row(30, 30, Bt3(985, 0))); tc.abilities[0].logic[0].furtherMultiplier = 3; Reject(R, "NEG.bt3.fm3.rejected", tc, "furtherMultiplier=3"); }
         { var b = Bt3(70, 1); Reject(R, "NEG.bt3.presenceTrait.stealth.tv1Nonzero.rejected", TcWith("B566_N_TV1", b), "traitValue=1"); }
         { var b = Bt3(999, 1); Reject(R, "NEG.bt3.unknownTrait999.rejected", TcWith("B566_N_T999", b), "未映射"); }
-        { var b = Bt3(1280, 1); Reject(R, "NEG.bt3.unmappedTrait1280(MasterOfBattleShapePlaceholder).rejected", TcWith("B566_N_T1280", b), "未映射"); }
+        // 会话516 范围更新：1280=sentry 已映射并随 Master of Battle 整卡认领（B568）；负例改测仍未映射的 1030 regeneration（bt3 trait=1030 未映射）。
+        { var b = Bt3(1030, 1); Reject(R, "NEG.bt3.unmappedTrait1030.rejected", TcWith("B566_N_T1030", b), "未映射"); }
         { var b = Bt3(0, 0); Reject(R, "NEG.bt3.trait0.rejected", TcWith("B566_N_T0", b), "≤0"); }
         { var b = Bt3(70, 0); b.costChange = 1; Reject(R, "NEG.bt3.costChangeCarried.rejected", TcWith("B566_N_TCOST", b), "夹带 cost/random"); }
         { var b = Bt3(70, 0); b.randomValueChange = 5; Reject(R, "NEG.bt3.randomValueChange.rejected", TcWith("B566_N_TRND", b), "夹带 cost/random"); }
-        { var b = Bt3(220, 0); b.untilEndOfTurn = 1; b.meleeAttackChange = 2; b.doNotStack = 1; Reject(R, "NEG.bt3.doNotStackFlagNotOpened(A147policyKeptStrict)", TcWith("B566_N_TDNS", b), "夹带旗标"); }
+        // 会话516 范围更新：bt3 doNotStack∈{0,1} 已按原版休眠旗标放行（真卡 Master of Battle/Supreme Strategist 见 B568）；负例改测域外值 2（bt3 doNotStack=2∉{0,1} 仍拒）。
+        { var b = Bt3(220, 0); b.untilEndOfTurn = 1; b.meleeAttackChange = 2; b.doNotStack = 2; Reject(R, "NEG.bt3.doNotStack2.outOfDomain(gateIboolOnly).rejected", TcWith("B566_N_TDNS", b), "bt3 doNotStack=2"); }
         { var b = Bt3(350, 2); b.untilEndOfTurn = 1; b.untilNextAttack = 1; Reject(R, "NEG.bt3.untilNextAttack.rejected", TcWith("B566_N_TNEXT", b), "untilNextAttack"); }
         { var b = Bt3(80, 0); b.effectText = "EffectX"; Reject(R, "NEG.bt3.effectTextNonEmpty.rejected", TcWith("B566_N_TTXT", b), "夹带旗标/文本"); }
         { var b = Bt3(80, 0); b.enchantment = new CardAbilitiesTruth.PPtrDto { m_PathID = 123456789 }; Reject(R, "NEG.bt3.enchantmentRefCarried.rejected", TcWith("B566_N_TENCH", b), "夹带旗标/文本"); }
@@ -601,8 +629,9 @@ public static class B566_AtomBuffOthers3_Assert
         { var tc = Tc("B566_N_TA150", Row(30, 150, Bt1(1, 0, 0, 0))); tc.abilities[0].logic[0].targetCriteria = new CardAbilitiesTruth.CriteriaDto { targetsAffected = 150, friendlyUnits = 1, includeMinions = 1 }; Reject(R, "NEG.target.ta150.notRegisteredByPrivateAdapters", tc, null); }
         { var tc = Tc("B566_N_TA50", Row(30, 50, Bt1(1, 0, 0, 0))); tc.abilities[0].logic[0].targetCriteria = new CardAbilitiesTruth.CriteriaDto { targetsAffected = 50, friendlyUnits = 1, includeMinions = 1 }; Reject(R, "NEG.target.ta50.handZone.notRegistered", tc, null); }
         { var tc = Tc("B566_N_TA10F", Row(30, 10, Bt1(1, 0, 0, 0))); tc.abilities[0].logic[0].targetCriteria = new CardAbilitiesTruth.CriteriaDto { targetsAffected = 10, friendlyUnits = 1, includeMinions = 1, keywordFilter = 10 }; Reject(R, "NEG.target.ta10WithKeywordFilter.notCleanAdapter", tc, null); }
-        { var tc = Tc("B566_N_WL", Row(30, 30, Bt1(1, 0, 0, 0))); tc.abilities[0].logic[0].targetCriteria.filterSpecificCards = new[] { "GOF2", "GOF6" }; Reject(R, "NEG.target.filterSpecificCardsNonEmpty.projectionNotClosed.rejected", tc, "filterSpecificCards"); }
-        { var tc = Tc("B566_N_EXENCH", Row(30, 120, Bt1(1, 0, 0, 0))); tc.abilities[0].logic[0].targetCriteria = new CardAbilitiesTruth.CriteriaDto { targetsAffected = 120, friendlyUnits = 1, includeSpells = 1, excludeEnchantments = new[] { 77 } }; Reject(R, "NEG.target.excludeEnchantmentsNonEmpty.projectionNotClosed.rejected", tc, "excludeEnchantments"); }
+        // 会话516 范围更新：两张引用表不再于形状层拒；纯解码接受、由运行期投影 AtomCodex145RuntimeCriteriaListsWhy 逐项实算（truth 非空/运行期未知或不符 ⇒ 本帧 Drift+1 整卡零执行；真卡正例 Wreckin Ball/More Dakka/Worst Temper 见 B568）。
+        { var tc = Tc("B566_N_WL", Row(30, 30, Bt1(1, 0, 0, 0))); tc.abilities[0].logic[0].targetCriteria.filterSpecificCards = new[] { "GOF2", "GOF6" }; string whyWl; var sWl = Snap(tc, out whyWl); R.Ok(sWl != null && sWl.RowCount == 1 && sWl.Kind[0] == "BuffOthers3.AddStats" && whyWl == null && MDrift == 0, "DATA.decode.target.filterSpecificCardsNonEmpty.nowAcceptedAtDecode.runtimeProjectionAudited.zeroDrift", "snap=" + (sWl != null) + " why=" + whyWl); }
+        { var tc = Tc("B566_N_EXENCH", Row(30, 120, Bt1(1, 0, 0, 0))); tc.abilities[0].logic[0].targetCriteria = new CardAbilitiesTruth.CriteriaDto { targetsAffected = 120, friendlyUnits = 1, includeSpells = 1, excludeEnchantments = new[] { 77 } }; string whyEx; var sEx = Snap(tc, out whyEx); R.Ok(sEx != null && sEx.RowCount == 1 && sEx.Kind[0] == "BuffOthers3.AddStats" && whyEx == null && MDrift == 0, "DATA.decode.target.excludeEnchantmentsNonEmpty.nowAcceptedAtDecode.runtimeProjectionAudited.zeroDrift", "snap=" + (sEx != null) + " why=" + whyEx); }
         R.Ok(PureZero(k0, Now()), "NEG.allPureDecode.rejects.zeroOwnCounters.zeroDrift.otherOwnersUntouched", KD(k0, Now()));
 
         // 半合法整卡：一行为合法 bt1、另一行非法 ⇒ 整卡拒认，⛔ 不半执行（row0 不施加）；真 ctx 零状态零 RNG 零计数。
@@ -631,21 +660,22 @@ public static class B566_AtomBuffOthers3_Assert
             bool ex = RuleCore.BuffOthers3TryExecuteForTest(ctx, 0, Tactic(tc.id, tc.name), tc, u, out fired);
             R.Ok(s != null && !ex && fired == 0 && u.Attack == 2 && u.Health == 5 && TempCount(u) == 0 && ctx.RandomNumbersIndex == ri0 && PureZero(a0, Now()), "NEG.guard.chosenSynapse.yieldsWholeCard.zeroCounters.zeroState", "s=" + (s != null) + " ex=" + ex + " fired=" + fired + " " + CoreStats(u) + " " + KD(a0, Now()));
         }
-        // 运行期非普通战术（SpellType270）真卡真执行入口：Primarch of the XIII 的纯 truth 形状虽可被占位解码（见报告），真实 CardDef 在入口被 SpellType 闸拒 ⇒ 零计数零状态零 RNG。
+        // 会话516 范围更新：Codicil 270 三卡（Primarch of the XIII / Master of Battle / Supreme Strategist）现由 buffothers3b SpellType 白名单 {0,270} 正当整卡认领并真执行（正例见 B568），不再是本帧负例；
+        // 原位换仍被运行期 SpellType 白名单拒绝的真卡 ASH57（Webway Entrance，SpellType=210 Defence）：真实 CardDef 在入口被 SpellType 闸拒 ⇒ 零计数零状态零 RNG。
         {
-            ResetMine(); string id = "e874c2bd84895e64694daa44bd5fd5c2"; var c = Get(pool, id); var tc = CardAbilitiesTruth.Find(id); var ctx = Ctx(pool, SeedBase + 73); var u = Place(ctx, 0, 0, Troop("B566_N_PRIM", 2, 5, 1)); var foe = Place(ctx, 1, 0, Troop("B566_N_PRIMF", 4, 7, 3));
+            ResetMine(); string id = "ASH57"; var c = Get(pool, id); var tc = CardAbilitiesTruth.Find(id); var ctx = Ctx(pool, SeedBase + 73); var u = Place(ctx, 0, 0, Troop("B566_N_PRIM", 2, 5, 1)); var foe = Place(ctx, 1, 0, Troop("B566_N_PRIMF", 4, 7, 3));
             int ri0 = ctx.RandomNumbersIndex; Kit a0 = Now(); int fired = 0;
             bool ex = c != null && tc != null ? RuleCore.BuffOthers3TryExecuteForTest(ctx, 0, c, tc, u, out fired) : true;
-            R.Ok(c != null && tc != null && c.SpellType == 270 && !ex && fired == 0 && u.Attack == 2 && u.RangedAttack == 1 && u.Armor == 0 && u.Health == 5 && TempCount(u) == 0 && foe.Health == 7 && ctx.RandomNumbersIndex == ri0 && PureZero(a0, Now()),
-                "NEG.live.PrimarchOfXIII.runtimeSpellType270.rejectedAtEntry.zeroCounters.zeroState.zeroRng", "spellType=" + (c != null ? c.SpellType : -1) + " ex=" + ex + " fired=" + fired + " " + CoreStats(u) + " rngΔ=" + (ctx.RandomNumbersIndex - ri0) + " " + KD(a0, Now()));
+            R.Ok(c != null && tc != null && c.SpellType == 210 && !ex && fired == 0 && u.Attack == 2 && u.RangedAttack == 1 && u.Armor == 0 && u.Health == 5 && TempCount(u) == 0 && foe.Health == 7 && ctx.RandomNumbersIndex == ri0 && PureZero(a0, Now()),
+                "NEG.live.ASH57.runtimeSpellType210.notWhitelisted.rejectedAtEntry.zeroCounters.zeroState.zeroRng", "spellType=" + (c != null ? c.SpellType : -1) + " ex=" + ex + " fired=" + fired + " " + CoreStats(u) + " rngΔ=" + (ctx.RandomNumbersIndex - ri0) + " " + KD(a0, Now()));
         }
-        // 运行期白名单投影不闭合真卡 Wreckin Ball：ForTest 执行入口同样整卡拒 ⇒ 零状态零计数零 RNG。
+        // 会话516 范围更新：Wreckin Ball 现由 buffothers3b 实算白名单投影放行并整卡认领、真执行（正例 B568）；原位换仍被本帧形状层拒绝的真卡 GSC75（Roaming Outriders，两 abilities 非单 ability trigger0 形）：ForTest 执行入口整卡拒 ⇒ 零状态零计数零 RNG。
         {
-            ResetMine(); string id = "508002f5d7ee54f4686aefa2e6adce41"; var c = Get(pool, id); var tc = CardAbilitiesTruth.Find(id); var ctx = Ctx(pool, SeedBase + 74); var u = Place(ctx, 0, 0, Troop("B566_N_WRECK", 2, 5, 1));
+            ResetMine(); string id = "GSC75"; var c = Get(pool, id); var tc = CardAbilitiesTruth.Find(id); var ctx = Ctx(pool, SeedBase + 74); var u = Place(ctx, 0, 0, Troop("B566_N_WRECK", 2, 5, 1));
             int ri0 = ctx.RandomNumbersIndex; Kit a0 = Now(); int fired = 0;
             bool ex = c != null && tc != null ? RuleCore.BuffOthers3TryExecuteForTest(ctx, 0, c, tc, u, out fired) : true;
             R.Ok(c != null && tc != null && !ex && fired == 0 && u.Attack == 2 && u.RangedAttack == 1 && u.Health == 5 && TempCount(u) == 0 && ctx.RandomNumbersIndex == ri0 && PureZero(a0, Now()),
-                "NEG.live.WreckinBall.whitelistProjectionNotClosed.rejectedBeforeExec.zeroCounters.zeroState.zeroRng", "ex=" + ex + " fired=" + fired + " " + CoreStats(u) + " rngΔ=" + (ctx.RandomNumbersIndex - ri0) + " " + KD(a0, Now()));
+                "NEG.live.GSC75.multiAbilityShapeStillRejected.rejectedBeforeExec.zeroCounters.zeroState.zeroRng", "ex=" + ex + " fired=" + fired + " " + CoreStats(u) + " rngΔ=" + (ctx.RandomNumbersIndex - ri0) + " " + KD(a0, Now()));
         }
         ResetMine();
     }
@@ -678,8 +708,9 @@ public static class B566_AtomBuffOthers3_Assert
             var back2 = Snap(tcScr, out why); R.Ok(hits == 2 && back2 != null && back2.FurtherMultiplier[0] == 1 && back2.TraitNumber[0] == 460, "DRIFT.truth.GOF36.logic0.bt3fm1to2.rejected.restoredAccepted", "hits=" + hits + " why=" + why + " back=" + (back2 != null));
             var b1 = tcMoA.abilities[0].logic[1].buff; int melee0 = b1.meleeAttackChange; try { b1.meleeAttackChange = -1; var s = Snap(tcMoA, out why); if (s == null && why != null && why.IndexOf("负增量", StringComparison.Ordinal) >= 0) hits++; } finally { b1.meleeAttackChange = melee0; }
             var back3 = Snap(tcMoA, out why); R.Ok(hits == 3 && back3 != null && back3.Melee[1] == 1 && back3.BuffType[1] == BT1, "DRIFT.truth.MasterOfArms.logic1.bt1melee+1toNeg1.rejected.restoredAccepted", "hits=" + hits + " why=" + why + " back=" + (back3 != null));
-            var t0b = tcScr.abilities[0].logic[0].buff; int dns0 = t0b.doNotStack; try { t0b.doNotStack = 1; var s = Snap(tcScr, out why); if (s == null && why != null && why.IndexOf("夹带旗标", StringComparison.Ordinal) >= 0) hits++; } finally { t0b.doNotStack = dns0; }
-            var back4 = Snap(tcScr, out why); R.Ok(hits == 4 && back4 != null && back4.DoNotStack[0] == 0 && back4.FurtherMultiplier[0] == 1, "DRIFT.truth.GOF36.logic0.bt3doNotStack0to1.rejected.restoredAccepted", "hits=" + hits + " why=" + why + " back=" + (back4 != null));
+            // 会话516 范围更新：bt3 doNotStack∈{0,1} 已是合法休眠旗标（0→1 现被接受，不再是可见 Drift）；第四个 truth 变异改测同旗标域外值 0→2（仍拒：bt3 doNotStack=2∉{0,1}），保持 4 个拒绝变异与恢复后可解码。
+            var t0b = tcScr.abilities[0].logic[0].buff; int dns0 = t0b.doNotStack; try { t0b.doNotStack = 2; var s = Snap(tcScr, out why); if (s == null && why != null && why.IndexOf("bt3 doNotStack=2", StringComparison.Ordinal) >= 0) hits++; } finally { t0b.doNotStack = dns0; }
+            var back4 = Snap(tcScr, out why); R.Ok(hits == 4 && back4 != null && back4.DoNotStack[0] == 0 && back4.FurtherMultiplier[0] == 1, "DRIFT.truth.GOF36.logic0.bt3doNotStack0to2.outOfDomain.rejected.restoredAccepted", "hits=" + hits + " why=" + why + " back=" + (back4 != null));
             R.Ok(hits == 4 && PureZero(new Kit(), Now()) && MDrift == 0, "DRIFT.truth.allMutationsPure.zeroOwnCountersZeroDrift", KD(new Kit(), Now()));
         }
         // ④ 同一张真卡真 CardDef：Master of Arms truth.targeted 临时 0→1（解码仍过）⇒ 运行期投影 ① 卡级比对不符 ⇒ 本帧 Drift+1、零执行计数、其它 owner 不变；还原后投影恢复 null、Drift 冻结。

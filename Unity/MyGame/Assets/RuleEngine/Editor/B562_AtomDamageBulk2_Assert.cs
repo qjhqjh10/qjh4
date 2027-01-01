@@ -89,6 +89,27 @@ public static class B562_AtomDamageBulk2_Assert
         "55b8e3d2040f86d4190ffb1a91abb5ed=>BuffOthers3.AddTrait,BuffOthers3.AddStats",
         "GOF36=>BuffOthers3.AddTrait,BuffOthers3.AddTrait",
     };
+    // 会话516 最小原位适配：合并 4 条新线后全池自然认领 58→76；新增恰 18 张他线卡（含 eventctx EC40/UM39），逐 id + truth 行序 kinds 钉死（实测）：
+    static readonly string[] Peer516Delta18 = {
+        "3e99603a7b7b2c54c8f1ad40250ee2ae=>LineA.DrawExpanded,TacticCostChange.PrevFilteredCost",
+        "508002f5d7ee54f4686aefa2e6adce41=>BuffOthers3.AddStats,BuffOthers3.AddTrait",
+        "8425b809e9e64e24f9035f709f5aaee4=>BuffOthers3.AddStats,BuffOthers3.AddTrait,BuffOthers3.AddStats",
+        "9f4e1b7ea9f00da458c6a859a4e958c8=>BuffOthers3.AddStats,BuffOthers3.AddTrait",
+        "ASH53=>LineA.DrawExpanded",
+        "GOF30=>TacticDamageBulk.Damage,TacticDamageNext.StunDormant",
+        "GSC59=>TacticDamageNext.HandScaledDamage",
+        "SAU58=>TacticCostChange.BuffEffectCost,LineA.DrawExpanded",
+        "SOR58=>LineA.DrawExpanded",
+        "b14d1db2b0730d649b3bec35af100363=>BuffOthers3.AddTrait",
+        "b3dce3f10cc118541910156ec8da1d9b=>LineA.DrawExpanded,TacticCostChange.BuffEffectCost",
+        "c4ff279078605aa42942c8dd16b77147=>LineA.DrawExpanded",
+        "cbc9d98e39cc7fb4fa6f94c7e69bda18=>LineA.CreateFixed,TacticCostChange.HandBuffCost",
+        "dcbd28525888ce54aaa93a47ba4de1e6=>LineA.DrawExpanded",
+        "e874c2bd84895e64694daa44bd5fd5c2=>BuffOthers3.AddStats",
+        "ef596edae1828bd46bfc4348535a3acc=>BuffOthers3.AddTrait,BuffOthers3.AddStats",
+        "EC40=>LineA.FixedDamage,EventCtx.FollowUpSchedule",
+        "UM39=>EventCtx.FollowUpSchedule",
+    };
 
     // ── 计数（本帧独立 + 既有 damage2 handler 自身计数 + 内置 v23 九计数 + 旧 _atomKit/v21 + LineA.Destroy 自身计数；全只读 ForTest）──────────
     sealed class Kit
@@ -247,9 +268,9 @@ public static class B562_AtomDamageBulk2_Assert
             actual.Add(c.Id + "=>" + string.Join(",", snap[0].StepKinds));
         }
         actual.Sort(StringComparer.Ordinal);
-        var exp = new List<string>(Old50); exp.AddRange(New3); exp.AddRange(Peer3); exp.AddRange(PeerBuffOthers3); exp.Sort(StringComparer.Ordinal);
+        var exp = new List<string>(Old50); exp.AddRange(New3); exp.AddRange(Peer3); exp.AddRange(PeerBuffOthers3); exp.AddRange(Peer516Delta18); exp.Sort(StringComparer.Ordinal);
         string aStr = string.Join(" | ", actual.ToArray()), eStr = string.Join(" | ", exp.ToArray());
-        R.Ok(badSnap == 0 && actual.Count == 58 && aStr == eStr, "data.census.fullPoolNaturalOwned.exact58.old50Literal.new2OwnSingleAbilityPlusPeer3CostChangePlusPeer3BuffOthers3Exact", "owned=" + actual.Count + " badSnap=" + badSnap + (aStr == eStr ? "" : " actual={" + aStr + "} expected={" + eStr + "}"));
+        R.Ok(badSnap == 0 && actual.Count == 76 && aStr == eStr, "data.census.fullPoolNaturalOwned.exact58.old50Literal.new2OwnSingleAbilityPlusPeer3CostChangePlusPeer3BuffOthers3Exact", "owned=" + actual.Count + " badSnap=" + badSnap + (aStr == eStr ? "" : " actual={" + aStr + "} expected={" + eStr + "}"));
         R.Ok(RuleCore.StructuredAtomRowComposerDriftForTest == 2 && RuleCore.StructuredTacticAtomMixDriftRejectsForTest == 0, "data.census.kernelKnownBoundaryDriftStill2.mixOwnDrift0.noDriftIncrement", "kernelDrift=" + RuleCore.StructuredAtomRowComposerDriftForTest + " mixDrift=" + RuleCore.StructuredTacticAtomMixDriftRejectsForTest);
 
         // 旧 50 每张逐条复核：owned=true 且 kinds 逐字==基线（含 s513 BuffOthers2 的 7 张、damage2 的 16 张、utility3 等）

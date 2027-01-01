@@ -240,7 +240,7 @@ public static class B558_AtomBuffOthersBulk_Assert
             else oldStill++;
         }
         newIds.Sort(StringComparer.Ordinal); var exp = new List<string>(LiveIds); exp.Add(ComboLeadById); exp.Sort(StringComparer.Ordinal);
-        R.Ok(claims == 58 && oldStill == 50 && newIds.Count == 8 && combo == 1 && string.Join("|", newIds) == string.Join("|", exp) && bad.Count == 0, "DATA.pool.v23Claims58AfterS515Merges.old50.plus7BuffOthers2PlusComboLeadByExample", "claims=" + claims + " oldFrame=" + oldStill + " new=" + newIds.Count + " combo=" + combo + " [" + string.Join(",", newIds) + "] bad=" + string.Join(";", bad.ToArray()));
+        R.Ok(claims == 76 && oldStill == 68 && newIds.Count == 8 && combo == 1 && string.Join("|", newIds) == string.Join("|", exp) && bad.Count == 0, "DATA.pool.v23Claims58AfterS515Merges.old50.plus7BuffOthers2PlusComboLeadByExample", "claims=" + claims + " oldFrame=" + oldStill + " new=" + newIds.Count + " combo=" + combo + " [" + string.Join(",", newIds) + "] bad=" + string.Join(";", bad.ToArray()));
 
         // ③ 旧结构化 owner 让路：live 池里 35 张已被旧 owner（traitbuff/timedstatbuff/statcostbuff 等）认领的卡不被本帧抢（真 truth DTO 过本帧 TryDecodeTruth 全部 false；零计数）。
         string[] legacyProbe = { "ASH42", "ASH37", "SW39", "SW50", "SW52", "TAU53", "GSC57", "TL63", "TL64", "UM31", "UM60", "f279c5cf1c3e16e4db6b9df4d941ad11", "684196db974ab254090f39ef6e89868c", "5b5425f6e2848b449807bd1643d0d936", "BL54", "GSC42", "GSC43", "UM41", "TL31", "TAU46", "TAU49", "a58e05916eb5e994daa0349cbe237001", "4d4b9170663891f488c0e96ee8e55ba1", "DA53", "GSC58", "TAU52", "TL33", "TAU39", "TAU41", "TAU50", "TL32", "TL39", "TL48", "SW55" };

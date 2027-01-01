@@ -99,6 +99,20 @@ namespace RuleEngine
         }
 
         // ── 真值形状（纯读）────────────────────────────────────────────────────────────────────────────────────
+        /// <summary>会话516 buffothers3b · 本帧认「与普通战术同一打出/结算路径」的运行期 SpellType 封闭白名单（原版 SpellType 枚举 + clean C# 消费点实读）：
+        ///   · 0   Normal  —— 既有口径。
+        ///   · 270 Codicil —— 原版 clean C# 全仓对 SpellType.Codicil 无任何规则分支（只出现在枚举/卡面文字；FilterMethods 仅按目标 criteria.spellType 筛，不是打出规则）。
+        ///                    真卡 Master of Battle / Primarch of the XIII / Supreme Strategist 的正文就是普通 ca30 bt1/bt3（EOT/PTS + doNotStack，见 BuffOthers3DecodeTrait），三张均整卡闭合。
+        ///   ⛔ 其余值保持拒：70 Trap / 60 SecretOrder / 230 Sabotage / 210 Defence / 150 Secret / 200 OffensiveCard 被原版 CardScript/BattleManager 特判；260 CombatElixir/265 Rune/90 Psychic 未整段证其打出/正文同路或无其它真卡阻断；
+        ///      220 Invocation / 240 Genomic 经查真卡（TAU41/TAU46/TAU52、GSC42/GSC43）已被旧结构化 owner（traitbuff/statcostbuff/timedstatbuff）先行认领，本帧让路、无需开口。</summary>
+        internal static bool BuffOthers3SpellTypeAllowed(int spellType)
+        {
+            return spellType == 0 || spellType == 270;
+        }
+        /// <summary>ForTest（Editor 程序集可见）：只读转交 SpellType 白名单判定。</summary>
+        public static bool BuffOthers3SpellTypeAllowedForTest(int spellType) { return BuffOthers3SpellTypeAllowed(spellType); }
+
+        // ── 真值形状（纯读）────────────────────────────────────────────────────────────────────────────────────
         /// <summary>卡级 + ability 头 + ability 级 criteria 闸（与 BuffOthers2 同口径；相对 BuffOthers2 唯一放宽 = 卡级 maxTargets∈[0,16]）。返回 null=通过。</summary>
         internal static string BuffOthers3CardGateWhy(CardAbilitiesTruth.CardDto tc)
         {
@@ -132,17 +146,34 @@ namespace RuleEngine
             {
                 var lg = lgs[i];
                 if (lg == null) return "logic[" + i + "] 为 null";
-                // 运行期投影闸 AtomCodex145RuntimeCriteriaWhy 不投影 filterSpecificCards/excludeEnchantments 两表：truth 带非空表 ⇒ 运行期必报 Drift。
-                // 例：Wreckin Ball / More Dakka 的 bt3 行带 GOF* 白名单 ⇒ 虽执行器 ta30 直接档不读它，但投影不闭合 ⇒ 本帧形状层直接拒（零 Drift、零计数）。
-                var wl = lg.targetCriteria;
-                if (wl != null && ((wl.filterSpecificCards != null && wl.filterSpecificCards.Length > 0) || (wl.excludeEnchantments != null && wl.excludeEnchantments.Length > 0)))
-                    return "logic[" + i + "] targetCriteria 夹带 filterSpecificCards/excludeEnchantments 非空表（运行期投影不闭合 ⇒ 整卡拒，零 Drift）";
+                // 会话516 buffothers3b：运行期投影审计已能逐项核对 filterSpecificCards / excludeEnchantments（AtomCodex145RuntimeCriteriaListsWhy），
+                // 本帧不再于卡级形状闸按「表非空」整卡拒；两表随通用投影闸 AtomCodex145RuntimeCriteriaWhy 与 truth 实算（不符 ⇒ 本帧独立 DriftRejects++、整卡零执行）。
+                // 执行侧：ta30/ta120 是直接返回档，不读白名单表（ResolveUnitTargets 合同）；D3 卡级 maxTargets 属展示元数据。
                 if (lg.chosenAbility != 30) continue;
                 var b = lg.buff;
                 if (b == null || PilotTruthBuffNeutral(b)) continue;
                 if (b.buffType == 1 || b.buffType == 3) hasBuffOthers = true;
             }
             if (!hasBuffOthers) return "整卡无 ca30 buffOthers bt1/bt3 活动行（非本帧族）";
+            return null;
+        }
+
+        /// <summary>会话516 buffothers3b · 本帧活动 buff 时限解码：恰为 永久(五旗全0) / untilEndOfTurn=1 / untilPlayerTurnStart=1 / untilEnemyTurnStart=1 四档之一；其它旗标或组合拒。
+        /// 旧共享解码 AtomRowComposerDecodeExpiry 保持「只收 永久/EOT/PTS」逐字不动（内置/旧帧认领集合不变）；第四档只在本帧新 kinds 下发生。
+        /// 到期全部复用既有唯一 UnitState.TempBuff 机：EOT=+0x32（回合末扫描）；PTS=+0x33 UntilMyNextTurn（施放者下回合开始）；untilEnemyTurnStart=+0x34 UntilOpponentNextTurn（敌方回合开始 IsDueAtTurnStart(Owner≠turnPlayer)）。⛔ 不新建到期器/账。</summary>
+        internal static string BuffOthers3DecodeExpiry(CardAbilitiesTruth.BuffDto b, out int expiry)
+        {
+            expiry = TbPerm;
+            if (b == null) return "buff 缺席";
+            int eot = b.untilEndOfTurn, pts = b.untilPlayerTurnStart, ets = b.untilEnemyTurnStart;
+            if (b.untilFollowingPlayerTurnStart != 0 || b.untilNextAttack != 0)
+                return "untilFollowingPlayerTurnStart/untilNextAttack 非零（时限只收 永久/EOT/PTS/untilEnemyTurnStart 四档）";
+            if (ets != 0 && ets != 1) return "untilEnemyTurnStart=" + ets + "∉{0,1}";
+            if (eot != 0 && eot != 1) return "untilEndOfTurn=" + eot + "∉{0,1}";
+            if (pts != 0 && pts != 1) return "untilPlayerTurnStart=" + pts + "∉{0,1}";
+            int bits = (eot == 1 ? 1 : 0) + (pts == 1 ? 1 : 0) + (ets == 1 ? 1 : 0);
+            if (bits > 1) return "untilEndOfTurn/untilPlayerTurnStart/untilEnemyTurnStart 同时置位（时限须恰一档）";
+            expiry = eot == 1 ? TbUntilEndOfTurn : (pts == 1 ? TbUntilPlayerTurnStart : (ets == 1 ? TbUntilEnemyTurnStart : TbPerm));
             return null;
         }
 
@@ -178,7 +209,7 @@ namespace RuleEngine
             if (b.meleeAttackValueOptions != 0 || b.rangeAttackValueOptions != 0 || b.armourValueOptions != 0 || b.healthValueOptions != 0) return "bt1 动态取值选项≠0（只收固定值）";
             if (b.costChange != 0 || b.costValueOptions != 0 || b.randomValueChange != 0) return "bt1 夹带 cost/random";
             if (b.newRace != 0) return "bt1 夹带 newRace";
-            int ex; string ew = AtomRowComposerDecodeExpiry(b, out ex);
+            int ex; string ew = BuffOthers3DecodeExpiry(b, out ex);
             if (ew != null) return "bt1 " + ew;
             expiry = ex;
             melee = b.meleeAttackChange; ranged = b.rangeAttackChange; armour = b.armourChange; health = b.healthChange;
@@ -189,7 +220,28 @@ namespace RuleEngine
             return null;
         }
 
-        /// <summary>bt3 addTrait 解码（BuffOthers2 同口径 + bt3 休眠属性残键（含其 *ValueOptions/符号）任意值只入日志、⛔ 不施加；furtherMultiplier 仍只收 {0,1} 恒等）。</summary>
+        /// <summary>会话516 buffothers3b · 本帧 bt3 trait 号→规范键：TbTraitKeyOfNumber 原表 + 三个原版 DefinedTrait 实读补键（仅本帧用；⛔ 不改共享 TbTraitKeyOfNumber，旧帧认领/拒绝集合逐字不变）。
+        ///   · 40  = DefinedTrait.fast   → "fast"   （纯存在词；既有消费 RuleCore.cs:3609/3760/5801 HasCurrentTrait("fast")、UnitState.cs:1194/1328/3239 RecomputeActAndAttack）
+        ///   · 990 = DefinedTrait.sniper → "sniper" （纯存在词；既有消费 RuleCore.cs:7389 Has(KeywordTable.Sniper)、CounterAttack.cs:239）
+        ///   · 1280= DefinedTrait.sentry → "sentry" （数值词；既有消费 RuleCore.cs:6965-6967 KwValue("sentry")；先例 StructuredAbility_TraitBuff.cs TwTraitKeyOfNumber/TwIsValuedTrait 已用同键同值义）</summary>
+        internal static string BuffOthers3TraitKeyOfNumber(int traitNumber)
+        {
+            switch (traitNumber)
+            {
+                case 40: return "fast";
+                case 990: return "sniper";
+                case 1280: return "sentry";
+                default: return TbTraitKeyOfNumber(traitNumber);
+            }
+        }
+
+        /// <summary>本帧数值词判定：原 TbIsValuedTrait 五项 + sentry（既有 TwIsValuedTrait 同口径；KwValue 有意义 ⇒ truth traitValue 必为正）。fast/sniper 为纯存在词 ⇒ traitValue 必 0。</summary>
+        internal static bool BuffOthers3IsValuedTrait(string traitKey)
+        {
+            return TbIsValuedTrait(traitKey) || traitKey == "sentry";
+        }
+
+        /// <summary>bt3 addTrait 解码（BuffOthers2 同口径 + bt3 休眠属性残键任意值只入日志 ⛔ 不施加；会话516：bt3 doNotStack∈{0,1} 为休眠旗标只入日志、时限收 untilEnemyTurnStart、trait 40/990/1280 映射；furtherMultiplier 仍只收 {0,1}）。</summary>
         internal static string BuffOthers3DecodeTrait(CardAbilitiesTruth.LogicDto lg, CardAbilitiesTruth.BuffDto b, out int traitNumber, out int traitValue, out int expiry, out int dormantMelee, out int dormantRanged, out int dormantArmour, out int dormantHealth, out int furtherMultiplier, out string effectName)
         {
             traitNumber = traitValue = 0; expiry = TbPerm; dormantMelee = dormantRanged = dormantArmour = dormantHealth = 0; furtherMultiplier = 0; effectName = null;
@@ -197,17 +249,24 @@ namespace RuleEngine
             if (b.buffType != 3) return "buffType=" + b.buffType + "≠3(addTrait)";
             int fm = lg != null ? lg.furtherMultiplier : 0;
             if (fm != 0 && fm != 1) return "furtherMultiplier=" + fm + "∉{0,1}（bt3 只收恒等 ×1；≥2/负值交旧路）";
-            if (!AtomCodex145BuffOtherFieldsZero(b)) return "bt3 夹带旗标/文本/附魔（doNotStack/permanentBuff/extrinsic/markOfChaos/…/effectText/enchantment 须全中性）";
+            // 会话516：bt3 的 doNotStack 是休眠旗标 —— Ghidra CardScript__AddEffect.c 全文仅 :376（case 1/2/10 合并段）读 +0x75；case3(:460-697) 只读 trait(+0x3c)/traitValue(+0x40)/extrinsic 位/SameTimingAsEffect，不读 +0x75。
+            //   ⇒ bt3 ∧ doNotStack=1 原版不改变合并/数值（仍按 SameTiming 合并）；本帧只放行 bool 域 {0,1}、仅入日志、⛔ 不传入 TbApplyTrait 的合并/数值路径。其它旗标/文本/附魔仍须全中性。
+            if (b.doNotStack != 0)
+            {
+                if (b.doNotStack != 1) return "bt3 doNotStack=" + b.doNotStack + "∉{0,1}";
+                if (!AtomGateStackCriteria.BuffOtherFieldsNeutralExceptDoNotStack(b)) return "bt3 夹带旗标/文本/附魔（doNotStack 已单列休眠；permanentBuff/extrinsic/markOfChaos/…/effectText/enchantment 须全中性）";
+            }
+            else if (!AtomCodex145BuffOtherFieldsZero(b)) return "bt3 夹带旗标/文本/附魔（doNotStack/permanentBuff/extrinsic/markOfChaos/…/effectText/enchantment 须全中性）";
             if (b.costChange != 0 || b.costValueOptions != 0 || b.randomValueChange != 0) return "bt3 夹带 cost/random";
             if (b.newRace != 0) return "bt3 夹带 newRace";
-            int ex; string ew = AtomRowComposerDecodeExpiry(b, out ex);
+            int ex; string ew = BuffOthers3DecodeExpiry(b, out ex);
             if (ew != null) return "bt3 " + ew;
             expiry = ex;
             int tn = b.trait, tv = b.traitValue;
             if (tn <= 0) return "bt3 trait=" + tn + "≤0";
-            string key = TbTraitKeyOfNumber(tn);
-            if (string.IsNullOrEmpty(key)) return "bt3 trait=" + tn + " 未映射（TbTraitKeyOfNumber=null）";
-            if (TbIsValuedTrait(key)) { if (tv <= 0) return "bt3 数值词 " + key + "(" + tn + ") traitValue=" + tv + "≤0"; }
+            string key = BuffOthers3TraitKeyOfNumber(tn);
+            if (string.IsNullOrEmpty(key)) return "bt3 trait=" + tn + " 未映射（BuffOthers3TraitKeyOfNumber=null）";
+            if (BuffOthers3IsValuedTrait(key)) { if (tv <= 0) return "bt3 数值词 " + key + "(" + tn + ") traitValue=" + tv + "≤0"; }
             else { if (tv != 0) return "bt3 纯存在词 " + key + "(" + tn + ") traitValue=" + tv + "≠0"; }
             // 休眠属性残键：只读入日志（可为任意值/任意 *ValueOptions），⛔ 不施加、不参与任何算式。
             traitNumber = tn; traitValue = tv; dormantMelee = b.meleeAttackChange; dormantRanged = b.rangeAttackChange; dormantArmour = b.armourChange; dormantHealth = b.healthChange;
@@ -226,6 +285,7 @@ namespace RuleEngine
             if (lg.summon != null && !PilotTruthSummonNeutral(lg.summon)) sb.Append("summon{").Append(lg.summon.unitsToSummon != null ? string.Join("+", lg.summon.unitsToSummon) : "?").Append("} ");
             if (!AtomRowComposerHandBuffNeutral(lg.handBuff)) sb.Append("handBuff{非中性} ");
             if (!PilotTruthManaNeutral(lg.manaBuff)) sb.Append("manaBuff{非中性} ");
+            if (lg.buff != null && lg.buff.buffType == 3 && lg.buff.doNotStack != 0) sb.Append("doNotStack=").Append(lg.buff.doNotStack).Append("(bt3休眠·AddEffect case3不读+0x75) ");
             if (lg.playersAffected != 0) sb.Append("playersAffected=").Append(lg.playersAffected).Append("(ca30不读·死字段) ");
             return sb.Length == 0 ? "无" : sb.ToString().Trim();
         }
@@ -321,7 +381,7 @@ namespace RuleEngine
                     payload.TimedRow = new StructuredTimedStatBuffRow
                     {
                         CardId = dc.CardId, Name = dc.DisplayName, Tactic = true, Keyword = null, TriggerNumber = 0, Ca = 30, Pa = 0, Melee = m, Ranged = r, Armour = a, Health = hp,
-                        Expiry = ex == TbUntilEndOfTurn ? TtbUntilEndOfTurn : TtbUntilPlayerTurnStart,
+                        Expiry = ex == TbUntilEndOfTurn ? TtbUntilEndOfTurn : (ex == TbUntilPlayerTurnStart ? TtbUntilPlayerTurnStart : TtbUntilEnemyTurnStart),
                         Ta = ta, FriendlyUnits = c.friendlyUnits, EnemyUnits = c.enemyUnits, IncludeHero = c.includeHero, IncludeMinions = c.includeMinions, IncludeSelf = c.includeSelf,
                         KeywordFilter = c.keywordFilter, TraitsFilter = c.traitsFilter,
                     };
@@ -345,7 +405,7 @@ namespace RuleEngine
                 // 原版 s508：effective = fm>0 ? fm : 1（multiplier 严格中性 ⇒ 基准 1）；每目标同一倍率；永久 fold / 限时同倍率行副本。
                 int scale = AtomAddStatsEffectiveMultiplier(p.FurtherMultiplier);
                 StructuredTimedStatBuffRow timedRow = timed && scale != 1 ? AtomAddStatsScaledTimedRow(p.TimedRow, scale) : p.TimedRow;
-                string expiryLabel = p.Expiry == TbUntilEndOfTurn ? "untilEndOfTurn(本回合末撤)" : (p.Expiry == TbUntilPlayerTurnStart ? "untilPlayerTurnStart(施放者下个回合开始撤)" : "永久");
+                string expiryLabel = p.Expiry == TbUntilEndOfTurn ? "untilEndOfTurn(本回合末撤)" : (p.Expiry == TbUntilPlayerTurnStart ? "untilPlayerTurnStart(施放者下个回合开始撤)" : (p.Expiry == TbUntilEnemyTurnStart ? "untilEnemyTurnStart(敌方下个回合开始撤)" : "永久"));
                 string dormant = BuffOthers3DormantNote(ec.Step.Logic);
                 for (int k = 0; k < targets.Count; k++)
                 {
@@ -390,7 +450,7 @@ namespace RuleEngine
                 string dw = BuffOthers3DecodeTrait(lg, b, out tn, out tv, out ex, out dm, out dr, out da, out dh, out fm, out ename);
                 if (dw != null) { why = "buffOthers3 " + dw; return AtomRowDecodeOutcome.Rejected; }
                 if (dc.Target == null || dc.Target.Subject != AtomRowTargetSubject.Unit) { why = "ca30 buffOthers addTrait 只收单位目标行（当前目标适配器 " + (dc.Target != null ? dc.Target.Shape : "null") + "）"; return AtomRowDecodeOutcome.Rejected; }
-                string key = TbTraitKeyOfNumber(tn);
+                string key = BuffOthers3TraitKeyOfNumber(tn);
                 var c = lg.targetCriteria;
                 int ta = dc.Target.Ta;
                 int dormantHeal = lg.heal != null && !PilotTruthHealNeutral(lg.heal) ? lg.heal.minValue : 0;
@@ -420,11 +480,11 @@ namespace RuleEngine
                 var p = (BuffOthersBulkTraitPayload)ec.Step.Payload;
                 var ctx = ec.Ctx; var targets = ec.Targets; string by = ec.By;
                 int stepHits = 0;
-                string keyword = p.TraitKey ?? TbTraitKeyOfNumber(p.TraitNumber) ?? "?";
+                string keyword = p.TraitKey ?? BuffOthers3TraitKeyOfNumber(p.TraitNumber) ?? "?";
                 int writeVal = TbInternalValue(p.TraitValue);
                 int timingBits = TbTimingBits(p.Expiry);
                 bool timed = p.Expiry != TbPerm;
-                string expiryLabel = p.Expiry == TbUntilEndOfTurn ? "untilEndOfTurn(本回合末撤)" : (p.Expiry == TbUntilPlayerTurnStart ? "untilPlayerTurnStart(施放者下个回合开始撤)" : "永久");
+                string expiryLabel = p.Expiry == TbUntilEndOfTurn ? "untilEndOfTurn(本回合末撤)" : (p.Expiry == TbUntilPlayerTurnStart ? "untilPlayerTurnStart(施放者下个回合开始撤)" : (p.Expiry == TbUntilEnemyTurnStart ? "untilEnemyTurnStart(敌方下个回合开始撤)" : "永久"));
                 string dormant = BuffOthers3DormantNote(ec.Step.Logic);
                 for (int k = 0; k < targets.Count; k++)
                 {
@@ -432,7 +492,8 @@ namespace RuleEngine
                     if (t == null) continue;
                     int kv0 = t.KwValue(keyword), tb0 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
                     // 唯一原语：TbApplyTrait（永久/限时到期机、记录合并、拒收全在原语内）。fm∈{0,1} ⇒ 恒等 ×1，不缩放 traitValue。
-                    bool ok = TbApplyTrait(ctx, t, p.TraitRow, ec.Owner, ec.SourceName, by);
+                    // 会话516：显式传本帧规范键（含扩展映射 sentry/sniper/fast）；原语据此取键，旧调用不传 ⇒ 逐字走 TbTraitKeyOfNumber。bt3 休眠 doNotStack 不进本行/不参与合并。
+                    bool ok = TbApplyTrait(ctx, t, p.TraitRow, ec.Owner, ec.SourceName, by, keyword);
                     int kv1 = t.KwValue(keyword), tb1 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
                     if (ok) { _buffOthers3TraitHits++; stepHits++; }
                     ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca30 buffOthers addTrait(3) " + keyword + "(" + p.TraitNumber + ") traitValue=" + p.TraitValue + "（写入层数 " + writeVal + "）fm=" + p.FurtherMultiplier + "(恒等×1) " + expiryLabel
@@ -551,7 +612,7 @@ namespace RuleEngine
                 // 显式让路 BuffOthers2(Order=5)：凡其 TryDecodeTruth 可解码的形状（含 GOF38 这类形状可解但运行期投影漂移的已知边界、以及旧 atom lane 持有卡）本帧一律不认领；
                 // 生产里 Order 已保证先问它，此处再声明一次使 ForTest 直调/诊断与本帧「只接 BuffOthers2 拒认的扩面形」口径逐字一致（纯读、无计数）。
                 { AtomRowComposerPlan ignoredPlan; string ignoredWhy; if (BuffOthersBulkTrigger0Frame.Instance.TryDecodeTruth(card, tc, out ignoredPlan, out ignoredWhy)) { why = "让路 BuffOthers2(Order=5) 形状可解码（旧帧优先；本帧只接其拒认的 D1–D3 扩面形）"; return false; } }
-                if (card.SpellType != 0) { why = "运行期 SpellType=" + card.SpellType + "≠0（只收普通战术 spellType0； defences/祈祷/灵能等其它 spellType 另族不归本帧）"; return false; }
+                if (!BuffOthers3SpellTypeAllowed(card.SpellType)) { why = "运行期 SpellType=" + card.SpellType + "≠{0 Normal,270 Codicil}（只收实读与普通战术同路且有整卡闭合的两种；220/240 归旧结构化 owner、210 Defence/150 Secret/230 Sabotage/260 CombatElixir/265 Rune/90 Psychic 等另族或未证不归本帧）"; return false; }
                 string gw = BuffOthers3CardGateWhy(tc);
                 if (gw != null) { why = gw; return false; }
                 var ab = tc.abilities[0];
@@ -591,7 +652,7 @@ namespace RuleEngine
             /// <summary>运行期投影：复用内置 trigger0_tactic 的通用审计体；不符 ⇒ 本帧独立 DriftRejects++ 并整卡 false。</summary>
             internal override string RuntimeProjectionWhy(CardDef card, CardAbilitiesTruth.CardDto tc, AtomRowComposerPlan plan)
             {
-                string why = AtomTrigger0TacticFrame.Instance.RuntimeProjectionWhy(card, tc, plan);
+                string why = AtomTrigger0TacticFrame.RuntimeProjectionCoreForBuffOthers3(card, tc, plan);
                 if (why != null) BuffOthers3NoteDrift(plan != null ? plan.CardId : (card != null ? card.Id : "?"), why);
                 return why;
             }

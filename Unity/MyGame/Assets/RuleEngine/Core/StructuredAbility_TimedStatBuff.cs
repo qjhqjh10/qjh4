@@ -89,6 +89,9 @@ namespace RuleEngine
     {
         const int TtbUntilEndOfTurn = 0;
         const int TtbUntilPlayerTurnStart = 1;
+        // 会话516 buffothers3b：第三档 untilEnemyTurnStart（truth buff.untilEnemyTurnStart）。落既有 UnitState.TempBuff 的 UntilOpponentNextTurn 位（+0x34）：
+        // 回合末 EnqueueEndOfTurnEffectRemovals 跳过（!UntilMyNextTurn && !UntilOpponentNextTurn 才撤）；敌方回合开始 RevertBuffs/IsDueAtTurnStart(Owner != turnPlayer) 撤。⛔ 不新建到期器/记录。
+        const int TtbUntilEnemyTurnStart = 2;
         const string TtbSrcPrefix = "B03W2|";
 
         /// <summary>B03 波 2 一行：truth 形状审计快照 + 所属通道（Tactic=true 战术正文路；Keyword=null 且 Tactic=false ⇒ 仅数值触发路，如 BL20）。</summary>
@@ -345,12 +348,14 @@ namespace RuleEngine
         // ==========================================================================================
         //  落状态：原版 CardScript.AddEffect 的 buffType 1 数值臂 + 时长旗标 → 既有 UnitState.TempBuff 机器
         // ==========================================================================================
-        static string TsbSrcTag(StructuredTimedStatBuffRow w, bool untilStart, string sourceToken)
+        static string TsbSrcTag(StructuredTimedStatBuffRow w, int expiry, string sourceToken)
         {
-            return TtbSrcPrefix + (w != null ? w.CardId : "?") + "|" + (untilStart ? "P" : "E") + "|" + (sourceToken ?? "");
+            // E=untilEndOfTurn(+0x32) · P=untilPlayerTurnStart(+0x33) · O=untilEnemyTurnStart(+0x34，会话516 新增；三档各守一后缀，护甲同源同刻合并标签不串档)
+            string d = expiry == TtbUntilPlayerTurnStart ? "P" : (expiry == TtbUntilEnemyTurnStart ? "O" : "E");
+            return TtbSrcPrefix + (w != null ? w.CardId : "?") + "|" + d + "|" + (sourceToken ?? "");
         }
 
-        static void TsbRegisterTemp(UnitState target, string attr, int value, int owner, bool untilStart, string srcTag, string cardName)
+        static void TsbRegisterTemp(UnitState target, string attr, int value, int owner, bool untilStart, string srcTag, string cardName, bool untilOpponent = false)
         {
             target.AddTempBuff(new UnitState.TempBuff
             {
@@ -360,7 +365,7 @@ namespace RuleEngine
                 Owner = owner,               // 施放者座位（原版 originalIsPlayer 的等价物）
                 TargetOwner = owner,         // 到期方=施放者（原版 originalIsPlayer；既有 IsDueAtTurnStart 对 +0x33 取此格）。⛔ 不是持效果方（敌方目标主人）
                 UntilMyNextTurn = untilStart, // +0x33 untilPlayerTurnStart；false+UntilOpponentNextTurn=false ⇒ +0x32 untilEndOfTurn
-                UntilOpponentNextTurn = false,
+                UntilOpponentNextTurn = untilOpponent, // 会话516：+0x34 untilEnemyTurnStart（既有 IsDueAtTurnStart：Owner != turnPlayer 的回合开始撤）
                 Src = srcTag,
                 SourceCard = cardName,
                 Extrinsic = false,
@@ -385,15 +390,16 @@ namespace RuleEngine
             }
             if (a < 0) { ctx.Log(by + "：负 armourChange=" + a + " 不在 B03 波 2 白名单口径 ⇒ 本行不结算（不半执行）"); return false; }
             bool untilStart = w.Expiry == TtbUntilPlayerTurnStart;
-            string tag = TsbSrcTag(w, untilStart, sourceToken);
+            bool untilOpponent = w.Expiry == TtbUntilEnemyTurnStart;
+            string tag = TsbSrcTag(w, w.Expiry, sourceToken);
             bool any = false, atkChanged = false;
             // ① 近战/远程：每条 = 一条既有限时修饰（AddTempBuff 建 StatMod，投影现算、负值 clamp0）。
-            if (m != 0) { TsbRegisterTemp(target, "attack", m, owner, untilStart, tag, w.Name); any = true; atkChanged = true; }
-            if (r != 0) { TsbRegisterTemp(target, "ranged", r, owner, untilStart, tag, w.Name); any = true; atkChanged = true; }
+            if (m != 0) { TsbRegisterTemp(target, "attack", m, owner, untilStart, tag, w.Name, untilOpponent); any = true; atkChanged = true; }
+            if (r != 0) { TsbRegisterTemp(target, "ranged", r, owner, untilStart, tag, w.Name, untilOpponent); any = true; atkChanged = true; }
             // ② 当前/最大生命（本波行 h=0，口径照 AddEffect case1 写全以备 helper 探针）：正 Δ ⇒ 上限 +Δ、currentHealth += Δ（不向上夹）；负 Δ ⇒ 上限 +Δ 后 currentHealth=min(current,max)。
             if (h != 0)
             {
-                TsbRegisterTemp(target, "health", h, owner, untilStart, tag, w.Name);
+                TsbRegisterTemp(target, "health", h, owner, untilStart, tag, w.Name, untilOpponent);
                 if (h > 0) target.Health += h; else target.ClampHealthToMax();
                 any = true;
             }
@@ -411,7 +417,7 @@ namespace RuleEngine
                     var eb = buffs[i];
                     if (eb != null && !eb.IsKeyword && string.Equals(eb.Name, "armour", StringComparison.Ordinal) && string.Equals(eb.Src, tag, StringComparison.Ordinal)) { mergedIntoExistingRecord = true; break; }
                 }
-                if (!mergedIntoExistingRecord) TsbRegisterTemp(target, "armour", a, owner, untilStart, tag, w.Name);
+                if (!mergedIntoExistingRecord) TsbRegisterTemp(target, "armour", a, owner, untilStart, tag, w.Name, untilOpponent);
                 target.AddKeyword(KeywordTable.Armour, a);
                 any = true;
             }
