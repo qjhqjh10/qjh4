@@ -1,6 +1,6 @@
 # 会话515 · 基础框架续编：enchant 下游派发合入 · 手牌限次减费原语修复（R1/R1b）· buffOthers3 第二波（认领 55→58）· 事件触发帧二期分诊（2027-01-02）
 
-> 用户令「继续推进，尽快完成基础框架」。承 s514 未提交工作区（HEAD 仍 `81f46fad`）。本轮：① 将 s514 只留镜像的 **enchant 下游派发** 合入主仓并权威验证；② **R1 确认为真 bug 并修复唯一原语**（另追加实锤 R1b 敌方手牌被误折价），Playwright L2 复跑 GOF53/SOR61 通过；③ **buffothers3 第二波** 合入，自然认领 **55→58**（+3 整卡）；④ eventframes2 只读普查后收益 0，只留镜像骨架不合主仓。最终 ownerprobe all（见 §六）、全量 RuleEngineTest 17368/17368、Player `721b43c0…`。**收尾已落账：台账 646→666/1814＝36.71%（+20 行/+12 卡，Editor L1 实现级）；新增核销 0、批验收 0；已 commit+push（见 §八收尾回填）。**
+> 用户令「继续推进，尽快完成基础框架」。承 s514 未提交工作区（HEAD 仍 `81f46fad`）。本轮：① 将 s514 只留镜像的 **enchant 下游派发** 合入主仓并权威验证；② **R1 确认为真 bug 并修复唯一原语**（另追加实锤 R1b 敌方手牌被误折价），Playwright L2 复跑 GOF53/SOR61 通过；③ **buffothers3 第二波** 合入，自然认领 **55→58**（+3 整卡）；④ eventframes2 只读普查后收益 0，只留镜像骨架不合主仓。最终 ownerprobe all（见 §六）、全量 RuleEngineTest 17368/17368、Player `721b43c0…`。**收尾已落账：台账 646→666/1814＝36.71%（+20 行/+12 卡，Editor L1 实现级）；新增核销 0、批验收 0；已本地 commit（主提交 `6cc14715` + docs `8d3ae73d`）；`git push origin HEAD` 尝试一次失败 rc=128 Connection was reset，**远端未同步**（见 §八收尾回填）。**
 
 ## 一、结论一页
 
@@ -102,4 +102,4 @@
 
 ### 8.3 文档与入库
 - 更新：本报告、`交接_第五百一十五会话.md`、`交接_第五百一十四会话.md`/s514 报告追加订正、台账三文件（ability_rows_v50.tsv / evidence_index.tsv / progress_summary.md）、方案 `原子引擎_实施路线图_20270101.md` §九与 `基础框架_搭建计划_20270101.md` §十三进度回填、memory `d4-replica-s515-final-state.md`/`d4-replica-s514-final-state.md` 与索引；s514 报告/交接新建入库；s511–s513 文档未动（其状态仍历史正确）。
-- git：主提交 **`6cc14715`**（feat 复刻：源码/断言/夹具/工具/台账，70 文件）+ docs 回填提交（交接/报告/计划/进度摘要）；`git push origin HEAD` 按用户收尾令执行，只试一次（结果见交接收尾回执）。工作区 `.claude/worktrees/` 未跟踪噪声不入库。
+- git：主提交 **`6cc14715`**（feat 复刻：源码/断言/夹具/工具/台账，70 文件）+ docs 回填提交 **`8d3ae73d`**（交接/报告/计划）；收尾回执提交随后（更新 push 结果，本文件所在提交）。`git push origin HEAD` 按用户收尾令执行，**只尝试一次：rc=128 `Recv failure: Connection was reset`，推送失败，远端未同步**（本地领先 origin 2+ 提交，不重试）。工作区除 `.claude/worktrees/` 未跟踪噪声外干净。
