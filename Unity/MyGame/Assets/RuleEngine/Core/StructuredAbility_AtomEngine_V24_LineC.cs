@@ -28,6 +28,26 @@ namespace RuleEngine
             // 线 C 在此注册（示例）：
             //   AtomComposerRegisterEntryFrame(LineCTrigger605FaithFrame.Instance);   // FrameKey = "trigger605_faith", Order = 100
             //   AtomComposerRegisterEntryFrame(LineCTrigger600SpiritStoneFrame.Instance);
+
+            // 会话506 · 线 C 付费触发帧首波（实现见 StructuredAbility_AtomComposer_LineC_PaidRows.cs / _PaidFrames.cs；不认卡号，按 truth 封闭形状通用解码）：
+            //   · 目标适配器 ta20_ca40_self：只认 chosenAbility==40 buffSelf 的 ta20 行（载体自己；不抢内置 ta30 / 线 B 形状）。
+            //   · 两个行原子：LineC.BuffSelfStats（ca40 bt1 addStats → Scb/TsbApplyAddStats）/ LineC.BuffSelfTrait（ca40 bt3 addTrait → TbApplyTrait）。
+            //     内置 Heal/AddStats/AddTrait 只认 ca20/ca30、对 ca40 返回 NotMine；线 A 三原子只认 ca10/ca130/ca0。
+            //   · 两个入口帧：trigger605_faith（信仰=门槛、够则生效、一分不扣）/ trigger600_spiritstone（先判余额≥tv → 唯一原语扣 tv → 再逐行结算）。
+            //     ParticipatesInTacticBodyCompile=false：不进 TryExecuteStructuredAtomTactic / 只读门 / 快照；只由真实付费触发入口（EffectResolver.FaithAbilityDeferred /
+            //     StructuredAbility_GatedTrait.ResolveSpiritGroupWithGatedTraitR2）调用。
+            AtomComposerRegisterTargetAdapter(LineCTa20Ca40SelfAdapter.Instance);      // Shape = "ta20_ca40_self"
+            AtomComposerRegisterHandler(LineCBuffSelfStatsHandler.Instance);          // Kind = "LineC.BuffSelfStats"
+            AtomComposerRegisterHandler(LineCBuffSelfTraitHandler.Instance);          // Kind = "LineC.BuffSelfTrait"
+            AtomComposerRegisterEntryFrame(LineCTrigger605FaithFrame.Instance);       // FrameKey = "trigger605_faith", Order = 100
+            AtomComposerRegisterEntryFrame(LineCTrigger600SpiritStoneFrame.Instance); // FrameKey = "trigger600_spiritstone", Order = 100
+
+            // 会话507 · 线 C 付费帧第二档（实现见 StructuredAbility_AtomComposer_LineC_Targets.cs；不认卡号，按 truth 封闭形状通用解码）：
+            //   · 目标适配器 ta10_enemy_random_crop：只认 chosenAbility==10 且 targetCriteria 为纯敌方·仅随从·maxTargets∈[1,16] 随机裁剪·method∈{0,4} 的封闭形（SOR12 形）；
+            //     筛选/裁剪/随机全部交唯一共享 ResolveUnitTargets（CommitRandom=rc.CommitRandom）。SOR36 形（无裁剪 maxTargets==0）仍由线 B 已注册的 ta10_allfiltered_clean 分类，本适配器不抢。
+            //   · 行原子沿用线 A 既有的 LineA.FixedDamage（其 ta10 闸只接受上面两个已注册干净适配器 + 各自封闭形）；本槽不新增 handler。
+            //   · 两个付费帧（trigger605_faith 等）的行白名单同步放开「ca10 + LineA.FixedDamage + 已注册干净 ta10 适配器」；SOR12/SOR36 整卡由 trigger605_faith 自然认领，其他行为逐字不变。
+            AtomComposerRegisterTargetAdapter(LineCTa10EnemyRandomCropAdapter.Instance); // Shape = "ta10_enemy_random_crop"
         }
     }
 }

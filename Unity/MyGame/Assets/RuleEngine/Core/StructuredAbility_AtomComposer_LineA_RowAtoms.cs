@@ -7,8 +7,12 @@
 //       本 handler 只收：ta30_chosen 点定单位目标；固定正整数 Normal（min==max>0、valueOptions=0、damageType=0）；
 //       修饰全中性（playersAffected/furtherMultiplier/chanceOfHappening/checkIfCasterInPlay 全 0、multiplier 严格缺席）；
 //       兄弟载荷 heal/buff/handBuff/manaBuff/summon 全中性（原版 ca10 不读它们；非中性残形留给旧 lane，本批不收）。
+//       🆕 会话507（线 C 付费帧第二档）：目标面另收两种「已注册干净 ta10 适配器 + 各自封闭 truth 形状」的单位行（仍要求上面全部载荷/修饰严格中性）：
+//         · 线 B 既有 `ta10_allfiltered_clean`（LineBTa10AllFilteredCleanAdapter）→ 仅敌方全池无裁剪封闭形（SOR36：enemyUnits=1、includeHero=includeMinions=includeRemnants=1、maxTargets=0/method=0、其余全中性）；
+//         · 线 C 新 `ta10_enemy_random_crop`（LineCTa10EnemyRandomCropAdapter）→ 仅敌方随从随机裁剪封闭形（SOR12：enemyUnits=1、includeMinions=1、其余池旗 0、maxTargets∈[1,16]、method∈{0,4}、其余全中性）。
+//         筛选/裁剪/抽签全在唯一共享 ResolveUnitTargets（maxTargets 随机裁剪由 ctx.GetRandomInt 无放回抽签）；本 handler ⛔ 不筛不裁不掷骰，其它 ta/未知适配器/非封闭形一律 Rejected。
 //       执行：每个存活目标一次 `Hurt(ctx, t, Amount, by+"·伤害", actingCard:null, deathType: DeathTypeOfSource(ctx,0), kind: DamageKind.Spell)`
-//       —— 与旧 v9/v11 固定伤害 lane 同参同唯一口，⛔ 不另写扣血；已死/离场目标跳过（同 v9/v11）。hits = 调用了 Hurt 的存活目标数。0 RNG。
+//       —— 与旧 v9/v11 固定伤害 lane 同参同唯一口（ta10 行同样逐目标同一调用，含残骸按原语自判），⛔ 不另写扣血；已死/离场目标跳过（同 v9/v11）。hits = 调用了 Hurt 的存活目标数。0 RNG（ta10 的随机裁剪 RNG 在预解阶段由 Resolver 消耗，不在执行阶段）。
 //   · LineA.Stun（ca130 Stun）：原版 PlayAbility case stun（`AbilityLogic.cs:1511` 起）
 //       对 possibleTargets 逐个 battleManager.AddStun(target, priority, checkIfCasterInPlay, thisCard, blockPlayerActions)，不读 damage/buff/概率/倍率。
 //       本 handler 只收：ta30_chosen 点定单位目标；修饰全中性；兄弟载荷 damage/heal/buff/handBuff/manaBuff/summon 全中性（只收无闸固定形）。
@@ -103,12 +107,82 @@ namespace RuleEngine
                 if (!AtomRowComposerHandBuffNeutral(lg.handBuff)) { why = "LineA.FixedDamage 兄弟 handBuff 非中性（ca10 不读；本批只收中性残形）"; return AtomRowDecodeOutcome.Rejected; }
                 if (!PilotTruthManaNeutral(lg.manaBuff)) { why = "LineA.FixedDamage 兄弟 manaBuff 非中性（ca10 不读；本批只收中性残形）"; return AtomRowDecodeOutcome.Rejected; }
                 if (!PilotTruthSummonNeutral(lg.summon)) { why = "LineA.FixedDamage 兄弟 summon 非中性（ca10 不读；本批只收中性残形）"; return AtomRowDecodeOutcome.Rejected; }
-                // 4) 目标：ta30_chosen 点定单位行（内置 ta30 适配器 shape；不接 ta10/ta110/ta90）。
+                // 4) 目标：ta30_chosen 点定单位行（内置 ta30 适配器 shape；旧行为逐字不变）；会话507 起另收两个已注册干净 ta10 适配器的封闭形（敌方全池无裁剪 / 敌方随从随机裁剪）。
+                //    不接 ta10 的其它筛选形、ta20/ta110/ta90/ta120…：非已证适配器/非封闭形一律 Rejected（交旧 lane/整卡不认领）。
                 var t = dc.Target;
-                if (t == null || t.Subject != AtomRowTargetSubject.Unit || t.Ta != 30 || !string.Equals(t.Shape, AtomRowComposerShapeTa30, StringComparison.Ordinal))
+                if (t == null || t.Subject != AtomRowTargetSubject.Unit)
                 { why = "LineA.FixedDamage 只收 ta30_chosen 点定单位目标行（当前 " + (t != null ? t.Subject + "/" + t.Shape + "/ta" + t.Ta : "null") + "）"; return AtomRowDecodeOutcome.Rejected; }
+                bool ta30Chosen = t.Ta == 30 && string.Equals(t.Shape, AtomRowComposerShapeTa30, StringComparison.Ordinal);
+                if (!ta30Chosen)
+                {
+                    string tw = LineAFixedDamageTa10TargetWhy(row, t);
+                    if (tw != null)
+                    {
+                        why = "LineA.FixedDamage 只收 ta30_chosen 点定单位目标行或已证 ta10 敌方池（ta10_allfiltered_clean·敌方全池无裁剪 / ta10_enemy_random_crop·敌方随从随机裁剪）（当前 " + (t != null ? t.Subject + "/" + t.Shape + "/ta" + t.Ta : "null") + "：" + tw + "）";
+                        return AtomRowDecodeOutcome.Rejected;
+                    }
+                }
                 row.Payload = new LineAFixedDamagePayload { Amount = d.minDamage, DamageType = d.damageType };
                 return AtomRowDecodeOutcome.Accepted;
+            }
+
+            /// <summary>会话507 · ca10 固定伤害的 ta10 目标闸（纯读）：只认「已注册的干净适配器实例 + shape 一致 + 该行 truth targetCriteria 满足对应封闭形」。
+            /// ⛔ 不筛候选、不裁剪、不掷骰；返回 null=接受，非 null=Rejected 原因。ta30 不走这里（旧路逐字保留）。</summary>
+            internal static string LineAFixedDamageTa10TargetWhy(AtomRowComposerRowPlan row, AtomRowTargetSpec t)
+            {
+                if (t == null || t.Ta != 10) return "ta=" + (t != null ? t.Ta : -1) + "∉{10,30}";
+                var c = row != null && row.Logic != null ? row.Logic.targetCriteria : null;
+                if (c == null) return "ta10 targetCriteria 缺席";
+                var adapter = row.TargetAdapter;
+                // ① 线 B 既有 clean 适配器（SOR36 形）：先复核线 B 自己的干净封闭闸，再钉 FixedDamage 专属的敌方全池精确旗标形（任一叶子改写即离开封闭形）。
+                if (ReferenceEquals(adapter, LineBTa10AllFilteredCleanAdapter.Instance))
+                {
+                    if (!string.Equals(t.Shape, LineBShapeTa10AllFilteredClean, StringComparison.Ordinal)) return "适配器实例与 shape=" + (t.Shape ?? "null") + " 不一致";
+                    string cw = LineBTa10CleanCriteriaWhy(c);
+                    if (cw != null) return "ta10_allfiltered_clean truth 形状不成立：" + cw;
+                    return LineAFixedDamageTa10EnemyAllCriteriaWhy(c);
+                }
+                // ② 线 C 新适配器（SOR12 形）：与适配器 TryClassify 同一份封闭形判定（随机裁剪档）。
+                if (ReferenceEquals(adapter, LineCTa10EnemyRandomCropAdapter.Instance))
+                {
+                    if (!string.Equals(t.Shape, LineCPaidShapeTa10EnemyRandomCrop, StringComparison.Ordinal)) return "适配器实例与 shape=" + (t.Shape ?? "null") + " 不一致";
+                    return LineCPaidTa10EnemyRandomCropCriteriaWhy(c);
+                }
+                return "ta10 目标适配器不是已注册的干净适配器（" + (adapter != null ? adapter.Shape ?? "null" : "null") + "）";
+            }
+
+            /// <summary>会话507 · FixedDamage 专属 ta10 敌方全池封闭形（SOR36 truth 实读：敌方督军+随从+残骸全体 · 无裁剪 · 无任何筛选）。
+            /// 在 LineBTa10CleanCriteriaWhy 之上把池旗/排除旗钉成精确值 ⇒ 任意单叶改写都离开封闭形。返回 null=符合。</summary>
+            internal static string LineAFixedDamageTa10EnemyAllCriteriaWhy(CardAbilitiesTruth.CriteriaDto c)
+            {
+                if (c == null) return "targetCriteria 缺席";
+                if (c.targetsAffected != 10) return "targetsAffected=" + c.targetsAffected + "≠10";
+                if (c.friendlyUnits != 0) return "friendlyUnits=" + c.friendlyUnits + "≠0（只收纯敌方池）";
+                if (c.enemyUnits != 1) return "enemyUnits=" + c.enemyUnits + "≠1";
+                if (c.includeHero != 1) return "includeHero=" + c.includeHero + "≠1（敌方全池形须含督军）";
+                if (c.includeMinions != 1) return "includeMinions=" + c.includeMinions + "≠1（敌方全池形须含随从）";
+                if (c.includeRemnants != 1) return "includeRemnants=" + c.includeRemnants + "≠1（敌方全池形须含残骸）";
+                if (c.includeSpells != 0) return "includeSpells=" + c.includeSpells + "≠0";
+                if (c.includeWhispers != 0) return "includeWhispers=" + c.includeWhispers + "≠0";
+                if (c.includeWeapons != 0) return "includeWeapons=" + c.includeWeapons + "≠0";
+                if (c.includeHeroParts != 0) return "includeHeroParts=" + c.includeHeroParts + "≠0";
+                if (c.includeSelf != 0) return "includeSelf=" + c.includeSelf + "≠0";
+                if (c.excludeNotSelf != 0) return "excludeNotSelf=" + c.excludeNotSelf + "≠0";
+                if (c.excludeSimilarCards != 0) return "excludeSimilarCards=" + c.excludeSimilarCards + "≠0";
+                if (c.excludeTargetted != 0) return "excludeTargetted=" + c.excludeTargetted + "≠0";
+                if (c.excludeFriendlyHero != 0) return "excludeFriendlyHero=" + c.excludeFriendlyHero + "≠0";
+                if (c.excludeEnemyHero != 0) return "excludeEnemyHero=" + c.excludeEnemyHero + "≠0";
+                if (c.chosenArmy != 0 || c.armyFilter != 0 || c.keywordFilter != 0 || c.excludeRace != 0 || c.traitsFilter != 0 || c.excludeTrait != 0) return "阵营/关键词/特性筛选非零";
+                if (c.conditionsFilter != 0 || c.excludeCondition != 0) return "条件格非零（conditionsFilter=" + c.conditionsFilter + " excludeCondition=" + c.excludeCondition + "）";
+                if (c.attackFilter != 0 || c.attackFilterOption != 0 || c.currentHealthFilter != 0 || c.currentHealthFilterOption != 0 || c.manaCostFilter != 0 || c.manaCostFilterOption != 0 || c.rarityFilter != 0 || c.rarityFilterOption != 0) return "数值筛选非零";
+                if (c.spellType != 0 || c.selectFromChooseResolution != 0) return "spellType/selectFromChooseResolution 非零";
+                if (c.filterSpecificCards != null && c.filterSpecificCards.Length > 0) return "filterSpecificCards 非空";
+                if (c.excludeEnchantments != null && c.excludeEnchantments.Length > 0) return "excludeEnchantments 非空";
+                if (c.playerTurn != 0 || c.countOptions != 0 || c.triggerIf != 0 || c.referenceValue != 0) return "BoardCriteria 标量非零";
+                if (c.countCriteria != null && !TruthCriteriaAbsent(c.countCriteria.ToCriteriaDto())) return "countCriteria 非中性";
+                if (c.maxTargets != 0) return "maxTargets=" + c.maxTargets + "≠0（无裁剪全池形）";
+                if (c.targetSelectMethod != 0) return "targetSelectMethod=" + c.targetSelectMethod + "≠0（无裁剪全池形）";
+                return null;
             }
 
             internal override string RuntimeProjectionWhy(AtomRowProjectionContext pc)
@@ -121,6 +195,10 @@ namespace RuleEngine
                 var p = (LineAFixedDamagePayload)ec.Step.Payload;
                 var ctx = ec.Ctx; var targets = ec.Targets; string by = ec.By;
                 int stepHits = 0; int deadSkipped = 0;
+                // 日志只读标注（不改施加/计数）：ta30 行文案与旧版逐字相同；ta10 行标明目标适配器形状（随机裁剪 RNG 已在预解由 Resolver 消耗）。
+                bool ta10Pool = ec.Step != null && ec.Step.Target != null && ec.Step.Target.Ta == 10;
+                string ta30OrTa10 = ta10Pool ? ("ta10 敌方池·" + (ec.Step.TargetShape ?? "?")) : "ta30_chosen";
+                string targetMode = ta10Pool ? ("ta10 敌方池 · 适配器 " + (ec.Step.TargetShape ?? "?")) : "ta30_chosen 点定目标";
                 for (int k = 0; k < targets.Count; k++)
                 {
                     var t = targets[k];
@@ -133,12 +211,12 @@ namespace RuleEngine
                     }
                     int hp0 = t.Health, mhp0 = t.MaxHealth;
                     bool wasRemnant = t.IsRemnant;
-                    // 唯一伤害口：参数与旧 v9/v11 固定伤害 lane 逐项相同（actingCard=null 战术来源、deathType=DeathTypeOfSource(ctx,0)、kind=Spell）。
+                    // 唯一伤害口：参数与旧 v9/v11 固定伤害 lane 逐项相同（actingCard=null 战术来源、deathType=DeathTypeOfSource(ctx,0)、kind=Spell）。ta10 行同一调用不变。
                     Hurt(ctx, t, p.Amount, by + "·伤害", actingCard: null, deathType: DeathTypeOfSource(ctx, 0), kind: DamageKind.Spell);
                     stepHits++;
-                    ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca10 doDamage 固定 " + p.Amount + " 点 Normal（ta30_chosen 点定目标 · vo0 不掷骰" + (wasRemnant ? " · 残骸" : "") + "）⇒ 唯一原语 Hurt(amount=" + p.Amount + ", actingCard=null, deathType=DeathTypeOfSource(ctx,0), kind=Spell, source=\"" + by + "·伤害\") HP " + hp0 + "/" + mhp0 + "→" + t.Health + "/" + t.MaxHealth + (t.IsAlive ? "" : " ☠") + "（存活 " + (t.IsAlive ? 1 : 0) + "）");
+                    ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca10 doDamage 固定 " + p.Amount + " 点 Normal（" + targetMode + " · vo0 不掷骰" + (wasRemnant ? " · 残骸" : "") + "）⇒ 唯一原语 Hurt(amount=" + p.Amount + ", actingCard=null, deathType=DeathTypeOfSource(ctx,0), kind=Spell, source=\"" + by + "·伤害\") HP " + hp0 + "/" + mhp0 + "→" + t.Health + "/" + t.MaxHealth + (t.IsAlive ? "" : " ☠") + "（存活 " + (t.IsAlive ? 1 : 0) + "）");
                 }
-                ctx.Log(by + "：ca10 doDamage 固定 " + p.Amount + " 点 Normal（LineA.FixedDamage · ta30_chosen · vo0/damageType0 · 无概率无倍率 · 兄弟载荷只入闸不施加）⇒ 目标 " + targets.Count + " 个 · 命中(调用 Hurt) " + stepHits + " · 已死跳过 " + deadSkipped + "；计数[" + AtomRowComposerCountersText() + "]");
+                ctx.Log(by + "：ca10 doDamage 固定 " + p.Amount + " 点 Normal（LineA.FixedDamage · " + ta30OrTa10 + " · vo0/damageType0 · 无概率无倍率 · 兄弟载荷只入闸不施加）⇒ 目标 " + targets.Count + " 个 · 命中(调用 Hurt) " + stepHits + " · 已死跳过 " + deadSkipped + "；计数[" + AtomRowComposerCountersText() + "]");
                 return stepHits;
             }
         }

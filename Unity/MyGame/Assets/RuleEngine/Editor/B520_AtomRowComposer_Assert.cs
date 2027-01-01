@@ -27,7 +27,10 @@ public static class B520_AtomRowComposer_Assert
     const string IdE01 = "e01e8e933ad574b44bce5473ae486667";
     const string IdShallKnowNoFear = "481a554f4bcaf124681916a2854e775d";
     static readonly string[] Ids = { IdTl43, IdAsh50, IdTl45, IdUm42 };
-    static readonly string[] IdsSorted = { IdAsh50, "BL44", "EC37", "TAU45", IdTl43, IdTl45, IdUm42 };   // 会话505：原内置四卡＋并行线 A（EC37/TAU45）与线 B（BL44）自然新增认领
+    // 会话505：原内置四卡＋并行线 A（EC37/TAU45）与线 B（BL44）自然新增认领（7 卡）。
+    // 会话506 最小原位适配：线 B 条件格（243 isPraying）闭合后 SOR75 由 v23 整卡认领（2 行）；线 A2 RemoveTrait 闭合后 SAU43 由 v23 整卡认领（3 行）⇒ 期望集合 7 卡 → 9 卡；仍精确认领集合硬钉，条数/行为断言不变。
+    // 会话507 最小原位适配：内置 ca20/ca30 休眠残块封闭闸放开后，UM54 Light Cover（ca30 bt1/ca30 bt3 两行，同行休眠 handBuff+manaBuff）由 v23 整卡自然认领 ⇒ 期望集合 9 卡 → 10 卡；仍精确认领集合硬钉。
+    static readonly string[] IdsSorted = { IdAsh50, "BL44", "EC37", "SAU43", "SOR75", "TAU45", IdTl43, IdTl45, IdUm42, "UM54" };
 
     // ── 计数访问器（全部只读 v23 自有计数；旧计数仅作 delta 对照）──────────────────────────────────────────
     static int Runs { get { return RuleCore.StructuredAtomRowComposerRunsForTest; } }
@@ -220,7 +223,9 @@ public static class B520_AtomRowComposer_Assert
             if (RuleCore.StructuredAtomOwnsRowComposerTacticForTest(pool[i])) { laneCount++; laneIds.Add(pool[i].Id); }
         }
         laneIds.Sort(StringComparer.Ordinal);
-        R.Ok(laneCount == 7 && string.Join(",", laneIds.ToArray()) == string.Join(",", IdsSorted), "data.pool.exactClaimSet.onlyASH50_TL43_TL45_UM42", "n=" + laneCount + " ids=" + string.Join(",", laneIds.ToArray()));
+        // 会话506 最小原位适配：laneCount 7→9（+SOR75 Devout Serenity 条件格 cond243 闭合、+SAU43 Solar Pulse RemoveTrait 闭合）；其余期望与断言强度不变。
+        // 会话507 最小原位适配：laneCount 9→10（+UM54 Light Cover：ca30 行休眠 handBuff/manaBuff 封闭残形入闸、运行期 Buffs 旁表镜像审计）；仍精确硬钉。
+        R.Ok(laneCount == 10 && string.Join(",", laneIds.ToArray()) == string.Join(",", IdsSorted), "data.pool.exactClaimSet.onlyASH50_TL43_TL45_UM42", "n=" + laneCount + " ids=" + string.Join(",", laneIds.ToArray()));
         R.Ok(AllZero(Now()), "data.poolScan.noCountersNoDrift", KD(Now(), Now()));
         // ② 逐卡：只 v23 认领；旧 v1–v22 谓词/专用快照全拒；快照恰 1 条
         foreach (var id in Ids)
@@ -294,7 +299,7 @@ public static class B520_AtomRowComposer_Assert
             new[] { IdMasterOfBattle, "random damage{3..5,type5,vo8}+doNotStack+unmapped trait1280; single row" },
             new[] { "BL39", "single logic row (left to existing single-atom lane)" },
             new[] { "38871853fabb5244d8148766829230cd", "Refuse to Yield: multiplier + meleeAttackValueOptions=80 + doNotStack on row1; dormant buff doNotStack on row0" },
-            new[] { "UM54", "Light Cover: handBuff+manaBuff on both rows" },
+            // 会话507：UM54 Light Cover 已由 ca30 休眠残块封闭闸（handBuff 手牌减费残形 + manaBuff amt1/friendly1/refill1）整卡认领 ⇒ 从「真实异形拒认」清单移出（正例/负例矩阵见 B526）；条数与强度不变。
             new[] { "UM73", "Oath of Moment: buffType12 enchantment + effectText" },
             new[] { "BL74", "buffType15 enchantment" },
             new[] { "GSC53", "Enhanced Aggression: buffType12 enchantment + effectText" },
@@ -629,7 +634,8 @@ public static class B520_AtomRowComposer_Assert
         TruthDriftCase(R, pool, "TL43.chanceOfHappeningInjected50", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.chanceOfHappening; lg.chanceOfHappening = 50; return delegate { lg.chanceOfHappening = o; }; });
         TruthDriftCase(R, pool, "TL43.checkIfCasterInPlayInjected", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[0]; var o = lg.checkIfCasterInPlay; lg.checkIfCasterInPlay = 1; return delegate { lg.checkIfCasterInPlay = o; }; });
         TruthDriftCase(R, pool, "TL43.multiplierInjected", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.multiplier; lg.multiplier = new CardAbilitiesTruth.CriteriaDto { targetsAffected = 10, enemyUnits = 1, includeHero = 1, includeMinions = 1 }; return delegate { lg.multiplier = o; }; });
-        TruthDriftCase(R, pool, "TL43.damageInjected", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[0]; var o = lg.damage; lg.damage = new CardAbilitiesTruth.DamageDto { minDamage = 1, maxDamage = 1, damageType = 0, valueOptions = 0 }; return delegate { lg.damage = o; }; });
+        // 会话507 最小原位适配：固定正等值 Normal vo0 的休眠 damage 残形已被封闭闸放行（B526 钉其 Drift+1 零执行）；本条改用不在封闭族的区间 damage{1..2} 继续钉「非封闭休眠残块仍静默拒认、零 Drift 零计数」。
+        TruthDriftCase(R, pool, "TL43.damageInjected", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[0]; var o = lg.damage; lg.damage = new CardAbilitiesTruth.DamageDto { minDamage = 1, maxDamage = 2, damageType = 0, valueOptions = 0 }; return delegate { lg.damage = o; }; });
         TruthDriftCase(R, pool, "TL43.handBuffInjected", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.handBuff; lg.handBuff = new CardAbilitiesTruth.HandBuffDto { limitedUses = 1, numberOfUses = 1 }; return delegate { lg.handBuff = o; }; });
         TruthDriftCase(R, pool, "TL43.manaBuffInjected", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.manaBuff; lg.manaBuff = new CardAbilitiesTruth.ManaBuffDto { manaAmount = 1, friendlyPlayer = 1 }; return delegate { lg.manaBuff = o; }; });
         TruthDriftCase(R, pool, "TL43.summonInjected", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.summon; lg.summon = new CardAbilitiesTruth.SummonDto { unitsToSummon = new[] { "B520_DRIFT" } }; return delegate { lg.summon = o; }; });

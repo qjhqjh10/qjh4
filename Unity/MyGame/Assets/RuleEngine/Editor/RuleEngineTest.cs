@@ -7516,7 +7516,9 @@ public static partial class RuleEngineTest
             foreach (var c in ctx.Players[0].Hand)
                 if (c.Card.Subtype == "Combat Elixir" || c.Card.Subtype == "Elixir") elixirs++;
             Check(elixirs, 3, "造出来的 3 张都是战斗药剂");
-            CheckTrue(ctx.Events.Exists(e => e.Contains("造了 3 张")), "日志里说了造了 3 张");
+            // 会话507 最小原位适配：Mercurial Host（EC52）已由结构化 ca100 多模板随机池 owner（B528）整卡接管，旧文本「造了 3 张」不再出现；
+            // 改断言新 owner 的显式汇总日志（仍要求如实记账造出张数，不静默）。
+            CheckTrue(ctx.Events.Exists(e => e.Contains("B528·ca100多模板·EC52") && e.Contains("新实例进手 3 张")), "日志里说了造了 3 张（结构化 ca100 多模板 owner 汇总日志明说新实例进手 3 张）");
 
             // **同种子必须造出同样的牌**（对局可复现是硬要求）
             var ctx2 = BattlePool(new[] { mercurial }, new[] { Unit("X", 1, 1, 5) }, pool,
@@ -7575,9 +7577,11 @@ public static partial class RuleEngineTest
             ToP1Turn(noPoolCtx, 3);
             int h = noPoolCtx.Players[0].Hand.Count;
             RuleCore.PlayTactic(noPoolCtx, 0, HandIdx(noPoolCtx, 0, "Mercurial Host"), -1);
-            Check(noPoolCtx.Players[0].Hand.Count, h - 1, "没卡池 → 一张都没造出来");
-            CheckTrue(noPoolCtx.Events.Exists(e => e.Contains("没有卡池")),
-                      "没卡池 → 日志里明说原因（不静默失败）");
+            // 会话507 最小原位适配：EC52 已由结构化 ca100 多模板 owner 接管——它的模板池来自 truth 固定模板表（原版 unitsToSummon），不依赖 ctx 卡池；
+            // 无卡池的合成对局里仍按原版模板池造 3 张并写结构化汇总日志（旧文本路的「没有卡池」降级不再经过）。如实断言新行为，不静默。
+            Check(noPoolCtx.Players[0].Hand.Count, h - 1 + 3, "没卡池 → 结构化 ca100 多模板 owner 仍按 truth 固定模板池造出 3 张（不依赖 ctx 卡池）");
+            CheckTrue(noPoolCtx.Events.Exists(e => e.Contains("B528·ca100多模板·EC52") && e.Contains("新实例进手 3 张")),
+                      "没卡池 → 结构化 owner 汇总日志如实记账（新实例进手 3 张；旧文本「没有卡池」不再出现）");
         }
     }
 
@@ -18135,9 +18139,11 @@ public static partial class RuleEngineTest
             Check(u.Armor, 0, "★ 信仰 0 ⇒ 门槛 2 那条不生效（护甲仍是 0）");
             Check(u.Attack, 5, "……门槛 4 那条也不生效");
             Check(ctx.Players[0].Faith, 0, "……信仰也没被扣成负数");
-            CheckTrue(HasLog(ctx, "信仰不足 2") && HasLog(ctx, "信仰不足 4"),
-                      "★ **如实报出来**（战斗日志里那两条「信仰不足 N」）—— 静默失败是本工程的红线"
-                      + "（`unresolved` 那两行由 `ResolveOneCore` 写，末尾 `ReportUnresolved` 汇总）");
+            // 会话506 最小原位适配：Canoness（SOR23）两条 trigger605 付费 ability 由结构化付费帧 `trigger605_faith` 整组认领（线 C，通用形状非逐卡白名单）；
+            // 信仰不足时仍**如实报出来**且更严（认领但零效果、零扣费、旧文本不补跑）—— 断言点从旧文本路的「信仰不足 N」改为新帧的显式门槛拒绝日志。
+            CheckTrue(HasLog(ctx, "[PaidFrame605]·SOR23") && HasLog(ctx, "未达门槛（2 条 ability 全 Reject）"),
+                      "★ **如实报出来**（付费帧日志：`PaidFrame605·SOR23` 两条 605 ability 全 Reject、未达信仰门槛）—— 静默失败是本工程的红线"
+                      + "（结构化付费帧认领后旧文本 `ResolveOneCore` 的「信仰不足」两行不再出现，改由帧逐条记账并写拒绝日志）");
         }
         {
             // 🔴 门槛是 `>=` 不是 `>`：`Crusader` 的 `3 ☀:` 在信仰**正好 3** 时必须生效

@@ -9316,7 +9316,8 @@ namespace RuleEngine
         {
             if (ctx == null || unit == null || unit.Card == null || ctx.IsOver) return;
             var ops = unit.Card.SpiritOps;
-            if (ops == null || ops.Count == 0) return;
+            // 🆕 会话506 · 线 C：旧正文解析不出 ops 时，只要 truth 是单位 trigger600 付费帧形状也照常入队（Deferred → 旧 R2→GSB→线 C 付费帧）；非付费帧逐字不变。
+            if ((ops == null || ops.Count == 0) && !LineCPaidTruthHasTrigger(unit.Card, 600)) return;
             if (ctx.EffectChain >= BattleContext.MaxEffectChain)
             {
                 ctx.Log($"效果链已达 {BattleContext.MaxEffectChain} 层，{unit.Name} 的灵魂石能力不再结算");
@@ -9374,7 +9375,8 @@ namespace RuleEngine
         public static void ResolveSpiritAbilityForced(BattleContext ctx, int owner, UnitState unit)
         {
             if (ctx == null || unit == null || unit.Card == null || ctx.IsOver) return;
-            if (unit.Card.SpiritOps == null || unit.Card.SpiritOps.Count == 0) return;
+            // 🆕 会话506 · 线 C：强制免付档同样要能到 trigger600 付费帧（旧正文解析失败也可入队；免付语义由 ctx.SuppressCostDepth 在帧内保真）。
+            if ((unit.Card.SpiritOps == null || unit.Card.SpiritOps.Count == 0) && !LineCPaidTruthHasTrigger(unit.Card, 600)) return;
             // 🔴 2026-10-21（`T03·c` 批 B 接线）：**免付那一档必须跟队列动作一起走** ——
             //   `SuppressCostDepth` 若留在调用方，入队后立刻会 `--` 回来，队列体跑的时候
             //   就变成「照常收费」了（静默多扣钱）。⇒ 整段包进队列体。
@@ -9495,7 +9497,8 @@ namespace RuleEngine
         {
             if (ctx == null || unit == null || unit.Card == null || ctx.IsOver) return;
             var ops = unit.Card.FaithOps;
-            if (ops == null || ops.Count == 0) return;
+            // 🆕 会话506 · 线 C：旧正文解析不出 ops 时，只要 truth 是单位 trigger605 付费帧形状也照常入队（Deferred → 线 C 付费帧）；非付费帧逐字不变。
+            if ((ops == null || ops.Count == 0) && !LineCPaidTruthHasTrigger(unit.Card, 605)) return;
             if (ctx.EffectChain >= BattleContext.MaxEffectChain)
             {
                 ctx.Log($"效果链已达 {BattleContext.MaxEffectChain} 层，{unit.Name} 的信仰能力不再结算");
@@ -9522,6 +9525,20 @@ namespace RuleEngine
                                          IReadOnlyList<EffectOp> ops)
         {
             ctx.EffectChain++;
+            // 🆕 会话506 · 线 C 付费触发帧（trigger605 UseFaith）：在旧 ResolveFaithGroupsUnderSink 之前先问新帧（旧正文 ops 解析失败也到得了）。
+            //   认领（Rejected=认领但零效果 / Executed=逐 ability 门槛通过即施加、信仰一分不扣）⇒ 整卡结构化接管、旧文本 FaithOps 不跑；
+            //   未命中/Unsupported ⇒ 原样落回下面的旧 ResolveFaithGroupsUnderSink（非本帧卡逐字不变）。
+            //   表现事件：与旧路同粒度，仍由既有 EmitFaithAbilityUseTriggers 发（单组老行为 AbilityIndex=-1；多组按门槛配下标）。
+            LineCPaidExecutionResult lineCFaith = LineCPaidTryExecuteFaith(ctx, owner, unit);
+            if (lineCFaith != null && lineCFaith.Claimed)
+            {
+                ctx.EffectChain--;
+                if (lineCFaith.ActivatedFaithGroups.Count > 0)
+                    EmitFaithAbilityUseTriggers(ctx, unit.Card, owner, unit, lineCFaith.ActivatedFaithGroups, lineCFaith.FaithScratches);
+                if (ctx.IsOver) return;
+                Auras.Recompose(ctx);
+                return;
+            }
             // 🔴 2026-11-04（B141 · W9b · SAN-04 残余②）：**逐组先算后贴** —— 每组用自己的 ops 结算｜✅ 已复刻（2026-11-04 · B141 · TriggerAbilities.c:59/207/231）
             //   （各自 `targetCriteria` 选目标），结算时把该组第一个目标记进 scratch，发真事件后抄回去
             //   （判据 `RawCardScript__TriggerAbilities.c:59/207/231`：逐条 ability 各自 GetTargets → PlayAnim）。

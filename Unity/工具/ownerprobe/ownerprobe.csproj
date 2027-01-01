@@ -66,6 +66,12 @@
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B520_AtomRowComposer_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B521_AtomRowComposerLineA_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B522_AtomRowComposerLineB_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B523_AtomRowComposerLineBConditions_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B524_AtomRowComposerLineC_PaidFrames_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B525_AtomRowComposerLineA2_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B526_AtomRowComposerDormantPolicy_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B527_AtomRowComposerLineC_PaidDamage_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B528_ChoiceD2aMultiTemplate_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B513_AtomCostReduce_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B514_AtomControl_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B482_Gsc45_Assert.cs" />

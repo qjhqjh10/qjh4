@@ -1058,7 +1058,7 @@ public static class B498_AtomBuffOnlyTimed_Assert
             R.Ok(Get(pool, units[i]) != null && !claimedT && firedT == 0 && ZeroCounts() && (Rich(chosen) + " || " + Rich(veh) + " || " + Rich(foe)) == sig && ctx.RandomNumbersIndex == ri0, "neg.tacticEntry.rejectsNonTacticUnit." + units[i], "claimed=" + claimedT + " fired=" + firedT + " " + Counters());
         }
         // (c) 邻形/限时邻形/其它 owner 的卡：v7 不认领（全部经 probe 预核 atom 未收编）。
-        string[] neighbors = { "GOF100", "BL39", "BL40", "SOR46", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "ASH39", "GOF85", "ASH63", "SAU43", "GOF36", "GOF43",
+        string[] neighbors = { "GOF100", "BL39", "BL40", "SOR46", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "ASH39", "GOF85", "ASH63", "GOF99", "GOF36", "GOF43",
             "GOF52", "SW56", "GSC45", "GOF4", "TAU42", "GOF60", "DA24", "AM67", "UM72" };
         for (int i = 0; i < neighbors.Length; i++)
         {

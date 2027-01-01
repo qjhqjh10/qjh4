@@ -758,7 +758,7 @@ public static class B503_AtomPositiveStats_Assert
         {
             "BL39", "BL40", "GOF4", "GOF74", "GOF85", "TL68", "UM80", "SOR54", "SOR56", "ASH64", "33eabec155f628440a426a4ba480ec24",
             "AM14", "AM37", "EC23", "EC56", "EC57", "DA70", "SAU32", "SAU4", "SOR19", "SOR7", "TAU70", "TL15", "TL75", "UM3", "GOF12", "GOF82", "TAU34", "GOF17", "GSC32", "BL12",
-            "GOF100", "UM37", "SOR8", "SOR46", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "ASH39", "GOF34", "ASH63", "SAU43", "GOF36", "GOF43",
+            "GOF100", "UM37", "SOR8", "SOR46", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "ASH39", "GOF34", "ASH63", "GOF99", "GOF36", "GOF43",
             "GOF52", "SW56", "GSC45", "GSC72", "TAU42", "GOF60", "DA24", "AM67", "UM72",
         };
         for (int i = 0; i < neighbors.Length; i++)

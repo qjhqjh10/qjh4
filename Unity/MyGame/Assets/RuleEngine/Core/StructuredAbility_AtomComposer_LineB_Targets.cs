@@ -1,4 +1,5 @@
 // StructuredAbility_AtomComposer_LineB_Targets.cs — 会话505 · 线 B「目标面」扩展 I：ta120 friendlyHero ＋ ta10 allFiltered（干净封闭形）
+//   🆕 会话506：ta10 条件格封闭白名单放开 { conditionsFilter==243 isPraying（UnitConditions） 且 excludeCondition∈{0,1} }（LineBTargetConditionWhy）⇒ SOR75 Devout Serenity 1 卡 2 行由 v23 整卡认领；其它筛选格/未证条件值不放宽。
 //
 // ── 这是什么（只做目标适配器；⛔ 不改内置 handler / 帧 / 内核 / RNG / 到期器）────────────────────────────────────
 //   把内置三原子（Heal ca20 固定 / AddStats ca30 bt1 正增量 / AddTrait ca30 bt3 已映射 trait）的可达目标面从「纯 ta30 点定」
@@ -17,14 +18,17 @@
 //     excludeFriendlyHero/excludeEnemyHero ∈{0,1}；includeWeapons/includeHeroParts=0（原版死字段，严格收 0）；
 //     chosenArmy/armyFilter/keywordFilter/excludeRace/traitsFilter/excludeTrait=0（这些筛选族依赖候选当前关键词/特性/阵营或未登记值映射，本步未逐族实读+动态对拍其
 //     Matches 三值是否恒确定：如 traitsFilter 未登记值会回 null ⇒ Resolver 整条 Indeterminate；故本步只收中性，B2 再按族证明后放开）；
-//     conditionsFilter=excludeCondition=0（内置帧 ⑦ 只允许 unitConditions 的评分元数据行；truth 带条件行的卡必被帧投影判 Drift，见下）；
+//     conditionsFilter/excludeCondition：🆕 会话506 起只放开封闭白名单 { conditionsFilter==243 isPraying 且 excludeCondition∈{0,1} }
+//       （`LineBTargetConditionWhy`；Resolver `TargetCriteriaEval.Matches` 第 ⑧ 步 → `ConditionEval.MeetsUnit` case 243 读 `u.Prayed` 恒确定、不回 null）；
+//       其余条件值一律 NotMine（未证恒确定）；conditionsFilter=0 且 excludeCondition≠0 也 NotMine；
 //     maxTargets=0、targetSelectMethod=0（随机/确定性裁剪留 B2；本步不掷骰）；四组数值筛选全 0；spellType=0；selectFromChooseResolution=0；
 //     filterSpecificCards/excludeEnchantments 缺席或空；countCriteria 缺席/严格中性；playerTurn/countOptions/triggerIf/referenceValue=0。
 //     任一不合 ⇒ TryClassify 返回 false（NotMine）：整卡在帧解码阶段静默不认领，零计数零 Drift 零状态，旧路照常。
 //   已知限制（如实记录，交主对话裁定，⛔ 不在线 B 破槽）：
-//     · 内置帧 `AtomTrigger0TacticFrame.RuntimeProjectionWhy` ⑦ 把卡级 unitConditions 里非评分元数据的行（role=target 的 conditionsFilter 投影行）
-//       判为「疑执行闸漂移」。因此 truth 带 conditionsFilter/excludeCondition 的战术（如 SOR75 cond243 isPraying、SOR46 cond40 damaged）
-//       即使 ca/载荷/ta 都合，也会被帧投影拒认记 Drift —— 故本适配器在 TryClassify 就把条件格非零列为 NotMine（零 Drift），不半执行。
+//     · 条件投影闸已由会话506 扩开：内置帧 `AtomTrigger0TacticFrame.RuntimeProjectionWhy` ⑦ 在保留评分元数据放行的同时，对 role=target 条件行
+//       按 truth `targetCriteria.conditionsFilter/excludeCondition` 投影逐行双向核对（`AtomRowComposerRuntimeTargetConditionsWhy`），吻合才放行。
+//       SOR75（ta10 友方 H+M；row0 AddTrait shield 永久；row1 Heal 3 只对 cond243 isPraying 的友方）因此整卡被 v23 认领。
+//       SOR46 row1 仍为 ta90（本线未注册）⇒ 整卡 NotMine 零 Drift。
 //     · ta20 self 不注册：内置三 handler 只认 ca20/ca30（ca40 buffSelf 不被内置 AddStats 接受）；内置帧只收 cardType20 战术，
 //       ta20 要 ThisCard=在场 UnitState，战术正文没有这样的载体（原版 thisCard=打出的战术牌 RawCard 本身，不是棋盘单位）
 //       ⇒ 传 ThisCard=null 只会 InvalidRequest；传督军冒充 self 是错的。且全 truth 无一条 builtin 可解码的 ta20 行。
@@ -148,10 +152,11 @@ namespace RuleEngine
             if (c.excludeRace != 0) return "excludeRace=" + c.excludeRace + "≠0（本步只收无关键词筛选的干净形）";
             if (c.traitsFilter != 0) return "traitsFilter=" + c.traitsFilter + "≠0（本步只收无特性筛选的干净形）";
             if (c.excludeTrait != 0) return "excludeTrait=" + c.excludeTrait + "≠0（本步只收无特性筛选的干净形）";
-            // 条件格：truth 的 conditionsFilter/excludeCondition 在运行期投影为卡级 unitConditions(role=target) 行；内置帧 ⑦ 只放行评分元数据，
-            // 这类卡会被帧运行期投影判 Drift。故形状层 NotMine（零 Drift、不半执行），留待主对话扩帧条件投影后由其 consumer 放开。
-            if (c.conditionsFilter != 0) return "conditionsFilter=" + c.conditionsFilter + "≠0（内置帧运行期投影不接受 conditions 行，本步拒认）";
-            if (c.excludeCondition != 0) return "excludeCondition=" + c.excludeCondition + "≠0（同上，本步拒认）";
+            // 条件格（会话506 线 B · SOR75）：truth 的 conditionsFilter/excludeCondition 运行期投影为 unitConditions(role=target) 行，
+            // 内置帧 ⑦ 已改为按 truth 投影逐行双向核对后放行该类行。这里只放开「已实读 Resolver TargetCriteriaEval.Matches → ConditionEval
+            // 在 ta10 预解上下文里能确定性判、不回 Indeterminate」的条件值（封闭集合 {243 isPraying}，见 LineBTargetConditionWhy）；其余未证值继续 NotMine。
+            string condWhy = LineBTargetConditionWhy(c.conditionsFilter, c.excludeCondition);
+            if (condWhy != null) return condWhy;
             // 裁剪两格：maxTargets>0 的随机/确定性裁剪（RNG 时机/次数）留 B2；本步只收不裁剪的干净形（零 RNG）。
             if (c.maxTargets != 0) return "maxTargets=" + c.maxTargets + "≠0（裁剪留 B2，本步只收 maxTargets==0）";
             if (c.targetSelectMethod != 0) return "targetSelectMethod=" + c.targetSelectMethod + "≠0（裁剪留 B2）";
@@ -175,5 +180,29 @@ namespace RuleEngine
         }
 
         static bool LineBIsFlag01(int v) { return v == 0 || v == 1; }
+
+        /// <summary>线 B ta10 干净形本批唯一放行的非零条件值：`UnitConditions.isPraying = 243`（SOR75 row1）。</summary>
+        internal const int LineBTa10CondIsPraying = 243;
+
+        /// <summary>ta10 干净形的条件格封闭白名单（纯函数；返回 null=放行，非 null=NotMine 原因）。只做形状归属，不求值、不掷骰。
+        /// 实读依据（Core/ConditionEval.cs `Match` switch；由 TargetCriteriaEval.Matches 第 ⑧ 步 `ConditionEval.MeetsUnit(ctx, candidate, cond, ex)` 调用）：
+        ///   · 243 isPraying（case 243，原版 `MeetsConditionCriteria.c:294-297` 读 `isPraying(+0x67)`）：候选恒为非 null 的在场 UnitState ⇒ `return u.Prayed;`
+        ///     是 bool 状态位，恒返回 true/false 永不 null；取反只在 Meets 出口做一次（`exclude ? !match : match`）⇒ excludeCondition∈{0,1} 同样恒确定。
+        ///   · 其余条件值本批一律 NotMine（未证「恒确定」）：
+        ///       - 40 damaged 读 EnoughPendingHealingToFull(ctx,u)（待治疗账本；本批未逐景对拍）；
+        ///       - 110 要 thisUnit、且施法者 dropPod 时回 null；240/250 遇 spellType 未知的附魔回 null；241/242 缺 abilityTriggerPresence 回 null；
+        ///         260 缺 ctx/owner 回 null；280/320 读可选卡列（未知回 null）；10/20/50/100/120/… 依赖候选当前特性/消耗等动态状态（未逐族证明）；
+        ///         290/300/310 原版自己未实现（ConditionEval.KindOf = OriginalUnhandled，照抄 false 并出声）；未登记值回 null。
+        ///   · conditionsFilter=0 且 excludeCondition≠0：没有条件值可判，且生成器对 role=target cond=0 不落行 ⇒ NotMine（保持 505 口径）。
+        /// 结论：封闭集合 = { conditionsFilter==243 且 excludeCondition∈{0,1} }。</summary>
+        internal static string LineBTargetConditionWhy(int conditionsFilter, int excludeCondition)
+        {
+            if (conditionsFilter == 0 && excludeCondition == 0) return null;
+            if (conditionsFilter == 0) return "excludeCondition=" + excludeCondition + "≠0（无 conditionsFilter 条件值可判，本步拒认）";
+            if (conditionsFilter != LineBTa10CondIsPraying)
+                return "conditionsFilter=" + conditionsFilter + (excludeCondition != 0 ? " excludeCondition=" + excludeCondition : "") + "（本批只放开 243 isPraying；该条件值未证恒确定，本步拒认）";
+            if (excludeCondition != 0 && excludeCondition != 1) return "excludeCondition=" + excludeCondition + "∉{0,1}（conditionsFilter=243 isPraying）";
+            return null;
+        }
     }
 }

@@ -7,6 +7,10 @@
 //   · RuntimeCardProjectionWhy（整卡级）：AddStatsHandler 兼管整卡 abilityBuffs 旁表审计（含休眠残键携带者；原 V23 投影 ⑤ 逐字迁入）——每卡只跑一次（AddTrait/Heal 返回 null）。
 //   · ExecuteRow：逐目标调用既有唯一原语 HealUnit / ScbApplyAddStats / TsbApplyAddStats / TbApplyTrait；逐字日志 + 计数（_atomRowComposerHealCalls/HealActual/StatHits/TraitHits）。
 //       日志里的 "ta30_chosen" 字样是 v23 内置三原子的既有口径（内置 ta30 适配器专用），新原子请写自己的日志文案。
+//   · 🆕 会话507 · 同行休眠残块封闭闸（`AtomBuiltinDormantDamageWhy` / `AtomBuiltinDormantHandBuffWhy` / `AtomBuiltinDormantManaBuffWhy`，由 `AtomBuiltinRowPreambleWhy` 统一调用）：
+//       原版 AbilityLogic.PlayAbility ca20(0x14) 支只读 healCriteria、ca30(0x1e) 支只读 buffEffect；同行 damage/handBuff/manaBuff（及 ca20 的 buff / ca30 的 heal）是死数据残块。
+//       只把「已实读封闭族」放行入闸（damage 固定正等值 Normal vo0；handBuff 手牌减费残形；manaBuff amt1/friendly1/refill1），⛔ 不写 row.Dormant、⛔ ExecuteRow 不读不施加；修饰（含 furtherMultiplier）仍必须全中性。
+//       运行期投影：`AtomBuiltinRuntimeBuffsTableWhy` 追加审计 truth 非中性 handBuff 的运行期镜像行（IsHandBuff=true）；abilityMana 投影本就不落 ca30 行（实测 AbilityManaBuffAt==null）。其余投影（damage/heal/summon/条件/Buffs buff 行）逐字不变。
 // ⛔ 后续并行线不要改本文件（线 A 新原子放自己的 Core 模块 + 自己的槽注册；线 B 目标是新适配器，不改内置 handler）。
 using System;
 using System.Collections.Generic;
@@ -122,8 +126,76 @@ namespace RuleEngine
             return "ca20 休眠 buff buffType=" + b.buffType + " 不在已核残键形状 {bt1 addStats, bt3 addTrait}";
         }
 
-        /// <summary>内置三原子的 truth 行前置闸（旧 V23 通用行闸迁入：修饰 + 兄弟载荷中性）。仅 buff/heal（本行活性块）由各 handler 自行解码；
-        /// 其余 payload 兄弟块 (damage / handBuff / manaBuff / summon) 若由新原子认领，须由新 handler 先于内置 handler 认领其 ca 并在自己模块内解码（内置 handler 只认 ca20/ca30）。</summary>
+        // ── 🆕 会话507 · ca20/ca30 同行休眠残块封闭闸（只入闸，⛔ 不存储、不施加、不二次结算）────────────────────────────
+        // 原版 `AbilityLogic.PlayAbility`（Ghidra 伪 C `d:/2/tools/decomp_full/AbilityLogic__PlayAbility.c`；字段偏移见 clean `AbilityLogic.cs:14-28`）：
+        //   · chosenAbility==0x14(20) 支（:1178 `if (iVar8 != 0x14)` → :1262 读 `EffectLogic +0x48` healCriteria → :1295/:1303 HealOneCharacter/HealMultipleCharacters → goto LAB_18081cc80 → LAB_18081cc87 SetPreviousAbilityTargets → return）：
+        //       只读 healCriteria（min/max/valueOptions → GetValueFromCriteria）。
+        //       同行的 damageCriteria(+0x40) / buffEffect(+0x50) / summonCriteria(+0x58) / handBuff(+0x60) / manaBuff(+0x68) 一概不读。
+        //   · chosenAbility==0x1e(30)（及 0x1f）支（:1179 `if (1 < iVar8 - 0x1eU)` → :1186-1188）：只读 `EffectLogic +0x50` = buffEffect（GetNewInstanceOfThisEffect → AdjustCardEffect → BattleManager.AddEffect）。
+        //       同行的 damageCriteria(+0x40) / healCriteria(+0x48) / summonCriteria(+0x58) / handBuff(+0x60) / manaBuff(+0x68) 一概不读。
+        //   · 全函数唯一读 `+0x60` handBuff 的是 ca50 buffHand 支（:1377 `if (iVar8 != 0x32) return;` 之后 :1393 读 +0x60）；唯一读 `+0x68` manaBuff 的是 ca60 支（:685 `if (iVar8 == 0x3c)` → :686 读 +0x68）。
+        //       clean 反编译全仓 `.handBuff` 只出现在 AbilityLogic.cs（同一 chosenAbility switch 的 buffHand 支），`.manaBuff` 读取只在 AbilityLogic.cs 的 manaBuff 支与 BattleManager 的 BattleAction.manaBuff 运行时字段。
+        //   ⇒ ca20/ca30 行里这些兄弟块是**原版死数据/残块**：本引擎只做「封闭形状闸」，绝不当活性载荷施加；活性块仍各归各 handler（ca20 只认 heal；ca30 只认 buff 的 bt1/bt3）。
+        // 开放集合（其余形状一律 Rejected 整卡回旧路）：
+        //   · damage   ：中性，或「固定正等值 Normal vo0」（min==max>0 · damageType==0 · valueOptions==0；同线C ca40 SOR38 先例）。区间/类型≠Normal/动态取值/零负值拒认。
+        //   · handBuff ：中性，或「手牌减费残形」= playersAffected==0 ∧ limitedUses==1 ∧ numberOfUses==1 ∧ cardEffect{ buffType==2, untilEndOfTurn==1, costChange==-1, 其余全中性 }
+        //                ∧ targetCriteria{ targetsAffected==50, friendlyUnits==1, includeMinions==1, includeSpells==1, 其余筛选格/条件/白名单/countCriteria 全中性 }。
+        //   · manaBuff ：中性，或 { manaAmount==1, friendlyPlayer==1, refillMana==1, 其余 8 格全 0 }。
+        //   · summon   ：仍只收中性（无收货卡；不放开）。
+        //   · 修饰 playersAffected/furtherMultiplier/chanceOfHappening/checkIfCasterInPlay/multiplier：仍必须全中性（furtherMultiplier 经 PlayAbility 前导 local_178 → AdjustCardEffect → NewBuffStat 参与活性 buff 数值，⛔ 不是死字段）。
+        /// <summary>ca20/ca30 休眠 damage 残块闸：只收固定正等值 Normal vo0；返回 null=中性/封闭残形，非 null=拒认原因。</summary>
+        static string AtomBuiltinDormantDamageWhy(CardAbilitiesTruth.DamageDto d)
+        {
+            if (PilotTruthDamageNeutral(d)) return null;
+            if (d == null) return null;
+            if (d.valueOptions != 0) return "休眠 damage.valueOptions=" + d.valueOptions + "≠0（只收固定不掷骰 vo0）";
+            if (d.minDamage <= 0 || d.minDamage != d.maxDamage) return "休眠 damage{" + d.minDamage + ".." + d.maxDamage + "} 非固定正等值（区间/零/负值拒认）";
+            if (d.damageType != 0) return "休眠 damage.damageType=" + d.damageType + "≠0(Normal)（只收 Normal）";
+            return null;
+        }
+
+        /// <summary>ca20/ca30 休眠 handBuff 残块闸：只收「手牌减费 bt2 cost-1 EOT · ta50 友方随从+法术 · limitedUses=1/numberOfUses=1/playersAffected=0」封闭残形；返回 null=中性/吻合。</summary>
+        static string AtomBuiltinDormantHandBuffWhy(CardAbilitiesTruth.HandBuffDto h)
+        {
+            if (AtomRowComposerHandBuffNeutral(h)) return null;
+            if (h == null) return null;
+            if (h.playersAffected != 0) return "休眠 handBuff.playersAffected=" + h.playersAffected + "≠0";
+            if (h.limitedUses != 1 || h.numberOfUses != 1) return "休眠 handBuff limitedUses/numberOfUses=" + h.limitedUses + "/" + h.numberOfUses + "∉{1,1}";
+            var ce = h.cardEffect;
+            if (ce == null) return "休眠 handBuff.cardEffect 缺席";
+            if (ce.buffType != 2) return "休眠 handBuff.cardEffect.buffType=" + ce.buffType + "≠2";
+            if (ce.untilEndOfTurn != 1) return "休眠 handBuff.cardEffect.untilEndOfTurn=" + ce.untilEndOfTurn + "≠1";
+            if (ce.costChange != -1) return "休眠 handBuff.cardEffect.costChange=" + ce.costChange + "≠-1";
+            if (ce.untilPlayerTurnStart != 0 || ce.untilEnemyTurnStart != 0 || ce.untilFollowingPlayerTurnStart != 0 || ce.untilNextAttack != 0) return "休眠 handBuff.cardEffect 夹带其它 until* 时限旗标";
+            if (ce.triggerEnchantAnim != 0 || ce.extrinsic != 0 || ce.extrinsicVariable != 0 || ce.newRace != 0 || ce.trait != 0 || ce.traitValue != 0) return "休眠 handBuff.cardEffect 夹带表现/trait/newRace 格";
+            if (ce.meleeAttackChange != 0 || ce.meleeAttackValueOptions != 0 || ce.rangeAttackChange != 0 || ce.rangeAttackValueOptions != 0 || ce.armourChange != 0 || ce.armourValueOptions != 0 || ce.healthChange != 0 || ce.healthValueOptions != 0) return "休眠 handBuff.cardEffect 夹带属性增量";
+            if (ce.costValueOptions != 0 || ce.randomValueChange != 0 || ce.permanentBuff != 0 || ce.doNotStack != 0 || ce.markOfChaosType != 0 || ce.daemonHostType != 0 || ce.mutationType != 0) return "休眠 handBuff.cardEffect 夹带 cost值选项/random/permanent/doNotStack/mark/daemon/mutation";
+            if (!string.IsNullOrEmpty(ce.effectName) || !string.IsNullOrEmpty(ce.effectText) || (ce.enchantment != null && (ce.enchantment.m_FileID != 0 || ce.enchantment.m_PathID != 0))) return "休眠 handBuff.cardEffect 夹带文本/附魔引用";
+            var c = h.targetCriteria;
+            if (c == null) return "休眠 handBuff.targetCriteria 缺席";
+            if (c.targetsAffected != 50) return "休眠 handBuff.targetCriteria.targetsAffected=" + c.targetsAffected + "≠50";
+            if (c.friendlyUnits != 1 || c.includeMinions != 1 || c.includeSpells != 1) return "休眠 handBuff.targetCriteria 非 {friendlyUnits=1,includeMinions=1,includeSpells=1}";
+            if (c.enemyUnits != 0 || c.includeHero != 0 || c.includeWhispers != 0 || c.includeWeapons != 0 || c.includeRemnants != 0 || c.includeHeroParts != 0 || c.includeSelf != 0 || c.excludeNotSelf != 0 || c.excludeSimilarCards != 0 || c.excludeTargetted != 0 || c.excludeFriendlyHero != 0 || c.excludeEnemyHero != 0) return "休眠 handBuff.targetCriteria 夹带其它卡种/排除旗标";
+            if (c.chosenArmy != 0 || c.armyFilter != 0 || c.keywordFilter != 0 || c.excludeRace != 0 || c.traitsFilter != 0 || c.conditionsFilter != 0 || c.excludeTrait != 0 || c.excludeCondition != 0 || c.maxTargets != 0 || c.targetSelectMethod != 0) return "休眠 handBuff.targetCriteria 夹带阵营/关键词/特性/条件/裁剪格";
+            if (c.attackFilter != 0 || c.attackFilterOption != 0 || c.currentHealthFilter != 0 || c.currentHealthFilterOption != 0 || c.manaCostFilter != 0 || c.manaCostFilterOption != 0 || c.rarityFilter != 0 || c.rarityFilterOption != 0) return "休眠 handBuff.targetCriteria 夹带数值筛选格";
+            if (c.spellType != 0 || c.selectFromChooseResolution != 0 || c.playerTurn != 0 || c.countOptions != 0 || c.triggerIf != 0 || c.referenceValue != 0) return "休眠 handBuff.targetCriteria 夹带 spellType/选择集/棋盘标量";
+            if ((c.filterSpecificCards != null && c.filterSpecificCards.Length > 0) || (c.excludeEnchantments != null && c.excludeEnchantments.Length > 0)) return "休眠 handBuff.targetCriteria 夹带白名单/排除附魔表";
+            if (c.countCriteria != null && !TruthCriteriaAbsent(c.countCriteria.ToCriteriaDto())) return "休眠 handBuff.targetCriteria 夹带 countCriteria";
+            return null;
+        }
+
+        /// <summary>ca20/ca30 休眠 manaBuff 残块闸：只收 {manaAmount=1, friendlyPlayer=1, refillMana=1, 其余 8 格全 0}；返回 null=中性/吻合。</summary>
+        static string AtomBuiltinDormantManaBuffWhy(CardAbilitiesTruth.ManaBuffDto m)
+        {
+            if (PilotTruthManaNeutral(m)) return null;
+            if (m == null) return null;
+            if (m.manaAmount != 1 || m.friendlyPlayer != 1 || m.refillMana != 1) return "休眠 manaBuff 不在 {manaAmount=1,friendlyPlayer=1,refillMana=1}（实际 " + m.manaAmount + "/" + m.friendlyPlayer + "/" + m.refillMana + "）";
+            if (m.enemyPlayer != 0 || m.createMana != 0 || m.untilEndOfTurn != 0 || m.psychicMana != 0 || m.plasmaMana != 0 || m.spiritStoneMana != 0 || m.faithMana != 0 || m.questPoints != 0) return "休眠 manaBuff 夹带其它能量格（enemy/create/untilEndOfTurn/psychic/plasma/spiritStone/faith/quest）";
+            return null;
+        }
+
+        /// <summary>内置三原子的 truth 行前置闸（会话507 起 = 修饰全中性 + ca20/ca30 休眠兄弟块封闭闸）。活性块 buff/heal 仍由各 handler 自行解码；
+        /// 休眠块只过闸：⛔ 不写入 row.Dormant（内核结构不动）、⛔ ExecuteRow 不读、不施加、不二次结算。</summary>
         static string AtomBuiltinRowPreambleWhy(CardAbilitiesTruth.LogicDto lg)
         {
             if (lg.playersAffected != 0) return "playersAffected=" + lg.playersAffected + "≠0";
@@ -131,9 +203,13 @@ namespace RuleEngine
             if (lg.chanceOfHappening != 0) return "chanceOfHappening=" + lg.chanceOfHappening + "≠0（概率/随机不归本 composer）";
             if (lg.checkIfCasterInPlay != 0) return "checkIfCasterInPlay≠0";
             if (!AtomRowComposerCriteriaStrictNeutral(lg.multiplier)) return "multiplier 非缺席（动态倍率/重复不归本 composer）";
-            if (!PilotTruthDamageNeutral(lg.damage)) return "damage 非中性（伤害不归本 composer）";
-            if (!AtomRowComposerHandBuffNeutral(lg.handBuff) || !PilotTruthManaNeutral(lg.manaBuff)) return "handBuff/manaBuff 非中性";
-            if (!PilotTruthSummonNeutral(lg.summon)) return "summon 非中性";
+            string dw = AtomBuiltinDormantDamageWhy(lg.damage);
+            if (dw != null) return dw;
+            string hw = AtomBuiltinDormantHandBuffWhy(lg.handBuff);
+            if (hw != null) return hw;
+            string mw = AtomBuiltinDormantManaBuffWhy(lg.manaBuff);
+            if (mw != null) return mw;
+            if (!PilotTruthSummonNeutral(lg.summon)) return "summon 非中性（ca20/ca30 休眠口径不收 summon）";
             return null;
         }
 
@@ -165,7 +241,9 @@ namespace RuleEngine
             return null;
         }
 
-        /// <summary>整卡 abilityBuffs 旁表审计（原 V23 投影 ⑤ 逐字）：truth 每行非中性 buff（含 ca20 休眠残键 / bt3 休眠属性残键携带者）在运行期旁表恰一行且逐格相等；只投影不施加。</summary>
+        /// <summary>整卡 abilityBuffs 旁表审计（原 V23 投影 ⑤ 逐字；🆕 会话507：同时审计 truth 非中性 handBuff 的运行期镜像行 IsHandBuff=true）。
+        /// truth 每行非中性 buff（含 ca20 休眠残键 / bt3 休眠属性残键携带者）在运行期旁表恰一行 buffEffect 行且逐格相等；
+        /// truth 每行非中性 handBuff（ca30 UM54 类「手牌减费残形」休眠块）在运行期旁表恰一行 handBuff 行且逐格相等。只投影不施加：运行期行只是 cards_engine 投影镜像，执行体不读。</summary>
         internal static string AtomBuiltinRuntimeBuffsTableWhy(CardDef card, CardAbilitiesTruth.CardDto tc)
         {
             var buffs = CardDatabase.AbilityBuffsOf(card);
@@ -179,18 +257,61 @@ namespace RuleEngine
                 {
                     var lg = ab2.logic[li];
                     bool nn = lg.buff != null && !PilotTruthBuffNeutral(lg.buff);
+                    bool hn = !AtomRowComposerHandBuffNeutral(lg.handBuff);
                     if (nn) eb++;
-                    int found = -1;
-                    for (int k = 0; k < buffs.Count; k++) { var b = buffs[k]; if (b != null && b.Ab == ai && b.Lg == li) { found = k; break; } }
-                    if (!nn) { if (found >= 0) return "runtime abilityBuffs 多出 (" + ai + "," + li + ")（truth 该行 buff 中性）"; continue; }
-                    if (found < 0) return "runtime abilityBuffs 缺 truth(" + ai + "," + li + ")";
-                    string bw = AtomSingleAddTraitRuntimeDormantBuffWhy(buffs[found], ai, li, lg.buff);
-                    if (bw != null) return "v23 " + bw;
-                    seen[found] = true;
+                    if (hn) eb++;
+                    int found = -1, foundHand = -1;
+                    for (int k = 0; k < buffs.Count; k++) { var b = buffs[k]; if (b == null || b.Ab != ai || b.Lg != li) continue; if (b.IsHandBuff) { if (foundHand < 0) foundHand = k; } else if (found < 0) found = k; }
+                    if (!nn) { if (found >= 0) return "runtime abilityBuffs 多出 (" + ai + "," + li + ")（truth 该行 buff 中性）"; }
+                    else
+                    {
+                        if (found < 0) return "runtime abilityBuffs 缺 truth(" + ai + "," + li + ")";
+                        string bw = AtomSingleAddTraitRuntimeDormantBuffWhy(buffs[found], ai, li, lg.buff);
+                        if (bw != null) return "v23 " + bw;
+                        seen[found] = true;
+                    }
+                    if (!hn) { if (foundHand >= 0) return "runtime abilityBuffs 多出 (" + ai + "," + li + ") handBuff 行（truth 该行 handBuff 中性）"; }
+                    else
+                    {
+                        if (foundHand < 0) return "runtime abilityBuffs 缺 truth(" + ai + "," + li + ") handBuff 行";
+                        string hw = AtomBuiltinRuntimeHandBuffRowWhy(buffs[foundHand], ai, li, lg.handBuff);
+                        if (hw != null) return "v23 " + hw;
+                        seen[foundHand] = true;
+                    }
                 }
             }
             if (buffs.Count != eb) return "runtime abilityBuffs 行数=" + buffs.Count + "≠truth 非中性 buff " + eb;
             for (int k = 0; k < seen.Length; k++) if (!seen[k]) return "runtime abilityBuffs[" + k + "] 无对应 truth 行";
+            return null;
+        }
+
+        /// <summary>会话507：运行期 abilityBuffs 的 handBuff 行（IsHandBuff=true）⇄ truth `logic.handBuff`（cardEffect + playersAffected/limitedUses/numberOfUses/targetCriteria）逐格核对。返回 null=逐格吻合。</summary>
+        static string AtomBuiltinRuntimeHandBuffRowWhy(CardDatabase.AbilityBuffSpec b, int ab, int lg, CardAbilitiesTruth.HandBuffDto h)
+        {
+            if (b == null || h == null) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff 映射缺失";
+            if (b.Ab != ab || b.Lg != lg || !b.IsHandBuff) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff Ab/Lg/hand 标记不符";
+            var t = h.cardEffect;
+            if (t == null) return "truth handBuff(ab" + ab + ",lg" + lg + ") cardEffect 缺席";
+            if (b.PlayersAffected != h.playersAffected || b.LimitedUses != h.limitedUses || b.NumberOfUses != h.numberOfUses) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff playersAffected/limitedUses/numberOfUses 与 truth 不一致";
+            if (b.BuffType != t.buffType || b.Trait != t.trait || b.TraitValue != t.traitValue || b.NewRace != t.newRace) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff 类型/trait 与 truth 不一致";
+            if (b.MeleeAttackChange != t.meleeAttackChange || b.MeleeAttackValueOptions != t.meleeAttackValueOptions || b.RangeAttackChange != t.rangeAttackChange || b.RangeAttackValueOptions != t.rangeAttackValueOptions) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff melee/range 与 truth 不一致";
+            if (b.ArmourChange != t.armourChange || b.ArmourValueOptions != t.armourValueOptions || b.HealthChange != t.healthChange || b.HealthValueOptions != t.healthValueOptions) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff armour/health 与 truth 不一致";
+            if (b.CostChange != t.costChange || b.CostValueOptions != t.costValueOptions || b.RandomValueChange != t.randomValueChange) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff cost/random 与 truth 不一致";
+            if (b.PermanentBuff != t.permanentBuff || b.DoNotStack != t.doNotStack || b.MarkOfChaosType != t.markOfChaosType || b.DaemonHostType != t.daemonHostType || b.MutationType != t.mutationType) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff 旗标与 truth 不一致";
+            if (b.Extrinsic != t.extrinsic || b.ExtrinsicVariable != t.extrinsicVariable) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff extrinsic 与 truth 不一致";
+            if (b.UntilEndOfTurn != t.untilEndOfTurn || b.UntilPlayerTurnStart != t.untilPlayerTurnStart || b.UntilEnemyTurnStart != t.untilEnemyTurnStart || b.UntilFollowingPlayerTurnStart != t.untilFollowingPlayerTurnStart || b.UntilNextAttack != t.untilNextAttack) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff until* 与 truth 不一致";
+            if (!string.IsNullOrEmpty(b.EnchantmentId) || b.EnchantmentPathId != 0) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff 夹带附魔引用";
+            if (t.triggerEnchantAnim != 0 || !string.IsNullOrEmpty(t.effectName) || !string.IsNullOrEmpty(t.effectText)) return "truth handBuff 残形行带不该有的表现/文本载荷";
+            var c = h.targetCriteria;
+            if (c == null) return "truth handBuff(ab" + ab + ",lg" + lg + ") targetCriteria 缺席";
+            var rc = b.Criteria;
+            if (rc == null) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff 缺 targetCriteria 投影";
+            if (rc.PlayerTurn != -1) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff targetCriteria.PlayerTurn=" + rc.PlayerTurn + "≠-1（纯 TargetCriteria 无此格）";
+            if (rc.TargetsAffected != c.targetsAffected || rc.FriendlyUnits != c.friendlyUnits || rc.EnemyUnits != c.enemyUnits || rc.IncludeHero != c.includeHero || rc.IncludeMinions != c.includeMinions || rc.IncludeSpells != c.includeSpells) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff targetCriteria ta/友敌/含卡种 与 truth 不一致";
+            if (rc.IncludeWhispers != c.includeWhispers || rc.IncludeWeapons != c.includeWeapons || rc.IncludeRemnants != c.includeRemnants || rc.IncludeHeroParts != c.includeHeroParts || rc.IncludeSelf != c.includeSelf || rc.ExcludeNotSelf != c.excludeNotSelf || rc.ExcludeSimilarCards != c.excludeSimilarCards || rc.ExcludeTargetted != c.excludeTargetted || rc.ExcludeFriendlyHero != c.excludeFriendlyHero || rc.ExcludeEnemyHero != c.excludeEnemyHero) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff targetCriteria 排除/卡种旗标 与 truth 不一致";
+            if (rc.ChosenArmy != c.chosenArmy || rc.ArmyFilter != c.armyFilter || rc.KeywordFilter != c.keywordFilter || rc.ExcludeRace != c.excludeRace || rc.TraitsFilter != c.traitsFilter || rc.ExcludeTrait != c.excludeTrait) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff targetCriteria 阵营/关键词/特性筛选 与 truth 不一致";
+            if (rc.MaxTargets != c.maxTargets || rc.TargetSelectMethod != c.targetSelectMethod || rc.AttackFilter != c.attackFilter || rc.AttackFilterOption != c.attackFilterOption || rc.CurrentHealthFilter != c.currentHealthFilter || rc.CurrentHealthFilterOption != c.currentHealthFilterOption || rc.ManaCostFilter != c.manaCostFilter || rc.ManaCostFilterOption != c.manaCostFilterOption || rc.RarityFilter != c.rarityFilter || rc.RarityFilterOption != c.rarityFilterOption || rc.SpellType != c.spellType || rc.SelectFromChooseResolution != c.selectFromChooseResolution) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff targetCriteria 裁剪/数值筛选/选择集 与 truth 不一致";
+            if ((rc.FilterSpecificCardIds != null && rc.FilterSpecificCardIds.Length != 0) || (rc.ExcludeEnchantmentIds != null && rc.ExcludeEnchantmentIds.Length != 0)) return "runtime abilityBuffs(ab" + ab + ",lg" + lg + ") handBuff targetCriteria 夹带白名单/排除附魔表";
             return null;
         }
 

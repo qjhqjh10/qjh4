@@ -32,6 +32,9 @@ namespace RuleEngine
             AtomComposerRegisterHandler(LineAFixedDamageHandler.Instance);   // Kind = "LineA.FixedDamage"
             AtomComposerRegisterHandler(LineAStunHandler.Instance);          // Kind = "LineA.Stun"
             AtomComposerRegisterHandler(LineADrawHandler.Instance);          // Kind = "LineA.Draw"
+            // 会话506 · 线 A 第二阶段（A3）：ca30 buffOthers · buffType4 removeTrait（纯存在词 stealth(70)/camouflage(985) → 整条摘 trait）。
+            //   实现见 StructuredAbility_AtomComposer_LineA_RemoveTrait.cs；不注册新适配器/帧（复用内置 ta30 与 LineB ta10_allfiltered_clean 等既有形状）。
+            AtomComposerRegisterHandler(LineARemoveTraitHandler.Instance);   // Kind = "LineA.RemoveTrait"
         }
     }
 }

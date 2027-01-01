@@ -286,8 +286,29 @@ public static class BattleDirectedFixture
             // 会话505 · 原子引擎 v24 线 A「正文原子」A1（FixedDamage / Stun / Draw；真手牌自然 SimulatePlay → PlayCard → v23；只读独立计数/状态/日志；⛔ 不改既有 case/helper/产品）
             case "ATOM_V24_EC37_DMG_DRAW": yield return RunAtomV24AEc37DmgDraw(drv); break;
             case "ATOM_V24_TAU45_STUN_MARKER": yield return RunAtomV24ATau45StunMarker(drv); break;
+            case "ATOM_V24_A2_SAU43_SOLAR_PULSE": yield return RunAtomV24ASau43SolarPulse(drv); break;
             // 会话505 · 线 B 目标面扩展 I（ta120_friendly_hero + ta10_allfiltered_clean）：BL44 Daemonic Pact 真手牌自然出牌；只读独立计数/状态/日志；⛔ 不直调内部执行体
             case "ATOM_V24_BL44_TRAITS": yield return RunAtomV24BBl44Traits(drv); break;
+            // 会话506 · 线 B 条件格闭合（conditionsFilter=243 isPraying）+ 内置帧 ⑦ role=target 投影：SOR75 Devout Serenity 真手牌自然出牌（盾全友方 + 仅 Prayed 回血 3）；只读独立计数/状态/日志；⛔ 不直调内部执行体
+            case "ATOM_V24_SOR75_COND_SHIELD_HEAL": yield return RunAtomV24BSor75CondShieldHeal(drv); break;
+            // 会话506 · 线 C 付费触发帧（trigger605 UseFaith / trigger600 UseSpiritStone · 单位卡通用帧）：真手牌自然 V12PlayUnit→RuleCore.PlayCard；只读独立计数/状态/日志；⛔ 不直调内部执行体
+            case "ATOM_V24_PAID_SOR7": yield return RunAtomV24CPaidSor7(drv); break;
+            case "ATOM_V24_PAID_SOR19": yield return RunAtomV24CPaidSor19(drv); break;
+            case "ATOM_V24_PAID_SOR9": yield return RunAtomV24CPaidSor9(drv); break;
+            case "ATOM_V24_PAID_ASH12": yield return RunAtomV24CPaidAsh12(drv); break;
+            case "ATOM_V24_PAID_ASH24": yield return RunAtomV24CPaidAsh24(drv); break;
+            case "ATOM_V24_PAID_ASH34": yield return RunAtomV24CPaidAsh34(drv); break;
+            // 会话507 · 线 C 付费触发帧第二档（trigger605 信仰单位 → 共享 ResolveUnitTargets ta10 敌方池 → LineA.FixedDamage 固定 Normal 伤害）：真手牌自然 V12PlayUnit→RuleCore.PlayCard；只读独立计数/状态/日志；⛔ 不直调内部执行体
+            case "ATOM_V24_PAID_SOR12": yield return V24C2RunPaidSor12(drv); break;
+            case "ATOM_V24_PAID_SOR36": yield return V24C2RunPaidSor36(drv); break;
+            // 会话507 · 内置 ca20/ca30 休眠残块封闭闸：UM54 Light Cover 真手牌自然出牌（0 费点定己方 DA5：Armour+1 永久 + Camouflage 985 永久；同行休眠 handBuff/manaBuff 不施加、不回能、不登记手牌效果）；只读独立计数/状态/日志；⛔ 不直调内部执行体
+            case "ATOM_V24_DP_UM54_LIGHT_COVER": yield return RunAtomV24DpUm54LightCoverDormant(drv); break;
+            // 会话507 · W3-D2a · ca100 多模板随机池真 Player 定向 L2 夹具草稿（前缀 V24Ch*；只新增 case/成员块，⛔ 不改既有 case/helper）
+            case "ATOM_V24CH_EC52": yield return RunAtomV24ChEc52(drv); break;
+            case "ATOM_V24CH_GSC7": yield return RunAtomV24ChAmbush(drv, "GSC7"); break;
+            case "ATOM_V24CH_GSC15": yield return RunAtomV24ChAmbush(drv, "GSC15"); break;
+            case "ATOM_V24CH_GSC27": yield return RunAtomV24ChGsc27(drv); break;
+            case "ATOM_V24CH_GSC70": yield return RunAtomV24ChGsc70(drv); break;
             default: E("unknown fixture=\"" + raw + "\" ⇒ 什么都不做 (TEST-ONLY)"); yield break;
         }
         L("END fixture=" + fx + " turn=" + ctx.Turn + " active=" + ctx.Active + " over=" + ctx.IsOver + " winner=" + ctx.Winner);
@@ -10511,5 +10532,1524 @@ public static class BattleDirectedFixture
             + " casterStartPhase=" + casterStartPhase + " ownEndPhase=" + ownEndPhase + " ownEndInv=" + ownEndInv + " oppStartInv=" + oppStartInv + " oppEndInv=" + oppEndInv + " h0Expired=" + h0Expired + " ownEndVuln=" + ownEndVuln + " oppStartVuln=" + oppStartVuln + " oppEndVuln=" + oppEndVuln + " permE1=" + permE1 + " permE2=" + permE2 + " v23Frozen=" + v23Frozen + " oldFrozenAcrossTurns=" + oldFrozenAcrossTurns + " cycleOk=" + cycleOk
             + " atomEventsAfterCast=[" + atomCast + "] afterPlayOk=" + afterPlayOk + " NOTE=v24b_BL44_realVisibleHand_realSimulatePlay_targeted0_simSlotMinus1_paid4_20to16_ta120_casterWarlord_invulnerable310PTS_timingBits2TempKeywordUntilMyNextTurn_then_ta10_enemyLivingNonRemnantMinions_vulnerable480value2Permanent_timing0Temp0_othersUntouched_runs1_steps2_hits3_traitHits3_oldCountersZero_rngUnchanged_PTS_keptToCasterNextTurnStart_vulnerableKept");
         L(fx + " atomCountersTextAfter=" + V23AtomText(V23AtomNow()) + " oldAtomText=" + RuleCore.StructuredAtomCountersForTest);
+    }
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+    //  会话506 · 线 B 条件格闭合（conditionsFilter=243 isPraying）+ 内置帧 ⑦ role=target 条件投影 · 真 Player 定向 L2 夹具草稿：ATOM_V24_SOR75_COND_SHIELD_HEAL
+    //  范围：只新增 1 个 case（ATOM_V24_SOR75_COND_SHIELD_HEAL → RunAtomV24BSor75CondShieldHeal）＋本段 V24BSor75* 私有只读 helper；
+    //        ⛔ 不改任何既有 case/helper/产品源码/truth/RNG；⛔ 不直调 TryExecute*ForTest/内部执行体当 L2 证据；⛔ 未合并进正本，草稿交主对话统一合并/实跑。
+    //  被测：SOR75 Devout Serenity（Sororitas 可见普通战术，真印费 5，targeted=0，单 ability trigger0 两行；线 B 条件白名单 {243 isPraying}×excludeCondition∈{0,1}）
+    //    |0|0 ca30 buffOthers bt3 addTrait shield(80) traitValue=0（纯存在词，五旗中性 ⇒ 永久；写入层数 1）· targetCriteria ta10 friendlyUnits=1 includeHero=1 includeMinions=1
+    //         ⇒ 施放方全部存活、非残骸友方在场单位（督军 wMy + 4 个友方随从，PlayOrder 升序）各 +1 层永久 shield，无 TempBuff。
+    //    |0|1 ca20 doHeal heal{min3,max3,vo0} · targetCriteria 同 row0 另加 conditionsFilter=243 isPraying · 同行 buff bt3 trait80 是 ca20 不读的休眠残键（只入闸/投影，⛔不二次施加）
+    //         ⇒ 仅「存活、非残骸、友方且 Prayed==true」的目标过 TargetCriteriaEval.Matches 第 ⑧ 步（ConditionEval case243 读 UnitState.Prayed）→ HealUnit 固定 3：
+    //            · f1 受伤且已祈祷（1/4）→ 实际 +3 到 4/4，hits +1；
+    //            · f2 满血且已祈祷（4/4）→ 仍是合法目标（HealUnit 被调用、heals 计数 +1），实际治疗 0、无 Heal 事件；
+    //            · f3 受伤未祈祷（1/4）→ 只挂盾不回血（保持 1/4）；f4 满血未祈祷 → 只挂盾；
+    //            · 督军 wMy 未祈祷且受伤与否均不回血（只挂盾）；敌方 e1 即使已祈祷且受伤（3/12）也不在 friendlyUnits=1 池 ⇒ 不获盾不回血；敌方 e2、wFoe 不动。
+    //  自然路径：EnsureMyTurn → RaiseEnergy(20/20) → V11ClearMinions → V18ClearOwnHand → V11InjectEnemyUnit 真卡摆盘（own DA5×4、foe BL33×2；不走召唤/不燃触发）
+    //        → 夹具预备（只改 Health/Prayed 状态位；不耗 RNG）→ AddToHand 真 CardInstance → drv.SimulatePlay(engineHandIdx, -1)（targeted=0 无点定；真 LocalAct → RuleCore.PlayCard 真扣 5 费/离手/进弃牌
+    //          → PlayTacticCore → PlayTacticBodyDeferred → RunTacticBodyOpsWithDamageHealOwner → TryExecuteStructuredAtomTactic → v23）→ Pump + WaitForSeconds(1.5) + Pump。
+    //  见证盘面（fixture-only 注入真卡，取 s505 BL44 火烤过的同款 DA5/BL33）：
+    //    · 己方 h0=wMy 督军（入池，未祈祷，只挂盾不回血）；f1=DA5 Apothecary 1/4 受伤 + Prayed=true；f2=DA5 4/4 满血 + Prayed=true；f3=DA5 1/4 受伤 + Prayed=false；f4=DA5 4/4 满血 + Prayed=false。
+    //    · 敌方 h1=wFoe 督军（不入池，不改）；e1=BL33 Vex Machinator 3/12 受伤 + Prayed=true（敌方已祈祷但被 friendlyUnits=1 排除）；e2=BL33 12/12 未祈祷。
+    //  即时期望（afterCast）：
+    //    · playCode=RuleCodes.OK；energy 20→15（实扣 5）；hand 1→0；discard d0→d0+1；tactic 不落场；双方单位数不变；RNG 索引不变。
+    //    · wMy/f1/f2/f3/f4：各 Has("shield")=true、KwValue("shield")=1（内部层数 1）、V21RecOkT(u,"shield",1,0)（永久 addTrait 记录 timingBits=0 StructuredW2 非 Extrinsic 非 Permanent）、
+    //      各自 shield timing0 记录数 +1、TraitEffects +1、TempBuffs 数量不变（不新增任何 shield TempBuff，V23HasTemp 检查为 false）；Attack/RangedAttack/Armor/MaxHealth 全不变。
+    //    · Health：wMy 不变；f1 1→4（+3）；f2 4→4（实际 0）；f3 1→1；f4 4→4。休眠残键未施加 ⇒ 无第二层 shield（KwValue 不出现 2）、无属性增量（MaxHealth/Attack 等不变）。
+    //    · e1/e2：无 shield 关键字/timing0 记录/TraitEffects/TempBuffs 不增、stats 与 Health（e1 3/12、e2 12/12）不变；wFoe 的 V23Snap 逐字不变。
+    //    · Heal 事件恰 1 条、合计 3；Tally.HealDoneOf(me) +3、foe +0。
+    //    · Δv23 九计数（相对 c0）：runs+1 steps+2 hits+6（row0 TbApplyTrait 成功 5 + row1 实际回血>0 目标 1）declined+0 drift+0 heals+2（HealUnit 被调用 2 次：f1、f2 满血仍合法）healActual+3 statHits+0 traitHits+5；旧 _atomKit / v14–v21 / TalentGrant delta 全 0（V23AtomDeltaOk 校验）。
+    //    · 日志：恰 10 条「原子引擎[RowComposer]·SOR75…」truth 行序：step0 wMy → 四个友方随从（PlayOrder 升序）逐目标（shield(80) traitValue=0 写入层数1 永久 ⇒ 已施加 KwValue 0→1 永久无 TempBuff 唯一原语 TbApplyTrait）
+    //          → step0 汇总（目标 5 个 · 成功 5）→ step1 f1 逐目标（HealUnit 声明 3 实际治疗=3 Health 1/4→4/4）→ step1 f2 逐目标（实际治疗=0 Health 4/4→4/4；满血仍合法）
+    //          → step1 汇总（目标 2 个 · 成功回血 1 · 声明总量 6 · 实际治疗=3；只含 f1/f2）→ final（fired=6 runs=1 steps=2 hits=6 declined=0 drift=0 heals=2 healActual=3 statHits=0 traitHits=5）；无旧正文「战术卡：「」。
+    //          ⚠ 内置 handler 日志文案里的 "ta30_chosen" 字样为 API §5 已知硬编码；本夹具按行为前缀/目标消息匹配，不把该字样当语义。
+    //  计数：复用 V23AtomNow/Text/Delta/KeyDeltaPairs/DeltaOk（含 v21 与 V20Old 旧计数全量）。结果行只出现一次 countersBefore[ / countersAfterPlay[ / deltaAfterPlay[。
+    //  边界：草稿只做即时正例（真 Player 实跑为准）；跨回合永久性/到期表由 Editor L1 B523 的完整回合循环钉住（真 Player 对手 AI 可能用伤害消耗 Shield 或击杀随从，跨回合断言会混入 AI 行为，故不放进本最小正例）。
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>只读：u 是否为 SOR75 刚正确结算后的友方形态 —— 存活 + Has("shield") + KwValue1 + 永久 addTrait 记录 timing0 StructuredW2（V21RecOkT shield,1,0）+ shield timing0 记录数 = 基线+1 + TraitEffects = 基线+1 + TempBuffs 不增 + 无 shield 临时词 + 攻/远/甲/血/上限等于期望。</summary>
+    static bool V24BSor75ShieldedOk(UnitState u, int atk, int rng, int arm, int hp, int mhp, int tmp0, int tr0, int shieldRec0, int casterSeat)
+    {
+        return u != null && u.IsAlive && u.Has("shield") && u.KwValue("shield") == 1 && V21RecOkT(u, "shield", 1, 0)
+            && V21RecCountT(u, "shield", 0) == shieldRec0 + 1 && V18TraitRecCount(u) == tr0 + 1 && V18TempCount(u) == tmp0
+            && !V23HasTemp(u, true, "shield", 1, casterSeat, false, true, null)
+            && u.Attack == atk && u.RangedAttack == rng && u.Armor == arm && u.Health == hp && u.MaxHealth == mhp;
+    }
+
+    /// <summary>只读：u 不应被 SOR75 触碰 —— 存活、无 shield 关键字/KwValue0、shield timing0 记录数/TraitEffects/TempBuffs 与基线相同、攻/远/甲/血/上限等于基线。</summary>
+    static bool V24BSor75UntouchedOk(UnitState u, int atk, int rng, int arm, int hp, int mhp, int tmp0, int tr0, int shieldRec0)
+    {
+        return u != null && u.IsAlive && !u.Has("shield") && u.KwValue("shield") == 0 && V21RecCountT(u, "shield", 0) == shieldRec0
+            && V18TraitRecCount(u) == tr0 && V18TempCount(u) == tmp0
+            && u.Attack == atk && u.RangedAttack == rng && u.Armor == arm && u.Health == hp && u.MaxHealth == mhp;
+    }
+
+    static bool V24BSor75StatsSame(UnitState u, int atk, int rng, int arm, int hp, int mhp)
+    {
+        return u != null && u.Attack == atk && u.RangedAttack == rng && u.Armor == arm && u.Health == hp && u.MaxHealth == mhp;
+    }
+
+    // ── ATOM_V24_SOR75_COND_SHIELD_HEAL：真手牌自然 SimulatePlay(idx,-1) 出 SOR75（5 费，targeted=0）──────────────────────────
+    static IEnumerator RunAtomV24BSor75CondShieldHeal(BattleDriver drv)
+    {
+        string fx = "ATOM_V24_SOR75_COND_SHIELD_HEAL", cardId = "SOR75";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx == null || ctx.IsOver) { E(fx + ": battle over/null ctx before setup"); yield break; }
+        var def = FindCard(cardId); var aDef = FindCard("DA5"); var eDef = FindCard("BL33");
+        if (def == null || aDef == null || eDef == null) { E(fx + ": CardDatabase 缺真卡 SOR75/DA5/BL33 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        if (wMy == null || wFoe == null) { E(fx + "_NOT_HIT_SETUP: 缺督军"); yield break; }
+        int sF1 = BoardSlots.SlotOf(BoardSlots.Right, 1), sF2 = BoardSlots.SlotOf(BoardSlots.Right, 2), sF3 = BoardSlots.SlotOf(BoardSlots.Right, 3), sF4 = BoardSlots.SlotOf(BoardSlots.Left, 1);
+        int sE1 = BoardSlots.SlotOf(BoardSlots.Right, 1), sE2 = BoardSlots.SlotOf(BoardSlots.Right, 2);
+        var f1 = V11InjectEnemyUnit(ctx, me, sF1, aDef); var f2 = V11InjectEnemyUnit(ctx, me, sF2, aDef); var f3 = V11InjectEnemyUnit(ctx, me, sF3, aDef); var f4 = V11InjectEnemyUnit(ctx, me, sF4, aDef);
+        var e1 = V11InjectEnemyUnit(ctx, foe, sE1, eDef); var e2 = V11InjectEnemyUnit(ctx, foe, sE2, eDef);
+        if (f1 == null || f2 == null || f3 == null || f4 == null || e1 == null || e2 == null)
+        { E(fx + "_NOT_HIT_SETUP: 见证注入失败 slots f1=" + sF1 + " f2=" + sF2 + " f3=" + sF3 + " f4=" + sF4 + " e1=" + sE1 + " e2=" + sE2 + " nulls=" + (f1 == null) + "/" + (f2 == null) + "/" + (f3 == null) + "/" + (f4 == null) + "/" + (e1 == null) + "/" + (e2 == null)); yield break; }
+        // 夹具预备（只改当前 Health 与 Prayed 状态位；不改攻/远/甲/上限/临时状态/不耗 RNG）：
+        //   f1 受伤 1/4 + 已祈祷（治疗实际+3→4/4）；f2 满血 4/4 + 已祈祷（仍合法目标、实际0）；f3 受伤 1/4 未祈祷（不回血）；f4 满血未祈祷；wMy 未祈祷；敌方 e1 受伤 3/12 + 已祈祷（验证敌侧不入池）。
+        f1.Health = 1; f1.Prayed = true; f2.Prayed = true; f3.Health = 1; e1.Health = 3; e1.Prayed = true; wMy.Prayed = false;
+        int h0Atk = wMy.Attack, h0Rng = wMy.RangedAttack, h0Arm = wMy.Armor, h0Hp = wMy.Health, h0Mhp = wMy.MaxHealth, h0Tmp0 = V18TempCount(wMy), h0Tr0 = V18TraitRecCount(wMy), h0Sh0 = V21RecCountT(wMy, "shield", 0);
+        int f1Atk = f1.Attack, f1Rng = f1.RangedAttack, f1Arm = f1.Armor, f1Hp0 = f1.Health, f1Mhp = f1.MaxHealth, f1Tmp0 = V18TempCount(f1), f1Tr0 = V18TraitRecCount(f1), f1Sh0 = V21RecCountT(f1, "shield", 0);
+        int f2Atk = f2.Attack, f2Rng = f2.RangedAttack, f2Arm = f2.Armor, f2Hp0 = f2.Health, f2Mhp = f2.MaxHealth, f2Tmp0 = V18TempCount(f2), f2Tr0 = V18TraitRecCount(f2), f2Sh0 = V21RecCountT(f2, "shield", 0);
+        int f3Atk = f3.Attack, f3Rng = f3.RangedAttack, f3Arm = f3.Armor, f3Hp0 = f3.Health, f3Mhp = f3.MaxHealth, f3Tmp0 = V18TempCount(f3), f3Tr0 = V18TraitRecCount(f3), f3Sh0 = V21RecCountT(f3, "shield", 0);
+        int f4Atk = f4.Attack, f4Rng = f4.RangedAttack, f4Arm = f4.Armor, f4Hp0 = f4.Health, f4Mhp = f4.MaxHealth, f4Tmp0 = V18TempCount(f4), f4Tr0 = V18TraitRecCount(f4), f4Sh0 = V21RecCountT(f4, "shield", 0);
+        int e1Atk = e1.Attack, e1Rng = e1.RangedAttack, e1Arm = e1.Armor, e1Hp0 = e1.Health, e1Mhp = e1.MaxHealth, e1Tmp0 = V18TempCount(e1), e1Tr0 = V18TraitRecCount(e1), e1Sh0 = V21RecCountT(e1, "shield", 0);
+        int e2Atk = e2.Attack, e2Rng = e2.RangedAttack, e2Arm = e2.Armor, e2Hp0 = e2.Health, e2Mhp = e2.MaxHealth, e2Tmp0 = V18TempCount(e2), e2Tr0 = V18TraitRecCount(e2), e2Sh0 = V21RecCountT(e2, "shield", 0);
+        bool prepOk = cleared >= 0 && def.Cost == 5 && def.Targeted == 0 && !def.IsUnit && def.CardType == 20
+            && wMy.IsAlive && !wMy.Prayed && wMy.KwValue("shield") == 0 && h0Sh0 == 0 && h0Tmp0 >= 0 && h0Tr0 >= 0 && wFoe.IsAlive
+            && f1.IsAlive && !f1.IsRemnant && f1.OwnerSeat == me && f1.Health == 1 && f1.MaxHealth == 4 && f1.Prayed && f1.KwValue("shield") == 0 && f1Sh0 == 0
+            && f2.IsAlive && !f2.IsRemnant && f2.OwnerSeat == me && f2.Health == 4 && f2.MaxHealth == 4 && f2.Prayed && f2.KwValue("shield") == 0 && f2Sh0 == 0
+            && f3.IsAlive && !f3.IsRemnant && f3.OwnerSeat == me && f3.Health == 1 && f3.MaxHealth == 4 && !f3.Prayed && f3.KwValue("shield") == 0 && f3Sh0 == 0
+            && f4.IsAlive && !f4.IsRemnant && f4.OwnerSeat == me && f4.Health == 4 && f4.MaxHealth == 4 && !f4.Prayed && f4.KwValue("shield") == 0 && f4Sh0 == 0
+            && e1.IsAlive && !e1.IsRemnant && e1.OwnerSeat == foe && e1.Health == 3 && e1.MaxHealth == 12 && e1.Prayed && e1.KwValue("shield") == 0 && e1Sh0 == 0
+            && e2.IsAlive && !e2.IsRemnant && e2.OwnerSeat == foe && e2.Health == 12 && e2.MaxHealth == 12 && !e2.Prayed && e2.KwValue("shield") == 0 && e2Sh0 == 0;
+        string h0Snap0 = V23Snap(wMy), h1Snap0 = V23Snap(wFoe), f1Snap0 = V23Snap(f1), f2Snap0 = V23Snap(f2), f3Snap0 = V23Snap(f3), f4Snap0 = V23Snap(f4), e1Snap0 = V23Snap(e1), e2Snap0 = V23Snap(e2);
+        int ownUnitsBefore = V15UnitCount(ctx, me), foeUnitsBefore = V15UnitCount(ctx, foe);
+        var inst = AddToHand(ctx, me, def); int engineHandIdx = ctx.Players[me].Hand.IndexOf(inst);
+        int e0 = ctx.Players[me].Energy, hBefore = ctx.Players[me].Hand.Count, d0 = ctx.Players[me].Discard.Count, rngIdx0 = ctx.RandomNumbersIndex, evPlay = ctx.Events.Count, alCast = ctx.ActionLog.Count, tally0 = ctx.Tally.HealDoneOf(me), tallyFoe0 = ctx.Tally.HealDoneOf(foe);
+        V23Atom c0 = V23AtomNow();
+        bool planOwned = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(def) && RuleCore.StructuredAtomRowComposerSnapshotForTest(def).Length == 1;
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " desc=" + (def.Desc ?? ""));
+        L(fx + " planReadOnly: " + V23Plan(def));
+        L(fx + " setup: mySeat=" + me + " foeSeat=" + foe + " clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " planOwned=" + planOwned + " prepOk=" + prepOk + " slots[f1=" + sF1 + " f2=" + sF2 + " f3=" + sF3 + " f4=" + sF4 + " e1=" + sE1 + " e2=" + sE2 + "] base[wMy hp=" + h0Hp + "/" + h0Mhp + " prayed=" + wMy.Prayed + " f1=DA5 hp1/4 prayed f2=DA5 hp4/4 prayed f3=DA5 hp1/4 notPrayed f4=DA5 hp4/4 notPrayed e1=BL33 hp3/12 prayed e2=BL33 hp12/12 notPrayed] energyBeforePlay=" + e0 + " handIndex=" + engineHandIdx + " turn=" + ctx.Turn + " active=" + ctx.Active);
+        L(fx + " baselineSnaps: myWarlord[" + h0Snap0 + "] foeWarlord[" + h1Snap0 + "] f1WoundedPrayed[" + f1Snap0 + "] f2FullPrayed[" + f2Snap0 + "] f3WoundedNotPrayed[" + f3Snap0 + "] f4FullNotPrayed[" + f4Snap0 + "] e1EnemyWoundedPrayed[" + e1Snap0 + "] e2EnemyFull[" + e2Snap0 + "]");
+        if (engineHandIdx < 0) { E(fx + "_NOT_HIT_NO_ENGINE_HAND_INDEX: AddToHand(SOR75) 后 Hand.IndexOf(inst)<0"); yield break; }
+        // 真手牌自然出牌：targeted=0 ⇒ 无点定（slot=-1 ⇒ chosen=null）。扣费/离手/进弃牌/正文延迟体全走生产 RuleCore.PlayCard。
+        int playCode = drv.SimulatePlay(engineHandIdx, -1);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        V23Atom c1 = V23AtomNow();
+        int eAfter = ctx.Players[me].Energy, hAfter = ctx.Players[me].Hand.Count, dAfter = ctx.Players[me].Discard.Count, rngIdx1 = ctx.RandomNumbersIndex;
+        string atomCast = AtomEngineEvents(ctx, evPlay);
+        string h01 = V23Snap(wMy), h11 = V23Snap(wFoe), f11 = V23Snap(f1), f21 = V23Snap(f2), f31 = V23Snap(f3), f41 = V23Snap(f4), e11 = V23Snap(e1), e21 = V23Snap(e2);
+        bool playOk = playCode == RuleCodes.OK;
+        bool energyOk = e0 == 20 && eAfter == 15 && eAfter == e0 - 5;
+        bool handDiscardOk = hBefore == 1 && hAfter == 0 && dAfter == d0 + 1 && !Gof72UiInHand(ctx, me, inst) && Gof72UiInDiscard(ctx, me, inst);
+        bool noUnitAdded = V15UnitCount(ctx, me) == ownUnitsBefore && V15UnitCount(ctx, foe) == foeUnitsBefore && FindOnBoard(ctx, me, cardId) == null;
+        // row0：友方督军（未祈祷，只挂盾）+ 4 个友方随从全部永久 shield(80)（纯存在词 KwValue=1、timing0 记录、无 TempBuff、属性不变）
+        bool wMyOk = V24BSor75ShieldedOk(wMy, h0Atk, h0Rng, h0Arm, h0Hp, h0Mhp, h0Tmp0, h0Tr0, h0Sh0, me);
+        // row1：仅 Prayed 且受伤的 f1 实际回血 3（1/4→4/4）；f2 满血 Prayed 合法目标实际 0（4/4 不变）；f3 未祈祷受伤不回血（1/4 不变）；f4 未祈祷满血不变
+        bool f1Ok = V24BSor75ShieldedOk(f1, f1Atk, f1Rng, f1Arm, f1Hp0 + 3, f1Mhp, f1Tmp0, f1Tr0, f1Sh0, me) && f1.Prayed && f1Hp0 == 1 && f1.Health == 4;
+        bool f2Ok = V24BSor75ShieldedOk(f2, f2Atk, f2Rng, f2Arm, f2Hp0, f2Mhp, f2Tmp0, f2Tr0, f2Sh0, me) && f2.Prayed && f2Hp0 == 4 && f2.Health == 4 && f2.Health == f2.MaxHealth;
+        bool f3Ok = V24BSor75ShieldedOk(f3, f3Atk, f3Rng, f3Arm, f3Hp0, f3Mhp, f3Tmp0, f3Tr0, f3Sh0, me) && !f3.Prayed && f3Hp0 == 1 && f3.Health == 1 && f3.Health < f3.MaxHealth;
+        bool f4Ok = V24BSor75ShieldedOk(f4, f4Atk, f4Rng, f4Arm, f4Hp0, f4Mhp, f4Tmp0, f4Tr0, f4Sh0, me) && !f4.Prayed && f4.Health == f4.MaxHealth;
+        // 敌方全不动：e1 即使已祈祷且受伤也不获盾不回血；e2 不动；wFoe 整快照逐字不变
+        bool e1Ok = V24BSor75UntouchedOk(e1, e1Atk, e1Rng, e1Arm, e1Hp0, e1Mhp, e1Tmp0, e1Tr0, e1Sh0) && e1.Prayed && e1.Health == 3;
+        bool e2Ok = V24BSor75UntouchedOk(e2, e2Atk, e2Rng, e2Arm, e2Hp0, e2Mhp, e2Tmp0, e2Tr0, e2Sh0) && e2.Health == 12;
+        bool foeWarlordUntouched = String.Equals(h11, h1Snap0, StringComparison.Ordinal) && wFoe.KwValue("shield") == 0;
+        // 休眠残键不二次施加：五个友方目标 shield 关键字值仍各为 1（不是 2）、各恰 +1 条 timing0 记录、无 shield TempBuff（已含在 V24BSor75ShieldedOk 内；这里再显式钉一次不出现第二层）
+        bool dormantNotReapplied = wMy.KwValue("shield") == 1 && f1.KwValue("shield") == 1 && f2.KwValue("shield") == 1 && f3.KwValue("shield") == 1 && f4.KwValue("shield") == 1
+            && V21RecCountT(wMy, "shield", 0) == 1 && V21RecCountT(f1, "shield", 0) == 1 && V21RecCountT(f2, "shield", 0) == 1 && V21RecCountT(f3, "shield", 0) == 1 && V21RecCountT(f4, "shield", 0) == 1;
+        int healEv = V15HealEventCount(ctx, alCast), healAmt = V15HealEventAmount(ctx, alCast), tallyDelta = ctx.Tally.HealDoneOf(me) - tally0, tallyFoeDelta = ctx.Tally.HealDoneOf(foe) - tallyFoe0;
+        bool healSignalOk = healEv == 1 && healAmt == 3 && tallyDelta == 3 && tallyFoeDelta == 0;
+        bool rngSame = rngIdx1 == rngIdx0;
+        bool deltaOk = V23AtomDeltaOk(c0, c1, 1, 2, 6, 0, 2, 3, 0, 5);
+        // 日志：10 条 RowComposer·SOR75 truth 行序：step0 wMy → 四个 Apothecary（同名，逐条计数 4）→ step0 汇总 → step1 f1 实际3 → step1 f2 实际0 → step1 汇总 → final
+        string root = "原子引擎[RowComposer]·SOR75"; string pref = root + "·tactic";
+        string shieldTail = "」 ca30 buffOthers addTrait(3) shield(80) traitValue=0（写入层数 1）永久 ⇒ 已施加 KwValue 0→1 永久无 TempBuff（唯一原语 TbApplyTrait）";
+        int iW = atomCast.IndexOf(root + "·step0：「" + (wMy.Name ?? "?") + shieldTail, StringComparison.Ordinal);
+        int shieldHits = V13Occurrences(atomCast, shieldTail);
+        string minionShield = root + "·step0：「" + (f1.Name ?? "?") + shieldTail;
+        int iM1 = atomCast.IndexOf(minionShield, StringComparison.Ordinal);
+        int iM2 = iM1 >= 0 ? atomCast.IndexOf(minionShield, iM1 + minionShield.Length, StringComparison.Ordinal) : -1;
+        int iM3 = iM2 >= 0 ? atomCast.IndexOf(minionShield, iM2 + minionShield.Length, StringComparison.Ordinal) : -1;
+        int iM4 = iM3 >= 0 ? atomCast.IndexOf(minionShield, iM3 + minionShield.Length, StringComparison.Ordinal) : -1;
+        int iSum0 = atomCast.IndexOf(root + "·step0：ca30 buffOthers 永久 addTrait(3) shield(80) traitValue=0（写入层数 1 · ta30_chosen · 休眠属性残键只入闸/投影、⛔不施加）⇒ 目标 5 个 · 成功 5", StringComparison.Ordinal);
+        int iHealF1 = atomCast.IndexOf(root + "·step1：「" + (f1.Name ?? "?") + "」 ca20 doHeal 固定 3（ta30_chosen 点定目标）⇒ HealUnit 声明 3 实际治疗=3（Health 1/4→4/4）", StringComparison.Ordinal);
+        int iHealF2 = atomCast.IndexOf(root + "·step1：「" + (f2.Name ?? "?") + "」 ca20 doHeal 固定 3（ta30_chosen 点定目标）⇒ HealUnit 声明 3 实际治疗=0（Health 4/4→4/4）", StringComparison.Ordinal);
+        int iSum1 = atomCast.IndexOf(root + "·step1：ca20 doHeal 固定治疗 3 · ta30_chosen 点定 chosen · ca20 只读 healCriteria（vo0 固定不掷骰）⇒ 目标 2 个 · 成功回血 1 · 声明总量 6 · 实际治疗=3", StringComparison.Ordinal);
+        int iFinal = atomCast.IndexOf(pref + "：v23 通用行序列组合结算完成 2 步（按 truth 行序逐行调用原子；fired=6 runs=1 steps=2 hits=6 declined=0 drift=0 heals=2 healActual=3 statHits=0 traitHits=5）", StringComparison.Ordinal);
+        bool atomTextOk = iW >= 0 && iM1 > iW && iM2 > iM1 && iM3 > iM2 && iM4 > iM3 && iSum0 > iM4 && iHealF1 > iSum0 && iHealF2 > iHealF1 && iSum1 > iHealF2 && iFinal > iSum1
+            && shieldHits == 5 && V13Occurrences(atomCast, "原子引擎[RowComposer]") == 10 && V13Occurrences(atomCast, "原子引擎[") == 10;
+        bool noLegacyLog = !V18HasEventText(ctx, evPlay, "战术卡：「");
+        bool afterCastOk = prepOk && planOwned && playOk && energyOk && handDiscardOk && noUnitAdded && wMyOk && f1Ok && f2Ok && f3Ok && f4Ok && e1Ok && e2Ok && foeWarlordUntouched && dormantNotReapplied && healSignalOk && rngSame && deltaOk && atomTextOk && noLegacyLog;
+        L(fx + "_AFTER_PLAY_STATE myWarlord[" + h01 + "] foeWarlord[" + h11 + "] f1WoundedPrayed[" + f11 + "] f2FullPrayed[" + f21 + "] f3WoundedNotPrayed[" + f31 + "] f4FullNotPrayed[" + f41 + "] e1EnemyWoundedPrayed[" + e11 + "] e2EnemyFull[" + e21 + "]");
+        L(fx + "_AFTER_PLAY_COUNTERS deltaOk=" + deltaOk + " healEvents=" + healEv + " healEventAmount=" + healAmt + " tallyDelta=" + tallyDelta + " foeTallyDelta=" + tallyFoeDelta + " rngBefore=" + rngIdx0 + " rngAfter=" + rngIdx1 + " rngSame=" + rngSame + " " + V23KeyDeltaPairs(c0, c1));
+        if (!planOwned) E(fx + "_NOT_HIT_PLAN: 期望真卡 SOR75 由 RowComposer 认领（owns=true snapshots=1）；实际 " + V23Plan(def));
+        if (!prepOk) E(fx + "_NOT_HIT_PRECONDITION: 期望 SOR75 cost5/targeted0/cardType20，f1/f2/f3/f4=DA5 hp1(已祈祷)/4(已祈祷)/1/4，e1=BL33 3/12(已祈祷)、e2=12/12，wMy 未祈祷且无既有 shield；实际 plan=" + planOwned + " cost=" + def.Cost + " f1=" + f1.Health + "/" + f1.MaxHealth + " prayed=" + f1.Prayed + " f2=" + f2.Health + "/" + f2.MaxHealth + " prayed=" + f2.Prayed + " f3=" + f3.Health + "/" + f3.MaxHealth + " prayed=" + f3.Prayed + " f4=" + f4.Health + "/" + f4.MaxHealth + " prayed=" + f4.Prayed + " e1=" + e1.Health + "/" + e1.MaxHealth + " prayed=" + e1.Prayed + " e2=" + e2.Health + "/" + e2.MaxHealth + " wMyPrayed=" + wMy.Prayed + " wMyShieldKw=" + wMy.KwValue("shield") + " e1ShieldKw=" + e1.KwValue("shield"));
+        if (!playOk || !energyOk || !handDiscardOk || !noUnitAdded) E(fx + "_NOT_HIT_PLAY_COST_HAND: 期望 code=0 energy20→15 手牌1→0进弃牌 不落场 单位数不变；实际 code=" + playCode + " energy=" + e0 + "→" + eAfter + " hand=" + hBefore + "→" + hAfter + " discard=" + d0 + "→" + dAfter + " inHand=" + Gof72UiInHand(ctx, me, inst) + " inDiscard=" + Gof72UiInDiscard(ctx, me, inst) + " ownUnits=" + ownUnitsBefore + "→" + V15UnitCount(ctx, me) + " foeUnits=" + foeUnitsBefore + "→" + V15UnitCount(ctx, foe) + " tacticOnBoard=" + (FindOnBoard(ctx, me, cardId) != null));
+        if (!wMyOk) E(fx + "_NOT_HIT_CASTER_WARLORD_SHIELD80_PERMANENT: 期望 wMy 存活 Has(shield)/KwValue1、V21RecOkT(shield,1,0)、shield timing0 记录 +1、TraitEffects +1、TempBuffs 不增、无 shield TempBuff、stats " + h0Atk + "/" + h0Rng + "/" + h0Arm + "/" + h0Hp + "/" + h0Mhp + " 不变；实际[" + h01 + "] tmp/tr/rec0 base=" + h0Tmp0 + "/" + h0Tr0 + "/" + h0Sh0 + " after=" + V18TempCount(wMy) + "/" + V18TraitRecCount(wMy) + "/" + V21RecCountT(wMy, "shield", 0));
+        if (!f1Ok || !f2Ok || !f3Ok || !f4Ok) E(fx + "_NOT_HIT_FRIENDLY_MINIONS_SHIELD_AND_HEAL_CONDITION: 期望 f1 受伤祈祷 1/4→4/4、f2 满血祈祷 4/4 实际0、f3 受伤未祈祷 1/4 不回血、f4 满血未祈祷 4/4；四者均永久 shield1 且 stats 其余不变；实际 f1[" + f11 + "] f2[" + f21 + "] f3[" + f31 + "] f4[" + f41 + "] ok=" + f1Ok + "/" + f2Ok + "/" + f3Ok + "/" + f4Ok + " rec0 base=" + f1Sh0 + "/" + f2Sh0 + "/" + f3Sh0 + "/" + f4Sh0 + " after=" + V21RecCountT(f1, "shield", 0) + "/" + V21RecCountT(f2, "shield", 0) + "/" + V21RecCountT(f3, "shield", 0) + "/" + V21RecCountT(f4, "shield", 0));
+        if (!e1Ok || !e2Ok || !foeWarlordUntouched) E(fx + "_NOT_HIT_ENEMY_UNTOUCHED: 期望 e1（已祈祷受伤）与 e2 不获盾不回血 stats 不变、wFoe 快照不变；实际 e1[" + e11 + "] e2[" + e21 + "] wFoeSame=" + String.Equals(h11, h1Snap0, StringComparison.Ordinal) + " ok=" + e1Ok + "/" + e2Ok);
+        if (!dormantNotReapplied) E(fx + "_NOT_HIT_DORMANT_NOT_REAPPLIED: 期望五个友方目标 KwValue(shield) 均=1（非2）且 shield timing0 记录各恰+1（ca20 同行休眠 bt3 trait80 不二次施加）；实际 kw=" + wMy.KwValue("shield") + "/" + f1.KwValue("shield") + "/" + f2.KwValue("shield") + "/" + f3.KwValue("shield") + "/" + f4.KwValue("shield") + " rec0=" + V21RecCountT(wMy, "shield", 0) + "/" + V21RecCountT(f1, "shield", 0) + "/" + V21RecCountT(f2, "shield", 0) + "/" + V21RecCountT(f3, "shield", 0) + "/" + V21RecCountT(f4, "shield", 0));
+        if (!healSignalOk) E(fx + "_NOT_HIT_HEAL_SIGNAL: 期望 Heal 事件恰1条合计3、Tally(me)+3、Tally(foe)+0；实际 events=" + healEv + " amount=" + healAmt + " tallyDelta=" + tallyDelta + " foeDelta=" + tallyFoeDelta);
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望出牌当拍 RNG 不变；实际 " + rngIdx0 + "→" + rngIdx1);
+        if (!deltaOk) E(fx + "_NOT_HIT_COUNTERS: 期望 v23 runs+1 steps+2 hits+6 declined0 drift0 heals+2 healActual+3 statHits0 traitHits+5、旧计数全0；实际 [" + V23AtomDelta(c0, c1) + "]");
+        if (!atomTextOk || !noLegacyLog) E(fx + "_NOT_HIT_ATOM_TEXT: 期望恰10条 RowComposer·SOR75 日志 truth行序 step0{wMy,4×Apothecary}→汇总→step1{f1实际3,f2实际0}→汇总→final fired=6 runs=1 steps=2 hits=6 heals=2 healActual=3 traitHits=5，无旧正文 战术卡：「；实际 idx=[" + iW + "," + iM1 + "," + iM2 + "," + iM3 + "," + iM4 + "," + iSum0 + "," + iHealF1 + "," + iHealF2 + "," + iSum1 + "," + iFinal + "] shieldHits=" + shieldHits + " counts=" + V13Occurrences(atomCast, "原子引擎[RowComposer]") + "/" + V13Occurrences(atomCast, "原子引擎[") + " legacy=" + V18HasEventText(ctx, evPlay, "战术卡：「") + " atomCast=" + atomCast);
+        bool afterPlayOk = afterCastOk;
+        L(fx + "_RESULT fixture=" + fx + " scenario=SOR75_TA10_FRIENDLY_SHIELD80_PERMANENT_ALL_THEN_COND243_ISPRAYING_HEAL3 card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " targeted=" + def.Targeted + " targeted0NoPick=1 driverSimulatePlay=1 simTargetSlot=-1"
+            + " countersBefore[" + V23AtomText(c0) + "]"
+            + " playCode=" + playCode + " energyBefore=" + e0 + " energyAfter=" + eAfter + " costPaid=" + (e0 - eAfter) + " handCountBefore=" + hBefore + " handCountAfter=" + hAfter + " discardBefore=" + d0 + " discardAfter=" + dAfter + " inDiscard=" + Gof72UiInDiscard(ctx, me, inst) + " inHand=" + Gof72UiInHand(ctx, me, inst) + " tacticOnBoard=" + (FindOnBoard(ctx, me, cardId) != null) + " ownUnitsBefore=" + ownUnitsBefore + " ownUnitsAfter=" + V15UnitCount(ctx, me) + " foeUnitsBefore=" + foeUnitsBefore + " foeUnitsAfter=" + V15UnitCount(ctx, foe)
+            + " myWarlordBase atk=" + h0Atk + " rng=" + h0Rng + " arm=" + h0Arm + " hp=" + h0Hp + "/" + h0Mhp + " tmp=" + h0Tmp0 + " tr=" + h0Tr0 + " shieldKw=" + wMy.KwValue("shield") + " shieldRecT0=" + V21RecCountT(wMy, "shield", 0) + " tempBuffs=" + V18TempCount(wMy) + " traitRecs=" + V18TraitRecCount(wMy)
+            + " f1Base atk=" + f1Atk + " rng=" + f1Rng + " arm=" + f1Arm + " hp=" + f1Hp0 + "/" + f1Mhp + " prayed=1 before afterCast hp=" + f1.Health + "/" + f1.MaxHealth + " shieldKw=" + f1.KwValue("shield") + " shieldRecT0=" + V21RecCountT(f1, "shield", 0) + " tempBuffs=" + V18TempCount(f1) + " traitRecs=" + V18TraitRecCount(f1) + " attackAfter=" + f1.Attack + " rangedAfter=" + f1.RangedAttack + " armourAfter=" + f1.Armor + " maxHealthAfter=" + f1.MaxHealth
+            + " f2Base atk=" + f2Atk + " rng=" + f2Rng + " arm=" + f2Arm + " hp=" + f2Hp0 + "/" + f2Mhp + " prayed=1 afterCast hp=" + f2.Health + "/" + f2.MaxHealth + " shieldKw=" + f2.KwValue("shield") + " shieldRecT0=" + V21RecCountT(f2, "shield", 0) + " tempBuffs=" + V18TempCount(f2) + " traitRecs=" + V18TraitRecCount(f2)
+            + " f3Base atk=" + f3Atk + " rng=" + f3Rng + " arm=" + f3Arm + " hp=" + f3Hp0 + "/" + f3Mhp + " prayed=0 afterCast hp=" + f3.Health + "/" + f3.MaxHealth + " shieldKw=" + f3.KwValue("shield") + " shieldRecT0=" + V21RecCountT(f3, "shield", 0) + " tempBuffs=" + V18TempCount(f3) + " traitRecs=" + V18TraitRecCount(f3)
+            + " f4Base atk=" + f4Atk + " rng=" + f4Rng + " arm=" + f4Arm + " hp=" + f4Hp0 + "/" + f4Mhp + " prayed=0 afterCast hp=" + f4.Health + "/" + f4.MaxHealth + " shieldKw=" + f4.KwValue("shield") + " shieldRecT0=" + V21RecCountT(f4, "shield", 0) + " tempBuffs=" + V18TempCount(f4) + " traitRecs=" + V18TraitRecCount(f4)
+            + " e1Base atk=" + e1Atk + " rng=" + e1Rng + " arm=" + e1Arm + " hp=" + e1Hp0 + "/" + e1Mhp + " prayed=1 afterCast hp=" + e1.Health + "/" + e1.MaxHealth + " shieldKw=" + e1.KwValue("shield") + " shieldRecT0=" + V21RecCountT(e1, "shield", 0) + " tempBuffs=" + V18TempCount(e1) + " traitRecs=" + V18TraitRecCount(e1)
+            + " e2Base atk=" + e2Atk + " rng=" + e2Rng + " arm=" + e2Arm + " hp=" + e2Hp0 + "/" + e2Mhp + " prayed=0 afterCast hp=" + e2.Health + "/" + e2.MaxHealth + " shieldKw=" + e2.KwValue("shield") + " shieldRecT0=" + V21RecCountT(e2, "shield", 0) + " tempBuffs=" + V18TempCount(e2) + " traitRecs=" + V18TraitRecCount(e2)
+            + " healEvents=" + healEv + " healEventAmount=" + healAmt + " tallyHealDoneDelta=" + tallyDelta + " foeTallyDelta=" + tallyFoeDelta + " healSignalOk=" + healSignalOk
+            + " expectedV23RunsDelta=1 expectedV23StepsDelta=2 expectedV23HitsDelta=6 expectedV23DeclinedDelta=0 expectedV23DriftDelta=0 expectedV23HealsDelta=2 expectedV23HealActualDelta=3 expectedV23StatHitsDelta=0 expectedV23TraitHitsDelta=5 expectedOldDelta=0"
+            + " " + V23KeyDeltaPairs(c0, c1) + " " + V20OldDeltaPairs(c0.Old.Old, c1.Old.Old)
+            + " countersAfterPlay[" + V23AtomText(c1) + "] deltaAfterPlay[" + V23AtomDelta(c0, c1) + "]"
+            + " myWarlordBeforeCast[" + h0Snap0 + "] myWarlordAfterCast[" + h01 + "] foeWarlordAfterCast[" + h11 + "] f1WoundedPrayedAfterCast[" + f11 + "] f2FullPrayedAfterCast[" + f21 + "] f3WoundedNotPrayedAfterCast[" + f31 + "] f4FullNotPrayedAfterCast[" + f41 + "] e1EnemyWoundedPrayedAfterCast[" + e11 + "] e2EnemyFullAfterCast[" + e21 + "]"
+            + " rngBeforeIdx=" + rngIdx0 + " rngAfterIdx=" + rngIdx1 + " rngSame=" + rngSame + " prepOk=" + prepOk + " planOwned=" + planOwned + " playOk=" + playOk + " energyOk=" + energyOk + " handDiscardOk=" + handDiscardOk + " noUnitAdded=" + noUnitAdded + " wMyOk=" + wMyOk + " f1Ok=" + f1Ok + " f2Ok=" + f2Ok + " f3Ok=" + f3Ok + " f4Ok=" + f4Ok + " e1Ok=" + e1Ok + " e2Ok=" + e2Ok + " foeWarlordUntouched=" + foeWarlordUntouched + " dormantNotReapplied=" + dormantNotReapplied + " healSignalOk=" + healSignalOk + " rngUnchanged=" + rngSame + " deltaOk=" + deltaOk + " atomTextOk=" + atomTextOk + " noLegacyLog=" + noLegacyLog + " afterCastOk=" + afterCastOk
+            + " atomEventsAfterCast=[" + atomCast + "] afterPlayOk=" + afterPlayOk + " NOTE=v24b_SOR75_realVisibleHand_realSimulatePlay_targeted0_simSlotMinus1_paid5_20to15_ta10_friendlyHeroAndMinions_permanentShield80_traitValue0_layer1_timing0Temp0_then_cond243isPraying_heal3_actualOnlyWoundedPrayedF1_f2FullPrayedLegalTargetActual0_f3f4NotPrayedNoHeal_h0NotPrayedNoHeal_e1EnemyPrayedWoundedExcluded_runs1_steps2_hits6_declined0_heals2_healActual3_traitHits5_oldCountersZero_rngUnchanged");
+        L(fx + " atomCountersTextAfter=" + V23AtomText(V23AtomNow()) + " oldAtomText=" + RuleCore.StructuredAtomCountersForTest);
+    }
+    // ══════════════════════════════════════════════════════════════════════════════════════════════════
+    //  会话506 · 线 C「付费触发帧」· 真 Player 定向 L2 夹具草稿：ATOM_V24_PAID_{SOR7,SOR19,SOR9,ASH12,ASH24,ASH34}
+    //  范围：只新增 6 个 case（case lines 见 case_lines.cs.txt）＋本段 V24CPaid*/RunAtomV24CPaid* 私有只读成员；
+    //        ⛔ 不改既有任何 case/helper/产品源码/truth/RNG；⛔ 不直调 TryExecute*ForTest/内部执行体当 L2 证据。
+    //  被测产品（会话506 线 C）：单位卡通用付费触发帧 trigger605 UseFaith / trigger600 UseSpiritStone（Core/StructuredAbility_AtomComposer_LineC_PaidRows.cs + _PaidFrames.cs）。
+    //   自然路径：EnsureMyTurn → RaiseEnergy(20/20) → V11ClearMinions → V18ClearOwnHand → 夹具仅把 PlayerState.Faith / SpiritStones 设为场景起手值
+    //        → V12PlayUnit(drv,...)（AddToHand 真 CardInstance → drv.SimulatePlay(idx,0) → 真 LocalAct → RuleCore.PlayCard 扣印费/落场/离手/进弃牌
+    //          → 部署链 ResolveSpiritAbility(600) / ResolveFaithAbility(605) 入队 → PumpActionQueues → Deferred → 线 C 新帧）→ V12PlayUnit 自带 Pump+Wait1.2+Pump。
+    //  六景（cards_truth.json 实读；卡面同值）：
+    //    · ATOM_V24_PAID_SOR7  Crusader            605 tv=3 起手 Faith=3  → 近战 3→4、护甲 0→2、生命 3/3；Faith 3→3 一分不扣；energy 20→18（2费）；新帧 runs1/passed1/rows1/steps1/hits1/faithChecked1。
+    //    · ATOM_V24_PAID_SOR19 Seraphim            605 tv=3 起手 Faith=3  → 远程 4→5、生命 4/4→5/5；Faith 3→3；energy 20→16（4费）；runs1/passed1/rows1/steps1/hits1/faithChecked1。
+    //    · ATOM_V24_PAID_SOR9  Preacher            605 tv=5 起手 Faith=5  → shield(80) 永久 Kw=1 / TraitRecs+1（shield=1）；无召唤物（我方单位数恰 +1=传教士自己）；生命 3/3 不变；Faith 5→5；energy 20→18（2费）；runs1/passed1/rows1/steps1/hits1/faithChecked1。
+    //    · ATOM_V24_PAID_ASH12 Swooping Hawk       600 tv=1 起手 SpiritStones=3 → 3→2（恰 −1）；远程 3→4 永久 + flank460 永久 Kw=1；TraitRecs=1；energy 20→17（3费）；runs1/passed1/rows2/steps2/hits2/paidSpirit1。
+    //    · ATOM_V24_PAID_ASH24 Vengeful Wraithblade 600 tv=2 起手 SpiritStones=5 → 5→3（恰 −2）；护甲 0→2 永久 + flank 永久；TraitRecs=1；energy 20→15（5费）；runs1/passed1/rows2/steps2/hits2/paidSpirit2。
+    //    · ATOM_V24_PAID_ASH34 Avatar of Khaine    600 tv=2 起手 SpiritStones=5 → 5→3（恰 −2）；blast(350) traitValue=6 永久 + camouflage(985) 永久；TraitRecs=2；攻/远/甲/血 12/6/2/9 不变；energy 20→11（9费）；runs1/passed1/rows2/steps2/hits2/paidSpirit2。
+    //  读数口径：真 Player 与 ownerprobe B524（335/0/0）同一套 RuleCore.PlayCard/真实触发入口；每景记录 playCode/Energy/Faith/SpiritStones 前后、线 C 13 计数的 before/after/delta、
+    //        旧 v23 九计数文本 before/after（只读，期望不变=零增量）、单位属性/特性/KwValue/TraitEffects、督军与敌方督军快照不变、日志计数（最终 summary 恰 1 条 + 每行前缀≥2 条 + 行序）、afterPlayOk。
+    //  ⚠ 仅草稿：未改 tracked BattleDirectedFixture.cs；未编译进 Player、未实跑。真实 Player 若字段/日志与 ownerprobe 不同，夹具如实打 _NOT_HIT_* 与 _RESULT 原始读数，由主对话裁定；⛔ 不伪造。
+    // ══════════════════════════════════════════════════════════════════════════════════════════════════
+
+    sealed class V24CPaidC
+    {
+        public int attempts, runs, passed, rejected, unsupported, rows, steps, hits, drift, paidSpirit, waived, faithChecked, faithRejected;
+    }
+
+    sealed class V24CPaidSpec
+    {
+        public string Fx, CardId, Resource, LogKind;
+        public int Kind, StartFaith, StartStones;
+        public int ExpAtk, ExpRng, ExpArm, ExpHp, ExpMax, ExpTraitRecs, ExpFlank, ExpShield, ExpBlast, ExpCamo, ExpVanguard;
+        public bool ExpFlankStatic;   // 会话506 夹具订正：flank 是卡面静态关键词（不计入付费帧施加的结构化记录），仅 SOR19 为 true
+        public int ExpRuns, ExpPassed, ExpRows, ExpSteps, ExpHits, ExpPaidSpirit, ExpFaithChecked;
+        public int[] RowAi, RowLi;
+        public string[] RowMarkers;
+    }
+
+    static V24CPaidC V24CPaidNow()
+    {
+        return new V24CPaidC
+        {
+            attempts = RuleCore.LineCPaidAttemptsForTest, runs = RuleCore.LineCPaidRunsForTest, passed = RuleCore.LineCPaidAbilitiesPassedForTest, rejected = RuleCore.LineCPaidAbilitiesRejectedForTest,
+            unsupported = RuleCore.LineCPaidAbilitiesUnsupportedForTest, rows = RuleCore.LineCPaidRowsForTest, steps = RuleCore.LineCPaidStepsForTest, hits = RuleCore.LineCPaidHitsForTest,
+            drift = RuleCore.LineCPaidDriftForTest, paidSpirit = RuleCore.LineCPaidPaidSpiritForTest, waived = RuleCore.LineCPaidWaivedForTest, faithChecked = RuleCore.LineCPaidFaithCheckedForTest, faithRejected = RuleCore.LineCPaidFaithRejectedForTest,
+        };
+    }
+
+    static string V24CPaidCText(V24CPaidC c)
+    {
+        return "attempts=" + c.attempts + " runs=" + c.runs + " passed=" + c.passed + " rejected=" + c.rejected + " unsupported=" + c.unsupported + " rows=" + c.rows + " steps=" + c.steps + " hits=" + c.hits
+            + " drift=" + c.drift + " paidSpirit=" + c.paidSpirit + " waived=" + c.waived + " faithChecked=" + c.faithChecked + " faithRejected=" + c.faithRejected;
+    }
+
+    static string V24CPaidCDelta(V24CPaidC b, V24CPaidC a)
+    {
+        return "attempts+" + (a.attempts - b.attempts) + " runs+" + (a.runs - b.runs) + " passed+" + (a.passed - b.passed) + " rejected+" + (a.rejected - b.rejected) + " unsupported+" + (a.unsupported - b.unsupported)
+            + " rows+" + (a.rows - b.rows) + " steps+" + (a.steps - b.steps) + " hits+" + (a.hits - b.hits) + " drift+" + (a.drift - b.drift) + " paidSpirit+" + (a.paidSpirit - b.paidSpirit) + " waived+" + (a.waived - b.waived)
+            + " faithChecked+" + (a.faithChecked - b.faithChecked) + " faithRejected+" + (a.faithRejected - b.faithRejected);
+    }
+
+    static bool V24CPaidDeltaOk(V24CPaidC b, V24CPaidC a, V24CPaidSpec s)
+    {
+        return a.attempts - b.attempts == 1 && a.runs - b.runs == s.ExpRuns && a.passed - b.passed == s.ExpPassed && a.rejected - b.rejected == 0 && a.unsupported - b.unsupported == 0
+            && a.rows - b.rows == s.ExpRows && a.steps - b.steps == s.ExpSteps && a.hits - b.hits == s.ExpHits && a.drift - b.drift == 0 && a.paidSpirit - b.paidSpirit == s.ExpPaidSpirit
+            && a.waived - b.waived == 0 && a.faithChecked - b.faithChecked == s.ExpFaithChecked && a.faithRejected - b.faithRejected == 0;
+    }
+
+    /// <summary>只读：TraitEffects 中恰查该永久（TimingBits=0）addTrait(3) 结构化记录（StructuredW2=true、非 extrinsic、非 Permanent 旗标）。</summary>
+    static bool V24CPaidPermRecOk(UnitState u, string key, int value)
+    {
+        if (u == null || u.TraitEffects == null) return false;
+        for (int i = 0; i < u.TraitEffects.Count; i++)
+        {
+            var r = u.TraitEffects[i];
+            if (r != null && r.Trait == key && r.BuffType == UnitState.BuffTypeAddTrait && r.TraitValue == value && r.TimingBits == 0 && r.StructuredW2 && !r.Extrinsic && !r.Permanent) return true;
+        }
+        return false;
+    }
+
+    static int V24CPaidCount(BattleContext ctx, int from, string needle)
+    {
+        int n = 0; if (ctx == null || ctx.Events == null || string.IsNullOrEmpty(needle)) return 0;
+        for (int i = Math.Max(0, from); i < ctx.Events.Count; i++) { string s = ctx.Events[i]; if (s != null && s.IndexOf(needle, StringComparison.Ordinal) >= 0) n++; }
+        return n;
+    }
+
+    /// <summary>只读：把本次出牌期间线 C 付费帧写的日志拼成一段（仅诊断文本，不改任何状态）。</summary>
+    static string V24CPaidEventText(BattleContext ctx, int from)
+    {
+        var sb = new StringBuilder();
+        if (ctx == null || ctx.Events == null) return "";
+        for (int i = Math.Max(0, from); i < ctx.Events.Count; i++)
+        {
+            string s = ctx.Events[i];
+            if (s == null) continue;
+            if (s.IndexOf("原子引擎[PaidFrame", StringComparison.Ordinal) < 0 && s.IndexOf("付费触发帧结算完成", StringComparison.Ordinal) < 0) continue;
+            sb.Append("E").Append(i).Append(' ').Append(s).Append(" || ");
+        }
+        return sb.ToString();
+    }
+
+    static V24CPaidSpec V24CPaidBuildSpec(string fx)
+    {
+        if (fx == "ATOM_V24_PAID_SOR7")
+        {
+            return new V24CPaidSpec
+            {
+                Fx = fx, CardId = "SOR7", Resource = "faith", Kind = 605, LogKind = "PaidFrame605", StartFaith = 3, StartStones = 7,
+                ExpAtk = 4, ExpRng = 0, ExpArm = 2, ExpHp = 3, ExpMax = 3, ExpTraitRecs = 0, ExpVanguard = 1,
+                ExpRuns = 1, ExpPassed = 1, ExpRows = 1, ExpSteps = 1, ExpHits = 1, ExpPaidSpirit = 0, ExpFaithChecked = 1,
+                RowAi = new[] { 0 }, RowLi = new[] { 0 }, RowMarkers = new[] { "ca40 buffSelf 永久 addStats(1)" },
+            };
+        }
+        if (fx == "ATOM_V24_PAID_SOR19")
+        {
+            return new V24CPaidSpec
+            {
+                Fx = fx, CardId = "SOR19", Resource = "faith", Kind = 605, LogKind = "PaidFrame605", StartFaith = 3, StartStones = 7,
+                ExpAtk = 2, ExpRng = 5, ExpArm = 0, ExpHp = 5, ExpMax = 5, ExpTraitRecs = 0, ExpFlank = 1, ExpFlankStatic = true,
+                ExpRuns = 1, ExpPassed = 1, ExpRows = 1, ExpSteps = 1, ExpHits = 1, ExpPaidSpirit = 0, ExpFaithChecked = 1,
+                RowAi = new[] { 0 }, RowLi = new[] { 0 }, RowMarkers = new[] { "ca40 buffSelf 永久 addStats(1)" },
+            };
+        }
+        if (fx == "ATOM_V24_PAID_SOR9")
+        {
+            return new V24CPaidSpec
+            {
+                Fx = fx, CardId = "SOR9", Resource = "faith", Kind = 605, LogKind = "PaidFrame605", StartFaith = 5, StartStones = 7,
+                ExpAtk = 2, ExpRng = 1, ExpArm = 0, ExpHp = 3, ExpMax = 3, ExpTraitRecs = 1, ExpShield = 1,
+                ExpRuns = 1, ExpPassed = 1, ExpRows = 1, ExpSteps = 1, ExpHits = 1, ExpPaidSpirit = 0, ExpFaithChecked = 1,
+                RowAi = new[] { 1 }, RowLi = new[] { 0 }, RowMarkers = new[] { "ca40 buffSelf addTrait(3) shield(80) traitValue=0" },
+            };
+        }
+        if (fx == "ATOM_V24_PAID_ASH12")
+        {
+            return new V24CPaidSpec
+            {
+                Fx = fx, CardId = "ASH12", Resource = "spirit", Kind = 600, LogKind = "PaidFrame600", StartFaith = 7, StartStones = 3,
+                ExpAtk = 2, ExpRng = 4, ExpArm = 0, ExpHp = 4, ExpMax = 4, ExpTraitRecs = 1, ExpFlank = 1,
+                ExpRuns = 1, ExpPassed = 1, ExpRows = 2, ExpSteps = 2, ExpHits = 2, ExpPaidSpirit = 1, ExpFaithChecked = 0,
+                RowAi = new[] { 0, 0 }, RowLi = new[] { 0, 1 }, RowMarkers = new[] { "ca40 buffSelf 永久 addStats(1)", "ca40 buffSelf addTrait(3) flank(460) traitValue=0" },
+            };
+        }
+        if (fx == "ATOM_V24_PAID_ASH24")
+        {
+            return new V24CPaidSpec
+            {
+                Fx = fx, CardId = "ASH24", Resource = "spirit", Kind = 600, LogKind = "PaidFrame600", StartFaith = 7, StartStones = 5,
+                ExpAtk = 5, ExpRng = 0, ExpArm = 2, ExpHp = 6, ExpMax = 6, ExpTraitRecs = 1, ExpFlank = 1, ExpVanguard = 1,
+                ExpRuns = 1, ExpPassed = 1, ExpRows = 2, ExpSteps = 2, ExpHits = 2, ExpPaidSpirit = 2, ExpFaithChecked = 0,
+                RowAi = new[] { 0, 0 }, RowLi = new[] { 0, 1 }, RowMarkers = new[] { "ca40 buffSelf 永久 addStats(1)", "ca40 buffSelf addTrait(3) flank(460) traitValue=0" },
+            };
+        }
+        if (fx == "ATOM_V24_PAID_ASH34")
+        {
+            return new V24CPaidSpec
+            {
+                Fx = fx, CardId = "ASH34", Resource = "spirit", Kind = 600, LogKind = "PaidFrame600", StartFaith = 7, StartStones = 5,
+                ExpAtk = 12, ExpRng = 6, ExpArm = 2, ExpHp = 9, ExpMax = 9, ExpTraitRecs = 2, ExpBlast = 6, ExpCamo = 1,
+                ExpRuns = 1, ExpPassed = 1, ExpRows = 2, ExpSteps = 2, ExpHits = 2, ExpPaidSpirit = 2, ExpFaithChecked = 0,
+                RowAi = new[] { 1, 1 }, RowLi = new[] { 0, 1 }, RowMarkers = new[] { "ca40 buffSelf addTrait(3) blast(350) traitValue=6", "ca40 buffSelf addTrait(3) camouflage(985) traitValue=0" },
+            };
+        }
+        return null;
+    }
+
+    // ── 六景共用执行体（每景独立进程；只读产品公开 ForTest 计数/状态 + ctx.Events 日志文本；不改 RNG/不改 truth）──────────────
+    static IEnumerator RunAtomV24CPaidUnit(BattleDriver drv, V24CPaidSpec s)
+    {
+        string fx = s.Fx, cardId = s.CardId;
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx == null || ctx.IsOver) { E(fx + ": battle over/null ctx before setup"); yield break; }
+        var def = FindCard(cardId);
+        if (def == null) { E(fx + ": CardDatabase 缺真卡 " + cardId + " ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        var p = ctx.Players[me]; var q = ctx.Players[foe]; var wMy = p.Warlord; var wFoe = q.Warlord;
+        if (wMy == null || wFoe == null) { E(fx + "_NOT_HIT_SETUP: 缺督军"); yield break; }
+        // 夹具只设本场景起手资源（PlayerState.Faith / SpiritStones 为 public 可写存储；产品侧只读门槛/经唯一原语扣石，从不直接写这两格）。
+        p.Faith = s.StartFaith; p.SpiritStones = s.StartStones;
+        int faith0 = p.Faith, stones0 = p.SpiritStones, energy0 = p.Energy, hand0 = p.Hand.Count;
+        int unitsMe0 = V15UnitCount(ctx, me), unitsFoe0 = V15UnitCount(ctx, foe), rng0 = ctx.RandomNumbersIndex, evPlay = ctx.Events.Count;
+        string wMy0 = V23Snap(wMy), wFoe0 = V23Snap(wFoe), old0 = V23AtomText(V23AtomNow());
+        V24CPaidC c0 = V24CPaidNow();
+        bool prepOk = cleared >= 0 && def.IsUnit && def.CardType == 0 && def.Targeted == 0 && def.Cost == (s.Kind == 605 ? (cardId == "SOR19" ? 4 : 2) : (cardId == "ASH12" ? 3 : (cardId == "ASH24" ? 5 : 9)))
+            && energy0 == 20 && hand0 == 0 && faith0 == s.StartFaith && stones0 == s.StartStones && wMy.IsAlive && wFoe.IsAlive;
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " desc=" + (def.Desc ?? ""));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] fixtureSeed[Faith=" + s.StartFaith + " SpiritStones=" + s.StartStones + "] prepOk=" + prepOk + " myWarlord[" + wMy0 + "] foeWarlord[" + wFoe0 + "]");
+        if (!prepOk) { E(fx + "_NOT_HIT_PRECONDITION: prepOk=false cost=" + def.Cost + " energy0=" + energy0 + " hand0=" + hand0 + " cleared=" + cleared + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted); yield break; }
+
+        // 真手牌自然出牌：V12PlayUnit = AddToHand 真 CardInstance → drv.SimulatePlay(idx,0) → RuleCore.PlayCard（扣印费/落场/离手/进弃牌/部署链入队）→ Pump → Wait1.2s → Pump。
+        var sink = new V7Unit();
+        yield return V12PlayUnit(drv, fx, "Paid" + cardId, cardId, sink);
+        RuleCore.PumpActionQueues(ctx);
+        var u = sink.U; int slot = sink.Slot; int playCode = sink.Code;
+
+        V24CPaidC c1 = V24CPaidNow(); string old1 = V23AtomText(V23AtomNow());
+        int faithAfter = p.Faith, stonesAfter = p.SpiritStones, energyAfter = p.Energy, handAfter = p.Hand.Count;
+        int unitsMe1 = V15UnitCount(ctx, me), unitsFoe1 = V15UnitCount(ctx, foe), rng1 = ctx.RandomNumbersIndex;
+        string wMy1 = V23Snap(wMy), wFoe1 = V23Snap(wFoe);
+        string paidEvents = V24CPaidEventText(ctx, evPlay);
+        int atk = u != null ? u.Attack : -999, rng = u != null ? u.RangedAttack : -999, arm = u != null ? u.Armor : -999, hp = u != null ? u.Health : -999, mhp = u != null ? u.MaxHealth : -999;
+        int tmp = V18TempCount(u), recs = V18TraitRecCount(u);
+        int kvFlank = u != null ? u.KwValue("flank") : -999, kvShield = u != null ? u.KwValue("shield") : -999, kvBlast = u != null ? u.KwValue("blast") : -999, kvCamo = u != null ? u.KwValue("camouflage") : -999, kvVanguard = u != null ? u.KwValue("vanguard") : -999;
+
+        bool playOk = playCode == RuleCodes.OK && u != null && slot >= 0;
+        bool statsOk = u != null && u.Card != null && u.Card.Id == cardId && u.OwnerSeat == me && u.IsAlive && atk == s.ExpAtk && rng == s.ExpRng && arm == s.ExpArm && hp == s.ExpHp && mhp == s.ExpMax && tmp == 0 && recs == s.ExpTraitRecs;
+        bool traitCountsOk = kvFlank == s.ExpFlank && kvShield == s.ExpShield && kvBlast == s.ExpBlast && kvCamo == s.ExpCamo && kvVanguard == s.ExpVanguard;
+        bool permRecOk = true;
+        if (s.ExpFlank > 0 && !s.ExpFlankStatic) permRecOk = permRecOk && V24CPaidPermRecOk(u, "flank", s.ExpFlank);
+        if (s.ExpShield > 0) permRecOk = permRecOk && V24CPaidPermRecOk(u, "shield", s.ExpShield);
+        if (s.ExpBlast > 0) permRecOk = permRecOk && V24CPaidPermRecOk(u, "blast", s.ExpBlast);
+        if (s.ExpCamo > 0) permRecOk = permRecOk && V24CPaidPermRecOk(u, "camouflage", s.ExpCamo);
+        bool energyOk = energy0 == 20 && energyAfter == 20 - def.Cost && energyAfter == energy0 - def.Cost;
+        bool resourceOk = s.Resource == "faith"
+            ? (faithAfter == s.StartFaith && stonesAfter == s.StartStones)
+            : (stonesAfter == s.StartStones - s.ExpPaidSpirit && faithAfter == s.StartFaith);
+        bool counterOk = V24CPaidDeltaOk(c0, c1, s);
+        bool oldSame = string.Equals(old0, old1, StringComparison.Ordinal);
+        bool unitCountsOk = unitsMe1 == unitsMe0 + 1 && unitsFoe1 == unitsFoe0 && FindOnBoard(ctx, me, cardId) == u;
+        bool othersOk = string.Equals(wMy1, wMy0, StringComparison.Ordinal) && string.Equals(wFoe1, wFoe0, StringComparison.Ordinal);
+        bool rngSame = rng0 == rng1;
+
+        // 日志：最终 summary 恰 1 条；每行前缀（原子引擎[PaidFrameXXX]·<CardId>·ab<i>·lg<j>）≥2 条（逐目标 + 汇总，均来自本行 handler）；truth logic 顺序按首次出现递增；每行语义 marker 出现。
+        int nFinish = V24CPaidCount(ctx, evPlay, "付费触发帧结算完成");
+        bool rowsOk = s.RowAi != null && s.RowLi != null && s.RowMarkers != null && s.RowAi.Length == s.RowLi.Length && s.RowAi.Length == s.RowMarkers.Length && s.RowAi.Length == s.ExpRows;
+        int prevAt = -1; var rowInfo = new StringBuilder();
+        for (int r = 0; r < s.RowAi.Length && rowsOk; r++)
+        {
+            string pref = "原子引擎[" + s.LogKind + "]·" + cardId + "·ab" + s.RowAi[r] + "·lg" + s.RowLi[r];
+            int nPref = V24CPaidCount(ctx, evPlay, pref);
+            int at = paidEvents.IndexOf(pref, StringComparison.Ordinal);
+            int mk = paidEvents.IndexOf(s.RowMarkers[r], StringComparison.Ordinal);
+            bool okRow = nPref >= 2 && at >= 0 && at > prevAt && mk >= 0;
+            rowInfo.Append("{row").Append(r).Append(" pref=").Append(pref).Append(" count=").Append(nPref).Append(" at=").Append(at).Append(" markerAt=").Append(mk).Append(" ok=").Append(okRow).Append("} ");
+            rowsOk = rowsOk && okRow; prevAt = at;
+        }
+        bool logOk = nFinish == 1 && rowsOk;
+        bool noOtherPaidLog = V24CPaidCount(ctx, evPlay, "原子引擎[PaidFrame" + (s.Kind == 605 ? "600" : "605") + "]") == 0;
+        bool afterPlayOk = prepOk && playOk && statsOk && traitCountsOk && permRecOk && energyOk && resourceOk && counterOk && oldSame && unitCountsOk && othersOk && rngSame && logOk && noOtherPaidLog;
+
+        L(fx + "_AFTER_PLAY_STATE carrier[" + (u == null ? "null" : V23Snap(u)) + "] myWarlord[" + wMy1 + "] foeWarlord[" + wFoe1 + "]");
+        L(fx + "_AFTER_PLAY_COUNTERS lineCBefore[" + V24CPaidCText(c0) + "] lineCAfter[" + V24CPaidCText(c1) + "] lineCDelta[" + V24CPaidCDelta(c0, c1) + "] deltaOk=" + counterOk + " oldV23Before[" + old0 + "] oldV23After[" + old1 + "] oldSame=" + oldSame);
+        if (!playOk) E(fx + "_NOT_HIT_PLAY: 期望真手牌自然出牌 code=0 落场；实际 playCode=" + playCode + " landedSlot=" + slot + " carrier=" + (u == null ? "null" : u.Name));
+        if (!statsOk) E(fx + "_NOT_HIT_STATS: 期望 " + cardId + " 载体 atk=" + s.ExpAtk + " rng=" + s.ExpRng + " arm=" + s.ExpArm + " hp=" + s.ExpHp + "/" + s.ExpMax + " temp=0 traitRecs=" + s.ExpTraitRecs + " alive=true seat=" + me + "；实际 atk=" + atk + " rng=" + rng + " arm=" + arm + " hp=" + hp + "/" + mhp + " temp=" + tmp + " traitRecs=" + recs);
+        if (!traitCountsOk || !permRecOk) E(fx + "_NOT_HIT_TRAITS: 期望 KwValue flank=" + s.ExpFlank + " shield=" + s.ExpShield + " blast=" + s.ExpBlast + " camouflage=" + s.ExpCamo + " vanguard=" + s.ExpVanguard + " 且已施加的永久特性带 TbApplyTrait 结构化记录(TimingBits0/StructuredW2/非Extrinsic/非Permanent)；实际 flank=" + kvFlank + " shield=" + kvShield + " blast=" + kvBlast + " camo=" + kvCamo + " vanguard=" + kvVanguard + " permRecOk=" + permRecOk + " " + (u == null ? "unit=null" : V23Snap(u)));
+        if (!energyOk) E(fx + "_NOT_HIT_ENERGY: 期望 energy 20→" + (20 - def.Cost) + "（真扣印费）；实际 " + energy0 + "→" + energyAfter);
+        if (!resourceOk) E(fx + "_NOT_HIT_RESOURCE: 期望 resource=" + s.Resource + " faith " + s.StartFaith + "→" + s.StartFaith + " stones " + s.StartStones + "→" + (s.Resource == "spirit" ? s.StartStones - s.ExpPaidSpirit : s.StartStones) + "（605 一分不扣 / 600 经唯一原语恰扣 tv 石）；实际 faith=" + faithAfter + " stones=" + stonesAfter);
+        if (!counterOk) E(fx + "_NOT_HIT_COUNTERS: 期望线 C 13计数 delta attempts+1 runs+" + s.ExpRuns + " passed+" + s.ExpPassed + " rejected+0 unsupported+0 rows+" + s.ExpRows + " steps+" + s.ExpSteps + " hits+" + s.ExpHits + " drift+0 paidSpirit+" + s.ExpPaidSpirit + " waived+0 faithChecked+" + s.ExpFaithChecked + " faithRejected+0；实际 [" + V24CPaidCDelta(c0, c1) + "]");
+        if (!oldSame) E(fx + "_NOT_HIT_OLD_COUNTERS: 期望旧 v23 内置九计数 zero delta（线 C 独立计数不污染）；before[" + old0 + "] after[" + old1 + "]");
+        if (!unitCountsOk) E(fx + "_NOT_HIT_BOARD_UNITS: 期望我方单位数恰 +1（只落本卡；SOR9 休眠 summon 不召唤）、敌方不变、本卡在场；实际 me " + unitsMe0 + "→" + unitsMe1 + " foe " + unitsFoe0 + "→" + unitsFoe1 + " onBoard=" + (FindOnBoard(ctx, me, cardId) != null));
+        if (!othersOk) E(fx + "_NOT_HIT_OTHERS: 期望双方督军逐字不变（ta20 self 只作用载体自己）；mySame=" + string.Equals(wMy1, wMy0, StringComparison.Ordinal) + " foeSame=" + string.Equals(wFoe1, wFoe0, StringComparison.Ordinal));
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望出牌当拍 RNG 不变；实际 " + rng0 + "→" + rng1);
+        if (!logOk) E(fx + "_NOT_HIT_LOG: 期望 summary「付费触发帧结算完成」恰1条、每行前缀≥2条且按truth顺序、marker命中；实际 finish=" + nFinish + " rowsOk=" + rowsOk + " " + rowInfo);
+        if (!noOtherPaidLog) E(fx + "_NOT_HIT_CROSS_FRAME_LOG: 期望只出现本触发帧 PaidFrame" + s.Kind + " 日志；实际出现异帧日志");
+
+        L(fx + "_RESULT fixture=" + fx + " scenario=PAID_UNIT_" + cardId + " card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " targeted=" + def.Targeted + " naturalHandPlay=1 entry=drv.SimulatePlay->RuleCore.PlayCard->deploy->Resolve" + (s.Kind == 605 ? "FaithAbility(605)" : "SpiritAbility(600)") + "->Deferred->LineCPaidFrame"
+            + " playCode=" + playCode + " landedSlot=" + slot + " energyBefore=" + energy0 + " energyAfter=" + energyAfter + " costPaid=" + (energy0 - energyAfter)
+            + " faithBefore=" + faith0 + " faithAfter=" + faithAfter + " spiritStonesBefore=" + stones0 + " spiritStonesAfter=" + stonesAfter + " spiritPaid=" + (stones0 - stonesAfter) + " handBefore=" + hand0 + " handAfter=" + handAfter
+            + " countersBefore[" + V24CPaidCText(c0) + "] countersAfterPlay[" + V24CPaidCText(c1) + "] deltaAfterPlay[" + V24CPaidCDelta(c0, c1) + "]"
+            + " expectedRunsDelta=" + s.ExpRuns + " expectedPassedDelta=" + s.ExpPassed + " expectedRejectedDelta=0 expectedRowsDelta=" + s.ExpRows + " expectedStepsDelta=" + s.ExpSteps + " expectedHitsDelta=" + s.ExpHits + " expectedPaidSpiritDelta=" + s.ExpPaidSpirit + " expectedWaivedDelta=0 expectedFaithCheckedDelta=" + s.ExpFaithChecked + " expectedFaithRejectedDelta=0"
+            + " oldV23Before[" + old0 + "] oldV23After[" + old1 + "] oldSame=" + oldSame
+            + " carrierAtk=" + atk + " carrierRng=" + rng + " carrierArm=" + arm + " carrierHp=" + hp + "/" + mhp + " tempBuffs=" + tmp + " traitRecs=" + recs + " kwFlank=" + kvFlank + " kwShield=" + kvShield + " kwBlast=" + kvBlast + " kwCamouflage=" + kvCamo + " kwVanguard=" + kvVanguard + " permRecOk=" + permRecOk
+            + " ownUnitsBefore=" + unitsMe0 + " ownUnitsAfter=" + unitsMe1 + " foeUnitsBefore=" + unitsFoe0 + " foeUnitsAfter=" + unitsFoe1 + " rngBeforeIdx=" + rng0 + " rngAfterIdx=" + rng1 + " rngSame=" + rngSame
+            + " logFinishCount=" + nFinish + " rowLogs[" + rowInfo + "] paidEventCount=" + V24CPaidCount(ctx, evPlay, "原子引擎[PaidFrame") + " paidEvents=[" + paidEvents + "]"
+            + " prepOk=" + prepOk + " playOk=" + playOk + " statsOk=" + statsOk + " traitCountsOk=" + traitCountsOk + " energyOk=" + energyOk + " resourceOk=" + resourceOk + " counterOk=" + counterOk + " oldSame=" + oldSame + " unitCountsOk=" + unitCountsOk + " othersOk=" + othersOk + " logOk=" + logOk
+            + " afterPlayOk=" + afterPlayOk + " NOTE=v24c_paidFrame_unit_selfBuff_realHandPlay_ownerprobeB524_aligned");
+        L(fx + " atomCountersTextAfterLineC=" + V24CPaidCText(V24CPaidNow()) + " oldAtomText=" + V23AtomText(V23AtomNow()));
+    }
+
+    static IEnumerator RunAtomV24CPaidSor7(BattleDriver drv) { return RunAtomV24CPaidUnit(drv, V24CPaidBuildSpec("ATOM_V24_PAID_SOR7")); }
+    static IEnumerator RunAtomV24CPaidSor19(BattleDriver drv) { return RunAtomV24CPaidUnit(drv, V24CPaidBuildSpec("ATOM_V24_PAID_SOR19")); }
+    static IEnumerator RunAtomV24CPaidSor9(BattleDriver drv) { return RunAtomV24CPaidUnit(drv, V24CPaidBuildSpec("ATOM_V24_PAID_SOR9")); }
+    static IEnumerator RunAtomV24CPaidAsh12(BattleDriver drv) { return RunAtomV24CPaidUnit(drv, V24CPaidBuildSpec("ATOM_V24_PAID_ASH12")); }
+    static IEnumerator RunAtomV24CPaidAsh24(BattleDriver drv) { return RunAtomV24CPaidUnit(drv, V24CPaidBuildSpec("ATOM_V24_PAID_ASH24")); }
+    static IEnumerator RunAtomV24CPaidAsh34(BattleDriver drv) { return RunAtomV24CPaidUnit(drv, V24CPaidBuildSpec("ATOM_V24_PAID_ASH34")); }
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+    //  会话506 · 原子引擎 v24 线 A 第二阶段（A3 · RemoveTrait）真 Player 定向 L2 夹具草稿
+    //  范围：只新增 1 个 case（ATOM_V24_A2_SAU43_SOLAR_PULSE → RunAtomV24ASau43SolarPulse）＋本段 V24ASau43* 私有只读 helper；
+    //        ⛔ 不改任何既有 case/helper/产品/truth/RNG；⛔ 不直调 TryExecute*ForTest/内部执行体当 L2 证据。
+    //  被测：SAU43 Solar Pulse（真实可见战术，真印费 4，targeted=0，单 ability trigger0 三行）：
+    //    |0|0 ca30 buffOthers bt3 addTrait blind(975) traitValue=0 永久 · targetCriteria ta10 enemyUnits=1 includeHero=1 includeMinions=1 → 内置 AddTrait → TbApplyTrait
+    //    |0|1 ca30 buffOthers bt4 removeTrait stealth(70)         · 同一 ta10 敌池 → 线 A LineA.RemoveTrait → 新结构化原语 LineARemoveTraitOne（UnitState.RemoveAll 非 silent 整条摘）
+    //    |0|2 ca30 buffOthers bt4 removeTrait camouflage(985)     · 同一 ta10 敌池 → 同上
+    //  自然路径：EnsureMyTurn → RaiseEnergy(20/20) → V11ClearMinions → V18ClearOwnHand → V11InjectEnemyUnit 真卡摆盘（敌方 SW5×4 于敌方 Right1..4；友方 DA5×1 于己方 Right1）
+    //        → 夹具只用 public AddKeyword 给状态：敌方督军 wFoe 与 e3 各 stealth+camouflage；e1 仅 stealth；e2 仅 camouflage；e4 无；友方 ally 仅 stealth+camouflage（不应被碰）
+    //        → AddToHand 真 CardInstance → drv.SimulatePlay(engineHandIdx, -1)（targeted=0 无点定；真 LocalAct → RuleCore.PlayCard 真扣4费/离手/进弃牌 → PlayTacticCore → PlayTacticBodyDeferred
+    //          → RunTacticBodyOpsWithDamageHealOwner → TryExecuteStructuredAtomTactic → v23）→ Pump + WaitForSeconds(1.5) + Pump。不结束回合、不推 AI。
+    //  预期 AFTER_PLAY（与 B525 Editor ownerprobe 正例同口径；真实 Player 真值若不同按 _NOT_HIT_* 实读分诊）：
+    //    playCode=0；energy 20→16（扣4）；注入后 h0=1 → 出牌离手 hAfter=0、弃牌 d0→d0+1 且注入 SAU43 在弃牌不在手不落场；己方牌库 deck0→deck0 不变（无抽牌）、敌方手/牌库/弃牌不变；双方单位数不变；RNG 当拍不变；无 Heal/Hit/Draw 事件。
+    //    全部敌方单位（wFoe 敌方督军 includeHero=1 + e1..e4 四部队 = 5 个）各获得 blind KwValue=1，TraitEffects 新增一条 blind TraitValue=1 TimingBits=0 StructuredW2=true 非Extrinsic（永久无 TempBuff）；友方 ally 与我方督军 wMy 无 blind。
+    //    wFoe/e1/e3 的 stealth 整条消失（KwValue→0、Has=false、HasRemovedTrait("stealth")=true）；e2/e4 原本不带 ⇒ HasRemovedTrait("stealth")=false；友方 ally 的 stealth 仍=1 且未写已移除簿记。
+    //    wFoe/e2/e3 的 camouflage 整条消失（HasRemovedTrait("camouflage")=true）；e1/e4 原本不带 ⇒ false；友方 ally 的 camouflage 仍=1。
+    //    纯状态效果：敌方 5 个单位 Attack/Health/MaxHealth/Armor 与基线一致且存活（row0 builtin blind 按原版把攻击型切近战，RangedAttack 读数可能→0，不把它当伤害或属性损失）；双方督军/友方属性不变；TraitRec 各敌方单位恰 +1（仅 blind），友方/我方督军 +0；TempBuffs 数量不变（本夹具未布置限时记录；限时 TempBuff 随记录 purge 由 B525 Editor 正例覆盖）。
+    //    ActionLog：StatusApplied(blind) 恰 5 条（wFoe,e1,e2,e3,e4；友方/wMy 无）；TraitRemoved 恰 6 条 order=row1 stealth(wFoe:1,e1:1,e3:1) → row2 camouflage(wFoe:1,e2:1,e3:1)，amount=摘前层数=1；不存在目标不产事件。
+    //    Δv23 runs+1 steps+3 hits+11(blind5+stealth3+camo3) declined0 drift0 heals0 healActual0 statHits0 traitHits5(仅内置 AddTrait)；旧 v21/v20/_atomKit/v14–v20 等 delta 全0。
+    //    日志恰19行 RowComposer truth序：row0 内置 AddTrait 5目标行+汇总（目标5成功5）→ row1 LineA.RemoveTrait 5目标行（wFoe/e1/e3移除，e2/e4空转）+汇总（目标5/真正移除3/未带跳过2）→ row2 同形（camouflage）→ tactic final fired=11 runs=1 steps=3 hits=11 declined=0 drift=0 heals=0 healActual=0 statHits=0 traitHits=5；无旧正文「战术卡：「」。
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>SAU43 只读：TraitEffects 中查结构化 addTrait 记录（同 B520/B521 RecOkT 口径；StructuredW2=true、非 Extrinsic）。</summary>
+    static bool V24ASau43RecOk(UnitState u, string key, int value, int timingBits)
+    {
+        if (u == null || u.TraitEffects == null) return false;
+        for (int i = 0; i < u.TraitEffects.Count; i++)
+        {
+            var r = u.TraitEffects[i];
+            if (r != null && r.Trait == key && r.BuffType == UnitState.BuffTypeAddTrait && r.TraitValue == value && r.TimingBits == timingBits && r.StructuredW2 && !r.Extrinsic) return true;
+        }
+        return false;
+    }
+
+    static int V24ASau43EvtCount(BattleContext ctx, int from, EvtKind kind)
+    {
+        int n = 0; for (int i = Math.Max(0, from); i < ctx.ActionLog.Count; i++) { var e = ctx.ActionLog[i]; if (e != null && e.Kind == kind) n++; } return n;
+    }
+
+    static string V24ASau43TraitRemovedSeq(BattleContext ctx, int from)
+    {
+        var sb = new StringBuilder();
+        for (int i = Math.Max(0, from); i < ctx.ActionLog.Count; i++)
+        {
+            var e = ctx.ActionLog[i]; if (e == null || e.Kind != EvtKind.TraitRemoved) continue;
+            if (sb.Length > 0) sb.Append(" > ");
+            sb.Append(e.InstanceId).Append(':').Append(e.CardId).Append(':').Append(e.Amount);
+        }
+        return sb.ToString();
+    }
+
+    static string V24ASau43KwDump(UnitState u)
+    {
+        if (u == null) return "null";
+        var sb = new StringBuilder(); sb.Append(u.Name ?? "?").Append(" alive=").Append(u.IsAlive).Append(" atk=").Append(u.Attack).Append(" rng=").Append(u.RangedAttack).Append(" arm=").Append(u.Armor).Append(" hp=").Append(u.Health).Append('/').Append(u.MaxHealth).Append(" tmp=").Append(V18TempCount(u)).Append(" recs=").Append(V18TraitRecCount(u)).Append(" kw[");
+        if (u.Keywords != null) foreach (var kv in u.Keywords) sb.Append(kv.Key).Append('=').Append(kv.Value).Append(',');
+        sb.Append("] removed[");
+        if (u.RemovedTraits != null) foreach (var t in u.RemovedTraits) sb.Append(t).Append(',');
+        sb.Append(']'); return sb.ToString();
+    }
+
+    // ── ATOM_V24_A2_SAU43_SOLAR_PULSE：SAU43 Solar Pulse（4费 targeted=0；truth |0|0 blind975 → |0|1 removeTrait70 → |0|2 removeTrait985，全部对 ta10 敌方英雄+部队池）──────────────
+    static IEnumerator RunAtomV24ASau43SolarPulse(BattleDriver drv)
+    {
+        string fx = "ATOM_V24_A2_SAU43_SOLAR_PULSE", cardId = "SAU43";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx == null || ctx.IsOver) { E(fx + ": battle over/null ctx before setup"); yield break; }
+        var def = FindCard(cardId); var tDef = FindCard("SW5"); var aDef = FindCard("DA5");
+        if (def == null || tDef == null || aDef == null) { E(fx + ": CardDatabase 缺真卡 SAU43/SW5/DA5 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        var p = ctx.Players[me]; var q = ctx.Players[foe]; var wMy = p.Warlord; var wFoe = q.Warlord;
+        if (wMy == null || wFoe == null) { E(fx + "_NOT_HIT_SETUP: 缺督军"); yield break; }
+        int sE1 = BoardSlots.SlotOf(BoardSlots.Right, 0), sE2 = BoardSlots.SlotOf(BoardSlots.Right, 1), sE3 = BoardSlots.SlotOf(BoardSlots.Right, 2), sE4 = BoardSlots.SlotOf(BoardSlots.Right, 3), sA = BoardSlots.SlotOf(BoardSlots.Left, 1);   // 会话506 夹具订正：BoardSpec.Size=9/WarlordSlot=4 ⇒ 每侧合法下标 0..3；原稿 Right1..4 的 index4=slot9 越界致 e4 注入失败
+        var e1 = V11InjectEnemyUnit(ctx, foe, sE1, tDef); var e2 = V11InjectEnemyUnit(ctx, foe, sE2, tDef); var e3 = V11InjectEnemyUnit(ctx, foe, sE3, tDef); var e4 = V11InjectEnemyUnit(ctx, foe, sE4, tDef); var ally = V11InjectEnemyUnit(ctx, me, sA, aDef);
+        if (e1 == null || e2 == null || e3 == null || e4 == null || ally == null) { E(fx + "_NOT_HIT_SETUP: 见证注入失败 slots enemy=" + sE1 + "/" + sE2 + "/" + sE3 + "/" + sE4 + " ally=" + sA + " nulls=" + (e1 == null) + "/" + (e2 == null) + "/" + (e3 == null) + "/" + (e4 == null) + "/" + (ally == null)); yield break; }
+        // 基线洁净闸：见证单位不得自带 blind/stealth/camouflage（若真卡自带则如实中止，避免把环境差异算成原子行为）。
+        bool baselineClean = !wFoe.Has("blind") && !wFoe.Has("stealth") && !wFoe.Has("camouflage") && !wFoe.HasRemovedTrait("stealth") && !wFoe.HasRemovedTrait("camouflage")
+            && !ally.Has("blind") && !ally.Has("stealth") && !ally.Has("camouflage") && !ally.HasRemovedTrait("stealth") && !ally.HasRemovedTrait("camouflage");
+        // 夹具预备：只用 public UnitState.AddKeyword 施加基线状态（不计入任何原子计数；不改属性/RNG）。
+        bool tagsOk = baselineClean && !e1.Has("stealth") && !e2.Has("camouflage") && !e3.Has("stealth") && !e3.Has("camouflage") && !e4.Has("stealth") && !e4.Has("camouflage");
+        if (tagsOk) tagsOk = wFoe.AddKeyword("stealth", 1) && wFoe.AddKeyword("camouflage", 1) && e1.AddKeyword("stealth", 1) && e2.AddKeyword("camouflage", 1) && e3.AddKeyword("stealth", 1) && e3.AddKeyword("camouflage", 1)
+            && ally.AddKeyword("stealth", 1) && ally.AddKeyword("camouflage", 1);
+        bool tagsStateOk = wFoe.KwValue("stealth") == 1 && wFoe.KwValue("camouflage") == 1 && e1.KwValue("stealth") == 1 && !e1.Has("camouflage") && e2.KwValue("camouflage") == 1 && !e2.Has("stealth")
+            && e3.KwValue("stealth") == 1 && e3.KwValue("camouflage") == 1 && !e4.Has("stealth") && !e4.Has("camouflage") && ally.KwValue("stealth") == 1 && ally.KwValue("camouflage") == 1;
+        int wFoeAtk = wFoe.Attack, wFoeRng = wFoe.RangedAttack, wFoeArm = wFoe.Armor, wFoeHp = wFoe.Health, wFoeMhp = wFoe.MaxHealth, wFoeTr0 = V18TraitRecCount(wFoe), wFoeTmp0 = V18TempCount(wFoe);
+        int e1Atk = e1.Attack, e1Arm = e1.Armor, e1Hp = e1.Health, e1Mhp = e1.MaxHealth, e1Tr0 = V18TraitRecCount(e1), e1Tmp0 = V18TempCount(e1);
+        int e2Atk = e2.Attack, e2Arm = e2.Armor, e2Hp = e2.Health, e2Mhp = e2.MaxHealth, e2Tr0 = V18TraitRecCount(e2), e2Tmp0 = V18TempCount(e2);
+        int e3Atk = e3.Attack, e3Arm = e3.Armor, e3Hp = e3.Health, e3Mhp = e3.MaxHealth, e3Tr0 = V18TraitRecCount(e3), e3Tmp0 = V18TempCount(e3);
+        int e4Atk = e4.Attack, e4Arm = e4.Armor, e4Hp = e4.Health, e4Mhp = e4.MaxHealth, e4Tr0 = V18TraitRecCount(e4), e4Tmp0 = V18TempCount(e4);
+        int allyTr0 = V18TraitRecCount(ally), allyTmp0 = V18TempCount(ally), allyHp = ally.Health, allyMhp = ally.MaxHealth, allyAtk = ally.Attack, allyArm = ally.Armor, allyRng = ally.RangedAttack;
+        int wMyAtk = wMy.Attack, wMyRng = wMy.RangedAttack, wMyArm = wMy.Armor, wMyHp = wMy.Health, wMyMhp = wMy.MaxHealth, wMyTr0 = V18TraitRecCount(wMy), wMyTmp0 = V18TempCount(wMy);
+        bool prepOk = cleared >= 0 && tagsOk && tagsStateOk && def.Cost == 4 && def.Targeted == 0 && !def.IsUnit && def.CardType == 20
+            && wMy.IsAlive && wFoe.IsAlive && e1.IsAlive && !e1.IsRemnant && e1.OwnerSeat == foe && e2.IsAlive && !e2.IsRemnant && e2.OwnerSeat == foe && e3.IsAlive && !e3.IsRemnant && e3.OwnerSeat == foe && e4.IsAlive && !e4.IsRemnant && e4.OwnerSeat == foe && ally.IsAlive && !ally.IsRemnant && ally.OwnerSeat == me;
+        string wMy0 = V23Snap(wMy), wFoe0 = V23Snap(wFoe), ally0 = V23Snap(ally), e1b = V23Snap(e1), e2b = V23Snap(e2), e3b = V23Snap(e3), e4b = V23Snap(e4);
+        int ownUnitsBefore = V15UnitCount(ctx, me), foeUnitsBefore = V15UnitCount(ctx, foe);
+        var inst = AddToHand(ctx, me, def); int engineHandIdx = p.Hand.IndexOf(inst);
+        int e0 = p.Energy, h0 = p.Hand.Count, d0 = p.Discard.Count, deck0 = p.Deck.Count, foeHand0 = q.Hand.Count, foeDeck0 = q.Deck.Count, foeDisc0 = q.Discard.Count;
+        int rngIdx0 = ctx.RandomNumbersIndex, evPlay = ctx.Events.Count, alCast = ctx.ActionLog.Count, tally0 = ctx.Tally.HealDoneOf(me), tallyFoe0 = ctx.Tally.HealDoneOf(foe);
+        V23Atom c0 = V23AtomNow();
+        bool planOwned = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(def) && RuleCore.StructuredAtomRowComposerSnapshotForTest(def).Length == 1;
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " desc=" + (def.Desc ?? ""));
+        L(fx + " planReadOnly: " + V23Plan(def));
+        L(fx + " setup: mySeat=" + me + " foeSeat=" + foe + " clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " planOwned=" + planOwned + " prepOk=" + prepOk + " enemySlots=" + sE1 + "/" + sE2 + "/" + sE3 + "/" + sE4 + " allySlot=" + sA + " energyBefore=" + e0 + " handBefore=" + h0 + " handIndex=" + engineHandIdx + " deckBefore=" + deck0);
+        L(fx + " baselineStates: wMy[" + V24ASau43KwDump(wMy) + "] wFoe[" + V24ASau43KwDump(wFoe) + "] e1[" + V24ASau43KwDump(e1) + "] e2[" + V24ASau43KwDump(e2) + "] e3[" + V24ASau43KwDump(e3) + "] e4[" + V24ASau43KwDump(e4) + "] ally[" + V24ASau43KwDump(ally) + "]");
+        if (engineHandIdx < 0) { E(fx + "_NOT_HIT_NO_ENGINE_HAND_INDEX: AddToHand(SAU43) 后 Hand.IndexOf(inst)<0"); yield break; }
+        // 真手牌自然出牌：targeted=0 ⇒ 无点定（slot=-1）。真扣费/离手/弃牌/正文体全走生产 RuleCore.PlayCard。
+        int playCode = drv.SimulatePlay(engineHandIdx, -1);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        V23Atom c1 = V23AtomNow();
+        int eAfter = p.Energy, hAfter = p.Hand.Count, dAfter = p.Discard.Count, deckAfter = p.Deck.Count, rngIdx1 = ctx.RandomNumbersIndex;
+        string atomCast = AtomEngineEvents(ctx, evPlay);
+        string wMy1 = V23Snap(wMy), wFoe1 = V23Snap(wFoe), ally1 = V23Snap(ally), e1a = V23Snap(e1), e2a = V23Snap(e2), e3a = V23Snap(e3), e4a = V23Snap(e4);
+        bool playOk = playCode == RuleCodes.OK;
+        bool energyOk = e0 == 20 && eAfter == 16 && eAfter == e0 - 4;
+        bool handDiscardOk = h0 == 1 && hAfter == 0 && dAfter == d0 + 1 && !Gof72UiInHand(ctx, me, inst) && Gof72UiInDiscard(ctx, me, inst);
+        bool zonesOk = deckAfter == deck0 && q.Hand.Count == foeHand0 && q.Deck.Count == foeDeck0 && q.Discard.Count == foeDisc0;
+        bool noUnitAdded = V15UnitCount(ctx, me) == ownUnitsBefore && V15UnitCount(ctx, foe) == foeUnitsBefore && FindOnBoard(ctx, me, cardId) == null && FindOnBoard(ctx, foe, cardId) == null;
+        // row0 内置 AddTrait blind：敌方督军+4 部队全中；友方 ally 与我方督军无 blind；rec=blind/1/timing0/StructuredW2/!Extrinsic；各敌方 TraitRec 恰 +1；TempBuffs 不变。
+        bool blindOk = wFoe.Has("blind") && wFoe.KwValue("blind") == 1 && V24ASau43RecOk(wFoe, "blind", 1, 0) && V18TraitRecCount(wFoe) == wFoeTr0 + 1 && V18TempCount(wFoe) == wFoeTmp0
+            && e1.Has("blind") && e1.KwValue("blind") == 1 && V24ASau43RecOk(e1, "blind", 1, 0) && V18TraitRecCount(e1) == e1Tr0 + 1 && V18TempCount(e1) == e1Tmp0
+            && e2.Has("blind") && e2.KwValue("blind") == 1 && V24ASau43RecOk(e2, "blind", 1, 0) && V18TraitRecCount(e2) == e2Tr0 + 1 && V18TempCount(e2) == e2Tmp0
+            && e3.Has("blind") && e3.KwValue("blind") == 1 && V24ASau43RecOk(e3, "blind", 1, 0) && V18TraitRecCount(e3) == e3Tr0 + 1 && V18TempCount(e3) == e3Tmp0
+            && e4.Has("blind") && e4.KwValue("blind") == 1 && V24ASau43RecOk(e4, "blind", 1, 0) && V18TraitRecCount(e4) == e4Tr0 + 1 && V18TempCount(e4) == e4Tmp0;
+        bool noAllyBlind = !ally.Has("blind") && V18TraitRecCount(ally) == allyTr0 && V18TempCount(ally) == allyTmp0 && !wMy.Has("blind") && V18TraitRecCount(wMy) == wMyTr0 && V18TempCount(wMy) == wMyTmp0;
+        // row1 removeTrait stealth(70)：敌方 wFoe/e1/e3 整条消失+簿记；e2/e4 原本没有 ⇒ 无簿记；友方 ally 的 stealth 不动。
+        bool stealthOk = !wFoe.Has("stealth") && wFoe.KwValue("stealth") == 0 && wFoe.HasRemovedTrait("stealth")
+            && !e1.Has("stealth") && e1.KwValue("stealth") == 0 && e1.HasRemovedTrait("stealth")
+            && !e3.Has("stealth") && e3.KwValue("stealth") == 0 && e3.HasRemovedTrait("stealth")
+            && !e2.Has("stealth") && !e2.HasRemovedTrait("stealth") && !e4.Has("stealth") && !e4.HasRemovedTrait("stealth")
+            && ally.Has("stealth") && ally.KwValue("stealth") == 1 && !ally.HasRemovedTrait("stealth");
+        // row2 removeTrait camouflage(985)：敌方 wFoe/e2/e3 整条消失+簿记；e1/e4 原本没有 ⇒ 无簿记；友方 ally 的 camouflage 不动。
+        bool camoOk = !wFoe.Has("camouflage") && wFoe.KwValue("camouflage") == 0 && wFoe.HasRemovedTrait("camouflage")
+            && !e2.Has("camouflage") && e2.KwValue("camouflage") == 0 && e2.HasRemovedTrait("camouflage")
+            && !e3.Has("camouflage") && e3.KwValue("camouflage") == 0 && e3.HasRemovedTrait("camouflage")
+            && !e1.Has("camouflage") && !e1.HasRemovedTrait("camouflage") && !e4.Has("camouflage") && !e4.HasRemovedTrait("camouflage")
+            && ally.Has("camouflage") && ally.KwValue("camouflage") == 1 && !ally.HasRemovedTrait("camouflage");
+        bool bookkeepingOk = wFoe.RemovedTraits != null && wFoe.RemovedTraits.Count == 2 && e3.RemovedTraits != null && e3.RemovedTraits.Count == 2 && e2.RemovedTraits != null && e2.RemovedTraits.Count == 1 && e1.RemovedTraits != null && e1.RemovedTraits.Count == 1 && e4.RemovedTraits != null && e4.RemovedTraits.Count == 0 && ally.RemovedTraits != null && ally.RemovedTraits.Count == 0;
+        // 纯状态效果：Attack/Health/MaxHealth/Armor 不变且存活（blind 令 RangedAttack 读数可能→0，不计为属性/伤害；本场景不断言 Ranged）。
+        bool enemyStatsOk = wFoe.IsAlive && wFoe.Attack == wFoeAtk && wFoe.Health == wFoeHp && wFoe.MaxHealth == wFoeMhp && wFoe.Armor == wFoeArm
+            && e1.IsAlive && e1.Attack == e1Atk && e1.Health == e1Hp && e1.MaxHealth == e1Mhp && e1.Armor == e1Arm
+            && e2.IsAlive && e2.Attack == e2Atk && e2.Health == e2Hp && e2.MaxHealth == e2Mhp && e2.Armor == e2Arm
+            && e3.IsAlive && e3.Attack == e3Atk && e3.Health == e3Hp && e3.MaxHealth == e3Mhp && e3.Armor == e3Arm
+            && e4.IsAlive && e4.Attack == e4Atk && e4.Health == e4Hp && e4.MaxHealth == e4Mhp && e4.Armor == e4Arm;
+        bool alliesStatsOk = String.Equals(ally1, ally0, StringComparison.Ordinal) && ally.IsAlive && ally.Attack == allyAtk && ally.Health == allyHp && ally.MaxHealth == allyMhp && ally.Armor == allyArm && ally.RangedAttack == allyRng
+            && String.Equals(wMy1, wMy0, StringComparison.Ordinal) && wMy.IsAlive && wMy.Attack == wMyAtk && wMy.Health == wMyHp && wMy.MaxHealth == wMyMhp && wMy.Armor == wMyArm && wMy.RangedAttack == wMyRng;
+        int healEv = V15HealEventCount(ctx, alCast), healAmt = V15HealEventAmount(ctx, alCast), tallyDelta = ctx.Tally.HealDoneOf(me) - tally0, tallyFoeDelta = ctx.Tally.HealDoneOf(foe) - tallyFoe0;
+        bool healQuietOk = healEv == 0 && healAmt == 0 && tallyDelta == 0 && tallyFoeDelta == 0;
+        int hitEv = V24ASau43EvtCount(ctx, alCast, EvtKind.Hit), drawEv = V24ASau43EvtCount(ctx, alCast, EvtKind.Draw);
+        bool quietEventsOk = hitEv == 0 && drawEv == 0;
+        bool rngSame = rngIdx1 == rngIdx0;
+        bool deltaOk = V23AtomDeltaOk(c0, c1, 1, 3, 11, 0, 0, 0, 0, 5);
+        // ActionLog：StatusApplied(blind) 5；TraitRemoved 6 truth行序→目标序，amount=摘前层数（本夹具全 1）。
+        int stApplied = V24ASau43EvtCount(ctx, alCast, EvtKind.StatusApplied);
+        string wantSeq = wFoe.InstanceId + ":stealth:1 > " + e1.InstanceId + ":stealth:1 > " + e3.InstanceId + ":stealth:1 > " + wFoe.InstanceId + ":camouflage:1 > " + e2.InstanceId + ":camouflage:1 > " + e3.InstanceId + ":camouflage:1";
+        string gotSeq = V24ASau43TraitRemovedSeq(ctx, alCast);
+        bool actionLogOk = stApplied == 5 && V24ASau43EvtCount(ctx, alCast, EvtKind.TraitRemoved) == 6 && gotSeq == wantSeq;
+        // 日志：19 行 truth序（row0 5目标+汇总；row1 5目标+汇总；row2 5目标+汇总；final）。部分内容锚点 + 计数锚点。
+        string root = "原子引擎[RowComposer]·SAU43"; string pref = root + "·tactic"; string wFn = wFoe.Name ?? "?"; string n1 = e1.Name ?? "?"; string n2 = e2.Name ?? "?"; string n3 = e3.Name ?? "?"; string n4 = e4.Name ?? "?"; string defName = def.Name ?? "?";
+        int iBlindW = atomCast.IndexOf(root + "·step0：「" + wFn + "」 ca30 buffOthers addTrait(3) blind(975) traitValue=0（写入层数 1）永久 ⇒ 已施加 KwValue 0→1 永久无 TempBuff（唯一原语 TbApplyTrait）", StringComparison.Ordinal);
+        int iBlindE1 = atomCast.IndexOf(root + "·step0：「" + n1 + "」 ca30 buffOthers addTrait(3) blind(975)", StringComparison.Ordinal);
+        int iSum0 = atomCast.IndexOf(root + "·step0：ca30 buffOthers 永久 addTrait(3) blind(975) traitValue=0（写入层数 1 · ta30_chosen · 休眠属性残键只入闸/投影、⛔不施加）⇒ 目标 5 个 · 成功 5", StringComparison.Ordinal);
+        int iStealthW = atomCast.IndexOf(root + "·step1：「" + wFn + "」 ca30 buffOthers removeTrait(4) stealth(70)（ta 形状由适配器解算 · 固定永久纯存在词 · 来源=\"" + defName + "\"）⇒ 整条移除（不论层数） KwValue 1→0 Has 真→假 HasRemovedTrait=真", StringComparison.Ordinal);
+        int iStealthAbsent = atomCast.IndexOf(root + "·step1：「" + n2 + "」 ca30 buffOthers removeTrait(4) stealth(70)", StringComparison.Ordinal);
+        int iSum1 = atomCast.IndexOf(root + "·step1：ca30 buffOthers removeTrait(4) stealth(70)（LineA.RemoveTrait · 固定永久纯存在词 · 不读 damage/heal/handBuff/manaBuff/summon · 整条摘不论层数 · 跟随适配器目标表）⇒ 目标 5 个 · 真正移除 3 · 未带/跳过 2", StringComparison.Ordinal);
+        int iCamoW = atomCast.IndexOf(root + "·step2：「" + wFn + "」 ca30 buffOthers removeTrait(4) camouflage(985)（ta 形状由适配器解算 · 固定永久纯存在词 · 来源=\"" + defName + "\"）⇒ 整条移除（不论层数） KwValue 1→0 Has 真→假 HasRemovedTrait=真", StringComparison.Ordinal);
+        int iCamoE2 = atomCast.IndexOf(root + "·step2：「" + n2 + "」 ca30 buffOthers removeTrait(4) camouflage(985)", StringComparison.Ordinal);
+        int iSum2 = atomCast.IndexOf(root + "·step2：ca30 buffOthers removeTrait(4) camouflage(985)（LineA.RemoveTrait · 固定永久纯存在词 · 不读 damage/heal/handBuff/manaBuff/summon · 整条摘不论层数 · 跟随适配器目标表）⇒ 目标 5 个 · 真正移除 3 · 未带/跳过 2", StringComparison.Ordinal);
+        int iFin = atomCast.IndexOf(pref + "：v23 通用行序列组合结算完成 3 步（按 truth 行序逐行调用原子；fired=11 runs=1 steps=3 hits=11 declined=0 drift=0 heals=0 healActual=0 statHits=0 traitHits=5）", StringComparison.Ordinal);
+        int nRoot = V13Occurrences(atomCast, "原子引擎[RowComposer]·SAU43"); int nAll = V13Occurrences(atomCast, "原子引擎[RowComposer]");
+        bool atomTextOk = iBlindW >= 0 && iSum0 > iBlindW && iBlindE1 >= 0 && iSum0 > iBlindE1 && iStealthW > iSum0 && iSum1 > iStealthW && iStealthAbsent > 0 && iSum1 > iStealthAbsent && iCamoW > iSum1 && iCamoE2 > iCamoW && iSum2 > iCamoE2 && iFin > iSum2
+            && nRoot == 19 && nAll == 19 && V13Occurrences(atomCast, root + "·step0：「") == 5 && V13Occurrences(atomCast, root + "·step1：「") == 5 && V13Occurrences(atomCast, root + "·step2：「") == 5 && V13Occurrences(atomCast, pref + "：") == 1;
+        bool noLegacyLog = !V18HasEventText(ctx, evPlay, "战术卡：「");
+        bool afterCastOk = prepOk && playOk && energyOk && handDiscardOk && zonesOk && noUnitAdded && blindOk && noAllyBlind && stealthOk && camoOk && bookkeepingOk && enemyStatsOk && alliesStatsOk && healQuietOk && quietEventsOk && rngSame && deltaOk && actionLogOk && atomTextOk && noLegacyLog;
+        L(fx + "_AFTER_PLAY_STATE wMy[" + V24ASau43KwDump(wMy) + "] wFoe[" + V24ASau43KwDump(wFoe) + "] e1[" + V24ASau43KwDump(e1) + "] e2[" + V24ASau43KwDump(e2) + "] e3[" + V24ASau43KwDump(e3) + "] e4[" + V24ASau43KwDump(e4) + "] ally[" + V24ASau43KwDump(ally) + "]");
+        L(fx + "_AFTER_PLAY_COUNTERS deltaOk=" + deltaOk + " healEvents=" + healEv + " healEventAmount=" + healAmt + " tallyDelta=" + tallyDelta + " foeTallyDelta=" + tallyFoeDelta + " hitEvents=" + hitEv + " drawEvents=" + drawEv + " statusAppliedEvents=" + stApplied + " traitRemovedEvents=" + V24ASau43EvtCount(ctx, alCast, EvtKind.TraitRemoved) + " traitRemovedSeq=[" + gotSeq + "] rngBefore=" + rngIdx0 + " rngAfter=" + rngIdx1 + " rngSame=" + rngSame + " " + V23KeyDeltaPairs(c0, c1));
+        if (!prepOk) E(fx + "_NOT_HIT_PRECONDITION: 期望真 SAU43 cost4 targeted0、盘面真卡 SW5×4+DA5、基线无 blind/stealth/camouflage 且 AddKeyword 成功；实际 cost=" + def.Cost + " targeted=" + def.Targeted + " cleared=" + cleared + " baselineClean=" + baselineClean + " tagsOk=" + tagsOk + " tagsStateOk=" + tagsStateOk + " alive=" + wFoe.IsAlive + "/" + e1.IsAlive + "/" + e2.IsAlive + "/" + e3.IsAlive + "/" + e4.IsAlive + "/" + ally.IsAlive);
+        if (!playOk || !energyOk || !handDiscardOk) E(fx + "_NOT_HIT_PLAY_COST_HAND: 期望 code=0 energy20→16 手牌1→0进弃牌、注入 SAU43 在弃牌不在手不落场；实际 code=" + playCode + " energy=" + e0 + "→" + eAfter + " hand=" + h0 + "→" + hAfter + " discard=" + d0 + "→" + dAfter + " inHand=" + Gof72UiInHand(ctx, me, inst) + " inDiscard=" + Gof72UiInDiscard(ctx, me, inst));
+        if (!zonesOk || !noUnitAdded) E(fx + "_NOT_HIT_ZONES_OR_UNITS: 期望己方牌库/敌方三区不变、双方单位数不变且 SAU43 不落场；实际 ownDeck " + deck0 + "→" + deckAfter + " foeZones " + foeHand0 + "/" + foeDeck0 + "/" + foeDisc0 + "→" + q.Hand.Count + "/" + q.Deck.Count + "/" + q.Discard.Count + " units me " + ownUnitsBefore + "→" + V15UnitCount(ctx, me) + " foe " + foeUnitsBefore + "→" + V15UnitCount(ctx, foe) + " onBoardMe=" + (FindOnBoard(ctx, me, cardId) != null));
+        if (!blindOk || !noAllyBlind) E(fx + "_NOT_HIT_ROW0_BLIND: 期望敌方5单位各 blind=1+Rec(blind,1,timing0,StructuredW2,!Extrinsic)+TraitRec+1+Temp不变，友方 ally/wMy 无 blind且记录不变；实际 blindKv wFoe=" + wFoe.KwValue("blind") + " e1=" + e1.KwValue("blind") + " e2=" + e2.KwValue("blind") + " e3=" + e3.KwValue("blind") + " e4=" + e4.KwValue("blind") + " ally=" + ally.KwValue("blind") + " wMy=" + wMy.KwValue("blind") + " recOk=" + V24ASau43RecOk(wFoe, "blind", 1, 0) + "/" + V24ASau43RecOk(e1, "blind", 1, 0) + "/" + V24ASau43RecOk(e2, "blind", 1, 0) + "/" + V24ASau43RecOk(e3, "blind", 1, 0) + "/" + V24ASau43RecOk(e4, "blind", 1, 0) + " recCounts wFoe " + wFoeTr0 + "→" + V18TraitRecCount(wFoe) + " e1 " + e1Tr0 + "→" + V18TraitRecCount(e1) + " e2 " + e2Tr0 + "→" + V18TraitRecCount(e2) + " e3 " + e3Tr0 + "→" + V18TraitRecCount(e3) + " e4 " + e4Tr0 + "→" + V18TraitRecCount(e4) + " ally " + allyTr0 + "→" + V18TraitRecCount(ally) + " wMy " + wMyTr0 + "→" + V18TraitRecCount(wMy));
+        if (!stealthOk || !camoOk || !bookkeepingOk) E(fx + "_NOT_HIT_REMOVE_TRAITS: 期望 row1 摘 wFoe/e1/e3 stealth且写簿记、e2/e4不写；row2 摘 wFoe/e2/e3 camo且写簿记、e1/e4不写；ally两词保持；实际 Kw stealth wFoe=" + wFoe.KwValue("stealth") + " e1=" + e1.KwValue("stealth") + " e2=" + e2.KwValue("stealth") + " e3=" + e3.KwValue("stealth") + " e4=" + e4.KwValue("stealth") + " ally=" + ally.KwValue("stealth") + " camo wFoe=" + wFoe.KwValue("camouflage") + " e1=" + e1.KwValue("camouflage") + " e2=" + e2.KwValue("camouflage") + " e3=" + e3.KwValue("camouflage") + " e4=" + e4.KwValue("camouflage") + " ally=" + ally.KwValue("camouflage") + " removedSeq=[" + gotSeq + "] wantSeq=[" + wantSeq + "]");
+        if (!enemyStatsOk || !alliesStatsOk) E(fx + "_NOT_HIT_STATS: 期望纯状态效果不改 Attack/Health/MaxHealth/Armor 且全部存活、ally/wMy V23Snap逐字不变；实际 enemyStatsOk=" + enemyStatsOk + " alliesStatsOk=" + alliesStatsOk + " wFoe[" + wFoe1 + "] e1[" + e1a + "] e2[" + e2a + "] e3[" + e3a + "] e4[" + e4a + "] ally[" + ally1 + "] wMy[" + wMy1 + "]");
+        if (!healQuietOk || !quietEventsOk) E(fx + "_NOT_HIT_QUIET_EVENTS: 期望 healEvents0/healAmt0/tallyDelta0、无 Hit/Draw 事件；实际 healEvents=" + healEv + " amount=" + healAmt + " tallyDelta=" + tallyDelta + " foeDelta=" + tallyFoeDelta + " hitEvents=" + hitEv + " drawEvents=" + drawEv);
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望出牌当拍 RNG 不变；实际 " + rngIdx0 + "→" + rngIdx1);
+        if (!deltaOk) E(fx + "_NOT_HIT_COUNTERS: 期望 v23 runs+1 steps+3 hits+11 declined0 drift0 heals0 healActual0 statHits0 traitHits5、旧计数全0；实际 [" + V23AtomDelta(c0, c1) + "]");
+        if (!actionLogOk) E(fx + "_NOT_HIT_ACTIONLOG: 期望 StatusApplied=5、TraitRemoved=6 且 seq=[" + wantSeq + "]；实际 StatusApplied=" + stApplied + " TraitRemoved=" + V24ASau43EvtCount(ctx, alCast, EvtKind.TraitRemoved) + " seq=[" + gotSeq + "]");
+        if (!atomTextOk || !noLegacyLog) E(fx + "_NOT_HIT_ATOM_TEXT: 期望恰19条 RowComposer 日志 truth序 row0内置目标+汇总→row1 Ours目标+汇总→row2 Ours目标+汇总→final fired=11 traitHits=5，无旧正文 战术卡：「；实际 idx blindW/sum0/blindE1/stealthW/stealthAbsent/sum1/camoW/camoE2/sum2/final=" + iBlindW + "/" + iSum0 + "/" + iBlindE1 + "/" + iStealthW + "/" + iStealthAbsent + "/" + iSum1 + "/" + iCamoW + "/" + iCamoE2 + "/" + iSum2 + "/" + iFin + " counts root/all=" + nRoot + "/" + nAll + " hits=" + nRoot + " legacy=" + V18HasEventText(ctx, evPlay, "战术卡：「") + " names=[" + wFn + "/" + n1 + "/" + n2 + "/" + n3 + "/" + n4 + "] defName=" + defName);
+        L(fx + "_RESULT fixture=" + fx + " scenario=SAU43_BUILTIN_BLIND975_THEN_REMOVE_STEALTH70_THEN_REMOVE_CAMO985 card=" + cardId + " cardName=" + defName + " cost=" + def.Cost + " targeted=" + def.Targeted + " directSimulatePlay=1 simTargetSlot=-1"
+            + " countersBefore[" + V23AtomText(c0) + "] playCode=" + playCode + " energyBefore=" + e0 + " energyAfter=" + eAfter + " costPaid=" + (e0 - eAfter) + " handCountBeforePlay=" + h0 + " handCountAfterPlay=" + hAfter + " discardBefore=" + d0 + " discardAfter=" + dAfter + " inDiscard=" + Gof72UiInDiscard(ctx, me, inst) + " inHand=" + Gof72UiInHand(ctx, me, inst) + " tacticOnBoard=" + (FindOnBoard(ctx, me, cardId) != null)
+            + " ownDeckBefore=" + deck0 + " ownDeckAfter=" + deckAfter + " foeZones=" + foeHand0 + "/" + foeDeck0 + "/" + foeDisc0 + "→" + q.Hand.Count + "/" + q.Deck.Count + "/" + q.Discard.Count + " ownUnits=" + ownUnitsBefore + "→" + V15UnitCount(ctx, me) + " foeUnits=" + foeUnitsBefore + "→" + V15UnitCount(ctx, foe)
+            + " expectedV23RunsDelta=1 expectedV23StepsDelta=3 expectedV23HitsDelta=11 expectedV23DeclinedDelta=0 expectedV23DriftDelta=0 expectedV23HealsDelta=0 expectedV23HealActualDelta=0 expectedV23StatHitsDelta=0 expectedV23TraitHitsDelta=5 expectedOldDelta=0 " + V23KeyDeltaPairs(c0, c1) + " " + V20OldDeltaPairs(c0.Old.Old, c1.Old.Old)
+            + " countersAfterPlay[" + V23AtomText(c1) + "] deltaAfterPlay[" + V23AtomDelta(c0, c1) + "] rngBeforeIdx=" + rngIdx0 + " rngAfterIdx=" + rngIdx1 + " rngSame=" + rngSame
+            + " prepOk=" + prepOk + " playOk=" + playOk + " energyOk=" + energyOk + " handDiscardOk=" + handDiscardOk + " zonesOk=" + zonesOk + " noUnitAdded=" + noUnitAdded + " blindOk=" + blindOk + " noAllyBlind=" + noAllyBlind + " stealthOk=" + stealthOk + " camoOk=" + camoOk + " bookkeepingOk=" + bookkeepingOk + " enemyStatsOk=" + enemyStatsOk + " alliesStatsOk=" + alliesStatsOk + " healQuietOk=" + healQuietOk + " quietEventsOk=" + quietEventsOk + " rngUnchanged=" + rngSame + " deltaOk=" + deltaOk + " actionLogOk=" + actionLogOk + " atomTextOk=" + atomTextOk + " noLegacyLog=" + noLegacyLog + " afterCastOk=" + afterCastOk
+            + " wFoeBefore[" + wFoe0 + "] wFoeAfter[" + wFoe1 + "] e1Before[" + e1b + "] e1After[" + e1a + "] e2Before[" + e2b + "] e2After[" + e2a + "] e3Before[" + e3b + "] e3After[" + e3a + "] e4Before[" + e4b + "] e4After[" + e4a + "] allyAfter[" + ally1 + "] wMyAfter[" + wMy1 + "]"
+            + " atomEventsAfterPlay=[" + atomCast + "] afterPlayOk=" + afterCastOk + " NOTE=v24A2_SAU43_realVisibleHand_realSimulatePlay_targeted0_simSlotMinus1_paid4_20to16_ta10_enemyHeroPlusMinions_row0_builtinAddTrait_blind975_permanent_row1_LineARemoveTrait_stealth70_row2_camouflage985_wholeTraitRemoved_allyStealthCamoUntouched_statusApplied5_traitRemoved6_hits11_traitHits5_oldCountersZero_rngUnchanged_noEndTurn");
+        L(fx + " atomCountersTextAfter=" + V23AtomText(V23AtomNow()));
+    }
+    // ══════════════════════════════════════════════════════════════════════════════════════════════════
+    //  会话507 · 线 C「付费触发帧第二档」· 真 Player 定向 L2 夹具草稿：ATOM_V24_PAID_SOR12 / ATOM_V24_PAID_SOR36
+    //  范围：只新增 2 个 case（见 case_lines.cs.txt）＋本段 V24C2* 私有只读成员；⛔ 不改既有任何 case/helper/产品源码/truth/RNG；
+    //        ⛔ 不直调 TryExecute*ForTest / 内部执行体当 L2 证据；只读公开 ForTest 计数、ctx.Events 文本、UnitState 真实字段。
+    //  ⚠ 仅草稿：未编译进 Unity/Player、未实跑；基线 = 主仓 BattleDirectedFixture.cs（含会话506 的 V24CPaid*；本段与它们零符号重叠）。
+    //  自然路径（同 s506 V24CPaidUnit）：EnsureMyTurn → RaiseEnergy(20/20) → V11ClearMinions（清双方非督军）→ V18ClearOwnHand
+    //        → 夹具注入敌方见证单位（既有 V11InjectEnemyUnit：真 ASH68 CardDef → 真 UnitState 直接摆盘，不入手牌/不走召唤事件；再设 Health/MaxHealthBase/护甲覆盖/残骸旗）
+    //        → 直接写 PlayerState.Faith / SpiritStones 作起手门槛值 → V12PlayUnit(drv,...)（AddToHand 真 CardInstance → drv.SimulatePlay → 真 RuleCore.PlayCard
+    //          → 部署链 ResolveFaithAbility 入队 → PumpActionQueues → FaithAbilityDeferred → 线 C trigger605_faith → 预解共享 ResolveUnitTargets → LineA.FixedDamage ExecuteRow → Hurt）→ Pump。
+    //  两景（truth 实读；与 ownerprobe B527 332/0/0 同口径；真 Player 起手能量为 RaiseEnergy 的 20）：
+    //    · ATOM_V24_PAID_SOR36 Exorcist 605 tv=8：起手 Faith=8（恰达门槛，一分不扣）→ 敌方督军 + enemy[0]普通hp8 + [1]普通hp5 + [2]护甲2 hp8 + [3]残骸hp1 + [5]普通hp8 全部各吃固定 5 Normal（Hurt 口径）：
+    //        督军 hp−5 存活；[0] 8→3；[1] 5→0 阵亡离场；[2] 护甲吸收2 实扣3 8→5 护甲仍2；[3] 残骸不减免 1→−4 被摧毁离场（DeadUnits IsRemnant+1）；[5] 8→3。友方督军/友方单位不变。
+    //        Faith 8→8 · SpiritStones 7→7 · Energy 20→10（10费）· 敌方手牌/牌库/资源不动 · RNG 游标不变（maxTargets0 不裁剪零掷骰）
+    //        线 C Δ：attempts+1 runs+1 passed+1 rejected+0 unsupported+0 rows+1 steps+1 hits+6 drift+0 paidSpirit+0 waived+0 faithChecked+1 faithRejected+0；旧 v23 计数零增量。
+    //        日志：PaidFrame605·SOR36·ab0·lg0 前缀 7 条（6 逐目标 + 1 行汇总）· 唯一原语 Hurt(amount=5 恰 6 · 适配器 ta10_allfiltered_clean 6 · 残骸被摧毁 1 · 最终 summary 1 · 执行顺序=PlayOrder(英雄, eA, eB, eC, 残骸, eO)。
+    //    · ATOM_V24_PAID_SOR12 Retributor 605 tv=1：起手 Faith=1（恰达门槛不扣）→ 敌方存活非残骸随从池 [eA hp9, eB hp7, eC hp5]（督军/残骸/友方均不入池）
+    //        → 共享 Resolver maxTargets=1 随机档：pool.Count=3>1 且 CommitRandom=true ⇒ ctx.GetRandomInt(0,3) 恰消耗 1 格预烧表：expIdx = RandomNumbers[cursorBefore % len] % 3。
+    //        恰有预期那一个敌方随从掉 3 Normal（护甲0）：hp9/7/5 对应 6/4/2；其余两个 + 敌方督军 + 残骸 + 友方单位 + 己方督军全部不动；总生命差恰 3。Faith 1→1 · stones 7→7 · Energy 20→16（4费）· RNG 游标 +1。
+    //        线 C Δ：attempts+1 runs+1 passed+1 rejected+0 rows+1 steps+1 hits+1 drift+0 paidSpirit+0 waived+0 faithChecked+1 faithRejected+0；旧 v23 计数零增量。
+    //        日志：PaidFrame605·SOR12·ab0·lg0 前缀 2 条（1 逐目标 + 1 行汇总）· 唯一原语 Hurt(amount=3 恰 1 · 适配器 ta10_enemy_random_crop 1 · 最终 summary 1 · 该目标 HP 日志命中。
+    //  失败时打 _NOT_HIT_* 原始读数（PLAY/STATS/ENERGY/RESOURCE/ZONES/ENEMY_STATE/FRIENDLY/DEAD/RNG/COUNTERS/OLD_COUNTERS/LOG/CROSS_FRAME/SETUP），由主对话按真 Player 读数裁定；⛔ 不伪造。
+    // ══════════════════════════════════════════════════════════════════════════════════════════════════
+
+    sealed class V24C2Lc
+    {
+        public int attempts, runs, passed, rejected, unsupported, rows, steps, hits, drift, paidSpirit, waived, faithChecked, faithRejected;
+    }
+
+    static V24C2Lc V24C2LcNow()
+    {
+        return new V24C2Lc
+        {
+            attempts = RuleCore.LineCPaidAttemptsForTest, runs = RuleCore.LineCPaidRunsForTest, passed = RuleCore.LineCPaidAbilitiesPassedForTest, rejected = RuleCore.LineCPaidAbilitiesRejectedForTest,
+            unsupported = RuleCore.LineCPaidAbilitiesUnsupportedForTest, rows = RuleCore.LineCPaidRowsForTest, steps = RuleCore.LineCPaidStepsForTest, hits = RuleCore.LineCPaidHitsForTest,
+            drift = RuleCore.LineCPaidDriftForTest, paidSpirit = RuleCore.LineCPaidPaidSpiritForTest, waived = RuleCore.LineCPaidWaivedForTest, faithChecked = RuleCore.LineCPaidFaithCheckedForTest, faithRejected = RuleCore.LineCPaidFaithRejectedForTest,
+        };
+    }
+
+    static string V24C2LcText(V24C2Lc c)
+    {
+        return "attempts=" + c.attempts + " runs=" + c.runs + " passed=" + c.passed + " rejected=" + c.rejected + " unsupported=" + c.unsupported + " rows=" + c.rows + " steps=" + c.steps + " hits=" + c.hits
+            + " drift=" + c.drift + " paidSpirit=" + c.paidSpirit + " waived=" + c.waived + " faithChecked=" + c.faithChecked + " faithRejected=" + c.faithRejected;
+    }
+
+    static string V24C2LcDelta(V24C2Lc b, V24C2Lc a)
+    {
+        return "attempts+" + (a.attempts - b.attempts) + " runs+" + (a.runs - b.runs) + " passed+" + (a.passed - b.passed) + " rejected+" + (a.rejected - b.rejected) + " unsupported+" + (a.unsupported - b.unsupported)
+            + " rows+" + (a.rows - b.rows) + " steps+" + (a.steps - b.steps) + " hits+" + (a.hits - b.hits) + " drift+" + (a.drift - b.drift) + " paidSpirit+" + (a.paidSpirit - b.paidSpirit) + " waived+" + (a.waived - b.waived)
+            + " faithChecked+" + (a.faithChecked - b.faithChecked) + " faithRejected+" + (a.faithRejected - b.faithRejected);
+    }
+
+    static bool V24C2LcDeltaOk(V24C2Lc b, V24C2Lc a, int runs, int passed, int rejected, int rows, int steps, int hits, int paidSpirit, int waived, int faithChecked, int faithRejected)
+    {
+        return a.attempts - b.attempts == 1 && a.runs - b.runs == runs && a.passed - b.passed == passed && a.rejected - b.rejected == rejected && a.unsupported - b.unsupported == 0
+            && a.rows - b.rows == rows && a.steps - b.steps == steps && a.hits - b.hits == hits && a.drift - b.drift == 0 && a.paidSpirit - b.paidSpirit == paidSpirit
+            && a.waived - b.waived == waived && a.faithChecked - b.faithChecked == faithChecked && a.faithRejected - b.faithRejected == faithRejected;
+    }
+
+    static int V24C2Count(BattleContext ctx, int from, string needle)
+    {
+        int n = 0; if (ctx == null || ctx.Events == null || string.IsNullOrEmpty(needle)) return 0;
+        for (int i = Math.Max(0, from); i < ctx.Events.Count; i++) { string s = ctx.Events[i]; if (s != null && s.IndexOf(needle, StringComparison.Ordinal) >= 0) n++; }
+        return n;
+    }
+
+    static int V24C2IndexFrom(BattleContext ctx, int from, string needle)
+    {
+        if (ctx == null || ctx.Events == null || string.IsNullOrEmpty(needle)) return -1;
+        for (int i = Math.Max(0, from); i < ctx.Events.Count; i++) { string s = ctx.Events[i]; if (s != null && s.IndexOf(needle, StringComparison.Ordinal) >= 0) return i; }
+        return -1;
+    }
+
+    static string V24C2PaidEventText(BattleContext ctx, int from)
+    {
+        var sb = new StringBuilder();
+        if (ctx == null || ctx.Events == null) return "";
+        for (int i = Math.Max(0, from); i < ctx.Events.Count; i++)
+        {
+            string s = ctx.Events[i];
+            if (s == null) continue;
+            if (s.IndexOf("原子引擎[PaidFrame", StringComparison.Ordinal) < 0 && s.IndexOf("付费触发帧结算完成", StringComparison.Ordinal) < 0) continue;
+            sb.Append("E").Append(i).Append(' ').Append(s).Append(" || ");
+        }
+        return sb.ToString();
+    }
+
+    static string V24C2USnap(UnitState u)
+    {
+        if (u == null) return "unit=null";
+        return "id=" + (u.Card != null ? u.Card.Id : "?") + " name=" + (u.Name ?? "?") + " atk=" + u.Attack + " rng=" + u.RangedAttack + " arm=" + u.Armor + " hp=" + u.Health + "/" + u.MaxHealth + " alive=" + u.IsAlive + " rem=" + u.IsRemnant + " temp=" + V18TempCount(u) + " seat=" + u.OwnerSeat;
+    }
+
+    static bool V24C2BoardHas(BattleContext ctx, int seat, UnitState u)
+    {
+        if (ctx == null || u == null) return false;
+        var b = ctx.Players[seat].Board;
+        for (int s = 0; s < BoardSpec.Size; s++) if (ReferenceEquals(b[s], u)) return true;
+        return false;
+    }
+
+    static int V24C2DeadRemN(BattleContext ctx)
+    {
+        int n = 0; if (ctx == null || ctx.DeadUnits == null) return 0;
+        for (int i = 0; i < ctx.DeadUnits.Count; i++) { var d = ctx.DeadUnits[i]; if (d != null && d.IsRemnant) n++; }
+        return n;
+    }
+
+    // ── SOR36 Exorcist · 605 tv=8 · ca10 ta10 敌方全池(督军+随从+残骸)无裁剪 · 固定5 Normal · 适配器 ta10_allfiltered_clean ──────────────
+    static IEnumerator V24C2RunPaidSor36(BattleDriver drv)
+    {
+        string fx = "ATOM_V24_PAID_SOR36"; string cardId = "SOR36";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx == null || ctx.IsOver) { E(fx + ": battle over/null ctx before setup"); yield break; }
+        var def = FindCard(cardId); var eDef = FindCard("ASH68");
+        if (def == null || eDef == null) { E(fx + ": CardDatabase 缺真卡 " + cardId + " 或见证 ASH68 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        var p = ctx.Players[me]; var q = ctx.Players[foe]; var wMy = p.Warlord; var wFoe = q.Warlord;
+        if (wMy == null || wFoe == null) { E(fx + "_NOT_HIT_SETUP: 缺督军"); yield break; }
+        // 夹具起手资源（public 可写存储）：信仰恰达门槛8；灵石/敌方资源仅作不变见证。
+        p.Faith = 8; p.SpiritStones = 7; q.Faith = 3; q.SpiritStones = 4;
+        // 敌方见证盘面（真 ASH68 CardDef → 真 UnitState；只覆写生命/护甲/残骸旗以得到 B527 同形五目标 + 督军）。
+        var eA = V11InjectEnemyUnit(ctx, foe, 0, eDef); if (eA != null) { eA.Health = 8; eA.MaxHealthBase = 8; }
+        var eB = V11InjectEnemyUnit(ctx, foe, 1, eDef); if (eB != null) { eB.Health = 5; eB.MaxHealthBase = 5; }
+        var eC = V11InjectEnemyUnit(ctx, foe, 2, eDef, 2); if (eC != null) { eC.Health = 8; eC.MaxHealthBase = 8; }
+        var eR = V11InjectEnemyUnit(ctx, foe, 3, eDef, -1, true); if (eR != null) { eR.Health = 1; eR.MaxHealthBase = 1; }
+        var eO = V11InjectEnemyUnit(ctx, foe, 5, eDef); if (eO != null) { eO.Health = 8; eO.MaxHealthBase = 8; }
+        if (eA == null || eB == null || eC == null || eR == null || eO == null) { E(fx + "_NOT_HIT_SETUP: V11InjectEnemyUnit 返回 null（槽位被占/参数非法）"); yield break; }
+        int heroHp0 = wFoe.Health, heroMax0 = wFoe.MaxHealth, myHeroHp0 = wMy.Health;
+        int energy0 = p.Energy, faith0 = p.Faith, stones0 = p.SpiritStones, qEnergy0 = q.Energy, qMax0 = q.MaxEnergy;
+        int hand0 = p.Hand.Count, deck0 = p.Deck.Count, qhand0 = q.Hand.Count, qdeck0 = q.Deck.Count;
+        int unitsMe0 = V15UnitCount(ctx, me), unitsFoe0 = V15UnitCount(ctx, foe), dead0 = ctx.DeadUnits.Count, deadRem0 = V24C2DeadRemN(ctx);
+        int rng0 = ctx.RandomNumbersIndex, evPlay = ctx.Events.Count;
+        string old0 = V23AtomText(V23AtomNow()); V24C2Lc c0 = V24C2LcNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " desc=" + (def.Desc ?? ""));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] fixtureSeed[Faith=8 SpiritStones=7 enemyFaith=3 enemyStones=4] energy0=" + energy0
+            + " myWarlord[" + V24C2USnap(wMy) + "] foeWarlord[" + V24C2USnap(wFoe) + "]"
+            + " enemies[eA slot0 " + V24C2USnap(eA) + " | eB slot1 " + V24C2USnap(eB) + " | eC slot2 armour2 " + V24C2USnap(eC) + " | eR slot3 remnant " + V24C2USnap(eR) + " | eO slot5 " + V24C2USnap(eO) + "]"
+            + " unitsMe0=" + unitsMe0 + " unitsFoe0=" + unitsFoe0 + " hand0=" + hand0 + " deck0=" + deck0 + " qhand0=" + qhand0 + " qdeck0=" + qdeck0 + " rng0=" + rng0);
+        bool prepOk = cleared >= 0 && def.IsUnit && def.CardType == 0 && def.Targeted == 0 && def.Cost == 10 && energy0 == 20 && hand0 == 0 && faith0 == 8 && stones0 == 7 && wMy.IsAlive && wFoe.IsAlive && eA.IsAlive && eB.IsAlive && eC.IsAlive && eR.IsAlive && eR.IsRemnant && eO.IsAlive;
+        if (!prepOk) { E(fx + "_NOT_HIT_PRECONDITION: prepOk=false cost=" + def.Cost + " energy0=" + energy0 + " hand0=" + hand0 + " cleared=" + cleared + " faith0=" + faith0 + " units=" + unitsMe0 + "/" + unitsFoe0); yield break; }
+
+        // 真手牌自然出牌（部署链 FaithAbilityDeferred → trigger605_faith；不直调任何 ForTest）。
+        var sink = new V7Unit();
+        yield return V12PlayUnit(drv, fx, "Paid" + cardId, cardId, sink);
+        RuleCore.PumpActionQueues(ctx);
+        var u = sink.U; int slot = sink.Slot; int playCode = sink.Code;
+
+        V24C2Lc c1 = V24C2LcNow(); string old1 = V23AtomText(V23AtomNow());
+        int energyAfter = p.Energy, faithAfter = p.Faith, stonesAfter = p.SpiritStones;
+        int handAfter = p.Hand.Count, deckAfter = p.Deck.Count, qhandAfter = q.Hand.Count, qdeckAfter = q.Deck.Count;
+        int rng1 = ctx.RandomNumbersIndex; int deadAfter = ctx.DeadUnits.Count, deadRemAfter = V24C2DeadRemN(ctx);
+        int atk = u != null ? u.Attack : -999, rng = u != null ? u.RangedAttack : -999, arm = u != null ? u.Armor : -999, hp = u != null ? u.Health : -999, mhp = u != null ? u.MaxHealth : -999, tmp = V18TempCount(u);
+
+        bool playOk = playCode == RuleCodes.OK && u != null && slot >= 0;
+        bool statsOk = u != null && u.Card != null && u.Card.Id == cardId && u.OwnerSeat == me && u.IsAlive && atk == 7 && rng == 10 && arm == 1 && hp == 10 && mhp == 10 && tmp == 0;
+        bool energyOk = energy0 == 20 && energyAfter == 10 && energyAfter == energy0 - def.Cost;
+        bool resourceOk = faithAfter == 8 && stonesAfter == 7 && q.Faith == 3 && q.SpiritStones == 4 && q.Energy == qEnergy0 && q.MaxEnergy == qMax0;
+        bool zonesOk = handAfter == hand0 && deckAfter == deck0 && qhandAfter == qhand0 && qdeckAfter == qdeck0;
+        bool enemiesOk = wFoe.Health == heroHp0 - 5 && wFoe.IsAlive && V24C2BoardHas(ctx, foe, wFoe)
+            && eA.Health == 3 && eA.IsAlive && eA.MaxHealth == 8 && V24C2BoardHas(ctx, foe, eA)
+            && eB.Health == 0 && !eB.IsAlive && !V24C2BoardHas(ctx, foe, eB)
+            && eC.Health == 5 && eC.IsAlive && eC.Armor == 2 && eC.MaxHealth == 8 && V24C2BoardHas(ctx, foe, eC)
+            && eR.IsRemnant && eR.Health == -4 && !eR.IsAlive && !V24C2BoardHas(ctx, foe, eR)
+            && eO.Health == 3 && eO.IsAlive && eO.MaxHealth == 8 && V24C2BoardHas(ctx, foe, eO);
+        bool friendlyOk = wMy.Health == myHeroHp0 && wMy.IsAlive && V15UnitCount(ctx, me) == unitsMe0 + 1 && V15UnitCount(ctx, foe) == unitsFoe0 - 2 && ReferenceEquals(FindOnBoard(ctx, me, cardId), u);
+        bool deadOk = deadAfter - dead0 == 2 && deadRemAfter - deadRem0 == 1;
+        bool rngSame = rng1 == rng0;
+        bool counterOk = V24C2LcDeltaOk(c0, c1, 1, 1, 0, 1, 1, 6, 0, 0, 1, 0);
+        bool oldSame = string.Equals(old0, old1, StringComparison.Ordinal);
+
+        int nFinish = V24C2Count(ctx, evPlay, "付费触发帧结算完成");
+        int nPref = V24C2Count(ctx, evPlay, "原子引擎[PaidFrame605]·SOR36·ab0·lg0");
+        int nHurt5 = V24C2Count(ctx, evPlay, "唯一原语 Hurt(amount=5");
+        int nAdp = V24C2Count(ctx, evPlay, "适配器 ta10_allfiltered_clean");
+        int nSum = V24C2Count(ctx, evPlay, "LineA.FixedDamage · ta10 敌方池·ta10_allfiltered_clean");
+        int nRemDestroyed = V24C2Count(ctx, evPlay, "残骸 " + (eDef.Name ?? "?") + " 被摧毁");
+        string mHero = "HP " + heroHp0 + "/" + heroMax0 + "→" + (heroHp0 - 5) + "/" + heroMax0;
+        int atHero = V24C2IndexFrom(ctx, evPlay, mHero);
+        int atA = V24C2IndexFrom(ctx, evPlay, "HP 8/8→3/8");
+        int atB = V24C2IndexFrom(ctx, evPlay, "HP 5/5→0/5");
+        int atC = V24C2IndexFrom(ctx, evPlay, "HP 8/8→5/8");
+        int atR = V24C2IndexFrom(ctx, evPlay, "HP 1/1→-4/1");
+        int atO = atA >= 0 ? V24C2IndexFrom(ctx, atA + 1, "HP 8/8→3/8") : -1;
+        bool orderOk = atHero >= 0 && atA >= 0 && atB >= 0 && atC >= 0 && atR >= 0 && atO >= 0 && atHero < atA && atA < atB && atB < atC && atC < atR && atR < atO;
+        bool logOk = nFinish == 1 && nPref == 7 && nHurt5 == 6 && nAdp == 6 && nSum == 1 && nRemDestroyed == 1 && orderOk;
+        bool noOtherFrame = V24C2Count(ctx, evPlay, "原子引擎[PaidFrame600]") == 0;
+        bool afterPlayOk = prepOk && playOk && statsOk && energyOk && resourceOk && zonesOk && enemiesOk && friendlyOk && deadOk && rngSame && counterOk && oldSame && logOk && noOtherFrame;
+        string paidEvents = V24C2PaidEventText(ctx, evPlay);
+
+        L(fx + "_AFTER_PLAY_STATE carrier[" + V24C2USnap(u) + "] myWarlord[" + V24C2USnap(wMy) + "] foeWarlord[" + V24C2USnap(wFoe) + "]");
+        L(fx + "_AFTER_PLAY_ENEMIES eA[" + V24C2USnap(eA) + "] eB[" + V24C2USnap(eB) + "] eC[" + V24C2USnap(eC) + "] eR[" + V24C2USnap(eR) + "] eO[" + V24C2USnap(eO) + "] deadDelta=" + (deadAfter - dead0) + " deadRemDelta=" + (deadRemAfter - deadRem0));
+        L(fx + "_AFTER_PLAY_COUNTERS lineCBefore[" + V24C2LcText(c0) + "] lineCAfter[" + V24C2LcText(c1) + "] lineCDelta[" + V24C2LcDelta(c0, c1) + "] deltaOk=" + counterOk + " oldV23Before[" + old0 + "] oldV23After[" + old1 + "] oldSame=" + oldSame);
+        if (!playOk) E(fx + "_NOT_HIT_PLAY: 期望真手牌自然出牌 code=0 落场；实际 playCode=" + playCode + " landedSlot=" + slot + " carrier=" + (u == null ? "null" : u.Name));
+        if (!statsOk) E(fx + "_NOT_HIT_STATS: 期望 SOR36 载体 atk=7 rng=10 arm=1 hp=10/10 temp=0 alive seat=" + me + "；实际 " + V24C2USnap(u));
+        if (!energyOk) E(fx + "_NOT_HIT_ENERGY: 期望 energy 20→10（真扣印费10）；实际 " + energy0 + "→" + energyAfter);
+        if (!resourceOk) E(fx + "_NOT_HIT_RESOURCE: 期望信仰门槛 8→8 一分不扣 stones 7→7；敌方资源 3/4/energy " + qEnergy0 + " 不变；实际 faith=" + faithAfter + " stones=" + stonesAfter + " qFaith=" + q.Faith + " qStones=" + q.SpiritStones + " qEnergy=" + q.Energy);
+        if (!zonesOk) E(fx + "_NOT_HIT_ZONES: 期望双方手牌/牌库数不变（不抽不弃 by frame）；实际 own hand " + hand0 + "→" + handAfter + " deck " + deck0 + "→" + deckAfter + " enemy hand " + qhand0 + "→" + qhandAfter + " deck " + qdeck0 + "→" + qdeckAfter);
+        if (!enemiesOk) E(fx + "_NOT_HIT_ENEMY_STATE: 期望 foeHero hp " + heroHp0 + "→" + (heroHp0 - 5) + " alive；eA 8→3 alive；eB 5→0 dead离场；eC 护甲2 8→5 alive arm2；eR 残骸 1→−4 dead离场 IsRemnant；eO 8→3 alive；实际 hero[" + V24C2USnap(wFoe) + "] eA[" + V24C2USnap(eA) + "] eB[" + V24C2USnap(eB) + "] eC[" + V24C2USnap(eC) + "] eR[" + V24C2USnap(eR) + "] eO[" + V24C2USnap(eO) + "] onBoard=" + V24C2BoardHas(ctx, foe, eA) + "/" + V24C2BoardHas(ctx, foe, eB) + "/" + V24C2BoardHas(ctx, foe, eC) + "/" + V24C2BoardHas(ctx, foe, eR) + "/" + V24C2BoardHas(ctx, foe, eO));
+        if (!friendlyOk) E(fx + "_NOT_HIT_FRIENDLY: 期望己方督军 hp " + myHeroHp0 + " 不变、己方单位数 " + unitsMe0 + "→" + (unitsMe0 + 1) + "、敌方单位数 " + unitsFoe0 + "→" + (unitsFoe0 - 2) + "、SOR36 在己方场上；实际 myHero[" + V24C2USnap(wMy) + "] unitsMe=" + V15UnitCount(ctx, me) + " unitsFoe=" + V15UnitCount(ctx, foe));
+        if (!deadOk) E(fx + "_NOT_HIT_DEAD: 期望 DeadUnits +2（普通阵亡1 + 残骸被摧毁1）且 IsRemnant 死者 +1；实际 deadDelta=" + (deadAfter - dead0) + " deadRemDelta=" + (deadRemAfter - deadRem0));
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望 maxTargets=0 全池不裁剪、RNG 游标不变；实际 " + rng0 + "→" + rng1);
+        if (!counterOk) E(fx + "_NOT_HIT_COUNTERS: 期望线 C Δ attempts+1 runs+1 passed+1 rejected+0 unsupported+0 rows+1 steps+1 hits+6 drift+0 paidSpirit+0 waived+0 faithChecked+1 faithRejected+0；实际 [" + V24C2LcDelta(c0, c1) + "]");
+        if (!oldSame) E(fx + "_NOT_HIT_OLD_COUNTERS: 期望旧 v23 计数 zero delta；before[" + old0 + "] after[" + old1 + "]");
+        if (!logOk) E(fx + "_NOT_HIT_LOG: 期望 finish=1 pref=7 hurt5=6 adp=6 sum=1 remDestroyed=1 orderOk=true；实际 finish=" + nFinish + " pref=" + nPref + " hurt5=" + nHurt5 + " adp=" + nAdp + " sum=" + nSum + " remDestroyed=" + nRemDestroyed + " order[H=" + atHero + " A=" + atA + " B=" + atB + " C=" + atC + " R=" + atR + " O=" + atO + "] markerHero=" + mHero);
+        if (!noOtherFrame) E(fx + "_NOT_HIT_CROSS_FRAME_LOG: 期望只出现 PaidFrame605 日志；实际出现 PaidFrame600 日志");
+
+        L(fx + "_RESULT fixture=" + fx + " scenario=PAID_DAMAGE_UNIT_SOR36 card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " targeted=" + def.Targeted + " naturalHandPlay=1 entry=drv.SimulatePlay->RuleCore.PlayCard->deploy->ResolveFaithAbility(605)->FaithAbilityDeferred->LineCPaidFrame->ResolveUnitTargets(ta10 enemyUnits1 includeHero1 includeMinions1 includeRemnants1 maxTargets0)->LineA.FixedDamage->Hurt(Normal)"
+            + " playCode=" + playCode + " landedSlot=" + slot + " energyBefore=" + energy0 + " energyAfter=" + energyAfter + " costPaid=" + (energy0 - energyAfter)
+            + " faithBefore=" + faith0 + " faithAfter=" + faithAfter + " spiritStonesBefore=" + stones0 + " spiritStonesAfter=" + stonesAfter + " faithNotDeducted=" + (faithAfter == faith0)
+            + " enemyFaith=" + q.Faith + " enemySpiritStones=" + q.SpiritStones + " enemyEnergy=" + q.Energy + " handBefore=" + hand0 + " handAfter=" + handAfter + " deckBefore=" + deck0 + " deckAfter=" + deckAfter + " enemyHand=" + qhand0 + "->" + qhandAfter + " enemyDeck=" + qdeck0 + "->" + qdeckAfter
+            + " countersBefore[" + V24C2LcText(c0) + "] countersAfterPlay[" + V24C2LcText(c1) + "] deltaAfterPlay[" + V24C2LcDelta(c0, c1) + "]"
+            + " oldV23Before[" + old0 + "] oldV23After[" + old1 + "] oldSame=" + oldSame
+            + " carrier[" + V24C2USnap(u) + "] myHeroBefore=" + myHeroHp0 + " foeHeroBefore=" + heroHp0 + "/" + heroMax0 + " foeHeroAfter[" + V24C2USnap(wFoe) + "]"
+            + " eA_before=8/8_armor0_plain after[" + V24C2USnap(eA) + "] eB_before=5/5_plain after[" + V24C2USnap(eB) + "] eC_before=8/8_armor2 after[" + V24C2USnap(eC) + "] eR_before=1/1_remnant after[" + V24C2USnap(eR) + "] eO_before=8/8_plain after[" + V24C2USnap(eO) + "]"
+            + " expectedActualDamage[hero=5 eA=5 eB=5(overkill/removed) eC=3(armour2 absorbs2) eR=5(remnant no armour destroyed) eO=5] hitsExpected=6"
+            + " ownUnitsBefore=" + unitsMe0 + " ownUnitsAfter=" + V15UnitCount(ctx, me) + " foeUnitsBefore=" + unitsFoe0 + " foeUnitsAfter=" + V15UnitCount(ctx, foe) + " deadDelta=" + (deadAfter - dead0) + " deadRemDelta=" + (deadRemAfter - deadRem0)
+            + " rngBeforeIdx=" + rng0 + " rngAfterIdx=" + rng1 + " rngSame=" + rngSame
+            + " logFinishCount=" + nFinish + " paidPrefixCount=" + nPref + " hurt5Count=" + nHurt5 + " adapterCleanCount=" + nAdp + " handlerSummaryCount=" + nSum + " remDestroyedCount=" + nRemDestroyed + " orderOk=" + orderOk + " orderIdx[H=" + atHero + " A=" + atA + " B=" + atB + " C=" + atC + " R=" + atR + " O=" + atO + "] paidEvents=[" + paidEvents + "]"
+            + " prepOk=" + prepOk + " playOk=" + playOk + " statsOk=" + statsOk + " energyOk=" + energyOk + " resourceOk=" + resourceOk + " zonesOk=" + zonesOk + " enemiesOk=" + enemiesOk + " friendlyOk=" + friendlyOk + " deadOk=" + deadOk + " rngSame=" + rngSame + " counterOk=" + counterOk + " oldSame=" + oldSame + " logOk=" + logOk + " noOtherFrame=" + noOtherFrame
+            + " afterPlayOk=" + afterPlayOk + " NOTE=v24c2_paidDamageUnit_ta10enemyAll_fixed5Normal_ownerprobeB527_aligned");
+        L(fx + " lineCNow=" + V24C2LcText(V24C2LcNow()) + " oldAtomTextNow=" + V23AtomText(V23AtomNow()));
+    }
+
+    // ── SOR12 Retributor · 605 tv=1 · ca10 ta10 敌方随从池 maxTargets=1 随机裁剪 · 固定3 Normal · 适配器 ta10_enemy_random_crop ──────────────
+    static IEnumerator V24C2RunPaidSor12(BattleDriver drv)
+    {
+        string fx = "ATOM_V24_PAID_SOR12"; string cardId = "SOR12";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx == null || ctx.IsOver) { E(fx + ": battle over/null ctx before setup"); yield break; }
+        var def = FindCard(cardId); var eDef = FindCard("ASH68");
+        if (def == null || eDef == null) { E(fx + ": CardDatabase 缺真卡 " + cardId + " 或见证 ASH68 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        var p = ctx.Players[me]; var q = ctx.Players[foe]; var wMy = p.Warlord; var wFoe = q.Warlord;
+        if (wMy == null || wFoe == null) { E(fx + "_NOT_HIT_SETUP: 缺督军"); yield break; }
+        p.Faith = 1; p.SpiritStones = 7; q.Faith = 2; q.SpiritStones = 3;
+        // 敌方合格随从池 = [eA hp9, eB hp7, eC hp5]（真 ASH68 → 真 UnitState；覆写生命）；残骸 eR hp1 不入池；友方见证单位 friend hp6 不入池。
+        var eA = V11InjectEnemyUnit(ctx, foe, 0, eDef); if (eA != null) { eA.Health = 9; eA.MaxHealthBase = 9; }
+        var eB = V11InjectEnemyUnit(ctx, foe, 1, eDef); if (eB != null) { eB.Health = 7; eB.MaxHealthBase = 7; }
+        var eC = V11InjectEnemyUnit(ctx, foe, 2, eDef); if (eC != null) { eC.Health = 5; eC.MaxHealthBase = 5; }
+        var eR = V11InjectEnemyUnit(ctx, foe, 3, eDef, -1, true); if (eR != null) { eR.Health = 1; eR.MaxHealthBase = 1; }
+        var friend = V11InjectEnemyUnit(ctx, me, 0, eDef); if (friend != null) { friend.Health = 6; friend.MaxHealthBase = 6; }
+        if (eA == null || eB == null || eC == null || eR == null || friend == null) { E(fx + "_NOT_HIT_SETUP: V11InjectEnemyUnit 返回 null（槽位被占/参数非法）"); yield break; }
+        int heroHp0 = wFoe.Health, heroMax0 = wFoe.MaxHealth, myHeroHp0 = wMy.Health;
+        int energy0 = p.Energy, faith0 = p.Faith, stones0 = p.SpiritStones, qEnergy0 = q.Energy, qMax0 = q.MaxEnergy;
+        int hand0 = p.Hand.Count, deck0 = p.Deck.Count, qhand0 = q.Hand.Count, qdeck0 = q.Deck.Count;
+        int unitsMe0 = V15UnitCount(ctx, me), unitsFoe0 = V15UnitCount(ctx, foe), dead0 = ctx.DeadUnits.Count, deadRem0 = V24C2DeadRemN(ctx);
+        int rng0 = ctx.RandomNumbersIndex, evPlay = ctx.Events.Count;
+        int len = ctx.RandomNumbers != null ? ctx.RandomNumbers.Length : 0;
+        int preburn = len > 0 ? ctx.RandomNumbers[rng0 % len] : -1;
+        int expPick = len > 0 ? preburn % 3 : -1;
+        string[] pickTags = { "AlphaGuy", "BetaGuy", "GammaGuy" };
+        string expTag = expPick >= 0 && expPick < 3 ? pickTags[expPick] : "?";
+        string old0 = V23AtomText(V23AtomNow()); V24C2Lc c0 = V24C2LcNow();
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " desc=" + (def.Desc ?? ""));
+        L(fx + " setup: clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " removedIds=[" + removedIds + "] fixtureSeed[Faith=1 SpiritStones=7 enemyFaith=2 enemyStones=3] energy0=" + energy0
+            + " myWarlord[" + V24C2USnap(wMy) + "] foeWarlord[" + V24C2USnap(wFoe) + "]"
+            + " enemies[eA slot0 hp9 " + V24C2USnap(eA) + " | eB slot1 hp7 " + V24C2USnap(eB) + " | eC slot2 hp5 " + V24C2USnap(eC) + " | eR slot3 remnant hp1 " + V24C2USnap(eR) + "] friend slot0 hp6[" + V24C2USnap(friend) + "]"
+            + " unitsMe0=" + unitsMe0 + " unitsFoe0=" + unitsFoe0 + " hand0=" + hand0 + " deck0=" + deck0 + " qhand0=" + qhand0 + " qdeck0=" + qdeck0 + " rng0=" + rng0);
+        bool prepOk = cleared >= 0 && def.IsUnit && def.CardType == 0 && def.Targeted == 0 && def.Cost == 4 && energy0 == 20 && hand0 == 0 && faith0 == 1 && stones0 == 7 && wMy.IsAlive && wFoe.IsAlive
+            && eA.IsAlive && eB.IsAlive && eC.IsAlive && eR.IsAlive && eR.IsRemnant && friend.IsAlive && expPick >= 0 && expPick <= 2;
+        if (!prepOk) { E(fx + "_NOT_HIT_PRECONDITION: prepOk=false cost=" + def.Cost + " energy0=" + energy0 + " hand0=" + hand0 + " cleared=" + cleared + " faith0=" + faith0 + " units=" + unitsMe0 + "/" + unitsFoe0 + " expPick=" + expPick); yield break; }
+
+        var sink = new V7Unit();
+        yield return V12PlayUnit(drv, fx, "Paid" + cardId, cardId, sink);
+        RuleCore.PumpActionQueues(ctx);
+        var u = sink.U; int slot = sink.Slot; int playCode = sink.Code;
+
+        V24C2Lc c1 = V24C2LcNow(); string old1 = V23AtomText(V23AtomNow());
+        int energyAfter = p.Energy, faithAfter = p.Faith, stonesAfter = p.SpiritStones;
+        int handAfter = p.Hand.Count, deckAfter = p.Deck.Count, qhandAfter = q.Hand.Count, qdeckAfter = q.Deck.Count;
+        int rng1 = ctx.RandomNumbersIndex; int deadAfter = ctx.DeadUnits.Count, deadRemAfter = V24C2DeadRemN(ctx);
+        int atk = u != null ? u.Attack : -999, rng = u != null ? u.RangedAttack : -999, arm = u != null ? u.Armor : -999, hp = u != null ? u.Health : -999, mhp = u != null ? u.MaxHealth : -999, tmp = V18TempCount(u);
+        int dA = 9 - eA.Health, dB = 7 - eB.Health, dC = 5 - eC.Health;
+        int chosen = dA > 0 ? 0 : (dB > 0 ? 1 : (dC > 0 ? 2 : -1));
+        string chosenTag = chosen >= 0 && chosen <= 2 ? pickTags[chosen] : "?";
+        int totalDelta = dA + dB + dC + (heroHp0 - wFoe.Health) + (1 - eR.Health) + (6 - friend.Health) + (myHeroHp0 - wMy.Health);
+
+        bool playOk = playCode == RuleCodes.OK && u != null && slot >= 0;
+        bool statsOk = u != null && u.Card != null && u.Card.Id == cardId && u.OwnerSeat == me && u.IsAlive && atk == 2 && rng == 5 && arm == 0 && hp == 4 && mhp == 4 && tmp == 0;
+        bool rngOk = rng1 == rng0 + 1 && chosen == expPick && chosen >= 0;
+        bool damageOk = dA == (expPick == 0 ? 3 : 0) && dB == (expPick == 1 ? 3 : 0) && dC == (expPick == 2 ? 3 : 0) && totalDelta == 3
+            && eA.Health == (expPick == 0 ? 6 : 9) && eB.Health == (expPick == 1 ? 4 : 7) && eC.Health == (expPick == 2 ? 2 : 5) && eA.IsAlive && eB.IsAlive && eC.IsAlive
+            && V24C2BoardHas(ctx, foe, eA) && V24C2BoardHas(ctx, foe, eB) && V24C2BoardHas(ctx, foe, eC);
+        bool othersOk = wFoe.Health == heroHp0 && wFoe.IsAlive && eR.IsRemnant && eR.IsAlive && eR.Health == 1 && V24C2BoardHas(ctx, foe, eR) && friend.Health == 6 && friend.IsAlive && V24C2BoardHas(ctx, me, friend) && wMy.Health == myHeroHp0 && wMy.IsAlive;
+        bool energyOk = energy0 == 20 && energyAfter == 16 && energyAfter == energy0 - def.Cost;
+        bool resourceOk = faithAfter == 1 && stonesAfter == 7 && q.Faith == 2 && q.SpiritStones == 3 && q.Energy == qEnergy0 && q.MaxEnergy == qMax0;
+        bool zonesOk = handAfter == hand0 && deckAfter == deck0 && qhandAfter == qhand0 && qdeckAfter == qdeck0;
+        bool unitsOk = V15UnitCount(ctx, me) == unitsMe0 + 1 && V15UnitCount(ctx, foe) == unitsFoe0 && deadAfter == dead0 && deadRemAfter == deadRem0 && ReferenceEquals(FindOnBoard(ctx, me, cardId), u);
+        bool counterOk = V24C2LcDeltaOk(c0, c1, 1, 1, 0, 1, 1, 1, 0, 0, 1, 0);
+        bool oldSame = string.Equals(old0, old1, StringComparison.Ordinal);
+
+        int nFinish = V24C2Count(ctx, evPlay, "付费触发帧结算完成");
+        int nPref = V24C2Count(ctx, evPlay, "原子引擎[PaidFrame605]·SOR12·ab0·lg0");
+        int nHurt3 = V24C2Count(ctx, evPlay, "唯一原语 Hurt(amount=3");
+        int nAdp = V24C2Count(ctx, evPlay, "适配器 ta10_enemy_random_crop");
+        int nSum = V24C2Count(ctx, evPlay, "LineA.FixedDamage · ta10 敌方池·ta10_enemy_random_crop");
+        string expHpLog = expPick == 0 ? "HP 9/9→6/9" : (expPick == 1 ? "HP 7/7→4/7" : "HP 5/5→2/5");
+        int nChosenHpLog = V24C2Count(ctx, evPlay, expHpLog);
+        bool logOk = nFinish == 1 && nPref == 2 && nHurt3 == 1 && nAdp == 1 && nSum == 1 && nChosenHpLog == 1;
+        bool noOtherFrame = V24C2Count(ctx, evPlay, "原子引擎[PaidFrame600]") == 0;
+        bool afterPlayOk = prepOk && playOk && statsOk && rngOk && damageOk && othersOk && energyOk && resourceOk && zonesOk && unitsOk && counterOk && oldSame && logOk && noOtherFrame;
+        string paidEvents = V24C2PaidEventText(ctx, evPlay);
+
+        L(fx + "_AFTER_PLAY_STATE carrier[" + V24C2USnap(u) + "] myWarlord[" + V24C2USnap(wMy) + "] foeWarlord[" + V24C2USnap(wFoe) + "] friend[" + V24C2USnap(friend) + "]");
+        L(fx + "_AFTER_PLAY_ENEMIES eA[" + V24C2USnap(eA) + "] eB[" + V24C2USnap(eB) + "] eC[" + V24C2USnap(eC) + "] eR[" + V24C2USnap(eR) + "] chosen=" + chosenTag + " deltas[dA=" + dA + " dB=" + dB + " dC=" + dC + " total=" + totalDelta + "]");
+        L(fx + "_AFTER_PLAY_COUNTERS lineCBefore[" + V24C2LcText(c0) + "] lineCAfter[" + V24C2LcText(c1) + "] lineCDelta[" + V24C2LcDelta(c0, c1) + "] deltaOk=" + counterOk + " oldV23Before[" + old0 + "] oldV23After[" + old1 + "] oldSame=" + oldSame);
+        if (!playOk) E(fx + "_NOT_HIT_PLAY: 期望真手牌自然出牌 code=0 落场；实际 playCode=" + playCode + " landedSlot=" + slot + " carrier=" + (u == null ? "null" : u.Name));
+        if (!statsOk) E(fx + "_NOT_HIT_STATS: 期望 SOR12 载体 atk=2 rng=5 arm=0 hp=4/4 temp=0 alive seat=" + me + "；实际 " + V24C2USnap(u));
+        if (!rngOk) E(fx + "_NOT_HIT_RNG: 期望 Resolver 随机裁剪恰消耗1格（cursor " + rng0 + "→" + (rng0 + 1) + "）且选中预烧表预期项 expIdx=" + expPick + "(" + expTag + ")；实际 cursor=" + rng1 + " chosen=" + chosen + "(" + chosenTag + ") preburn=" + preburn + " len=" + len);
+        if (!damageOk) E(fx + "_NOT_HIT_DAMAGE: 期望预期那一只敌方随从恰掉3 Normal（hp9→6 / 7→4 / 5→2 视选中者），其余敌方随从不动且全员存活在场；实际 dA=" + dA + " dB=" + dB + " dC=" + dC + " total=" + totalDelta + " eA[" + V24C2USnap(eA) + "] eB[" + V24C2USnap(eB) + "] eC[" + V24C2USnap(eC) + "]");
+        if (!othersOk) E(fx + "_NOT_HIT_OTHERS: 期望敌方督军/残骸/友方单位/己方督军全部不动（均不在 ta10 enemyUnits+includeMinions only 选中池）；实际 hero[" + V24C2USnap(wFoe) + "] rem[" + V24C2USnap(eR) + "] friend[" + V24C2USnap(friend) + "] myHero[" + V24C2USnap(wMy) + "]");
+        if (!energyOk) E(fx + "_NOT_HIT_ENERGY: 期望 energy 20→16（真扣印费4）；实际 " + energy0 + "→" + energyAfter);
+        if (!resourceOk) E(fx + "_NOT_HIT_RESOURCE: 期望信仰门槛 1→1 一分不扣 stones 7→7；敌方资源不变；实际 faith=" + faithAfter + " stones=" + stonesAfter + " qFaith=" + q.Faith + " qStones=" + q.SpiritStones + " qEnergy=" + q.Energy);
+        if (!zonesOk) E(fx + "_NOT_HIT_ZONES: 期望双方手牌/牌库数不变；实际 own hand " + hand0 + "→" + handAfter + " deck " + deck0 + "→" + deckAfter + " enemy hand " + qhand0 + "→" + qhandAfter + " deck " + qdeck0 + "→" + qdeckAfter);
+        if (!unitsOk) E(fx + "_NOT_HIT_BOARD_UNITS: 期望己方单位数 " + unitsMe0 + "→" + (unitsMe0 + 1) + "、敌方单位数 " + unitsFoe0 + " 不变、DeadUnits Δ0；实际 me=" + V15UnitCount(ctx, me) + " foe=" + V15UnitCount(ctx, foe) + " deadΔ=" + (deadAfter - dead0) + " onBoard=" + ReferenceEquals(FindOnBoard(ctx, me, cardId), u));
+        if (!counterOk) E(fx + "_NOT_HIT_COUNTERS: 期望线 C Δ attempts+1 runs+1 passed+1 rejected+0 unsupported+0 rows+1 steps+1 hits+1 drift+0 paidSpirit+0 waived+0 faithChecked+1 faithRejected+0；实际 [" + V24C2LcDelta(c0, c1) + "]");
+        if (!oldSame) E(fx + "_NOT_HIT_OLD_COUNTERS: 期望旧 v23 计数 zero delta；before[" + old0 + "] after[" + old1 + "]");
+        if (!logOk) E(fx + "_NOT_HIT_LOG: 期望 finish=1 pref=2 hurt3=1 adp=1 sum=1 chosenHpLog(" + expHpLog + ")=1；实际 finish=" + nFinish + " pref=" + nPref + " hurt3=" + nHurt3 + " adp=" + nAdp + " sum=" + nSum + " hpLog=" + nChosenHpLog);
+        if (!noOtherFrame) E(fx + "_NOT_HIT_CROSS_FRAME_LOG: 期望只出现 PaidFrame605 日志；实际出现 PaidFrame600 日志");
+
+        L(fx + "_RESULT fixture=" + fx + " scenario=PAID_DAMAGE_UNIT_SOR12 card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " targeted=" + def.Targeted + " naturalHandPlay=1 entry=drv.SimulatePlay->RuleCore.PlayCard->deploy->ResolveFaithAbility(605)->FaithAbilityDeferred->LineCPaidFrame->ResolveUnitTargets(ta10 enemyUnits1 includeMinions1 maxTargets1 randomCommit)->LineA.FixedDamage->Hurt(Normal)"
+            + " playCode=" + playCode + " landedSlot=" + slot + " energyBefore=" + energy0 + " energyAfter=" + energyAfter + " costPaid=" + (energy0 - energyAfter)
+            + " faithBefore=" + faith0 + " faithAfter=" + faithAfter + " spiritStonesBefore=" + stones0 + " spiritStonesAfter=" + stonesAfter + " faithNotDeducted=" + (faithAfter == faith0)
+            + " enemyFaith=" + q.Faith + " enemySpiritStones=" + q.SpiritStones + " enemyEnergy=" + q.Energy + " handBefore=" + hand0 + " handAfter=" + handAfter + " deckBefore=" + deck0 + " deckAfter=" + deckAfter + " enemyHand=" + qhand0 + "->" + qhandAfter + " enemyDeck=" + qdeck0 + "->" + qdeckAfter
+            + " countersBefore[" + V24C2LcText(c0) + "] countersAfterPlay[" + V24C2LcText(c1) + "] deltaAfterPlay[" + V24C2LcDelta(c0, c1) + "]"
+            + " oldV23Before[" + old0 + "] oldV23After[" + old1 + "] oldSame=" + oldSame
+            + " carrier[" + V24C2USnap(u) + "] myHeroBefore=" + myHeroHp0 + " foeHeroBefore=" + heroHp0 + "/" + heroMax0 + " after[" + V24C2USnap(wFoe) + "] friendBefore=6/6 after[" + V24C2USnap(friend) + "]"
+            + " eA_before=9/9 after[" + V24C2USnap(eA) + "] eB_before=7/7 after[" + V24C2USnap(eB) + "] eC_before=5/5 after[" + V24C2USnap(eC) + "] eR_before=1/1_remnant after[" + V24C2USnap(eR) + "]"
+            + " rngBeforeIdx=" + rng0 + " rngAfterIdx=" + rng1 + " rngDelta=" + (rng1 - rng0) + " preburnValue=" + preburn + " poolSize=3 expectedPickIdx=" + expPick + " expectedPickTag=" + expTag + " chosenIdx=" + chosen + " chosenTag=" + chosenTag + " chosenIsEnemyMinionPool=" + (chosen >= 0 && chosen <= 2) + " deltas[dA=" + dA + " dB=" + dB + " dC=" + dC + " totalHealthDelta=" + totalDelta + "] expectedHpLog=" + expHpLog
+            + " ownUnitsBefore=" + unitsMe0 + " ownUnitsAfter=" + V15UnitCount(ctx, me) + " foeUnitsBefore=" + unitsFoe0 + " foeUnitsAfter=" + V15UnitCount(ctx, foe) + " deadDelta=" + (deadAfter - dead0) + " deadRemDelta=" + (deadRemAfter - deadRem0)
+            + " logFinishCount=" + nFinish + " paidPrefixCount=" + nPref + " hurt3Count=" + nHurt3 + " adapterRandomCropCount=" + nAdp + " handlerSummaryCount=" + nSum + " chosenHpLogCount=" + nChosenHpLog + " paidEvents=[" + paidEvents + "]"
+            + " prepOk=" + prepOk + " playOk=" + playOk + " statsOk=" + statsOk + " rngOk=" + rngOk + " damageOk=" + damageOk + " othersOk=" + othersOk + " energyOk=" + energyOk + " resourceOk=" + resourceOk + " zonesOk=" + zonesOk + " unitsOk=" + unitsOk + " counterOk=" + counterOk + " oldSame=" + oldSame + " logOk=" + logOk + " noOtherFrame=" + noOtherFrame
+            + " afterPlayOk=" + afterPlayOk + " NOTE=v24c2_paidDamageUnit_ta10enemyMinionRandomCropWithPreburnTable_ownerprobeB527_aligned");
+        L(fx + " lineCNow=" + V24C2LcText(V24C2LcNow()) + " oldAtomTextNow=" + V23AtomText(V23AtomNow()));
+    }
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+    //  会话507 · 内置 ca20/ca30 休眠残块封闭闸（dormant handBuff/manaBuff on ca30）· 真 Player 定向 L2 夹具草稿：ATOM_V24_DP_UM54_LIGHT_COVER
+    //  范围：只新增 1 个 case（ATOM_V24_DP_UM54_LIGHT_COVER → RunAtomV24DpUm54LightCoverDormant）＋本段 V24Dp* 私有只读 helper；
+    //        ⛔ 不改任何既有 case/helper/产品源码/truth/RNG；⛔ 不直调 TryExecute*ForTest/内部执行体当 L2 证据；⛔ 未合并进正本，草稿交主对话统一合并/实跑。
+    //  被测：UM54 Light Cover（Ultramarines 可见普通战术，真印费 0，targeted=1，单 ability trigger0 两行；真相均 ca30 buffOthers · targetCriteria ta30_chosen 点定）：
+    //    |0|0 ca30 buffOthers bt1 addStats armourChange=+1（固定 vo0 非负 · 永久） ⇒ 点定目标 Armor +1 永久（ScbApplyAddStats），无 TempBuff。
+    //         同行休眠 handBuff{cardEffect{untilEndOfTurn=1, buffType=2, costChange=-1}, limitedUses=1, numberOfUses=1, targetCriteria{ta50, friendlyUnits=1, includeMinions=1, includeSpells=1}}
+    //         与 manaBuff{manaAmount=1, friendlyPlayer=1, refillMana=1}：原版 PlayAbility ca30(0x1e) 支只读 buffEffect(+0x50)；handBuff(+0x60) 只在 ca50、manaBuff(+0x68) 只在 ca60 被读 ⇒ 休眠残块，⛔ 不施加（不给手牌减费、不回能/补能/抬上限）。
+    //    |0|1 ca30 buffOthers bt3 addTrait trait=985(camouflage) traitValue=0（纯存在词 · 永久） ⇒ 同一目标 camouflage KwValue 1 + timing0 结构化记录（TbApplyTrait），无 TempBuff；同行同款休眠 handBuff/manaBuff 同样不施加。
+    //  自然路径：EnsureMyTurn → RaiseEnergy(20/20) → V11ClearMinions → V18ClearOwnHand → V11InjectEnemyUnit 真卡摆盘（own DA5 Apothecary×2、foe BL33 Vex Machinator×1；不走召唤/不燃触发）
+    //        → 夹具预备（仅把己方 Energy 压到 10/20 让「休眠 manaBuff 若被误施加」可见；另 AddToHand 真卡 TL43 作手牌旁观者看「休眠 handBuff 若被误施加」是否登记 HandEffectRecords；不改单位属性/不耗 RNG）
+    //        → AddToHand(ctx, me, UM54 真 CardDef) 取 engineHandIdx → drv.SimulatePlay(engineHandIdx, targetSlot=己方 Right1=f1)（targeted=1 点定；真 LocalAct → RuleCore.PlayCard(chosen) 真扣 0 费/离手/进弃牌
+    //          → PlayTacticCore → PlayTacticBodyDeferred → TryExecuteStructuredAtomTactic → v23 内置 AddStats→AddTrait）→ Pump + WaitForSeconds(1.5) + Pump。
+    //  见证盘面（fixture-only 注入真卡；取 s505/s506 BL44/SOR75 用过的同款 DA5/BL33）：
+    //    · 己方 h0=wMy 督军；f1=DA5 Apothecary @Right1（点定目标，友方 Infantry）；f2=DA5 Apothecary @Right2（旁观友军，不得 +护甲/隐蔽）。
+    //    · 敌方 h1=wFoe 督军；e1=BL33 Vex Machinator @Right1（旁观敌军，不得 +护甲/隐蔽/掉血）。
+    //  即时期望（afterCast；数值取自运行前真单位基线，甲=arm0+1、其余攻/远/血/上限不变）：
+    //    · playCode=RuleCodes.OK；energy 20→10 仅夹具预备、打出 0 费后仍为 10（❌ 不是 11、不是 20）；MaxEnergy 20 不变；敌方能量不变；hand 2→1（UM54 离手、旁观 TL43 仍在手）；discard d0→d0+1（UM54 进弃牌）；tactic 不落场；双方单位数不变；RNG 索引不变。
+    //    · 手牌休眠 handBuff 未施加：ctx.Players[me].HandEffectRecords 与 foe 的计数前后不变（均 0）；TL43 仍在手。
+    //    · f1：Armor == f1Arm0 + 1；Attack==atk0、RangedAttack==rng0、Health==hp0、MaxHealth==mhp0；Has("camouflage")、KwValue("camouflage")==1、V21RecOkT(f1,"camouflage",1,0)（永久 addTrait 记录 timing0 StructuredW2 非 Extrinsic 非 Permanent）；camouflage timing0 记录数 = 基线+1；TraitEffects = 基线+1；TempBuffs 不增；无 camouflage TempBuff（V23HasTemp(f1,true,"camouflage",1,me,false,true,null)==false）。
+    //    · f2 / wMy / e1 / wFoe：Armor/Attack/RangedAttack/Health/MaxHealth 全等于基线；!Has("camouflage")、KwValue==0、camouflage timing0 记录数/TraitEffects/TempBuffs 均不增；wFoe 的 V23Snap 逐字不变。
+    //    · 休眠 damage/handBuff/manaBuff 未产生任何事件：ActionLog（自 alCast 起）EvtKind.Hit/Death/Attack/Heal/Deploy/Draw 计数全 0；Heal 事件 0、合计 0；Tally.HealDoneOf(me)/foe delta 均 0。
+    //    · Δv23 九计数（相对 c0）：runs+1 steps+2 hits+2（AddStats 成功 1 + AddTrait 成功 1）declined+0 drift+0 heals+0 healActual+0 statHits+1 traitHits+1；旧 _atomKit / v14–v21 / TalentGrant delta 全 0（V23AtomDeltaOk 校验）。
+    //    · 日志：恰 5 条「原子引擎[RowComposer]·UM54…」truth 行序：step0 f1 逐目标（永久 addStats melee+0 ranged+0 armour+1 health+0 ⇒ 已施加 … arm arm0→arm0+1 … hp 不变 … 永久无 TempBuff（唯一原语 ScbApplyAddStats））
+    //          → step0 汇总（ca30 buffOthers 永久 addStats（ta30_chosen · 固定值 fold=1 · 休眠残键只入闸/投影、⛔不施放）⇒ 目标 1 个 · 成功 1）
+    //          → step1 f1 逐目标（ca30 buffOthers addTrait(3) camouflage(985) traitValue=0（写入层数 1）永久 ⇒ 已施加 KwValue 0→1 永久无 TempBuff（唯一原语 TbApplyTrait））
+    //          → step1 汇总（… ⇒ 目标 1 个 · 成功 1）→ final（fired=2 runs=1 steps=2 hits=2 declined=0 drift=0 heals=0 healActual=0 statHits=1 traitHits=1）；无旧正文「战术卡：「」。
+    //          ⚠ 内置 handler 日志文案里的 "ta30_chosen" 字样为 API §5 已知硬编码；本夹具按完整行为前缀匹配，不把该字样当语义。
+    //  计数：复用 V23AtomNow/Text/Delta/KeyDeltaPairs/DeltaOk（含 v21 与 V20Old 旧计数全量）。结果行只出现一次 countersBefore[ / countersAfterPlay[ / deltaAfterPlay[。
+    //  边界：草稿只做即时正例（真 Player 实跑为准）；跨回合永久性（护甲+1/隐蔽跨整轮不撤、无第二次施加、计数冻结）由 Editor L1 B526 PosUm54NaturalMain 的完整 EndTurn/BeginTurn 循环钉住
+    //        （真 Player 对手 AI 会出牌/攻击，跨回合断言会混入 AI 行为，故不放进本最小正例）。同族负例/合成休眠 damage 注入的 Drift+1 零执行由 B526 NEG_TRUTH/NEG_RUNTIME 钉住。
+    //  未验风险（如实）：本代理不跑 Unity/game ⇒ 草稿未编译进 Player、未实跑；DA5 基础 Armor 若真 Player 非 0 不影响相对断言（期望 = 运行前读数 +1）；日志 arm 前缀按运行前读数拼，若真 Player 字段名/顺序有差，_NOT_HIT_* 会带原始 atomEventsAfterCast 快照。
+    // ════════════════════════════════════════════════════════════════════════════════════════════════
+
+    /// <summary>只读：自 from 起 ActionLog 中 EvtKind==k 的条数（休眠残块不应产生 Hit/Death/Attack/Heal/Deploy/Draw 等任何事件）。</summary>
+    static int V24DpEvtCount(BattleContext ctx, int from, EvtKind k)
+    {
+        int n = 0;
+        if (ctx == null || ctx.ActionLog == null) return 0;
+        for (int i = Math.Max(0, from); i < ctx.ActionLog.Count; i++) { var e = ctx.ActionLog[i]; if (e != null && e.Kind == k) n++; }
+        return n;
+    }
+
+    /// <summary>只读：UM54 点定目标形态 —— 存活、Armor==基线+1、攻/远/血/上限等于基线、Has(camouflage)+KwValue1+永久 addTrait 记录 timing0 StructuredW2、camouflage timing0 记录/TraitEffects 各 +1、TempBuffs 不增、无 camouflage 临时词。</summary>
+    static bool V24DpUm54TargetOk(UnitState u, int atk, int rng, int arm0, int hp, int mhp, int tmp0, int tr0, int camRec0, int casterSeat)
+    {
+        return u != null && u.IsAlive && u.Armor == arm0 + 1 && u.Attack == atk && u.RangedAttack == rng && u.Health == hp && u.MaxHealth == mhp
+            && u.Has("camouflage") && u.KwValue("camouflage") == 1 && V21RecOkT(u, "camouflage", 1, 0)
+            && V21RecCountT(u, "camouflage", 0) == camRec0 + 1 && V18TraitRecCount(u) == tr0 + 1 && V18TempCount(u) == tmp0
+            && !V23HasTemp(u, true, "camouflage", 1, casterSeat, false, true, null);
+    }
+
+    /// <summary>只读：不应被 UM54 触碰的单位 —— 存活、无 camouflage 关键字/KwValue0、Armor/攻/远/血/上限等于基线、camouflage timing0 记录/TraitEffects/TempBuffs 均不增。</summary>
+    static bool V24DpUm54UntouchedOk(UnitState u, int atk, int rng, int arm, int hp, int mhp, int tmp0, int tr0, int camRec0)
+    {
+        return u != null && u.IsAlive && !u.Has("camouflage") && u.KwValue("camouflage") == 0 && V21RecCountT(u, "camouflage", 0) == camRec0
+            && V18TraitRecCount(u) == tr0 && V18TempCount(u) == tmp0
+            && u.Attack == atk && u.RangedAttack == rng && u.Armor == arm && u.Health == hp && u.MaxHealth == mhp;
+    }
+
+    // ── ATOM_V24_DP_UM54_LIGHT_COVER：真手牌自然 SimulatePlay(idx, targetSlot=己方 Right1) 出 UM54（0 费，targeted=1，ta30 点定）──────────
+    static IEnumerator RunAtomV24DpUm54LightCoverDormant(BattleDriver drv)
+    {
+        string fx = "ATOM_V24_DP_UM54_LIGHT_COVER", cardId = "UM54", spellId = "TL43";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx == null || ctx.IsOver) { E(fx + ": battle over/null ctx before setup"); yield break; }
+        var def = FindCard(cardId); var aDef = FindCard("DA5"); var eDef = FindCard("BL33"); var spellDef = FindCard(spellId);
+        if (def == null || aDef == null || eDef == null || spellDef == null) { E(fx + ": CardDatabase 缺真卡 UM54/DA5/BL33/TL43 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        int cleared = V11ClearMinions(ctx);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        var wMy = ctx.Players[me].Warlord; var wFoe = ctx.Players[foe].Warlord;
+        if (wMy == null || wFoe == null) { E(fx + "_NOT_HIT_SETUP: 缺督军"); yield break; }
+        int sT = BoardSlots.SlotOf(BoardSlots.Right, 1), sF2 = BoardSlots.SlotOf(BoardSlots.Right, 2), sE1 = BoardSlots.SlotOf(BoardSlots.Right, 1);
+        var f1 = V11InjectEnemyUnit(ctx, me, sT, aDef); var f2 = V11InjectEnemyUnit(ctx, me, sF2, aDef); var e1 = V11InjectEnemyUnit(ctx, foe, sE1, eDef);
+        if (f1 == null || f2 == null || e1 == null)
+        { E(fx + "_NOT_HIT_SETUP: 见证注入失败 slots target=" + sT + " f2=" + sF2 + " e1=" + sE1 + " nulls=" + (f1 == null) + "/" + (f2 == null) + "/" + (e1 == null)); yield break; }
+        // 夹具预备（不耗 RNG、不改单位属性）：own 能量压到 10/20（使休眠 manaBuff 若误施加 ⇒ 11 或回满 20 可见）；手牌旁观者 TL43 真卡由 AddToHand 稍后加入。
+        ctx.Players[me].Energy = 10;
+        int e0 = ctx.Players[me].Energy, maxE0 = ctx.Players[me].MaxEnergy, foeE0 = ctx.Players[foe].Energy, foeMaxE0 = ctx.Players[foe].MaxEnergy;
+        int h0Atk = wMy.Attack, h0Rng = wMy.RangedAttack, h0Arm = wMy.Armor, h0Hp = wMy.Health, h0Mhp = wMy.MaxHealth, h0Tmp0 = V18TempCount(wMy), h0Tr0 = V18TraitRecCount(wMy), h0Sh0 = V21RecCountT(wMy, "camouflage", 0);
+        int f1Atk = f1.Attack, f1Rng = f1.RangedAttack, f1Arm = f1.Armor, f1Hp0 = f1.Health, f1Mhp = f1.MaxHealth, f1Tmp0 = V18TempCount(f1), f1Tr0 = V18TraitRecCount(f1), f1Sh0 = V21RecCountT(f1, "camouflage", 0);
+        int f2Atk = f2.Attack, f2Rng = f2.RangedAttack, f2Arm = f2.Armor, f2Hp0 = f2.Health, f2Mhp = f2.MaxHealth, f2Tmp0 = V18TempCount(f2), f2Tr0 = V18TraitRecCount(f2), f2Sh0 = V21RecCountT(f2, "camouflage", 0);
+        int e1Atk = e1.Attack, e1Rng = e1.RangedAttack, e1Arm = e1.Armor, e1Hp0 = e1.Health, e1Mhp = e1.MaxHealth, e1Tmp0 = V18TempCount(e1), e1Tr0 = V18TraitRecCount(e1), e1Sh0 = V21RecCountT(e1, "camouflage", 0);
+        int hf0 = ctx.Players[me].HandEffectRecords.Count, hfFoe0 = ctx.Players[foe].HandEffectRecords.Count;
+        bool prepOk = cleared >= 0 && def.Cost == 0 && def.Targeted == 1 && !def.IsUnit && def.CardType == 20 && spellDef.Cost > 0 && !spellDef.IsUnit
+            && e0 == 10 && maxE0 == 20 && hf0 == 0 && hfFoe0 == 0
+            && wMy.IsAlive && wFoe.IsAlive && f1.IsAlive && !f1.IsRemnant && f1.OwnerSeat == me && f2.IsAlive && !f2.IsRemnant && f2.OwnerSeat == me && e1.IsAlive && !e1.IsRemnant && e1.OwnerSeat == foe
+            && !f1.Has("camouflage") && f1.KwValue("camouflage") == 0 && f1Sh0 == 0 && f1Tmp0 >= 0 && f1Tr0 >= 0
+            && !f2.Has("camouflage") && f2.KwValue("camouflage") == 0 && f2Sh0 == 0 && f2Tmp0 >= 0 && f2Tr0 >= 0
+            && !wMy.Has("camouflage") && wMy.KwValue("camouflage") == 0 && h0Sh0 == 0 && h0Tmp0 >= 0 && h0Tr0 >= 0
+            && !e1.Has("camouflage") && e1.KwValue("camouflage") == 0 && e1Sh0 == 0 && e1Tmp0 >= 0 && e1Tr0 >= 0;
+        string h0Snap0 = V23Snap(wMy), h1Snap0 = V23Snap(wFoe), f1Snap0 = V23Snap(f1), f2Snap0 = V23Snap(f2), e1Snap0 = V23Snap(e1);
+        int ownUnitsBefore = V15UnitCount(ctx, me), foeUnitsBefore = V15UnitCount(ctx, foe);
+        var spellInst = AddToHand(ctx, me, spellDef);
+        var inst = AddToHand(ctx, me, def); int engineHandIdx = ctx.Players[me].Hand.IndexOf(inst);
+        int hBefore = ctx.Players[me].Hand.Count, d0 = ctx.Players[me].Discard.Count, rngIdx0 = ctx.RandomNumbersIndex, evPlay = ctx.Events.Count, alCast = ctx.ActionLog.Count, tally0 = ctx.Tally.HealDoneOf(me), tallyFoe0 = ctx.Tally.HealDoneOf(foe);
+        V23Atom c0 = V23AtomNow();
+        bool planOwned = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(def) && RuleCore.StructuredAtomRowComposerSnapshotForTest(def).Length == 1;
+        L(fx + " def: id=" + def.Id + " name=" + def.Name + " cost=" + def.Cost + " isUnit=" + def.IsUnit + " cardType=" + def.CardType + " targeted=" + def.Targeted + " desc=" + (def.Desc ?? ""));
+        L(fx + " planReadOnly: " + V23Plan(def));
+        L(fx + " setup: mySeat=" + me + " foeSeat=" + foe + " clearedMinions=" + cleared + " clearedOwnHand=" + removedHand + " planOwned=" + planOwned + " prepOk=" + prepOk + " targetSlot=" + sT + " bystanderSlot=" + sF2 + " enemySlot=" + sE1 + " energy=" + e0 + "/" + maxE0 + " foeEnergy=" + foeE0 + "/" + foeMaxE0 + " handEffectRecords=" + hf0 + "/" + hfFoe0 + " base[f1 DA5 atk=" + f1Atk + " rng=" + f1Rng + " arm=" + f1Arm + " hp=" + f1Hp0 + "/" + f1Mhp + " camKw=" + f1.KwValue("camouflage") + " tmp=" + f1Tmp0 + " tr=" + f1Tr0 + " camRecT0=" + f1Sh0 + "][f2 DA5 atk=" + f2Atk + " rng=" + f2Rng + " arm=" + f2Arm + " hp=" + f2Hp0 + "/" + f2Mhp + "][wMy atk=" + h0Atk + " rng=" + h0Rng + " arm=" + h0Arm + " hp=" + h0Hp + "/" + h0Mhp + "][e1 BL33 atk=" + e1Atk + " rng=" + e1Rng + " arm=" + e1Arm + " hp=" + e1Hp0 + "/" + e1Mhp + "] handBefore=" + hBefore);
+        L(fx + " baselineSnaps: myWarlord[" + h0Snap0 + "] foeWarlord[" + h1Snap0 + "] f1Target[" + f1Snap0 + "] f2Bystander[" + f2Snap0 + "] e1Enemy[" + e1Snap0 + "]");
+        if (engineHandIdx < 0) { E(fx + "_NOT_HIT_NO_ENGINE_HAND_INDEX: AddToHand(UM54) 后 Hand.IndexOf(inst)<0"); yield break; }
+        // 真手牌自然出牌：targeted=1 ⇒ drv.SimulatePlay(engineHandIdx, targetSlot=sT) 真引擎层点定（与 B520/旧点定原子战术同路）。扣费/离手/进弃牌/正文延迟体全走生产 RuleCore.PlayCard。
+        int playCode = drv.SimulatePlay(engineHandIdx, sT);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        V23Atom c1 = V23AtomNow();
+        int eAfter = ctx.Players[me].Energy, maxEAfter = ctx.Players[me].MaxEnergy, foeEAfter = ctx.Players[foe].Energy, foeMaxEAfter = ctx.Players[foe].MaxEnergy;
+        int hAfter = ctx.Players[me].Hand.Count, dAfter = ctx.Players[me].Discard.Count, rngIdx1 = ctx.RandomNumbersIndex;
+        int hf1 = ctx.Players[me].HandEffectRecords.Count, hfFoe1 = ctx.Players[foe].HandEffectRecords.Count;
+        string atomCast = AtomEngineEvents(ctx, evPlay);
+        string h01 = V23Snap(wMy), h11 = V23Snap(wFoe), f11 = V23Snap(f1), f21 = V23Snap(f2), e11 = V23Snap(e1);
+        bool playOk = playCode == RuleCodes.OK;
+        // 0 费：能量 10→10（无任何 +1/回满/上限抬升）；敌方能量不变；手牌 2→1（UM54 离手、TL43 旁观者仍在手）；discard +1；tactic 不落场；单位数不变；HandEffectRecords 双方均不变。
+        bool energyOk = e0 == 10 && eAfter == 10 && eAfter == e0 && maxEAfter == maxE0 && maxE0 == 20 && foeEAfter == foeE0 && foeMaxEAfter == foeMaxE0;
+        bool handDiscardOk = hBefore == 2 && hAfter == 1 && dAfter == d0 + 1 && !Gof72UiInHand(ctx, me, inst) && Gof72UiInDiscard(ctx, me, inst) && Gof72UiInHand(ctx, me, spellInst);
+        bool noUnitAdded = V15UnitCount(ctx, me) == ownUnitsBefore && V15UnitCount(ctx, foe) == foeUnitsBefore && FindOnBoard(ctx, me, cardId) == null;
+        bool handBuffNotApplied = hf1 == hf0 && hfFoe1 == hfFoe0 && hf1 == 0 && hfFoe1 == 0;
+        // 点定目标 f1：护甲 +1 永久 + camouflage(985) 永久；其余属性/血量不变、无 TempBuff。
+        bool f1Ok = V24DpUm54TargetOk(f1, f1Atk, f1Rng, f1Arm, f1Hp0, f1Mhp, f1Tmp0, f1Tr0, f1Sh0, me);
+        // 旁观者：友方 f2、己方督军 wMy、敌方 e1 均不得 +护甲/隐蔽/改属性；敌我督军快照逐字不变（wMy/f1 有预期变化故只比 wFoe）。
+        bool f2Ok = V24DpUm54UntouchedOk(f2, f2Atk, f2Rng, f2Arm, f2Hp0, f2Mhp, f2Tmp0, f2Tr0, f2Sh0);
+        bool wMyOk = V24DpUm54UntouchedOk(wMy, h0Atk, h0Rng, h0Arm, h0Hp, h0Mhp, h0Tmp0, h0Tr0, h0Sh0);
+        bool e1Ok = V24DpUm54UntouchedOk(e1, e1Atk, e1Rng, e1Arm, e1Hp0, e1Mhp, e1Tmp0, e1Tr0, e1Sh0);
+        bool foeWarlordUntouched = String.Equals(h11, h1Snap0, StringComparison.Ordinal) && wFoe.KwValue("camouflage") == 0;
+        // 休眠残块未施加的显式读数：目标隐蔽只有 1 层（不是 2）；目标护甲只 +1（不是 +N/重复）；无任何伤害/阵亡/治疗/召唤/抽牌/攻击事件。
+        bool dormantNotApplied = f1.KwValue("camouflage") == 1 && V21RecCountT(f1, "camouflage", 0) == f1Sh0 + 1 && f1.Armor == f1Arm + 1 && f1.Health == f1Hp0 && f1.MaxHealth == f1Mhp
+            && V24DpEvtCount(ctx, alCast, EvtKind.Hit) == 0 && V24DpEvtCount(ctx, alCast, EvtKind.Death) == 0 && V24DpEvtCount(ctx, alCast, EvtKind.Attack) == 0 && V24DpEvtCount(ctx, alCast, EvtKind.Heal) == 0 && V24DpEvtCount(ctx, alCast, EvtKind.Deploy) == 0 && V24DpEvtCount(ctx, alCast, EvtKind.Draw) == 0 && V24DpEvtCount(ctx, alCast, EvtKind.Return) == 0;
+        int healEv = V15HealEventCount(ctx, alCast), healAmt = V15HealEventAmount(ctx, alCast), tallyDelta = ctx.Tally.HealDoneOf(me) - tally0, tallyFoeDelta = ctx.Tally.HealDoneOf(foe) - tallyFoe0;
+        bool healSignalZero = healEv == 0 && healAmt == 0 && tallyDelta == 0 && tallyFoeDelta == 0;
+        bool rngSame = rngIdx1 == rngIdx0;
+        bool deltaOk = V23AtomDeltaOk(c0, c1, 1, 2, 2, 0, 0, 0, 1, 1);
+        // 日志：恰 5 条 RowComposer·UM54 truth 行序：step0 f1 → step0 汇总 → step1 f1 → step1 汇总 → final。
+        string root = "原子引擎[RowComposer]·UM54"; string pref = root + "·tactic";
+        string step0Tail = "」 ca30 buffOthers 永久 addStats melee+0 ranged+0 armour+1 health+0 ⇒ 已施加 atk " + f1Atk + "→" + f1Atk + " rng " + f1Rng + "→" + f1Rng + " arm " + f1Arm + "→" + (f1Arm + 1) + " hp " + f1Hp0 + "/" + f1Mhp + "→" + f1Hp0 + "/" + f1Mhp + " 永久无 TempBuff（唯一原语 ScbApplyAddStats）";
+        string step1Tail = "」 ca30 buffOthers addTrait(3) camouflage(985) traitValue=0（写入层数 1）永久 ⇒ 已施加 KwValue 0→1 永久无 TempBuff（唯一原语 TbApplyTrait）";
+        int i0 = atomCast.IndexOf(root + "·step0：「" + (f1.Name ?? "?") + step0Tail, StringComparison.Ordinal);
+        int i0s = atomCast.IndexOf(root + "·step0：ca30 buffOthers 永久 addStats（ta30_chosen · 固定值 fold=1 · 休眠残键只入闸/投影、⛔不施放）⇒ 目标 1 个 · 成功 1", StringComparison.Ordinal);
+        int i1 = atomCast.IndexOf(root + "·step1：「" + (f1.Name ?? "?") + step1Tail, StringComparison.Ordinal);
+        int i1s = atomCast.IndexOf(root + "·step1：ca30 buffOthers 永久 addTrait(3) camouflage(985) traitValue=0（写入层数 1 · ta30_chosen · 休眠属性残键只入闸/投影、⛔不施加）⇒ 目标 1 个 · 成功 1", StringComparison.Ordinal);
+        int iFinal = atomCast.IndexOf(pref + "：v23 通用行序列组合结算完成 2 步（按 truth 行序逐行调用原子；fired=2 runs=1 steps=2 hits=2 declined=0 drift=0 heals=0 healActual=0 statHits=1 traitHits=1）", StringComparison.Ordinal);
+        bool atomTextOk = i0 >= 0 && i0s > i0 && i1 > i0s && i1s > i1 && iFinal > i1s
+            && V13Occurrences(atomCast, "原子引擎[RowComposer]") == 5 && V13Occurrences(atomCast, "原子引擎[") == 5 && V13Occurrences(atomCast, "唯一原语 ScbApplyAddStats") == 1 && V13Occurrences(atomCast, "唯一原语 TbApplyTrait") == 1;
+        bool noLegacyLog = !V18HasEventText(ctx, evPlay, "战术卡：「");
+        bool afterCastOk = prepOk && planOwned && playOk && energyOk && handDiscardOk && noUnitAdded && handBuffNotApplied && f1Ok && f2Ok && wMyOk && e1Ok && foeWarlordUntouched && dormantNotApplied && healSignalZero && rngSame && deltaOk && atomTextOk && noLegacyLog;
+        L(fx + "_AFTER_PLAY_STATE myWarlord[" + h01 + "] foeWarlord[" + h11 + "] f1Target[" + f11 + "] f2Bystander[" + f21 + "] e1Enemy[" + e11 + "]");
+        L(fx + "_AFTER_PLAY_COUNTERS deltaOk=" + deltaOk + " energy=" + e0 + "/" + maxE0 + "→" + eAfter + "/" + maxEAfter + " foeEnergy=" + foeE0 + "→" + foeEAfter + " handEffectRecords=" + hf0 + "→" + hf1 + "/" + hfFoe0 + "→" + hfFoe1 + " hitEvents=" + V24DpEvtCount(ctx, alCast, EvtKind.Hit) + " healEvents=" + healEv + " rngSame=" + rngSame + " " + V23KeyDeltaPairs(c0, c1));
+        if (!planOwned) E(fx + "_NOT_HIT_PLAN: 期望真卡 UM54 由 RowComposer 认领（owns=true snapshots=1）；实际 " + V23Plan(def));
+        if (!prepOk) E(fx + "_NOT_HIT_PRECONDITION: 期望 UM54 cost0/targeted1/cardType20，DA5/BL33/TL43 真卡存在，己方 Energy 10/20，HandEffectRecords 0/0，f1/f2/wMy/e1 存活且无既有 camouflage；实际 cost=" + def.Cost + " targeted=" + def.Targeted + " cardType=" + def.CardType + " energy=" + e0 + "/" + maxE0 + " hf=" + hf0 + "/" + hfFoe0 + " f1cam=" + f1.KwValue("camouflage") + " f2cam=" + f2.KwValue("camouflage") + " e1cam=" + e1.KwValue("camouflage"));
+        if (!playOk || !energyOk || !handDiscardOk || !noUnitAdded) E(fx + "_NOT_HIT_PLAY_COST_HAND: 期望 code=0 energy10→10 Max20不变 foe能量不变 手牌2→1(旁观TL43仍在手) discard+1 UM54进弃牌 不落场 单位数不变；实际 code=" + playCode + " energy=" + e0 + "→" + eAfter + " max=" + maxE0 + "→" + maxEAfter + " foeEnergy=" + foeE0 + "→" + foeEAfter + " hand=" + hBefore + "→" + hAfter + " discard=" + d0 + "→" + dAfter + " inHand=" + Gof72UiInHand(ctx, me, inst) + " inDiscard=" + Gof72UiInDiscard(ctx, me, inst) + " spellStillInHand=" + Gof72UiInHand(ctx, me, spellInst) + " ownUnits=" + ownUnitsBefore + "→" + V15UnitCount(ctx, me) + " foeUnits=" + foeUnitsBefore + "→" + V15UnitCount(ctx, foe) + " tacticOnBoard=" + (FindOnBoard(ctx, me, cardId) != null));
+        if (!handBuffNotApplied) E(fx + "_NOT_HIT_DORMANT_HANDBUFF_NOT_APPLIED: 期望休眠 handBuff（bt2 cost-1 EOT ta50 friendly）不登记任何 HandEffectRecords（双方均 0 不变）；实际 me=" + hf0 + "→" + hf1 + " foe=" + hfFoe0 + "→" + hfFoe1);
+        if (!f1Ok) E(fx + "_NOT_HIT_TARGET_ARMOUR_PLUS1_AND_CAMOUFLAGE985_PERMANENT: 期望 f1 Armor " + f1Arm + "→" + (f1Arm + 1) + "、攻/远/血/上限 " + f1Atk + "/" + f1Rng + "/" + f1Hp0 + "/" + f1Mhp + " 不变、Has(camouflage)/KwValue1/V21RecOkT(camouflage,1,0)、camouflage timing0 记录 " + f1Sh0 + "→" + (f1Sh0 + 1) + "、TraitEffects " + f1Tr0 + "→" + (f1Tr0 + 1) + "、TempBuffs 不增、无 camouflage TempBuff；实际[" + f11 + "] arm=" + f1.Armor + " camKw=" + f1.KwValue("camouflage") + " tmp/tr/camRec0=" + V18TempCount(f1) + "/" + V18TraitRecCount(f1) + "/" + V21RecCountT(f1, "camouflage", 0) + " baseTmp/tr/camRec0=" + f1Tmp0 + "/" + f1Tr0 + "/" + f1Sh0);
+        if (!f2Ok || !wMyOk || !e1Ok || !foeWarlordUntouched) E(fx + "_NOT_HIT_OTHERS_UNTOUCHED: 期望 f2/wMy/e1 无 camouflage 且 Armor/攻/远/血/上限及 tmp/tr/camRec0 不变、wFoe 快照不变；实际 f2[" + f21 + "] wMy[" + h01 + "] e1[" + e11 + "] ok=" + f2Ok + "/" + wMyOk + "/" + e1Ok + " wFoeSame=" + String.Equals(h11, h1Snap0, StringComparison.Ordinal));
+        if (!dormantNotApplied) E(fx + "_NOT_HIT_DORMANT_BLOCKS_NOT_APPLIED: 期望 隐蔽仅 1 层/记录恰+1、护甲仅 +1、HP 不变、ActionLog 无 Hit/Death/Attack/Heal/Deploy/Draw/Return 事件；实际 camKw=" + f1.KwValue("camouflage") + " camRec0=" + V21RecCountT(f1, "camouflage", 0) + " armor=" + f1.Armor + " hp=" + f1.Health + "/" + f1.MaxHealth + " events[Hit=" + V24DpEvtCount(ctx, alCast, EvtKind.Hit) + " Death=" + V24DpEvtCount(ctx, alCast, EvtKind.Death) + " Attack=" + V24DpEvtCount(ctx, alCast, EvtKind.Attack) + " Heal=" + V24DpEvtCount(ctx, alCast, EvtKind.Heal) + " Deploy=" + V24DpEvtCount(ctx, alCast, EvtKind.Deploy) + " Draw=" + V24DpEvtCount(ctx, alCast, EvtKind.Draw) + " Return=" + V24DpEvtCount(ctx, alCast, EvtKind.Return) + "]");
+        if (!healSignalZero) E(fx + "_NOT_HIT_NO_HEAL_SIGNAL: 期望 Heal 事件 0/合计 0/Tally(me)+0/Tally(foe)+0；实际 events=" + healEv + " amount=" + healAmt + " tallyDelta=" + tallyDelta + " foeDelta=" + tallyFoeDelta);
+        if (!rngSame) E(fx + "_NOT_HIT_RNG: 期望出牌当拍 RNG 不变；实际 " + rngIdx0 + "→" + rngIdx1);
+        if (!deltaOk) E(fx + "_NOT_HIT_COUNTERS: 期望 v23 runs+1 steps+2 hits+2 declined0 drift0 heals0 healActual0 statHits+1 traitHits+1、旧计数全0；实际 [" + V23AtomDelta(c0, c1) + "]");
+        if (!atomTextOk || !noLegacyLog) E(fx + "_NOT_HIT_ATOM_TEXT: 期望恰5条 RowComposer·UM54 日志 truth行序 step0{f1 addStats armour+1永久}→step0汇总→step1{f1 camouflage985永久}→step1汇总→final fired=2 runs=1 steps=2 hits=2 heals=0 statHits=1 traitHits=1，无旧正文 战术卡：「；实际 idx=[" + i0 + "," + i0s + "," + i1 + "," + i1s + "," + iFinal + "] counts=" + V13Occurrences(atomCast, "原子引擎[RowComposer]") + "/" + V13Occurrences(atomCast, "原子引擎[") + " legacy=" + V18HasEventText(ctx, evPlay, "战术卡：「") + " atomCast=" + atomCast);
+        bool afterPlayOk = afterCastOk;
+        L(fx + "_RESULT fixture=" + fx + " scenario=UM54_CA30_DORMANT_HANDBUFF_MANABUFF_CLOSED_POLICY_TARGET_ARMOUR1_AND_CAMOUFLAGE985_PERMANENT card=" + cardId + " cardName=" + (def.Name ?? "?") + " cost=" + def.Cost + " targeted=" + def.Targeted + " driverSimulatePlay=1 simTargetSlot=" + sT + " target=DA5_Infantry"
+            + " countersBefore[" + V23AtomText(c0) + "]"
+            + " playCode=" + playCode + " energyBefore=" + e0 + " energyAfter=" + eAfter + " maxEnergyBefore=" + maxE0 + " maxEnergyAfter=" + maxEAfter + " costPaid=" + (e0 - eAfter) + " foeEnergyBefore=" + foeE0 + " foeEnergyAfter=" + foeEAfter + " foeMaxEnergyAfter=" + foeMaxEAfter
+            + " handCountBefore=" + hBefore + " handCountAfter=" + hAfter + " discardBefore=" + d0 + " discardAfter=" + dAfter + " inDiscard=" + Gof72UiInDiscard(ctx, me, inst) + " inHand=" + Gof72UiInHand(ctx, me, inst) + " spellStillInHand=" + Gof72UiInHand(ctx, me, spellInst) + " tacticOnBoard=" + (FindOnBoard(ctx, me, cardId) != null)
+            + " handEffectRecordsBefore=" + hf0 + "/" + hfFoe0 + " handEffectRecordsAfter=" + hf1 + "/" + hfFoe1 + " handBuffNotApplied=" + handBuffNotApplied
+            + " ownUnitsBefore=" + ownUnitsBefore + " ownUnitsAfter=" + V15UnitCount(ctx, me) + " foeUnitsBefore=" + foeUnitsBefore + " foeUnitsAfter=" + V15UnitCount(ctx, foe)
+            + " f1TargetBase atk=" + f1Atk + " rng=" + f1Rng + " arm=" + f1Arm + " hp=" + f1Hp0 + "/" + f1Mhp + " tmp=" + f1Tmp0 + " tr=" + f1Tr0 + " camKw=" + f1.KwValue("camouflage") + " camRecT0=" + f1Sh0
+            + " f1TargetAfter atk=" + f1.Attack + " rng=" + f1.RangedAttack + " arm=" + f1.Armor + " hp=" + f1.Health + "/" + f1.MaxHealth + " tmp=" + V18TempCount(f1) + " tr=" + V18TraitRecCount(f1) + " camKw=" + f1.KwValue("camouflage") + " camRecT0=" + V21RecCountT(f1, "camouflage", 0) + " camTemp=" + V23HasTemp(f1, true, "camouflage", 1, me, false, true, null)
+            + " f2BystanderAfter atk=" + f2.Attack + " rng=" + f2.RangedAttack + " arm=" + f2.Armor + " hp=" + f2.Health + "/" + f2.MaxHealth + " tmp=" + V18TempCount(f2) + " tr=" + V18TraitRecCount(f2) + " camKw=" + f2.KwValue("camouflage") + " camRecT0=" + V21RecCountT(f2, "camouflage", 0)
+            + " wMyAfter atk=" + wMy.Attack + " rng=" + wMy.RangedAttack + " arm=" + wMy.Armor + " hp=" + wMy.Health + "/" + wMy.MaxHealth + " tmp=" + V18TempCount(wMy) + " tr=" + V18TraitRecCount(wMy) + " camKw=" + wMy.KwValue("camouflage") + " camRecT0=" + V21RecCountT(wMy, "camouflage", 0)
+            + " e1EnemyAfter atk=" + e1.Attack + " rng=" + e1.RangedAttack + " arm=" + e1.Armor + " hp=" + e1.Health + "/" + e1.MaxHealth + " tmp=" + V18TempCount(e1) + " tr=" + V18TraitRecCount(e1) + " camKw=" + e1.KwValue("camouflage") + " camRecT0=" + V21RecCountT(e1, "camouflage", 0)
+            + " eventsHit=" + V24DpEvtCount(ctx, alCast, EvtKind.Hit) + " eventsDeath=" + V24DpEvtCount(ctx, alCast, EvtKind.Death) + " eventsAttack=" + V24DpEvtCount(ctx, alCast, EvtKind.Attack) + " eventsHeal=" + healEv + " healEventAmount=" + healAmt + " eventsDeploy=" + V24DpEvtCount(ctx, alCast, EvtKind.Deploy) + " eventsDraw=" + V24DpEvtCount(ctx, alCast, EvtKind.Draw) + " eventsReturn=" + V24DpEvtCount(ctx, alCast, EvtKind.Return)
+            + " tallyHealDoneDelta=" + tallyDelta + " foeTallyDelta=" + tallyFoeDelta + " healSignalZero=" + healSignalZero
+            + " expectedV23RunsDelta=1 expectedV23StepsDelta=2 expectedV23HitsDelta=2 expectedV23DeclinedDelta=0 expectedV23DriftDelta=0 expectedV23HealsDelta=0 expectedV23HealActualDelta=0 expectedV23StatHitsDelta=1 expectedV23TraitHitsDelta=1 expectedOldDelta=0"
+            + " " + V23KeyDeltaPairs(c0, c1) + " " + V20OldDeltaPairs(c0.Old.Old, c1.Old.Old)
+            + " countersAfterPlay[" + V23AtomText(c1) + "] deltaAfterPlay[" + V23AtomDelta(c0, c1) + "]"
+            + " myWarlordBeforeCast[" + h0Snap0 + "] myWarlordAfterCast[" + h01 + "] foeWarlordAfterCast[" + h11 + "] f1TargetBefore[" + f1Snap0 + "] f1TargetAfter[" + f11 + "] f2BystanderAfter[" + f21 + "] e1EnemyAfter[" + e11 + "]"
+            + " rngBeforeIdx=" + rngIdx0 + " rngAfterIdx=" + rngIdx1 + " rngSame=" + rngSame + " prepOk=" + prepOk + " planOwned=" + planOwned + " playOk=" + playOk + " energyOk=" + energyOk + " handDiscardOk=" + handDiscardOk + " noUnitAdded=" + noUnitAdded + " handBuffNotApplied=" + handBuffNotApplied + " f1Ok=" + f1Ok + " f2Ok=" + f2Ok + " wMyOk=" + wMyOk + " e1Ok=" + e1Ok + " foeWarlordUntouched=" + foeWarlordUntouched + " dormantNotApplied=" + dormantNotApplied + " healSignalZero=" + healSignalZero + " rngUnchanged=" + rngSame + " deltaOk=" + deltaOk + " atomTextOk=" + atomTextOk + " noLegacyLog=" + noLegacyLog + " afterCastOk=" + afterCastOk
+            + " atomEventsAfterCast=[" + atomCast + "] afterPlayOk=" + afterPlayOk + " NOTE=v24dp_UM54_realVisibleHand_realSimulatePlay_targeted1_simSlotTarget_ta30Chosen_armourPlus1Permanent_scb_camouflage985Tv0Permanent_tbApplyTrait_kw1TraitRecsPlus1_camTemp0_dormantHandBuffNotRegistered_dormantManaBuffNotGained_energy10to10_hits2_statHits1_traitHits1_oldCountersZero_rngUnchanged");
+        L(fx + " atomCountersTextAfter=" + V23AtomText(V23AtomNow()) + " oldAtomText=" + RuleCore.StructuredAtomCountersForTest);
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════════════════════════
+    //  会话507 · W3-D2a · ca100 createCardInHand 多模板随机池 · 真 Player 定向 L2 夹具草稿（前缀 V24Ch*）
+    //  被测：Core/StructuredChoice_Ca100MultiTemplate.cs ＋ AtomEngine.cs 三行接线。只新增 case/本成员块；
+    //        ⛔ 不改既有 case/helper/产品源码/truth/RNG；⛔ 不直调 TryExecute*ForTest/内部执行体冒充 L2；未合并进正本。
+    //  场景：
+    //    · ATOM_V24CH_EC52       EC52 Mercurial Host（战术 4 费 trigger0 × 3 行 ca100 多模板[6]随机1）真手牌 SimulatePlay(idx,-1)
+    //    · ATOM_V24CH_GSC7       GSC7 Neophyte Hybrid（部队 2 费 Ambush670 → ca100 多模板[4]随机1 isForEnemy=1）
+    //    · ATOM_V24CH_GSC15      GSC15 Acolyte Specialist（部队 4 费 Ambush670 → 同上 4 模板）
+    //    · ATOM_V24CH_GSC27      GSC27 Achilles Ridgerunner（部队 6 费 Strike580 → 同上 4 模板）
+    //    · ATOM_V24CH_GSC70      GSC70 Jackal Specialist（部队 5 费 Uprising680 → 同上 4 模板；同回合再部署 GSC7 触发）
+    //  期望全部由既有 RNG 表原位推得（不改 RandomNumbers）：每轮模板下标 = ctx.RandomNumbers[cursor % len] % 池大；只断言行为/状态/计数/日志前缀。
+    //  失败只打 `_NOT_HIT_*` 原样快照，不伪造；真 Player 实跑读数由主对话裁定。
+    // ══════════════════════════════════════════════════════════════════════════════════════════════════
+
+    static string V24ChCounters()
+    {
+        return "executions=" + RuleCore.StructuredChoiceCa100ExecutionsForTest + " rows=" + RuleCore.StructuredChoiceCa100RowsForTest
+             + " created=" + RuleCore.StructuredChoiceCa100CreatedForTest + " overflow=" + RuleCore.StructuredChoiceCa100OverflowForTest
+             + " drift=" + RuleCore.StructuredChoiceCa100DriftRejectsForTest;
+    }
+
+    static string V24ChOld()
+    {
+        return "atom[" + RuleCore.StructuredAtomCountersForTest + "] rowRuns=" + RuleCore.StructuredAtomRowComposerRunsForTest
+             + " rowSteps=" + RuleCore.StructuredAtomRowComposerStepsForTest + " rowHits=" + RuleCore.StructuredAtomRowComposerHitsForTest
+             + " gsc45=" + RuleCore.StructuredGsc45ExecutionsForTest + " talent=" + RuleCore.StructuredTalentGrantExecutionsForTest;
+    }
+
+    static string V24ChHandText(BattleContext ctx, PlayerState ps)
+    {
+        var sb = new StringBuilder();
+        if (ps == null || ps.Hand == null) return "(null)";
+        for (int i = 0; i < ps.Hand.Count; i++)
+        {
+            var h = ps.Hand[i];
+            if (i > 0) sb.Append(" ; ");
+            sb.Append('#').Append(i).Append(':');
+            if (h == null || h.Card == null) { sb.Append("null"); continue; }
+            var by = ctx != null ? ctx.CreatedByOf(h) : null;
+            sb.Append(h.Card.Id).Append('/').Append(h.Card.Name).Append("/st=").Append(h.Card.SpellType).Append("/inst=").Append(h.Id).Append("/by=").Append(by != null ? by.Id : "null");
+        }
+        return sb.Length == 0 ? "(empty)" : sb.ToString();
+    }
+
+    static string V24ChDiscardText(BattleContext ctx, PlayerState ps)
+    {
+        var sb = new StringBuilder();
+        if (ps == null || ps.Discard == null) return "(null)";
+        for (int i = 0; i < ps.Discard.Count; i++)
+        {
+            var h = ps.Discard[i];
+            if (i > 0) sb.Append(" ; ");
+            sb.Append('#').Append(i).Append(':');
+            if (h == null || h.Card == null) { sb.Append("null"); continue; }
+            var by = ctx != null ? ctx.CreatedByOf(h) : null;
+            sb.Append(h.Card.Id).Append('/').Append(h.Card.Name).Append("/st=").Append(h.Card.SpellType).Append("/inst=").Append(h.Id).Append("/by=").Append(by != null ? by.Id : "null");
+        }
+        return sb.Length == 0 ? "(empty)" : sb.ToString();
+    }
+
+    static int V24ChCountSpellType(List<CardInstance> list, int spellType)
+    {
+        int n = 0;
+        if (list == null) return 0;
+        for (int i = 0; i < list.Count; i++) { var h = list[i]; if (h != null && h.Card != null && h.Card.SpellType == spellType) n++; }
+        return n;
+    }
+
+    static int V24ChLogCount(BattleContext ctx, int from, string needle)
+    {
+        int n = 0;
+        for (int i = Math.Max(0, from); i < ctx.Events.Count; i++) { string s = ctx.Events[i]; if (s != null && s.IndexOf(needle, StringComparison.Ordinal) >= 0) n++; }
+        return n;
+    }
+
+    // ── A：EC52 战术 4 费 · 3 行 ca100 × 6 模板随机1 → 自己手牌 +3；每行一次 ctx.GetRandomInt(0,6) ──
+    static IEnumerator RunAtomV24ChEc52(BattleDriver drv)
+    {
+        string fx = "ATOM_V24CH_EC52", cardId = "EC52";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx == null || ctx.IsOver) { E(fx + ": battle over/null ctx before setup"); yield break; }
+        var def = FindCard(cardId);
+        if (def == null) { E(fx + ": CardDatabase 缺真卡 EC52 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        string removedIds; int removedHand = V18ClearOwnHand(ctx, me, out removedIds);
+        var ps = ctx.Players[me]; var fs = ctx.Players[foe];
+        string[] ids = { "5a8a11b2a89796f48b34fbec8db6f452", "70199b6f183ec364082ca16e62f3d0cb", "6e6d14006d8e9514b83a6c99e572081c", "9215799995ff7a941b14737e27021032", "4eec3b13d157dae48b14ed412169e692", "aa45079b714e3ff498549e533c5954a1" };
+        string[] names = { "Antrak Silk", "Heliotrophos", "Quail", "Shivversplint", "Skorflense", "Xylocil" };
+        int e0 = ps.Energy, d0 = ps.Discard.Count, fh0 = fs.Hand.Count, fd0 = fs.Discard.Count, fdeck0 = fs.Deck.Count, pdeck0 = ps.Deck.Count;
+        int tally0 = ctx.Tally.SabotageOf(me), tallyFoe0 = ctx.Tally.SabotageOf(foe);
+        string c0 = V24ChCounters(), old0 = V24ChOld();
+        var inst = AddToHand(ctx, me, def); int idx = HandIndexOf(ctx, me, inst);
+        int ri0 = ctx.RandomNumbersIndex; int ev0 = ctx.Events.Count;
+        L(fx + " setup: me=" + me + " foe=" + foe + " clearedOwnHand=" + removedHand + " removed=[" + removedIds + "] handIdx=" + idx + " energy=" + e0 + " rngCursor=" + ri0 + " countersBefore[" + c0 + "] rngTable[ri0..ri0+2]=" + ctx.RandomNumbers[ri0 % ctx.RandomNumbers.Length] + "/" + ctx.RandomNumbers[(ri0 + 1) % ctx.RandomNumbers.Length] + "/" + ctx.RandomNumbers[(ri0 + 2) % ctx.RandomNumbers.Length]);
+        int code = drv.SimulatePlay(idx, -1);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        int rngDelta = ctx.RandomNumbersIndex - ri0;
+        int e1 = ps.Energy, h1 = ps.Hand.Count, d1 = ps.Discard.Count;
+        bool okCore = code == RuleCodes.OK && e1 == 16 && e0 - e1 == 4 && h1 == 3 && d1 == d0 + 1 && rngDelta == 3 && fs.Hand.Count == fh0 && fs.Discard.Count == fd0 && fs.Deck.Count == fdeck0 && ps.Deck.Count == pdeck0;
+        bool okInst = true; var seen = new HashSet<int>(); seen.Add(inst.Id);
+        for (int i = 0; i < ps.Hand.Count && i < 3; i++)
+        {
+            var h = ps.Hand[i]; if (h == null || h.Card == null) { okInst = false; break; }
+            int expRaw = ctx.RandomNumbers[(ri0 + i) % ctx.RandomNumbers.Length];
+            int expIdx = expRaw % 6;
+            bool match = h.Card.Id == ids[expIdx] && h.Card.Name == names[expIdx] && h.Card.SpellType == 260 && h.Card.Cost == 0;
+            bool fresh = h.Id > 0 && seen.Add(h.Id) && ReferenceEquals(ctx.CreatedByOf(h), def);
+            if (!match || !fresh) { okInst = false; }
+        }
+        bool okNoSab = V24ChCountSpellType(ps.Hand, 230) == 0 && V24ChCountSpellType(ps.Hand, 260) == 3 && ctx.Tally.SabotageOf(me) == tally0 && ctx.Tally.SabotageOf(foe) == tallyFoe0;
+        string c1 = V24ChCounters(), old1 = V24ChOld();
+        bool okCounters = c1 == "executions=1 rows=3 created=3 overflow=0 drift=0" && old0 == old1;
+        bool okLogs = V24ChLogCount(ctx, ev0, "B528·ca100多模板·EC52·row0") == 1 && V24ChLogCount(ctx, ev0, "B528·ca100多模板·EC52·row1") == 1 && V24ChLogCount(ctx, ev0, "B528·ca100多模板·EC52·row2") == 1 && V24ChLogCount(ctx, ev0, "B528·ca100多模板·EC52：整卡结构化") == 1 && V24ChLogCount(ctx, ev0, "造不出牌") == 0;
+        L(fx + "_RESULT card=EC52 me=" + me + " playCode=" + code + " energy=" + e0 + "→" + e1 + " hand=" + removedHand + "→" + h1 + " discard=" + d0 + "→" + d1 + " rngDelta=" + rngDelta
+            + " ownHandAfter[" + V24ChHandText(ctx, ps) + "] ownDiscardAfter[" + V24ChDiscardText(ctx, ps) + "] foeHandAfter[" + V24ChHandText(ctx, fs) + "] foeDiscardCount=" + fs.Discard.Count + "/" + fd0
+            + " tallyMe=" + tally0 + "→" + ctx.Tally.SabotageOf(me) + " countersBefore[" + c0 + "] countersAfter[" + c1 + "] oldSame=" + (old0 == old1) + " okCore=" + okCore + " okInst=" + okInst + " okNoSab=" + okNoSab + " okCounters=" + okCounters + " okLogs=" + okLogs);
+        L(fx + " oldBefore[" + old0 + "] oldAfter[" + old1 + "]");
+        if (!(okCore && okInst && okNoSab && okCounters && okLogs))
+            E(fx + "_NOT_HIT: 原始读数见上（okCore=" + okCore + " okInst=" + okInst + " okNoSab=" + okNoSab + " okCounters=" + okCounters + " okLogs=" + okLogs + "） events=" + EventsSince(ctx, ev0));
+        L(fx + " events:" + EventsSince(ctx, ev0));
+    }
+
+    // ── B：GSC7 / GSC15 Ambush670（面朝下自然部署→下个自己回合真 UI 攻击翻开→Ambush→续攻）→ 对手手牌 +1 随机 Sabotage ──
+    static IEnumerator RunAtomV24ChAmbush(BattleDriver drv, string cardId)
+    {
+        string fx = "ATOM_V24CH_" + cardId;
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx == null || ctx.IsOver) { E(fx + ": battle over/null ctx before setup"); yield break; }
+        var c = FindCard(cardId);
+        if (c == null) { E(fx + ": CardDatabase 缺真卡 " + cardId + " ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        int expAtk = cardId == "GSC15" ? 2 : 1, expRng = 5, expHp = cardId == "GSC15" ? 5 : 3;
+        if (cardId == "GSC7") expRng = 3;
+        string cBeforePlay = V24ChCounters(); string oldBeforePlay = V24ChOld();
+        var inst = AddToHand(ctx, me, c); int idx = HandIndexOf(ctx, me, inst); int evPlay = ctx.Events.Count;
+        int code = drv.SimulatePlay(idx, 0);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.2f);
+        RuleCore.PumpActionQueues(ctx);
+        var u = FindOnBoard(ctx, me, cardId); int slot = SlotOf(ctx, me, u);
+        string cAfterPlay = V24ChCounters(); string oldAfterPlay = V24ChOld();
+        bool okPlay = code == RuleCodes.OK && u != null && slot >= 0 && u.FaceDown && u.Has("ambush") && u.Attack == expAtk && u.RangedAttack == expRng && u.Health == expHp && u.MaxHealth == expHp && u.Armor == 0
+                   && cAfterPlay == cBeforePlay && oldBeforePlay == oldAfterPlay && V24ChCountSpellType(ctx.Players[foe].Hand, 230) == 0;
+        L(fx + "_AFTER_PLAY card=" + cardId + " code=" + code + " landedSlot=" + slot + " self[" + AtomSnap(u) + "] countersBeforePlay[" + cBeforePlay + "] countersAfterPlay[" + cAfterPlay + "] oldSame=" + (oldBeforePlay == oldAfterPlay) + " foeHand=[" + V24ChHandText(ctx, ctx.Players[foe]) + "] okPlay=" + okPlay);
+        if (!okPlay || u == null || slot < 0) { E(fx + "_NOT_HIT_PLAY: 见上；events=" + EventsSince(ctx, evPlay)); yield break; }
+        // 会话507 主对话夹具订正：真 Player 对手 AI 会主动攻击唯一的友方面朝下随从使其翻开（原版该路径只翻开不结算伏击，GSC69 旧夹具同注），
+        // 故原稿「等过对手回合仍面朝下」不稳定。改为测试预备：清掉本回合新上场耗尽（同既有夹具先例 Exhausted=false，仅测试种子、非自然可达），
+        // 当回合由玩家真近战攻击翻开伏击，确定性验证结构化 Ambush；敌方督军反击 2 伤计入 expHpAfter（Ranged 从槽3会撞 ErrCantAttackFlank27）。
+        if (ctx.Active != me) { E(fx + ": after play active=" + ctx.Active + " != my=" + me + " ⇒ 停止"); yield break; }
+        u.Exhausted = false; u.CannotAttackThisTurn = false; u.SummonSickness = false; RuleCore.PumpActionQueues(ctx);   // 测试预备=等价「已自然过到己方下一回合可攻击」的就绪态；AI 回合被跳过以免其攻击面朝下单位导致不结算伏击
+        if (ctx.IsOver || u == null || slot < 0 || !u.IsAlive || !u.FaceDown || !u.Has("ambush"))
+        { E(fx + "_NOT_HIT_REVEALED: 攻击前状态不满足（over=" + ctx.IsOver + " u=" + AtomSnap(u) + " slot=" + slot + "）⇒ 不用它攻击；counters[" + V24ChCounters() + "] events=" + EventsSince(ctx, evPlay)); yield break; }
+        bool opened = drv.SimulateOpenCommand(slot); bool hasMelee = drv.HasCommand(AttackKind.Melee); bool hasRanged = drv.HasCommand(AttackKind.Ranged);
+        AttackKind kind = hasMelee ? AttackKind.Melee : AttackKind.Ranged; bool kindOk = hasMelee || hasRanged;   // 会话507 主对话夹具订正：Ranged 从槽3会撞 ErrCantAttackFlank(27)，按真可用近战攻击；敌方督军反击2伤见下
+        if (!opened || !kindOk) { E(fx + ": 攻击选择器不可用（opened=" + opened + " hasMelee=" + hasMelee + " hasRanged=" + hasRanged + "）⇒ 不攻击，如实记录"); yield break; }
+        var foePs = ctx.Players[foe]; var myPs = ctx.Players[me]; int fh0 = foePs.Hand.Count, fd0 = foePs.Discard.Count, fdeck0 = foePs.Deck.Count, mh0 = myPs.Hand.Count, md0 = myPs.Discard.Count, pdeck0 = myPs.Deck.Count;
+        int foeHp0 = foePs.Warlord != null ? foePs.Warlord.Health : -1; int tally0 = ctx.Tally.SabotageOf(me), tallyFoe0 = ctx.Tally.SabotageOf(foe);
+        string c1 = V24ChCounters(), old1 = V24ChOld(); int evAtk = ctx.Events.Count; int ri0 = ctx.RandomNumbersIndex;
+        string[] ids = { "7c666a04c1b9e8b4e9a96247e9fe115a", "334a32d196d46ed4387bf3740cce069b", "68909cf02f472734ea391665e0d28e15", "a7bb23355a30d344e9d2decf976d91e1" };
+        string[] names = { "Cult Propaganda", "Improvised Barricade", "Jammed Communications", "Poisoned Supplies" };
+        int expRaw = ctx.RandomNumbers[ri0 % ctx.RandomNumbers.Length]; int expIdx = expRaw % 4;
+        L(fx + " attack: slot=" + slot + " kind=" + kind + " targetSlot=" + BoardSpec.WarlordSlot + " foeHpBefore=" + foeHp0 + " rngCursor=" + ri0 + " raw=" + expRaw + " expIdx=" + expIdx + " expName=" + names[expIdx] + " countersBeforeAttack[" + c1 + "] foeHandBefore=[" + V24ChHandText(ctx, foePs) + "]");
+        drv.SimulateCommand(kind);
+        int rcode = drv.SimulateResolve(BoardSpec.WarlordSlot);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        var uAfter = ctx.Players[me].Board[slot];
+        if (uAfter == null || uAfter.Card == null || uAfter.Card.Id != cardId) uAfter = FindOnBoard(ctx, me, cardId);
+        var made = foePs.Hand.Count > fh0 ? foePs.Hand[foePs.Hand.Count - 1] : null;
+        int rngDelta = ctx.RandomNumbersIndex - ri0;
+        int dealt = kind == AttackKind.Melee ? expAtk : expRng;
+        bool okToken = made != null && made.Card != null && made.Card.Id == ids[expIdx] && made.Card.Name == names[expIdx] && made.Card.SpellType == 230 && made.Card.Subtype == "Sabotage"
+                    && made.Id > 0 && (uAfter == null || made.Id != uAfter.InstanceId) && ReferenceEquals(ctx.CreatedByOf(made), c);
+        int expHpAfter = kind == AttackKind.Melee ? expHp - 2 : expHp;   // 真Player近战后敌方督军反击2伤（与GSC27同观测）
+        bool okCore = rcode == RuleCodes.OK && uAfter != null && uAfter.IsAlive && !uAfter.FaceDown && !uAfter.Has("ambush") && uAfter.Attack == expAtk && uAfter.RangedAttack == expRng && uAfter.Health == expHpAfter && uAfter.MaxHealth == expHp
+                   && rngDelta == 1 && foePs.Hand.Count == fh0 + 1 && foePs.Discard.Count == fd0 && foePs.Deck.Count == fdeck0 && myPs.Hand.Count == mh0 && myPs.Discard.Count == md0 && myPs.Deck.Count == pdeck0
+                   && V24ChCountSpellType(myPs.Hand, 230) == 0 && (foeHp0 < 0 || (foePs.Warlord != null && foePs.Warlord.Health == foeHp0 - dealt));
+        bool okTally = ctx.Tally.SabotageOf(me) == tally0 + 1 && ctx.Tally.SabotageOf(foe) == tallyFoe0;
+        string c2 = V24ChCounters(), old2 = V24ChOld();
+        bool okCounters = c2 == "executions=1 rows=1 created=1 overflow=0 drift=0" && old1 == old2;
+        L(fx + "_RESULT card=" + cardId + " me=" + me + " foe=" + foe + " simCode=" + rcode + " kind=" + kind + " attackedSlot=" + slot + " selfAfter[" + AtomSnap(uAfter) + "] foeWarlordHp=" + foeHp0 + "→" + (foePs.Warlord != null ? foePs.Warlord.Health.ToString() : "null") + " rngDelta=" + rngDelta
+            + " foeHandAfter[" + V24ChHandText(ctx, foePs) + "] myHandAfter[" + V24ChHandText(ctx, myPs) + "] myDiscardCount=" + myPs.Discard.Count + "/" + md0 + " tallyMe=" + tally0 + "→" + ctx.Tally.SabotageOf(me) + " tallyFoe=" + tallyFoe0 + "→" + ctx.Tally.SabotageOf(foe)
+            + " countersBeforeAttack[" + c1 + "] countersAfter[" + c2 + "] oldSame=" + (old1 == old2) + " okToken=" + okToken + " okCore=" + okCore + " okTally=" + okTally + " okCounters=" + okCounters);
+        L(fx + " oldBeforeAttack[" + old1 + "] oldAfter[" + old2 + "]");
+        bool okLog = V24ChLogCount(ctx, evAtk, "B528·ca100多模板·" + cardId + "：整卡结构化") >= 1 && V24ChLogCount(ctx, evAtk, "造不出牌 —— 按兵种「sabotage」") == 0;
+        if (!(okToken && okCore && okTally && okCounters && okLog))
+            E(fx + "_NOT_HIT: 原始读数见上（okToken=" + okToken + " okCore=" + okCore + " okTally=" + okTally + " okCounters=" + okCounters + " okLog=" + okLog + "） events=" + EventsSince(ctx, evAtk));
+        L(fx + " events:" + EventsSince(ctx, evAtk));
+    }
+
+    // ── C：GSC27 Strike580（6 费可见部队；下个自己回合真 UI 攻击 → 触发 Strike → 对手手牌 +1 随机 Sabotage；truth 残值 buff+2/+2 不施放）──
+    static IEnumerator RunAtomV24ChGsc27(BattleDriver drv)
+    {
+        string fx = "ATOM_V24CH_GSC27", cardId = "GSC27";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx == null || ctx.IsOver) { E(fx + ": battle over/null ctx before setup"); yield break; }
+        var c = FindCard(cardId);
+        if (c == null) { E(fx + ": CardDatabase 缺真卡 GSC27 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        string cBeforePlay = V24ChCounters(); string oldBeforePlay = V24ChOld();
+        var inst = AddToHand(ctx, me, c); int idx = HandIndexOf(ctx, me, inst); int evPlay = ctx.Events.Count;
+        int code = drv.SimulatePlay(idx, 0);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.2f);
+        RuleCore.PumpActionQueues(ctx);
+        var u = FindOnBoard(ctx, me, cardId); int slot = SlotOf(ctx, me, u);
+        string cAfterPlay = V24ChCounters(); string oldAfterPlay = V24ChOld();
+        bool okPlay = code == RuleCodes.OK && u != null && slot >= 0 && !u.FaceDown && u.Has("strike") && u.Attack == 3 && u.RangedAttack == 5 && u.Health == 6 && u.MaxHealth == 6 && u.Armor == 0
+                   && cAfterPlay == cBeforePlay && oldBeforePlay == oldAfterPlay && V24ChCountSpellType(ctx.Players[foe].Hand, 230) == 0;
+        L(fx + "_AFTER_PLAY card=GSC27 code=" + code + " landedSlot=" + slot + " self[" + AtomSnap(u) + "] countersBeforePlay[" + cBeforePlay + "] countersAfterPlay[" + cAfterPlay + "] oldSame=" + (oldBeforePlay == oldAfterPlay) + " okPlay=" + okPlay);
+        if (!okPlay || u == null || slot < 0) { E(fx + "_NOT_HIT_PLAY: 见上；events=" + EventsSince(ctx, evPlay)); yield break; }
+        if (ctx.Active != me) { E(fx + ": after play active=" + ctx.Active + " != my=" + me + " ⇒ 停止"); yield break; }
+        drv.SimulateEndTurn();
+        yield return new WaitForSeconds(0.8f);
+        if (!ctx.IsOver && ctx.Active != me) drv.SimulateAiTurn();
+        if (!ctx.IsOver && ctx.Active == me) yield return SettleLocalTurnStart(drv);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(0.6f);
+        RuleCore.PumpActionQueues(ctx);
+        u = ctx.Players[me].Board[slot];
+        if (u == null || u.Card == null || u.Card.Id != cardId) u = FindOnBoard(ctx, me, cardId);
+        slot = SlotOf(ctx, me, u);
+        if (ctx.IsOver || u == null || slot < 0 || !u.IsAlive)
+        { E(fx + "_NOT_HIT_DEAD: 过对手回合后 GSC27 不在场或已死（over=" + ctx.IsOver + " u=" + AtomSnap(u) + " slot=" + slot + "）⇒ 不攻击；counters[" + V24ChCounters() + "] events=" + EventsSince(ctx, evPlay)); yield break; }
+        bool opened = drv.SimulateOpenCommand(slot); bool hasMelee = drv.HasCommand(AttackKind.Melee); bool hasRanged = drv.HasCommand(AttackKind.Ranged);
+        AttackKind kind = hasMelee ? AttackKind.Melee : AttackKind.Ranged; bool kindOk = hasMelee || hasRanged;
+        if (!opened || !kindOk) { E(fx + ": 攻击选择器不可用（opened=" + opened + " hasMelee=" + hasMelee + " hasRanged=" + hasRanged + "）⇒ 不攻击，如实记录"); yield break; }
+        var foePs = ctx.Players[foe]; var myPs = ctx.Players[me]; int fh0 = foePs.Hand.Count, fd0 = foePs.Discard.Count, fdeck0 = foePs.Deck.Count, mh0 = myPs.Hand.Count, md0 = myPs.Discard.Count, pdeck0 = myPs.Deck.Count;
+        int foeHp0 = foePs.Warlord != null ? foePs.Warlord.Health : -1; int tally0 = ctx.Tally.SabotageOf(me), tallyFoe0 = ctx.Tally.SabotageOf(foe);
+        string c1 = V24ChCounters(), old1 = V24ChOld(); int evAtk = ctx.Events.Count; int ri0 = ctx.RandomNumbersIndex;
+        string[] ids = { "7c666a04c1b9e8b4e9a96247e9fe115a", "334a32d196d46ed4387bf3740cce069b", "68909cf02f472734ea391665e0d28e15", "a7bb23355a30d344e9d2decf976d91e1" };
+        string[] names = { "Cult Propaganda", "Improvised Barricade", "Jammed Communications", "Poisoned Supplies" };
+        int expRaw = ctx.RandomNumbers[ri0 % ctx.RandomNumbers.Length]; int expIdx = expRaw % 4;
+        L(fx + " attack: slot=" + slot + " kind=" + kind + " targetSlot=" + BoardSpec.WarlordSlot + " foeHpBefore=" + foeHp0 + " rngCursor=" + ri0 + " raw=" + expRaw + " expIdx=" + expIdx + " expName=" + names[expIdx] + " countersBeforeAttack[" + c1 + "] foeHandBefore=[" + V24ChHandText(ctx, foePs) + "]");
+        drv.SimulateCommand(kind);
+        int rcode = drv.SimulateResolve(BoardSpec.WarlordSlot);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        var uAfter = ctx.Players[me].Board[slot];
+        if (uAfter == null || uAfter.Card == null || uAfter.Card.Id != cardId) uAfter = FindOnBoard(ctx, me, cardId);
+        var made = foePs.Hand.Count > fh0 ? foePs.Hand[foePs.Hand.Count - 1] : null;
+        int rngDelta = ctx.RandomNumbersIndex - ri0;
+        int dealt = kind == AttackKind.Melee ? 3 : 5;
+        bool okToken = made != null && made.Card != null && made.Card.Id == ids[expIdx] && made.Card.Name == names[expIdx] && made.Card.SpellType == 230 && made.Card.Subtype == "Sabotage"
+                    && made.Id > 0 && (uAfter == null || made.Id != uAfter.InstanceId) && ReferenceEquals(ctx.CreatedByOf(made), c);
+        bool okCore = rcode == RuleCodes.OK && uAfter != null && uAfter.IsAlive && uAfter.Attack == 3 && uAfter.RangedAttack == 5 && uAfter.Health == 4 && uAfter.MaxHealth == 6 && uAfter.Armor == 0 && uAfter.Has("strike")   // 会话507 主对话夹具订正：真 Player 近战攻击敌方督军后挨真实反击 2 伤（6→4），原稿误期望仍 6
+                   && rngDelta == 1 && foePs.Hand.Count == fh0 + 1 && foePs.Discard.Count == fd0 && foePs.Deck.Count == fdeck0 && myPs.Hand.Count == mh0 && myPs.Discard.Count == md0 && myPs.Deck.Count == pdeck0
+                   && V24ChCountSpellType(myPs.Hand, 230) == 0 && (foeHp0 < 0 || (foePs.Warlord != null && foePs.Warlord.Health == foeHp0 - dealt));
+        bool okTally = ctx.Tally.SabotageOf(me) == tally0 + 1 && ctx.Tally.SabotageOf(foe) == tallyFoe0;
+        string c2 = V24ChCounters(), old2 = V24ChOld();
+        bool okCounters = c2 == "executions=1 rows=1 created=1 overflow=0 drift=0" && old1 == old2;
+        L(fx + "_RESULT card=GSC27 me=" + me + " foe=" + foe + " simCode=" + rcode + " kind=" + kind + " attackedSlot=" + slot + " selfAfter[" + AtomSnap(uAfter) + "] foeWarlordHp=" + foeHp0 + "→" + (foePs.Warlord != null ? foePs.Warlord.Health.ToString() : "null") + " rngDelta=" + rngDelta
+            + " foeHandAfter[" + V24ChHandText(ctx, foePs) + "] myHandAfter[" + V24ChHandText(ctx, myPs) + "] myDiscardCount=" + myPs.Discard.Count + "/" + md0 + " tallyMe=" + tally0 + "→" + ctx.Tally.SabotageOf(me) + " tallyFoe=" + tallyFoe0 + "→" + ctx.Tally.SabotageOf(foe)
+            + " countersBeforeAttack[" + c1 + "] countersAfter[" + c2 + "] oldSame=" + (old1 == old2) + " okToken=" + okToken + " okCore=" + okCore + " okTally=" + okTally + " okCounters=" + okCounters);
+        L(fx + " oldBeforeAttack[" + old1 + "] oldAfter[" + old2 + "]");
+        bool okLog = V24ChLogCount(ctx, evAtk, "B528·ca100多模板·GSC27：整卡结构化") >= 1 && V24ChLogCount(ctx, evAtk, "造不出牌 —— 按兵种「sabotage」") == 0;
+        if (!(okToken && okCore && okTally && okCounters && okLog))
+            E(fx + "_NOT_HIT: 原始读数见上（okToken=" + okToken + " okCore=" + okCore + " okTally=" + okTally + " okCounters=" + okCounters + " okLog=" + okLog + "） events=" + EventsSince(ctx, evAtk));
+        L(fx + " events:" + EventsSince(ctx, evAtk));
+    }
+
+    // ── D：GSC70 Uprising680（5 费部队；自己部署时不算；同回合再真手牌部署 GSC7 → GSC70 的 Uprising 触发 → 对手手牌 +1 随机 Sabotage）──
+    static IEnumerator RunAtomV24ChGsc70(BattleDriver drv)
+    {
+        string fx = "ATOM_V24CH_GSC70", cardId = "GSC70";
+        yield return EnsureMyTurn(drv);
+        var ctx = drv.Ctx; int me = drv.MyIndex; int foe = 1 - me;
+        if (ctx == null || ctx.IsOver) { E(fx + ": battle over/null ctx before setup"); yield break; }
+        var c70 = FindCard(cardId); var c7 = FindCard("GSC7");
+        if (c70 == null || c7 == null) { E(fx + ": CardDatabase 缺真卡 GSC70/GSC7 ⇒ 如实中止"); yield break; }
+        RaiseEnergy(ctx, me);
+        string c0 = V24ChCounters(), old0 = V24ChOld();
+        var inst = AddToHand(ctx, me, c70); int idx = HandIndexOf(ctx, me, inst); int ev0 = ctx.Events.Count;
+        int code = drv.SimulatePlay(idx, 0);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.2f);
+        RuleCore.PumpActionQueues(ctx);
+        var u70 = FindOnBoard(ctx, me, cardId); int slot70 = SlotOf(ctx, me, u70);
+        var myPs = ctx.Players[me]; var foePs = ctx.Players[foe];
+        bool okPlay = code == RuleCodes.OK && u70 != null && slot70 >= 0 && !u70.FaceDown && u70.Has("uprising") && u70.Attack == 3 && u70.RangedAttack == 5 && u70.Health == 5 && u70.MaxHealth == 5
+                   && V24ChCounters() == c0 && V24ChOld() == old0 && V24ChCountSpellType(foePs.Hand, 230) == 0;
+        L(fx + "_AFTER_PLAY card=GSC70 code=" + code + " landedSlot=" + slot70 + " self[" + AtomSnap(u70) + "] energy=" + myPs.Energy + " counters[" + V24ChCounters() + "] oldSame=" + (V24ChOld() == old0) + " foeHand=[" + V24ChHandText(ctx, foePs) + "] okPlay=" + okPlay);
+        if (!okPlay || u70 == null || slot70 < 0) { E(fx + "_NOT_HIT_PLAY: 见上；events=" + EventsSince(ctx, ev0)); yield break; }
+        int fh0 = foePs.Hand.Count, fd0 = foePs.Discard.Count, fdeck0 = foePs.Deck.Count, md0 = myPs.Discard.Count, pdeck0 = myPs.Deck.Count;
+        int tally0 = ctx.Tally.SabotageOf(me), tallyFoe0 = ctx.Tally.SabotageOf(foe);
+        var second = AddToHand(ctx, me, c7); int idx2 = HandIndexOf(ctx, me, second);
+        int ri0 = ctx.RandomNumbersIndex; string c1 = V24ChCounters(), old1 = V24ChOld(); int ev2 = ctx.Events.Count;
+        string[] ids = { "7c666a04c1b9e8b4e9a96247e9fe115a", "334a32d196d46ed4387bf3740cce069b", "68909cf02f472734ea391665e0d28e15", "a7bb23355a30d344e9d2decf976d91e1" };
+        string[] names = { "Cult Propaganda", "Improvised Barricade", "Jammed Communications", "Poisoned Supplies" };
+        int expRaw = ctx.RandomNumbers[ri0 % ctx.RandomNumbers.Length]; int expIdx = expRaw % 4;
+        L(fx + " secondDeploy: card=GSC7 handIdx=" + idx2 + " energy=" + myPs.Energy + " rngCursor=" + ri0 + " raw=" + expRaw + " expIdx=" + expIdx + " expName=" + names[expIdx] + " foeHandBefore=[" + V24ChHandText(ctx, foePs) + "] countersBefore[" + c1 + "] oldBefore[" + old1 + "]");
+        int code2 = drv.SimulatePlay(idx2, 0);
+        RuleCore.PumpActionQueues(ctx);
+        yield return new WaitForSeconds(1.5f);
+        RuleCore.PumpActionQueues(ctx);
+        var u70After = ctx.Players[me].Board[slot70];
+        if (u70After == null || u70After.Card == null || u70After.Card.Id != cardId) u70After = FindOnBoard(ctx, me, cardId);
+        var u7 = FindOnBoard(ctx, me, "GSC7");
+        var made = foePs.Hand.Count > fh0 ? foePs.Hand[foePs.Hand.Count - 1] : null;
+        int rngDelta = ctx.RandomNumbersIndex - ri0;
+        bool okToken = made != null && made.Card != null && made.Card.Id == ids[expIdx] && made.Card.Name == names[expIdx] && made.Card.SpellType == 230 && made.Card.Subtype == "Sabotage"
+                    && made.Id > 0 && (u70After == null || made.Id != u70After.InstanceId) && ReferenceEquals(ctx.CreatedByOf(made), c70);
+        bool okCore = code2 == RuleCodes.OK && u70After != null && u70After.IsAlive && u70After.Attack == 3 && u70After.RangedAttack == 5 && u70After.Health == 5 && u70After.MaxHealth == 5
+                   && u7 != null && u7.IsAlive && u7.FaceDown && u7.Card.Id == "GSC7" && rngDelta == 1
+                   && foePs.Hand.Count == fh0 + 1 && foePs.Discard.Count == fd0 && foePs.Deck.Count == fdeck0 && myPs.Discard.Count == md0 && myPs.Deck.Count == pdeck0
+                   && V24ChCountSpellType(myPs.Hand, 230) == 0 && V24ChCountSpellType(myPs.Hand, 260) == 0;
+        bool okTally = ctx.Tally.SabotageOf(me) == tally0 + 1 && ctx.Tally.SabotageOf(foe) == tallyFoe0;
+        string c2 = V24ChCounters(), old2 = V24ChOld();
+        bool okCounters = c2 == "executions=1 rows=1 created=1 overflow=0 drift=0" && old1 == old2;
+        L(fx + "_RESULT card=GSC70 me=" + me + " foe=" + foe + " play2Code=" + code2 + " gsc70After[" + AtomSnap(u70After) + "] gsc7After[" + AtomSnap(u7) + "] rngDelta=" + rngDelta
+            + " foeHandAfter[" + V24ChHandText(ctx, foePs) + "] myHandAfter[" + V24ChHandText(ctx, myPs) + "] myDiscardCount=" + myPs.Discard.Count + "/" + md0 + " tallyMe=" + tally0 + "→" + ctx.Tally.SabotageOf(me) + " tallyFoe=" + tallyFoe0 + "→" + ctx.Tally.SabotageOf(foe)
+            + " countersBeforeSecond[" + c1 + "] countersAfter[" + c2 + "] oldSame=" + (old1 == old2) + " okToken=" + okToken + " okCore=" + okCore + " okTally=" + okTally + " okCounters=" + okCounters);
+        L(fx + " oldBeforeSecond[" + old1 + "] oldAfter[" + old2 + "]");
+        bool okLog = V24ChLogCount(ctx, ev2, "B528·ca100多模板·GSC70：整卡结构化") == 1 && V24ChLogCount(ctx, ev2, "B528·ca100多模板·GSC7：") == 0 && V24ChLogCount(ctx, ev2, "造不出牌 —— 按兵种「sabotage」") == 0;   // 会话507 主对话夹具订正：排除串须带冒号，原「…GSC7」是「…GSC70：」的前缀，误把GSC70汇总算成GSC7
+        if (!(okToken && okCore && okTally && okCounters && okLog))
+            E(fx + "_NOT_HIT: 原始读数见上（okToken=" + okToken + " okCore=" + okCore + " okTally=" + okTally + " okCounters=" + okCounters + " okLog=" + okLog + "） events=" + EventsSince(ctx, ev2));
+        L(fx + " events:" + EventsSince(ctx, ev2));
     }
 }

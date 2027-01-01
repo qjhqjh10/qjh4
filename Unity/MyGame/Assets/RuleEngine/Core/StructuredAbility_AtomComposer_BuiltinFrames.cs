@@ -4,7 +4,8 @@
 //   · TryDecodeTruth（整卡形状，纯 truth）：卡级 + ability 级封闭闸（原样），行列表交内核 AtomComposerDecodeRowList（目标适配器 + 原子 handler 三态分派）。
 //       Binding：Trigger=0、TriggerValue=0、AbilityIndex=0、RequiresPayment=false、PaymentAmount=0、Caster=OwnerSeat、ThisCard=None、ActingCard=None（战术牌不在场，ta30 预解传 null）。
 //   · RuntimeProjectionWhy（只读 CardDef/CardDatabase/truth）：① 卡级 ② TriggerAbilityIndices ③ TriggerAbilityRowsOf(0) ④ 逐行 36 格 criteria / damage / heal(→handler 钩) / mana
-//       ⑤ abilityBuffs 旁表（→handler 整卡钩）⑥ 逐行 summon ⑦ acting/level criteria/unitConditions 闸。检查项与顺序同 V23。
+//       ⑤ abilityBuffs 旁表（→handler 整卡钩）⑥ 逐行 summon ⑦ acting/level criteria/unitConditions 闸（评分 targetscore 元数据 +
+//       会话506 起：role=target 条件行须与 truth targetCriteria.conditionsFilter/excludeCondition 投影逐行双向吻合）。检查项与顺序同 V23 + 该最小扩展。
 //       原子相关列委托 handler：每行 truth 行调 step.Handler.RuntimeProjectionWhy（及 TargetAdapter.RuntimeProjectionWhy），逐行循环后调 AtomComposerRunCardProjectionHooks。
 //   · PreExecutionGuard：chosen 带 Synapse ⇒ 打一条让路日志并返回 false（零计数零状态，让回旧复读路）。
 //   · PreResolveTargets / TryPayGate / Dispatch：用 AtomRowEntryFrame 基类默认（内核通用预解 / no-op / 通用行执行器）。
@@ -47,6 +48,131 @@ namespace RuleEngine
         {
             if (c == null) return false;
             return c.Ability == -3 && string.Equals(c.Role, "targetscore", StringComparison.Ordinal);
+        }
+
+        /// <summary>原版 `UnitConditions` 枚举名（仅用于核对运行期 role=target 条件行的只读显示列 `Name`；数值→真伪见 `ConditionEval`，⚠️ 枚举名≠语义）。
+        /// 唯一的名字来源 = 签名桩 `d:/2/Warpforge_code/Scripts/Assembly-CSharp/UnitConditions.cs`（与生成器 `load_unit_conditions_names` 同一份；CardDef.UnitConditionValues 同源）。未知值返回 null。</summary>
+        static string AtomRowComposerUnitConditionName(int cond)
+        {
+            switch (cond)
+            {
+                case 0: return "none";
+                case 10: return "canAttack";
+                case 20: return "mightAttack";
+                case 40: return "damaged";
+                case 50: return "flying";
+                case 100: return "protectedFromDamage";
+                case 110: return "protectedFromAttackDamage";
+                case 120: return "protectedFromDamageOrSurvivor";
+                case 190: return "hasAbility";
+                case 220: return "dealtKillDmg";
+                case 221: return "diedThisTurn";
+                case 222: return "diedSinceLastTurn";
+                case 230: return "stealthAndNotDealtKillDmg";
+                case 240: return "hasSecretOrder";
+                case 241: return "hasUseSpiritStone";
+                case 242: return "hasUseFaith";
+                case 243: return "isPraying";
+                case 244: return "hasArmour";
+                case 245: return "hasAttackValues";
+                case 250: return "hasQuests";
+                case 260: return "costEqualToAvailableEnergy";
+                case 270: return "isWarlordEquivalent";
+                case 275: return "isWarlordOrVehicle";
+                case 276: return "isBattlesuitOrVehicle";
+                case 277: return "isInfrantryOrBeast";
+                case 280: return "siege";
+                case 290: return "bloodAngelsOrUltramarines";
+                case 300: return "mutation";
+                case 310: return "specialQuest";
+                case 320: return "hasQuestCompleted";
+                case 330: return "stealthOrWardOrDuplicitous";
+                case 331: return "stealthOrCamouflage";
+                case 340: return "onlyRemnants";
+                case 341: return "canUseDuty";
+                case 342: return "summonSickness";
+                default: return null;
+            }
+        }
+
+        /// <summary>truth 投影出的一条 role=target 运行期条件行（生成器 `condition_rows_of`：每个 ability 的 targetCriteria 记 (ab,-1)，每条 logic 的记 (ab,lg)；只落 conditionsFilter≠0 的格）。</summary>
+        sealed class AtomRowExpectedTargetCondition
+        {
+            internal int Ability, Logic, Condition;
+            internal bool Exclude;
+            internal string Name;
+        }
+
+        static void AtomRowComposerCollectTargetConditions(CardAbilitiesTruth.CriteriaDto cr, int ai, int li, List<AtomRowExpectedTargetCondition> exp)
+        {
+            if (cr == null) return;
+            int cond = cr.conditionsFilter;
+            if (cond == 0) return;   // 生成器只对 mult/multi/avail/choice 落 cond=0 行；role=target 的 none 不落行（excludeCondition 单独置位也无可判条件值）
+            exp.Add(new AtomRowExpectedTargetCondition { Ability = ai, Logic = li, Condition = cond, Exclude = cr.excludeCondition != 0, Name = AtomRowComposerUnitConditionName(cond) });
+        }
+
+        /// <summary>运行期 role="target" 条件行 ⇄ truth `targetCriteria.conditionsFilter/excludeCondition` 投影的双向逐行核对（只读；会话506 线 B · SOR75）。
+        /// 口径 = 生成器 `condition_rows_of` + `CardDatabase.MapUnitConditions`：truth 每个非零 conditionsFilter 格（ability 级 lg=-1 与各 logic 级）恰投影一行
+        /// { Ability=ai, Logic=li, Role="target", Condition=conditionsFilter, Name=枚举名, Exclude=excludeCondition!=0 }，其余格为默认 -1/null。
+        /// 返回 null=逐行吻合；否则=漂移原因（缺行 / 多出行或重复 / 字段不符 / truth 中性却有运行期行）。评分元数据行不归本函数。</summary>
+        internal static string AtomRowComposerRuntimeTargetConditionsWhy(CardAbilitiesTruth.CardDto tc, List<CardDef.ConditionSpec> runtimeTargets)
+        {
+            var exp = new List<AtomRowExpectedTargetCondition>();
+            if (tc != null && tc.abilities != null)
+            {
+                for (int ai = 0; ai < tc.abilities.Length; ai++)
+                {
+                    var ab = tc.abilities[ai];
+                    if (ab == null) continue;
+                    AtomRowComposerCollectTargetConditions(ab.targetCriteria, ai, -1, exp);
+                    if (ab.logic == null) continue;
+                    for (int li = 0; li < ab.logic.Length; li++)
+                    {
+                        var lg = ab.logic[li];
+                        if (lg == null) continue;
+                        AtomRowComposerCollectTargetConditions(lg.targetCriteria, ai, li, exp);
+                    }
+                }
+            }
+            var rt = runtimeTargets ?? new List<CardDef.ConditionSpec>();
+            var used = new bool[exp.Count];
+            for (int k = 0; k < rt.Count; k++)
+            {
+                var r = rt[k];
+                if (r == null) return "runtime role=target 条件集合[" + k + "] 为空";
+                if (!string.Equals(r.Role, "target", StringComparison.Ordinal)) return "runtime unitConditions role=" + (r.Role ?? "null") + "≠target";
+                int hit = -1;
+                for (int e = 0; e < exp.Count; e++)
+                {
+                    if (used[e]) continue;
+                    if (exp[e].Ability == r.Ability && exp[e].Logic == r.Logic) { hit = e; break; }
+                }
+                if (hit < 0)
+                {
+                    bool dupKey = false;
+                    for (int e = 0; e < exp.Count; e++) if (exp[e].Ability == r.Ability && exp[e].Logic == r.Logic) { dupKey = true; break; }
+                    return "runtime unitConditions[" + k + "] role=target (ability=" + r.Ability + " logic=" + r.Logic + " cond=" + r.Condition + " ex=" + (r.Exclude ? 1 : 0) + ") "
+                        + (dupKey ? "重复多出（truth 投影每个 (ab,lg) 只落一行）" : "在 truth 投影中无对应格（truth 该 (ab,lg) 无 conditionsFilter 条件或不存在该行）")
+                        + " ⇒ 疑执行闸漂移";
+                }
+                var x = exp[hit];
+                string at = "runtime unitConditions[" + k + "] role=target (ability=" + r.Ability + " logic=" + r.Logic + ") ";
+                if (r.Condition != x.Condition) return at + "Condition=" + r.Condition + "≠truth conditionsFilter " + x.Condition + " ⇒ 疑执行闸漂移";
+                if (r.Exclude != x.Exclude) return at + "Exclude=" + (r.Exclude ? 1 : 0) + "≠truth excludeCondition 投影 " + (x.Exclude ? 1 : 0) + " ⇒ 疑执行闸漂移";
+                if (x.Name == null) return at + "truth conditionsFilter=" + x.Condition + " 无权威 UnitConditions 枚举名可核 ⇒ 疑执行闸漂移";
+                if (!string.Equals(r.Name, x.Name, StringComparison.Ordinal)) return at + "Name=" + (r.Name ?? "null") + "≠投影 " + x.Name + " ⇒ 疑执行闸漂移";
+                if (r.CountOption != -1 || r.StatOption != -1 || r.ReferenceValue != -1)
+                    return at + "非投影格 CountOption/StatOption/ReferenceValue=" + r.CountOption + "/" + r.StatOption + "/" + r.ReferenceValue + "≠默认 -1/-1/-1 ⇒ 疑执行闸漂移";
+                if (r.CountSet != null || r.MultiplierSet != null || r.MultiSet != null || r.AvailSet != null || r.ChoiceSet != null)
+                    return at + "role=target 行夹带 count/mult/multi/avail/choice 集合（投影应为 null）⇒ 疑执行闸漂移";
+                used[hit] = true;
+            }
+            for (int e = 0; e < exp.Count; e++)
+            {
+                if (used[e]) continue;
+                return "runtime unitConditions 缺 truth (ability=" + exp[e].Ability + " logic=" + exp[e].Logic + " role=target cond=" + exp[e].Condition + " ex=" + (exp[e].Exclude ? 1 : 0) + ") 投影行 ⇒ 疑执行闸漂移";
+            }
+            return null;
         }
 
         static AtomRowComposerRowPlan AtomBuiltinFrameFindStep(List<AtomRowComposerRowPlan> steps, int ai, int li)
@@ -224,17 +350,25 @@ namespace RuleEngine
                         if (sw != null) return "v23 " + sw;
                     }
                 }
-                // ⑦ 闸列 / 条件：abilityActingCriteria & abilityLevelCriteria 必须为空；unitConditions 只允许卡级 AI 评分 targetscore 元数据行（非执行闸）
+                // ⑦ 闸列 / 条件：abilityActingCriteria & abilityLevelCriteria 必须为空；unitConditions 放行两类，其余一律漂移：
+                //    · 卡级 AI 评分 targetscore 元数据（ab=-3 role=targetscore）：不参与规则结算，只读元数据放行（原口径）。
+                //    · 🆕 会话506：role=target 的条件投影行（truth targetCriteria.conditionsFilter≠0 的运行期镜像；如 SOR75 lg1 cond243 isPraying）——
+                //      必须与 truth 投影逐行双向吻合（缺行/多行/重复/字段不符/truth 中性却有运行期行 ⇒ 仍漂移）；⛔ 不是无条件放行所有 role=target。
+                //      （执行语义仍由目标 Resolver 用 truth criteria 判；这里只核运行期 card.Conditions 未偏离 truth 投影。）
                 if (!card.AbilityActingCriteriaVersioned || card.AbilityActingCriteriaRowCount != 0 || card.AbilityActingCriteriaAt(0) != null) return "runtime abilityActingCriteria 非空/未知";
                 if (!card.AbilityLevelCriteriaVersioned || card.AbilityLevelCriteriaRowCount != 0 || card.AbilityLevelCriteriaAt(0) != null) return "runtime abilityLevelCriteria 非空/未知";
                 if (!card.ConditionsVersioned || card.Conditions == null) return "runtime unitConditions 未知/空引用";
+                var targetCondRows = new List<CardDef.ConditionSpec>();
                 for (int i = 0; i < card.Conditions.Count; i++)
                 {
                     var cnd = card.Conditions[i];
                     if (cnd == null) return "runtime unitConditions[" + i + "] 为空";
                     if (AtomRowComposerIsScoringMetadata(cnd)) continue;   // 卡级 AI 评分（ab=-3 role=targetscore）：不参与规则结算，只作只读元数据放行
+                    if (string.Equals(cnd.Role, "target", StringComparison.Ordinal)) { targetCondRows.Add(cnd); continue; }   // 执行闸投影行：下面按 truth 逐行核
                     return "runtime unitConditions[" + i + "] 非评分元数据行（ability=" + cnd.Ability + " logic=" + cnd.Logic + " role=" + (cnd.Role ?? "null") + " cond=" + cnd.Condition + "）⇒ 疑执行闸漂移";
                 }
+                string tcw = AtomRowComposerRuntimeTargetConditionsWhy(tc, targetCondRows);
+                if (tcw != null) return tcw;
                 return null;
             }
 

@@ -874,6 +874,16 @@ namespace RuleEngine
             // 🆕 会话479 · W8-R3 · B03-spirit600 5 行（ASH83/ASH8/ASH14/ASH20/ASH32）：只插在 R2 spirit600 未命中之后；
             //    R2 原表/原五条路径/原计数/原断言逐字不动；本 owner 未命中/漂移/Unsupported 一律原样落回下方旧路（⛔ 不半执行）。
             if (TryExecuteStructuredGatedStatBuffSpirit(ctx, owner, unit, ops, out activated, out scratch)) return scratch;
+            // 🆕 会话506 · 线 C 付费触发帧（trigger600 UseSpiritStone · 单位卡通用帧）：只插在旧 R2→GSB 之后、旧 ResolveGroupUnderScratchSink 之前。
+            //   旧 R2/GSB 已认领的 10 张仍归旧 owner（上面两行先返回）；这里仅当两旧 owner 都未命中时才问新帧：
+            //   命中（Rejected=认领零效果 / Executed=逐 ability 先扣费后逐行结算）⇒ 整组结构化接管、旧文本不跑；未命中/Unsupported ⇒ 原样回旧路（零改动）。
+            //   activated 供 SpiritAbilityDeferred 既有 `if (activated) EmitAbilityUseTrigger(..., UseSpiritStone, 600)`；scratch 供其 CopySinkTarget（与 R2/GSB 同契约）。
+            bool lineCActivated; BattleEvent lineCScratch;
+            if (LineCPaidTryExecuteSpirit(ctx, owner, unit, out lineCActivated, out lineCScratch))
+            {
+                activated = lineCActivated;
+                return lineCScratch;
+            }
             return ResolveGroupUnderScratchSink(ctx, owner, unit, ops, "灵魂石能力", out activated);
         }
 

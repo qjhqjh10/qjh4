@@ -313,6 +313,12 @@ namespace RuleEngine
             /// <summary>本帧的 truth trigger 值（内置 0=ThisCardPlayed；线 C 付费帧如 605/600 覆盖）。</summary>
             internal abstract int TriggerKind { get; }
             internal virtual bool RequiresPayment { get { return false; } }
+            /// <summary>🆕 会话506 · 线 C：本帧是否参与「战术正文」编译/只读门/快照（TryCompileAtomRowComposerPlan / AtomRowComposerCompileForGate → AtomComposerDecodeAnyFrame）。
+            /// 默认 true（内置 trigger0_tactic 及一切既有帧逐字不变）；线 C 的付费触发帧（trigger605_faith / trigger600_spiritstone）覆盖为 false：
+            /// 它们只在真实付费触发入口（FaithAbilityDeferred / ResolveSpiritGroupWithGatedTraitR2 → 线 C runner）被调用，
+            /// ⛔ 不由 TryExecuteStructuredAtomTactic 战术正文入口驱动，也不进 StructuredAtomOwnsRowComposerTacticForTest / 快照。
+            /// 本属性只影响「哪些帧是战术正文帧」，内置帧行为/认领集合/计数/日志/快照逐字不变。</summary>
+            internal virtual bool ParticipatesInTacticBodyCompile { get { return true; } }
             /// <summary>① 资格：运行期入口快速门（默认 card/truth 非空；帧可加更严条件）。</summary>
             internal virtual bool IsEligible(CardDef card, CardAbilitiesTruth.CardDto tc) { return card != null && tc != null; }
             /// <summary>② 整卡形状校验（纯读 truth，无副作用）：成功输出 plan（Binding + Steps 按 truth 行序）；失败 why=非本帧成员原因（静默交下一帧）。</summary>
@@ -482,6 +488,9 @@ namespace RuleEngine
             for (int i = 0; i < _atomRowEntryFrameOrder.Count; i++)
             {
                 var f = _atomRowEntryFrameOrder[i];
+                // 会话506 · 线 C：本函数只服务「战术正文」编译（TryCompileAtomRowComposerPlan / AtomRowComposerCompileForGate）。
+                // 非战术正文帧（线 C 付费触发帧）不在此列：它们由真实付费触发入口调用，⛔ 不经 TryExecuteStructuredAtomTactic 误碰。
+                if (!f.ParticipatesInTacticBodyCompile) continue;
                 if (!f.IsEligible(card, tc)) continue;
                 AtomRowComposerPlan p; string fw;
                 if (!f.TryDecodeTruth(card, tc, out p, out fw) || p == null) { why = fw; continue; }

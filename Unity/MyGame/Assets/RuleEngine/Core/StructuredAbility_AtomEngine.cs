@@ -1243,6 +1243,8 @@ namespace RuleEngine
             if (AtomHealFixedIsRallyCard(carrier.Card, keyword)) return false;   // v15 事实表卡漂移：本次已记 Drift，直接交回旧路，⛔ 不再让 v13/通用路重复编译同一张卡
             // v13：部队 Rally 单步 AddTrait lane（仅关键词 rally；旧绑定表不扩、TriggerBindingCount 仍 4；未命中静默 false）。
             if (StructuredAtomRallySingleAddTraitOwnsKeyword(carrier.Card, keyword)) return true;
+            // 会话507 · W3-D2a：ca100 多模板随机池普通卡（truth/runtime 封闭形状、无卡号白名单；旧 v1–v22 全部未认领才到这里；未命中/不符静默 false）。
+            if (StructuredChoiceCa100HandlesKeyword(carrier.Card, keyword)) return true;
             string k = AtomKeywordOf(keyword);
             if (k == null) return false;
             StructuredAtomPlan plan;
@@ -1275,6 +1277,8 @@ namespace RuleEngine
             if (AtomHealFixedIsRallyCard(carrier.Card, keyword)) return false;   // v15 事实表卡漂移：已记 Drift 且整卡零计数零状态，直接回落旧路，⛔ 不再让 v13/通用路重复编译
             // v13：部队 Rally(trigger0) 单步 AddTrait 独立分支（非 rally/未命中返回 false 零计数，下方旧关键词执行体逐字继续）。
             if (TryExecuteStructuredAtomRallySingleAddTraitKeyword(ctx, carrier, keyword, chosen, out fired)) return true;
+            // 会话507 · W3-D2a：ca100 多模板随机池（部队关键词路 670/580/680；旧 v1–v22/事实表全部未认领之后；独立计数 _choiceCa100Kit，不触 _atomKit）。
+            if (TryExecuteStructuredChoiceCa100Keyword(ctx, carrier, keyword, chosen, out fired)) return true;
             string k = AtomKeywordOf(keyword);
             if (k == null) return false;
             StructuredAtomPlan plan;
@@ -1371,6 +1375,8 @@ namespace RuleEngine
                 // v23：通用行序列组合执行器（不认卡号、无逐卡事实表；truth 封闭形状 + 运行期投影）。旧 v1–v22 全部未认领才到这里；
                 // 旧 lane 运行期漂移（上面已记旧 Drift）⇒ v23 不接手，逐字 return false 交回旧 ResolveOps 正文主路。未命中静默 false 零计数零 Drift。
                 if (_atomKit.DriftRejects == oldAtomDriftBeforeV23 && TryExecuteStructuredAtomRowComposerTactic(ctx, owner, card, chosen, out fired)) return true;
+                // 会话507 · W3-D2a：ca100 多模板随机池（普通战术正文；旧 v1–v23 全部未认领且旧 Drift 未增才尝试；独立计数 _choiceCa100Kit）。
+                if (_atomKit.DriftRejects == oldAtomDriftBeforeV23 && TryExecuteStructuredChoiceCa100Tactic(ctx, owner, card, chosen, out fired)) return true;
                 return false;
             }
             // v6：纯增益战术正文 [AddStats/AddTrait ×2] 永久（独立 lane；Synapse 守卫/目标表解齐/计数都在执行体内，旧 v4/v5 分支逐字未动）。

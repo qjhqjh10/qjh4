@@ -1,4 +1,6 @@
 // B522_AtomRowComposerLineB_Assert.cs — 会话505 · 线 B「目标面」扩展 I：ta120 friendlyHero ＋ ta10 allFiltered 干净封闭形
+//   🆕 会话506 最小原位适配（条数仍 168、行为断言强度不变）：线 B 条件格放开 {243 isPraying} + 内置帧 ⑦ 按 truth 投影后，SOR75 由未认领→v23 自然认领（AddTrait/Heal）；
+//      故本文件认领集合期望 +SOR75、NotV23Probe 去掉 SOR75（SOR46 仍留作静默 NotMine 邻形）、shape cond243 由拒改收、BL44 truth 注入 cond243 由静默零 Drift 改运行期投影缺行 Drift+1。新卡完整矩阵/行为见 B523。
 //   ⛔ 不按卡号认领：本断言从 live truth 形状 + 运行期投影读数验证 v23 认领面从 4 卡扩为 5 卡：
 //     · 原四卡不变：TL43 / ASH50 / TL45 / UM42（ta30_chosen 内置适配器，仍归 v23）。
 //     · 新增自然认领 1 卡 2 行：BL44 Daemonic Pact（可见 Blood Angels 战术，4 费，targeted=0，单 ability trigger0 两行）：
@@ -34,8 +36,12 @@ public static class B522_AtomRowComposerLineB_Assert
     const string IdSor75 = "SOR75";
     const string IdSor46 = "SOR46";
     static readonly string[] BaselineIds = { IdTl43, IdAsh50, IdTl45, IdUm42 };
-    static readonly string[] ClaimIdsSorted = { "ASH50", "BL44", "TL43", "TL45", "UM42" };
-    // 同形/邻近但由旧 owner 或内置帧拒认的卡（逐个 gate 必须 false；只作回归证据，⛔ 不是认领白名单）。
+    // 会话506 最小原位适配：线 B 条件格放开 {243 isPraying} + 内置帧 ⑦ 按 truth 投影放行后，SOR75 由 v23 自然认领（1 卡 2 行）；
+    // 本线口径（内置三原子真值全集 ∩ v23 认领）随之从 5 卡变为 6 卡 = 原四卡 + BL44 + SOR75。断言条数不变。
+    // 会话507 最小原位适配：内置 ca20/ca30 休眠残块封闭闸放开后 UM54 Light Cover（ca30 bt1/ca30 bt3，休眠 handBuff+manaBuff）可被内置三原子解码并由 v23 自然认领；
+    // 本线口径（内置三原子真值全集 ∩ v23 认领）随之从 6 卡变为 7 卡 = 原四卡 + BL44 + SOR75 + UM54。断言条数不变。
+    static readonly string[] ClaimIdsSorted = { "ASH50", "BL44", "SOR75", "TL43", "TL45", "UM42", "UM54" };
+    // 同形/邻近但由旧 owner 或内置帧/形状拒认的卡（逐个 gate 必须 false；只作回归证据，⛔ 不是认领白名单）。
     static readonly string[] NotV23Probe =
     {
         // v21 事实分流（AtomHealBuffIsFactCard）：ta10 / ta120 与 BL44 同形
@@ -45,14 +51,16 @@ public static class B522_AtomRowComposerLineB_Assert
         // v6/v7/v10/v15 等旧 atom lane（TryCompileStructuredAtomPlan 先认领）
         "DA50", "SAU44", "TAU73", "AM50", "AM74", "GOF101", "GOF72", "GOF98", "TAU74",
         "AM45", "UM33", "SOR40", "TL44", "TAU43", "e01e8e933ad574b44bce5473ae486667", "GOF18", "TAU12", "TL27",
-        // 未开工但内置帧/形状拒认：conditionsFilter → 帧 ⑦ 运行期投影不支持；ta90/ta110 不属本线
-        "SOR75", "SOR46"
+        // 邻形：ta90/ta110 不属本线；SOR46（ta90 + conditionsFilter=40 damaged）条件值未放开 ⇒ 仍静默 NotMine。
+        // （SOR75 已由会话506 条件格闭合真归属 v23，不再列此负向探针；新事实由 B523 与本文件 data.neighbors 钉住。）
+        "SOR46"
     };
     // 只读枚举面（truth 静态分诊 explore.py 的 24 张：整卡帧闸 + 每行均可被内置 Heal/AddStats/AddTrait 解码的 trigger0 战术，含旧 owner 已占的 19 张）。
     // 线 B 只在「内置三原子」这 24 张里扩目标面 ⇒ 该全集 ∩ v23 认领 必须恰为 原四卡 + BL44（其余并行线新增的其它原子/帧认领不计入本口径，不硬编码其卡号）。
+    // 会话507：内置休眠残块封闭闸（handBuff/manaBuff）使 UM54 Light Cover 成为第 25 张「内置三原子可解码」卡 ⇒ 追加 "UM54"（该全集 ∩ v23 期望 +UM54）。
     static readonly string[] BuiltinUniverseIds =
     {
-        "AM45", "AM50", "AM74", "ASH50", "BL44", "DA50", "GOF101", "GOF72", "GOF98", "SAU44", "SAU54", "SOR40", "SOR41", "SOR46", "SOR75", "TAU43", "TAU73", "TAU74", "TL43", "TL44", "TL45", "UM33", "UM42", "e01e8e933ad574b44bce5473ae486667"
+        "AM45", "AM50", "AM74", "ASH50", "BL44", "DA50", "GOF101", "GOF72", "GOF98", "SAU44", "SAU54", "SOR40", "SOR41", "SOR46", "SOR75", "TAU43", "TAU73", "TAU74", "TL43", "TL44", "TL45", "UM33", "UM42", "UM54", "e01e8e933ad574b44bce5473ae486667"
     };
     static bool IsBuiltinKind(string k) { return k == "Heal" || k == "AddStats" || k == "AddTrait"; }
 
@@ -260,7 +268,9 @@ public static class B522_AtomRowComposerLineB_Assert
         BadWhy(R, "shape.ta10.reject.excludeRace1", new CardAbilitiesTruth.CriteriaDto { targetsAffected = 10, friendlyUnits = 1, includeMinions = 1, keywordFilter = 5, excludeRace = 1 });
         BadWhy(R, "shape.ta10.reject.traitsFilter680", new CardAbilitiesTruth.CriteriaDto { targetsAffected = 10, friendlyUnits = 1, includeMinions = 1, traitsFilter = 680 });
         BadWhy(R, "shape.ta10.reject.excludeTrait1", new CardAbilitiesTruth.CriteriaDto { targetsAffected = 10, friendlyUnits = 1, includeMinions = 1, traitsFilter = 680, excludeTrait = 1 });
-        BadWhy(R, "shape.ta10.reject.conditionsFilter243_isPraying", new CardAbilitiesTruth.CriteriaDto { targetsAffected = 10, friendlyUnits = 1, includeHero = 1, includeMinions = 1, conditionsFilter = 243 });
+        // 会话506 最小原位适配：conditionsFilter=243 isPraying（带 cond 值）由 NotMine 改为接受（封闭白名单只此一值；B523 钉全矩阵与未证值仍拒）。
+        AcceptWhy(R, "shape.ta10.accept.conditionsFilter243_isPraying", new CardAbilitiesTruth.CriteriaDto { targetsAffected = 10, friendlyUnits = 1, includeHero = 1, includeMinions = 1, conditionsFilter = 243 });
+        // excludeCondition=1 且无条件值仍 NotMine（生成器对 role=target cond=0 不落行；B523 亦钉住）。
         BadWhy(R, "shape.ta10.reject.excludeCondition1", new CardAbilitiesTruth.CriteriaDto { targetsAffected = 10, friendlyUnits = 1, includeHero = 1, includeMinions = 1, excludeCondition = 1 });
         BadWhy(R, "shape.ta10.reject.maxTargets1_randomTrimDeferredB2", new CardAbilitiesTruth.CriteriaDto { targetsAffected = 10, enemyUnits = 1, includeMinions = 1, maxTargets = 1 });
         BadWhy(R, "shape.ta10.reject.targetSelectMethod7", new CardAbilitiesTruth.CriteriaDto { targetsAffected = 10, enemyUnits = 1, includeMinions = 1, targetSelectMethod = 7 });
@@ -283,6 +293,11 @@ public static class B522_AtomRowComposerLineB_Assert
         BadWhy(R, "shape.ta10.reject.countCriteriaNonNeutral", new CardAbilitiesTruth.CriteriaDto { targetsAffected = 10, enemyUnits = 1, includeMinions = 1, countCriteria = new CardAbilitiesTruth.CountCriteriaDto { targetsAffected = 10, friendlyUnits = 1, includeMinions = 1 } });
         R.Ok(AllZero(Now()), "shape.pureFunction.noCountersNoDrift", KD(Now(), Now()));
         ResetMine();
+    }
+    static void AcceptWhy(OwnerAssertReporter R, string name, CardAbilitiesTruth.CriteriaDto c)
+    {
+        string why = CleanWhy(c);
+        R.Ok(why == null, name + ".accepted", "why=" + (why ?? "null"));
     }
     static void BadWhy(OwnerAssertReporter R, string name, CardAbilitiesTruth.CriteriaDto c)
     {
@@ -317,7 +332,9 @@ public static class B522_AtomRowComposerLineB_Assert
         laneIds.Sort(StringComparer.Ordinal); builtinClaimed.Sort(StringComparer.Ordinal);
         bool totalHasExpected = laneIds.Contains(IdTl43) && laneIds.Contains(IdAsh50) && laneIds.Contains(IdTl45) && laneIds.Contains(IdUm42) && laneIds.Contains(IdBl44);
         R.Ok(totalHasExpected, "data.pool.totalClaimsContain.baseline4plusBL44", "total=" + laneCount + " ids=" + string.Join(",", laneIds.ToArray()) + " kinds=" + string.Join(" ", kindInfo.ToArray()));
-        R.Ok(builtinClaimed.Count == 5 && string.Join(",", builtinClaimed.ToArray()) == string.Join(",", ClaimIdsSorted), "data.pool.builtinAtomUniverseClaimSet.exact.baseline4plusBL44", "n=" + builtinClaimed.Count + " ids=" + string.Join(",", builtinClaimed.ToArray()) + " universe=" + BuiltinUniverseIds.Length + " totalV23Claims=" + laneCount);
+        // 会话506 最小原位适配：期望从 5 卡（原四卡+BL44）→ 6 卡（+SOR75）；仍为精确认领集合硬钉，条数与行为断言强度不变。
+        // 会话507 最小原位适配：内置休眠残块闸使 UM54 进入「内置三原子可解码」全集并被 v23 认领 ⇒ 期望 6→7 卡（+UM54）。
+        R.Ok(builtinClaimed.Count == 7 && string.Join(",", builtinClaimed.ToArray()) == string.Join(",", ClaimIdsSorted), "data.pool.builtinAtomUniverseClaimSet.exact.baseline4plusBL44plusSOR75", "n=" + builtinClaimed.Count + " ids=" + string.Join(",", builtinClaimed.ToArray()) + " universe=" + BuiltinUniverseIds.Length + " totalV23Claims=" + laneCount);
         R.Ok(AllZero(Now()), "data.poolScan.noCountersNoDrift.excludedShapesSilent", KD(Now(), Now()));
         // ② 原四卡仍在（regression：内置 ta30_chosen 不受线 B 新适配器影响）
         foreach (var id in BaselineIds)
@@ -379,11 +396,12 @@ public static class B522_AtomRowComposerLineB_Assert
         bool am50Owned = am50 != null && (RuleCore.StructuredAtomOwnsBuffOnlyTacticForTest(am50) || RuleCore.StructuredAtomOwnsTimedBuffTacticForTest(am50));
         R.Ok(da50Owned && sau44Owned && tau73Owned && am50Owned, "data.oldOwner.v6v7BuffOnlyOrTimedStillOwns.DA50_SAU44_TAU73_AM50", "DA50=" + da50Owned + " SAU44=" + sau44Owned + " TAU73=" + tau73Owned + " AM50=" + am50Owned);
         R.Ok(AllZero(Now()), "data.oldOwnerPredicates.noV23Counters", KD(Now(), Now()));
-        // ⑧ 未开工邻形（形状/帧拒认）：SOR75 / SOR46 显式 pin：不认领、零 Drift（不记假漂移）、快照空
+        // ⑧ 邻形事实（会话506 最小原位适配）：SOR75（cond243 isPraying）现由 v23 自然认领（快照恰 1 条，零 Drift）；SOR46（ta90 + cond40）仍静默不认领/零 Drift/快照空。
         var sor75 = Get(pool, IdSor75); var sor46 = Get(pool, IdSor46); int d0 = Drift;
         bool o75 = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(sor75); bool o46 = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(sor46);
-        R.Ok(sor75 != null && sor46 != null && !o75 && !o46 && Drift - d0 == 0 && Empty(RuleCore.StructuredAtomRowComposerSnapshotForTest(sor75)) && Empty(RuleCore.StructuredAtomRowComposerSnapshotForTest(sor46)),
-            "data.unstartedNeighbors.SOR75_conditions243.SOR46_ta90conditions40.notClaimedSilently.zeroDrift.emptySnapshot", "SOR75 owns=" + o75 + " SOR46 owns=" + o46 + " driftDelta=" + (Drift - d0));
+        var sn75 = RuleCore.StructuredAtomRowComposerSnapshotForTest(sor75); var sn46 = RuleCore.StructuredAtomRowComposerSnapshotForTest(sor46);
+        R.Ok(sor75 != null && sor46 != null && o75 && !o46 && Drift - d0 == 0 && sn75 != null && sn75.Length == 1 && sn75[0].StepKinds != null && string.Join("/", sn75[0].StepKinds) == "AddTrait/Heal" && Empty(sn46),
+            "data.neighbors.SOR75_conditions243.nowClaimed_addTraitHeal_snapshot1.SOR46_ta90conditions40.stillNotClaimedSilently.zeroDrift.emptySnapshot", "SOR75 owns=" + o75 + " snapshot=" + (sn75 == null ? -1 : sn75.Length) + " SOR46 owns=" + o46 + " snapshot=" + (sn46 == null ? -1 : sn46.Length) + " driftDelta=" + (Drift - d0));
         R.Ok(AllZero(Now()), "data.unstartedNeighbors.zeroCountersZeroDrift", KD(Now(), Now()));
         R.Ok(!RuleCore.StructuredAtomOwnsRowComposerTacticForTest(null) && Empty(RuleCore.StructuredAtomRowComposerSnapshotForTest(null)), "data.nullCard.rejected.emptySnapshot", "ok");
         R.Ok(AllZero(Now()), "data.end.zeroCountersZeroDrift", KD(Now(), Now()));
@@ -608,7 +626,9 @@ public static class B522_AtomRowComposerLineB_Assert
         // ① 适配器形状封闭格：任一不合 ⇒ NotMine（整卡静默拒认，零 Drift）
         TruthDriftCase(R, pool, "BL44.row1ta10.keywordFilterInjected5", IdBl44, false, delegate(CardAbilitiesTruth.CardDto tc) { var c = tc.abilities[0].logic[1].targetCriteria; var o = c.keywordFilter; c.keywordFilter = 5; return delegate { c.keywordFilter = o; }; });
         TruthDriftCase(R, pool, "BL44.row1ta10.traitsFilterInjected680", IdBl44, false, delegate(CardAbilitiesTruth.CardDto tc) { var c = tc.abilities[0].logic[1].targetCriteria; var o = c.traitsFilter; c.traitsFilter = 680; return delegate { c.traitsFilter = o; }; });
-        TruthDriftCase(R, pool, "BL44.row1ta10.conditionsFilterInjected243_isPraying", IdBl44, false, delegate(CardAbilitiesTruth.CardDto tc) { var c = tc.abilities[0].logic[1].targetCriteria; var o = c.conditionsFilter; c.conditionsFilter = 243; return delegate { c.conditionsFilter = o; }; });
+        // 会话506 最小原位适配：243 已被线 B 条件白名单接受 ⇒ 本突变不再在形状层静默拒认，而是 truth 要求 role=target cond243 投影行、BL44 运行期 Conditions 仍为空
+        // ⇒ 内置帧 ⑦ 双向核对判「缺 truth 投影行」Drift+1（零 runs/steps/零状态，还原后重新认领）。由 expectDrift=false 改 true；条数不变。
+        TruthDriftCase(R, pool, "BL44.row1ta10.conditionsFilterInjected243_isPraying", IdBl44, true, delegate(CardAbilitiesTruth.CardDto tc) { var c = tc.abilities[0].logic[1].targetCriteria; var o = c.conditionsFilter; c.conditionsFilter = 243; return delegate { c.conditionsFilter = o; }; });
         TruthDriftCase(R, pool, "BL44.row1ta10.excludeConditionInjected1", IdBl44, false, delegate(CardAbilitiesTruth.CardDto tc) { var c = tc.abilities[0].logic[1].targetCriteria; var o = c.excludeCondition; c.excludeCondition = 1; return delegate { c.excludeCondition = o; }; });
         TruthDriftCase(R, pool, "BL44.row1ta10.maxTargetsInjected1_randomTrimDeferredB2", IdBl44, false, delegate(CardAbilitiesTruth.CardDto tc) { var c = tc.abilities[0].logic[1].targetCriteria; var o = c.maxTargets; c.maxTargets = 1; return delegate { c.maxTargets = o; }; });
         TruthDriftCase(R, pool, "BL44.row1ta10.targetSelectMethodInjected7", IdBl44, false, delegate(CardAbilitiesTruth.CardDto tc) { var c = tc.abilities[0].logic[1].targetCriteria; var o = c.targetSelectMethod; c.targetSelectMethod = 7; return delegate { c.targetSelectMethod = o; }; });

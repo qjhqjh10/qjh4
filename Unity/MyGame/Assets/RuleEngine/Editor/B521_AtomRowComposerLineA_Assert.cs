@@ -205,7 +205,7 @@ public static class B521_AtomRowComposerLineA_Assert
             laneIds.Sort(StringComparer.Ordinal); oursIds.Sort(StringComparer.Ordinal); otherIds.Sort(StringComparer.Ordinal);
             string gotIds = string.Join(",", laneIds.ToArray()); string gotOurs = string.Join(",", oursIds.ToArray()); string gotOthers = string.Join(",", otherIds.ToArray());
             bool oldAll = laneIds.Contains(IdTl43) && laneIds.Contains(IdAsh50) && laneIds.Contains(IdTl45) && laneIds.Contains(IdUm42);
-            R.Ok(oldAll && gotOurs == "EC37,TAU45", "data.pool.lineAClaimedCards.exactlyEC37_TAU45.oldFourStillClaimed.othersCarryNoLineAStep", "totalClaimed=" + laneCount + " ids=" + gotIds + " | LineA-owned=" + gotOurs + " | otherLines=" + gotOthers);
+            R.Ok(oldAll && gotOurs == "EC37,SAU43,TAU45", "data.pool.lineAClaimedCards.exactlyEC37_TAU45.oldFourStillClaimed.othersCarryNoLineAStep", "totalClaimed=" + laneCount + " ids=" + gotIds + " | LineA-owned=" + gotOurs + " | otherLines=" + gotOthers);
             R.Ok(laneCount >= 6 && laneCount == oursIds.Count + otherIds.Count && otherIds.Count >= 4, "data.pool.totalClaimSet.observedAtLeastSix.onlyOurTwoCarryLineAKinds", "total=" + laneCount + " ours=" + gotOurs + " otherLines=" + gotOthers);
             R.Ok(AllZero(Now()), "data.poolScan.noCountersNoDrift.noOldCounters", KD(Now(), Now()));
 

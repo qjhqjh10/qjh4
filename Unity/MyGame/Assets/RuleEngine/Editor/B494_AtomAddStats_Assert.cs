@@ -209,7 +209,8 @@ public static class B494_AtomAddStats_Assert
 
         // 会话498：AM14/regiment、GSC32/ambush 已归独立 v12 lane（正确 keyword 应被 v12 认领，不再是 v3「不认领」负例）；同位置换成同触发仍未认领的 AM31/regiment、GSC15/ambush。
         // 会话503：EC19 已归 v22 atom_ec19_threnodic；原位换成仍未认领的 ecstasy 邻形 EC9（trigger715 未开工），条数/期望不变。
-        string[] ids = { "AM31", "GSC15", "EC30", "GSC16", "EC9", "SOR8", "BL12" };
+        // 会话507（W3-D2a）：GSC15/ambush 已归新 owner ca100 多模板随机池（StructuredChoice_Ca100MultiTemplate.cs）⇒ 原位换成同触发仍未认领的 GSC5/ambush，条数/期望不变。
+        string[] ids = { "AM31", "GSC5", "EC30", "GSC16", "EC9", "SOR8", "BL12" };
         string[] kws = { "regiment", "ambush", "ecstasy", "ambush", "ecstasy", "penitence", "penitence" };
         for (int i = 0; i < ids.Length; i++)
         {
