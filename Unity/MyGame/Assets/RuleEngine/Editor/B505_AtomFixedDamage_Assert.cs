@@ -904,10 +904,11 @@ public static class B505_AtomFixedDamage_Assert
             if (c != null) claimedT = Direct(ctx, 0, c, chosen, out firedT);
             R.Ok(c != null && !claimedT && firedT == 0 && ZeroCounts() && FullSig(ctx) == sig && ctx.RandomNumbersIndex == ri0 && CountAtomLines(ctx, ev0) == 0, "neg.tacticEntry.rejectsKeywordUnit." + units[i], "claimed=" + claimedT + " fired=" + firedT + " " + Counters());
         }
-        // (c) 未收编六卡（UM37 双 ability / SOR8 Rage / 四张部队 tr0）+ 邻形/其它 owner 战术：v11 不认领，直调战术入口 false 零计数零状态零日志零 RNG。
+        // (c) 邻形/其它 owner 战术：v11 不认领，直调战术入口 false 零计数零状态零日志零 RNG。
+        //     会话513 最小原位适配：UM37 现由 damage2 新帧 TacticDamageBulk.Damage 正当整卡认领并真结算（fired=1 固定4伤；正例见 B559），已移出本负向邻表（原在列会真实改血+写3条日志并级联污染后续全部条目与 invalidOwner/nullCard 基线）；v11 谓词面仍不认领它。其余原 41 项不变。
         string[] neighbors =
         {
-            "UM37", "SOR8", "GSC72", "ASH21", "EC29", "SW33",
+            "SOR31", "SOR8", "GSC72", "ASH21", "EC29", "SW33",
             "GOF100", "AM14", "AM37", "SW43", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "BL50", "GOF34", "ASH63", "GOF99", "GOF36", "GOF43",
             "GOF52", "SW56", "GSC45", "EC23", "TAU42", "GOF60", "DA24", "AM67", "UM72", "BL39", "BL40", "GOF4", "GOF74", "GOF85", "TL68", "UM80", "SOR54", "SOR56", "ASH64",
         };

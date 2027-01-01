@@ -2734,7 +2734,7 @@ namespace RuleEngine
             //   拿不到「被打出的那一份实例」（手牌/刚出牌那一份）。
             //   ⚠️ 位置 = `BroadcastWhen(Play)` **之后**（监听方先看到「有人打出了这张牌」）、
             //   `EnqueueAbility(tactic-body)` **之前**（与判据件 A4 的字面口径一致）。
-            Enchantments.OnCarrierPlayed(ctx, inst, p); if (!RuleCore.StructuredSpecialBuffOwnsTacticBody(card, chosen)) Enchantments.AttachGrantedByPlayedCard(ctx, inst, chosen);   // 会话477 W5：本波 ta30 点定行由 StructuredAbility_SpecialBuff 单 owner 挂；旧通用 AttachGrantedByPlayedCard 仅对非 W5 行保留，命中 W5 则整条让回（防同拍双挂）   // 🆕 2026-10-28（B89-E26 · 简报「真战斗里会不会挂上去」）：`buffType 12/15` 附魔的**挂载端** —— 原版 `CardScript__AddEffect.c:826-828` 在这一跳把 `buffEffect.enchantment` 那张模板挂到**被选中的目标**身上；判据/数据源（已改成**数据驱动**：卡表 `enchantment` 列优先，缺数据才退白名单，见 `GrantedEnchantmentRowsOf`）/静默条件 → `Enchantments.AttachGrantedByPlayedCard` 的 doc（`chosen` = 本函数的落牌目标，和上面 `targeted` 那一维同一个来源）
+            Enchantments.OnCarrierPlayed(ctx, inst, p); if (!RuleCore.StructuredSpecialBuffOwnsTacticBody(card, chosen) && !RuleCore.StructuredEnchantBuffOwnsTacticPlayedCard(card, chosen)) Enchantments.AttachGrantedByPlayedCard(ctx, inst, chosen);   // 会话477 W5：本波 ta30 点定行由 StructuredAbility_SpecialBuff 单 owner 挂；旧通用 AttachGrantedByPlayedCard 仅对非 W5 行保留，命中 W5 则整条让回（防同拍双挂）   // 🆕 2026-10-28（B89-E26 · 简报「真战斗里会不会挂上去」）：`buffType 12/15` 附魔的**挂载端** —— 原版 `CardScript__AddEffect.c:826-828` 在这一跳把 `buffEffect.enchantment` 那张模板挂到**被选中的目标**身上；判据/数据源（已改成**数据驱动**：卡表 `enchantment` 列优先，缺数据才退白名单，见 `GrantedEnchantmentRowsOf`）/静默条件 → `Enchantments.AttachGrantedByPlayedCard` 的 doc（`chosen` = 本函数的落牌目标，和上面 `targeted` 那一维同一个来源）
 
             // 🔴 **2026-10-18（`A974`）：这一笔**下移到广播之后**。**
             //    判据 = 原版同链：`BroadcastCardPlayed`（`BattleManager._ResolvePlayCardFromHand_d__447
@@ -6718,7 +6718,7 @@ namespace RuleEngine
         ///    **也不进 `DeadUnits`**（复活的卡不该从弃牌堆里捞）。
         /// </summary>
         static bool DoReturn(BattleContext ctx, int owner, string by, EffectOp op,
-                             UnitState chosen, List<string> unresolved)
+                             UnitState chosen, List<string> unresolved, bool originalRecallInsert = false)
         {
             // 目标可能有**两个**：`Return a friendly troop **and a random enemy troop** to the top of their deck`
             var phrases = new List<string>();
@@ -6864,11 +6864,27 @@ namespace RuleEngine
                             RuleCore.AddCardToHandWithinLimit(ctx, p, inst);
                             break;
                         case "decktop":
+                            // 🆕 会话511 · 原版 recallToDeckToTop 走 AddCardInPlayToDeck(mgr, card, onTop=1)：掷骰在判 onTop **之前**
+                            //   （BattleManager__AddCardInPlayToDeck.c:24-33：Deck.Count>0 必先 GetRandomInt(0, Count+1)，onTop 只决定忽略该值、落原列表下标 0）。
+                            //   本引擎牌库列表是原版镜像（末尾 = 顶，`Draw` 取 Count-1）⇒ onTop 仍是 `Deck.Add`，但**照原版吃这一格随机**。
+                            //   ⚠ 仅 `originalRecallInsert=true`（truth 驱动的 ca300/ca301 原子）走此支；旧正文路（缺省 false）逐字不变。
+                            if (originalRecallInsert && ps2.Deck.Count > 0) ctx.GetRandomInt(0, ps2.Deck.Count + 1);
                             ps2.Deck.Add(inst);      // 牌库**顶** = 列表末尾（`Draw` 从末尾 pop）；**不洗**
                             break;
                         default:                     // `deck` —— 规则书 :455「shuffled in」
-                            ps2.Deck.Add(inst);
-                            Shuffle(ps2.Deck, ctx);
+                            if (originalRecallInsert)
+                            {
+                                // 🆕 会话511 · 原版 recallToDeck：`AddCardInPlayToDeck` = **单次** GetRandomInt(0, Count+1) 取插入位（洗入 = 整副重新洗是旧正文近似）。
+                                //   原版 List 下标 0 = 牌库顶；本引擎末尾 = 顶 ⇒ 原下标 roll 对应本引擎下标 Count - roll（roll=0 顶=Add 末尾，roll=Count 底=Insert(0,·)）。
+                                //   roll 在插入**前**掷、上界 Count+1（开区间，取 0..Count）；Count==0 时不调、不耗游标（与 MatchData.GetRandomInt 同口径）。
+                                int roll = ps2.Deck.Count > 0 ? ctx.GetRandomInt(0, ps2.Deck.Count + 1) : 0;
+                                ps2.Deck.Insert(ps2.Deck.Count - roll, inst);
+                            }
+                            else
+                            {
+                                ps2.Deck.Add(inst);
+                                Shuffle(ps2.Deck, ctx);
+                            }
                             break;
                     }
                     ctx.Emit(new BattleEvent { Kind = EvtKind.Return, Player = p, Slot = slot, CardId = inst.Card.Name,
@@ -13145,6 +13161,43 @@ namespace RuleEngine
             ctx.Vars.AddManaBonus(owner, amount);
             ctx.Log($"{by}：「{op.Source}」最大能量 +{amount}（现 {ps.Energy}/{ps.MaxEnergy}；"
                   + "`Gain N Energy` = `ManaBuff.createMana`：**永久抬上限、当前能量不动**）");
+            return true;
+        }
+
+        /// <summary>🆕 会话511 · 线 manaprim（B542）：原版 `PlayerManager.AddNewMana(bool filledMana, bool untilEndOfTurn)` 的**逐点唯一原语**
+        /// （`ca60 buffMana` 的 `createMana≠0` 支；调用方 `EnchantmentExecutor_B115.ProcessManaBuffForSide`，经 `RunManaBuffRowOfEnchantment`）。
+        /// <para>第一权威 Ghidra `PlayerManager__AddNewMana.c`（全文 141 行；clean 旁证 `PlayerManager.cs:139-232` AddNewMana(bool filledMana, bool untilEndOfTurn=false)）：
+        ///   ① `:25-44` `totalMana(+0x38)++` **无条件**（ObscuredInt.op_Increment 写回 +0x38..+0x48）；
+        ///   ② `:45-66` `if (param_3 != '\0')` ⇒ `untilEndOfTurnMana(+0x60)++`（param_3 = untilEndOfTurn）；
+        ///   ③ `:67-106` `if (param_2 != '\0')`（param_2 = filledMana）⇒ `if (unusedMana(+0x4c) &lt; totalMana(+0x38)) unusedMana++`（此时 totalMana 已 +1）；
+        ///   ④ 末尾 `ManaManager.SetMana(totalMana, unusedMana)`（HUD 刷新，纯表现）。</para>
+        /// <para>调用点 `BattleManager__ProcessManaBuff.c:27-48`（循环 :30-48；clean `BattleManager.cs:15131-15212`，AddNewMana 调用 :15186 / RefillOneMana 调用 :15199）：`while (i &lt; manaBuff.manaAmount(+0x10)) { if (createMana(+0x16)) AddNewMana(refillMana(+0x17), untilEndOfTurn(+0x18)); else if (refillMana) RefillOneMana(); i++; }`
+        /// ⇒ 本原语负责「给定 filled/untilEot，循环 amount 次逐点」；`refillMana` 只在 `createMana` 支当 `filledMana` 实参，`untilEndOfTurn` 只在 `createMana` 支被读（`RefillOneMana` 全文不读它）。</para>
+        /// <para>我方字段对照：`MaxEnergy` = totalMana、`Energy` = unusedMana、`UntilEndOfTurnMana` = untilEndOfTurnMana（`PlayerState.cs`）。
+        /// 永久增量（`untilEndOfTurn=false`）照旧记入 `ctx.Vars.AddManaBonus(owner, 每点 +1)`：`RuleCore.BeginTurnCore` 重算 `MaxEnergy` 时加回，等价于原版 `totalMana` 跨回合保留；
+        /// 限时增量**不写** `ManaBonus`，只记 `UntilEndOfTurnMana`：未到期（对方回合给的）由 `BeginTurnCore` 的 `+ p.UntilEndOfTurnMana` 带入，到期由 `RuleCore.ExpireUntilEndOfTurnMana`（该方自己回合末）收回。
+        /// ⛔ 旧 `DoEnergy`（正文 `gainenergy` 旧路，只抬永久上限）行为不变；本原语是 ca60 的 `AddNewMana` 精确模型（filled=true 同时抬当前+上限、untilEot 资源槽）。0 RNG。</para></summary>
+        static bool DoAddNewMana(BattleContext ctx, int owner, string by, EffectOp op,
+                                 bool filledMana, bool untilEndOfTurn, List<string> unresolved)
+        {
+            int amount = op != null ? op.Amount : 0;
+            if (amount <= 0)
+            {
+                ctx.Log($"{by}：「{(op != null ? op.Source : "?")}」AddNewMana 数量 {amount} ≤ 0 —— 这条没生效");
+                unresolved?.Add((op != null ? op.Source : "AddNewMana") + "（数量 ≤ 0）");
+                return false;
+            }
+            var ps = ctx.Players[owner];
+            int e0 = ps.Energy, m0 = ps.MaxEnergy, t0 = ps.UntilEndOfTurnMana, bonus0 = ctx.Vars.ManaBonus(owner);
+            for (int i = 0; i < amount; i++)
+            {
+                ps.MaxEnergy++;                                              // ① totalMana(+0x38)++ 无条件
+                if (untilEndOfTurn) ps.UntilEndOfTurnMana++;                 // ② untilEndOfTurn → untilEndOfTurnMana(+0x60)++
+                if (filledMana && ps.Energy < ps.MaxEnergy) ps.Energy++;     // ③ filledMana → if (unusedMana < totalMana) unusedMana++（比较的是已 +1 的 totalMana）
+                if (!untilEndOfTurn) ctx.Vars.AddManaBonus(owner, 1);        // 永久部分才进 ManaBonus（BeginTurnCore 重算时加回）
+            }
+            ctx.Log($"{by}：「{op.Source}」AddNewMana ×{amount}（filledMana={filledMana} · untilEndOfTurn={untilEndOfTurn}）⇒ 能量 {e0}/{m0}（限时槽 {t0}）→ {ps.Energy}/{ps.MaxEnergy}（限时槽 {ps.UntilEndOfTurnMana}）；ManaBonus {bonus0} → {ctx.Vars.ManaBonus(owner)}"
+                  + "（原版 `PlayerManager__AddNewMana.c`：totalMana++；untilEndOfTurn 才 untilEndOfTurnMana++；filledMana 且 unused<total 才 unused++）");
             return true;
         }
 
@@ -21170,7 +21223,7 @@ namespace RuleEngine
                 ctx.Log($"⚠️ trigger 数值 {triggerNumber} 不在 `AbilityTriggerNumberOfName` 里 ⇒ 这条触发不结算（⛔ 不猜）");
                 return false;
             }
-            bool pilotOwned = RuleCore.StructuredPilotOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredDamageHealOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredStatCostBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredTimedStatBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredTraitBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredManaHandBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredMob300HandlesTrigger(ctx, u, triggerNumber, actingCard, targetCard); var ops = pilotOwned ? null : u.Card.TriggerOpsByNumber(triggerNumber); int _enchFired = FireEnchantmentAbilitiesByNumber(ctx, u, triggerNumber, tn, owner, slot, actingCard, targetCard); if (!pilotOwned && (ops == null || ops.Count == 0)) { int _caFired = FireTriggerRowsByChosenAbility(ctx, u, triggerNumber, owner, slot, actingCard, targetCard, bodyLayerSuppressed); return _caFired > 0 || _enchFired > 0; }   // 🆕 v47（`B114_W9` · 账 `B-211` 派发口）：`ca`（原版 `AbilityLogic.chosenAbility`）的**第一个消费者** —— **只在正文 op 为空时**按行种别兜底 / 出声；正文 op 非空时逐字不变（⛔ 把 chosenAbility 再跑一遍 = 打两次）。判据与三档理由 → 文件尾 `FireTriggerRowsByChosenAbility` 的头注释。⚠️ 同一物理行（本文件有账落点按行号引用，铁律 18·b）
+            bool pilotOwned = RuleCore.StructuredPilotOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredDamageHealOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredStatCostBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredTimedStatBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredTraitBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredManaHandBuffOwnsTriggerNumber(u.Card, triggerNumber) || RuleCore.StructuredMob300HandlesTrigger(ctx, u, triggerNumber, actingCard, targetCard) || LineAReanimateHandlesUnitTriggerNumber(u.Card, triggerNumber); var ops = pilotOwned ? null : u.Card.TriggerOpsByNumber(triggerNumber); int _enchFired = FireEnchantmentAbilitiesByNumber(ctx, u, triggerNumber, tn, owner, slot, actingCard, targetCard); if (!pilotOwned && (ops == null || ops.Count == 0)) { int _caFired = FireTriggerRowsByChosenAbility(ctx, u, triggerNumber, owner, slot, actingCard, targetCard, bodyLayerSuppressed); return _caFired > 0 || _enchFired > 0; }   // 🆕 v47（`B114_W9` · 账 `B-211` 派发口）：`ca`（原版 `AbilityLogic.chosenAbility`）的**第一个消费者** —— **只在正文 op 为空时**按行种别兜底 / 出声；正文 op 非空时逐字不变（⛔ 把 chosenAbility 再跑一遍 = 打两次）。判据与三档理由 → 文件尾 `FireTriggerRowsByChosenAbility` 的头注释。⚠️ 同一物理行（本文件有账落点按行号引用，铁律 18·b）
             // 🔴 2026-10-31（`B109_E6` · 判据 `RawCardScript__TriggerAbilities.c:49-197`、派发 `:184-186`）：原版的**内联附魔趟** —— 载体自己那趟之后，对每件附魔逐条 ability 再派一遍（载体 = thisCard、能力属于附魔卡）；⛔ 别在 `ops == null` 时就 return（那正是本缺口）；⛔ 别在这里执行 `chosenAbility` 数据行（效果已达 `ApplyDamageCore:9067` / `GrantPrayEnchantmentFaith:1636`，重复 = 双发）
             return EnqueueAbility(ctx, TriggerLaneOfCard(u.Card, tn),
                 u.Name + "·trigger#" + triggerNumber,

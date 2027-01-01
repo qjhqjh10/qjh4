@@ -82,6 +82,27 @@
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B536_TargetResolverParity_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B537_TargetFilterSurface_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B538_AtomCreateFixed_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B541_AtomTriggerFrames_Assert.cs" />
+    <!-- s511 Wave4 D1 S0: readonly export + shadow probe, no production behavior -->
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B543_ChoiceS0_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B542_AtomBuffManaPrimitive_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B545_AtomRecall_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B549_TargetSurfaceII_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B540_AtomGateBoardCriteria_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B539_AtomGateStackCriteria_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B548_AtomEnchantBuff_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B547_AtomAutoPlay_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B546_AtomReanimate_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B550_D2bParityFix_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B551_AtomCarrierScopeAdapter_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B552_AtomReanimateUnit_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B554_ChoiceS0OfferedModel_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B556_AtomTacticSelfBuff_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B553_AtomSummonVariant_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B557_AtomDrawExpanded_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B560_AtomUtilityBulk_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B558_AtomBuffOthersBulk_Assert.cs" />
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B559_AtomDamageBulk_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B513_AtomCostReduce_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B514_AtomControl_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B482_Gsc45_Assert.cs" />

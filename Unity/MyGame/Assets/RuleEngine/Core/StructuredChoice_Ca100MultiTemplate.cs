@@ -519,8 +519,10 @@ namespace RuleEngine
             return true;
         }
 
-        /// <summary>原版 `_ResolveCreateHandCard` 协程实际造出的那一份实例的后处理（既有唯一口；与 GSC45 同口径）：
-        /// SpellType==230 ⇒ 破坏预调/成就计数/SabotageCreated 信号（无论是否满手，原版在进手前发）；真进手的那份再发 CardCreated 手牌+棋盘两跳。</summary>
+        /// <summary>原版 `_ResolveCreateHandCard` 协程实际造出的那一份实例的后处理（既有唯一口；与 GSC45/LineA.CreateFixed 同口径）：
+        /// SpellType==230 ⇒ 破坏预调/成就计数/SabotageCreated 信号（无论是否满手，原版 state1 在进手前发）；
+        /// 真进手 / 满手溢出**都**发 CardCreated 手牌+棋盘两跳（🆕 会话511 · d2bfix：原版 `_ResolveCreateHandCard…MoveNext.c:114-128` state3 `:117 BroadcastCardCreated` 无条件）。
+        /// 计数语义不变：created = 真进手新实例数，overflow = 满手进弃牌堆新实例数（广播次数 ≠ created）。</summary>
         static void Chd2aAfterCreatedInstance(BattleContext ctx, int owner, int side, CardInstance made, bool landedInHand, string by)
         {
             if (ctx == null || made == null || made.Card == null) return;
@@ -530,16 +532,11 @@ namespace RuleEngine
                 ctx.Tally.AddSabotage(owner);
                 ctx.Emit(EvtKind.SabotageCreated, owner, -1, made.Card.Name, targetPlayer: side, targetCardId: made.Card.Name);
             }
-            if (landedInHand)
-            {
-                _choiceCa100Kit.Inc("created");
-                BroadcastCardCreatedHandHops(ctx, made);
-                BroadcastCardCreatedBoardHop(ctx, made);
-            }
-            else
-            {
-                _choiceCa100Kit.Inc("overflow");
-            }
+            if (landedInHand) _choiceCa100Kit.Inc("created");
+            else _choiceCa100Kit.Inc("overflow");
+            // 🆕 会话511 · d2bfix：原版 state3 `:117 BroadcastCardCreated(manager, card)` 无条件 — 满手溢出实例已 SendToCemetery 进收牌方弃牌堆，两跳照发。
+            BroadcastCardCreatedHandHops(ctx, made);
+            BroadcastCardCreatedBoardHop(ctx, made);
         }
     }
 }

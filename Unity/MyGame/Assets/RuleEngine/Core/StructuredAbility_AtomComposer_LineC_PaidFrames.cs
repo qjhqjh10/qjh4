@@ -171,9 +171,12 @@ namespace RuleEngine
                     if (ab.priority != 0) { why = "ab" + ai + " priority=" + ab.priority + "≠0（优先级车道不归本帧）"; return false; }
                     if (ab.abilityContext != 0) { why = "ab" + ai + " abilityContext=" + ab.abilityContext + "≠0(Play)（本帧只收单位在场上下文）"; return false; }
                     if (ab.randomAbilityChoice != 0) { why = "ab" + ai + " randomAbilityChoice=" + ab.randomAbilityChoice + "≠0（随机抽 logic 不归本帧）"; return false; }
-                    if (!AtomRowComposerCriteriaStrictNeutral(ab.actingCardCriteria) || !AtomRowComposerCriteriaStrictNeutral(ab.targetCriteria)
+                    // 🆕 会话511 · 闸 I：ability 级 targetCriteria 交独立闸（中性/ta0 any 恒真 Pass；ta≠0 筛选/棋盘标量污染 Unsupported）。
+                    // 运行时 TruthAbilityGate.Evaluate → TargetCriteriaEval.Matches 对 ta0 早退 return true，与本闸同口径；acting/board/multiCount 仍未动。
+                    var tcGate = AtomGateStackCriteria.EvaluateAbilityTargetCriteria(ab.targetCriteria);
+                    if (!AtomRowComposerCriteriaStrictNeutral(ab.actingCardCriteria) || !tcGate.Passed
                         || !AtomRowComposerCriteriaStrictNeutral(ab.boardCriteria) || !AtomRowComposerCriteriaStrictNeutral(ab.multiCountCriteria))
-                    { why = "ab" + ai + " ability 级 acting/target/board/multiCount criteria 闸非严格缺席（带闸付费 ability 不归本帧）"; return false; }
+                    { why = "ab" + ai + " ability 级 acting/target/board/multiCount criteria 闸非严格缺席（带闸付费 ability 不归本帧）" + (tcGate.Passed ? "" : "；targetCriteria 闸 I=" + tcGate.Code); return false; }
                     if (ab.logic == null || ab.logic.Length == 0) { why = "ab" + ai + " logic 为空"; return false; }
                     List<AtomRowComposerRowPlan> steps; string rw;
                     if (!AtomComposerDecodeRowList(card, tc, ai, cid, display, out steps, out rw) || steps == null)

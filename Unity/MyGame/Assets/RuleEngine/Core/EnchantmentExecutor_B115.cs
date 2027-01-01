@@ -1054,7 +1054,11 @@ namespace RuleEngine
         }
 
         /// <summary>`ProcessManaBuff`（一侧）—— 优先级照原版 `:38-104` 的 else-if 链：
-        /// `spiritStoneMana` → `faithMana` → `questPoints` → 普通法力（`createMana` / `refillMana`）。</summary>
+        /// `spiritStoneMana` → `faithMana` → `questPoints` → 普通法力（`createMana` / `refillMana`）。
+        /// <para>🆕 会话511 · 线 manaprim（B542）：普通法力 `createMana≠0` 支改走 `AddNewMana` 的**逐点唯一原语** `DoAddNewMana`
+        /// （`BattleManager__ProcessManaBuff.c:45`：`AddNewMana(filledMana = refillMana(+0x17), untilEndOfTurn = untilEndOfTurn(+0x18))`）——
+        /// 旧 `DoEnergy` 只抬永久上限，表达不了 filled=true（同时抬当前）与 untilEndOfTurn 限时槽。`refillMana` 只在 create 支当 filled 实参；
+        /// create=0 ∧ refill=1 仍走 `DoRefill`（`RefillOneMana` 不读 untilEndOfTurn = 惰性）。</para></summary>
         static int ProcessManaBuffForSide(BattleContext ctx, int side, UnitState carrier,
                                           CardDef.TriggerAbilityIndexSpec row, CardDef.AbilityManaBuffSpec mb,
                                           int amount, string by)
@@ -1069,9 +1073,9 @@ namespace RuleEngine
             else if (mb.QuestPoints > 0)
                 ok = DoFactionResource(ctx, side, by, op, "quest", unresolved);        // `:40-65`
             else if (mb.CreateMana > 0)
-                ok = DoEnergy(ctx, side, by, op, unresolved);                          // `AddNewMana`（永久抬上限）
+                ok = DoAddNewMana(ctx, side, by, op, mb.RefillMana > 0, mb.UntilEndOfTurn > 0, unresolved);   // `ProcessManaBuff.c:45` AddNewMana(filledMana=refillMana, untilEndOfTurn)：totalMana++（+untilEot 槽）且 filled 时 unused<total 才 unused++
             else if (mb.RefillMana > 0)
-                ok = DoRefill(ctx, side, by, op);                                      // `RefillOneMana`
+                ok = DoRefill(ctx, side, by, op);                                      // `RefillOneMana`（不读 untilEndOfTurn）
             else
             {
                 NoteEnchantRowDataGapEx(null, row, "`ca 60 buffMana` 的十一格里**没有任何一个生效位**"
@@ -1534,7 +1538,12 @@ namespace RuleEngine
 
         /// <summary>`ca 70 summonUnit` 的行执行器（判据 `.c:723-878`）。
         /// <para>每轮取一次牌（支①~⑤）→ 逐张 `DeployFree`（= 原版 `AddSummonUnit` 的唯一等价口）；
-        /// 落点按 `createAtPos` 四档算**请求格**。场上没空格 ⇒ 这一轮余下的放不下，停（原版那条路同样落不下）。</para></summary>
+        /// 落点按 `createAtPos` 四档算**请求格**。</para>
+        /// <para>🆕 会话511 · d2bfix（原版口径订正）：**轮数固定 = `local_178`（`repeats`），棋盘占位不缩短掷骰**。
+        /// 原版 `AbilityLogic__PlayAbility.c:733-875` 的 `do { GetCardToSummon → AddSummonUnit(只入队) } while (++i &lt; local_178)`
+        /// 不看棋盘；占位失败发生在动作出队时（`_ResolveSummonUnit_d__510__MoveNext.c:64,256` `IsAvailableSlot` 假 ⇒ 记日志 +
+        /// `FinishResolvingAction`，不建单位）。⇒ 每轮照常 `GetCardsToSummon`（候选 N≥2 耗 1 枚游标，`MatchData__GetRandomInt.c:18-25`）；
+        /// `boardFull` 只是「后续不再尝试 `DeployFree`」的闩 ⇒ 满场/半满仍掷满 `repeats` 轮、落地数仍只有真实空格那么多。</para></summary>
         internal static int RunSummonUnitRowOfEnchantment(BattleContext ctx, int owner, UnitState carrier,
                                                           CardDef enchantmentCard, CardDef.TriggerAbilityIndexSpec row,
                                                           UnitState actingCard, UnitState chosen, string by)
@@ -1560,8 +1569,10 @@ namespace RuleEngine
 
             int side = spec.IsForEnemy != 0 ? 1 - owner : owner;      // 原版 `.c:744-753`：thisCard.isPlayer XOR isForEnemy
             int summoned = 0;
+            // 🆕 会话511 · d2bfix：`boardFull` 只闩住后续 `DeployFree`（原版出队时满场才失败），⛔ 不再当循环条件。
+            // 每轮仍调 `GetCardsToSummon`（候选 N≥2 耗 1 枚游标、N≤1 不耗，`MatchData__GetRandomInt.c:18-25`）⇒ 掷骰轮数恒 = `repeats`。
             bool boardFull = false;
-            for (int r = 0; r < repeats && !boardFull; r++)
+            for (int r = 0; r < repeats; r++)
             {
                 var cards = GetCardsToSummon(ctx, owner, carrier, enchantmentCard, row, spec,
                                              actingCard, chosen, "70 summonUnit", by);
@@ -1571,12 +1582,13 @@ namespace RuleEngine
                 {
                     var c = cards[i];
                     if (c == null) continue;
+                    if (boardFull) continue;                           // 已满：本轮照常取牌/掷骰，只是不再尝试落场（也不 NewInstance）
                     int req = SummonRequestSlotOf(ctx, side, spec, carrier, chosen, by);
                     int slot;
                     if (!DeployFree(ctx, side, ctx.NewInstance(c), out slot, false, DeploySource.Summon, null, req))
                     {
                         ctx.Log($"{by}：`chosenAbility 70`（summonUnit）召「{c.Name}」时**场上没空格了** ⇒ "
-                              + "这一轮余下的也放不下，停（原版 `AddSummonUnit` 那条路同样落不下）");
+                              + "这一轮余下的也放不下，停（原版 `AddSummonUnit` 那条路同样落不下；后续轮次仍照常取牌掷骰，只是不再落场）");
                         boardFull = true;
                         break;
                     }

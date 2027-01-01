@@ -304,6 +304,8 @@ namespace RuleEngine
         internal static int ExecuteStructuredPilotKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen, MobEvent300Snapshot mobEvent = null)
         {
             if (carrier == null) return 0;
+            int laReanimKwFired;
+            if (TryExecuteLineAReanimateUnitKeyword(ctx, carrier, keyword, chosen, out laReanimKwFired)) return laReanimKwFired;
             // 🆕 会话485 · B485-GOF79：GOF79 Beast Snagga Boy trigger0(Rally)+boardCriteria(己方 Beast≥1) → ca40 buffSelf 永久近战+1（自有白名单/整卡+运行期投影闸/独立计数；命中即返回，不与旧正文双发；漂移/闸不可判定 ⇒ false 原样下落）。
             int gof79Fired;
             if (TryExecuteStructuredGof79Keyword(ctx, carrier, keyword, chosen, out gof79Fired)) return gof79Fired;
@@ -351,6 +353,9 @@ namespace RuleEngine
             // 🆕 会话492 · 可组合原子引擎 v1（形状驱动、不认卡号）：既有 owner 全未命中后由它接；不归它管的返回 false 保持原返回值 0。
             int atomFired;
             if (TryExecuteStructuredAtomKeyword(ctx, carrier, keyword, chosen, out atomFired)) return atomFired;
+            // 会话512 续 · 通用触发帧注册表（trigger690 Teleport 等一次性兵种事件帧）：全部旧 owner 之后问新帧；不认领返回 false 保持原返回值 0。
+            int atomTriggerFrameFired;
+            if (AtomTriggerFramesTryExecuteKeyword(ctx, carrier, keyword, out atomTriggerFrameFired)) return atomTriggerFrameFired;
             return 0;
         }
 
@@ -358,6 +363,8 @@ namespace RuleEngine
         internal static int ExecuteStructuredPilotTrigger(BattleContext ctx, UnitState carrier, int triggerNumber, UnitState acting, UnitState target)
         {
             if (carrier == null) return 0;
+            int laReanimTrgFired;
+            if (TryExecuteLineAReanimateUnitTrigger(ctx, carrier, triggerNumber, acting, target, out laReanimTrgFired)) return laReanimTrgFired;
             // 🆕 会话479 · T10：trigger300 Mob 数值入口（同关键词路同一份形状闸/快照/计数）。
             int mob300Fired;
             if (TryExecuteStructuredMob300Trigger(ctx, carrier, triggerNumber, acting, target, out mob300Fired)) return mob300Fired;

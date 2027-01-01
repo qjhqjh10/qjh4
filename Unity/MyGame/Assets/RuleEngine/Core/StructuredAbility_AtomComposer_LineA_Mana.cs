@@ -21,13 +21,16 @@
 //          filledMana 才 `if (unusedMana(+0x4c) < totalMana) unusedMana++`。RefillOneMana（`:1-`）`if (unusedMana != totalMana) unusedMana++`（逐点）。
 //          psychicMana(+0x19) / plasmaMana(+0x1a) 全函数一次都不读（死位）。
 //       ⇒ 本 composer 封闭的资源分支（payload.Branch）：
-//          spirit-dominant / faith-dominant / quest-dominant：低位旗标（create/refill/更低位）原版既不读，随 truth 原样存档但不施加；
-//          energy create-only（create=1, refill=0, untilEot=0）：等价 AddNewMana(filled=false, untilEot=false)：上限 +amount、当前不动；
-//          energy refill-only（create=0, refill=1）：等价 RefillOneMana × amount（正常不变式 0≤当前≤上限 ⇒ 补到上限封顶）；untilEot 该支原版不读，但本形保守要求 0。
+//          spirit-dominant / faith-dominant / quest-dominant：低位旗标（create/refill/untilEot）原版既不读，随 truth 原样存档但不施加；
+//          energy create（create=1；refill∈{0,1}；untilEot∈{0,1} 全放开，🆕 会话511 manaprim/B542）：每点 AddNewMana(filledMana=refill, untilEndOfTurn=untilEot)
+//              · 上限（totalMana）必 +amount；refill=1 ⇒ 当前（unusedMana）在「当前 < 新上限」时也 +1（filled=true 同时抬当前与上限）；refill=0 ⇒ 当前不动；
+//              · untilEot=0 ⇒ 永久：进 Vars.ManaBonus，跨回合保留；untilEot=1 ⇒ 记 PlayerState.UntilEndOfTurnMana（限时槽，不进 ManaBonus），
+//                未到期时由 BeginTurnCore 的 + p.UntilEndOfTurnMana 带入（对方回合给的留到本方回合），于**持有方自己的回合末** ExpireUntilEndOfTurnMana 收回（上限逐点 −1 至 0、当前夹到新上限、槽清 0）。
+//                （Ghidra PlayerManager__AddNewMana.c:25-66 / OnTurnEnd.c:40-186 / ProcessManaBuff.c:45；见 EffectResolver.DoAddNewMana）
+//          energy refill-only（create=0, refill=1，untilEot∈{0,1}）：等价 RefillOneMana × amount（正常不变式 0≤当前≤上限 ⇒ 补到上限封顶）；untilEot 该支原版不读（RefillOneMana 全文无 +0x60）⇒ 惰性接受、不建槽。
 //       ⛔ Rejected（整卡不认领、零计数零状态）：manaBuff 缺席/全中性；manaAmount≤0（零空转；负数是 DestroyManaSlot/UseMana 第二循环，本固定正增量原子不做）；
-//          friendly/enemy 全 0；任一旗标非 0/1；untilEndOfTurn≠0（AddNewMana 要抬 untilEndOfTurnMana，本引擎未建模 ⇒ 不拿 DoEnergy 冒充）；
-//          psychicMana/plasmaMana≠0（原版不读=死位，未映射到任何资源 ⇒ 保守拒认）；普通法力 create+refill 同时置位（AddNewMana(filled=true) 要同时抬当前与上限，
-//          现有 B115 原语 DoEnergy 只抬上限 ⇒ 不归本形，交旧 lane）；create/refill 皆 0 且无 spirit/faith/quest（原版空转，无生效位）。
+//          friendly/enemy 全 0；任一旗标非 0/1；psychicMana/plasmaMana≠0（原版不读=死位，未映射到任何资源 ⇒ 保守拒认，仍冻结）；
+//          create/refill 皆 0 且无 spirit/faith/quest（原版空转，无生效位，untilEot 单独置位也无人读）。
 //   · 🆕 同行休眠残键（ca60 不读；照会话507 ca20/ca30 口径只入闸/投影、⛔ 绝不施加、不写 row.Dormant）：
 //       damage  ：中性 或 固定正等值 Normal vo0（既有 AtomBuiltinDormantDamageWhy；如 DA59 两行 damage 2）；
 //       heal    ：中性 或 固定正等值 vo0（既有 AtomBuiltinDormantHealWhy；如 DA41 lg1 heal 2）；
@@ -41,9 +44,9 @@
 //       truth playersAffected：ca60 不读；本形只收 {0,10,20}（现池 ca60 行只出现这三值），其余 Rejected。
 //   · 执行：⛔ 不另造扣加资源状态机。逐行直接转调既有唯一已验 ca60 行原语
 //       `RuleCore.RunManaBuffRowOfEnchantment(ctx, ec.Owner, carrier:null, ec.Card, rowSpec{Ab,Lg,Ca=60,Fm=0}, ec.By)`（EnchantmentExecutor_B115.cs；附魔模板/环境卡 ca60 同一实现）
-//       → `ProcessManaBuffForSide` → spirit/faith/quest：`DoFactionResource`；create-only：`DoEnergy`（MaxEnergy +n、Vars.AddManaBonus +n、当前不动）；refill-only：`DoRefill`（Min(Max,E+n)、不动上限）。
+//       → `ProcessManaBuffForSide` → spirit/faith/quest：`DoFactionResource`；create（含 refill/untilEot 任意 0/1）：`DoAddNewMana`（AddNewMana 逐点唯一原语：MaxEnergy+n；(refill=1 且 E<Max) Energy++；untilEot=0 才 Vars.AddManaBonus+n，=1 记 PlayerState.UntilEndOfTurnMana）；refill-only：`DoRefill`（Min(Max,E+n)、不动上限）。
 //       金额由原语从运行期投影 mb.ManaAmount × 1 取；运行期投影已在编译期逐格等于 truth（Drift 零半执行），故 = payload.Amount。
-//       本文件只做「truth 封闭形判定 + 运行期 mana 列核对 + 日志/独立计数」。0 RNG / 0 新存储 / 0 新到期器。
+//       本文件只做「truth 封闭形判定 + 运行期 mana 列核对 + 日志/独立计数」。0 RNG。新存储只有 `PlayerState.UntilEndOfTurnMana`（原版 +0x60 等价物）+ 到期钩 `RuleCore.ExpireUntilEndOfTurnMana`（EndTurnCore 同步段，复用既有回合末时机）。
 //   · 运行期投影列分派（会话509 最小接线）：内置帧原先对整卡任何 abilityMana 行直接 Drift（`AbilityManaBuffSole()!=null` 与逐行 `AbilityManaBuffAt!=null`）。
 //       现改由 AtomRowHandler.RuntimeManaProjectionWhy(pc) 行级钩统一核对：默认实现保持旧口径（非能量原子行 runtime mana 非空 ⇒ Drift）；
 //       本 handler 覆盖为「truth 该行 ca60 且 manaBuff 非中性 ⇔ runtime abilityMana(ai,li) 恰一行 11 格逐格相等」；缺失/多出/任一格不符 ⇒ Drift（内核整卡 false、零计数零状态零 RNG、不调原语）。
@@ -146,19 +149,16 @@ namespace RuleEngine
             if (!LineAManaIsFlag01(m.createMana) || !LineAManaIsFlag01(m.refillMana) || !LineAManaIsFlag01(m.untilEndOfTurn)) return "ca60 manaBuff createMana/refillMana/untilEndOfTurn=" + m.createMana + "/" + m.refillMana + "/" + m.untilEndOfTurn + "∉{0,1}";
             if (!LineAManaIsFlag01(m.psychicMana) || !LineAManaIsFlag01(m.plasmaMana) || !LineAManaIsFlag01(m.spiritStoneMana) || !LineAManaIsFlag01(m.faithMana) || !LineAManaIsFlag01(m.questPoints)) return "ca60 manaBuff psychic/plasma/spirit/faith/quest 旗标∉{0,1}";
             if (m.friendlyPlayer == 0 && m.enemyPlayer == 0) return "ca60 manaBuff friendlyPlayer=enemyPlayer=0（原版 ResolveManaBuff 两侧都不跑，无收件方）";
-            if (m.untilEndOfTurn != 0) return "ca60 manaBuff untilEndOfTurn=" + m.untilEndOfTurn + "≠0（AddNewMana 要抬 untilEndOfTurnMana，本引擎未建模 ⇒ 不归本形）";
+            // 🆕 会话511 · manaprim/B542：untilEndOfTurn 不再全局拒绝——原版只在普通法力 createMana≠0 支把它当 AddNewMana 第三实参读（ProcessManaBuff.c:45）；
+            // spirit/faith/quest 先判完即返回、refill-only 的 RefillOneMana 不读它 ⇒ 这些支里 untilEot 是惰性位，随 truth 存档、不施加、不建槽。
             if (m.psychicMana != 0 || m.plasmaMana != 0) return "ca60 manaBuff psychicMana/plasmaMana=" + m.psychicMana + "/" + m.plasmaMana + "≠0（原版 ProcessManaBuff 从不读=死位；未映射到任何资源原语 ⇒ 保守拒认）";
             string branch;
-            if (m.spiritStoneMana != 0) branch = LineAManaBranchSpirit;          // ① 原版最先判；create/refill/faith/quest 同置亦不读
-            else if (m.faithMana != 0) branch = LineAManaBranchFaith;            // ② 次判；create/refill/quest 同置亦不读
-            else if (m.questPoints != 0) branch = LineAManaBranchQuest;          // ③ 再次；create/refill 同置亦不读
-            else if (m.createMana != 0)
-            {
-                if (m.refillMana != 0) return "ca60 manaBuff createMana=1 ∧ refillMana=1（AddNewMana(filledMana=true) 须同时抬上限与当前；现有唯一原语 B115→DoEnergy 只抬上限 ⇒ 不等价，不归本形）";
-                branch = LineAManaBranchCreate;                                  // ④ create-only：AddNewMana(filled=false, untilEot=false)
-            }
-            else if (m.refillMana != 0) branch = LineAManaBranchRefill;          // ④ refill-only：RefillOneMana × amount
-            else return "ca60 manaBuff createMana=refillMana=0 且无 spirit/faith/quest（原版正常法力支空转，无生效位）";
+            if (m.spiritStoneMana != 0) branch = LineAManaBranchSpirit;          // ① 原版最先判；create/refill/faith/quest/untilEot 同置亦不读
+            else if (m.faithMana != 0) branch = LineAManaBranchFaith;            // ② 次判；create/refill/quest/untilEot 同置亦不读
+            else if (m.questPoints != 0) branch = LineAManaBranchQuest;          // ③ 再次；create/refill/untilEot 同置亦不读
+            else if (m.createMana != 0) branch = LineAManaBranchCreate;          // ④ create：AddNewMana(filledMana=refillMana, untilEndOfTurn=untilEot)，refill/untilEot 皆该支真实实参（0/1 均已封闭）
+            else if (m.refillMana != 0) branch = LineAManaBranchRefill;          // ④ refill-only：RefillOneMana × amount（不读 untilEot）
+            else return "ca60 manaBuff createMana=refillMana=0 且无 spirit/faith/quest（原版正常法力支空转，无生效位；untilEot 单独置位也无人读）";
             p.Amount = m.manaAmount; p.Friendly = m.friendlyPlayer; p.Enemy = m.enemyPlayer;
             p.Create = m.createMana; p.Refill = m.refillMana; p.UntilEot = m.untilEndOfTurn;
             p.Psychic = m.psychicMana; p.Plasma = m.plasmaMana; p.Spirit = m.spiritStoneMana; p.Faith = m.faithMana; p.Quest = m.questPoints;
@@ -282,8 +282,8 @@ namespace RuleEngine
                     else if (p.Branch == LineAManaBranchCreate) _atomRowComposerManaCreateSides += applied;
                     else if (p.Branch == LineAManaBranchRefill) _atomRowComposerManaRefillSides += applied;
                 }
-                ctx.Log(by + "：ca60 buffMana（LineA.BuffMana · 固定增量 " + p.Amount + " · friendly=" + p.Friendly + " enemy=" + p.Enemy + " create=" + p.Create + " refill=" + p.Refill + " spirit=" + p.Spirit + " faith=" + p.Faith + " quest=" + p.Quest
-                    + " → 生效支=" + p.Branch + "（原版 ProcessManaBuff 次序 spirit>faith>quest>create>refill；低位旗标不读）· 同行休眠残键 damage=" + p.DormantDamage + " heal=" + p.DormantHeal + " handBuff=" + p.DormantHandBuff + " buff=" + p.DormantBuff + " 只入闸/投影、⛔不施加）"
+                ctx.Log(by + "：ca60 buffMana（LineA.BuffMana · 固定增量 " + p.Amount + " · friendly=" + p.Friendly + " enemy=" + p.Enemy + " create=" + p.Create + " refill=" + p.Refill + " untilEot=" + p.UntilEot + " spirit=" + p.Spirit + " faith=" + p.Faith + " quest=" + p.Quest
+                    + " → 生效支=" + p.Branch + "（原版 ProcessManaBuff 次序 spirit>faith>quest>create>refill；低位旗标不读；create 支 refill=filledMana、untilEot=AddNewMana 第三实参）· 同行休眠残键 damage=" + p.DormantDamage + " heal=" + p.DormantHeal + " handBuff=" + p.DormantHandBuff + " buff=" + p.DormantBuff + " 只入闸/投影、⛔不施加）"
                     + " ⇒ 唯一原语 RunManaBuffRowOfEnchantment（B115）结算 " + applied + " 侧；施放方 seat=" + ec.Owner + "；计数[" + LineAManaCountersText() + "]");
                 return applied;
             }

@@ -106,6 +106,9 @@ public static class B522_AtomRowComposerLineB_Assert
     static bool OldZero(Kit a) { return a.OE == 0 && a.OA == 0 && a.OS == 0 && a.OB == 0 && a.OStep == 0 && a.OD == 0 && a.ODr == 0 && a.V21Runs == 0 && a.V21Steps == 0 && a.V21Hits == 0 && a.V21Declined == 0 && a.V21HealCalls == 0 && a.V21HealActual == 0 && a.V21Stat == 0 && a.V21Trait == 0; }
     static bool MineZero(Kit a) { return a.Runs == 0 && a.Steps == 0 && a.Hits == 0 && a.Declined == 0 && a.Drift == 0 && a.Heals == 0 && a.HealActual == 0 && a.StatHits == 0 && a.TraitHits == 0; }
     static bool AllZero(Kit a) { return MineZero(a) && OldZero(a); }
+
+    // 会话513 最小原位适配：s512 三线合并后，全池 Owns 只读扫描会问到的两张真卡 3a52026b…(Cadian Honour) 与 GOF38(Proper Killy) 形状可解但运行期投影不符 ⇒ 新帧如实记 Drift 各1（共 Drift=2，owns=false 不认领、零执行）。旧「全池扫描 Drift 必为0」期望过时；本 helper 钉：恰此已知边界 Drift=2、其余九计数及旧计数全零。
+    static bool KnownBoundaryDrift2Only(Kit a) { return a.Drift == 2 && a.Runs == 0 && a.Steps == 0 && a.Hits == 0 && a.Declined == 0 && a.Heals == 0 && a.HealActual == 0 && a.StatHits == 0 && a.TraitHits == 0 && OldZero(a); }
     static bool SameKit(Kit a, Kit b) { return a.Runs == b.Runs && a.Steps == b.Steps && a.Hits == b.Hits && a.Declined == b.Declined && a.Drift == b.Drift && a.Heals == b.Heals && a.HealActual == b.HealActual && a.StatHits == b.StatHits && a.TraitHits == b.TraitHits && OldSame(a, b); }
     static string Signed(int d) { return (d >= 0 ? "+" : "") + d; }
     static string KD(Kit b, Kit a) { return "runs" + Signed(a.Runs - b.Runs) + " steps" + Signed(a.Steps - b.Steps) + " hits" + Signed(a.Hits - b.Hits) + " declined" + Signed(a.Declined - b.Declined) + " drift" + Signed(a.Drift - b.Drift) + " heals" + Signed(a.Heals - b.Heals) + " healActual" + Signed(a.HealActual - b.HealActual) + " statHits" + Signed(a.StatHits - b.StatHits) + " traitHits" + Signed(a.TraitHits - b.TraitHits) + " oldSame=" + OldSame(a, b) + " old[exec" + Signed(a.OE - b.OE) + " applied" + Signed(a.OA - b.OA) + " v21runs" + Signed(a.V21Runs - b.V21Runs) + " v21hits" + Signed(a.V21Hits - b.V21Hits) + "]"; }
@@ -336,7 +339,7 @@ public static class B522_AtomRowComposerLineB_Assert
         // 会话506 最小原位适配：期望从 5 卡（原四卡+BL44）→ 6 卡（+SOR75）；仍为精确认领集合硬钉，条数与行为断言强度不变。
         // 会话507 最小原位适配：内置休眠残块闸使 UM54 进入「内置三原子可解码」全集并被 v23 认领 ⇒ 期望 6→7 卡（+UM54）。
         R.Ok(builtinClaimed.Count == 8 && string.Join(",", builtinClaimed.ToArray()) == string.Join(",", ClaimIdsSorted), "data.pool.builtinAtomUniverseClaimSet.exact.baseline4plusBL44plusSOR75", "n=" + builtinClaimed.Count + " ids=" + string.Join(",", builtinClaimed.ToArray()) + " universe=" + BuiltinUniverseIds.Length + " totalV23Claims=" + laneCount);
-        R.Ok(AllZero(Now()), "data.poolScan.noCountersNoDrift.excludedShapesSilent", KD(Now(), Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.poolScan.noCountersNoDrift.excludedShapesSilent", KD(Now(), Now()));
         // ② 原四卡仍在（regression：内置 ta30_chosen 不受线 B 新适配器影响）
         foreach (var id in BaselineIds)
         {
@@ -350,7 +353,7 @@ public static class B522_AtomRowComposerLineB_Assert
         bool bl44Owns = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(bl44);
         var b44snap = RuleCore.StructuredAtomRowComposerSnapshotForTest(bl44);
         R.Ok(bl44 != null && bl44Owns && b44snap != null && b44snap.Length == 1, "data.BL44.ownedByV23.snapshot1", "present=" + (bl44 != null) + " owns=" + bl44Owns + " snap=" + (b44snap == null ? -1 : b44snap.Length));
-        R.Ok(AllZero(Now()), "data.gateQueries.readonly.noCountersNoDrift", KD(Now(), Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.gateQueries.readonly.noCountersNoDrift", KD(Now(), Now()));
         if (bl44 == null || b44snap == null || b44snap.Length != 1) { ResetMine(); return; }
         // ④ BL44 快照逐格（truth 行序：row0 ta120 invulnerable PTS → row1 ta10 敌方部队 vulnerable 2 永久）
         var s = b44snap[0];
@@ -373,7 +376,7 @@ public static class B522_AtomRowComposerLineB_Assert
         R.Ok(cs0 != null && cs1 != null && cs0.TargetsAffected == 120 && cs0.FriendlyUnits == 0 && cs0.EnemyUnits == 0 && cs0.IncludeHero == 0 && cs0.IncludeMinions == 0 && cs0.MaxTargets == 0
             && cs1.TargetsAffected == 10 && cs1.EnemyUnits == 1 && cs1.FriendlyUnits == 0 && cs1.IncludeMinions == 1 && cs1.IncludeHero == 0 && cs1.IncludeRemnants == 0 && cs1.IncludeSelf == 0 && cs1.MaxTargets == 0 && cs1.KeywordFilter == 0 && cs1.TraitsFilter == 0 && cs0.FriendlyUnits == 0,
             "data.runtimeCriteria.BL44.row0ta120pure.row1ta10enemyMinionsOnly", "cs0=" + (cs0 == null ? "null" : (cs0.TargetsAffected + "/" + cs0.EnemyUnits)) + " cs1=" + (cs1 == null ? "null" : (cs1.TargetsAffected + "/e" + cs1.EnemyUnits + "/m" + cs1.IncludeMinions + "/h" + cs1.IncludeHero)));
-        R.Ok(AllZero(Now()), "data.snapshotReads.noCountersNoDrift", KD(Now(), Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.snapshotReads.noCountersNoDrift", KD(Now(), Now()));
 
         // ⑥ 旧 owner 不被抢：同形/邻近卡逐个 gate=false / 快照空；v23 计数 0、Drift 0、旧 _atomKit/v21 计数不变
         Kit k0 = Now(); int nPresent = 0; var bad = new List<string>();
@@ -387,7 +390,7 @@ public static class B522_AtomRowComposerLineB_Assert
             if (owns || !Empty(sn)) bad.Add(NotV23Probe[i] + "(owns=" + owns + ",snap=" + (sn == null ? -1 : sn.Length) + ")");
         }
         R.Ok(nPresent == NotV23Probe.Length && bad.Count == 0, "data.notStolen.allProbeCardsPresent.notOwnedByV23.emptySnapshot", "present=" + nPresent + "/" + NotV23Probe.Length + " bad=" + string.Join(";", bad.ToArray()));
-        R.Ok(AllZero(Now()) && SameKit(k0, Now()) && Drift == 0, "data.notStolen.zeroV23CountersZeroDrift.oldKitAndV21Unchanged", KD(k0, Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()) && SameKit(k0, Now()) && Drift == 2, "data.notStolen.zeroV23CountersOnlyKnownBoundaryDrift2.oldKitAndV21Unchanged", KD(k0, Now()));
         // ⑦ 旧 owner 谓词仍认领其本卡（v21 同形 ta10/ta120 对照；v6/v7/v10 旧 atom 编译面）
         var sor41 = Get(pool, "SOR41"); var sau54 = Get(pool, "SAU54"); var da50 = Get(pool, "DA50"); var sau44 = Get(pool, "SAU44"); var am50 = Get(pool, "AM50"); var tau73 = Get(pool, "TAU73");
         R.Ok(sor41 != null && sau54 != null && RuleCore.StructuredAtomOwnsHealBuffTacticForTest(sor41) && RuleCore.StructuredAtomOwnsHealBuffTacticForTest(sau54), "data.oldOwner.v21StillOwns.SOR41_SAU54.ta10_ta120SameShapeAsBL44", "SOR41/SAU54");
@@ -396,16 +399,16 @@ public static class B522_AtomRowComposerLineB_Assert
         bool tau73Owned = tau73 != null && (RuleCore.StructuredAtomOwnsBuffOnlyTacticForTest(tau73) || RuleCore.StructuredAtomOwnsTimedBuffTacticForTest(tau73));
         bool am50Owned = am50 != null && (RuleCore.StructuredAtomOwnsBuffOnlyTacticForTest(am50) || RuleCore.StructuredAtomOwnsTimedBuffTacticForTest(am50));
         R.Ok(da50Owned && sau44Owned && tau73Owned && am50Owned, "data.oldOwner.v6v7BuffOnlyOrTimedStillOwns.DA50_SAU44_TAU73_AM50", "DA50=" + da50Owned + " SAU44=" + sau44Owned + " TAU73=" + tau73Owned + " AM50=" + am50Owned);
-        R.Ok(AllZero(Now()), "data.oldOwnerPredicates.noV23Counters", KD(Now(), Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.oldOwnerPredicates.noV23Counters", KD(Now(), Now()));
         // ⑧ 邻形事实（会话506 最小原位适配；会话508 更新）：SOR75（cond243 isPraying）与 SOR46（ta90 + cond40 damaged，线 B ta90 适配器）现均由 v23 自然认领（各快照恰 1 条，零 Drift）。
         var sor75 = Get(pool, IdSor75); var sor46 = Get(pool, IdSor46); int d0 = Drift;
         bool o75 = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(sor75); bool o46 = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(sor46);
         var sn75 = RuleCore.StructuredAtomRowComposerSnapshotForTest(sor75); var sn46 = RuleCore.StructuredAtomRowComposerSnapshotForTest(sor46);
         R.Ok(sor75 != null && sor46 != null && o75 && o46 && Drift - d0 == 0 && sn75 != null && sn75.Length == 1 && sn75[0].StepKinds != null && string.Join("/", sn75[0].StepKinds) == "AddTrait/Heal" && sn46 != null && sn46.Length == 1 && sn46[0].StepKinds != null && string.Join("/", sn46[0].StepKinds) == "AddTrait/AddTrait",
             "data.neighbors.SOR75_conditions243.nowClaimed_addTraitHeal_snapshot1.SOR46_ta90conditions40.nowClaimed_addTraitAddTrait_snapshot1.zeroDrift", "SOR75 owns=" + o75 + " snapshot=" + (sn75 == null ? -1 : sn75.Length) + " SOR46 owns=" + o46 + " snapshot=" + (sn46 == null ? -1 : sn46.Length) + " driftDelta=" + (Drift - d0));
-        R.Ok(AllZero(Now()), "data.unstartedNeighbors.zeroCountersZeroDrift", KD(Now(), Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.unstartedNeighbors.zeroCountersZeroDrift", KD(Now(), Now()));
         R.Ok(!RuleCore.StructuredAtomOwnsRowComposerTacticForTest(null) && Empty(RuleCore.StructuredAtomRowComposerSnapshotForTest(null)), "data.nullCard.rejected.emptySnapshot", "ok");
-        R.Ok(AllZero(Now()), "data.end.zeroCountersZeroDrift", KD(Now(), Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.end.zeroCountersZeroDrift", KD(Now(), Now()));
         ResetMine();
     }
 
@@ -655,7 +658,8 @@ public static class B522_AtomRowComposerLineB_Assert
         // ② 帧级/内置 handler 级封闭（线 B 未改，但新卡同样受其保护）：整卡静默拒认
         TruthDriftCase(R, pool, "BL44.cardType20to10", IdBl44, false, delegate(CardAbilitiesTruth.CardDto tc) { var o = tc.cardType; tc.cardType = 10; return delegate { tc.cardType = o; }; });
         TruthDriftCase(R, pool, "BL44.trigger0to1", IdBl44, false, delegate(CardAbilitiesTruth.CardDto tc) { var o = tc.abilities[0].trigger; tc.abilities[0].trigger = 1; return delegate { tc.abilities[0].trigger = o; }; });
-        TruthDriftCase(R, pool, "BL44.logicRowRemoved", IdBl44, false, delegate(CardAbilitiesTruth.CardDto tc) { var o = tc.abilities[0].logic; tc.abilities[0].logic = new[] { o[1] }; return delegate { tc.abilities[0].logic = o; }; });
+        // 会话513 最小原位适配：BL44 truth 去掉 row0 只剩 row1 后由新帧形状接受但运行期投影不符 ⇒ 实测 Drift 恰+1、仍 NotOwned 零执行零状态零旧计数、还原恢复（原「静默拒零 Drift」过时，按同函数 drift 口径改 expectDrift=true）。
+        TruthDriftCase(R, pool, "BL44.logicRowRemoved_truthOnlyRuntimeProjectionMismatch_drift", IdBl44, true, delegate(CardAbilitiesTruth.CardDto tc) { var o = tc.abilities[0].logic; tc.abilities[0].logic = new[] { o[1] }; return delegate { tc.abilities[0].logic = o; }; });
         TruthDriftCase(R, pool, "BL44.row0.buffTrait310to311_unmapped", IdBl44, false, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[0].buff; var o = b.trait; b.trait = 311; return delegate { b.trait = o; }; });
         TruthDriftCase(R, pool, "BL44.row0.buffTrait310toBecomesPermanent_runtimeMismatch", IdBl44, true, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[0].buff; var o = b.untilPlayerTurnStart; b.untilPlayerTurnStart = 0; return delegate { b.untilPlayerTurnStart = o; }; });
         TruthDriftCase(R, pool, "BL44.row1.buffTrait480value2to3_stillValued", IdBl44, true, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[1].buff; var o = b.traitValue; b.traitValue = 3; return delegate { b.traitValue = o; }; });

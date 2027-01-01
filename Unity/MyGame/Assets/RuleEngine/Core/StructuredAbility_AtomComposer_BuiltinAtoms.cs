@@ -67,13 +67,23 @@ namespace RuleEngine
             return null;
         }
 
-        /// <summary>活动 AddStats(bt1) 解码：固定 vo0 非负且至少一项>0 的增量、无 trait/cost/random/旗标/文本/附魔；时限 永久/EOT/PTS。返回 null=吻合。</summary>
-        static string AtomRowComposerDecodeAddStats(CardAbilitiesTruth.BuffDto b, out int melee, out int ranged, out int armour, out int health, out int expiry)
+        /// <summary>活动 AddStats(bt1) 解码：固定 vo0 非负且至少一项>0 的增量、无 trait/cost/random/旗标/文本/附魔；时限 永久/EOT/PTS。返回 null=吻合。
+        /// 🆕 会话511 · 闸 I：只有内置 ca30 主动行显式传 `activeRow=true` 时，`doNotStack` 才交独立闸 `AtomGateStackCriteria.EvaluateDoNotStackBuff`：
+        ///   仅 bt1 ∧ doNotStack==1（原版 AddEffect.c:376 跳过合并、新记录 List.Add、增量照常全额施加；AddStatMod 从不合并按条独立 ⇒ 等价）可放行，其余旗标仍须中性；
+        ///   doNotStack==0 走原 `AtomCodex145BuffOtherFieldsZero` 逐字旧路。默认 `activeRow=false`：ca20 休眠 buff 残形与线 C 付费 ca40 buffSelf 行都不放开，保持旧严格中性集合
+        ///   （线 C 付费帧的运行期投影不审计 abilityBuffs.DoNotStack，本轮不把该形状接到那里）。</summary>
+        static string AtomRowComposerDecodeAddStats(CardAbilitiesTruth.BuffDto b, out int melee, out int ranged, out int armour, out int health, out int expiry, bool activeRow = false)
         {
             melee = ranged = armour = health = 0; expiry = TbPerm;
             if (b == null) return "buff 缺席";
             if (b.buffType != 1) return "buffType=" + b.buffType + "≠1(addStats)";
-            if (!AtomCodex145BuffOtherFieldsZero(b)) return "bt1 夹带旗标/文本/附魔（permanentBuff/doNotStack/extrinsic/markOfChaos/…/effectText/enchantment 须全中性）";
+            if (b.doNotStack != 0 && activeRow)
+            {
+                var dns = AtomGateStackCriteria.EvaluateDoNotStackBuff(b);
+                if (!dns.Passed) return "bt1 doNotStack 闸未放行（" + dns.Code + "：" + dns.Reason + "）";
+                if (!AtomGateStackCriteria.BuffOtherFieldsNeutralExceptDoNotStack(b)) return "bt1 夹带旗标/文本/附魔（permanentBuff/extrinsic/markOfChaos/…/effectText/enchantment 须全中性；doNotStack 已由闸 I 单独放行）";
+            }
+            else if (!AtomCodex145BuffOtherFieldsZero(b)) return "bt1 夹带旗标/文本/附魔（permanentBuff/doNotStack/extrinsic/markOfChaos/…/effectText/enchantment 须全中性）";
             if (b.trait != 0 || b.traitValue != 0) return "bt1 活动行夹带 trait/traitValue";
             if (b.meleeAttackValueOptions != 0 || b.rangeAttackValueOptions != 0 || b.armourValueOptions != 0 || b.healthValueOptions != 0) return "bt1 动态取值选项≠0（只收固定值）";
             if (b.costChange != 0 || b.costValueOptions != 0 || b.randomValueChange != 0) return "bt1 夹带 cost/random";
@@ -117,7 +127,7 @@ namespace RuleEngine
             if (b == null) return "buff 缺席";
             if (b.buffType == 1)
             {
-                int dm, dr, da, dh, dex; string w = AtomRowComposerDecodeAddStats(b, out dm, out dr, out da, out dh, out dex);
+                int dm, dr, da, dh, dex; string w = AtomRowComposerDecodeAddStats(b, out dm, out dr, out da, out dh, out dex, false);   // 会话511：休眠残形不接 doNotStack 闸（保持旧严格中性集合）
                 if (w != null) return "ca20 休眠 buff(bt1) 不在封闭残形：" + w;
                 buffType = 1; melee = dm; ranged = dr; armour = da; health = dh; expiry = dex; return null;
             }
@@ -413,7 +423,7 @@ namespace RuleEngine
                 if (hw != null) { why = hw; return AtomRowDecodeOutcome.Rejected; }
                 var b = lg.buff;
                 if (b.buffType != 1) return AtomRowDecodeOutcome.NotMine;   // bt1 归本 handler；其它 buffType 交后续 handler（bt3 → AddTrait）
-                int m, r, a, hp, ex; string dw = AtomRowComposerDecodeAddStats(b, out m, out r, out a, out hp, out ex);
+                int m, r, a, hp, ex; string dw = AtomRowComposerDecodeAddStats(b, out m, out r, out a, out hp, out ex, true);   // 会话511 · 闸 I：仅此内置 ca30 active AddStats 行接 doNotStack bt1 封闭放行
                 if (dw != null) { why = "buffOthers " + dw; return AtomRowDecodeOutcome.Rejected; }
                 if (dc.Target == null || dc.Target.Subject != AtomRowTargetSubject.Unit) { why = "ca30 buffOthers addStats 只收单位目标行（当前目标适配器 " + (dc.Target != null ? dc.Target.Shape : "null") + "）"; return AtomRowDecodeOutcome.Rejected; }
                 var c = lg.targetCriteria;

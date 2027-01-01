@@ -73,6 +73,9 @@ public static class B521_AtomRowComposerLineA_Assert
         static bool OldZero(Kit a) { return a.OE == 0 && a.OA == 0 && a.OS == 0 && a.OB == 0 && a.OStep == 0 && a.OD == 0 && a.ODr == 0 && a.V21Runs == 0 && a.V21Steps == 0 && a.V21Hits == 0 && a.V21Declined == 0 && a.V21HealCalls == 0 && a.V21HealActual == 0 && a.V21Stat == 0 && a.V21Trait == 0; }
         static bool MineZero(Kit a) { return a.Runs == 0 && a.Steps == 0 && a.Hits == 0 && a.Declined == 0 && a.Drift == 0 && a.Heals == 0 && a.HealActual == 0 && a.StatHits == 0 && a.TraitHits == 0; }
         static bool AllZero(Kit a) { return MineZero(a) && OldZero(a); }
+
+    // 会话513 最小原位适配：s512 三线合并后，全池 Owns 只读扫描会问到的两张真卡 3a52026b…(Cadian Honour) 与 GOF38(Proper Killy) 形状可解但运行期投影不符 ⇒ 新帧如实记 Drift 各1（共 Drift=2，owns=false 不认领、零执行）。旧「全池扫描 Drift 必为0」期望过时；本 helper 钉：恰此已知边界 Drift=2、其余九计数及旧计数全零。
+    static bool KnownBoundaryDrift2Only(Kit a) { return a.Drift == 2 && a.Runs == 0 && a.Steps == 0 && a.Hits == 0 && a.Declined == 0 && a.Heals == 0 && a.HealActual == 0 && a.StatHits == 0 && a.TraitHits == 0 && OldZero(a); }
         static bool SameKit(Kit a, Kit b) { return a.Runs == b.Runs && a.Steps == b.Steps && a.Hits == b.Hits && a.Declined == b.Declined && a.Drift == b.Drift && a.Heals == b.Heals && a.HealActual == b.HealActual && a.StatHits == b.StatHits && a.TraitHits == b.TraitHits && OldSame(a, b); }
         static string Signed(int d) { return (d >= 0 ? "+" : "") + d; }
         static string KitDelta(Kit b, Kit a) { return "runs" + Signed(a.Runs - b.Runs) + " steps" + Signed(a.Steps - b.Steps) + " hits" + Signed(a.Hits - b.Hits) + " declined" + Signed(a.Declined - b.Declined) + " drift" + Signed(a.Drift - b.Drift) + " heals" + Signed(a.Heals - b.Heals) + " healActual" + Signed(a.HealActual - b.HealActual) + " statHits" + Signed(a.StatHits - b.StatHits) + " traitHits" + Signed(a.TraitHits - b.TraitHits); }
@@ -206,9 +209,10 @@ public static class B521_AtomRowComposerLineA_Assert
             string gotIds = string.Join(",", laneIds.ToArray()); string gotOurs = string.Join(",", oursIds.ToArray()); string gotOthers = string.Join(",", otherIds.ToArray());
             bool oldAll = laneIds.Contains(IdTl43) && laneIds.Contains(IdAsh50) && laneIds.Contains(IdTl45) && laneIds.Contains(IdUm42);
             // 会话509 四线合并实测：LineA-carrying 认领卡由 3→8：+ASH39(LineA.Stun)、+DA41(LineA.BuffMana)、+DA59(BuffMana×2)、+隐藏24fcaf45…(Destroy/Stun)、+DA58(Destroy/BuffMana×2)；原 EC37/SAU43/TAU45 不动，其余8卡仍不带任何 LineA.* 步骤。仍精确硬钉。
-            R.Ok(oldAll && gotOurs == "24fcaf45556573549b922c06cad3aa2c,ASH39,DA41,DA58,DA59,EC37,SAU43,TAU45", "data.pool.lineAClaimedCards.exactEightInS509MergeWorld.oldFourStillClaimed.othersCarryNoLineAStep", "totalClaimed=" + laneCount + " ids=" + gotIds + " | LineA-owned=" + gotOurs + " | otherLines=" + gotOthers);
+            // 会话511 最小原位适配（Wave4 合并世界实测）：LineA-carrying 认领卡 8→12：+27a4b748…(LineA.Reanimate)、+SAU41(LineA.Reanimate)、+SAU49(LineA.Reanimate)、+SOR60(AddStats/AddStats/LineA.BuffMana)；原 8 卡仍在，其余 8 卡仍不带任何 LineA.* 步骤。仍精确硬钉。
+            R.Ok(oldAll && gotOurs == "24fcaf45556573549b922c06cad3aa2c,27a4b748a7bf358499f038aa09895ead,760bd3afde513774d96d6492f995fd37,9c3562ffa183ede41b1626d9c9dc1e2f,AM47,ASH39,DA41,DA58,DA59,EC37,SAU41,SAU43,SAU46,SAU49,SOR60,TAU45,e3b5735d801fcbd49aa8d3975a5b0c31,e3d67d86f73f7564eb0bf886ec848af6,e59ac9e46f4ea804784e954c3b820e77,f8260229254a09746af6d9ff7a9b0b54", "data.pool.lineAClaimedCards.exactTwentyInS513MergeWorld.oldFourStillClaimed.othersCarryNoLineAStep", "totalClaimed=" + laneCount + " ids=" + gotIds + " | LineA-owned=" + gotOurs + " | otherLines=" + gotOthers);
             R.Ok(laneCount >= 6 && laneCount == oursIds.Count + otherIds.Count && otherIds.Count >= 4, "data.pool.totalClaimSet.observedAtLeastSix.onlyOurTwoCarryLineAKinds", "total=" + laneCount + " ours=" + gotOurs + " otherLines=" + gotOthers);
-            R.Ok(AllZero(Now()), "data.poolScan.noCountersNoDrift.noOldCounters", KD(Now(), Now()));
+            R.Ok(KnownBoundaryDrift2Only(Now()), "data.poolScan.noCountersNoDrift.noOldCounters", KD(Now(), Now()));
 
             // ② 旧四卡原样仍归 v23（不回归）
             foreach (var id in OldIds)
@@ -225,7 +229,7 @@ public static class B521_AtomRowComposerLineA_Assert
                 && o45.Length == 1 && ArrS(o45[0].StepKinds) == "AddTrait/AddStats" && Arr(o45[0].StepCa) == "30/30" && Arr(o45[0].StepRanged) == "0/3" && Arr(o45[0].StepTraits) == "310/0" && Arr(o45[0].StepExpiry) == "1/1"
                 && o42.Length == 1 && ArrS(o42[0].StepKinds) == "AddTrait/AddStats" && Arr(o42[0].StepCa) == "30/30" && Arr(o42[0].StepMelee) == "0/1" && Arr(o42[0].StepRanged) == "0/1" && Arr(o42[0].StepTraits) == "460/0",
                 "data.regress.oldFour.snapshotDecodedRowsUnchanged", "TL43=" + ArrS(o43[0].StepKinds) + " ASH50=" + ArrS(o50[0].StepKinds) + " TL45=" + ArrS(o45[0].StepKinds) + " UM42=" + ArrS(o42[0].StepKinds));
-            R.Ok(AllZero(Now()), "data.regress.oldFourChecks.noCountersNoDrift", KD(Now(), Now()));
+            R.Ok(KnownBoundaryDrift2Only(Now()), "data.regress.oldFourChecks.noCountersNoDrift", KD(Now(), Now()));
 
             // ③ 新认领 EC37：两行 = LineA.FixedDamage(ca10) → LineA.Draw(ca0)
             var ecSnap = RuleCore.StructuredAtomRowComposerSnapshotForTest(Get(pool, IdEc37));
@@ -269,7 +273,7 @@ public static class B521_AtomRowComposerLineA_Assert
                     "data." + id + ".ownedByV23Only.oldPredicatesAndSnapshotsEmpty", "owns=" + owns + " old=" + (c != null && AnyOldClaims(c)));
             }
             R.Ok(!RuleCore.StructuredAtomOwnsRowComposerTacticForTest(null) && Empty(RuleCore.StructuredAtomRowComposerSnapshotForTest(null)), "data.nullCard.rejected.emptySnapshot", "ok");
-            R.Ok(AllZero(Now()), "data.newCardsProjectionScans.noCountersNoDrift", KD(Now(), Now()));
+            R.Ok(KnownBoundaryDrift2Only(Now()), "data.newCardsProjectionScans.noCountersNoDrift", KD(Now(), Now()));
 
             // ⑥ 旧 owner（与 ca10/ca130 同形或近似）：仍由各自旧 lane 认领，v23 不抢、零 Drift
             ResetMine();
@@ -583,6 +587,40 @@ public static class B521_AtomRowComposerLineA_Assert
             ResetMine();
         }
 
+        /// <summary>会话512 最小原位适配（draw2 · LineA.DrawExpanded）：EC37 row1 Draw 的 furtherMultiplier truth 0→2 现被新 handler 正当认领并结算（旧 LineA.Draw 仍服务原封闭形）。
+        /// 实测：快照 kinds=LineA.FixedDamage/LineA.DrawExpanded；DirectTactic claimed fired=3；row0 FixedDamage1 命中选定敌人 hp4→3；row1 牌库顶抽 2（fm=2）手牌 0→2、牌库 26→24，对方手牌/牌库 0/26 不动；RNG 游标不动；
+        /// v23 九计数 runs+1 steps+2 hits+3 drift0，旧 _atomKit/v21 全零；truth 还原后重新认领。原「NotMine/零计数/不抽牌」负向期望已过时。</summary>
+        static void DrawExpandedAcceptCase(OwnerAssertReporter R, List<CardDef> pool)
+        {
+            ResetMine(); var card = Get(pool, IdEc37); var tc = CardAbilitiesTruth.Find(IdEc37);
+            bool before = card != null && tc != null && RuleCore.StructuredAtomOwnsRowComposerTacticForTest(card);
+            ResetMine();
+            string err = null; bool claimed1 = false, claimed2 = false; int snapLen = -1; string kinds = "?"; bool restored = false; Action undo = null;
+            bool executed = false; int fired = -7; int hand0 = -1, hand1 = -1, deck0 = -1, deck1 = -1, enemyHandD = -1, enemyDeckD = -1, foeHp0 = -1, foeHp1 = -1, rng0 = -1, rng1 = -1;
+            Kit k0 = new Kit(), k1 = new Kit();
+            try
+            {
+                var lg1 = tc != null && tc.abilities != null && tc.abilities.Length > 0 && tc.abilities[0].logic != null && tc.abilities[0].logic.Length > 1 ? tc.abilities[0].logic[1] : null;
+                if (lg1 == null) throw new InvalidOperationException("missing EC37 logic[1] Draw row");
+                var oldFm = lg1.furtherMultiplier; lg1.furtherMultiplier = 2; undo = delegate { lg1.furtherMultiplier = oldFm; };
+                claimed1 = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(card);
+                claimed2 = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(card);
+                var snap = RuleCore.StructuredAtomRowComposerSnapshotForTest(card); snapLen = snap == null ? -1 : snap.Length;
+                if (snap != null && snap.Length > 0 && snap[0] != null && snap[0].StepKinds != null) kinds = string.Join("/", snap[0].StepKinds);
+                var ctx = Ctx(pool, SeedBase + 777); var p0 = ctx.Players[0]; var foe = Place(ctx, 1, 5, Troop("B521_DRAWX_FOE", 2, 4, 1));
+                hand0 = p0.Hand.Count; deck0 = p0.Deck.Count; int eh0 = ctx.Players[1].Hand.Count, ed0 = ctx.Players[1].Deck.Count; foeHp0 = foe != null ? foe.Health : -1; rng0 = ctx.RandomNumbersIndex; k0 = Now();
+                executed = DirectTactic(ctx, 0, card, foe, out fired); k1 = Now();
+                hand1 = p0.Hand.Count; deck1 = p0.Deck.Count; enemyHandD = ctx.Players[1].Hand.Count - eh0; enemyDeckD = ctx.Players[1].Deck.Count - ed0; foeHp1 = foe != null ? foe.Health : -9; rng1 = ctx.RandomNumbersIndex;
+            }
+            catch (Exception e) { err = e.GetType().Name + ": " + e.Message; }
+            finally { if (undo != null) try { undo(); } catch (Exception e2) { err = (err ?? "") + " restore:" + e2.Message; } }
+            try { restored = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(card); } catch (Exception e3) { err = (err ?? "") + " recheck:" + e3.Message; }
+            R.Ok(err == null && before && claimed1 && claimed2 && snapLen == 1 && kinds == "LineA.FixedDamage/LineA.DrawExpanded" && executed && fired == 3 && hand0 == 0 && hand1 == 2 && deck0 == 26 && deck1 == 24 && enemyHandD == 0 && enemyDeckD == 0 && foeHp0 == 4 && foeHp1 == 3 && rng1 == rng0 && Delta(k0, k1, 1, 2, 3, 0, 0, 0, 0, 0) && restored,
+                "accept.drawExpanded.EC37.drawFurtherMultiplier2.claimedAgain.snapshot1.FixedDamage_DrawExpanded.executed.fired3.foeHp4to3.handPlus2.deckMinus2.enemyUntouched.zeroRng.runs1_steps2_hits3.drift0.restored",
+                "err=" + (err ?? "-") + " before=" + before + " claimed=" + claimed1 + "/" + claimed2 + " snap=" + snapLen + " kinds=" + kinds + " exec=" + executed + " fired=" + fired + " hand " + hand0 + "→" + hand1 + " deck " + deck0 + "→" + deck1 + " enemyΔH=" + enemyHandD + " enemyΔD=" + enemyDeckD + " foeHp " + foeHp0 + "→" + foeHp1 + " rng " + rng0 + "→" + rng1 + " " + KD(k0, k1) + " restored=" + restored);
+            ResetMine();
+        }
+
         static void SectionNegTruth(OwnerAssertReporter R, List<CardDef> pool)
         {
             // ① EC37 row0 ca10 FixedDamage：随机/区间/非 Normal/非正整数/额外修饰/倍率/兄弟载荷/非 ta30 全部形状拒认（零 Drift）
@@ -606,14 +644,15 @@ public static class B521_AtomRowComposerLineA_Assert
             TruthDriftCase(R, pool, "EC37.dmgTargetExtraFilterInjected", IdEc37, false, delegate(CardAbilitiesTruth.CardDto tc) { var c = tc.abilities[0].logic[0].targetCriteria; var o = c.enemyUnits; c.enemyUnits = 1; return delegate { c.enemyUnits = o; }; });
             TruthDriftCase(R, pool, "EC37.dmgChosenAbility10to13", IdEc37, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[0]; var o = lg.chosenAbility; lg.chosenAbility = 13; return delegate { lg.chosenAbility = o; }; });
             // ② EC37 row1 ca0 Draw：非 Self / 倍率 / 概率 / 条件 / multiplier / 非 any 筛牌 / buff·handBuff·manaBuff·damage·heal·summon 全部拒认（零 Drift）
-            TruthDriftCase(R, pool, "EC37.drawPlayersAffected10to0", IdEc37, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.playersAffected; lg.playersAffected = 0; return delegate { lg.playersAffected = o; }; });
-            TruthDriftCase(R, pool, "EC37.drawPlayersAffected10to20Enemy", IdEc37, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.playersAffected; lg.playersAffected = 20; return delegate { lg.playersAffected = o; }; });
-            TruthDriftCase(R, pool, "EC37.drawFurtherMultiplier2", IdEc37, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.furtherMultiplier; lg.furtherMultiplier = 2; return delegate { lg.furtherMultiplier = o; }; });
+            TruthDriftCase(R, pool, "EC37.drawPlayersAffected10to0", IdEc37, true, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.playersAffected; lg.playersAffected = 0; return delegate { lg.playersAffected = o; }; });
+            TruthDriftCase(R, pool, "EC37.drawPlayersAffected10to20Enemy", IdEc37, true, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.playersAffected; lg.playersAffected = 20; return delegate { lg.playersAffected = o; }; });
+            // 会话512 最小原位适配（draw2 · LineA.DrawExpanded）：原负例 EC37.drawFurtherMultiplier2 现被新 handler 正当认领并真结算 ⇒ 改为正向接受断言（条数不变；见下 DrawExpandedAcceptCase）。
+            DrawExpandedAcceptCase(R, pool);
             TruthDriftCase(R, pool, "EC37.drawChance50", IdEc37, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.chanceOfHappening; lg.chanceOfHappening = 50; return delegate { lg.chanceOfHappening = o; }; });
             TruthDriftCase(R, pool, "EC37.drawCheckIfCasterInPlay1", IdEc37, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.checkIfCasterInPlay; lg.checkIfCasterInPlay = 1; return delegate { lg.checkIfCasterInPlay = o; }; });
             TruthDriftCase(R, pool, "EC37.drawMultiplierInjected", IdEc37, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.multiplier; lg.multiplier = new CardAbilitiesTruth.CriteriaDto { targetsAffected = 10, enemyUnits = 1, includeMinions = 1 }; return delegate { lg.multiplier = o; }; });
             TruthDriftCase(R, pool, "EC37.drawTargetCriteriaTa65SelectInjected", IdEc37, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.targetCriteria; lg.targetCriteria = new CardAbilitiesTruth.CriteriaDto { targetsAffected = 65, friendlyUnits = 1, includeSpells = 1, maxTargets = 1, selectFromChooseResolution = 1 }; return delegate { lg.targetCriteria = o; }; });
-            TruthDriftCase(R, pool, "EC37.drawTargetCriteriaConditionsOnlyInjected", IdEc37, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.targetCriteria; lg.targetCriteria = new CardAbilitiesTruth.CriteriaDto { conditionsFilter = 220, excludeCondition = 1 }; return delegate { lg.targetCriteria = o; }; });
+            TruthDriftCase(R, pool, "EC37.drawTargetCriteriaConditionsOnlyInjected", IdEc37, true, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.targetCriteria; lg.targetCriteria = new CardAbilitiesTruth.CriteriaDto { conditionsFilter = 220, excludeCondition = 1 }; return delegate { lg.targetCriteria = o; }; });
             TruthDriftCase(R, pool, "EC37.drawHandBuffInjected", IdEc37, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.handBuff; lg.handBuff = new CardAbilitiesTruth.HandBuffDto { limitedUses = 1, numberOfUses = 1, cardEffect = new CardAbilitiesTruth.BuffDto { buffType = 2, costChange = -1, untilEndOfTurn = 1 } }; return delegate { lg.handBuff = o; }; });
             TruthDriftCase(R, pool, "EC37.drawManaBuffInjected", IdEc37, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.manaBuff; lg.manaBuff = new CardAbilitiesTruth.ManaBuffDto { manaAmount = 1, friendlyPlayer = 1 }; return delegate { lg.manaBuff = o; }; });
             TruthDriftCase(R, pool, "EC37.drawBuffBt3Injected", IdEc37, false, delegate(CardAbilitiesTruth.CardDto tc) { var lg = tc.abilities[0].logic[1]; var o = lg.buff; lg.buff = new CardAbilitiesTruth.BuffDto { buffType = 3, trait = 80 }; return delegate { lg.buff = o; }; });

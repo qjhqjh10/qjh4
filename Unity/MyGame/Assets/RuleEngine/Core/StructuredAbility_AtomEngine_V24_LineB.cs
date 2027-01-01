@@ -35,6 +35,11 @@ namespace RuleEngine
             AtomComposerRegisterTargetAdapter(LineBTa90TargetIfMeetsCriteriaAdapter.Instance);   // Shape = "ta90_target_if_meets_criteria"
             // ta110 adjacentToTargetIfMeetsCriteria：以 Chosen 为锚 → MobEvent300Rules.AdjacentUnits 原序（不含锚点）→ Matches → Resolver 尾段裁剪（随机档 CommitRandom）。
             AtomComposerRegisterTargetAdapter(LineBTa110AdjacentToChosenAdapter.Instance);       // Shape = "ta110_adjacent_to_chosen"
+            // 会话511 · Wave4 · 目标面 II（模块 StructuredAbility_AtomComposer_LineB_TargetsII.cs）：督军相邻族（GetTargets.c:1061-1080）
+            // ta113 adjacentToFriendlyWarlordIfMeetsCriteria：CasterSeat 侧督军两翼首员原序 → 唯一 Matches → Resolver 尾段裁剪。
+            AtomComposerRegisterTargetAdapter(LineBTa113AdjacentToFriendlyWarlordAdapter.Instance);   // Shape = "ta113_adjacent_to_friendly_warlord"
+            // ta115 adjacentToEnemyWarlordIfMeetsCriteria：对方督军两翼首员原序 → 同一 Matches → 同一裁剪。
+            AtomComposerRegisterTargetAdapter(LineBTa115AdjacentToEnemyWarlordAdapter.Instance);     // Shape = "ta115_adjacent_to_enemy_warlord"
             // ta20 self 不注册：内置 handler 只认 ca20/ca30，且战术正文无在场 UnitState thisCard（详见模块头注）。
         }
     }

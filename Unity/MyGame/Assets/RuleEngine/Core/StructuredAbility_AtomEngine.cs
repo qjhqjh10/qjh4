@@ -1207,6 +1207,8 @@ namespace RuleEngine
         internal static bool StructuredAtomHandlesKeyword(BattleContext ctx, UnitState carrier, string keyword, UnitState chosen)
         {
             if (ctx == null || carrier == null || carrier.Card == null) return false;
+            // 会话512 续作 · 线 reanimate：部队 Rally(trigger0)/调度关键词(ca320 sibling) 的 ca430 封闭形先问 LineA.Reanimate 部队入口。
+            if (LineAReanimateHandlesUnitKeyword(carrier.Card, keyword)) return true;
             // v22：EC19 Threnodic Noise Marine 整卡 lane（仅事实表 EC19 × ecstasy；事实快筛先于 v20/v17/v16/v19/v15/v13/通用绑定；
             //   truth 漂移静默 false 零计数零 Drift，运行期投影漂移只记一次 Drift 并直接交回旧路，⛔ 不再落其它 Atom 路重复编译）。
             if (AtomEc19RequestEntry(carrier.Card, keyword) != null)
@@ -1379,6 +1381,8 @@ namespace RuleEngine
                 if (_atomKit.DriftRejects == oldAtomDriftBeforeV23 && TryExecuteStructuredChoiceCa100Tactic(ctx, owner, card, chosen, out fired)) return true;
                 // 会话509 · D2b：ca70/ca100 动态池纯随机（普通战术正文 trigger0；旧 v1–v23/D2a 全部未认领且旧 Drift 未增才尝试；独立计数 _choiceDynKit）。
                 if (_atomKit.DriftRejects == oldAtomDriftBeforeV23 && TryExecuteStructuredChoiceDynamicPoolTactic(ctx, owner, card, chosen, out fired)) return true;
+                // 会话511 · Wave4 · enchant：普通战术正文 ca30 buffType12/15 附魔文本型活性 buff 挂载（独立 owner `_enchBuffKit`；旧 v1–v23/D2a/D2b/W5 均未认领才尝试；无卡号白名单、封闭形状闸）。
+                if (_atomKit.DriftRejects == oldAtomDriftBeforeV23 && TryExecuteStructuredEnchantBuffTactic(ctx, owner, card, chosen, out fired)) return true;
                 return false;
             }
             // v6：纯增益战术正文 [AddStats/AddTrait ×2] 永久（独立 lane；Synapse 守卫/目标表解齐/计数都在执行体内，旧 v4/v5 分支逐字未动）。

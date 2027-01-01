@@ -29,8 +29,11 @@ namespace RuleEngine
             //     注册在列尾：内置 ta30_chosen 最先问，本适配器不抢任何单位行。
             //   · 三个原子 handler：固定 Normal 伤害 ca10 → Hurt；无闸固定眩晕 ca130 → CtlStunOne；施放方固定 1 张抽牌 ca0 → RuleCore.Draw。
             AtomComposerRegisterTargetAdapter(LineACa0DrawAnyAdapter.Instance);
+            // 会话512 draw2：ca0 抽牌扩容适配器 linea_ca0_draw_expanded（只认 ta65 定向抽 / ta0 带残格；旧严格中性 any 仍由上一行先认领）
+            AtomComposerRegisterTargetAdapter(LineACa0DrawExpandedAdapter.Instance);
             AtomComposerRegisterHandler(LineAFixedDamageHandler.Instance);   // Kind = "LineA.FixedDamage"
             AtomComposerRegisterHandler(LineAStunHandler.Instance);          // Kind = "LineA.Stun"
+            AtomComposerRegisterHandler(LineADrawExpandedHandler.Instance);  // Kind = "LineA.DrawExpanded"（会话512 draw2；须先于旧 Draw）
             AtomComposerRegisterHandler(LineADrawHandler.Instance);          // Kind = "LineA.Draw"
             // 会话506 · 线 A 第二阶段（A3）：ca30 buffOthers · buffType4 removeTrait（纯存在词 stealth(70)/camouflage(985) → 整条摘 trait）。
             //   实现见 StructuredAbility_AtomComposer_LineA_RemoveTrait.cs；不注册新适配器/帧（复用内置 ta30 与 LineB ta10_allfiltered_clean 等既有形状）。
@@ -49,6 +52,36 @@ namespace RuleEngine
             //   · handler LineA.CreateFixed：唯一原语 RunCreateCardInHandRowOfEnchantment（B115）；同行休眠残键只入闸/投影不施加。
             AtomComposerRegisterTargetAdapter(LineACa100CreateFixedAdapter.Instance);
             AtomComposerRegisterHandler(LineACreateFixedHandler.Instance);   // Kind = "LineA.CreateFixed"
+            // 会话511 · Wave4 原子补全：ca140/150/300/301 Recall/回手·回牌库（实现见 StructuredAbility_AtomComposer_LineA_Recall.cs）。
+            //   · 纯 handler：只收内置 ta30_chosen 单位行（目标适配器仍由内置提供，本槽不新增适配器）；非 ta30 目标域（ta20/ta10/ta50/ta60）一律 NotMine 交旧 owner。
+            //   · 回手 → 唯一原语 DoReturn(hand)；回牌库 → DoReturn(deck/decktop, originalRecallInsert:true) 照原版 AddCardInPlayToDeck 单次随机槽/落顶仍吃随机。
+            AtomComposerRegisterHandler(LineARecallHandler.Instance);   // Kind = "LineA.Recall"
+            // 会话511 · 线 A Wave4 A5：ca250 autoPlayFromHand · ta140 previousAbilityTargets 直接携带闭形（实现见 StructuredAbility_AtomComposer_LineA_AutoPlay.cs）。
+            //   · 非单位适配器 linea_ca250_autoplay_ta140：只认 chosenAbility==250 ∧ targetsAffected==140 ∧ selectFromChooseResolution==0 的行（Subject=Player，Resolve 不调 ResolveUnitTargets，仅前置闸）；
+            //     排在列尾（内置 ta30_chosen 与既有线 A 适配器之后、线 B/C 之前）；ta150（过滤/多轮）/ta50（手牌选择窗 D1）一律 NotMine 交旧路。
+            //   · handler LineA.AutoPlayFromHand：唯一原语 DeployFree(fromHand:true)（牌主棋盘、免费、兑现手牌加成/Rally、DeploySource=AutoPlayFromHand、TroopsPlayed++）。
+            AtomComposerRegisterTargetAdapter(LineACa250AutoPlayAdapter.Instance);
+            AtomComposerRegisterHandler(LineAAutoPlayHandler.Instance);   // Kind = "LineA.AutoPlayFromHand"
+            // 会话511 · 线 reanimate：ca430 reanimate 原子 + ta10 onlyRemnants 适配器 + 专属战术入口帧（实现见 StructuredAbility_AtomComposer_LineA_Reanimate.cs）。
+            //   · 适配器 linea_ta10_only_remnants：只认 ca430 行的 ta10 友方只留残骸封闭形，收件人交 ResolveUnitTargets；不抢 ta30（内置先问）。
+            //   · handler LineA.Reanimate：唯一重置口 ReanimateRemnantInPlace + 既有进场收尾；修饰/兄弟载荷非中性或目标形未证 ⇒ Rejected 整卡回落旧路。
+            //   · 帧 linea_reanimate_tactic（Order=40；内置 trigger0_tactic Order=0 先评估）：只收整卡全部行 ca430 的普通打出战术；运行期投影复用内置帧同一套只读核对。
+            AtomComposerRegisterTargetAdapter(LineAReanimateOnlyRemnantsAdapter.Instance);
+            AtomComposerRegisterHandler(LineAReanimateHandler.Instance);       // Kind = "LineA.Reanimate"
+            AtomComposerRegisterEntryFrame(LineAReanimateTacticFrame.Instance);   // FrameKey = "linea_reanimate_tactic"
+            // 会话512 · 线 summonbuff（战术正文召唤变体；实现见 StructuredAbility_AtomComposer_TacticSummonVariant.cs）。
+            //   · 适配器 linea_ca70_summon_fixed：只认 ca70 确定模板行（单模板或 all!=0 固定列表）+ 休眠目标∈{严格中性,纯ta120}；Resolve=Ok+空表（不调 ResolveUnitTargets，0 RNG）。
+            //   · 适配器 linea_ca3_vfx_neutral：只认「同卡 truth 含 ca70 行」的 ca3 中性空效果行（Subject=None）；其它 ca3 卡仍归 B14/旧路。
+            //   · handler LineA.SummonFixed：唯一行原语 RunSummonUnitRowOfEnchantment（B115，逐轮 ca70 GetCardToSummon 支①② → DeployFree(Summon)）。
+            //   · handler LineA.VfxOnly：ca3 doOnlyVfx 规则层 no-op（fired 恒 0）；同行 summon 等死载荷只入闸不施加。
+            //   · 帧 linea_summon_variant_tactic（Order=44；内置 trigger0_tactic Order=0 先评估）：整卡全部行 ∈ {ca70 SummonFixed, ca3 VfxOnly 中性} 的普通打出战术。
+            AtomComposerRegisterTargetAdapter(LineACa70SummonFixedAdapter.Instance);
+            AtomComposerRegisterTargetAdapter(LineACa3VfxNeutralAdapter.Instance);
+            AtomComposerRegisterHandler(LineASummonFixedHandler.Instance);      // Kind = "LineA.SummonFixed"
+            AtomComposerRegisterHandler(LineAVfxOnlyHandler.Instance);          // Kind = "LineA.VfxOnly"
+            AtomComposerRegisterEntryFrame(LineASummonVariantTacticFrame.Instance);   // FrameKey = "linea_summon_variant_tactic"
+            // 会话513 damage2：普通战术 trigger0 ca10 doDamage 批量帧（只在本槽注册帧；私有 handler/适配器不进全局表）
+            AtomComposerRegisterEntryFrame(TacticDamageBulkTrigger0Frame.Instance);
         }
     }
 }

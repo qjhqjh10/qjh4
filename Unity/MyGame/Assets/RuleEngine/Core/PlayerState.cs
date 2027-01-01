@@ -74,6 +74,15 @@ namespace RuleEngine
         public int Energy;
         public int MaxEnergy;
 
+        /// <summary>🆕 会话511 · 线 manaprim（B542）：原版 `PlayerManager.untilEndOfTurnMana // +0x60`（`PlayerManager.cs:20`）。
+        /// 语义（第一权威 Ghidra `PlayerManager__AddNewMana.c:45-66` / `PlayerManager__OnTurnEnd.c:40-136`）：
+        ///   · **只有** `AddNewMana(filledMana, untilEndOfTurn=true)` 才 +1（调用点 `BattleManager__ProcessManaBuff.c:45` 仅 `manaBuff.createMana≠0` 支，
+        ///     第三实参 = `manaBuff.untilEndOfTurn(+0x18)`；`RefillOneMana` 从不读它）；
+        ///   · 记的是「`MaxEnergy`(=totalMana) 里有多少点是本回合限时的」；**不是**另一份可用能量 ⇒ `Energy` 仍是唯一当前法力。
+        ///   · 到期 = 该方自己的回合末 `PlayerManager.OnTurnEnd(isPlayer==playerTurn)`：`totalMana` 逐点 −1（>0 才减）、`unusedMana` 夹到新上限、本值清 0。
+        ///   · 我方 `MaxEnergy` 每回合在 `RuleCore.BeginTurnCore` 重算 ⇒ 未到期的限时槽由式子里的 `+ p.UntilEndOfTurnMana` 带入；永久增量仍走 `ctx.Vars.ManaBonus`，两者不混。</summary>
+        public int UntilEndOfTurnMana;
+
         // ---- 两套阵营资源（2026-09-13 第三十三轮）------------------------------------
         // 原版里它们都是 `PlayerManager` 上的**每玩家一个 int**：
         //   · 信仰 `faithMana`（`PlayerManager.cs:87` / `GetCurrentFaith():147` / `AddFaithMana(int):212`）

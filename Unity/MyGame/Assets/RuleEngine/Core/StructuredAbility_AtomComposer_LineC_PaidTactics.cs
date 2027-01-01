@@ -244,7 +244,11 @@ namespace RuleEngine
                         if (ab.abilityContext != LineCPaidTacticPaidContext) { why = "abilities[" + ai + "] abilityContext=" + ab.abilityContext + "≠50(InPlayOrCemetery)（打出的战术付费 ability 原版上下文）"; return false; }
                         if (ab.randomAbilityChoice != 0) { why = "abilities[" + ai + "] randomAbilityChoice=" + ab.randomAbilityChoice + "≠0（随机抽 logic 不归本帧）"; return false; }
                     }
-                    if (!AtomRowComposerCriteriaStrictNeutral(ab.actingCardCriteria) || !AtomRowComposerCriteriaStrictNeutral(ab.targetCriteria)
+                    // 🆕 会话511 · 闸 I：只放宽**正文 ability[0]** 的 ability 级 targetCriteria（由独立闸判：中性/ta0 any 恒真 Pass，其余 Unsupported）。
+                    // 付费 ability(ai>0, trigger600/605) 仍要求严格中性：运行时 TruthAbilityGate.EvaluateForPlayedCard 只收无闸付费形，两侧口径保持一致。
+                    bool tcGateOk = AtomRowComposerCriteriaStrictNeutral(ab.targetCriteria);
+                    if (ai == 0) tcGateOk = AtomGateStackCriteria.EvaluateAbilityTargetCriteria(ab.targetCriteria).Passed;
+                    if (!AtomRowComposerCriteriaStrictNeutral(ab.actingCardCriteria) || !tcGateOk
                         || !AtomRowComposerCriteriaStrictNeutral(ab.boardCriteria) || !AtomRowComposerCriteriaStrictNeutral(ab.multiCountCriteria))
                     { why = "abilities[" + ai + "] ability 级 acting/target/board/multiCount criteria 闸非严格缺席（带闸 ability 不归本帧）"; return false; }
                     if (ab.logic == null || ab.logic.Length == 0) { why = "abilities[" + ai + "] logic 为空"; return false; }

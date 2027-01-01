@@ -1768,6 +1768,13 @@ namespace RuleEngine
                         //   而我们是每回合从公式重算 ⇒ 必须把它加回来，否则下一回合就被覆盖。
                         //   语义/判据 → `GameplayVariables.manaBonusSeat0` 的头注释（含反汇编逐句）。
                         + ctx.Vars.ManaBonus(ctx.Active)
+                        // 🆕 会话511 · 线 manaprim（B542）：**上回合对方给本方、尚未到期的 `untilEndOfTurn` 限时法力槽**。
+                        //   原版 `PlayerManager.totalMana` 是跨回合累加器：`AddNewMana(filled, untilEndOfTurn=true)` 当场 `totalMana++ / untilEndOfTurnMana++`；
+                        //   若这一笔是**对方回合**给本方的，它在对方回合末**不**到期（`PlayerManager__OnTurnEnd.c:40` 只在 `isPlayer == playerTurn` 即该方自己的回合末执行）
+                        //   ⇒ 本方回合开始的 `TurnStart` 里 `unusedMana = totalMana`（`PlayerManager__TurnStart.c:26`）把这份限时槽也一起充满。
+                        //   我方每回合从式子重算 ⇒ 把尚未到期的 `UntilEndOfTurnMana` 作为**限时**加项带进来（⛔ 不写进 `Vars.ManaBonus`：那不是永久增量，本回合末由 `ExpireUntilEndOfTurnMana` 收回）。
+                        //   恒 0（无未到期限时槽）时逐字等于改前；到期后该值已清 0 ⇒ 下一次重算自然不再含它。
+                        + p.UntilEndOfTurnMana
                         // 🆕 2026-10-17（B29）：**教程关卡的初始法力增量**（原版 `SetupInitialMana`：
                         //   `ResetMana(manager, 模式基数 + 关卡 starting*Mana, …)`）。
                         //   非教程局恒 0（`ctx.Tutorial == null` ⇒ 这一项不加）。
@@ -2401,6 +2408,33 @@ namespace RuleEngine
         }
 
         /// <summary>回合结束：能量作废 → 移交。返回 <see cref="CheckWinner"/> 的结果。</summary>
+        /// <summary>🆕 会话511 · 线 manaprim（B542）：原版 `PlayerManager.OnTurnEnd(bool playerTurn)` 的**限时法力槽**那一段（唯一到期口）。
+        /// <para>第一权威 Ghidra `PlayerManager__OnTurnEnd.c`：`:40` `if (*(char*)(param_1 + 0x20) == param_2)`（isPlayer == playerTurn 才执行；调用方 `BattleManager__ResolveEndTurn.c:623/672` 对两方各传同一个 playerTurn）；
+        /// `:41-95` `while (i &lt; untilEndOfTurnMana(+0x60)) { if (totalMana(+0x38) &gt; 0) totalMana--; i++; }`（上限 0 后不再减，但循环仍把 untilEot 走完）；
+        /// `:108-122` `if (unusedMana(+0x4c) &gt; totalMana) unusedMana = totalMana`（只往下夹）；
+        /// `:123-136` `untilEndOfTurnMana = 0`；末尾 `ManaManager.SetMana(totalMana, unusedMana)`（HUD 刷新，纯表现）。</para>
+        /// <para>我方字段对照：`MaxEnergy` = totalMana、`Energy` = unusedMana、`UntilEndOfTurnMana` = untilEndOfTurnMana。
+        /// 只减「限时槽」那部分：`ctx.Vars.ManaBonus`（永久 create）不动；`UntilEndOfTurnMana ≤ 0` 时原版三笔全为恒等操作 ⇒ 直接返回（旧流程零触碰）。</para></summary>
+        internal static void ExpireUntilEndOfTurnMana(BattleContext ctx, PlayerState ps)
+        {
+            if (ctx == null || ps == null) return;
+            int t = ps.UntilEndOfTurnMana;
+            if (t <= 0) return;
+            int m0 = ps.MaxEnergy, e0 = ps.Energy;
+            for (int i = 0; i < t; i++) if (ps.MaxEnergy > 0) ps.MaxEnergy--;
+            if (ps.Energy > ps.MaxEnergy) ps.Energy = ps.MaxEnergy;   // unusedMana 只往下夹到新 totalMana
+            ps.UntilEndOfTurnMana = 0;
+            ctx.Log("回合末到期：untilEndOfTurn 限时法力槽 " + t + " 点 ⇒ 能量上限 " + m0 + " → " + ps.MaxEnergy + "，当前 " + e0 + " → " + ps.Energy
+                  + "（原版 `PlayerManager__OnTurnEnd.c:40-186`：totalMana 逐点 −1（>0 才减）→ unusedMana 夹到新上限 → untilEndOfTurnMana 清 0；永久 ManaBonus=" + ctx.Vars.ManaBonus(ps == ctx.Players[0] ? 0 : 1) + " 不动）");
+        }
+
+        /// <summary>只读/合成自测口（B542；⛔ 生产别调）：对指定座位跑同一 `ExpireUntilEndOfTurnMana`（= 该座位自己的回合末那一次 `PlayerManager.OnTurnEnd`）。</summary>
+        public static void ExpireUntilEndOfTurnManaForTest(BattleContext ctx, int seat)
+        {
+            if (ctx == null || ctx.Players == null || seat < 0 || seat > 1) return;
+            ExpireUntilEndOfTurnMana(ctx, ctx.Players[seat]);
+        }
+
         public static int EndTurn(BattleContext ctx)
         {
             using (BeginAction(ctx)) return EndTurnCore(ctx);
@@ -2498,6 +2532,15 @@ namespace RuleEngine
                         }
                     }
                 }
+
+            // ---- 🆕 会话511 · 线 manaprim（B542）：**`untilEndOfTurn` 限时法力槽到期**（原版 `PlayerManager.OnTurnEnd`）----
+            //   判据（第一权威 Ghidra）：`BattleManager__ResolveEndTurn.c:623/672` 对本方/对方两个 `PlayerManager` 各调一次
+            //   `OnTurnEnd(isPlayerTurn)`；`PlayerManager__OnTurnEnd.c:40-136` 只在 `isPlayer == playerTurn`（= **正在结束回合的这一方**）执行：
+            //     `for i < untilEndOfTurnMana(+0x60): if totalMana(+0x38) > 0: totalMana--` → `if unusedMana(+0x4c) > totalMana: unusedMana = totalMana` → `untilEndOfTurnMana = 0`；
+            //   不碰 `unusedMana` 的其它值、不碰 `ManaBonus`、不碰另一方（对方回合给本方的限时槽留到**本方自己的**回合末才到期）。
+            //   位置 = `PlayerHand.UpdateCardEffects(endOfTurn=1)`（`ResolveEndTurn.c:678/680` = 下面 `ExpireHandBuffs`）**之前**，与反编译调用次序一致；
+            //   原版这一跳是同步的（不是 action 队列项）⇒ 放 `EndTurnCore` 同步段，不入队。`p` = 正在结束回合的行动方（`ctx.Active` 在尾段才换边）。
+            ExpireUntilEndOfTurnMana(ctx, p);
 
             // ---- 🆕 2026-10-18（`A886`）**手牌效果的到期清扫** ----
             // 原版 `PlayerHand.UpdateCardEffects(bool endOfTurn)`：`BattleManager__ResolveEndTurn.c:678`
@@ -12880,7 +12923,7 @@ namespace RuleEngine
             // 没写效果 = 不触发（不是「触发了但没效果」）—— 卡上没这条就不该有反馈
             if (ops == null && spec == null && skipDraw == null
                 && (ench == null || ench.Count == 0)
-                && !(only == null && opsOverride == null && u != null && u.Card != null && (StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen) || StructuredGatedControlR3HandlesKeyword(ctx, u, keyword, chosen) || StructuredMob300HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredMob97HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredCodex145HandlesKeyword(ctx, u, keyword, chosen) || StructuredRally97OwnsKeyword(u.Card, keyword) || StructuredGof79HandlesKeyword(ctx, u, keyword, chosen) || StructuredAtomHandlesKeyword(ctx, u, keyword, chosen)))) return false;   // 会话476 B11-A：active 固定直伤（duty/ferocity 4行）由 truth 行直派，正文 op 缺失也进派发   // 🆕 会话469 B02：结构化伤害/治疗白名单卡的正文 op 即使缺失，也由 truth 行直派（不因旧正文空而早退）｜会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路同闸
+                && !(only == null && opsOverride == null && u != null && u.Card != null && (StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen) || StructuredGatedControlR3HandlesKeyword(ctx, u, keyword, chosen) || StructuredMob300HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredMob97HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredCodex145HandlesKeyword(ctx, u, keyword, chosen) || StructuredRally97OwnsKeyword(u.Card, keyword) || StructuredGof79HandlesKeyword(ctx, u, keyword, chosen) || StructuredAtomHandlesKeyword(ctx, u, keyword, chosen) || AtomTriggerFramesHandlesKeyword(ctx, u, keyword, chosen)))) return false;   // 会话476 B11-A：active 固定直伤（duty/ferocity 4行）由 truth 行直派，正文 op 缺失也进派发   // 🆕 会话469 B02：结构化伤害/治疗白名单卡的正文 op 即使缺失，也由 truth 行直派（不因旧正文空而早退）｜会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路同闸
 
             // 递归保护：Rally 打死人 → 反噬 → 又打到带忏悔的单位 → …… 这类环**天生存在**
             // （规则书 :237「同时触发」那一节讲的就是它），靠深度上限截断
@@ -12979,7 +13022,7 @@ namespace RuleEngine
             //   ⚠️ **哪些关键词能这么判 = 数据说了算**（整族都是 `Play(0)` 的才判；混着
             //   `InPlayOrDying(40)` / `InCemetery||InPlay(50)` 的一律不判）—— 逐族分布与判据
             //   全写在 `ActorMustBeInPlayForTrigger` 的 doc 里（⛔ 别在这儿另写一份名单）。
-            bool structuredPilotOwned = only == null && opsOverride == null && u != null && u.Card != null && (StructuredPilotOwnsKeyword(u.Card, keyword) || StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen) || StructuredGatedControlR3HandlesKeyword(ctx, u, keyword, chosen) || StructuredMob300HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredMob97HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredCodex145HandlesKeyword(ctx, u, keyword, chosen) || StructuredRally97OwnsKeyword(u.Card, keyword) || StructuredGof79HandlesKeyword(ctx, u, keyword, chosen) || StructuredAtomHandlesKeyword(ctx, u, keyword, chosen)); // 会话477 W8 带闸addTrait（可判定才认领；Reject 仍认领并 0 效果）；会话462白名单卡×rally；会话476 B11-A active 固定直伤（truth owner；owned ⇒ 不跑旧 ResolveOps）；会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路并入；测试覆盖ops时不接管
+            bool structuredPilotOwned = only == null && opsOverride == null && u != null && u.Card != null && (StructuredPilotOwnsKeyword(u.Card, keyword) || StructuredDamageHealOwnsKeyword(u.Card, keyword) || StructuredStatCostBuffOwnsKeyword(u.Card, keyword) || StructuredTimedStatBuffOwnsKeyword(u.Card, keyword) || StructuredCostBuffOwnsKeyword(u.Card, keyword) || StructuredTraitBuffOwnsKeyword(u.Card, keyword) || StructuredManaHandBuffOwnsKeyword(u.Card, keyword) || StructuredDrawDeckOwnsKeyword(u.Card, keyword) || StructuredActiveDamageOwnsKeyword(u.Card, keyword) || StructuredControlClaimsKeyword(u.Card, keyword, chosen) || StructuredGatedTraitHandlesKeyword(ctx, u, keyword, chosen) || StructuredGatedControlR3HandlesKeyword(ctx, u, keyword, chosen) || StructuredMob300HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredMob97HandlesKeyword(ctx, u, keyword, mobEvent) || StructuredCodex145HandlesKeyword(ctx, u, keyword, chosen) || StructuredRally97OwnsKeyword(u.Card, keyword) || StructuredGof79HandlesKeyword(ctx, u, keyword, chosen) || StructuredAtomHandlesKeyword(ctx, u, keyword, chosen) || AtomTriggerFramesHandlesKeyword(ctx, u, keyword, chosen)); // 会话477 W8 带闸addTrait（可判定才认领；Reject 仍认领并 0 效果）；会话462白名单卡×rally；会话476 B11-A active 固定直伤（truth owner；owned ⇒ 不跑旧 ResolveOps）；会话474 B03 波1 属性/费用增益、B06 波2 定向抽牌关键词路并入；测试覆盖ops时不接管
             System.Action body = () => FireTriggerDeferred(ctx, u, keyword, owner, slot, chosen, subject,
                                                            only, opsGated, spec, ench, listenerSnap, ignoreRandomTrigger, structuredPilotOwned, mobEvent);
             if (deferSignal)

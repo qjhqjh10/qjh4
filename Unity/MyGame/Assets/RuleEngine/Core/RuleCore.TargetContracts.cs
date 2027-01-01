@@ -856,6 +856,8 @@ namespace RuleEngine
         /// 筛选档：ta10 / ta90 / ta110 → 唯一 `TargetCriteriaEval.Matches`（36格+条件行），三值 null ⇒ Indeterminate 不部分保留；
         /// ta110 锚点只判非 null（[T3]）：已死但仍在棋盘列表 ⇒ 照常取邻过 Matches；不在列表 ⇒ Empty。
         /// 公共尾段裁剪：随机档 0/4 按 CommitRandom 分离；1/6/7 确定性稳定排序。其余 ta/选法/形状 ⇒ Unsupported。
+        /// 🆕 会话511 · 目标面 II（[T8]）：相邻族 ta113/ta115（督军锚 thisCard.isPlayer 侧/敌侧督军，两翼首员原序）、ta100（显式 ThisCard 载体）、
+        /// ta106（显式 ActingCard）同走相邻池 → Matches → 同一裁剪；ta130/ta230 等仍保持旧码。
         /// P0 兼容：B504 旧负例 `CriteriaRow={targetsAffected:10}`（两侧旗 0/0）与 `{targetsAffected:240}`（0/0）保持旧码。</summary>
         public static UnitTargetResolution ResolveUnitTargets(in UnitTargetRequest req)
         {
@@ -900,6 +902,61 @@ namespace RuleEngine
             }
             if (ta == 0) return TargetContractsTargetFail(TargetStatus.Unsupported, "ta0_any_not_opened_p0");   // 报告 I5：不把 ta0/省略当自动全体
             if (ta == CardDef.CountSetSpec.Unknown) return TargetContractsTargetFail(TargetStatus.Unsupported, "ta_unknown");
+
+            // ── P1 扩展（会话511 · 目标面 II）· 相邻族：显式锚点的其它 GetTargets 分支 ta100 / ta106 / ta113 / ta115 ──
+            //   [T8] 原版第一权威 `AbilityLogic__GetTargets.c`（Ghidra；clean `AbilityLogic.cs:3914-3958` 同形）：
+            //     · ta113 adjacentToFriendlyWarlordIfMeetsCriteria `:1061-1070`（0x71）：`hero = GetHero(bm, thisCard.__field_isPlayer(+0x40))`
+            //       → `pooled = GetAdjacentUnits(bm, hero)`；不判锚点/邻居死活，不 return，落 `:1086-1098` 公共 Matches 与 `:1164-1371` 裁剪。
+            //     · ta115 adjacentToEnemyWarlordIfMeetsCriteria  `:1071-1080`（0x73）：`hero = GetHero(bm, thisCard.__field_isPlayer == 0)`
+            //       → `GetAdjacentUnits(bm, hero)`；其余同 ta113。
+            //       `MinionManager__GetAdjacentUnits.c`：锚点 == GetHero(锚点.isPlayer)（督军）⇒ 先取左翼列表首员、再取右翼列表首员（两翼稠密表 0..3，
+            //       上盘顺序贴督军→外侧），不读死活/残骸；空翼跳过。`MobEvent300Rules.AdjacentUnits(ctx, 督军)` 即该序（左首、右首）。
+            //     · ta100 adjacentToSelfIfMeetsCriteria `:1001-1009`（0x64）：`GetAdjacentUnits(bm, param_3 = thisCard)`；`thisCard` 为在场载体单位。
+            //     · ta106 adjacentToActingCard            `:1037-1044`（0x6a）：`GetAdjacentUnits(bm, param_4 = actingCard)`，无 null 检查。
+            //       `BattleManager__GetAdjacentUnits.c:5-18`：锚点/所属 PlayerManager 为空 ⇒ 原版直接抛（FUN_1803f47a0）⇒ 本合同缺锚点回
+            //       InvalidRequest（ta100_requires_this_card / ta106_requires_acting_card），督军缺失回 Unsupported（ta113/115_warlord_missing；
+            //       与 ta120_warlord_missing 同保守口径），不猜、不拿别槽位冒充。
+            //     · 候选池 = `MobEvent300Rules.AdjacentUnits(ctx, anchor)` 原序（不含锚点；保留死/残骸对象）→ 逐候选唯一 `TargetCriteriaEval.Matches`
+            //       （thisCard=r.ThisCard、targetCard=r.Chosen、owner=r.CasterSeat=thisCard.isPlayer；三值 null ⇒ Indeterminate）→ 去重保序 →
+            //       同一 `TargetContractsApplyTrim`（含随机 0/4 预览/提交与 1/6/7 确定性）。
+            //     · ta113/ta115 的「本方/敌方」= r.CasterSeat（原版 thisCard.__field_isPlayer；战术正文 thisCard=打出的战术牌本身，归属施放方）= ta10 池/ta240 既有替身口径。
+            //     · ta105（previousAbilityTargets[0] 否则 thisCard）状态为 CardRef 表，未接入；ta130/ta230 等旧断言钉住的档不改（分诊见报告）。
+            if (ta == 100 || ta == 106 || ta == 113 || ta == 115)
+            {
+                UnitState anchor = null;
+                if (ta == 113 || ta == 115)
+                {
+                    int warlordSide = ta == 113 ? r.CasterSeat : (1 - r.CasterSeat);
+                    anchor = WarlordOfSide(ctx, warlordSide);
+                    if (anchor == null) return TargetContractsTargetFail(TargetStatus.Unsupported, "ta" + ta + "_warlord_missing");
+                }
+                else if (ta == 100)
+                {
+                    anchor = r.ThisCard;
+                    if (anchor == null) return TargetContractsTargetFail(TargetStatus.InvalidRequest, "ta100_requires_this_card");
+                }
+                else
+                {
+                    anchor = r.ActingCard;
+                    if (anchor == null) return TargetContractsTargetFail(TargetStatus.InvalidRequest, "ta106_requires_acting_card");
+                }
+                CardDef.CountSetSpec adjSet;
+                CardDef.ConditionSpec adjCond;
+                string adjWhy = TargetContractsFilteredShapeWhy(tc, out adjSet, out adjCond);
+                if (adjWhy != null) return TargetContractsTargetFail(TargetStatus.Unsupported, adjWhy);
+                var adjRaw = MobEvent300Rules.AdjacentUnits(ctx, anchor);
+                var adjKept = new List<UnitState>(adjRaw.Count);
+                for (int i = 0; i < adjRaw.Count; i++)
+                {
+                    var cand = adjRaw[i];
+                    if (cand == null || adjKept.Contains(cand)) continue;
+                    string adjGap;
+                    bool? adjOk = TargetCriteriaEval.Matches(ctx, r.CasterSeat, adjSet, cand, adjCond, r.ThisCard, r.Chosen, out adjGap, null, r.ActingCard);
+                    if (adjOk == null) return TargetContractsTargetFail(TargetStatus.Indeterminate, "criteria_indeterminate", adjGap);
+                    if (adjOk.Value) adjKept.Add(cand);
+                }
+                return TargetContractsApplyTrim(ctx, adjKept, tc, r.CommitRandom);
+            }
 
             // ── P1 通用筛选档：ta10 / ta90 / ta110 ──
             if (ta == 10 || ta == 90 || ta == 110)

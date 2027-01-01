@@ -35,11 +35,14 @@
 //        否则 `BattleManager.GetRandomInt(manager, 0, 候选数)` 恰好一次取下标 → 返回**该 1 张**（新表）。
 //     `MatchData__GetRandomInt.c:18-25`：`max<=min+1` 直接返 min（**不耗游标**）；否则 `raw[cursor++ % len] % (max-min)` = `ctx.GetRandomInt`。
 //     ⇒ 每次 `GetCardsToSummon` 调用：候选数 N>=2 耗 1 枚游标；N==1 不耗；N==0 不耗且该轮无动作。每轮重新扫池重新抽（不是一次抽完）。
-//   · ca70 满场：B115 `RunSummonUnitRowOfEnchantment` 在 `DeployFree` 返回 false 时置 `boardFull`、**停止后续轮次**（`for r<repeats && !boardFull`）。
-//     ⚠️ 原版 ca70 循环本身不看棋盘满否，`AddSummonUnit` 是入队动作；满场时后续轮是否仍掷随机、后续召唤如何失败，**属 B115 既有取舍，本 owner 不改 B115**，
-//     作为已知风险列在报告（B534 断言钉的是现有 B115 委派行为，不声称与原版满场时序对拍）。
+//   · ca70 满场（🆕 会话511 · d2bfix 已订正为原版口径）：原版 `PlayAbility.c:733-875` 固定跑 `local_178` 轮（`do{}while(++i < local_178)`），
+//     每轮先 `GetCardToSummon`（候选 N≥2 耗 1 枚游标，`MatchData__GetRandomInt.c:18-25`）；`AddSummonUnit` 只入队，出队时满场才失败
+//     （`_ResolveSummonUnit_d__510__MoveNext.c:64,256`）。B115 `RunSummonUnitRowOfEnchantment` 已改：`boardFull` 只闩住后续 `DeployFree`、**不再当循环条件**
+//     ⇒ GOF48（单行 fm8）满场/半满 rngΔ 仍 8，落地数仍只有真实空格那么多；fm≤1 各卡（每行 1 轮）消耗不变。本 owner `summoned` 计数仍 = B115 返回的真落地数。
+//     （旧注「停余下轮次 / B115 既有取舍」作废。）
 //   · ca100 满手：`PlayerHand._AddCardNotDrawnToHand` 见 `Count<MaxCardsInHand` 才入手，满手 ⇒ 刚造的实例 `SendToCemetery`（= `AddCardToHandWithinLimit`
-//     → `AddToCemetery`）。原版 `_ResolveCreateHandCard` 协程随后对真落手的那份 `BroadcastCardCreated`（手牌+棋盘两跳）；raw.SpellType==230 另有破坏广播。
+//     → `AddToCemetery`）。原版 `_ResolveCreateHandCard…MoveNext.c:114-128` state3 `:117 BroadcastCardCreated` **无条件**（溢出实例已送墓地也发手牌+棋盘两跳）；
+//     raw.SpellType==230 另有破坏预广播（state1，进手前）。🆕 会话511 · d2bfix：本 owner 真进手与溢出实例**都**发两跳（与 LineA.CreateFixed 同口径）。
 //   · `BattleContext.NewInstance`：`createdBy = ActingUnit?.Card ?? CreationSource`。本 owner 战术入口与 D2a 同：`CreationSource=card`、`ActingUnit=null`。
 //
 // ── ⚠️ 候选域/顺序（本次实读的硬事实；未证部分如实标，不静默换序）────────────────────────────────────────────
@@ -472,7 +475,7 @@ namespace RuleEngine
                         summonedTotal += summoned;
                         _choiceDynKit.Inc("summoned", summoned);
                         if (summoned < r.PlannedRounds)
-                            ctx.Log($"{by}·row{i}：ca70 计划 {r.PlannedRounds} 轮、实落地 {summoned} 个（B115：棋盘满即停余下轮次；或候选池为空）");
+                            ctx.Log($"{by}·row{i}：ca70 计划 {r.PlannedRounds} 轮、实落地 {summoned} 个（B115：轮数固定照掷；棋盘满后余下轮次只取牌掷骰、不再落场；或候选池为空）");
                     }
                     else
                     {
@@ -522,8 +525,10 @@ namespace RuleEngine
             return true;
         }
 
-        /// <summary>ca100 造牌入手后处理（既有唯一口；与 GSC45/D2a 同口径，计数走本 owner 独立 kit）：
-        /// raw.SpellType==230 ⇒ 破坏广播/计数/信号（无论是否满手，原版在进手前发）；真进手的那份再发 CardCreated 手牌+棋盘两跳。</summary>
+        /// <summary>ca100 造牌入手后处理（既有唯一口；与 GSC45/D2a/LineA.CreateFixed 同口径，计数走本 owner 独立 kit）：
+        /// raw.SpellType==230 ⇒ 破坏广播/计数/信号（无论是否满手，原版 state1 在进手前发）；
+        /// 真进手 / 满手溢出**都**发 CardCreated 手牌+棋盘两跳（🆕 会话511 · d2bfix：原版 `_ResolveCreateHandCard…MoveNext.c:114-128` state3 `:117 BroadcastCardCreated` 无条件）。
+        /// 计数语义不变：created = 真进手新实例数，overflow = 满手进弃牌堆新实例数（广播次数 ≠ created）。</summary>
         static void DypAfterCreatedInstance(BattleContext ctx, int owner, int side, CardInstance made, bool landedInHand, string by)
         {
             if (ctx == null || made == null || made.Card == null) return;
@@ -533,16 +538,12 @@ namespace RuleEngine
                 ctx.Tally.AddSabotage(owner);
                 ctx.Emit(EvtKind.SabotageCreated, owner, -1, made.Card.Name, targetPlayer: side, targetCardId: made.Card.Name);
             }
-            if (landedInHand)
-            {
-                _choiceDynKit.Inc("created");
-                BroadcastCardCreatedHandHops(ctx, made);
-                BroadcastCardCreatedBoardHop(ctx, made);
-            }
-            else
-            {
-                _choiceDynKit.Inc("overflow");
-            }
+            if (landedInHand) _choiceDynKit.Inc("created");
+            else _choiceDynKit.Inc("overflow");
+            // 🆕 会话511 · d2bfix：原版 state3 `:117 BroadcastCardCreated(manager, card)` 在 AddCardNotDrawnToHand 协程结束后**无条件** —
+            // 满手溢出实例已被 SendToCemetery 送进收牌方弃牌堆，两跳照发（不查 created 所在区）；计数已按 landed/overflow 记完，不因广播数改变。
+            BroadcastCardCreatedHandHops(ctx, made);
+            BroadcastCardCreatedBoardHop(ctx, made);
         }
     }
 }

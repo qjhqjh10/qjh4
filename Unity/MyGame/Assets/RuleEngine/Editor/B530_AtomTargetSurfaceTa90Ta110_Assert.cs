@@ -287,7 +287,10 @@ public static class B530_AtomTargetSurfaceTa90Ta110_Assert
         bool init = tl43 != null && RuleCore.StructuredAtomOwnsRowComposerTacticForTest(tl43);
         string shapes = ShapesMi == null ? "<missing>" : Convert.ToString(ShapesMi.Invoke(null, null));
         // 会话510 合并实测：LineA.CreateFixed 的 linea_ca100_create_fixed 注册在 LineA 列尾（linea_ca60_mana 之后、LineB 的 ta10_allfiltered_clean 之前）；其余顺序不变。
-        string exp = "ta30_chosen/linea_ca0_draw_any/linea_ca60_mana/linea_ca100_create_fixed/ta10_allfiltered_clean/ta120_friendly_hero/ta90_target_if_meets_criteria/ta110_adjacent_to_chosen/ta20_ca40_self/ta10_enemy_random_crop";
+        // 会话511 合并实测（线 autoplay · 非静默改）：LineA.AutoPlayFromHand 的 linea_ca250_autoplay_ta140 注册在 LineA 列尾（linea_ca100_create_fixed 之后、LineB 的 ta10_allfiltered_clean 之前）；其余顺序不变。
+        // 会话512 最小原位适配（summonbuff）：V24_LineA 槽尾追加两适配器 linea_ca70_summon_fixed / linea_ca3_vfx_neutral，位于既有 LineA 适配器（…linea_ta10_only_remnants）之后、旧 LineB 适配器（ta10_allfiltered_clean…）之前；其余顺序逐字不变。
+        // 会话513 最小原位适配（healmana）：新增 ca50 非单位适配器 tacticutility_ca50_handbuff 注册在适配器表末位（ta10_carrier_allfiltered 之后）；既有 18 个 shape 顺序逐字不变。（draw2 的 linea_ca0_draw_expanded 仍紧接 linea_ca0_draw_any。）
+        string exp = "ta30_chosen/linea_ca0_draw_any/linea_ca0_draw_expanded/linea_ca60_mana/linea_ca100_create_fixed/linea_ca250_autoplay_ta140/linea_ta10_only_remnants/linea_ca70_summon_fixed/linea_ca3_vfx_neutral/ta10_allfiltered_clean/ta120_friendly_hero/ta90_target_if_meets_criteria/ta110_adjacent_to_chosen/ta113_adjacent_to_friendly_warlord/ta115_adjacent_to_enemy_warlord/ta20_ca40_self/ta10_enemy_random_crop/ta10_carrier_allfiltered/tacticutility_ca50_handbuff";
         R.Ok(init && shapes == exp, "reg.targetAdapters.exactOrder.afterExistingLineB", "init=" + init + " shapes=" + shapes);
         int i10 = shapes.IndexOf("ta10_allfiltered_clean", StringComparison.Ordinal), i120 = shapes.IndexOf("ta120_friendly_hero", StringComparison.Ordinal), i90 = shapes.IndexOf("ta90_target_if_meets_criteria", StringComparison.Ordinal), i110 = shapes.IndexOf("ta110_adjacent_to_chosen", StringComparison.Ordinal);
         R.Ok(i10 >= 0 && i120 > i10 && i90 > i120 && i110 > i90, "reg.newShapesAfterExistingTwoLineBAdapters", "i10=" + i10 + " i120=" + i120 + " i90=" + i90 + " i110=" + i110);
@@ -328,8 +331,9 @@ public static class B530_AtomTargetSurfaceTa90Ta110_Assert
         }
         R.Ok(oldOk == oldClaimed.Length && oldBad.Count == 0, "data.oldAtomLanes.ta90ta110Cards.stillNotStolen.behaviorUnchanged", "ok=" + oldOk + "/" + oldClaimed.Length + " bad=" + string.Join(";", oldBad.ToArray()));
         // 其它 ta90/ta110 自然邻形仍不归 v23（帧/载荷/原子面不闭合；只在旧路处理，本适配器不越权）
-        // 会话509：ASH39 现由 v23（AddTrait ta90 + LineA.Stun ta10_enemy_random_crop）正当认领，从负例移出（正向见 B529/B533 实测集合；B530 自身已有 SOR46 正向）；其余8张仍不归 v23。
-        var stillNo = new[] { "SW43", "ASH73", "GOF97", "SAU56", "TL27", "SOR43", "GOF36", "e3b5735d801fcbd49aa8d3975a5b0c31" };
+        // 会话509：ASH39 现由 v23（AddTrait ta90 + LineA.Stun ta10_enemy_random_crop）正当认领，从负例移出（正向见 B529/B533 实测集合；B530 自身已有 SOR46 正向）。
+        // 会话513 最小原位适配：e3b5735d… War Howl 现由 buffothers2 扩面帧正当整卡认领（kinds=LineA.FixedDamage/BuffOthers2.AddTrait；入实测 50 集，见 B558/B529），移出本负向邻表；其余 7 张仍不归 v23。
+        var stillNo = new[] { "SW43", "ASH73", "GOF97", "SAU56", "TL27", "SOR43", "GOF36" };
         var noBad = new List<string>();
         for (int i = 0; i < stillNo.Length; i++)
         {

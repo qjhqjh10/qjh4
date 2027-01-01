@@ -35,7 +35,7 @@
 //       state2→ `PlayerHand._AddCardNotDrawnToHand_d__39__MoveNext.c:24-35/58-66`：Count<MaxCardsInHand ⇒ Add+SetupCardInHand；
 //         满手 ⇒ ShowHeadsUpMessage + `SendToCemetery(刚造的这张)`（手牌一张不动）；
 //       state3 **无条件** `BattleManager__BroadcastCardCreated(manager, card(+0x30))` + FinishResolvingAction。
-//       ⇒ 满手溢出实例同样走 state3 广播（本原子照原版：溢出也发 CardCreated 两跳；D2a/D2b 旧口径只对真进手发，不在本文件改它们）。
+//       ⇒ 满手溢出实例同样走 state3 广播（本原子照原版：溢出也发 CardCreated 两跳；🆕 会话511 · d2bfix 起 D2a/D2b/Gsc45 已订正为同口径，本文件行为零变化）。
 //   · `BattleManager__BroadcastCardCreated.c:16-45`：遍历在场 IsInPlay 卡 + 双方手牌卡逐个 `ReactToCardCreated(card)`。
 //       本仓既有唯一等价口 = `BroadcastCardCreatedHandHops` + `BroadcastCardCreatedBoardHop`（actingCard 位传 null 的既有结构残差在彼处记账）。
 //       破坏卡前置 = `BroadcastCreatedCardWithWarlordPreCall(ctx, WhenEventKind.CreatesSabotage, owner, made.Card, by, side)`（同 D2a/Gsc45 先例）。
@@ -358,7 +358,7 @@ namespace RuleEngine
             }
         }
 
-        /// <summary>原版 _ResolveCreateHandCard 协程造出的那一份实例的后处理（既有唯一口；与 D2a/Gsc45 同族，差异 = 溢出实例也广播 CardCreated，原版 state3 无条件）：
+        /// <summary>原版 _ResolveCreateHandCard 协程造出的那一份实例的后处理（既有唯一口；与 D2a/Gsc45 同族同口径，溢出实例也广播 CardCreated，原版 state3 无条件；🆕 会话511 · d2bfix 起三处旧 owner 均已对齐）：
         /// SpellType==230 ⇒ 破坏预调/成就计数/SabotageCreated 信号（无论是否满手，原版在 AddCardNotDrawnToHand 之前发）；
         /// 随后无论 landedInHand 或 overflow 都发 CardCreated 手牌+棋盘两跳（原版 state3 在 AddCardNotDrawnToHand 协程结束后无条件 BroadcastCardCreated）。</summary>
         static void LineACreateFixedAfterCreatedInstance(BattleContext ctx, int owner, int side, CardInstance made, bool landedInHand, string by, ref int sabotage)

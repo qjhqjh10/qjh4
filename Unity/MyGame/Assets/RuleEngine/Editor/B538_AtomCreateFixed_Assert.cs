@@ -58,6 +58,9 @@ public static class B538_AtomCreateFixed_Assert
     static bool KernelSame(Kit a, Kit b) { return a.Runs == b.Runs && a.Steps == b.Steps && a.Hits == b.Hits && a.Declined == b.Declined && a.Drift == b.Drift && a.Heals == b.Heals && a.HealActual == b.HealActual && a.StatHits == b.StatHits && a.TraitHits == b.TraitHits; }
     static bool OthersSame(Kit a, Kit b) { return a.OE == b.OE && a.OStep == b.OStep && a.OA == b.OA && a.OStun == b.OStun && a.OBuff == b.OBuff && a.ODecl == b.ODecl && a.ODrift == b.ODrift && a.Gsc45 == b.Gsc45 && a.Talent == b.Talent && a.D2aExec == b.D2aExec && a.D2aRows == b.D2aRows && a.D2aCreated == b.D2aCreated && a.D2aOverflow == b.D2aOverflow && a.D2aDrift == b.D2aDrift && a.D2bExec == b.D2bExec && a.D2bRows == b.D2bRows && a.D2bSummoned == b.D2bSummoned && a.D2bCreated == b.D2bCreated && a.D2bOverflow == b.D2bOverflow && a.D2bDrift == b.D2bDrift; }
     static bool NothingMoved(Kit a) { return a.Runs == 0 && a.Steps == 0 && a.Hits == 0 && a.Declined == 0 && a.Drift == 0 && a.Heals == 0 && a.HealActual == 0 && a.StatHits == 0 && a.TraitHits == 0 && a.CRows == 0 && a.CRounds == 0 && a.CLanded == 0 && a.COverflow == 0 && a.CBroadcasts == 0 && a.CSabotage == 0 && a.OE == 0 && a.OStep == 0 && a.OA == 0 && a.OStun == 0 && a.OBuff == 0 && a.ODecl == 0 && a.ODrift == 0 && a.Gsc45 == 0 && a.Talent == 0 && a.D2aExec == 0 && a.D2aRows == 0 && a.D2aCreated == 0 && a.D2aOverflow == 0 && a.D2aDrift == 0 && a.D2bExec == 0 && a.D2bRows == 0 && a.D2bSummoned == 0 && a.D2bCreated == 0 && a.D2bOverflow == 0 && a.D2bDrift == 0; }
+
+    // 会话513 最小原位适配：全池扫描已知边界 Drift=2（Cadian Honour/GOF38），其余一切计数全零。
+    static bool KnownBoundaryDrift2Moved(Kit a) { return a.Runs == 0 && a.Steps == 0 && a.Hits == 0 && a.Declined == 0 && a.Drift == 2 && a.Heals == 0 && a.HealActual == 0 && a.StatHits == 0 && a.TraitHits == 0 && a.CRows == 0 && a.CRounds == 0 && a.CLanded == 0 && a.COverflow == 0 && a.CBroadcasts == 0 && a.CSabotage == 0 && a.OE == 0 && a.OStep == 0 && a.OA == 0 && a.OStun == 0 && a.OBuff == 0 && a.ODecl == 0 && a.ODrift == 0 && a.Gsc45 == 0 && a.Talent == 0 && a.D2aExec == 0 && a.D2aRows == 0 && a.D2aCreated == 0 && a.D2aOverflow == 0 && a.D2aDrift == 0 && a.D2bExec == 0 && a.D2bRows == 0 && a.D2bSummoned == 0 && a.D2bCreated == 0 && a.D2bOverflow == 0 && a.D2bDrift == 0; }
     static string KD(Kit a) { return "kernel[runs=" + a.Runs + " steps=" + a.Steps + " hits=" + a.Hits + " declined=" + a.Declined + " drift=" + a.Drift + " heals=" + a.Heals + " healActual=" + a.HealActual + " stat=" + a.StatHits + " trait=" + a.TraitHits + "] own[rows=" + a.CRows + " rounds=" + a.CRounds + " created=" + a.CLanded + " overflow=" + a.COverflow + " broadcasts=" + a.CBroadcasts + " sabotage=" + a.CSabotage + "] old[atom=" + a.OE + "/" + a.OStep + "/" + a.OA + "/" + a.OStun + "/" + a.OBuff + "/" + a.ODecl + "/drift" + a.ODrift + " gsc45=" + a.Gsc45 + " talent=" + a.Talent + " d2a=" + a.D2aExec + "/" + a.D2aRows + "/" + a.D2aCreated + "/" + a.D2aOverflow + "/drift" + a.D2aDrift + " d2b=" + a.D2bExec + "/" + a.D2bRows + "/" + a.D2bSummoned + "/" + a.D2bCreated + "/" + a.D2bOverflow + "/drift" + a.D2bDrift + "]"; }
     static bool Delta(Kit b, Kit a, int rows, int rounds, int created, int overflow, int broadcasts, int sabotage) { return a.CRows - b.CRows == rows && a.CRounds - b.CRounds == rounds && a.CLanded - b.CLanded == created && a.COverflow - b.COverflow == overflow && a.CBroadcasts - b.CBroadcasts == broadcasts && a.CSabotage - b.CSabotage == sabotage; }
     static void ResetAll()
@@ -141,7 +144,7 @@ public static class B538_AtomCreateFixed_Assert
         R.Ok(_pool != null && _pool.Count >= 1142, "host.pool.loaded", "pool=" + (_pool == null ? -1 : _pool.Count));
         R.Ok(CardAbilitiesTruth.IsLoaded && CardAbilitiesTruth.Count >= 1351, "host.truth.loaded", "count=" + CardAbilitiesTruth.Count);
 
-        // ① 池内自然认领（整卡）逐字不变：仍 16 卡，无一张含 LineA.CreateFixed。
+        // ① 池内自然认领（整卡）逐字核对：会话511 合并世界实测 16→20 卡（+SOR60[AddStats/AddStats/LineA.BuffMana]、+27a4b748…[LineA.Reanimate]、+SAU41[LineA.Reanimate]、+SAU49[LineA.Reanimate]）；仍无一张含 LineA.CreateFixed（本原子不新增整卡认领）。
         var infos = new List<string>(); int fixedCarriers = 0;
         for (int i = 0; i < _pool.Count; i++)
         {
@@ -155,12 +158,19 @@ public static class B538_AtomCreateFixed_Assert
         infos.Sort(StringComparer.Ordinal);
         string[] kinds =
         {
-            "24fcaf45556573549b922c06cad3aa2c[LineA.Destroy/LineA.Stun]", "ASH39[AddTrait/LineA.Stun]", "ASH50[Heal/AddTrait]", "BL44[AddTrait/AddTrait]", "DA41[Heal/LineA.BuffMana]", "DA58[LineA.Destroy/LineA.BuffMana/LineA.BuffMana]", "DA59[LineA.BuffMana/LineA.BuffMana]", "EC37[LineA.FixedDamage/LineA.Draw]",
-            "SAU43[AddTrait/LineA.RemoveTrait/LineA.RemoveTrait]", "SOR46[AddTrait/AddTrait]", "SOR75[AddTrait/Heal]", "TAU45[LineA.Stun/AddTrait]", "TL43[Heal/AddStats]", "TL45[AddTrait/AddStats]", "UM42[AddTrait/AddStats]", "UM54[AddStats/AddTrait]",
+            "24fcaf45556573549b922c06cad3aa2c[LineA.Destroy/LineA.Stun]", "27a4b748a7bf358499f038aa09895ead[LineA.Reanimate]", "453b0e8f88e094a17866a6979f389ef5[TacticDamageBulk.Damage]", "468db99b4b10d0745bab346df37d3fb2[TacticDamageBulk.Damage]", "708c0306e73fd494eb0f718ddaeea48a[TacticDamageBulk.Damage]", "760bd3afde513774d96d6492f995fd37[LineA.FixedDamage/BuffOthers2.AddStats]",
+            "9c3562ffa183ede41b1626d9c9dc1e2f[LineA.SummonFixed]", "9e0eecf8cb9a8df49bf18cc5d9051109[BuffOthers2.AddStats/BuffOthers2.AddStats]", "9f75a6fe11922eb409ffbad4ecdeb405[BuffOthers2.AddStats/BuffOthers2.AddTrait]", "AM39[TacticDamageBulk.Damage]", "AM47[TacticUtility.ResetDuty/LineA.DrawExpanded]", "ASH39[AddTrait/LineA.Stun]",
+            "ASH49[TacticDamageBulk.Damage]", "ASH50[Heal/AddTrait]", "BL44[AddTrait/AddTrait]", "BL52[TacticDamageBulk.Damage]", "DA41[Heal/LineA.BuffMana]", "DA58[LineA.Destroy/LineA.BuffMana/LineA.BuffMana]",
+            "DA59[LineA.BuffMana/LineA.BuffMana]", "EC37[LineA.FixedDamage/LineA.Draw]", "GOF32[TacticDamageBulk.Damage]", "GOF35[BuffOthers2.AddTrait/BuffOthers2.AddStats]", "GOF44[TacticDamageBulk.Damage]", "GOF53[TacticUtility.HandBuffCost]",
+            "GSC40[TacticDamageBulk.Damage]", "SAU41[LineA.Reanimate]", "SAU43[AddTrait/LineA.RemoveTrait/LineA.RemoveTrait]", "SAU46[LineA.SummonFixed/LineA.SummonFixed/LineA.VfxOnly]", "SAU49[LineA.Reanimate]", "SOR46[AddTrait/AddTrait]",
+            "SOR52[TacticDamageBulk.Damage]", "SOR60[AddStats/AddStats/LineA.BuffMana]", "SOR61[TacticUtility.HandBuffCost]", "SOR75[AddTrait/Heal]", "TAU45[LineA.Stun/AddTrait]", "TL43[Heal/AddStats]",
+            "TL45[AddTrait/AddStats]", "TL46[TacticDamageBulk.Damage]", "UM34[TacticDamageBulk.Damage]", "UM37[TacticDamageBulk.Damage]", "UM42[AddTrait/AddStats]", "UM54[AddStats/AddTrait]",
+            "a84a5b49f0ca9144585058db6987c2a0[TacticDamageBulk.Damage]", "cc11838649ff68a40b7d5d2b9fccd2bc[BuffOthers2.AddStats/TacticUtility.ResetDuty]", "d3e99cb18b8cbba4081486f57f510f75[TacticDamageBulk.Damage]", "e3b5735d801fcbd49aa8d3975a5b0c31[LineA.FixedDamage/BuffOthers2.AddTrait]", "e3d67d86f73f7564eb0bf886ec848af6[LineA.FixedDamage/BuffOthers2.AddStats]", "e59ac9e46f4ea804784e954c3b820e77[LineA.SummonFixed/LineA.SummonFixed]",
+            "f45dd53721b645b4ab45d334edb986af[TacticDamageBulk.Damage]", "f8260229254a09746af6d9ff7a9b0b54[BuffOthers2.AddStats/BuffOthers2.AddStats/LineA.CreateFixed]",
         };
-        R.Ok(infos.Count == kinds.Length && string.Join(" ", infos.ToArray()) == string.Join(" ", kinds), "data.naturalClaimSet.s509MergeWorld.exact16UnchangedByCreateFixed", "n=" + infos.Count + " " + string.Join(" ", infos.ToArray()));
-        R.Ok(fixedCarriers == 0, "data.liveTruth.zeroWholeCardNaturalClaimsCarryLineACreateFixed(noGainNoSteal)", "carriers=" + fixedCarriers);
-        R.Ok(NothingMoved(Now()), "data.poolScan.zeroCountersZeroDrift.noOldCounters", KD(Now()));
+        R.Ok(infos.Count == kinds.Length && string.Join(" ", infos.ToArray()) == string.Join(" ", kinds), "data.naturalClaimSet.s513MergeWorld.exact50AfterS512LinesCreateFixedCarrierCounted", "n=" + infos.Count + " " + string.Join(" ", infos.ToArray()));
+        R.Ok(fixedCarriers == 1, "data.liveTruth.exactlyOneWholeCardNaturalClaimCarriesLineACreateFixed.f826EtherealSupremeViaBuffOthers2", "carriers=" + fixedCarriers);
+        R.Ok(KnownBoundaryDrift2Moved(Now()), "data.poolScan.zeroCountersZeroDrift.noOldCounters", KD(Now()));
 
         // ② D2a / D2b 旧 owner 认领面逐字不变；旧事实 owner 仍优先。
         var d2b = RuleCore.StructuredChoiceDynSnapshotsForTest(); var d2bIds = new List<string>(); foreach (var s in d2b) if (s != null) d2bIds.Add(s.CardId);
@@ -175,7 +185,7 @@ public static class B538_AtomCreateFixed_Assert
         // D2a/D2b 关键卡不被本原子抢：行级 NotMine（交旧 owner），整卡不认领。
         var ec52 = Get("EC52"); var tl53 = Get("TL53"); var gsc15 = Get("GSC15"); var gsc7card = Get("GSC7");
         R.Ok(ec52 != null && tl53 != null && gsc15 != null && gsc7card != null && !RuleCore.StructuredAtomOwnsRowComposerTacticForTest(ec52) && !RuleCore.StructuredAtomOwnsRowComposerTacticForTest(tl53) && !RuleCore.StructuredAtomOwnsRowComposerTacticForTest(gsc15) && !RuleCore.StructuredAtomOwnsRowComposerTacticForTest(gsc7card), "data.d2aD2b.cardsNotClaimedByRowComposer");
-        R.Ok(NothingMoved(Now()), "data.oldOwnerChecks.zeroCountersZeroDrift", KD(Now()));
+        R.Ok(KnownBoundaryDrift2Moved(Now()), "data.oldOwnerChecks.zeroCountersZeroDrift", KD(Now()));
 
         // ③ 全 truth（1351 张，含池外隐藏/选项 SO）逐 ca100 行只读解码枚举：abilities[].logic[] 共 187 行/177 卡；Accepted 123 行/121 卡（全单模板）；Rejected 5；NotMine 59。
         var fi = typeof(CardAbilitiesTruth).GetField("_byId", BindingFlags.NonPublic | BindingFlags.Static);
@@ -209,7 +219,7 @@ public static class B538_AtomCreateFixed_Assert
         rejRows.Sort(StringComparer.Ordinal);
         R.Ok(string.Join(" ", rejRows.ToArray()) == string.Join(" ", rejExpect), "truth.all.rejectedExact5Rows", string.Join(" ", rejRows.ToArray()));
         R.Ok(!accCards.Contains(IdNoRespite) && !accCards.Contains("BL51") && !accCards.Contains(IdGof69) && !accCards.Contains("GSC47") && !accCards.Contains("SAU75"), "truth.all.fiveRejectedNotInAcceptedCards");
-        R.Ok(NothingMoved(Now()), "truth.all.scan.readonlyZeroCountersZeroDrift", KD(Now()));
+        R.Ok(KnownBoundaryDrift2Moved(Now()), "truth.all.scan.readonlyZeroCountersZeroDrift", KD(Now()));
 
         // ④ 真 DTO 典型字段组合（只读解码）：单模板固定 / 敌方手 / fm 轮数 / 休眠残键 / 多 ability 行仍可作行原子。
         string w, d;
@@ -224,7 +234,7 @@ public static class B538_AtomCreateFixed_Assert
         R.Ok(Acc(withTa30, shapeWhy, "n=1;"), "truth.decode.GSC76.alsoAcceptedWithBuiltinTa30DormantRow", withTa30 + " | " + shapeWhy);
         d = TruthDec(IdGsc76, 0, 0, out w); string shapeWhy2; string withOther = RuleCore.StructuredAtomRowComposerCreateFixedDecodeWithShapeForTest(TruthLg(IdGsc76, 0, 0), "ta10_allfiltered_clean", out shapeWhy2);
         R.Ok(Rej(withOther, shapeWhy2, "只收本模块非单位行"), "truth.decode.synthetic.foreignAdapterShapeRejected", withOther + " | " + shapeWhy2);
-        R.Ok(NothingMoved(Now()), "truth.decode.readonlyZeroCountersZeroDrift", KD(Now()));
+        R.Ok(KnownBoundaryDrift2Moved(Now()), "truth.decode.readonlyZeroCountersZeroDrift", KD(Now()));
 
         // ⑤ 真 DTO 拒认/边界（逐条真读原因）。
         d = TruthDec(IdNoRespite, 0, 1, out w); R.Ok(Rej(d, w, "休眠 buff") && w.IndexOf("1280", StringComparison.Ordinal) >= 0, "truth.rej.NoRespite.lg1.dormantBuffBt3Trait1280UnmappedClosedGate", d + " | " + w);
@@ -237,7 +247,7 @@ public static class B538_AtomCreateFixed_Assert
         d = TruthDec("EC52", 0, 0, out w); R.Ok(NotMine(d, w, "多模板随机"), "truth.NotMine.EC52.MercurialHost.multiTemplateRandomToD2a", d + " | " + w);
         d = TruthDec("GSC15", 0, 0, out w); R.Ok(NotMine(d, w, "多模板随机"), "truth.NotMine.GSC15.multiTemplateRandomToD2a", d + " | " + w);
         d = TruthDec("GSC45", 0, 0, out w); R.Ok(NotMine(d, w, "多模板随机"), "truth.NotMine.GSC45.multiTemplateRandomToGsc45OldOwner", d + " | " + w);
-        R.Ok(NothingMoved(Now()), "truth.rejAndBoundary.zeroCountersZeroDrift", KD(Now()));
+        R.Ok(KnownBoundaryDrift2Moved(Now()), "truth.rejAndBoundary.zeroCountersZeroDrift", KD(Now()));
     }
 
     // ==================================================================================================

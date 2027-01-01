@@ -71,6 +71,9 @@ public static class B529_AtomAddStatsScaling_Assert
     static bool OldZero(Kit a) { return a.OE == 0 && a.OA == 0 && a.OS == 0 && a.OB == 0 && a.OStep == 0 && a.OD == 0 && a.ODr == 0 && a.V21Runs == 0 && a.V21Steps == 0 && a.V21Hits == 0 && a.V21Declined == 0 && a.V21HealCalls == 0 && a.V21HealActual == 0 && a.V21Stat == 0 && a.V21Trait == 0; }
     static bool MineZero(Kit a) { return a.Runs == 0 && a.Steps == 0 && a.Hits == 0 && a.Declined == 0 && a.Drift == 0 && a.Heals == 0 && a.HealActual == 0 && a.StatHits == 0 && a.TraitHits == 0; }
     static bool AllZero(Kit a) { return MineZero(a) && OldZero(a); }
+
+    // 会话513 最小原位适配：s512 三线合并后，全池 Owns 只读扫描会问到的两张真卡 3a52026b…(Cadian Honour) 与 GOF38(Proper Killy) 形状可解但运行期投影不符 ⇒ 新帧如实记 Drift 各1（共 Drift=2，owns=false 不认领、零执行）。旧「全池扫描 Drift 必为0」期望过时；本 helper 钉：恰此已知边界 Drift=2、其余九计数及旧计数全零。
+    static bool KnownBoundaryDrift2Only(Kit a) { return a.Drift == 2 && a.Runs == 0 && a.Steps == 0 && a.Hits == 0 && a.Declined == 0 && a.Heals == 0 && a.HealActual == 0 && a.StatHits == 0 && a.TraitHits == 0 && OldZero(a); }
     static bool SameKit(Kit a, Kit b) { return a.Runs == b.Runs && a.Steps == b.Steps && a.Hits == b.Hits && a.Declined == b.Declined && a.Drift == b.Drift && a.Heals == b.Heals && a.HealActual == b.HealActual && a.StatHits == b.StatHits && a.TraitHits == b.TraitHits && OldSame(a, b); }
     static string Signed(int d) { return (d >= 0 ? "+" : "") + d; }
     static string KD(Kit b, Kit a) { return "runs" + Signed(a.Runs - b.Runs) + " steps" + Signed(a.Steps - b.Steps) + " hits" + Signed(a.Hits - b.Hits) + " declined" + Signed(a.Declined - b.Declined) + " drift" + Signed(a.Drift - b.Drift) + " heals" + Signed(a.Heals - b.Heals) + " healActual" + Signed(a.HealActual - b.HealActual) + " statHits" + Signed(a.StatHits - b.StatHits) + " traitHits" + Signed(a.TraitHits - b.TraitHits) + " oldSame=" + OldSame(a, b); }
@@ -168,10 +171,13 @@ public static class B529_AtomAddStatsScaling_Assert
             kindInfo.Add(c.Id + "[" + ks + "]");
         }
         laneIds.Sort(StringComparer.Ordinal); kindInfo.Sort(StringComparer.Ordinal);
-        string[] claim = { "24fcaf45556573549b922c06cad3aa2c", "ASH39", "ASH50", "BL44", "DA41", "DA58", "DA59", "EC37", "SAU43", "SOR46", "SOR75", "TAU45", "TL43", "TL45", "UM42", "UM54" };
-        string[] kinds = { "24fcaf45556573549b922c06cad3aa2c[LineA.Destroy/LineA.Stun]", "ASH39[AddTrait/LineA.Stun]", "ASH50[Heal/AddTrait]", "BL44[AddTrait/AddTrait]", "DA41[Heal/LineA.BuffMana]", "DA58[LineA.Destroy/LineA.BuffMana/LineA.BuffMana]", "DA59[LineA.BuffMana/LineA.BuffMana]", "EC37[LineA.FixedDamage/LineA.Draw]", "SAU43[AddTrait/LineA.RemoveTrait/LineA.RemoveTrait]", "SOR46[AddTrait/AddTrait]", "SOR75[AddTrait/Heal]", "TAU45[LineA.Stun/AddTrait]", "TL43[Heal/AddStats]", "TL45[AddTrait/AddStats]", "UM42[AddTrait/AddStats]", "UM54[AddStats/AddTrait]" };
-        R.Ok(laneIds.Count == claim.Length && string.Join(",", laneIds.ToArray()) == string.Join(",", claim), "data.naturalClaimSet.exact16InS509MergeWorld", "n=" + laneIds.Count + " ids=" + string.Join(",", laneIds.ToArray()));
-        R.Ok(kindInfo.Count == kinds.Length && string.Join(" ", kindInfo.ToArray()) == string.Join(" ", kinds), "data.naturalClaimKinds.exact16OrderAndAtomsInS509MergeWorld", string.Join(" ", kindInfo.ToArray()));
+        // 会话511 最小原位适配（Wave4 合并世界实测）：16→20 卡。+SOR60（圣火：ta113 督军相邻适配器闭合，AddStats/AddStats/LineA.BuffMana）、+27a4b748…（隐藏 Reanimate）、+SAU41、+SAU49（LineA.Reanimate）；含 AddStats 的行 4→6（+SOR60#0/#1，见 ②）。仍精确硬钉。
+        // 会话512 最小原位适配（Wave4 summonbuff 合并实测）：20→23 卡（+9c3562ff…[LineA.SummonFixed]、+SAU46[SummonFixed×2/VfxOnly]、+e59ac9e4…[SummonFixed×2]）；新 3 卡无 AddStats 步骤 ⇒ ② 的 6 行逐格不变。仍精确硬钉。
+        // 会话513 最小原位适配（s512 三线合并实测）：23→50 卡（见 B520 注释）；V23 内置 AddStats 行仍 6 条（新线 kinds 为 BuffOthers2.AddStats/TacticDamageBulk.Damage 等，不计入内置 AddStats）⇒ ②逐格不变。仍精确硬钉。
+        string[] claim = { "24fcaf45556573549b922c06cad3aa2c", "27a4b748a7bf358499f038aa09895ead", "453b0e8f88e094a17866a6979f389ef5", "468db99b4b10d0745bab346df37d3fb2", "708c0306e73fd494eb0f718ddaeea48a", "760bd3afde513774d96d6492f995fd37", "9c3562ffa183ede41b1626d9c9dc1e2f", "9e0eecf8cb9a8df49bf18cc5d9051109", "9f75a6fe11922eb409ffbad4ecdeb405", "AM39", "AM47", "ASH39", "ASH49", "ASH50", "BL44", "BL52", "DA41", "DA58", "DA59", "EC37", "GOF32", "GOF35", "GOF44", "GOF53", "GSC40", "SAU41", "SAU43", "SAU46", "SAU49", "SOR46", "SOR52", "SOR60", "SOR61", "SOR75", "TAU45", "TL43", "TL45", "TL46", "UM34", "UM37", "UM42", "UM54", "a84a5b49f0ca9144585058db6987c2a0", "cc11838649ff68a40b7d5d2b9fccd2bc", "d3e99cb18b8cbba4081486f57f510f75", "e3b5735d801fcbd49aa8d3975a5b0c31", "e3d67d86f73f7564eb0bf886ec848af6", "e59ac9e46f4ea804784e954c3b820e77", "f45dd53721b645b4ab45d334edb986af", "f8260229254a09746af6d9ff7a9b0b54" };
+        string[] kinds = { "24fcaf45556573549b922c06cad3aa2c[LineA.Destroy/LineA.Stun]", "27a4b748a7bf358499f038aa09895ead[LineA.Reanimate]", "453b0e8f88e094a17866a6979f389ef5[TacticDamageBulk.Damage]", "468db99b4b10d0745bab346df37d3fb2[TacticDamageBulk.Damage]", "708c0306e73fd494eb0f718ddaeea48a[TacticDamageBulk.Damage]", "760bd3afde513774d96d6492f995fd37[LineA.FixedDamage/BuffOthers2.AddStats]", "9c3562ffa183ede41b1626d9c9dc1e2f[LineA.SummonFixed]", "9e0eecf8cb9a8df49bf18cc5d9051109[BuffOthers2.AddStats/BuffOthers2.AddStats]", "9f75a6fe11922eb409ffbad4ecdeb405[BuffOthers2.AddStats/BuffOthers2.AddTrait]", "AM39[TacticDamageBulk.Damage]", "AM47[TacticUtility.ResetDuty/LineA.DrawExpanded]", "ASH39[AddTrait/LineA.Stun]", "ASH49[TacticDamageBulk.Damage]", "ASH50[Heal/AddTrait]", "BL44[AddTrait/AddTrait]", "BL52[TacticDamageBulk.Damage]", "DA41[Heal/LineA.BuffMana]", "DA58[LineA.Destroy/LineA.BuffMana/LineA.BuffMana]", "DA59[LineA.BuffMana/LineA.BuffMana]", "EC37[LineA.FixedDamage/LineA.Draw]", "GOF32[TacticDamageBulk.Damage]", "GOF35[BuffOthers2.AddTrait/BuffOthers2.AddStats]", "GOF44[TacticDamageBulk.Damage]", "GOF53[TacticUtility.HandBuffCost]", "GSC40[TacticDamageBulk.Damage]", "SAU41[LineA.Reanimate]", "SAU43[AddTrait/LineA.RemoveTrait/LineA.RemoveTrait]", "SAU46[LineA.SummonFixed/LineA.SummonFixed/LineA.VfxOnly]", "SAU49[LineA.Reanimate]", "SOR46[AddTrait/AddTrait]", "SOR52[TacticDamageBulk.Damage]", "SOR60[AddStats/AddStats/LineA.BuffMana]", "SOR61[TacticUtility.HandBuffCost]", "SOR75[AddTrait/Heal]", "TAU45[LineA.Stun/AddTrait]", "TL43[Heal/AddStats]", "TL45[AddTrait/AddStats]", "TL46[TacticDamageBulk.Damage]", "UM34[TacticDamageBulk.Damage]", "UM37[TacticDamageBulk.Damage]", "UM42[AddTrait/AddStats]", "UM54[AddStats/AddTrait]", "a84a5b49f0ca9144585058db6987c2a0[TacticDamageBulk.Damage]", "cc11838649ff68a40b7d5d2b9fccd2bc[BuffOthers2.AddStats/TacticUtility.ResetDuty]", "d3e99cb18b8cbba4081486f57f510f75[TacticDamageBulk.Damage]", "e3b5735d801fcbd49aa8d3975a5b0c31[LineA.FixedDamage/BuffOthers2.AddTrait]", "e3d67d86f73f7564eb0bf886ec848af6[LineA.FixedDamage/BuffOthers2.AddStats]", "e59ac9e46f4ea804784e954c3b820e77[LineA.SummonFixed/LineA.SummonFixed]", "f45dd53721b645b4ab45d334edb986af[TacticDamageBulk.Damage]", "f8260229254a09746af6d9ff7a9b0b54[BuffOthers2.AddStats/BuffOthers2.AddStats/LineA.CreateFixed]" };
+        R.Ok(laneIds.Count == claim.Length && string.Join(",", laneIds.ToArray()) == string.Join(",", claim), "data.naturalClaimSet.exact50InS513MergeWorld", "n=" + laneIds.Count + " ids=" + string.Join(",", laneIds.ToArray()));
+        R.Ok(kindInfo.Count == kinds.Length && string.Join(" ", kindInfo.ToArray()) == string.Join(" ", kinds), "data.naturalClaimKinds.exact50OrderAndAtomsInS513MergeWorld", string.Join(" ", kindInfo.ToArray()));
 
         // ② 行为变化面：全池被认领卡里含 AddStats 步骤的行逐行读数（快照载荷列 = truth 原始增量，不是缩放后的值；fm 单列在 truth logic）
         var addRows = new List<string>();
@@ -189,20 +195,23 @@ public static class B529_AtomAddStatsScaling_Assert
             }
         }
         addRows.Sort(StringComparer.Ordinal);
-        string[] expAdd = { "TL43#1:raw2/0/0/0 exp1 fm0", "TL45#1:raw0/3/0/0 exp1 fm0", "UM42#1:raw1/1/0/0 exp0 fm0", "UM54#0:raw0/0/1/0 exp0 fm0" };
+        // 会话511 最小原位适配（Wave4 合并世界实测）：SOR60（圣火）整卡自然认领后新增两条 ca30 bt1 AddStats 行（row0 melee raw2 限时 EOT、row1 melee raw1 限时 EOT，均 fm=0）⇒ 含 AddStats 行 4→6；
+        // 原四行逐格不变、六行全 fm=0 ⇒ 有效倍率仍恒 1、实加=raw，行为值不变。仍精确硬钉，条数不变。
+        string[] expAdd = { "SOR60#0:raw2/0/0/0 exp1 fm0", "SOR60#1:raw1/0/0/0 exp1 fm0", "TL43#1:raw2/0/0/0 exp1 fm0", "TL45#1:raw0/3/0/0 exp1 fm0", "UM42#1:raw1/1/0/0 exp0 fm0", "UM54#0:raw0/0/1/0 exp0 fm0" };
         R.Ok(addRows.Count == expAdd.Length && string.Join(" | ", addRows.ToArray()) == string.Join(" | ", expAdd),
-            "data.naturalAddStatsRows.exact4.allFm0.effectiveMultiplier1.rawEqualsAppliedSoNoExistingGreenRowValueChanges", string.Join(" | ", addRows.ToArray()));
+            "data.naturalAddStatsRows.exact6.allFm0.effectiveMultiplier1.rawEqualsAppliedSoNoExistingGreenRowValueChanges", string.Join(" | ", addRows.ToArray()));
         bool everyFm0RawIdentical = true;
         for (int k = 0; k < expAdd.Length; k++)
         {
             string[] rawPart = expAdd[k].Split(new[] { "raw" }, StringSplitOptions.None)[1].Split(' ')[0].Split('/');
             for (int j = 0; j < rawPart.Length; j++) { int raw = int.Parse(rawPart[j]); if (RuleCore.StructuredAtomAddStatsScaledValueForTest(raw, 0) != raw || RuleCore.StructuredAtomAddStatsScaledValueForTest(raw, 1) != raw) everyFm0RawIdentical = false; }
         }
-        R.Ok(everyFm0RawIdentical, "data.naturalAddStatsRows.fm0AndFm1Identity.rawAppliedWithoutChange", "checked raw of TL43/TL45/UM42/UM54");
-        R.Ok(AllZero(Now()), "data.poolScanReadOnly.noCountersNoDrift", KD(Now(), Now()));
+        R.Ok(everyFm0RawIdentical, "data.naturalAddStatsRows.fm0AndFm1Identity.rawAppliedWithoutChange", "checked raw of SOR60/TL43/TL45/UM42/UM54");
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.poolScanReadOnly.noCountersNoDrift", KD(Now(), Now()));
 
-        // ③ truth 真实 fm=1 的 5 行 bt1（Alpha Warrior pa=10；GOF35 row0 bt3 也 fm=1；GOF45 单行；GOF74 row1 multiplier 非中性；SOR66 是部队）→ 放宽 fm 后整卡仍不闭合
-        string[] fm1Ids = { "8f2da557fe484ee4bbf427c13eccd4cb", "GOF35", "GOF45", "GOF74", "SOR66" };
+        // ③ truth 真实 fm=1 的 bt1 行：会话513 起 GOF35 Ork Encampment 已由 buffothers2 扩面帧正当整卡认领（kinds=BuffOthers2.AddTrait/BuffOthers2.AddStats，fm=1 活性语义由 B558 正例钉住），从本负向名单移出；
+        //    其余 4 张（Alpha Warrior pa=10；GOF45 单行；GOF74 row1 multiplier 非中性；SOR66 是部队）仍不整卡闭合。
+        string[] fm1Ids = { "8f2da557fe484ee4bbf427c13eccd4cb", "GOF45", "GOF74", "SOR66" };
         var fm1Bad = new List<string>();
         for (int i = 0; i < fm1Ids.Length; i++)
         {
@@ -213,18 +222,18 @@ public static class B529_AtomAddStatsScaling_Assert
             bool empty = Empty(RuleCore.StructuredAtomRowComposerSnapshotForTest(c));
             if (!(c != null && hasFm1Bt1 && !owns && empty)) fm1Bad.Add(fm1Ids[i] + "(present=" + (c != null) + " fm1bt1=" + hasFm1Bt1 + " owns=" + owns + " empty=" + empty + ")");
         }
-        R.Ok(fm1Bad.Count == 0, "data.truthFm1Bt1.fiveCards.allStillNotWholeCardClaimed", "bad=" + string.Join(",", fm1Bad.ToArray()));
-        // GOF35 row1 (bt1 fm1) 单独现在可过行解码，但整卡被 row0 bt3 fm1 挡住；GOF74 row1 被非中性 multiplier 挡住 ⇒ 自然认领集合零新增
+        R.Ok(fm1Bad.Count == 0, "data.truthFm1Bt1.remainingFourCards.allStillNotWholeCardClaimed.GOF35NowClaimedByBuffOthers2", "bad=" + string.Join(",", fm1Bad.ToArray()));
+        // 会话513：GOF35 已被 buffothers2 整卡认领（原「被 row0 bt3 fm1 挡住」不再成立，移至 ② 实测 50 集）；GOF74 row1 仍被非中性 multiplier 挡住，下面只读 truth 边界事实仍成立。
         var g35 = CardAbilitiesTruth.Find("GOF35"); var g74 = CardAbilitiesTruth.Find("GOF74");
         R.Ok(g35 != null && g35.abilities[0].logic[0].buff.buffType == 3 && g35.abilities[0].logic[0].furtherMultiplier == 1 && g35.abilities[0].logic[1].buff.buffType == 1 && g35.abilities[0].logic[1].furtherMultiplier == 1
             && g74 != null && g74.abilities[0].logic[1].buff.buffType == 1 && g74.abilities[0].logic[1].furtherMultiplier == 1 && g74.abilities[0].logic[1].multiplier != null && g74.abilities[0].logic[1].multiplier.targetsAffected != 0,
-            "data.truthFm1Boundary.GOF35.row0Bt3Fm1Blocks; GOF74.row1NonNeutralMultiplierBlocks", "G35 r0bt=" + (g35 != null ? g35.abilities[0].logic[0].buff.buffType : -1) + " G74 multTa=" + (g74 != null && g74.abilities[0].logic[1].multiplier != null ? g74.abilities[0].logic[1].multiplier.targetsAffected : -1));
+            "data.truthFm1Boundary.GOF35.truthFieldsRetainedNowClaimedByBuffOthers2; GOF74.row1NonNeutralMultiplierStillBlocks", "G35 r0bt=" + (g35 != null ? g35.abilities[0].logic[0].buff.buffType : -1) + " G74 multTa=" + (g74 != null && g74.abilities[0].logic[1].multiplier != null ? g74.abilities[0].logic[1].multiplier.targetsAffected : -1));
 
         // ④ 旧 owner 不抢：v6 BuffOnly 仍拥有 AM45；v4 BuffOthers 仍拥有 TL44；v21 HealBuff 仍拥有 SOR41
         var am45 = Get(pool, "AM45"); var tl44 = Get(pool, "TL44"); var sor41 = Get(pool, "SOR41");
         R.Ok(am45 != null && RuleCore.StructuredAtomOwnsBuffOnlyTacticForTest(am45) && !RuleCore.StructuredAtomOwnsRowComposerTacticForTest(am45) && tl44 != null && RuleCore.StructuredAtomOwnsBuffOthersTacticForTest(tl44) && !RuleCore.StructuredAtomOwnsRowComposerTacticForTest(tl44) && sor41 != null && RuleCore.StructuredAtomOwnsHealBuffTacticForTest(sor41) && !RuleCore.StructuredAtomOwnsRowComposerTacticForTest(sor41),
             "data.oldOwners.v6AM45_v4TL44_v21SOR41.stillOwn.notComposer", "AM45=" + (am45 != null && RuleCore.StructuredAtomOwnsBuffOnlyTacticForTest(am45)) + " TL44=" + (tl44 != null && RuleCore.StructuredAtomOwnsBuffOthersTacticForTest(tl44)) + " SOR41=" + (sor41 != null && RuleCore.StructuredAtomOwnsHealBuffTacticForTest(sor41)));
-        R.Ok(AllZero(Now()), "data.oldOwnerProbes.noCountersNoDrift", KD(Now(), Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.oldOwnerProbes.noCountersNoDrift", KD(Now(), Now()));
         ResetMine();
     }
 

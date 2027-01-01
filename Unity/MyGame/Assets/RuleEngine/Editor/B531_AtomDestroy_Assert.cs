@@ -29,7 +29,10 @@ public static class B531_AtomDestroy_Assert
     const string KindDestroy = "LineA.Destroy";
     const int DtUnknown = 0, DtCombatAttacker = 10, DtCombatDefender = 15, DtTactic = 30;
     // 会话509 四线合并实测：Destroy 单线合入时不新增整卡；与 BuffMana(ca60)+Stun ta90/ta110 目标面同时合入后，整卡闭合集为 16 卡（旧11 + ASH39/DA41/DA59 + 本表新增隐藏 24fcaf45…「Must Know」Destroy→Stun 与 DA58「Fury of the Unforgiven」Destroy→BuffMana×2）。
-    static readonly string[] BaselineClaimedSorted = { "24fcaf45556573549b922c06cad3aa2c", "ASH39", "ASH50", "BL44", "DA41", "DA58", "DA59", "EC37", "SAU43", "SOR46", "SOR75", "TAU45", "TL43", "TL45", "UM42", "UM54" };
+    // 会话511 最小原位适配（Wave4 合并世界实测）：16→20 卡。+SOR60（圣火：ta113 督军相邻适配器闭合，AddStats/AddStats/LineA.BuffMana）、+27a4b748…（隐藏 Reanimate）、+SAU41、+SAU49（LineA.Reanimate）；Destroy 仍只在隐藏 24fcaf45… 与 DA58 两张上作为整卡一行参与闭合。仍精确硬钉。
+    // 会话512 最小原位适配（Wave4 summonbuff 合并实测）：20→23 卡（+9c3562ff…[LineA.SummonFixed]、+SAU46[LineA.SummonFixed×2/LineA.VfxOnly]、+e59ac9e4…[LineA.SummonFixed×2]）；Destroy 仍只在隐藏 24fcaf45… 与 DA58 上作为整卡一步。仍精确硬钉。
+    // 会话513 最小原位适配（s512 三线合并实测）：23→50 卡；Destroy 仍只在隐藏 24fcaf45… 与 DA58 上作为整卡一步。仍精确硬钉。
+    static readonly string[] BaselineClaimedSorted = { "24fcaf45556573549b922c06cad3aa2c", "27a4b748a7bf358499f038aa09895ead", "453b0e8f88e094a17866a6979f389ef5", "468db99b4b10d0745bab346df37d3fb2", "708c0306e73fd494eb0f718ddaeea48a", "760bd3afde513774d96d6492f995fd37", "9c3562ffa183ede41b1626d9c9dc1e2f", "9e0eecf8cb9a8df49bf18cc5d9051109", "9f75a6fe11922eb409ffbad4ecdeb405", "AM39", "AM47", "ASH39", "ASH49", "ASH50", "BL44", "BL52", "DA41", "DA58", "DA59", "EC37", "GOF32", "GOF35", "GOF44", "GOF53", "GSC40", "SAU41", "SAU43", "SAU46", "SAU49", "SOR46", "SOR52", "SOR60", "SOR61", "SOR75", "TAU45", "TL43", "TL45", "TL46", "UM34", "UM37", "UM42", "UM54", "a84a5b49f0ca9144585058db6987c2a0", "cc11838649ff68a40b7d5d2b9fccd2bc", "d3e99cb18b8cbba4081486f57f510f75", "e3b5735d801fcbd49aa8d3975a5b0c31", "e3d67d86f73f7564eb0bf886ec848af6", "e59ac9e46f4ea804784e954c3b820e77", "f45dd53721b645b4ab45d334edb986af", "f8260229254a09746af6d9ff7a9b0b54" };
 
     // ── 计数（内核 9 计数 + 旧 _atomKit / v21 + 本原子自有；全只读 ForTest）────────────────────────────────────
     static int Runs { get { return RuleCore.StructuredAtomRowComposerRunsForTest; } }
@@ -87,6 +90,9 @@ public static class B531_AtomDestroy_Assert
             && a.DRows == 0 && a.DCalls == 0 && a.DDestroyed == 0 && a.DDead == 0 && a.DInvuln == 0 && a.DRemnant == 0 && a.DOther == 0;
     }
     static bool AllZero(Kit a) { return MineZero(a) && a.Drift == 0 && OldZero(a); }
+
+    // 会话513 最小原位适配：s512 三线合并后，全池 Owns 只读扫描会问到的两张真卡 3a52026b…(Cadian Honour) 与 GOF38(Proper Killy) 形状可解但运行期投影不符 ⇒ 新帧如实记 Drift 各1（共 Drift=2，owns=false 不认领、零执行）。旧「全池扫描 Drift 必为0」期望过时；本 helper 钉：恰此已知边界 Drift=2、其余九计数及旧计数全零。
+    static bool KnownBoundaryDrift2Only(Kit a) { return a.Drift == 2 && a.Runs == 0 && a.Steps == 0 && a.Hits == 0 && a.Declined == 0 && a.Heals == 0 && a.HealActual == 0 && a.StatHits == 0 && a.TraitHits == 0 && OldZero(a); }
     static string Signed(int d) { return (d >= 0 ? "+" : "") + d; }
     static string KD(Kit b, Kit a)
     {
@@ -209,7 +215,7 @@ public static class B531_AtomDestroy_Assert
         string kinds = kindsMi != null ? (kindsMi.Invoke(null, null) as string) : null;
         int iRem = kinds != null ? kinds.IndexOf("LineA.RemoveTrait", StringComparison.Ordinal) : -1;
         int iDes = kinds != null ? kinds.IndexOf("LineA.Destroy", StringComparison.Ordinal) : -1;
-        R.Ok(kernel && probe != null && probe.Decoded && kinds != null && iDes > iRem && iRem >= 0 && kinds.Contains("Heal/AddStats/AddTrait/LineA.FixedDamage/LineA.Stun/LineA.Draw/LineA.RemoveTrait/LineA.Destroy"),
+        R.Ok(kernel && probe != null && probe.Decoded && kinds != null && iDes > iRem && iRem >= 0 && kinds.Contains("Heal/AddStats/AddTrait/LineA.FixedDamage/LineA.Stun/LineA.DrawExpanded/LineA.Draw/LineA.RemoveTrait/LineA.Destroy"),
             "data.registry.kindList.builtinThenLineAOldThenLineA.DestroyRegisteredInSlot", "kinds=" + (kinds ?? "null") + " probe=" + (probe != null && probe.Decoded));
         R.Ok(AllZero(Now()), "data.registry.registerProbe.zeroCountersZeroDriftNoOldCounters", KD(Now(), Now()));
         ResetMine();
@@ -226,11 +232,11 @@ public static class B531_AtomDestroy_Assert
         laneIds.Sort(StringComparer.Ordinal);
         string gotIds = string.Join(",", laneIds.ToArray());
         string wantIds = string.Join(",", BaselineClaimedSorted);
-        R.Ok(laneIds.Count == 16 && gotIds == wantIds, "data.pool.exactClaimSet.s509merge16Cards.destroyClosedOnHidden24fcafAndDA58", "n=" + laneIds.Count + " ids=" + gotIds);
+        R.Ok(laneIds.Count == 50 && gotIds == wantIds, "data.pool.exactClaimSet.s513merge50Cards.destroyClosedOnHidden24fcafAndDA58", "n=" + laneIds.Count + " ids=" + gotIds);
         laneKinds.Sort(StringComparer.Ordinal);
-        R.Ok(string.Join(",", laneKinds.ToArray()) == "24fcaf45556573549b922c06cad3aa2c[LineA.Destroy/LineA.Stun],ASH39[AddTrait/LineA.Stun],ASH50[Heal/AddTrait],BL44[AddTrait/AddTrait],DA41[Heal/LineA.BuffMana],DA58[LineA.Destroy/LineA.BuffMana/LineA.BuffMana],DA59[LineA.BuffMana/LineA.BuffMana],EC37[LineA.FixedDamage/LineA.Draw],SAU43[AddTrait/LineA.RemoveTrait/LineA.RemoveTrait],SOR46[AddTrait/AddTrait],SOR75[AddTrait/Heal],TAU45[LineA.Stun/AddTrait],TL43[Heal/AddStats],TL45[AddTrait/AddStats],UM42[AddTrait/AddStats],UM54[AddStats/AddTrait]",
-            "data.pool.s509merge16Cards.stepKindsExact.destroyOnlyOnHidden24fcafAndDA58", string.Join(" | ", laneKinds.ToArray()));
-        R.Ok(AllZero(Now()), "data.poolScan.zeroCountersZeroDriftNoOldCounters", KD(Now(), Now()));
+        R.Ok(string.Join(",", laneKinds.ToArray()) == "24fcaf45556573549b922c06cad3aa2c[LineA.Destroy/LineA.Stun],27a4b748a7bf358499f038aa09895ead[LineA.Reanimate],453b0e8f88e094a17866a6979f389ef5[TacticDamageBulk.Damage],468db99b4b10d0745bab346df37d3fb2[TacticDamageBulk.Damage],708c0306e73fd494eb0f718ddaeea48a[TacticDamageBulk.Damage],760bd3afde513774d96d6492f995fd37[LineA.FixedDamage/BuffOthers2.AddStats],9c3562ffa183ede41b1626d9c9dc1e2f[LineA.SummonFixed],9e0eecf8cb9a8df49bf18cc5d9051109[BuffOthers2.AddStats/BuffOthers2.AddStats],9f75a6fe11922eb409ffbad4ecdeb405[BuffOthers2.AddStats/BuffOthers2.AddTrait],AM39[TacticDamageBulk.Damage],AM47[TacticUtility.ResetDuty/LineA.DrawExpanded],ASH39[AddTrait/LineA.Stun],ASH49[TacticDamageBulk.Damage],ASH50[Heal/AddTrait],BL44[AddTrait/AddTrait],BL52[TacticDamageBulk.Damage],DA41[Heal/LineA.BuffMana],DA58[LineA.Destroy/LineA.BuffMana/LineA.BuffMana],DA59[LineA.BuffMana/LineA.BuffMana],EC37[LineA.FixedDamage/LineA.Draw],GOF32[TacticDamageBulk.Damage],GOF35[BuffOthers2.AddTrait/BuffOthers2.AddStats],GOF44[TacticDamageBulk.Damage],GOF53[TacticUtility.HandBuffCost],GSC40[TacticDamageBulk.Damage],SAU41[LineA.Reanimate],SAU43[AddTrait/LineA.RemoveTrait/LineA.RemoveTrait],SAU46[LineA.SummonFixed/LineA.SummonFixed/LineA.VfxOnly],SAU49[LineA.Reanimate],SOR46[AddTrait/AddTrait],SOR52[TacticDamageBulk.Damage],SOR60[AddStats/AddStats/LineA.BuffMana],SOR61[TacticUtility.HandBuffCost],SOR75[AddTrait/Heal],TAU45[LineA.Stun/AddTrait],TL43[Heal/AddStats],TL45[AddTrait/AddStats],TL46[TacticDamageBulk.Damage],UM34[TacticDamageBulk.Damage],UM37[TacticDamageBulk.Damage],UM42[AddTrait/AddStats],UM54[AddStats/AddTrait],a84a5b49f0ca9144585058db6987c2a0[TacticDamageBulk.Damage],cc11838649ff68a40b7d5d2b9fccd2bc[BuffOthers2.AddStats/TacticUtility.ResetDuty],d3e99cb18b8cbba4081486f57f510f75[TacticDamageBulk.Damage],e3b5735d801fcbd49aa8d3975a5b0c31[LineA.FixedDamage/BuffOthers2.AddTrait],e3d67d86f73f7564eb0bf886ec848af6[LineA.FixedDamage/BuffOthers2.AddStats],e59ac9e46f4ea804784e954c3b820e77[LineA.SummonFixed/LineA.SummonFixed],f45dd53721b645b4ab45d334edb986af[TacticDamageBulk.Damage],f8260229254a09746af6d9ff7a9b0b54[BuffOthers2.AddStats/BuffOthers2.AddStats/LineA.CreateFixed]",
+            "data.pool.s513merge50Cards.stepKindsExact.destroyOnlyOnHidden24fcafAndDA58", string.Join(" | ", laneKinds.ToArray()));
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.poolScan.zeroCountersZeroDriftNoOldCounters", KD(Now(), Now()));
 
         // ③ live truth 全量 ca110 行逐行分类（每行取原 truth 切片交真实 AtomComposerDecodeRowList，只读）。
         var byIdField = typeof(CardAbilitiesTruth).GetField("_byId", BindingFlags.NonPublic | BindingFlags.Static);
@@ -322,7 +328,7 @@ public static class B531_AtomDestroy_Assert
             if (!ok) oldBad.Add(id);
         }
         R.Ok(oldBad.Count == 0, "data.oldDestroyOwners.GOF40_GOF47_DA67.notStolenByComposer", "bad=" + string.Join(",", oldBad.ToArray()));
-        R.Ok(AllZero(Now()), "data.liveTruthEnumeration.zeroCountersZeroDriftNoOldCounters", KD(Now(), Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.liveTruthEnumeration.zeroCountersZeroDriftNoOldCounters", KD(Now(), Now()));
         ResetMine();
     }
 

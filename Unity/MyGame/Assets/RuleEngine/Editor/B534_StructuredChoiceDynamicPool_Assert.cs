@@ -899,9 +899,11 @@ public static class B534_StructuredChoiceDynamicPool_Assert
             ResetAllCounters();
         }
         // (3) GOF48（1 行 fm=8）满场：P0 棋盘 8 格先占 fill 个 ⇒ 只剩 8-fill 格。
-        //     ⚠️ 这是 B115 RunSummonUnitRowOfEnchantment 既有行为：DeployFree 失败即置 boardFull 停本行余下轮次（含失败那轮的 GetRandomInt 已消耗）。
-        //     fill=6 → 2 落地 + 1 次失败尝试 = rngΔ3；fill=7 → 1+1 = rngΔ2；fill=8 → 0+1 = rngΔ1。原版 outer loop 固定 8 轮是否仍全掷 ⇒ 见 REPORT 风险（未对拍）。
-        int[] fills = { 6, 7, 8 }; int[] expSummoned = { 2, 1, 0 }; int[] expRng = { 3, 2, 1 }; int[] slots = { 0, 1, 2, 3, 5, 6, 7, 8 };
+        //     🆕 会话511 · d2bfix 订正为原版口径：原版 `AbilityLogic__PlayAbility.c:733-875` 固定跑 local_178=8 轮，每轮先 `GetCardToSummon` 掷骰
+        //     （候选 30≥2 ⇒ 每轮耗 1 枚，`MatchData__GetRandomInt.c:18-25`）；`AddSummonUnit` 只入队，出队时满场才失败（`_ResolveSummonUnit…MoveNext.c:64,256`）。
+        //     B115 已改：`boardFull` 只闩住后续 `DeployFree`、不再当循环条件（旧期望 rngΔ3/2/1 = 旧 B115 提前停轮的非原版行为，已作废）。
+        //     fill=6 → 2 落地 + 余 6 轮照掷不落场 = rngΔ8；fill=7 → 1 落地 + 余 7 轮照掷 = rngΔ8；fill=8 → 0 落地 + 8 轮照掷 = rngΔ8。
+        int[] fills = { 6, 7, 8 }; int[] expSummoned = { 2, 1, 0 }; int[] expRng = { 8, 8, 8 }; int[] slots = { 0, 1, 2, 3, 5, 6, 7, 8 };
         for (int fi = 0; fi < fills.Length; fi++)
         {
             ResetAllCounters();
@@ -911,7 +913,7 @@ public static class B534_StructuredChoiceDynamicPool_Assert
             int ri0 = ctx.RandomNumbersIndex; int inst, eb, ea; int code = PlayTacticFromHand(ctx, 0, card, out inst, out eb, out ea);
             var us = SummonedInOrder(ctx, 0, card);
             R.Ok(code == RuleCodes.OK && ctx.RandomNumbersIndex - ri0 == expRng[fi] && Exec == 1 && Rows == 1 && Summoned == expSummoned[fi] && Created == 0 && Overflow == 0 && Drift == 0 && ea == 10,
-                "LIMIT.boardFull.GOF48.free" + (8 - fill) + ".B115StopsRowAfterFailure.summoned" + expSummoned[fi] + ".rngDelta" + expRng[fi], "code=" + code + " rngΔ=" + (ctx.RandomNumbersIndex - ri0) + " " + Counters());
+                "LIMIT.boardFull.GOF48.free" + (8 - fill) + ".B115FixedRoundsBoardFullOnlyLatchesDeploy.summoned" + expSummoned[fi] + ".rngDelta" + expRng[fi], "code=" + code + " rngΔ=" + (ctx.RandomNumbersIndex - ri0) + " " + Counters());
             bool allGof79 = us.Count == expSummoned[fi]; var ids = new HashSet<int>(); ids.Add(inst);
             for (int i = 0; i < us.Count; i++) { if (us[i].Card.Id != "GOF79" || !ids.Add(us[i].Instance.Id) || !ReferenceEquals(ctx.CreatedByOf(us[i].Instance), card)) allGof79 = false; }
             R.Ok(allGof79 && NonWarlordUnits(ctx, 0) == fill + expSummoned[fi] && NonWarlordUnits(ctx, 1) == 0,

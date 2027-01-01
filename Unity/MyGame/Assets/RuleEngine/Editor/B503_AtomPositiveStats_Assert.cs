@@ -754,11 +754,12 @@ public static class B503_AtomPositiveStats_Assert
             R.Ok(c != null && !claimedT && firedT == 0 && ZeroCounts() && BoardSig(b) == sig && b.Ctx.RandomNumbersIndex == ri0 && CountLog(b.Ctx, ev0, "原子引擎[") == 0, "neg.tacticEntry.rejectsKeywordUnit." + units[i], "claimed=" + claimedT + " fired=" + firedT + " " + Counters());
         }
         // (c) 邻形 / 本族未收编候选 / 其它 owner 战术：v10 不认领，直调战术入口 false 零计数零状态零日志零 RNG。
+        //     会话513 最小原位适配：UM37 现由 damage2 新帧 TacticDamageBulk.Damage 正当整卡认领并真结算（正例见 B559），不能再作负例（原在列会真实改血+写日志并级联污染后续条目），原位换仍未收编的真卡 SOR31（B526 拒认环/B532 负例实测 gate=false 快照空）；邻表条数/断言行数不变。v10 谓词面仍不认领 UM37。
         string[] neighbors =
         {
             "BL39", "BL40", "GOF4", "GOF74", "GOF85", "TL68", "UM80", "SOR54", "SOR56", "ASH64", "33eabec155f628440a426a4ba480ec24",
             "AM14", "AM37", "EC23", "EC56", "EC57", "DA70", "SAU32", "SAU4", "SOR19", "SOR7", "TAU70", "TL15", "TL75", "UM3", "GOF12", "GOF82", "TAU34", "GOF17", "GSC32", "BL12",
-            "GOF100", "UM37", "SOR8", "SW43", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "BL50", "GOF34", "ASH63", "GOF99", "GOF36", "GOF43",
+            "GOF100", "SOR31", "SOR8", "SW43", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "BL50", "GOF34", "ASH63", "GOF99", "GOF36", "GOF43",
             "GOF52", "SW56", "GSC45", "GSC72", "TAU42", "GOF60", "DA24", "AM67", "UM72",
         };
         for (int i = 0; i < neighbors.Length; i++)

@@ -211,8 +211,11 @@ namespace RuleEngine
                 var ab = abils[0];
                 if (ab.trigger != 0 || ab.triggerValue != 0 || ab.priority != 0 || ab.abilityContext != 0 || ab.randomAbilityChoice != 0)
                 { why = "ability 头 trigger/triggerValue/priority/abilityContext/randomAbilityChoice 非全零（只收普通打出 trigger0）"; return false; }
-                if (!AtomRowComposerCriteriaStrictNeutral(ab.actingCardCriteria) || !AtomRowComposerCriteriaStrictNeutral(ab.targetCriteria) || !AtomRowComposerCriteriaStrictNeutral(ab.boardCriteria) || !AtomRowComposerCriteriaStrictNeutral(ab.multiCountCriteria))
-                { why = "ability 级 acting/target/board/multiCount criteria 闸非缺席（含 BoardCriteria 自有标量/嵌套 countCriteria）"; return false; }
+                // 🆕 会话511 · 闸 I：ability 级 targetCriteria 交独立闸（原版 CanTriggerAbility 第二道 FilterMethods(thisCard,targetCard,targetCard,ab+0x30)）：
+                // 仅「中性/ta0 any 恒真」放行；ta≠0 筛选/棋盘标量污染/来源错位一律 Unsupported ⇒ 本帧 NotMine（零计数）。acting/board/multiCount 闸本版不动（仍严格中性）。
+                var tcGate = AtomGateStackCriteria.EvaluateAbilityTargetCriteria(ab.targetCriteria);
+                if (!AtomRowComposerCriteriaStrictNeutral(ab.actingCardCriteria) || !tcGate.Passed || !AtomRowComposerCriteriaStrictNeutral(ab.boardCriteria) || !AtomRowComposerCriteriaStrictNeutral(ab.multiCountCriteria))
+                { why = "ability 级 acting/target/board/multiCount criteria 闸非缺席（含 BoardCriteria 自有标量/嵌套 countCriteria）" + (tcGate.Passed ? "" : "；targetCriteria 闸 I=" + tcGate.Code); return false; }
                 var lgs = ab.logic;
                 if (lgs == null || lgs.Length < 2) { why = "logic 行数<2（单行留给既有单原子 lane）"; return false; }
                 string cid = tc.id ?? "?";

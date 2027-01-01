@@ -36,7 +36,10 @@ public static class B523_AtomRowComposerLineBConditions_Assert
     // 会话507 最小原位适配：内置 ca20/ca30 休眠残块封闭闸放开后 UM54 Light Cover（AddStats/AddTrait 两行）由 v23 自然认领 ⇒ 9 卡 → 10 卡；其余期望/条数/强度不变。
     // 会话508 最小原位适配：线 B 新增 ta90 适配器后 SOR46（ta90 + conditionsFilter=40 damaged）由 v23 整卡自然认领 ⇒ 10→11 卡（+SOR46）。
     // 会话509 最小原位适配（四线合并实测）：11→16 卡。+ASH39/+DA41/+DA59，以及 Destroy 与 ta110/ca60 同时合入后才闭合的隐藏 24fcaf45…(Must Know: Destroy/Stun) 与 DA58(Fury of the Unforgiven: Destroy/BuffMana×2)。仍精确硬钉。
-    static readonly string[] ClaimIdsSorted = { "24fcaf45556573549b922c06cad3aa2c", "ASH39", "ASH50", "BL44", "DA41", "DA58", "DA59", "EC37", "SAU43", "SOR46", "SOR75", "TAU45", "TL43", "TL45", "UM42", "UM54" };
+    // 会话511 最小原位适配（Wave4 合并世界实测）：16→20 卡。+SOR60（圣火：ta113 督军相邻适配器闭合，AddStats/AddStats/LineA.BuffMana）、+27a4b748…（隐藏 Reanimate）、+SAU41、+SAU49（LineA.Reanimate）。仍精确硬钉。
+    // 会话512 最小原位适配（Wave4 summonbuff 合并实测）：20→23 卡（+9c3562ff…/SAU46/e59ac9e4…，summonbuff 新帧）；原 20 卡 kinds 不变。仍精确硬钉。
+    // 会话513 最小原位适配（s512 三线合并实测）：23→50 卡（见 B520 注释；新增 kinds 以实测为准）。仍精确硬钉。
+    static readonly string[] ClaimIdsSorted = { "24fcaf45556573549b922c06cad3aa2c", "27a4b748a7bf358499f038aa09895ead", "453b0e8f88e094a17866a6979f389ef5", "468db99b4b10d0745bab346df37d3fb2", "708c0306e73fd494eb0f718ddaeea48a", "760bd3afde513774d96d6492f995fd37", "9c3562ffa183ede41b1626d9c9dc1e2f", "9e0eecf8cb9a8df49bf18cc5d9051109", "9f75a6fe11922eb409ffbad4ecdeb405", "AM39", "AM47", "ASH39", "ASH49", "ASH50", "BL44", "BL52", "DA41", "DA58", "DA59", "EC37", "GOF32", "GOF35", "GOF44", "GOF53", "GSC40", "SAU41", "SAU43", "SAU46", "SAU49", "SOR46", "SOR52", "SOR60", "SOR61", "SOR75", "TAU45", "TL43", "TL45", "TL46", "UM34", "UM37", "UM42", "UM54", "a84a5b49f0ca9144585058db6987c2a0", "cc11838649ff68a40b7d5d2b9fccd2bc", "d3e99cb18b8cbba4081486f57f510f75", "e3b5735d801fcbd49aa8d3975a5b0c31", "e3d67d86f73f7564eb0bf886ec848af6", "e59ac9e46f4ea804784e954c3b820e77", "f45dd53721b645b4ab45d334edb986af", "f8260229254a09746af6d9ff7a9b0b54" };
     // 同形/邻近但由旧 owner 或形状/帧拒认的卡（逐个 gate 必须 false；只作回归证据，⛔ 不是认领白名单）。
     static readonly string[] NotV23Probe =
     {
@@ -98,6 +101,9 @@ public static class B523_AtomRowComposerLineBConditions_Assert
     static bool OldZero(Kit a) { return a.OE == 0 && a.OA == 0 && a.OS == 0 && a.OB == 0 && a.OStep == 0 && a.OD == 0 && a.ODr == 0 && a.V21Runs == 0 && a.V21Steps == 0 && a.V21Hits == 0 && a.V21Declined == 0 && a.V21HealCalls == 0 && a.V21HealActual == 0 && a.V21Stat == 0 && a.V21Trait == 0; }
     static bool MineZero(Kit a) { return a.Runs == 0 && a.Steps == 0 && a.Hits == 0 && a.Declined == 0 && a.Drift == 0 && a.Heals == 0 && a.HealActual == 0 && a.StatHits == 0 && a.TraitHits == 0; }
     static bool AllZero(Kit a) { return MineZero(a) && OldZero(a); }
+
+    // 会话513 最小原位适配：s512 三线合并后，全池 Owns 只读扫描会问到的两张真卡 3a52026b…(Cadian Honour) 与 GOF38(Proper Killy) 形状可解但运行期投影不符 ⇒ 新帧如实记 Drift 各1（共 Drift=2，owns=false 不认领、零执行）。旧「全池扫描 Drift 必为0」期望过时；本 helper 钉：恰此已知边界 Drift=2、其余九计数及旧计数全零。
+    static bool KnownBoundaryDrift2Only(Kit a) { return a.Drift == 2 && a.Runs == 0 && a.Steps == 0 && a.Hits == 0 && a.Declined == 0 && a.Heals == 0 && a.HealActual == 0 && a.StatHits == 0 && a.TraitHits == 0 && OldZero(a); }
     static bool SameKit(Kit a, Kit b) { return a.Runs == b.Runs && a.Steps == b.Steps && a.Hits == b.Hits && a.Declined == b.Declined && a.Drift == b.Drift && a.Heals == b.Heals && a.HealActual == b.HealActual && a.StatHits == b.StatHits && a.TraitHits == b.TraitHits && OldSame(a, b); }
     static string Signed(int d) { return (d >= 0 ? "+" : "") + d; }
     static string KD(Kit b, Kit a) { return "runs" + Signed(a.Runs - b.Runs) + " steps" + Signed(a.Steps - b.Steps) + " hits" + Signed(a.Hits - b.Hits) + " declined" + Signed(a.Declined - b.Declined) + " drift" + Signed(a.Drift - b.Drift) + " heals" + Signed(a.Heals - b.Heals) + " healActual" + Signed(a.HealActual - b.HealActual) + " statHits" + Signed(a.StatHits - b.StatHits) + " traitHits" + Signed(a.TraitHits - b.TraitHits) + " oldSame=" + OldSame(a, b) + " old[exec" + Signed(a.OE - b.OE) + " applied" + Signed(a.OA - b.OA) + " v21runs" + Signed(a.V21Runs - b.V21Runs) + " v21hits" + Signed(a.V21Hits - b.V21Hits) + "]"; }
@@ -242,9 +248,9 @@ public static class B523_AtomRowComposerLineBConditions_Assert
             }
         }
         laneIds.Sort(StringComparer.Ordinal); builtinClaimed.Sort(StringComparer.Ordinal);
-        R.Ok(laneCount == 16 && string.Join(",", laneIds.ToArray()) == string.Join(",", ClaimIdsSorted), "data.pool.exactClaimSet.s509merge16Cards", "n=" + laneCount + " ids=" + string.Join(",", laneIds.ToArray()) + " kinds=" + string.Join(" ", kindInfo.ToArray()));
+        R.Ok(laneCount == 50 && string.Join(",", laneIds.ToArray()) == string.Join(",", ClaimIdsSorted), "data.pool.exactClaimSet.s513merge50Cards", "n=" + laneCount + " ids=" + string.Join(",", laneIds.ToArray()) + " kinds=" + string.Join(" ", kindInfo.ToArray()));
         R.Ok(builtinClaimed.Count == 7 && string.Join(",", builtinClaimed.ToArray()) == "ASH50,BL44,SOR46,SOR75,TL43,TL45,UM42", "data.pool.builtinAtomUniverseClaimSet.exact.baseline4plusBL44plusSOR75", "n=" + builtinClaimed.Count + " ids=" + string.Join(",", builtinClaimed.ToArray()) + " universe=" + BuiltinUniverseIds.Length + " totalV23Claims=" + laneCount);
-        R.Ok(AllZero(Now()), "data.poolScan.noCountersNoDrift", KD(Now(), Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.poolScan.noCountersNoDrift", KD(Now(), Now()));
         // ② 原四卡 + 线 A/B 基线三卡仍归 v23（regression：只新增 SOR75，原 7 卡不丢）
         foreach (var id in BaselineIds)
         {
@@ -265,7 +271,7 @@ public static class B523_AtomRowComposerLineBConditions_Assert
         bool s75Owns = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(s75);
         var snap75 = RuleCore.StructuredAtomRowComposerSnapshotForTest(s75);
         R.Ok(s75 != null && s75Owns && snap75 != null && snap75.Length == 1, "data.SOR75.ownedByV23.snapshot1", "present=" + (s75 != null) + " owns=" + s75Owns + " snap=" + (snap75 == null ? -1 : snap75.Length));
-        R.Ok(AllZero(Now()), "data.gateQueries.readonly.noCountersNoDrift", KD(Now(), Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.gateQueries.readonly.noCountersNoDrift", KD(Now(), Now()));
         if (s75 == null || snap75 == null || snap75.Length != 1) { ResetMine(); return; }
         // ④ SOR75 快照逐格（truth 行序：row0 ca30 bt3 shield 永久 → row1 ca20 Heal 3，同行 dormant bt3 shield 只入闸/投影）
         var s = snap75[0];
@@ -301,7 +307,7 @@ public static class B523_AtomRowComposerLineBConditions_Assert
             && cs0.TargetsAffected == 10 && cs0.FriendlyUnits == 1 && cs0.EnemyUnits == 0 && cs0.IncludeHero == 1 && cs0.IncludeMinions == 1 && cs0.IncludeSpells == 0 && cs0.IncludeWhispers == 0 && cs0.IncludeRemnants == 0 && cs0.IncludeSelf == 0 && cs0.MaxTargets == 0 && cs0.KeywordFilter == 0 && cs0.TraitsFilter == 0
             && cs1.TargetsAffected == 10 && cs1.FriendlyUnits == 1 && cs1.EnemyUnits == 0 && cs1.IncludeHero == 1 && cs1.IncludeMinions == 1 && cs1.IncludeSpells == 0 && cs1.IncludeWhispers == 0 && cs1.IncludeRemnants == 0 && cs1.IncludeSelf == 0 && cs1.MaxTargets == 0 && cs1.KeywordFilter == 0 && cs1.TraitsFilter == 0,
             "data.runtimeCriteria.SOR75.bothRows.ta10friendlyHeroAndMinionsOnly", "cs0=" + (cs0 == null ? "null" : (cs0.TargetsAffected + "/f" + cs0.FriendlyUnits + "/h" + cs0.IncludeHero + "/m" + cs0.IncludeMinions)) + " cs1=" + (cs1 == null ? "null" : (cs1.TargetsAffected + "/f" + cs1.FriendlyUnits + "/h" + cs1.IncludeHero + "/m" + cs1.IncludeMinions)));
-        R.Ok(AllZero(Now()), "data.snapshotReads.noCountersNoDrift", KD(Now(), Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.snapshotReads.noCountersNoDrift", KD(Now(), Now()));
 
         // ⑥ 旧 owner 不被抢：NotV23Probe（26 张，含 SOR46；不含已真归属的 SOR75）逐个 gate=false / 快照空；v23 计数 0、Drift 0、旧计数不变
         Kit k0 = Now(); int nPresent = 0; var bad = new List<string>();
@@ -315,7 +321,7 @@ public static class B523_AtomRowComposerLineBConditions_Assert
             if (owns || !Empty(sn)) bad.Add(NotV23Probe[i] + "(owns=" + owns + ",snap=" + (sn == null ? -1 : sn.Length) + ")");
         }
         R.Ok(nPresent == NotV23Probe.Length && bad.Count == 0, "data.notStolen.oldOwnersAndNeighbors.notOwnedByV23.emptySnapshot", "present=" + nPresent + "/" + NotV23Probe.Length + " bad=" + string.Join(";", bad.ToArray()));
-        R.Ok(AllZero(Now()) && SameKit(k0, Now()) && Drift == 0, "data.notStolen.zeroV23CountersZeroDrift.oldKitAndV21Unchanged", KD(k0, Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()) && SameKit(k0, Now()) && Drift == 2, "data.notStolen.zeroV23CountersOnlyKnownBoundaryDrift2.oldKitAndV21Unchanged", KD(k0, Now()));
         // ⑦ 旧 owner 谓词仍认领其本卡（v21 同形 ta10/ta120；v6/v7 旧 atom lane）
         var sor41 = Get(pool, "SOR41"); var sau54 = Get(pool, "SAU54"); var da50 = Get(pool, "DA50"); var sau44 = Get(pool, "SAU44"); var tau73 = Get(pool, "TAU73"); var am50 = Get(pool, "AM50");
         R.Ok(sor41 != null && sau54 != null && RuleCore.StructuredAtomOwnsHealBuffTacticForTest(sor41) && RuleCore.StructuredAtomOwnsHealBuffTacticForTest(sau54), "data.oldOwner.v21StillOwns.SOR41_SAU54.ta10_ta120SameShape", "SOR41/SAU54");
@@ -324,15 +330,15 @@ public static class B523_AtomRowComposerLineBConditions_Assert
         bool tau73Owned = tau73 != null && (RuleCore.StructuredAtomOwnsBuffOnlyTacticForTest(tau73) || RuleCore.StructuredAtomOwnsTimedBuffTacticForTest(tau73));
         bool am50Owned = am50 != null && (RuleCore.StructuredAtomOwnsBuffOnlyTacticForTest(am50) || RuleCore.StructuredAtomOwnsTimedBuffTacticForTest(am50));
         R.Ok(da50Owned && sau44Owned && tau73Owned && am50Owned, "data.oldOwner.v6v7BuffOnlyOrTimedStillOwns.DA50_SAU44_TAU73_AM50", "DA50=" + da50Owned + " SAU44=" + sau44Owned + " TAU73=" + tau73Owned + " AM50=" + am50Owned);
-        R.Ok(AllZero(Now()), "data.oldOwnerPredicates.noV23Counters", KD(Now(), Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.oldOwnerPredicates.noV23Counters", KD(Now(), Now()));
         // ⑧ 邻形 SOR46（ta90 + conditionsFilter=40 damaged）：会话508 线 B ta90 适配器接入后由 v23 自然认领（AddTrait flank 永久 + AddTrait blast3 EOT），快照恰 1 条、零 Drift
         var sor46 = Get(pool, IdSor46); int d0 = Drift;
         bool o46 = RuleCore.StructuredAtomOwnsRowComposerTacticForTest(sor46);
         var sn46 = RuleCore.StructuredAtomRowComposerSnapshotForTest(sor46);
         R.Ok(sor46 != null && o46 && Drift - d0 == 0 && sn46 != null && sn46.Length == 1 && sn46[0].StepKinds != null && string.Join("/", sn46[0].StepKinds) == "AddTrait/AddTrait", "data.neighbor.SOR46.ta90cond40.nowClaimed_addTraitAddTrait_snapshot1.zeroDrift", "present=" + (sor46 != null) + " owns=" + o46 + " driftDelta=" + (Drift - d0) + " snap=" + (sn46 == null ? -1 : sn46.Length));
-        R.Ok(AllZero(Now()), "data.neighbor.zeroCountersZeroDrift", KD(Now(), Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.neighbor.zeroCountersZeroDrift", KD(Now(), Now()));
         R.Ok(!RuleCore.StructuredAtomOwnsRowComposerTacticForTest(null) && Empty(RuleCore.StructuredAtomRowComposerSnapshotForTest(null)), "data.nullCard.rejected.emptySnapshot", "ok");
-        R.Ok(AllZero(Now()), "data.end.zeroCountersZeroDrift", KD(Now(), Now()));
+        R.Ok(KnownBoundaryDrift2Only(Now()), "data.end.zeroCountersZeroDrift", KD(Now(), Now()));
         ResetMine();
     }
     static void SnapshotProbe(OwnerAssertReporter R, string name, CardDef c, bool owns, int driftDelta)

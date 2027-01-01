@@ -154,8 +154,11 @@ namespace RuleEngine
             return LineBTargetIfMeetsCriteriaClosedWhy(c);
         }
 
-        /// <summary>ta90 / ta110 共用的封闭形形状闸（只读 truth criteria；不筛候选、不求值、不掷骰）。返回 null=放行。</summary>
-        internal static string LineBTargetIfMeetsCriteriaClosedWhy(CardAbilitiesTruth.CriteriaDto c)
+        /// <summary>ta90 / ta110 共用的封闭形形状闸（只读 truth criteria；不筛候选、不求值、不掷骰）。返回 null=放行。
+        /// 🆕 会话511：`allowCardWhitelist` 缺省 false（ta90/ta110 旧闸逐字不变，旧断言/自然认领面不动）；仅目标面 II 的新相邻形状
+        /// （ta113/ta115）传 true ⇒ 放开 `filterSpecificCards` 非空白名单（唯一实现 `TargetCriteriaEval.Matches` ⑫ 按候选 `CardDef.Id` Ordinal 全等筛，
+        /// 候选 Card==null ⇒ 不命中淘汰，逐候选确定；`TargetContractsFilteredShapeWhy` 本就放行该表）。其余格口径完全相同。</summary>
+        internal static string LineBTargetIfMeetsCriteriaClosedWhy(CardAbilitiesTruth.CriteriaDto c, bool allowCardWhitelist = false)
         {
             if (c == null) return "targetCriteria 缺席";
             // ── 阵营/卡种旗（Matches ②④⑤⑥：逐候选取值确定）──
@@ -217,7 +220,7 @@ namespace RuleEngine
             // 选择集来源：另轨，仍严格中性
             if (c.selectFromChooseResolution != 0) return "selectFromChooseResolution=" + c.selectFromChooseResolution + "≠0（选择集另轨）";
             // ── 引用表：白名单本批未开放；排除附魔表 Resolver 明报 Unsupported ⇒ 必须空 ──
-            if (c.filterSpecificCards != null && c.filterSpecificCards.Length > 0) return "filterSpecificCards 非空（白名单本步未放开）";
+            if (c.filterSpecificCards != null && c.filterSpecificCards.Length > 0 && !allowCardWhitelist) return "filterSpecificCards 非空（白名单本步未放开）";
             if (c.excludeEnchantments != null && c.excludeEnchantments.Length > 0) return "excludeEnchantments 非空（ResolveUnitTargets=exclude_enchantments_not_mapped）";
             // ── 棋盘向标量/嵌套 countCriteria：不在行级 Matches 读点里；非中性一律 NotMine ──
             if (c.playerTurn != 0) return "playerTurn=" + c.playerTurn + "≠0（board 标量，本步不收）";

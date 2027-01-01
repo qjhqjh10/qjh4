@@ -368,7 +368,10 @@ namespace RuleEngine
                 // 三个并行槽（初始为空实现；行为零变化）。
                 RegisterRowComposerLineA();
                 RegisterRowComposerLineB();
+                RegisterRowComposerTacticSelfBuff();   // 会话512 buffself：普通战术 trigger0 ca40 buffSelf 自增益帧（Order=-10；行原子先于线 C 同名 ca40 注册）
+                RegisterRowComposerBuffOthersBulk();   // 会话513 buffothers2：普通战术 trigger0 ca30 buffOthers 扩面帧（Order=5，TacticSelfBuff 后、LineC 前）
                 RegisterRowComposerLineC();
+                RegisterRowComposerTacticUtilityBulk();   // 会话513 healmana：实用原子批量帧 trigger0_tactic_utility_bulk（Order=100，注册末位）
             }
         }
 
@@ -679,6 +682,15 @@ namespace RuleEngine
             _atomRowComposerDriftNoted.Clear();
             ResetLineAManaBuffCounters();   // 🆕 会话509：本原子独立计数随内核 Reset 一并归零（旧 9 字段口径逐字不变）
             ResetLineACreateFixedCounters();   // 🆕 会话510：LineA.CreateFixed 独立计数随内核 Reset 一并归零（旧 9 字段口径逐字不变）
+            ResetLineARecallCounters();   // 🆕 会话511：LineA.Recall 独立计数随内核 Reset 一并归零（旧 9 字段口径逐字不变）
+            ResetLineAAutoPlayCounters();   // 🆕 会话511：LineA.AutoPlayFromHand 独立计数随内核 Reset 一并归零（旧 9 字段口径逐字不变）
+            ResetLineAReanimateCounters();   // 🆕 会话511：LineA.Reanimate 独立计数随内核 Reset 一并归零（旧 9 字段口径逐字不变）
+            ResetTacticSelfBuffCounters();   // 会话512 buffself：TacticSelfBuff 独立计数随内核 Reset 一并归零
+            ResetLineASummonVariantCounters();   // 会话512 summonbuff：LineA.SummonFixed/LineA.VfxOnly 独立计数随内核 Reset 一并归零
+            ResetLineADrawExpandedCounters();   // 会话512 draw2：LineA.DrawExpanded 独立计数随内核 Reset 一并归零
+            ResetTacticUtilityBulkCounters();   // 会话513 healmana：TacticUtility 独立计数随内核 Reset 一并归零
+            ResetTacticDamageBulkCounters();   // 会话513 damage2：TacticDamageBulk 独立计数随内核 Reset 一并归零
+            ResetBuffOthersBulkCounters();   // 会话513 buffothers2：BuffOthers2 独立计数随内核 Reset 一并归零
         }
         static string AtomRowComposerCountersText()
         {

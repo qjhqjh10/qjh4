@@ -86,7 +86,7 @@ namespace RuleEngine
             public int CreateMana = -1;
             /// <summary>原版 `ManaBuff.refillMana (+0x17)` ⇒ `PlayerManager.RefillOneMana`（补当前能量）。</summary>
             public int RefillMana = -1;
-            /// <summary>原版 `ManaBuff.untilEndOfTurn (+0x18)`（本版没有「限时能量」模型 ⇒ 只存档、不出声）。</summary>
+            /// <summary>原版 `ManaBuff.untilEndOfTurn (+0x18)`：只在 `createMana` 支被读（作 `AddNewMana` 第三实参，`ProcessManaBuff.c:45`）⇒ 记入 `PlayerState.UntilEndOfTurnMana`，该方回合末到期（会话511 线 manaprim / B542 起已建模；`refillOnly`/spirit/faith/quest 支原版不读 = 惰性）。</summary>
             public int UntilEndOfTurn = -1;
             /// <summary>原版 `ManaBuff.psychicMana (+0x19)`（本版法力只有一条能量池 ⇒ 只存档）。</summary>
             public int PsychicMana = -1;

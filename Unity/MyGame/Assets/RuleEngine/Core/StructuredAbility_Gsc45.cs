@@ -43,7 +43,8 @@
 //     该共享原语只做「取牌+进手/满手进墓+SetupCardInHand」，不含原版协程的造牌广播/成就计数/入手后 BroadcastCardCreated ⇒ 本 owner 在它返回后按
 //     原版协程实际造出的那一份实例，调用**既有唯一口**补齐：SpellType==230 ⇒ BroadcastCreatedCardWithWarlordPreCall(CreatesSabotage, …, subjectSide=收牌方)
 //     + ctx.Tally.AddSabotage(owner) + ctx.Emit(EvtKind.SabotageCreated, owner, -1, name, targetPlayer=收牌方, targetCardId=name)（同旧 DoCreate）；
-//     真进了手的那一份再调 BroadcastCardCreatedHandHops / BroadcastCardCreatedBoardHop（原版 :117，只对 landed）。
+//     真进手 / 满手溢出（made 取自杀牌堆尾）都调 BroadcastCardCreatedHandHops / BroadcastCardCreatedBoardHop（🆕 会话511 · d2bfix：
+//     原版 `_ResolveCreateHandCard…MoveNext.c:114-128` state3 `:117 BroadcastCardCreated` **无条件**，溢出已 SendToCemetery 也发两跳；计数 `_b482Gsc45Created` 仍只记原语返的真进手数）。
 //     ⚠️ 如实标边界：原版协程是「广播 → 进手 → BroadcastCardCreated」，B115 共享原语返回时已进手 ⇒ 本 owner 的广播/计数发生在落手**之后**（同一同步拍内），
 //        监听 701 若读手牌张数会看到含新卡的敌方手牌（旧正文 DoCreate 是先广播后进手）。不改 B115 / DoCreate 以保其它 owner 零变化。
 //   · ca50 = `RunHandBuffRowOfEnchantment(ctx, owner, carrier, card, row1, by)`（B115_W20 唯一 ca50 行执行器）：读 live card 的 CardDatabase.AbilityBuffsOf
@@ -446,11 +447,10 @@ namespace RuleEngine
                     ctx.Tally.AddSabotage(owner);
                     ctx.Emit(EvtKind.SabotageCreated, owner, -1, made.Card.Name, targetPlayer: side, targetCardId: made.Card.Name);
                 }
-                if (landedInHand)
-                {
-                    BroadcastCardCreatedHandHops(ctx, made);
-                    BroadcastCardCreatedBoardHop(ctx, made);
-                }
+                // 🆕 会话511 · d2bfix：原版 state3 `:117 BroadcastCardCreated(manager, card)` 无条件 — 真进手 / 满手溢出（已进收牌方弃牌堆）都发两跳。
+                // 与 LineA.CreateFixed / D2a / D2b 同口径；SpellType==230 的破坏预广播仍在其前（原版 state1 在进手之前）。
+                BroadcastCardCreatedHandHops(ctx, made);
+                BroadcastCardCreatedBoardHop(ctx, made);
             }
 
             // ── 第 2 行：ca50 buffHand（唯一原语：B115_W20 行执行器；先登记 HandEffectRecords、再贴当前敌方手牌、后进手牌由 SetupCardInHand 补给）──

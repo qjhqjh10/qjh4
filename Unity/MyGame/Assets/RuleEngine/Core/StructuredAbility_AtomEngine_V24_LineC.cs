@@ -54,6 +54,10 @@ namespace RuleEngine
             //     不新增 handler/适配器（复用内置 Heal/AddStats/AddTrait、线 A FixedDamage/Draw、线 B ta10_allfiltered_clean / ta110_adjacent_to_chosen 与内置 ta30_chosen）。
             AtomComposerRegisterEntryFrame(LineCTrigger605TacticFrame.Instance); // FrameKey = "trigger605_tactic_faith", Order = 100
             AtomComposerRegisterEntryFrame(LineCTrigger600TacticFrame.Instance); // FrameKey = "trigger600_tactic_spiritstone", Order = 100
+            // 会话511 · Wave3 线 frames · 通用触发帧注册表骨架（实现见 StructuredAbility_AtomComposer_EntryFrames_EventTriggers.cs）：
+            //   · AtomTrigger690TeleportFrame（FrameKey="trigger690_teleport"）真解码骨架；AtomTrigger240WhileInPlayVariableFrame（"trigger240_whileinplayvariable"）封闭拒绝骨架。
+            //   · 均 ParticipatesInTacticBodyCompile=false，不参与战术正文编译/只读门/快照；live truth 自然认领 0 卡（见报告 s511 frames）。
+            RegisterRowComposerTriggerFrames();
         }
     }
 }
