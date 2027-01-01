@@ -1059,7 +1059,9 @@ public static class B498_AtomBuffOnlyTimed_Assert
         }
         // (c) 邻形/限时邻形/其它 owner 的卡：v7 不认领（全部经 probe 预核 atom 未收编）。
         // 会话509：ASH39 现由 v23 正当认领，本 v7 直调负例换仍未收编邻卡 BL50（原名单无 BL50；其它项不变）。
-        string[] neighbors = { "GOF100", "BL39", "BL40", "SW43", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "BL50", "GOF85", "ASH63", "GOF99", "GOF36", "GOF43",
+        // 会话514 最小原位适配：GOF99 现由 damage2b 新帧 trigger0_tactic_atom_mix 正当认领并真结算（kinds=TacticDamageBulk.Damage/LineA.RemoveTrait），不再属"未收编邻卡"；原位换仍未收编的真卡 SOR31（会话513 起作 B503/B505 负向邻例实测零计数零状态），邻表条数/断言行数不变。
+        // 会话515 最小原位适配：GOF36(Scrag ’Em) 现由 buffothers3 新帧 trigger0_tactic_buffothers3_bulk 正当整卡认领并真结算（kinds=BuffOthers3.AddTrait/BuffOthers3.AddTrait；正例见 B566），移出本 v 系列直调负向邻表（原在列会真结算并级联污染后续邻例）；原位换仍未收编真卡 SAU58（B513 负例实测未认领、零计数零状态），邻表条数/断言行数不变。
+        string[] neighbors = { "GOF100", "BL39", "BL40", "SW43", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "BL50", "GOF85", "ASH63", "SOR31", "SAU58", "GOF43",
             "GOF52", "SW56", "GSC45", "GOF4", "TAU42", "GOF60", "DA24", "AM67", "UM72" };
         for (int i = 0; i < neighbors.Length; i++)
         {

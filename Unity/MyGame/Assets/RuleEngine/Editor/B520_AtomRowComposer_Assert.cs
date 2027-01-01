@@ -35,7 +35,8 @@ public static class B520_AtomRowComposer_Assert
     // 会话511 最小原位适配（Wave4 合并世界实测）：16→20 卡。+SOR60（圣火：ta113 督军相邻适配器闭合，AddStats/AddStats/LineA.BuffMana 3 步）、+27a4b748…（隐藏 Reanimate）、+SAU41、+SAU49（LineA.Reanimate）。仍精确硬钉，条数不变。
     // 会话512 最小原位适配（Wave4 summonbuff 合并世界实测）：20→23 卡。+9c3562ff…（隐藏 Path of Command：[LineA.SummonFixed]）、+SAU46（Spyder Nest：[LineA.SummonFixed/LineA.SummonFixed/LineA.VfxOnly]）、+e59ac9e4…（隐藏 Skyborne Deployment：[LineA.SummonFixed/LineA.SummonFixed]）；原 20 卡 kinds 逐字不变。仍精确硬钉，条数不变。
     // 会话513 最小原位适配（s512 三线合并实测：healmana + buffothers2 + damage2）：23→50 卡。新增 27 张：damage2 16 张[TacticDamageBulk.Damage]、buffothers2 7 张[BuffOthers2.*/LineA.FixedDamage/LineA.CreateFixed]、healmana AM47/GOF53/SOR61[TacticUtility.*/LineA.DrawExpanded]、跨 owner 协同隐藏 cc118386…[BuffOthers2.AddStats/TacticUtility.ResetDuty]；原 23 卡 kinds 逐字不变。仍精确硬钉，条数不变。
-    static readonly string[] IdsSorted = { "24fcaf45556573549b922c06cad3aa2c", "27a4b748a7bf358499f038aa09895ead", "453b0e8f88e094a17866a6979f389ef5", "468db99b4b10d0745bab346df37d3fb2", "708c0306e73fd494eb0f718ddaeea48a", "760bd3afde513774d96d6492f995fd37", "9c3562ffa183ede41b1626d9c9dc1e2f", "9e0eecf8cb9a8df49bf18cc5d9051109", "9f75a6fe11922eb409ffbad4ecdeb405", "AM39", "AM47", "ASH39", "ASH49", "ASH50", "BL44", "BL52", "DA41", "DA58", "DA59", "EC37", "GOF32", "GOF35", "GOF44", "GOF53", "GSC40", "SAU41", "SAU43", "SAU46", "SAU49", "SOR46", "SOR52", "SOR60", "SOR61", "SOR75", "TAU45", "TL43", "TL45", "TL46", "UM34", "UM37", "UM42", "UM54", "a84a5b49f0ca9144585058db6987c2a0", "cc11838649ff68a40b7d5d2b9fccd2bc", "d3e99cb18b8cbba4081486f57f510f75", "e3b5735d801fcbd49aa8d3975a5b0c31", "e3d67d86f73f7564eb0bf886ec848af6", "e59ac9e46f4ea804784e954c3b820e77", "f45dd53721b645b4ab45d334edb986af", "f8260229254a09746af6d9ff7a9b0b54" };
+    // 会话514 最小原位适配（最终合并实测，damage2b 卡闸收紧为只收单 ability 整卡后）：50→55 卡。新增 5 张：SAU56[LineA.Destroy/TacticDamageBulk.Damage]、GOF99[TacticDamageBulk.Damage/LineA.RemoveTrait]（damage2b trigger0_tactic_atom_mix）；ASH36[LineA.Recall/TacticCostChange.BuffEffectCost]、隐藏 7c45a641…[LineA.Recall/TacticCostChange.BuffEffectCost]、UM62[TacticCostChange.BuffEffectCost/LineA.DrawExpanded]（costchange trigger0_tactic_costchange_bulk）；原 50 卡 kinds 逐字不变。8901e35c… 多 ability 整卡让路旧路不再认领。仍精确硬钉，条数不变。
+    static readonly string[] IdsSorted = { "24fcaf45556573549b922c06cad3aa2c", "27a4b748a7bf358499f038aa09895ead", "453b0e8f88e094a17866a6979f389ef5", "461354d98aa5e3142afa4eb4922e5456", "468db99b4b10d0745bab346df37d3fb2", "55b8e3d2040f86d4190ffb1a91abb5ed", "708c0306e73fd494eb0f718ddaeea48a", "760bd3afde513774d96d6492f995fd37", "7c45a641ec845994097d185af58715f6", "9c3562ffa183ede41b1626d9c9dc1e2f", "9e0eecf8cb9a8df49bf18cc5d9051109", "9f75a6fe11922eb409ffbad4ecdeb405", "AM39", "AM47", "ASH36", "ASH39", "ASH49", "ASH50", "BL44", "BL52", "DA41", "DA58", "DA59", "EC37", "GOF32", "GOF35", "GOF36", "GOF44", "GOF53", "GOF99", "GSC40", "SAU41", "SAU43", "SAU46", "SAU49", "SAU56", "SOR46", "SOR52", "SOR60", "SOR61", "SOR75", "TAU45", "TL43", "TL45", "TL46", "UM34", "UM37", "UM42", "UM54", "UM62", "a84a5b49f0ca9144585058db6987c2a0", "cc11838649ff68a40b7d5d2b9fccd2bc", "d3e99cb18b8cbba4081486f57f510f75", "e3b5735d801fcbd49aa8d3975a5b0c31", "e3d67d86f73f7564eb0bf886ec848af6", "e59ac9e46f4ea804784e954c3b820e77", "f45dd53721b645b4ab45d334edb986af", "f8260229254a09746af6d9ff7a9b0b54" };
 
     // ── 计数访问器（全部只读 v23 自有计数；旧计数仅作 delta 对照）──────────────────────────────────────────
     static int Runs { get { return RuleCore.StructuredAtomRowComposerRunsForTest; } }
@@ -236,7 +237,7 @@ public static class B520_AtomRowComposer_Assert
         // 会话508 最小原位适配：laneCount 10→11（+SOR46 Furious Reprisal：线 B 新 ta90 适配器认领 row1 ta90 cond40 damaged；row0 ta30 flank + row1 ta90 blast3 EOT）；仍精确硬钉。
         // 会话509：线A BuffMana(ca60)/Destroy(ca110)/ta90-ta110 目标面合入后，完整合并世界实测自然认领 16 卡（含仅在合并后闭合的隐藏 24fcaf45… 与 DA58）；仍精确硬钉。
         // 会话511 最小原位适配：完整合并世界实测自然认领 20 卡（16→20：+SOR60/隐藏 27a4b748…/SAU41/SAU49）；仍精确硬钉，条数不变。
-        R.Ok(laneCount == 50 && string.Join(",", laneIds.ToArray()) == string.Join(",", IdsSorted), "data.pool.exactClaimSet.s513merge50Cards", "n=" + laneCount + " ids=" + string.Join(",", laneIds.ToArray()));
+        R.Ok(laneCount == 58 && string.Join(",", laneIds.ToArray()) == string.Join(",", IdsSorted), "data.pool.exactClaimSet.s515merge58Cards", "n=" + laneCount + " ids=" + string.Join(",", laneIds.ToArray()));
         R.Ok(KnownBoundaryDrift2Only(Now()), "data.poolScan.noCountersNoDrift", KD(Now(), Now()));
         // ② 逐卡：只 v23 认领；旧 v1–v22 谓词/专用快照全拒；快照恰 1 条
         foreach (var id in Ids)
@@ -647,6 +648,26 @@ public static class B520_AtomRowComposer_Assert
         return false;
     }
 
+    /// <summary>会话515 最小原位适配（buffothers3 扩面帧，Order=6）：TL45/UM42 两卡的 ca30 bt3 AddTrait + ca30 bt1 AddStats 行在 truth 形状/投影上落入新帧的「直接档 ta 带附带旗标 + 同行休眠残块只入闸」扩面：
+    /// 逐叶突变 row0/row1 的 logic[r].targetCriteria 筛选/计数残格（40 个）、休眠 heal（3 个）、休眠 manaBuff（11 个）共 54 叶/行 × 2 行 = 108 叶后，整卡由 BuffOthers3 新帧正当解码并整卡认领（实测 snapshot StepKinds 恒 BuffOthers3.AddTrait/BuffOthers3.AddStats，零 Drift 零计数）；
+    /// 原 v23 静默拒认期望对这些叶已过时。此处逐叶显式放行且各卡恰 108 叶；其余任何卡/行/字段（含 active 修饰 chance/casterInPlay、bt1/bt3 其它格）仍必须被拒。
+    /// 其它两卡 TL43/ASH50 不放行任何新叶（want=0）。</summary>
+    static readonly HashSet<string> BuffOthers3ExpandedRowLeaves = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "targetCriteria.excludeCondition", "targetCriteria.countOptions", "targetCriteria.triggerIf", "targetCriteria.referenceValue", "targetCriteria.countCriteria.targetsAffected", "targetCriteria.countCriteria.friendlyUnits", "targetCriteria.countCriteria.enemyUnits", "targetCriteria.countCriteria.includeHero", "targetCriteria.countCriteria.includeMinions", "targetCriteria.countCriteria.includeSpells", "targetCriteria.countCriteria.includeWhispers", "targetCriteria.countCriteria.includeWeapons", "targetCriteria.countCriteria.includeRemnants", "targetCriteria.countCriteria.includeHeroParts", "targetCriteria.countCriteria.includeSelf", "targetCriteria.countCriteria.excludeNotSelf", "targetCriteria.countCriteria.excludeSimilarCards", "targetCriteria.countCriteria.excludeTargetted", "targetCriteria.countCriteria.excludeFriendlyHero", "targetCriteria.countCriteria.excludeEnemyHero", "targetCriteria.countCriteria.chosenArmy", "targetCriteria.countCriteria.armyFilter", "targetCriteria.countCriteria.keywordFilter", "targetCriteria.countCriteria.excludeRace", "targetCriteria.countCriteria.traitsFilter", "targetCriteria.countCriteria.conditionsFilter", "targetCriteria.countCriteria.excludeTrait", "targetCriteria.countCriteria.excludeCondition", "targetCriteria.countCriteria.maxTargets", "targetCriteria.countCriteria.targetSelectMethod", "targetCriteria.countCriteria.attackFilter", "targetCriteria.countCriteria.attackFilterOption", "targetCriteria.countCriteria.currentHealthFilter", "targetCriteria.countCriteria.currentHealthFilterOption", "targetCriteria.countCriteria.manaCostFilter", "targetCriteria.countCriteria.manaCostFilterOption", "targetCriteria.countCriteria.rarityFilter", "targetCriteria.countCriteria.rarityFilterOption", "targetCriteria.countCriteria.spellType", "targetCriteria.countCriteria.selectFromChooseResolution", "heal.valueOptions", "heal.minValue", "heal.maxValue", "manaBuff.manaAmount", "manaBuff.friendlyPlayer", "manaBuff.enemyPlayer", "manaBuff.createMana", "manaBuff.refillMana", "manaBuff.untilEndOfTurn", "manaBuff.psychicMana", "manaBuff.plasmaMana", "manaBuff.spiritStoneMana", "manaBuff.faithMana", "manaBuff.questPoints",
+    };
+    static bool BuffOthers3ExpandedLeafAllowed(string id, string path)
+    {
+        if (id != IdTl45 && id != IdUm42) return false;
+        string prefix = "$." + id + ".abilities[0].";
+        if (path == null || !path.StartsWith(prefix, StringComparison.Ordinal)) return false;
+        string rest = path.Substring(prefix.Length);
+        if (rest.StartsWith("logic[0].", StringComparison.Ordinal)) rest = rest.Substring("logic[0].".Length);
+        else if (rest.StartsWith("logic[1].", StringComparison.Ordinal)) rest = rest.Substring("logic[1].".Length);
+        else return false;
+        return BuffOthers3ExpandedRowLeaves.Contains(rest);
+    }
+
     static void SectionNegTruth(OwnerAssertReporter R, List<CardDef> pool)
     {
         // ① 自动矩阵：对四卡 live truth 每个数值/字符串叶子逐个突变（含休眠残键），全部必须不再认领（整卡拒认）
@@ -666,7 +687,10 @@ public static class B520_AtomRowComposer_Assert
             // 会话513 最小原位适配：buffothers2 新帧对 TL45/UM42 的 row0 bt3 fm 0→1 整卡正当认领（见 BuffOthers2NewFrameFmLeafAllowed）；各恰 1 叶。
             int allowedBuffOthers2Fm = bad.RemoveAll(delegate(string p) { return BuffOthers2NewFrameFmLeafAllowed(id, p); });
             int wantBuffOthers2Fm = (id == IdTl45 || id == IdUm42) ? 1 : 0;
-            R.Ok(bad.Count == 0 && allowedBt1Fm == wantAllowed && allowedTa0 == wantTa0 && allowedBuffOthers2Fm == wantBuffOthers2Fm, "neg.truthMatrix." + id + ".allLeavesRejectedExceptGateIOrS513BuffOthers2AllowedLeaves", "allowedBt1Fm=" + allowedBt1Fm + "/" + wantAllowed + " allowedTa0Residual=" + allowedTa0 + "/" + wantTa0 + " allowedBuffOthers2Fm=" + allowedBuffOthers2Fm + "/" + wantBuffOthers2Fm + " bad=" + OwnerDriftMatrix.Join(bad, 10) + " " + KD(Now(), Now()));
+            // 会话515 最小原位适配：buffothers3 扩面帧（Order=6）对 TL45/UM42 的 row0/row1 行级 targetCriteria 残格/休眠 heal/休眠 manaBuff 整卡正当认领；各恰 108 叶（见 BuffOthers3ExpandedRowLeaves）；其余仍必须被拒。
+            int allowedBuffOthers3 = bad.RemoveAll(delegate(string p) { return BuffOthers3ExpandedLeafAllowed(id, p); });
+            int wantBuffOthers3 = (id == IdTl45 || id == IdUm42) ? 108 : 0;
+            R.Ok(bad.Count == 0 && allowedBt1Fm == wantAllowed && allowedTa0 == wantTa0 && allowedBuffOthers2Fm == wantBuffOthers2Fm && allowedBuffOthers3 == wantBuffOthers3, "neg.truthMatrix." + id + ".allLeavesRejectedExceptGateIOrS513BuffOthers2OrS515BuffOthers3ExpandedAllowedLeaves", "allowedBt1Fm=" + allowedBt1Fm + "/" + wantAllowed + " allowedTa0Residual=" + allowedTa0 + "/" + wantTa0 + " allowedBuffOthers2Fm=" + allowedBuffOthers2Fm + "/" + wantBuffOthers2Fm + " allowedBuffOthers3Expanded=" + allowedBuffOthers3 + "/" + wantBuffOthers3 + " bad=" + OwnerDriftMatrix.Join(bad, 10) + " " + KD(Now(), Now()));
             ResetMine();
             R.Ok(RuleCore.StructuredAtomOwnsRowComposerTacticForTest(card) && MineZero(Now()), "neg.truthMatrix." + id + ".restoredReclaims.zeroCounters", KD(Now(), Now()));
             ResetMine();
@@ -678,7 +702,8 @@ public static class B520_AtomRowComposer_Assert
         TruthDriftCase(R, pool, "TL43.hasAlternativeAbility0to1", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var o = tc.hasAlternativeAbility; tc.hasAlternativeAbility = 1; return delegate { tc.hasAlternativeAbility = o; }; });
         TruthDriftCase(R, pool, "TL43.targeted1to2", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var o = tc.targeted; tc.targeted = 2; return delegate { tc.targeted = o; }; });
         TruthDriftCase(R, pool, "TL43.keyword0to1", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var o = tc.keyword; tc.keyword = 1; return delegate { tc.keyword = o; }; });
-        TruthDriftCase(R, pool, "TL43.maxTargets0to1", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var o = tc.maxTargets; tc.maxTargets = 1; return delegate { tc.maxTargets = o; }; });
+        // 会话515 最小原位适配：卡级 maxTargets=1 现落入 buffothers3 新帧 D3 展示元数据放行范围 [0,16]，整卡由新帧正当认领（实测 kinds=Heal/BuffOthers3.AddStats）；原「maxTargets 0→1 静默拒」过时，改突变为越新帧上限的 0→17（实测两帧均静默拒：v23 gate=false、新帧 maxTargets∉[0,16]、零 Drift 零计数零状态、还原重新认领），本用例条数不变。
+        TruthDriftCase(R, pool, "TL43.maxTargets0to17_beyondBuffOthers3Cap", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var o = tc.maxTargets; tc.maxTargets = 17; return delegate { tc.maxTargets = o; }; });
         // 会话513 最小原位适配：TL43 truth 注入 cardTraits=[ephemeral] 后由新帧形状接受但运行期投影不符 ⇒ 实测 Drift 恰+1、仍 NotOwned 零执行零状态、还原恢复（原「静默拒零 Drift」过时，按同函数 drift 口径改 expectDrift=true）。
         TruthDriftCase(R, pool, "TL43.cardTraitsInjected_truthOnlyRuntimeProjectionMismatch_drift", IdTl43, true, delegate(CardAbilitiesTruth.CardDto tc) { var o = tc.cardTraits; tc.cardTraits = new[] { new CardAbilitiesTruth.CardTraitDto { name = "ephemeral", _trait = 5, _traitValue = 0 } }; return delegate { tc.cardTraits = o; }; });
         TruthDriftCase(R, pool, "TL43.abilitiesEmpty", IdTl43, false, delegate(CardAbilitiesTruth.CardDto tc) { var o = tc.abilities; tc.abilities = new CardAbilitiesTruth.AbilityDto[0]; return delegate { tc.abilities = o; }; });
@@ -754,7 +779,8 @@ public static class B520_AtomRowComposer_Assert
         TruthDriftCase(R, pool, "TL45.invulnerableTraitValue0to1_purePresence", IdTl45, false, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[0].buff; var o = b.traitValue; b.traitValue = 1; return delegate { b.traitValue = o; }; });
         TruthDriftCase(R, pool, "TL45.invulnerableUntilEndOfTurn1to2", IdTl45, false, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[0].buff; var o = b.untilEndOfTurn; b.untilEndOfTurn = 2; return delegate { b.untilEndOfTurn = o; }; });
         TruthDriftCase(R, pool, "TL45.invulnerableUntilPlayerTurnStartInjectedBothSet", IdTl45, false, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[0].buff; var o = b.untilPlayerTurnStart; b.untilPlayerTurnStart = 1; return delegate { b.untilPlayerTurnStart = o; }; });
-        TruthDriftCase(R, pool, "TL45.invulnerableDormantRangeAttackMinus1", IdTl45, false, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[0].buff; var o = b.rangeAttackChange; b.rangeAttackChange = -1; return delegate { b.rangeAttackChange = o; }; });
+        // 会话515 最小原位适配：下列三叶突变后整卡形状由 buffothers3 新帧解码（BuffOthers3.AddTrait/BuffOthers3.AddStats），但运行期投影不符 ⇒ 内核 Drift 恰 +1（不再静默零 Drift）、仍不认领零执行零状态零旧计数、还原后重新认领；按同文件既有 expectDrift=true 口径由 false 改 true，条数不变。
+        TruthDriftCase(R, pool, "TL45.invulnerableDormantRangeAttackMinus1", IdTl45, true, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[0].buff; var o = b.rangeAttackChange; b.rangeAttackChange = -1; return delegate { b.rangeAttackChange = o; }; });
         TruthDriftCase(R, pool, "TL45.range3to0_allZero", IdTl45, false, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[1].buff; var o = b.rangeAttackChange; b.rangeAttackChange = 0; return delegate { b.rangeAttackChange = o; }; });
         TruthDriftCase(R, pool, "TL45.range3toMinus3_negative", IdTl45, false, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[1].buff; var o = b.rangeAttackChange; b.rangeAttackChange = -3; return delegate { b.rangeAttackChange = o; }; });
         // 会话511 最小原位适配（同 TL43.addStatsDoNotStackTruthOnly）：TL45 row1 bt1 ranged+3 EOT 只改 truth doNotStack 0→1 ⇒ 形状过闸、运行期缓存仍 0 ⇒ Drift 恰 +1 仍不认领零执行；expectDrift=true。
@@ -762,8 +788,8 @@ public static class B520_AtomRowComposer_Assert
         TruthDriftCase(R, pool, "TL45.rangeAttackValueOptions201Injected", IdTl45, false, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[1].buff; var o = b.rangeAttackValueOptions; b.rangeAttackValueOptions = 201; return delegate { b.rangeAttackValueOptions = o; }; });
         TruthDriftCase(R, pool, "UM42.flankTrait460to999Unmapped", IdUm42, false, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[0].buff; var o = b.trait; b.trait = 999; return delegate { b.trait = o; }; });
         TruthDriftCase(R, pool, "UM42.flankTraitValue0to1_purePresence", IdUm42, false, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[0].buff; var o = b.traitValue; b.traitValue = 1; return delegate { b.traitValue = o; }; });
-        TruthDriftCase(R, pool, "UM42.flankDormantRange2toMinus1", IdUm42, false, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[0].buff; var o = b.rangeAttackChange; b.rangeAttackChange = -1; return delegate { b.rangeAttackChange = o; }; });
-        TruthDriftCase(R, pool, "UM42.flankDormantRangeValueOptionsInjected", IdUm42, false, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[0].buff; var o = b.rangeAttackValueOptions; b.rangeAttackValueOptions = 80; return delegate { b.rangeAttackValueOptions = o; }; });
+        TruthDriftCase(R, pool, "UM42.flankDormantRange2toMinus1", IdUm42, true, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[0].buff; var o = b.rangeAttackChange; b.rangeAttackChange = -1; return delegate { b.rangeAttackChange = o; }; });
+        TruthDriftCase(R, pool, "UM42.flankDormantRangeValueOptionsInjected", IdUm42, true, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[0].buff; var o = b.rangeAttackValueOptions; b.rangeAttackValueOptions = 80; return delegate { b.rangeAttackValueOptions = o; }; });
         TruthDriftCase(R, pool, "UM42.melee1toMinus1_negative", IdUm42, false, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[1].buff; var o = b.meleeAttackChange; b.meleeAttackChange = -1; return delegate { b.meleeAttackChange = o; }; });
         TruthDriftCase(R, pool, "UM42.ranged1toMinus1_negative", IdUm42, false, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[1].buff; var o = b.rangeAttackChange; b.rangeAttackChange = -1; return delegate { b.rangeAttackChange = o; }; });
         TruthDriftCase(R, pool, "UM42.costChangeInjected", IdUm42, false, delegate(CardAbilitiesTruth.CardDto tc) { var b = tc.abilities[0].logic[1].buff; var o = b.costChange; b.costChange = 1; return delegate { b.costChange = o; }; });

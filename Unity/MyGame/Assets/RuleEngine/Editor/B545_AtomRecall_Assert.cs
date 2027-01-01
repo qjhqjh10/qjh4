@@ -158,20 +158,27 @@ public static class B545_AtomRecall_Assert
             if (ks.IndexOf("LineA.Recall", StringComparison.Ordinal) >= 0) recallCarriers++;
         }
         infos.Sort(StringComparer.Ordinal);
-        string[] kinds =
-        {
-            "24fcaf45556573549b922c06cad3aa2c[LineA.Destroy/LineA.Stun]", "27a4b748a7bf358499f038aa09895ead[LineA.Reanimate]", "453b0e8f88e094a17866a6979f389ef5[TacticDamageBulk.Damage]", "468db99b4b10d0745bab346df37d3fb2[TacticDamageBulk.Damage]", "708c0306e73fd494eb0f718ddaeea48a[TacticDamageBulk.Damage]", "760bd3afde513774d96d6492f995fd37[LineA.FixedDamage/BuffOthers2.AddStats]",
-            "9c3562ffa183ede41b1626d9c9dc1e2f[LineA.SummonFixed]", "9e0eecf8cb9a8df49bf18cc5d9051109[BuffOthers2.AddStats/BuffOthers2.AddStats]", "9f75a6fe11922eb409ffbad4ecdeb405[BuffOthers2.AddStats/BuffOthers2.AddTrait]", "AM39[TacticDamageBulk.Damage]", "AM47[TacticUtility.ResetDuty/LineA.DrawExpanded]", "ASH39[AddTrait/LineA.Stun]",
-            "ASH49[TacticDamageBulk.Damage]", "ASH50[Heal/AddTrait]", "BL44[AddTrait/AddTrait]", "BL52[TacticDamageBulk.Damage]", "DA41[Heal/LineA.BuffMana]", "DA58[LineA.Destroy/LineA.BuffMana/LineA.BuffMana]",
-            "DA59[LineA.BuffMana/LineA.BuffMana]", "EC37[LineA.FixedDamage/LineA.Draw]", "GOF32[TacticDamageBulk.Damage]", "GOF35[BuffOthers2.AddTrait/BuffOthers2.AddStats]", "GOF44[TacticDamageBulk.Damage]", "GOF53[TacticUtility.HandBuffCost]",
-            "GSC40[TacticDamageBulk.Damage]", "SAU41[LineA.Reanimate]", "SAU43[AddTrait/LineA.RemoveTrait/LineA.RemoveTrait]", "SAU46[LineA.SummonFixed/LineA.SummonFixed/LineA.VfxOnly]", "SAU49[LineA.Reanimate]", "SOR46[AddTrait/AddTrait]",
-            "SOR52[TacticDamageBulk.Damage]", "SOR60[AddStats/AddStats/LineA.BuffMana]", "SOR61[TacticUtility.HandBuffCost]", "SOR75[AddTrait/Heal]", "TAU45[LineA.Stun/AddTrait]", "TL43[Heal/AddStats]",
-            "TL45[AddTrait/AddStats]", "TL46[TacticDamageBulk.Damage]", "UM34[TacticDamageBulk.Damage]", "UM37[TacticDamageBulk.Damage]", "UM42[AddTrait/AddStats]", "UM54[AddStats/AddTrait]",
-            "a84a5b49f0ca9144585058db6987c2a0[TacticDamageBulk.Damage]", "cc11838649ff68a40b7d5d2b9fccd2bc[BuffOthers2.AddStats/TacticUtility.ResetDuty]", "d3e99cb18b8cbba4081486f57f510f75[TacticDamageBulk.Damage]", "e3b5735d801fcbd49aa8d3975a5b0c31[LineA.FixedDamage/BuffOthers2.AddTrait]", "e3d67d86f73f7564eb0bf886ec848af6[LineA.FixedDamage/BuffOthers2.AddStats]", "e59ac9e46f4ea804784e954c3b820e77[LineA.SummonFixed/LineA.SummonFixed]",
-            "f45dd53721b645b4ab45d334edb986af[TacticDamageBulk.Damage]", "f8260229254a09746af6d9ff7a9b0b54[BuffOthers2.AddStats/BuffOthers2.AddStats/LineA.CreateFixed]",
+        // 会话514 最小原位适配（最终合并实测，damage2b 卡闸只收单 ability 整卡后）：池内自然认领 50→55 卡（+SAU56/GOF99/ASH36/7c45a641…/UM62，见 B520 注释；8901e35c… 多 ability 让路旧路不在集内）；kinds 按 55 卡实测重算（原 50 卡逐字不变）。其中 ASH36[LineA.Recall/TacticCostChange.BuffEffectCost] 与隐藏 7c45a641…[LineA.Recall/TacticCostChange.BuffEffectCost] 两张现由 costchange 新帧 trigger0_tactic_costchange_bulk 整卡正当认领并携带 LineA.Recall ⇒ Recall 携带者 0→2（正例/真打出见 B561）；其余 53 张（含 damage2b 两张）不带 Recall。仍精确硬钉。
+        string[] kinds = {
+        "24fcaf45556573549b922c06cad3aa2c[LineA.Destroy/LineA.Stun]", "27a4b748a7bf358499f038aa09895ead[LineA.Reanimate]", "453b0e8f88e094a17866a6979f389ef5[TacticDamageBulk.Damage]", "461354d98aa5e3142afa4eb4922e5456[BuffOthers3.AddStats/BuffOthers3.AddStats]",
+        "468db99b4b10d0745bab346df37d3fb2[TacticDamageBulk.Damage]", "55b8e3d2040f86d4190ffb1a91abb5ed[BuffOthers3.AddTrait/BuffOthers3.AddStats]", "708c0306e73fd494eb0f718ddaeea48a[TacticDamageBulk.Damage]", "760bd3afde513774d96d6492f995fd37[LineA.FixedDamage/BuffOthers2.AddStats]",
+        "7c45a641ec845994097d185af58715f6[LineA.Recall/TacticCostChange.BuffEffectCost]", "9c3562ffa183ede41b1626d9c9dc1e2f[LineA.SummonFixed]", "9e0eecf8cb9a8df49bf18cc5d9051109[BuffOthers2.AddStats/BuffOthers2.AddStats]", "9f75a6fe11922eb409ffbad4ecdeb405[BuffOthers2.AddStats/BuffOthers2.AddTrait]",
+        "AM39[TacticDamageBulk.Damage]", "AM47[TacticUtility.ResetDuty/LineA.DrawExpanded]", "ASH36[LineA.Recall/TacticCostChange.BuffEffectCost]", "ASH39[AddTrait/LineA.Stun]",
+        "ASH49[TacticDamageBulk.Damage]", "ASH50[Heal/AddTrait]", "BL44[AddTrait/AddTrait]", "BL52[TacticDamageBulk.Damage]",
+        "DA41[Heal/LineA.BuffMana]", "DA58[LineA.Destroy/LineA.BuffMana/LineA.BuffMana]", "DA59[LineA.BuffMana/LineA.BuffMana]", "EC37[LineA.FixedDamage/LineA.Draw]",
+        "GOF32[TacticDamageBulk.Damage]", "GOF35[BuffOthers2.AddTrait/BuffOthers2.AddStats]", "GOF36[BuffOthers3.AddTrait/BuffOthers3.AddTrait]", "GOF44[TacticDamageBulk.Damage]",
+        "GOF53[TacticUtility.HandBuffCost]", "GOF99[TacticDamageBulk.Damage/LineA.RemoveTrait]", "GSC40[TacticDamageBulk.Damage]", "SAU41[LineA.Reanimate]",
+        "SAU43[AddTrait/LineA.RemoveTrait/LineA.RemoveTrait]", "SAU46[LineA.SummonFixed/LineA.SummonFixed/LineA.VfxOnly]", "SAU49[LineA.Reanimate]", "SAU56[LineA.Destroy/TacticDamageBulk.Damage]",
+        "SOR46[AddTrait/AddTrait]", "SOR52[TacticDamageBulk.Damage]", "SOR60[AddStats/AddStats/LineA.BuffMana]", "SOR61[TacticUtility.HandBuffCost]",
+        "SOR75[AddTrait/Heal]", "TAU45[LineA.Stun/AddTrait]", "TL43[Heal/AddStats]", "TL45[AddTrait/AddStats]",
+        "TL46[TacticDamageBulk.Damage]", "UM34[TacticDamageBulk.Damage]", "UM37[TacticDamageBulk.Damage]", "UM42[AddTrait/AddStats]",
+        "UM54[AddStats/AddTrait]", "UM62[TacticCostChange.BuffEffectCost/LineA.DrawExpanded]", "a84a5b49f0ca9144585058db6987c2a0[TacticDamageBulk.Damage]", "cc11838649ff68a40b7d5d2b9fccd2bc[BuffOthers2.AddStats/TacticUtility.ResetDuty]",
+        "d3e99cb18b8cbba4081486f57f510f75[TacticDamageBulk.Damage]", "e3b5735d801fcbd49aa8d3975a5b0c31[LineA.FixedDamage/BuffOthers2.AddTrait]", "e3d67d86f73f7564eb0bf886ec848af6[LineA.FixedDamage/BuffOthers2.AddStats]", "e59ac9e46f4ea804784e954c3b820e77[LineA.SummonFixed/LineA.SummonFixed]",
+        "f45dd53721b645b4ab45d334edb986af[TacticDamageBulk.Damage]", "f8260229254a09746af6d9ff7a9b0b54[BuffOthers2.AddStats/BuffOthers2.AddStats/LineA.CreateFixed]"
         };
-        R.Ok(infos.Count == kinds.Length && string.Join(" ", infos.ToArray()) == string.Join(" ", kinds), "data.naturalClaimSet.exact50InS513MergeWorld.recallAddsNoClaim", "n=" + infos.Count + " " + string.Join(" ", infos.ToArray()));
-        R.Ok(recallCarriers == 0, "data.liveTruth.zeroWholeCardNaturalClaimsCarryLineARecall(noGainNoSteal)", "carriers=" + recallCarriers);
+        R.Ok(infos.Count == kinds.Length && string.Join(" ", infos.ToArray()) == string.Join(" ", kinds), "data.naturalClaimSet.exact58InS515MergeWorld.recallCarriedByASH36AndHidden7c45ViaCostChange", "n=" + infos.Count + " " + string.Join(" ", infos.ToArray()));
+        // 会话514 最小原位适配：原「0 张整卡自然认领携带 LineA.Recall」已过时——costchange 新帧把既有 LineA.Recall 原子与 TacticCostChange.BuffEffectCost 组合，ASH36 Fire and Fade 与隐藏 7c45a641… Master of Manoeuvre 两张整卡正当认领且各带 1 个 LineA.Recall 步骤 ⇒ 恰 2 张，其余 54 张不得携带。仍精确硬钉。
+        R.Ok(recallCarriers == 2, "data.liveTruth.exactlyTwoWholeCardNaturalClaimsCarryLineARecall.ASH36_7c45a641ViaCostChangeFrame", "carriers=" + recallCarriers);
         R.Ok(KnownBoundaryDrift2Moved(Now()), "data.poolScan.zeroCountersZeroDrift.oldCounters", KD(Now()));
 
         // ② 旧 owner 认领面逐字不变（D2a/D2b/事实 owner）；本原子注册不抢任何旧 lane。
@@ -182,7 +189,10 @@ public static class B545_AtomRecall_Assert
         string d2aStr = string.Join(",", d2aIds.ToArray());
         R.Ok(d2a != null && d2a.Length == 5 && d2aStr == "EC52,GSC15,GSC27,GSC7,GSC70", "data.d2a.oldOwnerStillExactly5Cards", "n=" + (d2a == null ? -1 : d2a.Length) + " " + d2aStr);
         R.Ok(RuleCore.StructuredGsc45OwnsTacticForTest(Get("GSC45")) && RuleCore.StructuredTalentGrantOwnsForTest(Get("BL23")) && RuleCore.StructuredTalentGrantOwnsForTest(Get("BL36")), "data.oldFactOwners.gsc45AndTalentGrantStillOwn");
-        R.Ok(RuleCore.StructuredAtomOwnsRowComposerTacticForTest(Get("TL45")) && RuleCore.StructuredAtomOwnsRowComposerTacticForTest(Get("SOR46")) && !RuleCore.StructuredAtomOwnsRowComposerTacticForTest(Get(IdAsh36)) && !RuleCore.StructuredAtomOwnsRowComposerTacticForTest(Get(IdGsc39)) && !RuleCore.StructuredAtomOwnsRowComposerTacticForTest(Get(IdDash75)), "data.v23BaselineCardsStillOwned.recallCandidatesNotClaimed");
+        // 会话514 最小原位适配：原「ASH36 未被自然认领」过时——ASH36 现由 costchange 新帧整卡正当认领（kinds=LineA.Recall/TacticCostChange.BuffEffectCost，1 条快照、零 Drift），隐藏同形 7c45a641… 同样已认领；TL45/SOR46 仍由原 v23 正文认领，GSC39/DA51 仍未认领（原位 7c45a641… 亦可作新认领正向钉）。
+        var ash36Snap = Get(IdAsh36) == null ? null : RuleCore.StructuredAtomRowComposerSnapshotForTest(Get(IdAsh36));
+        var masterSnap = Get(IdMaster) == null ? null : RuleCore.StructuredAtomRowComposerSnapshotForTest(Get(IdMaster));
+        R.Ok(RuleCore.StructuredAtomOwnsRowComposerTacticForTest(Get("TL45")) && RuleCore.StructuredAtomOwnsRowComposerTacticForTest(Get("SOR46")) && RuleCore.StructuredAtomOwnsRowComposerTacticForTest(Get(IdAsh36)) && RuleCore.StructuredAtomOwnsRowComposerTacticForTest(Get(IdMaster)) && ash36Snap != null && ash36Snap.Length == 1 && string.Join("/", ash36Snap[0].StepKinds) == "LineA.Recall/TacticCostChange.BuffEffectCost" && masterSnap != null && masterSnap.Length == 1 && string.Join("/", masterSnap[0].StepKinds) == "LineA.Recall/TacticCostChange.BuffEffectCost" && !RuleCore.StructuredAtomOwnsRowComposerTacticForTest(Get(IdGsc39)) && !RuleCore.StructuredAtomOwnsRowComposerTacticForTest(Get(IdDash75)), "data.recallCandidates.newOwnerSplit.TL45_SOR46StillV23.ASH36_7c45NowOwnedByS514CostChangeFrame.GSC39_DA51StillUnclaimed");
         R.Ok(KnownBoundaryDrift2Moved(Now()), "data.oldOwnerChecks.zeroCountersZeroDrift", KD(Now()));
 
         // ③ 全 truth（1351 张）逐 recall 行只读解码枚举：abilities + activeAbility + alternativeAbility 共 22 行 / 21 卡。
@@ -211,7 +221,8 @@ public static class B545_AtomRecall_Assert
 
         // ④ 池内候选卡逐张帧诊断（为什么 Δ0）：无一张被 v23 自然认领；根因逐条钉住。
         string d;
-        d = RuleCore.StructuredAtomRowComposerRecallFrameDiagForTest(Get(IdAsh36)); R.Ok(d.StartsWith("decodeFail: logic[1] chosenAbility=30", StringComparison.Ordinal), "diag.ASH36.FireAndFade.recallRow0AcceptedButRow1CostChangeUnsupported", d);
+        // 会话514 最小原位适配（仅只读诊断读数）：costchange 注册的全局行原子 TacticCostChange.BuffEffectCost 让内置 trigger0_tactic 帧的 TryDecodeTruth 现能把 ASH36 两行都解出（row0 LineA.Recall/ta30_chosen、row1 TacticCostChange.BuffEffectCost/ta30_chosen），旧「row1 chosenAbility=30 不支持」的 decodeFail 不再出现；自然认领因新帧 Order=-20 先行归 trigger0_tactic_costchange_bulk（正例见 B561），非回归。仍精确钉住两行 kinds/目标形。
+        d = RuleCore.StructuredAtomRowComposerRecallFrameDiagForTest(Get(IdAsh36)); R.Ok(d == "ok: LineA.Recall/ta30_chosen TacticCostChange.BuffEffectCost/ta30_chosen", "diag.ASH36.FireAndFade.oldBuiltinFrameDecodeNowOkWithRegisteredCostChangeAtom.naturalOwnerIsCostChangeFrame", d);
         d = RuleCore.StructuredAtomRowComposerRecallFrameDiagForTest(Get(IdGsc39)); R.Ok(d.StartsWith("decodeFail: logic[1] chosenAbility=30", StringComparison.Ordinal), "diag.GSC39.LyingInWait.siblingCostRowUnsupported", d);
         d = RuleCore.StructuredAtomRowComposerRecallFrameDiagForTest(Get(IdMaster)); R.Ok(d.IndexOf("cardTraits", StringComparison.Ordinal) >= 0, "diag.MasterOfManoeuvre.ephemeralTraitRejectedAtCardGate(beforeRows)", d);
         d = RuleCore.StructuredAtomRowComposerRecallFrameDiagForTest(Get(IdUm110)); R.Ok(d.IndexOf("cardTraits", StringComparison.Ordinal) >= 0, "diag.UM110.FallBack.oathTraitRejectedAtCardGate(also2abilities)", d);

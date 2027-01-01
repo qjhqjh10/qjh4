@@ -40,7 +40,9 @@ public static class B535_PaidTacticFrame_Assert
     // 会话512 最小原位适配（Wave4 summonbuff 合并实测）：v23 正文自然认领 20→23 卡（+9c3562ff…[LineA.SummonFixed]、+SAU46[SummonFixed×2/LineA.VfxOnly]、+e59ac9e4…[SummonFixed×2]）；数组更名 V23Baseline20→V23Baseline23。
     // 两处引用同步：① data 段 v23 认领集合逐字核对；② ISO 段「非付费战术本帧绝不认领」逐卡探针数 20→23。断言条数不变。
     // 会话513 最小原位适配（s512 三线合并实测）：v23 正文自然认领 23→50 卡；数组更名 V23Baseline23→V23Baseline50。data 段与 ISO 非付费战术循环两处引用同步。
-    static readonly string[] V23Baseline50 = { "24fcaf45556573549b922c06cad3aa2c", "27a4b748a7bf358499f038aa09895ead", "453b0e8f88e094a17866a6979f389ef5", "468db99b4b10d0745bab346df37d3fb2", "708c0306e73fd494eb0f718ddaeea48a", "760bd3afde513774d96d6492f995fd37", "9c3562ffa183ede41b1626d9c9dc1e2f", "9e0eecf8cb9a8df49bf18cc5d9051109", "9f75a6fe11922eb409ffbad4ecdeb405", "AM39", "AM47", "ASH39", "ASH49", "ASH50", "BL44", "BL52", "DA41", "DA58", "DA59", "EC37", "GOF32", "GOF35", "GOF44", "GOF53", "GSC40", "SAU41", "SAU43", "SAU46", "SAU49", "SOR46", "SOR52", "SOR60", "SOR61", "SOR75", "TAU45", "TL43", "TL45", "TL46", "UM34", "UM37", "UM42", "UM54", "a84a5b49f0ca9144585058db6987c2a0", "cc11838649ff68a40b7d5d2b9fccd2bc", "d3e99cb18b8cbba4081486f57f510f75", "e3b5735d801fcbd49aa8d3975a5b0c31", "e3d67d86f73f7564eb0bf886ec848af6", "e59ac9e46f4ea804784e954c3b820e77", "f45dd53721b645b4ab45d334edb986af", "f8260229254a09746af6d9ff7a9b0b54" };
+    // 会话514 最小原位适配（最终合并实测）：v23 正文自然认领 50→55 卡（+SAU56/GOF99/ASH36/7c45a641…/UM62，见 B520 注释；8901e35c… 多 ability 在卡闸让路旧路，不计入）；数组更名 V23Baseline50→V23Baseline55。data 段与 ISO 非付费战术循环两处引用同步。
+    // 会话515 最小原位适配（buffothers3 合入实测）：自然认领 55→58 卡（+461354d9… Hardwired Destruction、+55b8e3d2… Master of Arms、+GOF36 Scrag ’Em，均为 BuffOthers3.*）；数组更名 V23Baseline55→V23Baseline58。data 段与 ISO 非付费战术循环两处引用同步。
+    static readonly string[] V23Baseline58 = { "24fcaf45556573549b922c06cad3aa2c", "27a4b748a7bf358499f038aa09895ead", "453b0e8f88e094a17866a6979f389ef5", "461354d98aa5e3142afa4eb4922e5456", "468db99b4b10d0745bab346df37d3fb2", "55b8e3d2040f86d4190ffb1a91abb5ed", "708c0306e73fd494eb0f718ddaeea48a", "760bd3afde513774d96d6492f995fd37", "7c45a641ec845994097d185af58715f6", "9c3562ffa183ede41b1626d9c9dc1e2f", "9e0eecf8cb9a8df49bf18cc5d9051109", "9f75a6fe11922eb409ffbad4ecdeb405", "AM39", "AM47", "ASH36", "ASH39", "ASH49", "ASH50", "BL44", "BL52", "DA41", "DA58", "DA59", "EC37", "GOF32", "GOF35", "GOF36", "GOF44", "GOF53", "GOF99", "GSC40", "SAU41", "SAU43", "SAU46", "SAU49", "SAU56", "SOR46", "SOR52", "SOR60", "SOR61", "SOR75", "TAU45", "TL43", "TL45", "TL46", "UM34", "UM37", "UM42", "UM54", "UM62", "a84a5b49f0ca9144585058db6987c2a0", "cc11838649ff68a40b7d5d2b9fccd2bc", "d3e99cb18b8cbba4081486f57f510f75", "e3b5735d801fcbd49aa8d3975a5b0c31", "e3d67d86f73f7564eb0bf886ec848af6", "e59ac9e46f4ea804784e954c3b820e77", "f45dd53721b645b4ab45d334edb986af", "f8260229254a09746af6d9ff7a9b0b54" };
     static readonly string[] UnitPaid12 = { "SOR7", "SOR19", "SOR9", "ASH12", "ASH24", "ASH34", "SOR12", "SOR36", "SOR23", "SOR67", "SOR71", "SOR38" };
 
     static readonly string[] NonOwnedWhySubstr =
@@ -337,9 +339,9 @@ public static class B535_PaidTacticFrame_Assert
             if (RuleCore.LineCPaidFrameOwnsForTest(c)) unitPaid.Add(c.Id);
         }
         v23.Sort(StringComparer.Ordinal); unitPaid.Sort(StringComparer.Ordinal);
-        var expV23 = new List<string>(V23Baseline50); expV23.Sort(StringComparer.Ordinal);
+        var expV23 = new List<string>(V23Baseline58); expV23.Sort(StringComparer.Ordinal);
         var expUnit = new List<string>(UnitPaid12); expUnit.Sort(StringComparer.Ordinal);
-        R.Ok(v23.Count == 50 && string.Join(",", v23.ToArray()) == string.Join(",", expV23.ToArray()), "reg.v23TacticBody50.unchanged", "n=" + v23.Count + " ids=" + string.Join(",", v23.ToArray()));
+        R.Ok(v23.Count == 58 && string.Join(",", v23.ToArray()) == string.Join(",", expV23.ToArray()), "reg.v23TacticBody58.unchanged", "n=" + v23.Count + " ids=" + string.Join(",", v23.ToArray()));
         R.Ok(unitPaid.Count == 12 && string.Join(",", unitPaid.ToArray()) == string.Join(",", expUnit.ToArray()), "reg.lineCUnitPaid12.unchanged", "n=" + unitPaid.Count + " ids=" + string.Join(",", unitPaid.ToArray()));
         int interV23 = 0, interUnit = 0; foreach (var id in owned) { if (v23.Contains(id)) interV23++; if (unitPaid.Contains(id)) interUnit++; }
         R.Ok(interV23 == 0 && interUnit == 0, "reg.new7.disjointFromOldV23AndUnitPaid", "interV23=" + interV23 + " interUnit=" + interUnit);
@@ -777,7 +779,7 @@ public static class B535_PaidTacticFrame_Assert
         var ctx = NewCtx(pool, 53690); var ps = ctx.Players[0]; ps.Faith = 20; ps.SpiritStones = 20; UnitState f1, f2, e1, e2; Field(ctx, out f1, out f2, out e1, out e2);
         string fp0 = BoardFingerprint(ctx, f1, f2, e1, e2);
         int checkedN = 0, bad = 0;
-        foreach (var id in V23Baseline50)
+        foreach (var id in V23Baseline58)
         {
             var c = Get(pool, id); if (c == null) { bad++; continue; }
             string why = RuleCore.LineCPaidTacticDecodeWhyForTest(c);
@@ -785,14 +787,16 @@ public static class B535_PaidTacticFrame_Assert
             // 新增的 damage2 两张区间/取值型真卡 ASH49、d3e99cb1… 是非付费战术（paidOwns=False、未执行、零计数），只是付费帧诊断先在行解码处给出
             // 「NotMine:ab0 行解码失败（logic[0] LineA.FixedDamage valueOptions=90≠0…）」而非通用无 trigger 文案 —— 对这两张按实测原因串放行，仍要求 paidOwns==False。其它卡不放宽。
             bool paidOwns = RuleCore.LineCPaidTacticFrameOwnsForTest(c);
-            bool okWhy = why.StartsWith("NotMine:没有 trigger600/605 ability", StringComparison.Ordinal)
-                || ((id == "ASH49" || id == "d3e99cb18b8cbba4081486f57f510f75") && why.StartsWith("NotMine:ab0 行解码失败（logic[0] LineA.FixedDamage valueOptions=90", StringComparison.Ordinal));
+            // 会话514 最终口径（damage2b 卡闸只收单 ability 整卡；旧路完整处理多 ability）：合并世界自然认领 55 卡中 53 张仍以「没有 trigger600/605 ability」被本付费帧拒绝；仅 s513 已记的 ASH49、d3e99cb18b8cbba4081486f57f510f75（d3e99…f75）两张非付费战术是付费帧诊断先在行解码处给出「NotMine:ab0 行解码失败（logic[0] LineA.FixedDamage valueOptions=90≠0…）」而非通用无 trigger 文案 —— 对这两张按实测原因前缀放行，仍要求 paidOwns==False、直调 ret=0、付费帧零计数零状态。其它卡不放宽。原多 ability 混合形 8901e35c… 已被卡闸挡在本帧之外（NotMine: abilities[1] 存在），不再进入本 ISO 非付费认领名单（由 B562 钉其零认领不半执行）。
+            // 实测原因前缀（ASCII 锚，避免全角标点录入差异）：通用为 NotMine:没有 trigger600/605 ability；ASH49/d3e99 两张先在 ab0 行解码失败，按实测关键片段放行。
+            bool okWhy = why.StartsWith("NotMine:没有 trigger600/605 ability", StringComparison.Ordinal);
+            if (!okWhy && (id == "ASH49" || id == "d3e99cb18b8cbba4081486f57f510f75")) okWhy = why.StartsWith("NotMine:ab0 ", StringComparison.Ordinal) && why.IndexOf("LineA.FixedDamage valueOptions=90", StringComparison.Ordinal) >= 0;
             if (paidOwns || !okWhy) bad++;
             checkedN++;
         }
         bool spA; int pA, fr, bf; int ret = RuleCore.LineCPaidTacticTryExecuteForTest(ctx, 0, Get(pool, "TL43"), e1, out spA, out pA, out fr, out bf);
         string fp1 = BoardFingerprint(ctx, f1, f2, e1, e2);
-        R.Ok(checkedN == 50 && bad == 0 && ret == 0 && fr == 0 && bf == 0 && pA == 0 && !spA && TcZero(Tc.Now()) && OldAllZero(OldC.Now()) && fp0 == fp1, "iso.nonPaidTactics50.notOwned.directCallZeroCountersZeroState", "n=" + checkedN + " bad=" + bad + " ret=" + ret + " tc=" + Tc.Now().Text() + " old=" + OldC.Now().Text() + " same=" + (fp0 == fp1));
+        R.Ok(checkedN == 58 && bad == 0 && ret == 0 && fr == 0 && bf == 0 && pA == 0 && !spA && TcZero(Tc.Now()) && OldAllZero(OldC.Now()) && fp0 == fp1, "iso.nonPaidTactics58.notOwned.directCallZeroCountersZeroState", "n=" + checkedN + " bad=" + bad + " ret=" + ret + " tc=" + Tc.Now().Text() + " old=" + OldC.Now().Text() + " same=" + (fp0 == fp1));
         ResetAll();
     }
 

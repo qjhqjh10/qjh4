@@ -79,7 +79,8 @@ public static class B548_AtomEnchantBuff_Assert
         return u;
     }
 
-    /// <summary>🔴 紧急收口后生产总闸关闭：正例改走真 ForTest 直接执行入口（与生产共用 ExecuteStructuredEnchantBuff 执行体；不扣费/不进手/不触发旧正文）。
+    /// <summary>POS/EDGE 的形状/挂载正例走真 ForTest 直接执行入口：与生产共用 ExecuteStructuredEnchantBuff 执行体，但绕过生产整卡派发闸（不扣费/不进手/不触发旧正文）。
+    /// （生产总闸已开、只放行已证模板封闭形；真 PlayCard 的生产归属见 PROD 段：已证 4 卡新路接管，未证 3 卡仍走旧路。）
     /// 返回 RuleCodes.OK=被 ForTest 执行体认领执行（含 fired0 的守卫边界），-999=候选闸拒认。energyBefore==energyAfter 恒成立（无费用结算）。</summary>
     static int PlayFromHand(BattleContext ctx, int seat, CardDef card, UnitState chosen, out CardInstance inst, out int energyBefore, out int energyAfter)
     {
@@ -89,7 +90,7 @@ public static class B548_AtomEnchantBuff_Assert
         return claimed ? RuleCodes.OK : -999;
     }
 
-    /// <summary>真生产打出（仅 OLD 回归段用）：进手 → RuleCore.PlayCard → Pump；验证旧路仍接管。</summary>
+    /// <summary>真生产打出（PROD / OLD 段用）：进手 → RuleCore.PlayCard → Pump；PROD 段验证已证卡由本 owner 接管、未证卡与 W5 旧卡仍由旧路接管。</summary>
     static int PlayRealFromHand(BattleContext ctx, int seat, CardDef card, UnitState chosen, out CardInstance inst, out int energyBefore, out int energyAfter)
     {
         inst = null; energyBefore = energyAfter = -1;
@@ -172,16 +173,28 @@ public static class B548_AtomEnchantBuff_Assert
             "DATA.snapshots.exactly7cards(ASH72,EC38,EC51,GOF106,SOR57,SW46,UM113)", "n=" + (snaps == null ? -1 : snaps.Length) + " ids=" + string.Join(",", ids.ToArray()));
         R.Ok(totalRows == 7, "CAND.snapshots.totalRows=7(each one ca30 attach row)", "rows=" + totalRows);
         R.Ok(AllZero(), "CAND.snapshotScan.touchesNoExecutionCounters", Cnt());
-        // 🔴 紧急收口后的生产口径：总闸关 ⇒ 自然认领集 = 空；候选 7 卡一律 NotMine（旧路照旧），零计数零 Drift。
+        // 🆕 会话514/515 生产口径（总闸开，但生产整卡认领还须逐行运行期模板通过「下游派发已证」封闭形形状闸）：
+        //   生产自然认领集 = 4 张已证模板卡（EC38 slay_heal_excess_mark · EC51 turnstart_elixir_to_hand · SOR57 rage_followup_damage · UM113 death_codex_all_friendly）；
+        //   未证 3 张（ASH72/GOF106/SW46）模板形状不在任何已证形内 ⇒ 生产仍 NotMine（旧路照旧）；快照/认领谓词只读零计数零 Drift。
         var prodSnaps = RuleCore.StructuredEnchantBuffSnapshotsForTest();
+        var prodIds = new List<string>(); int prodRows = 0;
+        if (prodSnaps != null) for (int i = 0; i < prodSnaps.Length; i++) if (prodSnaps[i] != null) { prodIds.Add(prodSnaps[i].CardId); prodRows += prodSnaps[i].Rows; }
         var stillOwned = new List<string>();
         for (int i = 0; i < OwnedIds.Length; i++) { var c = Get(OwnedIds[i]); if (RuleCore.StructuredEnchantBuffOwnsCardForTest(c) || RuleCore.StructuredEnchantBuffOwnsTacticBodyForTest(c, null)) stillOwned.Add(OwnedIds[i]); }
-        R.Ok(!RuleCore.StructuredEnchantBuffProductionEnabledForTest && prodSnaps != null && prodSnaps.Length == 0 && stillOwned.Count == 0 && AllZero(),
-            "DATA.production.narrowed.naturalOwned=0(all7CandidatesNotMine).zeroCountersZeroDrift", "enabled=" + RuleCore.StructuredEnchantBuffProductionEnabledForTest + " prodSnaps=" + (prodSnaps == null ? -1 : prodSnaps.Length) + " stillOwned=[" + string.Join(",", stillOwned.ToArray()) + "] " + Cnt());
+        R.Ok(RuleCore.StructuredEnchantBuffProductionEnabledForTest && prodSnaps != null && string.Join(",", prodIds.ToArray()) == "EC38,EC51,SOR57,UM113" && prodRows == 4
+            && string.Join(",", stillOwned.ToArray()) == "EC38,EC51,SOR57,UM113" && AllZero(),
+            "DATA.production.gateOn.onlyTemplateProvenOwned=4(EC38,EC51,SOR57,UM113).unproven3NotMine.zeroCountersZeroDrift", "enabled=" + RuleCore.StructuredEnchantBuffProductionEnabledForTest + " prodSnaps=" + (prodSnaps == null ? -1 : prodSnaps.Length) + " prodIds=[" + string.Join(",", prodIds.ToArray()) + "] prodRows=" + prodRows + " stillOwned=[" + string.Join(",", stillOwned.ToArray()) + "] " + Cnt());
         var whyProd = new List<string>();
         for (int i = 0; i < OwnedIds.Length; i++) whyProd.Add(OwnedIds[i] + "=" + RuleCore.StructuredEnchantBuffWhyForTest(Get(OwnedIds[i])));
-        R.Ok(whyProd.Count == 7 && string.Join(";", whyProd.ToArray()).IndexOf("production gate: downstream template dispatch unproven(candidate only)", StringComparison.Ordinal) >= 0 && AllZero(),
-            "DATA.production.all7CandidateWhy=unprovenDispatchCandidateOnly(not truth/runtime defect)", string.Join(";", whyProd.ToArray()).Substring(0, Math.Min(240, string.Join(";", whyProd.ToArray()).Length)));
+        string whyJoined = string.Join(";", whyProd.ToArray());
+        // 精确文案（来源 StructuredEnchantBuffWhyForTest）：已证 4 张 = "owned"；未证 3 张 = "production gate: template downstream dispatch unproven(shape)"（下游形状闸，不是 truth/runtime 缺陷）。
+        string whyExpected = ASH72 + "=production gate: template downstream dispatch unproven(shape);" + EC38 + "=owned;" + EC51 + "=owned;" + GOF106 + "=production gate: template downstream dispatch unproven(shape);" + SOR57 + "=owned;" + SW46 + "=production gate: template downstream dispatch unproven(shape);" + UM113 + "=owned";
+        // 模板形状分类（只读诊断）：已证 4 模板各有其派发类别；未证 3 模板为空串。
+        bool kindsOk = RuleCore.StructuredEnchantBuffTemplateDispatchKindForTest(TokASH72) == "" && RuleCore.StructuredEnchantBuffTemplateDispatchKindForTest(TokGOF106) == "" && RuleCore.StructuredEnchantBuffTemplateDispatchKindForTest(TokSW46) == ""
+            && RuleCore.StructuredEnchantBuffTemplateDispatchKindForTest(TokEC38) == "slay_heal_excess_mark" && RuleCore.StructuredEnchantBuffTemplateDispatchKindForTest(TokEC51) == "turnstart_elixir_to_hand"
+            && RuleCore.StructuredEnchantBuffTemplateDispatchKindForTest(TokSOR57) == "rage_followup_damage" && RuleCore.StructuredEnchantBuffTemplateDispatchKindForTest(TokUM113) == "death_codex_all_friendly";
+        R.Ok(whyProd.Count == 7 && string.Equals(whyJoined, whyExpected, StringComparison.Ordinal) && kindsOk && AllZero(),
+            "DATA.production.all7CandidateWhy=proven4Owned+unproven3ShapeGate(not truth/runtime defect).templateKinds4Proven3Empty", "why=[" + whyJoined + "] kindsOk=" + kindsOk + " " + Cnt());
 
         var sAsh = SnapOf(snaps, ASH72);
         R.Ok(sAsh != null && sAsh.Name == "Graceful Avoidance" && sAsh.CardType == 20 && sAsh.Targeted == 1 && sAsh.Rows == 1
@@ -441,7 +454,7 @@ public static class B548_AtomEnchantBuff_Assert
     }
 
     // ==================================================================================================
-    //  POS：真生产链 PlayCard，7 卡逐张
+    //  POS：ForTest 直接执行入口（与生产共用执行体；不扣费/不进手，绕过生产整卡派发闸），7 候选逐张验形状与挂载落点
     // ==================================================================================================
     static void CheckNaturalWarlord(OwnerAssertReporter R, string id, string token, int bt, int seed)
     {
@@ -678,7 +691,12 @@ public static class B548_AtomEnchantBuff_Assert
     }
 
     // ==================================================================================================
-    //  PROD：紧急收口后的真实生产自然认领集 = 空。七候选走真 PlayCard 仍由旧路接管；本 owner 全计数零、零 Drift、不双挂。
+    //  PROD：会话514/515 真实生产实况（总闸开 + 逐模板下游派发已证才放行，⛔ 不是卡号白名单）。
+    //   · 已证 4 卡（EC38/EC51/SOR57/UM113）：真 PlayCard 由本 owner 结构化接管 —— exec1 rows1 targets1 attached1 refused0 tmplMissing0 drift0；
+    //     附魔只按真模板 ta 落一处（ta120 → 己方督军 EC51/SOR57；ta30 → 点定 chosen EC38/UM113），bt12 一条；
+    //     旧路不再同时开火：旧原子 lane / v23 行组合器 / W5 计数零增量，旧嵌入关键词（slay/backlash/penitence）未授予、EC51 无旧 PersistentEffects。
+    //     （旧路对照：EC38/UM113 旧路会在挂载之外再嵌入正文关键词，触发时与模板双发；EC51 旧路只登记 PersistentEffects 造不出牌；SOR57 行为等价但走旧嵌入。单卡触发行为细证见 B563。）
+    //   · 未证 3 卡（ASH72/GOF106/SW46）：模板下游派发未证 ⇒ 生产仍 NotMine、旧路逐字照旧；本 owner 全计数零、零 Drift、不双挂。
     // ==================================================================================================
     static void SectionProdFallback(OwnerAssertReporter R)
     {
@@ -690,21 +708,51 @@ public static class B548_AtomEnchantBuff_Assert
             var tgt = chosenTarget ? PlacePad(ctx, 0, 0, id + "_old") : null;
             int e0 = Energy(ctx, 0); string token = SnapToken(id);
             int enc0 = EnchOf(hero, token), tgtEnc0 = tgt != null ? EnchOf(tgt, token) : 0;
+            // 旧原子 lane / v23 行组合器 / W5 owner 的只读计数快照（用于证明真打时只有本 owner 开火，无旧路并跑）。
+            int aExec0 = RuleCore.StructuredAtomExecutionsForTest, aApplied0 = RuleCore.StructuredAtomAppliedForTest, aStun0 = RuleCore.StructuredAtomStunnedForTest, aBuff0 = RuleCore.StructuredAtomBuffedForTest, aSteps0 = RuleCore.StructuredAtomStepsForTest, aDecl0 = RuleCore.StructuredAtomDeclinedForTest, aDrift0 = RuleCore.StructuredAtomDriftRejectsForTest;
+            int rcRuns0 = RuleCore.StructuredAtomRowComposerRunsForTest, rcSteps0 = RuleCore.StructuredAtomRowComposerStepsForTest, rcHits0 = RuleCore.StructuredAtomRowComposerHitsForTest, rcDecl0 = RuleCore.StructuredAtomRowComposerDeclinedForTest, rcDrift0 = RuleCore.StructuredAtomRowComposerDriftForTest;
+            int w5Exec0 = RuleCore.StructuredSpecialBuffExecutionsForTest;
             CardInstance inst; int eb, ea;
             int code = PlayRealFromHand(ctx, 0, card, tgt, out inst, out eb, out ea);
             bool paid = code == RuleCodes.OK && ea == e0 - card.Cost && inst != null && !ctx.Players[0].Hand.Contains(inst);
-            bool extra = true; string ex = "";
-            if (id == SW46)
+            if (id == EC38 || id == EC51 || id == SOR57 || id == UM113)
             {
-                int when = 0; if (ctx.PersistentEffects != null) foreach (var pe in ctx.PersistentEffects) if (pe != null && pe.Trigger == "when") when++;
-                extra = when >= 1; ex = " persistentWhen=" + when;
+                // 已证模板卡：新结构化路接管。载体 = 真模板 ta：EC51/SOR57 ta120 → 己方督军；EC38/UM113 ta30 → 点定 chosen（此处为 tgt）。
+                bool onHero = id == EC51 || id == SOR57;
+                int hAtt = EnchOf(hero, token) - enc0, tAtt = tgt != null ? EnchOf(tgt, token) - tgtEnc0 : 0;
+                int heroFx = EffectsOf(hero, token, 12).Count, tgtFx = tgt != null ? EffectsOf(tgt, token, 12).Count : 0, boardFx = EffectsOnBoard(ctx, token, 12);
+                bool carrierOk = onHero ? (hAtt == 1 && heroFx == 1 && boardFx == 1) : (tgt != null && hAtt == 0 && tAtt == 1 && heroFx == 0 && tgtFx == 1 && boardFx == 1);
+                bool ownerOnce = Exec == 1 && Rows == 1 && Targets == 1 && Attached == 1 && Refused == 0 && TmplMissing == 0 && Drift == 0;
+                int dAExec = RuleCore.StructuredAtomExecutionsForTest - aExec0, dAApplied = RuleCore.StructuredAtomAppliedForTest - aApplied0, dAStun = RuleCore.StructuredAtomStunnedForTest - aStun0, dABuff = RuleCore.StructuredAtomBuffedForTest - aBuff0, dASteps = RuleCore.StructuredAtomStepsForTest - aSteps0, dADecl = RuleCore.StructuredAtomDeclinedForTest - aDecl0, dADrift = RuleCore.StructuredAtomDriftRejectsForTest - aDrift0;
+                int dRcRuns = RuleCore.StructuredAtomRowComposerRunsForTest - rcRuns0, dRcSteps = RuleCore.StructuredAtomRowComposerStepsForTest - rcSteps0, dRcHits = RuleCore.StructuredAtomRowComposerHitsForTest - rcHits0, dRcDecl = RuleCore.StructuredAtomRowComposerDeclinedForTest - rcDecl0, dRcDrift = RuleCore.StructuredAtomRowComposerDriftForTest - rcDrift0;
+                int dW5 = RuleCore.StructuredSpecialBuffExecutionsForTest - w5Exec0;
+                bool oldLanesQuiet = dAExec == 0 && dAApplied == 0 && dAStun == 0 && dABuff == 0 && dASteps == 0 && dADecl == 0 && dADrift == 0 && dRcRuns == 0 && dRcSteps == 0 && dRcHits == 0 && dRcDecl == 0 && dRcDrift == 0 && dW5 == 0;
+                // 旧路对照不再并跑：旧嵌入正文关键词（EC38 slay / UM113 backlash / SOR57 penitence）未被授予；EC51 旧路只登记 PersistentEffects，新路不登记。
+                string legacyDiag; bool legacyQuiet;
+                if (id == EC38) { bool bad = (tgt == null || tgt.Has("slay") || hero.Has("slay")); legacyQuiet = !bad; legacyDiag = "tgtHasSlay=" + (tgt != null && tgt.Has("slay")) + " heroHasSlay=" + hero.Has("slay"); }
+                else if (id == UM113) { bool bad = (tgt == null || tgt.Has("backlash") || hero.Has("backlash")); legacyQuiet = !bad; legacyDiag = "tgtHasBacklash=" + (tgt != null && tgt.Has("backlash")) + " heroHasBacklash=" + hero.Has("backlash"); }
+                else if (id == SOR57) { legacyQuiet = !hero.Has("penitence"); legacyDiag = "heroHasPenitence=" + hero.Has("penitence"); }
+                else { int pers = ctx.PersistentEffects == null ? -1 : ctx.PersistentEffects.Count; legacyQuiet = ctx.PersistentEffects != null && pers == 0; legacyDiag = "persistentEffects=" + pers + " handAfterPlay=" + ctx.Players[0].Hand.Count; }
+                R.Ok(paid && ownerOnce && carrierOk && oldLanesQuiet && legacyQuiet,
+                    "PROD." + id + ".realPlay.claimedByEnchantBuffOwner.exec1.rows1.targets1.attached1.others0.drift0.oldPathNotFired",
+                    "code=" + code + " energy " + eb + "->" + ea + " heroEnchΔ=" + hAtt + " tgtEnchΔ=" + tAtt + " heroBt12=" + heroFx + " tgtBt12=" + tgtFx + " boardBt12=" + boardFx + " " + Cnt() + " oldAtomΔ(exec/applied/stun/buff/steps/decl/drift)=" + dAExec + "/" + dAApplied + "/" + dAStun + "/" + dABuff + "/" + dASteps + "/" + dADecl + "/" + dADrift + " rowComposerΔ(runs/steps/hits/decl/drift)=" + dRcRuns + "/" + dRcSteps + "/" + dRcHits + "/" + dRcDecl + "/" + dRcDrift + " w5ExecΔ=" + dW5 + " " + legacyDiag);
             }
-            else if (id == ASH72)
+            else
             {
-                extra = tgt != null && tgt.Has("backlash"); ex = " backlash=" + (tgt != null && tgt.Has("backlash"));
+                // 未证模板形状（ASH72/GOF106/SW46）：整卡 NotMine，仍由旧路接管；本 owner 全计数零、零 Drift、不双挂。
+                bool extra = true; string ex = "";
+                if (id == SW46)
+                {
+                    int when = 0; if (ctx.PersistentEffects != null) foreach (var pe in ctx.PersistentEffects) if (pe != null && pe.Trigger == "when") when++;
+                    extra = when >= 1; ex = " persistentWhen=" + when;
+                }
+                else if (id == ASH72)
+                {
+                    extra = tgt != null && tgt.Has("backlash"); ex = " backlash=" + (tgt != null && tgt.Has("backlash"));
+                }
+                R.Ok(paid && extra && AllZero(),
+                    "PROD." + id + ".realPlay.fallsBackToOldPath.notExecutedByEnchantBuff.countersAllZero.zeroDrift", "code=" + code + " energy " + eb + "->" + ea + ex + " legacyAttachedHeroΔ=" + (EnchOf(hero, token) - enc0) + " legacyAttachedTargetΔ=" + (tgt != null ? EnchOf(tgt, token) - tgtEnc0 : 0) + " " + Cnt());
             }
-            R.Ok(paid && extra && AllZero(),
-                "PROD." + id + ".realPlay.fallsBackToOldPath.notExecutedByEnchantBuff.countersAllZero.zeroDrift", "code=" + code + " energy " + eb + "->" + ea + ex + " legacyAttachedHeroΔ=" + (EnchOf(hero, token) - enc0) + " legacyAttachedTargetΔ=" + (tgt != null ? EnchOf(tgt, token) - tgtEnc0 : 0) + " " + Cnt());
             ResetMine();
         }
     }

@@ -4,7 +4,7 @@
 // 口径：本轮 = 注册表骨架 + 只读分诊（L1 实现级；未接线 RuleCore/Pilot，未重建 Player，未原版动态对拍）。
 //   A REG      两个 AtomRowEntryFrame 已在内核注册（Order=100，ParticipatesInTacticBodyCompile=false ⇒ 不进战术正文门/快照）。
 //   B DATA690  全 live truth trigger690 = 7 卡：3 卡旧关键词 lane 优先（DA17/DA30/DA67）；会话512续起载体作用域 ta10 适配器使 DA37/DA65 自然 ACCEPTED（kinds 归 B551）；DA25/DA32 仍封闭拒绝。
-//   C DATA240  全 live truth trigger240 = 32 卡：帧一律 SKELETON 永不认领；仅 UM18 行级可被现有适配器/原子解码（仍不认领：持续重算≠一次性事件）。
+//   C DATA240  全 live truth trigger240 = 33 卡（会话511原注32为笔误，scan实测33）：帧一律 SKELETON 永不认领；会话514 costchange 起 UM18/GSC30/GSC71 行级可被现有适配器/原子解码（仍不认领：持续重算≠一次性事件）。
 //   D ROUTE    真实关键词派发入口 RuleCore.FireTriggerAtForTest(…,"teleport",…) 对 7 卡：会话512续后 DA37/DA65 handles=true 且真触发各 fired5/6；其余5卡（旧lane3+封闭拒2）仍 handles=false/零计数零状态；旧 DA30 照常执行；
 //              DA30 旧 owner StructuredStatCostBuff 仍照常执行（旧 lane 优先/零回归）。240 代表卡 handles false。
 //   E SYNTH    内存 truth 突变（夹具，不是自然认领）：DA37 去掉 row1 includeSelf=1 → 整卡 ACCEPTED 2 行；真执行 → 敌方 3 点固定伤、友方 +2 近战永久、0 RNG；
@@ -190,7 +190,8 @@ public static class B541_AtomTriggerFrames_Assert
             if (p[2].Contains("rows=NOTDECODABLE")) notDecodable++;
         }
         R.Ok(skel == 33, "D240.allSkeleton.neverClaimed", "skeleton=" + skel);
-        R.Ok(decodable == 1 && decId == "UM18" && notDecodable == 32, "D240.rowDecodable.onlyUM18.32notDecodable", "dec=" + decodable + " id=" + decId + " notDec=" + notDecodable);
+        // 会话514 最小原位适配（仅只读分诊行级解码读数；trigger240 帧仍一律 SKELETON 永不认领、零计数）：costchange 新帧注册的全局目标适配器 costchange_card_zones（ca30 ta50/51/65 Subject=Player）与行原子 TacticCostChange.BuffEffectCost 让 ta50 友方随从 bt2 costChange 行可解码 ⇒ 行级 DECODABLE 由仅 UM18 1 张 → UM18(Company Ancient) + GSC30(Metamorph Leader，ca30 ta50 friendly minions bt2 −1) + GSC71(Atalan Leader，同形带 keywordFilter10) 共 3 张；其余 30 张仍 NOTDECODABLE。仍精确硬钉。
+        R.Ok(decodable == 3 && decId == "UM18" && notDecodable == 30, "D240.rowDecodable.onlyUM18_GSC30_GSC71.30notDecodable.skeletonNeverClaimed", "dec=" + decodable + " id=" + decId + " notDec=" + notDecodable);
         string v;
         v = m.ContainsKey("BL18") ? m["BL18"] : "";
         R.Ok(v.Contains("rows=NOTDECODABLE") && v.Contains("bt3 夹带旗标"), "D240.BL18.extrinsicTraitFlag.reject", v);
@@ -215,13 +216,15 @@ public static class B541_AtomTriggerFrames_Assert
         v = m.ContainsKey("UM18") ? m["UM18"] : "";
         R.Ok(v.StartsWith("SKELETON|", StringComparison.Ordinal) && v.Contains("rows=DECODABLE(1)"), "D240.UM18.rowDecodableButFrameStillSkeleton", v);
         v = m.ContainsKey("AM15") ? m["AM15"] : "";
-        R.Ok(v.Contains("ta=50"), "D240.AM15.ta50.notRegistered", v);
+        // 会话514 最小原位适配：ta50 适配器已由 costchange 注册，AM15(Minka Lesk) 行不再停在「目标形状未注册」，而是过目标识别后由行原子拒在同行休眠 summon（非中性）＋extrinsicVariable 修正；仍 SKELETON/NOTDECODABLE 零认领。
+        R.Ok(v.StartsWith("SKELETON|", StringComparison.Ordinal) && v.Contains("rows=NOTDECODABLE") && v.Contains("summon 非中性"), "D240.AM15.ta50NowRegistered.rejectedLaterAtDormantSummonNonNeutral.stillNotOwned", v);
         v = m.ContainsKey("AM38") ? m["AM38"] : "";
         R.Ok(v.Contains("ta=100"), "D240.AM38.ta100.notRegistered", v);
         v = m.ContainsKey("EC15") ? m["EC15"] : "";
         R.Ok(v.Contains("ta=52"), "D240.EC15.ta52.notRegistered", v);
         v = m.ContainsKey("GSC30") ? m["GSC30"] : "";
-        R.Ok(v.Contains("ta=50"), "D240.GSC30.ta50.notRegistered", v);
+        // 会话514 最小原位适配：GSC30(Metamorph Leader) 的 trigger240 行 ca30 ta50 friendly minions bt2 costChange−1 现被全局 costchange_card_zones 适配器 + TacticCostChange.BuffEffectCost 行原子解出 rows=DECODABLE(1)；但骨架帧永不认领（skel==33/零计数逐项仍真），非执行回归。
+        R.Ok(v.StartsWith("SKELETON|", StringComparison.Ordinal) && v.Contains("rows=DECODABLE(1)"), "D240.GSC30.rowDecodableViaCostChangeAtomButFrameStillSkeleton", v);
         R.Ok(FramesZero() && ComposerZero(), "D240.triagePureRead.noCounters", FramesText() + " | " + ComposerText());
     }
 

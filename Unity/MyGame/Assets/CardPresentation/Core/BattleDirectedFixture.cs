@@ -160,7 +160,7 @@ using CardPresentation;   // BattleDriver 在这个命名空间（同 BattleAuto
 using RuleEngine;
 using UnityEngine;
 
-public static class BattleDirectedFixture
+public static partial class BattleDirectedFixture
 {
     const string Tag = "[AutoDrive][TEST-FIXTURE]";
 
@@ -314,6 +314,38 @@ public static class BattleDirectedFixture
             case "ATOM_S513_SAU46": yield return RunS513Sau46(drv); break;
             case "ATOM_S513_DA37": yield return RunS513Da37(drv); break;
             case "ATOM_S513_DA65": yield return RunS513Da65(drv); break;
+            // 会话514 · Player L2 补验批（各线 partial 文件 BattleDirectedFixture_S514_F*.cs；主对话只加 case 标签）
+            case "ATOM_S514_F2_INFERNAL": yield return RunS514F2Infernal(drv); break;
+            case "ATOM_S514_F2_GROTBOMB": yield return RunS514F2GrotBomb(drv); break;
+            case "ATOM_S514_F2_SKORCHA": yield return RunS514F2Skorcha(drv); break;
+            case "ATOM_S514_F2_SKORCHA_SMALL": yield return RunS514F2SkorchaSmall(drv); break;
+            case "ATOM_S514_F1_MASTER": yield return RunS514F1Master(drv); break;
+            case "ATOM_S514_F1_WAAAGH": yield return RunS514F1Waaagh(drv); break;
+            case "ATOM_S514_F1_ORKCAMP": yield return RunS514F1OrkCamp(drv); break;
+            case "ATOM_S514_F1_WARHOWL": yield return RunS514F1WarHowl(drv); break;
+            case "ATOM_S514_F1_ETHEREAL": yield return RunS514F1Ethereal(drv); break;
+            case "ATOM_S514_F1_HERO_ALLY": yield return RunS514F1HeroAlly(drv); break;
+            case "ATOM_S514_F1_HERO_ENEMY": yield return RunS514F1HeroEnemy(drv); break;
+            case "ATOM_S514_F1_HERO_WARLORD": yield return RunS514F1HeroWarlord(drv); break;
+            case "ATOM_S514_F1_SPIRIT_ALLY": yield return RunS514F1SpiritAlly(drv); break;
+            case "ATOM_S514_F1_SPIRIT_ENEMY": yield return RunS514F1SpiritEnemy(drv); break;
+            case "ATOM_S514_F4_MUSTKNOW": yield return RunS514F4MustKnow(drv); break;
+            case "ATOM_S514_F4_ASH39": yield return RunS514F4Ash39(drv); break;
+            case "ATOM_S514_F4_ASH39_STUN": yield return RunS514F4Ash39Stun(drv); break;
+            case "ATOM_S514_F4_DA41": yield return RunS514F4Da41(drv); break;
+            case "ATOM_S514_F4_DA58": yield return RunS514F4Da58(drv); break;
+            case "ATOM_S514_F4_DA59": yield return RunS514F4Da59(drv); break;
+            case "ATOM_S514_F4_SOR46": yield return RunS514F4Sor46(drv); break;
+            case "ATOM_S514_F4_SOR46_HEALTHY": yield return RunS514F4Sor46Healthy(drv); break;
+            case "ATOM_S514_F3_AM47": yield return S514F3RunAm47(drv); break;
+            case "ATOM_S514_F3_GOF53": yield return S514F3RunGof53(drv); break;
+            case "ATOM_S514_F3_SOR61": yield return S514F3RunSor61(drv); break;
+            case "ATOM_S514_F5_REANIMATE": yield return RunS514F5Reanimate(drv); break;
+            case "ATOM_S514_F5_SAU41": yield return RunS514F5Sau41(drv); break;
+            case "ATOM_S514_F5_SAU49": yield return RunS514F5Sau49(drv); break;
+            case "ATOM_S514_F5_PATHOFCOMMAND": yield return RunS514F5PathOfCommand(drv); break;
+            case "ATOM_S514_F5_SKYBORNE": yield return RunS514F5Skyborne(drv); break;
+            case "ATOM_S514_F5_LEADBYEXAMPLE": yield return RunS514F5LeadByExample(drv); break;
             default: E("unknown fixture=\"" + raw + "\" ⇒ 什么都不做 (TEST-ONLY)"); yield break;
         }
         L("END fixture=" + fx + " turn=" + ctx.Turn + " active=" + ctx.Active + " over=" + ctx.IsOver + " winner=" + ctx.Winner);

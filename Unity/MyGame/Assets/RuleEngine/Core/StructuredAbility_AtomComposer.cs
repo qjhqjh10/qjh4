@@ -370,8 +370,11 @@ namespace RuleEngine
                 RegisterRowComposerLineB();
                 RegisterRowComposerTacticSelfBuff();   // 会话512 buffself：普通战术 trigger0 ca40 buffSelf 自增益帧（Order=-10；行原子先于线 C 同名 ca40 注册）
                 RegisterRowComposerBuffOthersBulk();   // 会话513 buffothers2：普通战术 trigger0 ca30 buffOthers 扩面帧（Order=5，TacticSelfBuff 后、LineC 前）
+                RegisterRowComposerBuffOthers3();   // 会话515 buffothers3：普通战术 trigger0 ca30 buffOthers 扩面第二波（Order=6，BuffOthers2 之后；只注册帧，私有适配器/行原子不入全局表）
                 RegisterRowComposerLineC();
                 RegisterRowComposerTacticUtilityBulk();   // 会话513 healmana：实用原子批量帧 trigger0_tactic_utility_bulk（Order=100，注册末位）
+                RegisterRowComposerTacticCostChange();   // 会话514 costchange：普通战术 trigger0 改费原子族 trigger0_tactic_costchange_bulk（Order=-20；只认含 TacticCostChange.* 新 kind 的整卡）
+                RegisterRowComposerTacticAtomMix();   // 会话514 damage2b：晚位多原子混排帧 trigger0_tactic_atom_mix（Order=120，严格晚于全部既有战术正文帧）
             }
         }
 
@@ -691,6 +694,9 @@ namespace RuleEngine
             ResetTacticUtilityBulkCounters();   // 会话513 healmana：TacticUtility 独立计数随内核 Reset 一并归零
             ResetTacticDamageBulkCounters();   // 会话513 damage2：TacticDamageBulk 独立计数随内核 Reset 一并归零
             ResetBuffOthersBulkCounters();   // 会话513 buffothers2：BuffOthers2 独立计数随内核 Reset 一并归零
+            ResetBuffOthers3Counters();   // 会话515 buffothers3：BuffOthers3 独立计数随内核 Reset 一并归零
+            ResetTacticAtomMixCounters();   // 会话514 damage2b：TacticAtomMix 独立计数随内核 Reset 一并归零
+            ResetTacticCostChangeCounters();   // 会话514 costchange：TacticCostChange 独立计数随内核 Reset 一并归零
         }
         static string AtomRowComposerCountersText()
         {

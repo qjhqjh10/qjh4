@@ -149,7 +149,8 @@ public static class B553_AtomSummonVariant_Assert
         }
         fresh.Sort(StringComparer.Ordinal);
         R.Ok(baseOk == 20 && baseBad == 0, "data.baseline20.allStillOwnedWithSameKinds", "ok=" + baseOk + " bad=" + baseBad + " " + string.Join(" ", missing.ToArray()));
-        R.Ok(owned == 50 && fresh.Count == 30, "data.naturalClaim.total50AfterS513Merges.baseline20Plus30Merged", "owned=" + owned + " freshN=" + fresh.Count + " fresh=" + string.Join(" ", fresh.ToArray()));
+        // 会话514 最小原位适配（最终合并实测，damage2b 卡闸只收单 ability 整卡后）：Baseline 表仍为原 20 卡锚点（逐卡 owned+kinds 原样核对通过）；全池自然认领 50→55，baseline 之外 fresh 30→35（+SAU56(tactic)[LineA.Destroy/TacticDamageBulk.Damage]、GOF99(tactic)[TacticDamageBulk.Damage/LineA.RemoveTrait]、ASH36(tactic)[LineA.Recall/TacticCostChange.BuffEffectCost]、7c45a641…(tactic)[LineA.Recall/TacticCostChange.BuffEffectCost]、UM62(tactic)[TacticCostChange.BuffEffectCost/LineA.DrawExpanded]；新 5 张均不含 LineA.SummonFixed，召唤变体携带者不变；8901e35c… 多 ability 让路旧路不在集内）。仍精确硬钉。
+        R.Ok(owned == 58 && fresh.Count == 38, "data.naturalClaim.total58AfterS515Merges.baseline20Plus38Merged", "owned=" + owned + " freshN=" + fresh.Count + " fresh=" + string.Join(" ", fresh.ToArray()));
         R.Ok(fresh.Contains(IdSau46 + "(tactic)[LineA.SummonFixed/LineA.SummonFixed/LineA.VfxOnly]"), "data.new.SAU46.visibleTactic.twoSummonsPlusVfxNoop", string.Join(" ", fresh.ToArray()));
         R.Ok(fresh.Contains(IdPath + "(tactic)[LineA.SummonFixed]"), "data.new.PathOfCommand.hiddenEphemeral.singleRowFrameClaim", string.Join(" ", fresh.ToArray()));
         R.Ok(fresh.Contains(IdSky + "(tactic)[LineA.SummonFixed/LineA.SummonFixed]"), "data.new.SkyborneDeployment.hiddenEphemeral.twoTrigger0Abilities", string.Join(" ", fresh.ToArray()));

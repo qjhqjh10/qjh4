@@ -138,7 +138,7 @@ namespace RuleEngine
             for (int side = first; ; side = second)
             {
                 if (side >= 0 && side <= 1 && ctx.Players[side] != null)
-                    done += AttachHandAbilityBuffToSide(ctx, side, source, by, spec, unresolved);
+                    done += AttachHandAbilityBuffToSide(ctx, side, casterOwner, source, by, spec, unresolved);
                 if (second < 0 || side >= second) break;
             }
             return done;
@@ -146,7 +146,7 @@ namespace RuleEngine
 
         /// <summary>**只落到某一方的手牌**（原版一次 `AddHandEffect` 只作用于一只手）。
         /// 两段：先登记记录（无条件），再逐张当前手牌贴。</summary>
-        static int AttachHandAbilityBuffToSide(BattleContext ctx, int side, string source, string by,
+        static int AttachHandAbilityBuffToSide(BattleContext ctx, int side, int casterOwner, string source, string by,
                                                CardDatabase.AbilityBuffSpec spec, List<string> unresolved)
         {
             var ps = ctx.Players[side];
@@ -176,6 +176,7 @@ namespace RuleEngine
                 Target = null,                   // criteria 走 `Spec.Criteria`（36 格），⛔ 不造一个 `EffectTargetSpec` 近似
                 Expire = HandBuffExpiryOf(spec, ctx, by),
                 ExpireTurn = ComputeExpireTurn(spec, ctx),
+                CasterSide = casterOwner,        // 🆕 会话515 handbufffix（R1b）：记录记下施放者侧 —— 原版 `cardEffect.enchantingCard.isPlayer(+0x40)`；判 friendlyUnits/enemyUnits 用（进手牌补挂时也读它）
             };
             recs.Add(entry);                     // ① 无条件登记（手上可能一张符合的都没有）
 
@@ -187,7 +188,7 @@ namespace RuleEngine
                 var inst = hand[i];
                 if (inst == null || inst.Card == null) continue;
                 string gap;
-                if (!HandCardMatchesAbilityBuff(inst, spec, out gap))
+                if (!HandCardMatchesAbilityBuff(inst, spec, side, casterOwner, out gap))
                 {
                     if (gap != null)
                         ctx.Log($"⚠️{by}：手牌「{inst.Card.Name}」**判不了**吃不吃得上"
@@ -195,7 +196,7 @@ namespace RuleEngine
                               + "按「宁可少给」走，同 `HandEffectFits` 的收窄口径）");
                     continue;
                 }
-                if (ApplyAbilityBuffToHandCard(ctx, side, inst, spec, by, unresolved))
+                if (ApplyAbilityBuffToHandCard(ctx, side, inst, spec, by, unresolved, entry.RecordId))
                 {
                     inst.HandEffects.Add(entry);     // 同一条记录对象（= 原版 `List.Add` 那一条 `CardEffect`）
                     n++;
@@ -263,8 +264,22 @@ namespace RuleEngine
         /// 「宁可少给，也不按『是单位卡就算』乱给」）。</para>
         /// <para>⚠️ `spec.Criteria == null` = 这一行没落 criteria（旧表）⇒ `gap` 非空、不放行 ——
         /// 原版 `FilterMethods__CheckIfMeetsCriteria.c` 头两句：criteria 缺失 ⇒ `LogError` + `return 0`（拒）。</para>
+        /// <para>🆕 **会话515 handbufffix（R1b）**：原版 `FilterMethods__CheckIfMeetsCriteria.c:217-228` 在常规 ta 档还按
+        /// 「被评牌与施放者（`enchantingCard`）是否同侧」读 `friendlyUnits(+0x14)` / `enemyUnits(+0x15)`：同侧须
+        /// `friendlyUnits != 0`，异侧须 `enemyUnits != 0`。卡面级 `CardCriteria.MatchesRawCard` 不看这两格（其注释列明），
+        /// 旧码因此把 `playersAffected = 0 (Both)` 的 `friendlyUnits=1/enemyUnits=0` 行（GOF53/SOR61）也贴到了**敌方手牌**。
+        /// 这里补上侧别闸：`handSide` = 这张牌所在的手，`casterSide` = 记录的 `CasterSide`（&lt;0 = 非本原语登记、判不了侧别 ⇒ 维持旧口径不拦）。
+        /// 原版早返档 `ta = 0/20/30/80/200/201/235`（`:56-170`）不过这道闸，照旧跳过。</para>
         /// </summary>
+        /// <summary>旧三参重载（`RuleCore.HandEffectFits` 预筛仍调它）：不带侧别信息 ⇒ 同改动前只做卡面级判定；
+        /// 真正的贴牌入口 `AttachHandAbilityBuffToSide` / `AttachHandAbilityBuffCopy` 走下面带 `handSide/casterSide` 的重载（R1b 闸在那两处）。</summary>
         static bool HandCardMatchesAbilityBuff(CardInstance inst, CardDatabase.AbilityBuffSpec spec, out string gap)
+        {
+            return HandCardMatchesAbilityBuff(inst, spec, -1, -1, out gap);
+        }
+
+        static bool HandCardMatchesAbilityBuff(CardInstance inst, CardDatabase.AbilityBuffSpec spec,
+                                               int handSide, int casterSide, out string gap)
         {
             gap = null;
             if (inst == null || inst.Card == null) { gap = "手牌实例没有 Card"; return false; }
@@ -275,7 +290,27 @@ namespace RuleEngine
                 return false;
             }
             bool? ok = CardCriteria.MatchesRawCard(inst.Card, spec.Criteria, out gap);
-            return ok == true;
+            if (ok != true) return false;
+            if (casterSide >= 0 && HandBuffCriteriaNeedsSideGate(spec.Criteria.TargetsAffected))
+            {
+                var cs = spec.Criteria;
+                if (cs.FriendlyUnits == CardDef.CountSetSpec.Unknown || cs.EnemyUnits == CardDef.CountSetSpec.Unknown)
+                {
+                    gap = "`handBuff.targetCriteria` 的 friendlyUnits/enemyUnits 缺列（判不了同侧/异侧）";
+                    return false;
+                }
+                if (handSide == casterSide) { if (cs.FriendlyUnits == 0) return false; }
+                else { if (cs.EnemyUnits == 0) return false; }
+            }
+            return true;
+        }
+
+        /// <summary>原版 `FilterMethods__CheckIfMeetsCriteria.c` 的早返档（`:57` ta0 · `:60` ta20 · `:76` ta30 · `:92` ta200 ·
+        /// `:109` ta201 · `:126` ta235 · `:168` ta80）直接返回，不走 `:217-228` 的同/异侧闸；其余 ta（手牌 buff 实见 10 / 50）
+        /// 才需按 `friendlyUnits`/`enemyUnits` 判侧别。会话515 handbufffix（R1b）。</summary>
+        static bool HandBuffCriteriaNeedsSideGate(int ta)
+        {
+            return ta != 0 && ta != 20 && ta != 30 && ta != 80 && ta != 200 && ta != 201 && ta != 235;
         }
 
         // ==========================================================================================
@@ -296,10 +331,16 @@ namespace RuleEngine
         /// ⚠️ 到期：`untilEndOfTurn` ⇒ `ExpireTurn = ctx.Turn`（`CostModApplies` 是 `ctx.Turn > ExpireTurn ⇒ 失效`，
         /// 与 `DoLowerCost` 的 `op.Duration == "turn"` 那一路**逐字同源**）；其余 ⇒ `-1`（永久，直到记录被摘）。</para>
         /// </summary>
+        /// <para>🆕 **会话515 handbufffix（R1）**：`recordId != 0` 且这条 `handBuff` 是**限次**（`limitedUses &gt; 0`）时，
+        /// 这条 `CostMod.Tag` 记成本原语的 `HandBuffCostTagPrefix + RecordId` —— 原版这份 `costChange` 长在每张牌
+        /// `activeEffects` 里那**一个** `CardEffect` 对象上，`PlayerHand.RemoveHandEffectAt` 摘它时逐张
+        /// `CardScript.RemoveEffect`（现价随即恢复原价，`:30-40`）；我们的 `CostMod` 是全局一份账 ⇒ 必须能认回
+        /// 「哪条记录钉的」，记录被摘时同步撤掉（`HandBuffCostRemoveModsForRecords`）。不限次记录维持 `Tag = null`
+        /// （不改既有 GSC45/SAU55 等的行为与指纹）；`AttachHandAbilityBuffToInstances` 的逐牌直贴（`recordId == 0`）同样不动。</para>
         /// <returns>真的改了状态返回 `true`（调用方据此决定「这条记录挂不挂到这张牌上」）。</returns>
         static bool ApplyAbilityBuffToHandCard(BattleContext ctx, int owner, CardInstance inst,
                                                CardDatabase.AbilityBuffSpec spec, string by,
-                                               List<string> unresolved)
+                                               List<string> unresolved, int recordId = 0)
         {
             if (ctx == null || inst == null || spec == null) return false;
             var card = inst.Card;
@@ -315,6 +356,7 @@ namespace RuleEngine
                         return true;
                     }
                     int expire = spec.UntilEndOfTurn != 0 ? ctx.Turn : -1;
+                    string costTag = HandBuffCostTagOfRecord(spec, recordId);   // 会话515（R1）：只有「限次记录钉出来的那份」带本原语 Tag ⇒ 记录核销/到期时可按归属精确撤；不限次与逐牌直贴恒 null（改动前口径）
                     ctx.CostMods.Add(new CostMod
                     {
                         Player = owner,
@@ -323,6 +365,7 @@ namespace RuleEngine
                         HandInstanceId = inst.Id,        // 钉在**这一份**上（原版 `costChange` 长在牌自己的 `activeEffects` 上）
                         Delta = spec.CostChange,
                         ExpireTurn = expire,
+                        Tag = costTag,
                     });
                     ctx.Log($"（手牌效果：「{inst.Card?.Name}」的费用 {(spec.CostChange > 0 ? "+" : "")}{spec.CostChange}"
                           + $"（钉在这一份上，id={inst.Id}；{(spec.UntilEndOfTurn != 0 ? "本回合结束失效" : "不过期")}）"
@@ -368,7 +411,7 @@ namespace RuleEngine
             int owner = HandOwnerOf(ctx, inst);
             if (owner < 0) return false;                     // 不在任何手牌里 ⇒ 没有「进手牌」这回事
             string gap;
-            if (!HandCardMatchesAbilityBuff(inst, src.Spec, out gap))
+            if (!HandCardMatchesAbilityBuff(inst, src.Spec, owner, src.CasterSide, out gap))
             {
                 if (gap != null)
                     ctx.Log($"⚠️（进手牌：「{inst.Card.Name}」判不了吃不吃得上「{src.Source}」（{gap}）"
@@ -376,7 +419,7 @@ namespace RuleEngine
                 return false;
             }
             var unresolved = new List<string>(1);
-            if (!ApplyAbilityBuffToHandCard(ctx, owner, inst, src.Spec, src.Source, unresolved))
+            if (!ApplyAbilityBuffToHandCard(ctx, owner, inst, src.Spec, src.Source, unresolved, src.RecordId))
             {
                 if (unresolved.Count > 0) ReportUnresolved(ctx, src.Source, unresolved);
                 return false;
@@ -437,6 +480,7 @@ namespace RuleEngine
                     Target = null,                   // criteria 已在目标解算走过 ⇒ 这里不再造一个近似规格
                     Expire = HandBuffExpiryOf(spec, ctx, by),
                     ExpireTurn = ComputeExpireTurn(spec, ctx),
+                    CasterSide = casterOwner,        // 会话515（R1b）：记录施放者侧（本入口不进 HandEffectRecords，仅留档）
                 };
                 if (ApplyAbilityBuffToHandCard(ctx, owner, inst, spec, by, unresolved))
                 {
@@ -445,6 +489,78 @@ namespace RuleEngine
                 }
             }
             return done;
+        }
+
+        // ==========================================================================================
+        //  🆕 会话515 handbufffix（R1）—— 限次手牌减费的 `CostMod` 归属与核销清理（追加在类尾，零行漂移）
+        // ==========================================================================================
+        //  原版（`d:/2/tools/decomp_full/` 逐句实读）：
+        //    · `PlayerHand__AddHandEffect.c:134-135` 把**同一个** `handEffect.cardEffect(+0x10)` 交给每张命中的手牌
+        //      `CardScript.AddEffect`；`CardScript__AddEffect.c:334-418` 对 buffType 2 把它挂进那张牌自己的
+        //      `activeEffects(+0x108)`（同来源同型并入、否则 List.Add）；`EntityScript__get_CurrentCost.c:49-51,85-90`
+        //      每次现算 `clamp0(印价 + Σ activeEffects[buffType==2].costChange)`。
+        //    · `PlayerHand__CardPlayedWithEffects.c:28-45`：限次记录在**打出的那张牌仍带着这条 CardEffect** 时
+        //      `numberOfUses(+0x2c)--`，`< 1` ⇒ `PlayerHand__RemoveHandEffectAt`。
+        //    · `PlayerHand__RemoveHandEffectAt.c:30-40`：遍历**整只手牌**，凡 `activeEffects(+0x108)` 含这个 CardEffect 的
+        //      `CardScript__RemoveEffect(那张, 这条)`；`:46-48` 再从 `handEffects(+0x48)` 摘记录。
+        //    · `CardScript__RemoveEffect.c:43-48`（去掉那条）+ `:183-186`（buffType 2 → `UpdateFigures` 重算现价）
+        //      ⇒ **其余仍在手里的牌立刻回原价**；记录已不在 `handEffects` ⇒ `PlayerHand__SetupCardInHand.c:38-72`
+        //      不会再补给之后进手牌的牌。到期那趟同样经 `PlayerHand__UpdateCardEffects.c:330-332 → RemoveHandEffectAt`。
+        //  ⇒ 我们的 `ctx.CostMods` 是全局一份账、`ApplyAbilityBuffToHandCard` 钉的 `CostMod` 原本 `Tag = null`，
+        //    次数核销/到期只摘了 `HandEffectRecords` 与 `CardEffects` 引用，没人撤这些 `CostMod` ⇒ 残留折价。
+        //  修法 = 给**限次记录**钉出的 `CostMod` 打归属 Tag（前缀 + RecordId；仿既有 B07 手牌增益做法），
+        //    记录被核销/到期时按记录号精确摘除。⛔ 不按 Delta/卡号/实例盲删：其它系统（B03 / B07 / v18 / 光环 / once /
+        //    旧 lowercost…）的 `CostMod` 没有这个前缀，一条不碰；不限次记录维持 `Tag = null`（行为与旧指纹不变）。
+
+        /// <summary>本原语为**限次** `handBuff` 记录钉出的 `CostMod.Tag` 前缀；完整 Tag = 前缀 + `HandEffect.RecordId`（十进制）。
+        /// 与既有 `B03结构化费用` / `B07手牌增益#` 互不相交（各清点只认自己的前缀）。</summary>
+        public const string HandBuffCostTagPrefix = "B115手牌费用#";
+
+        /// <summary>自检门（会话515 B565）：从 Editor 程序集直调 `ca 50 buffHand` 行执行器 `RunHandBuffRowOfEnchantment`
+        /// （该方法是 `internal`，Editor 程序集不共用 `internal`）—— 用于把 `cbc9d98e…` Brood Progenitor 的**同形**载荷
+        /// （pa10 / untilEndOfTurn / limitedUses=1 / numberOfUses=1 / changeCost −1）送进唯一原语做定向复现。
+        /// ⛔ 只供断言；产品路径仍经 `EnchantmentExecutor_B115` / `TacticUtility.HandBuffCost` / `Gsc45` 等正常入口。</summary>
+        public static int RunHandBuffRowOfEnchantmentForTest(BattleContext ctx, int owner, CardDef enchantmentCard, int ab, int lg, string by)
+        {
+            var row = new CardDef.TriggerAbilityIndexSpec { Ab = ab, Lg = lg, Trigger = 0, TriggerValue = 0, Ca = 50, Ta = 0, Pa = 0, Fm = 0, Mult = 0 };
+            return RunHandBuffRowOfEnchantment(ctx, owner, null, enchantmentCard, row, by);
+        }
+
+        /// <summary>限次记录的 `CostMod` Tag；不限次（`limitedUses &lt;= 0`）或非记录级直贴（`recordId == 0`）⇒ `null`（= 改动前口径）。</summary>
+        static string HandBuffCostTagOfRecord(CardDatabase.AbilityBuffSpec spec, int recordId)
+        {
+            if (spec == null || recordId == 0 || spec.LimitedUses <= 0) return null;
+            return HandBuffCostTagPrefix + recordId;
+        }
+
+        static int HandBuffCostRecordIdOfTag(string tag)
+        {
+            if (string.IsNullOrEmpty(tag) || !tag.StartsWith(HandBuffCostTagPrefix, System.StringComparison.Ordinal)) return -1;
+            int v;
+            return int.TryParse(tag.Substring(HandBuffCostTagPrefix.Length), out v) && v > 0 ? v : -1;
+        }
+
+        /// <summary>把「记录已从手牌失效」的那些 id 名下、由本原语限次 `handBuff` 钉出的 `CostMod` 撤掉（返回撤了几条）。
+        /// <para>身份 = `CostMod.Tag` 的前缀 + 记录号（同一记录的共享计数盒发给几张牌就有几条 CostMod：留在手里的、
+        /// 还有刚被打出那一份——只要 Tag 指向这条失效记录就一起撤；⛔ 不按实例/Delta 猜）。</para>
+        /// <para>调用点（消费点，均在 `RuleCore.cs`）：`RemoveHandEffectFromHand`（次数用尽 / `RemoveHandEffectAt` 按下标摘限次档）
+        /// 与 `ExpireHandBuffs`（到期摘掉的记录）。没有新表、没有新到期器：记录表的摘除仍是唯一事实源。</para></summary>
+        internal static int HandBuffCostRemoveModsForRecords(BattleContext ctx, List<int> recordIds)
+        {
+            if (ctx == null || ctx.CostMods == null || recordIds == null || recordIds.Count == 0) return 0;
+            int removed = 0;
+            for (int i = ctx.CostMods.Count - 1; i >= 0; i--)
+            {
+                var m = ctx.CostMods[i];
+                if (m == null || m.Tag == null) continue;
+                int rid = HandBuffCostRecordIdOfTag(m.Tag);
+                if (rid < 0 || !recordIds.Contains(rid)) continue;
+                ctx.CostMods.RemoveAt(i);
+                removed++;
+            }
+            if (removed > 0)
+                ctx.Log($"（手牌减费记录已失效 ⇒ 同步摘除它钉在牌上的 {removed} 条费用修正（只认 `{HandBuffCostTagPrefix}<记录号>` 归属；其它来源的 CostMod 不动）");
+            return removed;
         }
     }
 }

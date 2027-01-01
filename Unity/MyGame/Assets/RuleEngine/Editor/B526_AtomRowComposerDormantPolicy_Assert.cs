@@ -33,19 +33,26 @@ public static class B526_AtomRowComposerDormantPolicy_Assert
     // 会话511 最小原位适配（Wave4 合并世界实测）：16→20 卡。+SOR60（圣火：ta113 督军相邻适配器闭合，AddStats/AddStats/LineA.BuffMana）、+27a4b748…（隐藏 Reanimate）、+SAU41、+SAU49（LineA.Reanimate）；kind 期望同步重算（排序 Ordinal）。仍精确硬钉。
     // 会话512 最小原位适配（Wave4 summonbuff 合并实测）：20→23 卡（+9c3562ff…/SAU46/e59ac9e4…）；kind 期望同步重算（Ordinal）。仍精确硬钉。
     // 会话513 最小原位适配（s512 三线合并实测）：23→50 卡；kind 期望按实测重算（Ordinal）。仍精确硬钉。
-    static readonly string[] ClaimIdsSorted = { "24fcaf45556573549b922c06cad3aa2c", "27a4b748a7bf358499f038aa09895ead", "453b0e8f88e094a17866a6979f389ef5", "468db99b4b10d0745bab346df37d3fb2", "708c0306e73fd494eb0f718ddaeea48a", "760bd3afde513774d96d6492f995fd37", "9c3562ffa183ede41b1626d9c9dc1e2f", "9e0eecf8cb9a8df49bf18cc5d9051109", "9f75a6fe11922eb409ffbad4ecdeb405", "AM39", "AM47", "ASH39", "ASH49", "ASH50", "BL44", "BL52", "DA41", "DA58", "DA59", "EC37", "GOF32", "GOF35", "GOF44", "GOF53", "GSC40", "SAU41", "SAU43", "SAU46", "SAU49", "SOR46", "SOR52", "SOR60", "SOR61", "SOR75", "TAU45", "TL43", "TL45", "TL46", "UM34", "UM37", "UM42", "UM54", "a84a5b49f0ca9144585058db6987c2a0", "cc11838649ff68a40b7d5d2b9fccd2bc", "d3e99cb18b8cbba4081486f57f510f75", "e3b5735d801fcbd49aa8d3975a5b0c31", "e3d67d86f73f7564eb0bf886ec848af6", "e59ac9e46f4ea804784e954c3b820e77", "f45dd53721b645b4ab45d334edb986af", "f8260229254a09746af6d9ff7a9b0b54" };
-    static readonly string[] ExpectedKindInfo =
-    {
-        "24fcaf45556573549b922c06cad3aa2c[LineA.Destroy/LineA.Stun]", "27a4b748a7bf358499f038aa09895ead[LineA.Reanimate]", "453b0e8f88e094a17866a6979f389ef5[TacticDamageBulk.Damage]", "468db99b4b10d0745bab346df37d3fb2[TacticDamageBulk.Damage]", "708c0306e73fd494eb0f718ddaeea48a[TacticDamageBulk.Damage]", "760bd3afde513774d96d6492f995fd37[LineA.FixedDamage/BuffOthers2.AddStats]",
-        "9c3562ffa183ede41b1626d9c9dc1e2f[LineA.SummonFixed]", "9e0eecf8cb9a8df49bf18cc5d9051109[BuffOthers2.AddStats/BuffOthers2.AddStats]", "9f75a6fe11922eb409ffbad4ecdeb405[BuffOthers2.AddStats/BuffOthers2.AddTrait]", "AM39[TacticDamageBulk.Damage]", "AM47[TacticUtility.ResetDuty/LineA.DrawExpanded]", "ASH39[AddTrait/LineA.Stun]",
-        "ASH49[TacticDamageBulk.Damage]", "ASH50[Heal/AddTrait]", "BL44[AddTrait/AddTrait]", "BL52[TacticDamageBulk.Damage]", "DA41[Heal/LineA.BuffMana]", "DA58[LineA.Destroy/LineA.BuffMana/LineA.BuffMana]",
-        "DA59[LineA.BuffMana/LineA.BuffMana]", "EC37[LineA.FixedDamage/LineA.Draw]", "GOF32[TacticDamageBulk.Damage]", "GOF35[BuffOthers2.AddTrait/BuffOthers2.AddStats]", "GOF44[TacticDamageBulk.Damage]", "GOF53[TacticUtility.HandBuffCost]",
-        "GSC40[TacticDamageBulk.Damage]", "SAU41[LineA.Reanimate]", "SAU43[AddTrait/LineA.RemoveTrait/LineA.RemoveTrait]", "SAU46[LineA.SummonFixed/LineA.SummonFixed/LineA.VfxOnly]", "SAU49[LineA.Reanimate]", "SOR46[AddTrait/AddTrait]",
-        "SOR52[TacticDamageBulk.Damage]", "SOR60[AddStats/AddStats/LineA.BuffMana]", "SOR61[TacticUtility.HandBuffCost]", "SOR75[AddTrait/Heal]", "TAU45[LineA.Stun/AddTrait]", "TL43[Heal/AddStats]",
-        "TL45[AddTrait/AddStats]", "TL46[TacticDamageBulk.Damage]", "UM34[TacticDamageBulk.Damage]", "UM37[TacticDamageBulk.Damage]", "UM42[AddTrait/AddStats]", "UM54[AddStats/AddTrait]",
-        "a84a5b49f0ca9144585058db6987c2a0[TacticDamageBulk.Damage]", "cc11838649ff68a40b7d5d2b9fccd2bc[BuffOthers2.AddStats/TacticUtility.ResetDuty]", "d3e99cb18b8cbba4081486f57f510f75[TacticDamageBulk.Damage]", "e3b5735d801fcbd49aa8d3975a5b0c31[LineA.FixedDamage/BuffOthers2.AddTrait]", "e3d67d86f73f7564eb0bf886ec848af6[LineA.FixedDamage/BuffOthers2.AddStats]", "e59ac9e46f4ea804784e954c3b820e77[LineA.SummonFixed/LineA.SummonFixed]",
-        "f45dd53721b645b4ab45d334edb986af[TacticDamageBulk.Damage]", "f8260229254a09746af6d9ff7a9b0b54[BuffOthers2.AddStats/BuffOthers2.AddStats/LineA.CreateFixed]",
-    };
+    // 会话514 最小原位适配（最终合并实测）：50→55 卡（新增 5 张详见下方 ExpectedKindInfo 注释；8901e35c… 多 ability 让路旧路不在集内）；原 50 卡 kinds 逐字不变。仍精确硬钉。
+    static readonly string[] ClaimIdsSorted = { "24fcaf45556573549b922c06cad3aa2c", "27a4b748a7bf358499f038aa09895ead", "453b0e8f88e094a17866a6979f389ef5", "461354d98aa5e3142afa4eb4922e5456", "468db99b4b10d0745bab346df37d3fb2", "55b8e3d2040f86d4190ffb1a91abb5ed", "708c0306e73fd494eb0f718ddaeea48a", "760bd3afde513774d96d6492f995fd37", "7c45a641ec845994097d185af58715f6", "9c3562ffa183ede41b1626d9c9dc1e2f", "9e0eecf8cb9a8df49bf18cc5d9051109", "9f75a6fe11922eb409ffbad4ecdeb405", "AM39", "AM47", "ASH36", "ASH39", "ASH49", "ASH50", "BL44", "BL52", "DA41", "DA58", "DA59", "EC37", "GOF32", "GOF35", "GOF36", "GOF44", "GOF53", "GOF99", "GSC40", "SAU41", "SAU43", "SAU46", "SAU49", "SAU56", "SOR46", "SOR52", "SOR60", "SOR61", "SOR75", "TAU45", "TL43", "TL45", "TL46", "UM34", "UM37", "UM42", "UM54", "UM62", "a84a5b49f0ca9144585058db6987c2a0", "cc11838649ff68a40b7d5d2b9fccd2bc", "d3e99cb18b8cbba4081486f57f510f75", "e3b5735d801fcbd49aa8d3975a5b0c31", "e3d67d86f73f7564eb0bf886ec848af6", "e59ac9e46f4ea804784e954c3b820e77", "f45dd53721b645b4ab45d334edb986af", "f8260229254a09746af6d9ff7a9b0b54" };
+    // 会话514 最小原位适配（最终合并实测，damage2b 只收单 ability 整卡后）：50→55 卡，kind 期望按实测重算（Ordinal）；新增 5 张：SAU56[LineA.Destroy/TacticDamageBulk.Damage]、GOF99[TacticDamageBulk.Damage/LineA.RemoveTrait]（damage2b）；ASH36[LineA.Recall/TacticCostChange.BuffEffectCost]、隐藏 7c45a641…[LineA.Recall/TacticCostChange.BuffEffectCost]、UM62[TacticCostChange.BuffEffectCost/LineA.DrawExpanded]（costchange）；原 50 卡 kinds 逐字不变。8901e35c… 多 ability 让路旧路已不在认领集。
+    static readonly string[] ExpectedKindInfo = {
+        "24fcaf45556573549b922c06cad3aa2c[LineA.Destroy/LineA.Stun]", "27a4b748a7bf358499f038aa09895ead[LineA.Reanimate]", "453b0e8f88e094a17866a6979f389ef5[TacticDamageBulk.Damage]", "461354d98aa5e3142afa4eb4922e5456[BuffOthers3.AddStats/BuffOthers3.AddStats]",
+        "468db99b4b10d0745bab346df37d3fb2[TacticDamageBulk.Damage]", "55b8e3d2040f86d4190ffb1a91abb5ed[BuffOthers3.AddTrait/BuffOthers3.AddStats]", "708c0306e73fd494eb0f718ddaeea48a[TacticDamageBulk.Damage]", "760bd3afde513774d96d6492f995fd37[LineA.FixedDamage/BuffOthers2.AddStats]",
+        "7c45a641ec845994097d185af58715f6[LineA.Recall/TacticCostChange.BuffEffectCost]", "9c3562ffa183ede41b1626d9c9dc1e2f[LineA.SummonFixed]", "9e0eecf8cb9a8df49bf18cc5d9051109[BuffOthers2.AddStats/BuffOthers2.AddStats]", "9f75a6fe11922eb409ffbad4ecdeb405[BuffOthers2.AddStats/BuffOthers2.AddTrait]",
+        "AM39[TacticDamageBulk.Damage]", "AM47[TacticUtility.ResetDuty/LineA.DrawExpanded]", "ASH36[LineA.Recall/TacticCostChange.BuffEffectCost]", "ASH39[AddTrait/LineA.Stun]",
+        "ASH49[TacticDamageBulk.Damage]", "ASH50[Heal/AddTrait]", "BL44[AddTrait/AddTrait]", "BL52[TacticDamageBulk.Damage]",
+        "DA41[Heal/LineA.BuffMana]", "DA58[LineA.Destroy/LineA.BuffMana/LineA.BuffMana]", "DA59[LineA.BuffMana/LineA.BuffMana]", "EC37[LineA.FixedDamage/LineA.Draw]",
+        "GOF32[TacticDamageBulk.Damage]", "GOF35[BuffOthers2.AddTrait/BuffOthers2.AddStats]", "GOF36[BuffOthers3.AddTrait/BuffOthers3.AddTrait]", "GOF44[TacticDamageBulk.Damage]",
+        "GOF53[TacticUtility.HandBuffCost]", "GOF99[TacticDamageBulk.Damage/LineA.RemoveTrait]", "GSC40[TacticDamageBulk.Damage]", "SAU41[LineA.Reanimate]",
+        "SAU43[AddTrait/LineA.RemoveTrait/LineA.RemoveTrait]", "SAU46[LineA.SummonFixed/LineA.SummonFixed/LineA.VfxOnly]", "SAU49[LineA.Reanimate]", "SAU56[LineA.Destroy/TacticDamageBulk.Damage]",
+        "SOR46[AddTrait/AddTrait]", "SOR52[TacticDamageBulk.Damage]", "SOR60[AddStats/AddStats/LineA.BuffMana]", "SOR61[TacticUtility.HandBuffCost]",
+        "SOR75[AddTrait/Heal]", "TAU45[LineA.Stun/AddTrait]", "TL43[Heal/AddStats]", "TL45[AddTrait/AddStats]",
+        "TL46[TacticDamageBulk.Damage]", "UM34[TacticDamageBulk.Damage]", "UM37[TacticDamageBulk.Damage]", "UM42[AddTrait/AddStats]",
+        "UM54[AddStats/AddTrait]", "UM62[TacticCostChange.BuffEffectCost/LineA.DrawExpanded]", "a84a5b49f0ca9144585058db6987c2a0[TacticDamageBulk.Damage]", "cc11838649ff68a40b7d5d2b9fccd2bc[BuffOthers2.AddStats/TacticUtility.ResetDuty]",
+        "d3e99cb18b8cbba4081486f57f510f75[TacticDamageBulk.Damage]", "e3b5735d801fcbd49aa8d3975a5b0c31[LineA.FixedDamage/BuffOthers2.AddTrait]", "e3d67d86f73f7564eb0bf886ec848af6[LineA.FixedDamage/BuffOthers2.AddStats]", "e59ac9e46f4ea804784e954c3b820e77[LineA.SummonFixed/LineA.SummonFixed]",
+        "f45dd53721b645b4ab45d334edb986af[TacticDamageBulk.Damage]", "f8260229254a09746af6d9ff7a9b0b54[BuffOthers2.AddStats/BuffOthers2.AddStats/LineA.CreateFixed]"
+        };
     // 会话506 基线 9 卡（旧四内置 + 并行线 A/B/C 的 5 卡）：本文件只做认领/种类/旧例回归；完整行为矩阵仍由 B520/B521/B522/B523/B524/B525 钉住。
     static readonly string[] Baseline506Ids = { "ASH50", "BL44", "EC37", "SAU43", "SOR75", "TAU45", "TL43", "TL45", "UM42" };
     // 旧 owner 不抢（通用形状依据，非卡号白名单）：v21/v18 事实分流 + v6/v7/v10/v15 等旧 atom lane + 内置 ta30/ta10 同形旧卡。逐个 gate 必须 false、快照空、v23 计数/Drift 0。
@@ -63,7 +70,8 @@ public static class B526_AtomRowComposerDormantPolicy_Assert
     //   会话513 最小原位适配：GOF35 已由 buffothers2 正当认领（入实测 50 集），移出拒认环；原位换仍未收编的真池卡 SOR31（ca60 行 ta30 非中性且 abilities=3；B532 负例同卡实测 gate=false 快照空），探针数仍 18。
     static readonly string[] RingRejected =
     {
-        "SOR31", "GOF36", "GOF74", "SOR48", "SW59", "SW61", "SW40", "SOR59", "UM73", "BL74", "DA73", "DA74", "GSC53", "SAU53", "26d4ded12b28a3742b5c8fc155e29803", "SW43", "ASH56", "ASH72"
+        // 会话515 最小原位适配：GOF36(Scrag ’Em) 现由 buffothers3 新帧 trigger0_tactic_buffothers3_bulk 正当整卡认领（kinds=BuffOthers3.AddTrait/BuffOthers3.AddTrait，正例见 B566），移出拒认环；原位换仍未收编真卡 SAU58（B513 负例实测未认领）。
+        "SOR31", "SAU58", "GOF74", "SOR48", "SW59", "SW61", "SW40", "SOR59", "UM73", "BL74", "DA73", "DA74", "GSC53", "SAU53", "26d4ded12b28a3742b5c8fc155e29803", "SW43", "ASH56", "ASH72"
     };
 
     // ── 计数访问器（v23 自有 9 计数 + 旧 _atomKit / v21 对照；全只读 ForTest）────────────────────────────────
@@ -240,8 +248,8 @@ public static class B526_AtomRowComposerDormantPolicy_Assert
             kindInfo.Add(c.Id + "[" + ks + "]");
         }
         laneIds.Sort(StringComparer.Ordinal); kindInfo.Sort(StringComparer.Ordinal);
-        R.Ok(laneIds.Count == 50 && string.Join(",", laneIds.ToArray()) == string.Join(",", ClaimIdsSorted), "data.pool.exactClaimSet.s513merge50Cards", "n=" + laneIds.Count + " ids=" + string.Join(",", laneIds.ToArray()));
-        R.Ok(kindInfo.Count == ExpectedKindInfo.Length && string.Join(" ", kindInfo.ToArray()) == string.Join(" ", ExpectedKindInfo), "data.pool.claimKinds.exact.s513merge50Cards", string.Join(" ", kindInfo.ToArray()));
+        R.Ok(laneIds.Count == 58 && string.Join(",", laneIds.ToArray()) == string.Join(",", ClaimIdsSorted), "data.pool.exactClaimSet.s515merge58Cards", "n=" + laneIds.Count + " ids=" + string.Join(",", laneIds.ToArray()));
+        R.Ok(kindInfo.Count == ExpectedKindInfo.Length && string.Join(" ", kindInfo.ToArray()) == string.Join(" ", ExpectedKindInfo), "data.pool.claimKinds.exact.s515merge58Cards", string.Join(" ", kindInfo.ToArray()));
         R.Ok(KnownBoundaryDrift2Only(Now()), "data.poolScan.readonly.noCountersNoDrift", KD(Now(), Now()));
 
         // 会话506 基线 9 卡逐卡仍在（旧 owner 未被新策略扰动）

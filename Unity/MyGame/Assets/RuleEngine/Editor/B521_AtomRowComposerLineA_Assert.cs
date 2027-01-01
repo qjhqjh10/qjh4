@@ -210,7 +210,8 @@ public static class B521_AtomRowComposerLineA_Assert
             bool oldAll = laneIds.Contains(IdTl43) && laneIds.Contains(IdAsh50) && laneIds.Contains(IdTl45) && laneIds.Contains(IdUm42);
             // 会话509 四线合并实测：LineA-carrying 认领卡由 3→8：+ASH39(LineA.Stun)、+DA41(LineA.BuffMana)、+DA59(BuffMana×2)、+隐藏24fcaf45…(Destroy/Stun)、+DA58(Destroy/BuffMana×2)；原 EC37/SAU43/TAU45 不动，其余8卡仍不带任何 LineA.* 步骤。仍精确硬钉。
             // 会话511 最小原位适配（Wave4 合并世界实测）：LineA-carrying 认领卡 8→12：+27a4b748…(LineA.Reanimate)、+SAU41(LineA.Reanimate)、+SAU49(LineA.Reanimate)、+SOR60(AddStats/AddStats/LineA.BuffMana)；原 8 卡仍在，其余 8 卡仍不带任何 LineA.* 步骤。仍精确硬钉。
-            R.Ok(oldAll && gotOurs == "24fcaf45556573549b922c06cad3aa2c,27a4b748a7bf358499f038aa09895ead,760bd3afde513774d96d6492f995fd37,9c3562ffa183ede41b1626d9c9dc1e2f,AM47,ASH39,DA41,DA58,DA59,EC37,SAU41,SAU43,SAU46,SAU49,SOR60,TAU45,e3b5735d801fcbd49aa8d3975a5b0c31,e3d67d86f73f7564eb0bf886ec848af6,e59ac9e46f4ea804784e954c3b820e77,f8260229254a09746af6d9ff7a9b0b54", "data.pool.lineAClaimedCards.exactTwentyInS513MergeWorld.oldFourStillClaimed.othersCarryNoLineAStep", "totalClaimed=" + laneCount + " ids=" + gotIds + " | LineA-owned=" + gotOurs + " | otherLines=" + gotOthers);
+            // 会话514 最小原位适配（damage2b + costchange 合并世界实测）：LineA-carrying 认领卡 20→25：+7c45a641…(LineA.Recall/TacticCostChange.BuffEffectCost)、+ASH36(LineA.Recall/TacticCostChange.BuffEffectCost)、+GOF99(TacticDamageBulk.Damage/LineA.RemoveTrait)、+SAU56(LineA.Destroy/TacticDamageBulk.Damage)、+UM62(TacticCostChange.BuffEffectCost/LineA.DrawExpanded)；原 20 卡仍在且顺序逐字不变，其余 31 张已认领卡仍不带任何 LineA.* 步骤。仍精确硬钉。注：UM62 第2步 LineA.DrawExpanded 计入本谓词（同 AM47）。damage2b 正文级 8901e35c… 仅 TacticDamageBulk.Damage 不带 LineA.*，归 otherLines。
+            R.Ok(oldAll && gotOurs == "24fcaf45556573549b922c06cad3aa2c,27a4b748a7bf358499f038aa09895ead,760bd3afde513774d96d6492f995fd37,7c45a641ec845994097d185af58715f6,9c3562ffa183ede41b1626d9c9dc1e2f,AM47,ASH36,ASH39,DA41,DA58,DA59,EC37,GOF99,SAU41,SAU43,SAU46,SAU49,SAU56,SOR60,TAU45,UM62,e3b5735d801fcbd49aa8d3975a5b0c31,e3d67d86f73f7564eb0bf886ec848af6,e59ac9e46f4ea804784e954c3b820e77,f8260229254a09746af6d9ff7a9b0b54", "data.pool.lineAClaimedCards.exactTwentyFiveInS514MergeWorld.oldFourStillClaimed.othersCarryNoLineAStep", "totalClaimed=" + laneCount + " ids=" + gotIds + " | LineA-owned=" + gotOurs + " | otherLines=" + gotOthers);
             R.Ok(laneCount >= 6 && laneCount == oursIds.Count + otherIds.Count && otherIds.Count >= 4, "data.pool.totalClaimSet.observedAtLeastSix.onlyOurTwoCarryLineAKinds", "total=" + laneCount + " ours=" + gotOurs + " otherLines=" + gotOthers);
             R.Ok(KnownBoundaryDrift2Only(Now()), "data.poolScan.noCountersNoDrift.noOldCounters", KD(Now(), Now()));
 
@@ -315,8 +316,9 @@ public static class B521_AtomRowComposerLineA_Assert
                 new[] { "SW43", "Anvil of Endurance：会话509 替代负例——双 ability/ta90 邻形仍未收编（实测 v23 gate=false）" },
                 new[] { "BL50", "Execution：会话509 替代负例——单行 ca110 ta30 cond40 仍未收编（实测 v23 gate=false）" },
                 new[] { "EC41", "Internal Rivalry：row0 ca10 ta10 friendly dmg1（非 ta30）；row1 ca30 buffType8 markOfChaos" },
-                new[] { "GOF99", "Skrag Every Stash!：row0 ca10 ta10 敌方+traitsFilter70；row1 ca30 buffType4 trait70" },
-                new[] { "SAU56", "Methodical Destruction：row0 ca110 destroy ta30；row1 ca10 ta110 damage{2..3,damageType=5,valueOptions=90} 随机非 Normal" },
+                // 会话514 最小原位适配：GOF99(Skrag Every Stash!) 现由 damage2b 新帧 trigger0_tactic_atom_mix 整卡正当认领（实跑 kinds=TacticDamageBulk.Damage/LineA.RemoveTrait；正例见 B562），SAU56(Methodical Destruction) 同帧整卡正当认领（kinds=LineA.Destroy/TacticDamageBulk.Damage；正例见 B562/B531），二者移出负例；原位换仍未被任何 owner 认领的真卡 SOR31(会话513 起已验证负例，abilities=3/ca60 ta30 非中性) 与 SOR48(abilities=2/maxTargets=3 非单 ability 帧形，B526 拒认环实测 gate=false)，负例数仍 23。
+                new[] { "SOR31", "会话514 替代负例——ca60 行 ta30 非中性且 abilities=3，仍未收编（B526 拒认环实测 gate=false 快照空）" },
+                new[] { "SOR48", "会话514 替代负例——abilities=2 / maxTargets=3 非单 ability 单 trigger0 帧形，仍未收编（B526 拒认环实测 gate=false 快照空）" },
                 new[] { "TAU63", "Tidewall Gunrig：单行 ca10 固定伤害（单行留给既有单原子 lane，不属 ≥2 行 composer）" },
                 new[] { "UM52", "Firestrike Turrets：单行 ca10 固定伤害（同上）" },
                 new[] { "BL39", "Hideous Mutation：单行 ca30（同上）" },

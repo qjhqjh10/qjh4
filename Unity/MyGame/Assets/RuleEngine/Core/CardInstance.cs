@@ -190,6 +190,17 @@ namespace RuleEngine
             /// <summary>来源卡名（日志用）= 原版 `CardEffect.effectName / enchantingCard` 那一格的对应物。</summary>
             public string Source;
 
+            /// <summary>
+            /// 🆕 **会话515 handbufffix（R1b）**：登记这条记录时**施放者在哪一侧**（0/1；`-1` = 未登记，非 B115 手牌数据行生产者）。
+            ///
+            /// 原版判据 = `FilterMethods__CheckIfMeetsCriteria.c:217-228`：常规 `targetsAffected` 档比较被评牌与
+            /// `cardEffect.enchantingCard(+0x18)` 的 `isPlayer(+0x40)`，同侧须 `friendlyUnits(+0x14) != 0`、异侧须
+            /// `enemyUnits(+0x15) != 0`。`HandEffect.Spec` 的 criteria 是 `playersAffected=0 (Both)` 时两手共用的同一份，
+            /// 只有「这条记录发给哪只手」才知道自己是施放者手还是敌方手 ⇒ 记在**记录**上（原版那份信息长在 enchantingCard 上）。
+            /// ⚠️ 不进 `NetProtocol.PlayerHash`（它只滚 RecordId/Source/Expire/ExpireTurn/OnlyInstanceId/Uses）；`Op` 路与 MHB 条目恒 `-1`（不参与侧别闸）。
+            /// </summary>
+            public int CasterSide = -1;
+
             /// <summary>到期方式 —— 照原版 `PlayerHand.UpdateCardEffects` 的那几条支线。**逐条**。</summary>
             public HandBuffExpiry Expire = HandBuffExpiry.Never;
 

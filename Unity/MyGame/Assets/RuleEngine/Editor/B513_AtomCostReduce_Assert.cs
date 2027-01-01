@@ -540,7 +540,7 @@ public static class B513_AtomCostReduce_Assert
             bool b = fired == 0 && RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, -1, gof, null, out fired) == false && fired == 0;
             bool c = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 2, tl, null, out fired) == false && fired == 0;
             bool d = RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, null, null, out fired) == false && fired == 0;
-            var ashDef = Get(pool, "ASH62"); var am40 = Get(pool, "AM40"); var gsc54 = Get(pool, "GSC54"); var sau60 = Get(pool, "SAU60"); var tl54 = Get(pool, "TL54"); var um53 = Get(pool, "UM53"); var ash45 = Get(pool, "ASH45"); var asmG = Get(pool, "ASH36");
+            var ashDef = Get(pool, "ASH62"); var am40 = Get(pool, "AM40"); var gsc54 = Get(pool, "GSC54"); var sau60 = Get(pool, "SAU60"); var tl54 = Get(pool, "TL54"); var um53 = Get(pool, "UM53"); var ash45 = Get(pool, "ASH45"); var asmG = Get(pool, "SAU58");   // 会话514 最小原位适配：原代表 ASH36 现由 costchange 新帧 trigger0_tactic_costchange_bulk 正当认领真结算（kinds=LineA.Recall/TacticCostChange.BuffEffectCost，正例见 B561），不再能作顶入口"零认领"负例；原位换仍未被任何 owner 认领的真卡 SAU58（B561 阻断清单：ta65 行带休眠 buff bt2 被既有 DrawExpanded 收窄闸拒），断言 h/条数不变
             bool e = !RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, ashDef, null, out fired) && fired == 0;
             var ash46 = Get(pool, "ASH46");
             bool f = ash46 != null && !RuleCore.StructuredAtomTryExecuteTacticForTest(ctx, 0, ash46, null, out fired) && fired == 0;

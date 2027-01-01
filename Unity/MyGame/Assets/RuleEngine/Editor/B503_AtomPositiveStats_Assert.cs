@@ -755,11 +755,13 @@ public static class B503_AtomPositiveStats_Assert
         }
         // (c) 邻形 / 本族未收编候选 / 其它 owner 战术：v10 不认领，直调战术入口 false 零计数零状态零日志零 RNG。
         //     会话513 最小原位适配：UM37 现由 damage2 新帧 TacticDamageBulk.Damage 正当整卡认领并真结算（正例见 B559），不能再作负例（原在列会真实改血+写日志并级联污染后续条目），原位换仍未收编的真卡 SOR31（B526 拒认环/B532 负例实测 gate=false 快照空）；邻表条数/断言行数不变。v10 谓词面仍不认领 UM37。
+        //     会话514 最小原位适配：GOF99 现由 damage2b 新帧 trigger0_tactic_atom_mix 正当认领并真结算（kinds=TacticDamageBulk.Damage/LineA.RemoveTrait，正例见 B562），移出负向邻表（原在列会真改状态并级联污染后续邻例及 invalidOwner）；SOR31 已在列，原位换仍未被任何 owner 认领的真卡 SOR48（B526 拒认环成员：abilities=2/maxTargets=3 非单 ability 帧形，实测零计数零状态），邻表条数/断言行数不变。
+        // 会话515 最小原位适配：GOF36(Scrag ’Em) 现由 buffothers3 新帧 trigger0_tactic_buffothers3_bulk 正当整卡认领并真结算（kinds=BuffOthers3.AddTrait/BuffOthers3.AddTrait；正例见 B566），移出本 v10 负向邻表（原在列会真结算并级联污染后续邻例及 invalidOwner±）；SOR31/SOR48 已在列，原位换仍未收编真卡 SAU58（B513 负例实测未认领、零计数零状态），邻表条数/断言行数不变。
         string[] neighbors =
         {
             "BL39", "BL40", "GOF4", "GOF74", "GOF85", "TL68", "UM80", "SOR54", "SOR56", "ASH64", "33eabec155f628440a426a4ba480ec24",
             "AM14", "AM37", "EC23", "EC56", "EC57", "DA70", "SAU32", "SAU4", "SOR19", "SOR7", "TAU70", "TL15", "TL75", "UM3", "GOF12", "GOF82", "TAU34", "GOF17", "GSC32", "BL12",
-            "GOF100", "SOR31", "SOR8", "SW43", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "BL50", "GOF34", "ASH63", "GOF99", "GOF36", "GOF43",
+            "GOF100", "SOR31", "SOR8", "SW43", "GOF38", "BL42", "AM53", "TL31", "UM41", "GSC43", "TAU49", "BL50", "GOF34", "ASH63", "SOR48", "SAU58", "GOF43",
             "GOF52", "SW56", "GSC45", "GSC72", "TAU42", "GOF60", "DA24", "AM67", "UM72",
         };
         for (int i = 0; i < neighbors.Length; i++)
@@ -1081,9 +1083,18 @@ public static class B503_AtomPositiveStats_Assert
         return tc => { var fi = TruthField(typeof(CardAbilitiesTruth.CriteriaDto), field); var c = tc.abilities[0].logic[i].targetCriteria; int old = (int)fi.GetValue(c); fi.SetValue(c, v); return () => fi.SetValue(c, old); };
     }
 
+    // 会话515 最小原位适配（buffothers3 扩面帧，Order=6）：下列 4 个 truth 变异把 v10 事实表的 furtherMultiplier 改离原值后，v10 仍恰拒（旧九计数全零、快照空），
+    // 但变异后的真值是合法的 BuffOthers3 trigger0 buffOthers bt1 形（fm 0→1 为恒等倍率；GOF45 fm 1→2 按 s508 原版口径 effective=2 放大）⇒ 整卡由新帧正当认领并真结算。
+    // 不再整卡拒绝；原「零计数零状态」负例改为钉新实际归属/真实施放（条数/断言数不变），其余 100+ 变异仍走原负例。
+    static bool BuffOthers3AcceptsMutatedTruth(string name)
+    {
+        return name == "6ba4b132d24528844a86304f8ce67833_lg0_fm0to1" || name == "7693f2b21b2f85644b739da990bc2216_lg0_fm0to1"
+            || name == "GOF33_lg0_fm0to1" || name == "GOF45_lg0_fm1to2";
+    }
+
     static void TruthDriftCase(OwnerAssertReporter R, List<CardDef> pool, int seed, string name, string id, TruthMut mutate)
     {
-        ResetMine();
+        ResetMine(); RuleCore.ResetStructuredBuffOthers3ForTest();
         var ctx = Ctx(pool, seed);
         var chosen = PlaceReady(ctx, 0, 0, FakeUnit("B503_TD_CHOSEN", 3, 5, 1, KwInf)); var h0 = ctx.Players[0].Warlord; var card = Get(pool, id); var tc = CardAbilitiesTruth.Find(id);
         if (chosen == null || h0 == null || card == null || tc == null) { R.Ok(false, "neg.truthDrift." + name + ".setup", "null id=" + id); return; }
@@ -1098,9 +1109,26 @@ public static class B503_AtomPositiveStats_Assert
         catch (Exception e) { err = e.GetType().Name + ": " + e.Message; }
         finally { if (undo != null) try { undo(); } catch (Exception e2) { err = (err ?? "") + " restore:" + e2.Message; } }
         string after = Rich(h0) + " || " + Rich(chosen);
-        R.Ok(err == null && !claimed && fired == 0 && ZeroCounts() && snapLen == 0 && after == before && ctx.RandomNumbersIndex == ri0 && CountLog(ctx, ev0, "原子引擎[") == 0, "neg.truthDrift." + name, "err=" + (err ?? "-") + " claimed=" + claimed + " fired=" + fired + " snap=" + snapLen + " " + Counters());
+        bool isNew = BuffOthers3AcceptsMutatedTruth(name);
+        if (isNew)
+        {
+            int hits = (name.StartsWith("GOF33", StringComparison.Ordinal) || name.StartsWith("GOF45", StringComparison.Ordinal)) ? 2 : 1;
+            bool b3 = RuleCore.StructuredBuffOthers3RunsForTest == 1 && RuleCore.StructuredBuffOthers3StepsForTest == 1 && RuleCore.StructuredBuffOthers3HitsForTest == hits && RuleCore.StructuredBuffOthers3DeclinedForTest == 0 && RuleCore.StructuredBuffOthers3DriftRejectsForTest == 0 && RuleCore.StructuredBuffOthers3StatHitsForTest == hits && RuleCore.StructuredBuffOthers3TraitHitsForTest == 0;
+            bool heroBase = h0.Attack == 0 && h0.RangedAttack == 0 && h0.Armor == 0 && h0.TempBuffs.Count == 0;
+            bool st;
+            if (id == "6ba4b132d24528844a86304f8ce67833") st = heroBase && h0.Health == 34 && h0.MaxHealth == 40 && chosen.Attack == 5 && chosen.RangedAttack == 1 && chosen.Armor == 0 && chosen.Health == 7 && chosen.MaxHealth == 7 && chosen.TempBuffs.Count == 0;
+            else if (id == "7693f2b21b2f85644b739da990bc2216") st = heroBase && h0.Health == 34 && h0.MaxHealth == 40 && chosen.Attack == 4 && chosen.RangedAttack == 2 && chosen.Armor == 0 && chosen.Health == 5 && chosen.MaxHealth == 5 && chosen.TempBuffs.Count == 2 && CountTempNamed(chosen, "attack", 1, 0, false) == 1 && CountTempNamed(chosen, "ranged", 1, 0, false) == 1;
+            else if (name.StartsWith("GOF33", StringComparison.Ordinal)) st = h0.Attack == 0 && h0.RangedAttack == 0 && h0.Armor == 0 && h0.Health == 36 && h0.MaxHealth == 42 && h0.TempBuffs.Count == 0 && chosen.Attack == 3 && chosen.RangedAttack == 1 && chosen.Armor == 0 && chosen.Health == 7 && chosen.MaxHealth == 7 && chosen.TempBuffs.Count == 0;
+            else st = h0.Attack == 4 && h0.RangedAttack == 0 && h0.Armor == 0 && h0.Health == 34 && h0.MaxHealth == 40 && h0.TempBuffs.Count == 1 && CountTempNamed(h0, "attack", 4, 0, false) == 1 && chosen.Attack == 7 && chosen.RangedAttack == 1 && chosen.Armor == 0 && chosen.Health == 5 && chosen.MaxHealth == 5 && chosen.TempBuffs.Count == 1 && CountTempNamed(chosen, "attack", 4, 0, false) == 1;
+            R.Ok(err == null && claimed && fired == hits && ZeroCounts() && snapLen == 0 && b3 && st, "neg.truthDrift." + name + ".nowWholeCardAttributedToBuffOthers3NewFrame.appliedExpectedStats.v10ZeroCounters",
+                "err=" + (err ?? "-") + " claimed=" + claimed + " fired=" + fired + " snap=" + snapLen + " " + Counters() + " B3[runs=" + RuleCore.StructuredBuffOthers3RunsForTest + " steps=" + RuleCore.StructuredBuffOthers3StepsForTest + " hits=" + RuleCore.StructuredBuffOthers3HitsForTest + " declined=" + RuleCore.StructuredBuffOthers3DeclinedForTest + " drift=" + RuleCore.StructuredBuffOthers3DriftRejectsForTest + " stat=" + RuleCore.StructuredBuffOthers3StatHitsForTest + " trait=" + RuleCore.StructuredBuffOthers3TraitHitsForTest + "] state=" + after);
+        }
+        else
+        {
+            R.Ok(err == null && !claimed && fired == 0 && ZeroCounts() && snapLen == 0 && after == before && ctx.RandomNumbersIndex == ri0 && CountLog(ctx, ev0, "原子引擎[") == 0, "neg.truthDrift." + name, "err=" + (err ?? "-") + " claimed=" + claimed + " fired=" + fired + " snap=" + snapLen + " " + Counters());
+        }
         bool restored = RuleCore.StructuredAtomOwnsPositiveStatsTacticForTest(card);
-        R.Ok(restored && ZeroCounts() && after == before, "neg.truthDrift." + name + ".restoredCompilesAgain", Counters());
+        R.Ok(restored && ZeroCounts() && (isNew || after == before), "neg.truthDrift." + name + ".restoredCompilesAgain", Counters());
     }
 
     static string IdOfTruthCase(string name)

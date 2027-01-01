@@ -1252,9 +1252,17 @@ public static class B508_AtomSingleAddTrait_Assert
     // ==================================================================================================
     //  NEG：truth 漂移（静默 false 零计数零 Drift → 还原重新认领）
     // ==================================================================================================
+    // 会话515 最小原位适配（buffothers3 扩面帧，Order=6）：GOF64 Pyromaniaks 的下列 3 个 truth 变异后，v13 事实表仍恰拒（旧计数全零、快照空、还原后重新认领），
+    // 但变异真值是合法 BuffOthers3 bt3 addTrait(350 blast)+3 EOT 形（fm 0→1 恒等；同行休眠 heal/manaBuff 为原版 ca30 bt3 不读残键，只入闸不施放）⇒ 新帧整卡正当认领并真结算。
+    // 原「整卡拒绝零状态」过时；改为钉新实际归属＋真实施放（己方督军与 Darkstrider 各 blast+3 本回合、静态关键词保留、敌方与休眠 heal/mana 不生效），条数/断言数不变。其余变异仍走原负例。
+    static bool BuffOthers3AcceptsMutatedTruth(string name)
+    {
+        return name == "GOF64_ab0lg0_furtherMultiplier0to1" || name == "GOF64_ab0lg0_healAdded" || name == "GOF64_ab0lg0_manaBuffAdded";
+    }
+
     static void TruthDriftCase(OwnerAssertReporter R, List<CardDef> pool, int seed, string name, string id, TruthMut mutate)
     {
-        ResetMine();
+        ResetMine(); RuleCore.ResetStructuredBuffOthers3ForTest();
         var ctx = Ctx(pool, seed); var card = Get(pool, id); var tc = CardAbilitiesTruth.Find(id); UnitState carrier, chosen; string before = Witness(ctx, pool, id, out carrier, out chosen);
         if (card == null || tc == null) { R.Ok(false, "neg.truthDrift." + name + ".setup", "missing " + id); return; }
         bool isUnitLane = id == "TAU12" || id == "TL27";
@@ -1268,8 +1276,23 @@ public static class B508_AtomSingleAddTrait_Assert
         catch (Exception e) { err = e.GetType().Name + ": " + e.Message; }
         finally { if (undo != null) try { undo(); } catch (Exception e2) { err = (err ?? "") + " restore:" + e2.Message; } }
         var ctx2 = Ctx(pool, seed); UnitState c2, ch2; string after = Witness(ctx2, pool, id, out c2, out ch2);
-        R.Ok(err == null && !claimed && fired == 0 && ZeroCounts() && snapLen == 0 && after == before && ctx.RandomNumbersIndex == ri0 && CountLog(ctx, ev0, "原子引擎[") == 0,
-            "neg.truthDrift." + name, "err=" + (err ?? "-") + " claimed=" + claimed + " fired=" + fired + " snap=" + snapLen + " " + Counters() + " stateSame=" + (after == before) + (after == before ? "" : " after=" + after));
+        if (BuffOthers3AcceptsMutatedTruth(name))
+        {
+            var h0 = ctx.Players[0].Warlord; var h1 = ctx.Players[1].Warlord; UnitState fr = null; var frList = ctx.Players[0].Board;
+            for (int bi = 0; bi < frList.Length; bi++) { var u = frList[bi]; if (u != null && !object.ReferenceEquals(u, h0)) { fr = u; break; } }
+            bool b3 = RuleCore.StructuredBuffOthers3RunsForTest == 1 && RuleCore.StructuredBuffOthers3StepsForTest == 1 && RuleCore.StructuredBuffOthers3HitsForTest == 2 && RuleCore.StructuredBuffOthers3DeclinedForTest == 0 && RuleCore.StructuredBuffOthers3DriftRejectsForTest == 0 && RuleCore.StructuredBuffOthers3StatHitsForTest == 0 && RuleCore.StructuredBuffOthers3TraitHitsForTest == 2;
+            bool applied = h0 != null && h1 != null && fr != null && fr.Card != null && fr.Card.Id == "TAU12"
+                && h0.KwValue("blast") == 3 && TempCount(h0) == 1 && RecOk(h0, "blast", 1, 3) && h1.KwValue("blast") == 0 && TempCount(h1) == 0
+                && fr.KwValue("blast") == 3 && TempCount(fr) == 1 && RecOk(fr, "blast", 1, 3) && fr.KwValue("stealth") == 1 && fr.KwValue("rally") == 1 && fr.KwValue("talent") == 1;
+            R.Ok(err == null && claimed && fired == 2 && ZeroCounts() && snapLen == 0 && b3 && applied && after == before && ctx.RandomNumbersIndex == ri0,
+                "neg.truthDrift." + name + ".nowWholeCardAttributedToBuffOthers3NewFrame.blast3EotAppliedToFriendlyHeroAndMinion.dormantHealManaInert.v13ZeroCounters",
+                "err=" + (err ?? "-") + " claimed=" + claimed + " fired=" + fired + " snap=" + snapLen + " " + Counters() + " B3[runs=" + RuleCore.StructuredBuffOthers3RunsForTest + " steps=" + RuleCore.StructuredBuffOthers3StepsForTest + " hits=" + RuleCore.StructuredBuffOthers3HitsForTest + " declined=" + RuleCore.StructuredBuffOthers3DeclinedForTest + " drift=" + RuleCore.StructuredBuffOthers3DriftRejectsForTest + " stat=" + RuleCore.StructuredBuffOthers3StatHitsForTest + " trait=" + RuleCore.StructuredBuffOthers3TraitHitsForTest + "] H0 " + (h0 == null ? "null" : Temps(h0)) + " || FR " + (fr == null ? "null" : Rich(fr)));
+        }
+        else
+        {
+            R.Ok(err == null && !claimed && fired == 0 && ZeroCounts() && snapLen == 0 && after == before && ctx.RandomNumbersIndex == ri0 && CountLog(ctx, ev0, "原子引擎[") == 0,
+                "neg.truthDrift." + name, "err=" + (err ?? "-") + " claimed=" + claimed + " fired=" + fired + " snap=" + snapLen + " " + Counters() + " stateSame=" + (after == before) + (after == before ? "" : " after=" + after));
+        }
         bool restored = RuleCore.StructuredAtomOwnsBodySingleAddTraitForTest(card);
         R.Ok(restored && ZeroCounts() && after == before, "neg.truthDrift." + name + ".restoredCompilesAgain", Counters());
     }

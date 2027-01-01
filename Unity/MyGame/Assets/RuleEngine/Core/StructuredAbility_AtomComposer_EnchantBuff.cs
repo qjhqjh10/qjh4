@@ -89,7 +89,23 @@ namespace RuleEngine
         //   ⇒ 7 张候选模板无一能被证明由现有执行器真实派发。按「先挂载不管下游」接管会吞掉旧正文近似路（PersistentEffects/when 伤害、backlash/Fx）＝做少。
         //   故生产认领/接管/旧钩子让路全部恒 false（零计数零 Drift，旧路照旧）；truth/runtime 封闭闸、运行期投影、Attach 执行体原样保留，仅供 ForTest 直接执行入口的 L1 能力候选。
         //   将来某模板获得真实派发接线后，只需把该模板形状纳入下方能力闸并重跑全量；⛔ 不是卡号白名单。
-        internal const bool EnchBuffProductionTakeoverEnabled = false;
+        //
+        // 🆕 会话514（下游派发接线；逐模板封闭形取证后才放行）：
+        //   总闸打开，但**生产整卡认领还须逐行模板通过 `EnchBuffTemplateDispatchProven(tmpl)`**（按运行期模板形状分类，无卡号/模板 id 白名单）。
+        //   已证放行的模板封闭形（每条均有原版反编译 + 镜像 ownerprobe 真事件读数，见 _tmp_view/s514_agents/enchant/报告.md）：
+        //     · `slay_heal_excess_mark`（EC38 的 t120）：Slay(120) 关键词路 FireTriggerAt→RunEnchantmentLogicRowsByKeyword→B115：ca20 治载体 2；ca40→ApplyAbilityBuff case8 给载体一份 markOfChaosType30（Dark Pact of Excess）。
+        //     · `death_codex_all_friendly`（UM113 的 t80）：Backlash→ThisUnitDeath(80) 死亡关键词路→B115 ca410→RunTriggerCodexRowOfEnchantment 给全部友方（含督军/部队）各排一条真 codex 触发。
+        //     · `rage_followup_damage`（SOR57 的 t130）：Penitence→Rage(130) 受伤关键词路→B115 ca320 RunFollowAfterResolutionRow→既有 410 sink→本模板 ab1 ca10→对至多 2 个随机敌方部队各 1 伤（mana/faith 残键不读）。
+        //     · `turnstart_elixir_to_hand`（EC51 的 t31）：新增最小事件接线 RunEnchantBuffTurnStartPlayerPass（RuleCore.BeginTurnCore 的 turn_start 段，只认这一封闭形）→既有 B115 ca100→从 6 张 Combat Elixir 里随机 1 张进手。
+        //   仍未放行（模板形状不满足任何已证形 ⇒ 整卡 NotMine，旧路逐字照旧）：
+        //     · GOF106 t300 Mob ca40 带 untilPlayerTurnStart=1：B115→ApplyAbilityBuff case1 不登记到期项；实测 +1 攻击跨自己下个回合开始仍在且重复触发叠加（旧正文路会到期撤销）＝做错。
+        //     · SW46 t726 TriggeredFerocity：引擎无任何 726 发射点（只有名字表/WhenEvent 名）；直接挂载后真 UseAlternative(ferocity) 无事发生；旧正文路另有 PersistentEffects 近似（RuleEngineTest 旧断言钉着它）。
+        //     · ASH72 t80 ThisUnitDeath ca140 return-to-hand：B115 RunRecallToOwnerHandRowOfEnchantment 只收存活 chosen，死亡触发时无目标且载体已倒；实测模板不派人回手（旧正文 FxOps 能回手）＝做少。
+        internal const bool EnchBuffProductionTakeoverEnabled = true;
+        internal const string EnchBuffKindSlayHealMark = "slay_heal_excess_mark";
+        internal const string EnchBuffKindDeathCodex = "death_codex_all_friendly";
+        internal const string EnchBuffKindRageFollowUp = "rage_followup_damage";
+        internal const string EnchBuffKindTurnStartElixir = "turnstart_elixir_to_hand";
 
         static readonly OwnerAuditKit _enchBuffKit = new OwnerAuditKit(EnchBuffTag, "*", "executions", "rows", "targets", "attached", "refused", "templateMissing");
 
@@ -345,26 +361,149 @@ namespace RuleEngine
             return true;
         }
 
-        /// <summary>模板运行期派发能力闸（按模板实际形状，不写卡号）：现有已证能派发非环境附魔模板的只有 W5 白名单口（B478/B478R4），
-        /// 而 W5 拥有的模板/卡已在上游让位；B466 仅环境 spellType200；其余 spellType0 模板（含本批 7 张 t726/t80/t130/t410/t120/t300/t31 形状）
-        /// 无既有派发接线 ⇒ 恒 false。返回 true 的模板加入前须有真实派发证据 + 全量回归。</summary>
+        // ── 下游派发能力闸（会话514）：按运行期模板对象形状分类，⛔ 无卡号/模板 id 白名单 ─────────────────────
+        //   静态口径（OwnsTacticBody / OwnsCard / 生产快照）没有 BattleContext，用 CardDatabase.LoadEnchantmentTemplates()
+        //   的同一份模板定义做同一形状判定（缓存一次；执行体仍用 ctx.FindEnchantmentTemplate(token) 取本局对象再判一次）。
+        static Dictionary<string, CardDef> _enchBuffStaticTemplates;
+        static CardDef EnchBuffStaticTemplate(string token)
+        {
+            if (string.IsNullOrEmpty(token)) return null;
+            if (_enchBuffStaticTemplates == null)
+            {
+                var map = new Dictionary<string, CardDef>(StringComparer.Ordinal);
+                List<CardDef> list = null;
+                try { list = CardDatabase.LoadEnchantmentTemplates(); } catch { list = null; }
+                if (list != null)
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        var t = list[i];
+                        if (t != null && !string.IsNullOrEmpty(t.Id) && !map.ContainsKey(t.Id)) map[t.Id] = t;
+                    }
+                _enchBuffStaticTemplates = map;
+            }
+            CardDef def;
+            return _enchBuffStaticTemplates.TryGetValue(token, out def) ? def : null;
+        }
+
+        /// <summary>形状：Slay(120) → ca20 治自己 2；同 ability lg1 ca40 只带一份 buffType8 markOfChaosType30 的 Dark Pact（外层无任何时限/外源/叠层旗标）。
+        /// 下游 = 既有关键词路 Slay→B115 ca20 `RunHealRowOfEnchantment`＋ca40 `RunAbilityBuffRowOfEnchantment→ApplyAbilityBuff case8→ApplyMarkOfChaosBuff(excess)`。</summary>
+        static bool EnchBuffShapeSlayHealMark(CardDef t, CardDef.TriggerAbilityIndexSpec[] idx)
+        {
+            if (idx.Length != 2) return false;
+            var r0 = idx[0]; var r1 = idx[1];
+            if (r0 == null || r1 == null) return false;
+            if (r0.Ab != 0 || r0.Lg != 0 || r0.Trigger != 120 || r0.TriggerValue != 0 || r0.Ca != 20 || r0.Ta != 20 || r0.Pa != 10 || r0.Fm != 0) return false;
+            if (r1.Ab != 0 || r1.Lg != 1 || r1.Trigger != 120 || r1.TriggerValue != 0 || r1.Ca != 40 || r1.Ta != 20 || r1.Pa != 10 || r1.Fm != 0) return false;
+            var heal = t.AbilityHealAt(0, 0);
+            if (heal == null || heal.Min != 2 || heal.Max != 2 || heal.ValueOptions != 0) return false;
+            var buffs = CardDatabase.AbilityBuffsOf(t);
+            if (buffs == null || buffs.Count != 1) return false;
+            var b = buffs[0];
+            if (b == null || b.IsHandBuff || b.Ab != 0 || b.Lg != 1) return false;
+            if (b.BuffType != 8 || b.MarkOfChaosType != 30) return false;
+            if (b.UntilEndOfTurn != 0 || b.UntilPlayerTurnStart != 0 || b.UntilEnemyTurnStart != 0 || b.UntilFollowingPlayerTurnStart != 0 || b.UntilNextAttack != 0) return false;
+            if (b.Extrinsic != 0 || b.ExtrinsicVariable != 0 || b.PermanentBuff != 0 || b.DoNotStack != 0) return false;
+            if (b.Trait != 0 || b.TraitValue != 0 || b.NewRace != 0 || b.DaemonHostType != 0 || b.MutationType != 0) return false;
+            if (b.MeleeAttackChange != 0 || b.RangeAttackChange != 0 || b.ArmourChange != 0 || b.HealthChange != 0 || b.CostChange != 0 || b.RandomValueChange != 0) return false;
+            return true;
+        }
+
+        /// <summary>形状：ThisUnitDeath(80) → ca410 ta10，目标筛选恰 {targetsAffected=10, friendlyUnits=1, includeHero=1, includeMinions=1, maxTargets=0, selectMethod=0} 且无其它筛选。
+        /// 下游 = 既有 Backlash→ThisUnitDeath 死亡路→B115 ca410 `RunTriggerCodexRowOfEnchantment`（逐目标 `EnqueueGrantedTrigger(codex)`）。</summary>
+        static bool EnchBuffShapeDeathCodex(CardDef t, CardDef.TriggerAbilityIndexSpec[] idx)
+        {
+            if (idx.Length != 1) return false;
+            var r = idx[0];
+            if (r == null || r.Ab != 0 || r.Lg != 0 || r.Trigger != 80 || r.TriggerValue != 0 || r.Ca != 410 || r.Ta != 10 || r.Pa != 0 || r.Fm != 0) return false;
+            var c = t.AbilityTargetCriteriaAt(0, 0);
+            if (c == null) return false;
+            if (c.TargetsAffected != 10 || c.FriendlyUnits != 1 || c.IncludeHero != 1 || c.IncludeMinions != 1 || c.MaxTargets != 0 || c.TargetSelectMethod != 0) return false;
+            if (c.EnemyUnits != 0 || c.IncludeRemnants != 0 || c.IncludeSelf != 0 || c.IncludeSpells != 0 || c.IncludeWhispers != 0 || c.IncludeWeapons != 0 || c.IncludeHeroParts != 0) return false;
+            if (c.AttackFilter != 0 || c.CurrentHealthFilter != 0 || c.ManaCostFilter != 0 || c.RarityFilter != 0 || c.KeywordFilter != 0 || c.TraitsFilter != 0 || c.ExcludeTrait != 0) return false;
+            return true;
+        }
+
+        /// <summary>形状：两条 ability —— ab0 Rage(130) 单行 ca320 ta20；ab1 FollowUpResolution(410) triggerValue=1 单行 ca10 ta10，固定伤害 1（vo0/type0/min=max=1），筛选 {enemyUnits=1, includeMinions=1, maxTargets=2}。
+        /// 下游 = 既有 Penitence→Rage(130) 路→B115 ca320 `RunFollowAfterResolutionRow`→既有 410 sink→本模板 ab1 ca10 `RunDoDamageRowOfEnchantment`。ca10 只读 damageCriteria（原版 PlayAbility.c:1461-1508 同一支），同行 manaBuff{5 faith} 不施加。</summary>
+        static bool EnchBuffShapeRageFollowUp(CardDef t, CardDef.TriggerAbilityIndexSpec[] idx)
+        {
+            if (idx.Length != 2) return false;
+            var r0 = idx[0]; var r1 = idx[1];
+            if (r0 == null || r1 == null) return false;
+            if (r0.Ab != 0 || r0.Lg != 0 || r0.Trigger != 130 || r0.TriggerValue != 0 || r0.Ca != 320 || r0.Ta != 20 || r0.Pa != 0 || r0.Fm != 0) return false;
+            if (r1.Ab != 1 || r1.Lg != 0 || r1.Trigger != 410 || r1.TriggerValue != 1 || r1.Ca != 10 || r1.Ta != 10 || r1.Pa != 0 || r1.Fm != 0) return false;
+            var dmg = t.AbilityDamageAt(1, 0);
+            if (dmg == null || dmg.Min != 1 || dmg.Max != 1 || dmg.ValueOptions != 0 || dmg.Type != 0) return false;
+            var c = t.AbilityTargetCriteriaAt(1, 0);
+            if (c == null) return false;
+            if (c.TargetsAffected != 10 || c.EnemyUnits != 1 || c.IncludeMinions != 1 || c.MaxTargets != 2 || c.TargetSelectMethod != 0) return false;
+            if (c.FriendlyUnits != 0 || c.IncludeHero != 0 || c.IncludeRemnants != 0 || c.IncludeSelf != 0 || c.IncludeSpells != 0) return false;
+            return true;
+        }
+
+        /// <summary>形状：TurnStartPlayer(31) 单行 ca100 ta0，载荷 = 非空 `summon.unitsToSummon` 模板 id 表，targetCriteria {friendlyUnits=1, includeSpells=1, spellType=260, maxTargets=1}。
+        /// 下游 = 会话514 新增最小事件接线 `RunEnchantBuffTurnStartPlayerPass`（turn_start）→既有 B115 ca100 `RunCreateCardInHandRowOfEnchantment`。</summary>
+        static bool EnchBuffShapeTurnStartElixir(CardDef t, CardDef.TriggerAbilityIndexSpec[] idx)
+        {
+            if (idx.Length != 1) return false;
+            var r = idx[0];
+            if (r == null || r.Ab != 0 || r.Lg != 0 || r.Trigger != 31 || r.TriggerValue != 0 || r.Ca != 100 || r.Ta != 0 || r.Pa != 0 || r.Fm != 0) return false;
+            var sm = t.AbilitySummonAt(0, 0);
+            if (sm == null || sm.UnitsToSummon == null || sm.UnitsToSummon.Length == 0) return false;
+            for (int i = 0; i < sm.UnitsToSummon.Length; i++) if (string.IsNullOrEmpty(sm.UnitsToSummon[i])) return false;
+            var c = t.AbilityTargetCriteriaAt(0, 0);
+            if (c == null) return false;
+            if (c.TargetsAffected != 0 || c.FriendlyUnits != 1 || c.IncludeSpells != 1 || c.SpellType != 260 || c.MaxTargets != 1 || c.TargetSelectMethod != 0) return false;
+            if (c.EnemyUnits != 0 || c.IncludeHero != 0 || c.IncludeMinions != 0 || c.IncludeRemnants != 0 || c.IncludeSelf != 0) return false;
+            return true;
+        }
+
+        /// <summary>模板形状 → 已证下游派发类别（空串/null = 未证）。只读；供生产闸与 B563 诊断。</summary>
+        internal static string EnchBuffDownstreamDispatchKind(CardDef tmpl)
+        {
+            if (tmpl == null || string.IsNullOrEmpty(tmpl.Id)) return null;
+            if (tmpl.SpellType != 0) return null;
+            var idx = tmpl.TriggerAbilityIndices;
+            if (idx == null) return null;
+            if (EnchBuffShapeSlayHealMark(tmpl, idx)) return EnchBuffKindSlayHealMark;
+            if (EnchBuffShapeDeathCodex(tmpl, idx)) return EnchBuffKindDeathCodex;
+            if (EnchBuffShapeRageFollowUp(tmpl, idx)) return EnchBuffKindRageFollowUp;
+            if (EnchBuffShapeTurnStartElixir(tmpl, idx)) return EnchBuffKindTurnStartElixir;
+            return null;
+        }
+
+        /// <summary>模板运行期派发能力闸：W5 白名单照旧先放行；其余只放行四个已证封闭形（见 EnchBuffDownstreamDispatchKind）。
+        /// 返回 false 的模板 ⇒ 整卡 NotMine，旧路逐字照旧（GOF106/SW46/ASH72 即如此）。</summary>
         internal static bool EnchBuffTemplateDispatchProven(CardDef tmpl)
         {
             if (tmpl == null || string.IsNullOrEmpty(tmpl.Id)) return false;
-            // 唯一已证的非环境模板派发口是 W5 的 B478/B478R4；它只认 W5 当前放回的模板，且那些卡由 W5 owner 在上游接管（不会到这里）。
             if (StructuredSpecialBuffTemplateDispatchEnabled(tmpl)) return true;
-            return false;
+            return !string.IsNullOrEmpty(EnchBuffDownstreamDispatchKind(tmpl));
         }
 
-        /// <summary>生产整卡闸：能力候选通过 **且** 生产接管总闸开启 **且** 每行模板都能被既有执行器证明派发。当前 7 候选均不过下游闸 ⇒ 全卡 NotMine（静默零计数零 Drift，旧路照旧）。</summary>
+        /// <summary>只读诊断：静态模板表里某 token 的派发类别（空串=未证；"template missing"=表里没有）。不触计数。</summary>
+        public static string StructuredEnchantBuffTemplateDispatchKindForTest(string token)
+        {
+            var tmpl = EnchBuffStaticTemplate(token);
+            if (tmpl == null) return "template missing";
+            var kind = EnchBuffDownstreamDispatchKind(tmpl);
+            return kind ?? "";
+        }
+
+        /// <summary>生产整卡闸：能力候选通过 **且** 生产总闸开启 **且** 每行模板都能被既有/已接线下游证明派发。任一模板未证 ⇒ 整卡 NotMine（静默零计数零 Drift，旧路照旧）。</summary>
         internal static bool TryGetStructuredEnchantBuffPlan(CardDef card, out StructuredEnchantBuffPlan plan)
         {
             plan = null;
             if (!EnchBuffProductionTakeoverEnabled) return false;
             StructuredEnchantBuffPlan cand;
             if (!TryGetStructuredEnchantBuffCandidatePlan(card, out cand) || cand == null) return false;
-            // 运行期模板对象只在 BattleContext 可取；静态口径下保守视为未证 ⇒ 生产不接管（执行入口另有带 ctx 的检查）。
-            return false;
+            for (int i = 0; i < cand.Rows.Length; i++)
+            {
+                var tmpl = EnchBuffStaticTemplate(cand.Rows[i].TemplateToken);
+                if (tmpl == null || !EnchBuffTemplateDispatchProven(tmpl)) return false;
+            }
+            plan = cand;
+            return true;
         }
 
         internal static bool StructuredEnchantBuffOwnsCard(CardDef card)
@@ -411,6 +550,12 @@ namespace RuleEngine
             string rwhy;
             if (!EnchBuffRuntimeMatches(card, tc, draft, out rwhy)) return "runtime: " + rwhy;
             if (!EnchBuffProductionTakeoverEnabled) return "production gate: downstream template dispatch unproven(candidate only)";
+            for (int i = 0; i < draft.Rows.Length; i++)
+            {
+                var tmpl = EnchBuffStaticTemplate(draft.Rows[i].TemplateToken);
+                if (tmpl == null) return "production gate: template downstream dispatch unproven(token missing " + draft.Rows[i].TemplateToken + ")";
+                if (!EnchBuffTemplateDispatchProven(tmpl)) return "production gate: template downstream dispatch unproven(" + (EnchBuffDownstreamDispatchKind(tmpl) ?? "shape") + ")";
+            }
             return "owned";
         }
 
@@ -437,9 +582,20 @@ namespace RuleEngine
         /// <summary>全池枚举（只读）：CardDef.RawCardPool 逐个过整卡闸（含 W5 让位）；按 CardId 排序返回快照。不触执行计数（运行期漂移会记 Drift）。</summary>
         public static StructuredEnchantBuffSnapshot[] StructuredEnchantBuffSnapshotsForTest()
         {
-            // 生产口径：当前总闸关闭 ⇒ 自然认领集为空（候选只在 CandidateSnapshotsForTest 中只读展示）。
+            // 生产口径（会话514）：只回**真正生产 owned** 的快照（候选里被模板下游闸挡下的仍只在 CandidateSnapshotsForTest 展示）。
             if (!EnchBuffProductionTakeoverEnabled) return new StructuredEnchantBuffSnapshot[0];
-            return StructuredEnchantBuffCandidateSnapshotsForTest();
+            var all = StructuredEnchantBuffCandidateSnapshotsForTest();
+            var keep = new List<StructuredEnchantBuffSnapshot>();
+            var pool = CardDef.RawCardPool;
+            for (int k = 0; k < all.Length; k++)
+            {
+                var sn = all[k]; if (sn == null) continue;
+                CardDef c = null;
+                if (pool != null) for (int i = 0; i < pool.Count; i++) if (pool[i] != null && pool[i].Id == sn.CardId) { c = pool[i]; break; }
+                StructuredEnchantBuffPlan p;
+                if (c != null && TryGetStructuredEnchantBuffPlan(c, out p) && p != null) keep.Add(sn);
+            }
+            return keep.ToArray();
         }
 
         /// <summary>能力候选全池枚举（只读；不看生产总闸）：7 张候选逐卡快照。通过 ≠ 生产自然认领。</summary>
@@ -565,6 +721,51 @@ namespace RuleEngine
             fired = attachedTotal;
             return true;
         }
+
+        // ── 会话514 最小事件接线：TurnStartPlayer(31) 只对「已证 turnstart_elixir_to_hand 封闭形」的附魔模板行 ────────
+        //   原版 RawCardScript__TriggerAbilities.c:50-190：载体身上 activeEnchantments(+0x110) 每件未花尽的附魔，把其 cardAbilities
+        //   里触发号==传入 trigger 的 ability 逐条派发。BeginTurnCore 的 turn_start 段已有 ResolveAtTurn(载体自己) / B466(环境 spellType200)
+        //   / B478 W5 白名单 三条派发；本 pass 只补「非 W5、非环境、已证 turnstart 形」的缺口，内部只调既有 B115 行执行器，不另写效果。
+        //   范围 = 当前行动方（ctx.Active）的督军 + 棋盘单位（同一实例只走一次）；已花尽附魔照原版跳过。
+        internal static int RunEnchantBuffTurnStartPlayerPass(BattleContext ctx)
+        {
+            if (ctx == null || ctx.IsOver || ctx.Players == null || ctx.Players.Length < 2) return 0;
+            int p = ctx.Active; if (p < 0 || p > 1) return 0;
+            var ps = ctx.Players[p]; if (ps == null) return 0;
+            int done = 0;
+            var seen = new HashSet<int>();
+            var w = ps.Warlord;
+            if (w != null && w.Instance != null && seen.Add(w.Instance.Id)) done += RunEnchBuffTurnStartCarrier(ctx, w, p, BoardSpec.WarlordSlot);
+            var board = ps.Board;
+            if (board != null)
+                for (int s = 0; s < board.Length; s++)
+                {
+                    var u = board[s]; if (u == null || u.Instance == null) continue;
+                    if (ReferenceEquals(u, w) || !seen.Add(u.Instance.Id)) continue;
+                    done += RunEnchBuffTurnStartCarrier(ctx, u, p, s);
+                }
+            return done;
+        }
+
+        static int RunEnchBuffTurnStartCarrier(BattleContext ctx, UnitState u, int owner, int slot)
+        {
+            var active = u.Instance.ActiveEnchantments;
+            if (active == null || active.Count == 0) return 0;
+            int done = 0; int count = active.Count;
+            for (int i = 0; i < count; i++)
+            {
+                var e = active[i];
+                if (e == null || e.Card == null) continue;
+                var card = e.Card;
+                if (EnchBuffDownstreamDispatchKind(card) != EnchBuffKindTurnStartElixir) continue;
+                if (IsHandWrittenEnchantmentLane(card) || CarrierBodyCoversSelfEnchantment(e, u)) continue;
+                if (Enchantments.AllSpent(u.Instance, card)) continue;
+                done += RunEnchantmentLogicRows(ctx, e, u, owner, slot, 31, "TurnStartPlayer", null, null);
+            }
+            return done;
+        }
+
+        public static int RunEnchantBuffTurnStartPlayerPassForTest(BattleContext ctx) { return RunEnchantBuffTurnStartPlayerPass(ctx); }
 
         // ── ForTest：与生产同一执行体（不复制逻辑；供负例/边界直投）────────────────────────────────────
         public static bool StructuredEnchantBuffTryExecuteForTest(BattleContext ctx, int owner, CardDef card, UnitState chosen, out int fired)

@@ -37,7 +37,8 @@ public static class B525_AtomRowComposerLineA2_Assert
     // 会话511 最小原位适配（Wave4 合并世界实测）：16→20 卡。+SOR60（圣火：ta113 督军相邻适配器闭合，AddStats/AddStats/LineA.BuffMana）、+27a4b748…（隐藏 Reanimate）、+SAU41、+SAU49（LineA.Reanimate）。仍精确硬钉。
     // 会话512 最小原位适配（Wave4 summonbuff 合并实测）：20→23 卡（+9c3562ff…/SAU46/e59ac9e4…）；仍精确硬钉。
     // 会话513 最小原位适配（s512 三线合并实测）：23→50 卡。仍精确硬钉。
-    static readonly string[] ClaimedIdsSorted = { "24fcaf45556573549b922c06cad3aa2c", "27a4b748a7bf358499f038aa09895ead", "453b0e8f88e094a17866a6979f389ef5", "468db99b4b10d0745bab346df37d3fb2", "708c0306e73fd494eb0f718ddaeea48a", "760bd3afde513774d96d6492f995fd37", "9c3562ffa183ede41b1626d9c9dc1e2f", "9e0eecf8cb9a8df49bf18cc5d9051109", "9f75a6fe11922eb409ffbad4ecdeb405", "AM39", "AM47", "ASH39", "ASH49", "ASH50", "BL44", "BL52", "DA41", "DA58", "DA59", "EC37", "GOF32", "GOF35", "GOF44", "GOF53", "GSC40", "SAU41", "SAU43", "SAU46", "SAU49", "SOR46", "SOR52", "SOR60", "SOR61", "SOR75", "TAU45", "TL43", "TL45", "TL46", "UM34", "UM37", "UM42", "UM54", "a84a5b49f0ca9144585058db6987c2a0", "cc11838649ff68a40b7d5d2b9fccd2bc", "d3e99cb18b8cbba4081486f57f510f75", "e3b5735d801fcbd49aa8d3975a5b0c31", "e3d67d86f73f7564eb0bf886ec848af6", "e59ac9e46f4ea804784e954c3b820e77", "f45dd53721b645b4ab45d334edb986af", "f8260229254a09746af6d9ff7a9b0b54" };
+    // 会话514 最小原位适配（最终合并实测，damage2b 只收单 ability 整卡后）：50→55 卡。新增 5 张：SAU56[LineA.Destroy/TacticDamageBulk.Damage]、GOF99[TacticDamageBulk.Damage/LineA.RemoveTrait]（damage2b atom_mix）；ASH36[LineA.Recall/TacticCostChange.BuffEffectCost]、隐藏 7c45a641…[LineA.Recall/TacticCostChange.BuffEffectCost]、UM62[TacticCostChange.BuffEffectCost/LineA.DrawExpanded]（costchange）；原 50 卡 kinds 逐字不变。8901e35c… 多 ability 让路旧路不再认领。仍精确硬钉。
+    static readonly string[] ClaimedIdsSorted = { "24fcaf45556573549b922c06cad3aa2c", "27a4b748a7bf358499f038aa09895ead", "453b0e8f88e094a17866a6979f389ef5", "461354d98aa5e3142afa4eb4922e5456", "468db99b4b10d0745bab346df37d3fb2", "55b8e3d2040f86d4190ffb1a91abb5ed", "708c0306e73fd494eb0f718ddaeea48a", "760bd3afde513774d96d6492f995fd37", "7c45a641ec845994097d185af58715f6", "9c3562ffa183ede41b1626d9c9dc1e2f", "9e0eecf8cb9a8df49bf18cc5d9051109", "9f75a6fe11922eb409ffbad4ecdeb405", "AM39", "AM47", "ASH36", "ASH39", "ASH49", "ASH50", "BL44", "BL52", "DA41", "DA58", "DA59", "EC37", "GOF32", "GOF35", "GOF36", "GOF44", "GOF53", "GOF99", "GSC40", "SAU41", "SAU43", "SAU46", "SAU49", "SAU56", "SOR46", "SOR52", "SOR60", "SOR61", "SOR75", "TAU45", "TL43", "TL45", "TL46", "UM34", "UM37", "UM42", "UM54", "UM62", "a84a5b49f0ca9144585058db6987c2a0", "cc11838649ff68a40b7d5d2b9fccd2bc", "d3e99cb18b8cbba4081486f57f510f75", "e3b5735d801fcbd49aa8d3975a5b0c31", "e3d67d86f73f7564eb0bf886ec848af6", "e59ac9e46f4ea804784e954c3b820e77", "f45dd53721b645b4ab45d334edb986af", "f8260229254a09746af6d9ff7a9b0b54" };
 
     // ── 计数（v23 九计数 + 旧 _atomKit / v21 对照；全只读 ForTest）────────────────────────────────────────
     static int Runs { get { return RuleCore.StructuredAtomRowComposerRunsForTest; } }
@@ -231,7 +232,7 @@ public static class B525_AtomRowComposerLineA2_Assert
         }
         laneIds.Sort(StringComparer.Ordinal);
         string gotIds = string.Join(",", laneIds.ToArray());
-        R.Ok(laneCount == 50 && gotIds == string.Join(",", ClaimedIdsSorted), "data.pool.exactClaimSet.s513merge50Cards", "n=" + laneCount + " ids=" + gotIds);
+        R.Ok(laneCount == 58 && gotIds == string.Join(",", ClaimedIdsSorted), "data.pool.exactClaimSet.s515merge58Cards", "n=" + laneCount + " ids=" + gotIds);
         R.Ok(KnownBoundaryDrift2Only(Now()), "data.poolScan.noCountersNoDrift.noOldCounters", KD(Now(), Now()));
 
         // ② 基线 7 卡不回归（旧四内置 + 并行线首波 EC37/TAU45/BL44 逐卡仍在、kind 不变）
@@ -301,11 +302,12 @@ public static class B525_AtomRowComposerLineA2_Assert
         }
         R.Ok(oldOk == oldOwned.Length, "data.oldOwnedOverlap.sevenCardsStillOldLane.notV23.noSnapshot", "ok=" + oldOk + "/" + oldOwned.Length + " bad=" + string.Join(",", oldBad.ToArray()) + " " + KD(Now(), Now()));
 
-        // ⑤ bt4 同形但整卡不能由本批组合器闭合的卡：全部仍未认领（GOF99 row0 ca10 ta10 敌方筛 不归 FixedDamage；其余非 composer 帧形状）
+        // ⑤ bt4 同形但整卡不能由本批组合器闭合的卡：全部仍未认领（原代表 GOF99 已于会话514 由 damage2b 新帧正当认领，见下原位替换 SOR31；其余非 composer 帧形状）
         //    以及 ca60 / ca100 / ca70 下一批候选（本批未实现任何 ca60/ca100/ca70 原子）全部仍未认领 → 本批只多 SAU43 一张。
         var negs = new[]
         {
-            new[] { "GOF99", "Skrag Every Stash!：row0 ca10/row1 ca30 bt4 — row0 ta10 enemy+remnants+traitsFilter 不归 LineA.FixedDamage(只 ta30)；row1 targets 亦带 traitsFilter70 非 ta10 clean" },
+            // 会话514 最小原位适配：GOF99(Skrag Every Stash!) 现由 damage2b 新帧 trigger0_tactic_atom_mix 整卡正当认领（实跑 kinds=TacticDamageBulk.Damage/LineA.RemoveTrait：row0 由本帧私有 ta10 敌全池+stealth 筛选适配器闭合，row1 RemoveTrait；正例见 B562），不再属"未被认领的 bt4 非整卡"；原位换仍未收编的真卡 SOR31（ca60 行 ta30 非中性且 abilities=3，B526 拒认环实测 pool=True、v23 gate=false、快照空），负例数仍 17。
+            new[] { "SOR31", "会话514 替代负例：ca60 行 ta30 非中性且 abilities=3，仍未整卡收编（B526 拒认环实测 gate=false 快照空）" },
             new[] { "ASH63", "Dire Avenger Exarch：unit(cardType0) 非战术帧；bt4×2 不归 composer" },
             new[] { "TL62", "Ravener：unit 非战术帧；row1 bt4 带 ta150/随机裁剪都不归 composer" },
             new[] { "UM7", "Tyrannic War Veteran：unit 非战术帧；两行 bt4 带 multiplier 动态数量" },

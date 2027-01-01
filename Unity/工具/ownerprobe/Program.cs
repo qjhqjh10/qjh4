@@ -93,6 +93,11 @@ namespace OwnerProbeHost
             { "B558_AtomBuffOthersBulk_Assert", new Baseline { Pass = 126, Fail = 0, Gap = 0, Src = "Unity s513 main (2027-01-01): [B558BUFFO2] PASS=126 FAIL=0 GAP=0 TOTAL=126" } },
             { "B559_AtomDamageBulk_Assert", new Baseline { Pass = 113, Fail = 0, Gap = 0, Src = "Unity s513 main (2027-01-01): [B559DMGBULK] PASS=113 FAIL=0 GAP=0 TOTAL=113" } },
             { "B560_AtomUtilityBulk_Assert", new Baseline { Pass = 73, Fail = 0, Gap = 0, Src = "Unity s513 main (2027-01-01): [B560UTILITY] PASS=73 FAIL=0 GAP=0 TOTAL=73" } },
+            { "B561_AtomCostChange_Assert", new Baseline { Pass = 87, Fail = 0, Gap = 0, Src = "Unity s514 main (2027-01-01): [B561COSTCHG] PASS=87 FAIL=0 GAP=0 TOTAL=87" } },
+            { "B562_AtomDamageBulk2_Assert", new Baseline { Pass = 111, Fail = 0, Gap = 0, Src = "Unity s514 main (2027-01-01): [B562MIX] PASS=111 FAIL=0 GAP=0 TOTAL=111" } },
+            { "B563_EnchantDownstream_Assert", new Baseline { Pass = 50, Fail = 0, Gap = 0, Src = "Unity s515 main (2027-01-02): [B563ENCHDS] PASS=50 FAIL=0 GAP=0 TOTAL=50" } },
+            { "B565_HandBuffUsesFix_Assert", new Baseline { Pass = 59, Fail = 0, Gap = 0, Src = "Unity s515 main (2027-01-02): [B565HB] PASS=59 FAIL=0 GAP=0 TOTAL=59" } },
+            { "B566_AtomBuffOthers3_Assert", new Baseline { Pass = 122, Fail = 0, Gap = 0, Src = "Unity s515 main (2027-01-02): [B566BUFFO3] PASS=122 FAIL=0 GAP=0 TOTAL=122" } },
             // B543_ChoiceS0_Assert 不登记单一基线：ownerprobe net8 走 RAW oracle 分支 133 条，Unity Editor 无 cards_raw.json 走 ENGINE/SIDE/TRUTH 核对分支 109 条（均 fail=0 gap=0）；两端条数不同，登记任一会让另一端 baseline-mismatch，故保留 baseline=none（详见交接511）。
             { "B482_Rally97_Assert", new Baseline { Pass = 101, Fail = 0, Gap = 0, Src = "Unity s483 final: [B482RALLY97] TOTAL pass=101 fail=0 gap=0 (expectedDrift=68)" } },
             { "B483_Ash73_Assert", new Baseline { Pass = 67, Fail = 0, Gap = 0, Src = "Unity s483 run3: [B483ASH73] PASS=67 FAIL=0 GAP=0 TOTAL=67" } },

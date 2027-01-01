@@ -35,9 +35,12 @@ public static class B527_AtomRowComposerLineC_PaidDamage_Assert
     // 线 C 付费帧两张新付费卡（SOR12/SOR36）仍不在其中；数组更名 V23Baseline9→V23Baseline20（旧名是 s506 时点残留，内容早已随各会话更新）。仍精确硬钉。
     // 会话512 最小原位适配（Wave4 summonbuff 合并实测）：20→23 卡（+9c3562ff…/SAU46/e59ac9e4…）。线 C 付费帧两张新付费卡仍不在其中；数组更名 V23Baseline20→V23Baseline23。仍精确硬钉。
     // 会话513 最小原位适配（s512 三线合并实测）：23→50 卡；数组更名 V23Baseline23→V23Baseline50。仍精确硬钉。
-    static readonly string[] V23Baseline50 = { "24fcaf45556573549b922c06cad3aa2c", "27a4b748a7bf358499f038aa09895ead", "453b0e8f88e094a17866a6979f389ef5", "468db99b4b10d0745bab346df37d3fb2", "708c0306e73fd494eb0f718ddaeea48a", "760bd3afde513774d96d6492f995fd37", "9c3562ffa183ede41b1626d9c9dc1e2f", "9e0eecf8cb9a8df49bf18cc5d9051109", "9f75a6fe11922eb409ffbad4ecdeb405", "AM39", "AM47", "ASH39", "ASH49", "ASH50", "BL44", "BL52", "DA41", "DA58", "DA59", "EC37", "GOF32", "GOF35", "GOF44", "GOF53", "GSC40", "SAU41", "SAU43", "SAU46", "SAU49", "SOR46", "SOR52", "SOR60", "SOR61", "SOR75", "TAU45", "TL43", "TL45", "TL46", "UM34", "UM37", "UM42", "UM54", "a84a5b49f0ca9144585058db6987c2a0", "cc11838649ff68a40b7d5d2b9fccd2bc", "d3e99cb18b8cbba4081486f57f510f75", "e3b5735d801fcbd49aa8d3975a5b0c31", "e3d67d86f73f7564eb0bf886ec848af6", "e59ac9e46f4ea804784e954c3b820e77", "f45dd53721b645b4ab45d334edb986af", "f8260229254a09746af6d9ff7a9b0b54" };
+    // 会话514 最小原位适配（最终合并实测，damage2b 卡闸只收单 ability 整卡后）：50→55 卡；数组更名 V23Baseline50→V23Baseline55。新增 5 张：SAU56[LineA.Destroy/TacticDamageBulk.Damage]、GOF99[TacticDamageBulk.Damage/LineA.RemoveTrait]（damage2b atom_mix）；ASH36[LineA.Recall/TacticCostChange.BuffEffectCost]、隐藏 7c45a641…[LineA.Recall/TacticCostChange.BuffEffectCost]、UM62[TacticCostChange.BuffEffectCost/LineA.DrawExpanded]（costchange）；原 50 卡 kinds/归属逐字不变；8901e35c… 多 ability 让路旧路不再认领，线 C 付费卡仍不在其中。仍精确硬钉。
+    // 会话515 最小原位适配（buffothers3 合入实测）：自然认领 55→58 卡（+461354d9…/55b8e3d2…/GOF36，均 BuffOthers3.*）；数组更名 V23Baseline55→V23Baseline58。
+    static readonly string[] V23Baseline58 = { "24fcaf45556573549b922c06cad3aa2c", "27a4b748a7bf358499f038aa09895ead", "453b0e8f88e094a17866a6979f389ef5", "461354d98aa5e3142afa4eb4922e5456", "468db99b4b10d0745bab346df37d3fb2", "55b8e3d2040f86d4190ffb1a91abb5ed", "708c0306e73fd494eb0f718ddaeea48a", "760bd3afde513774d96d6492f995fd37", "7c45a641ec845994097d185af58715f6", "9c3562ffa183ede41b1626d9c9dc1e2f", "9e0eecf8cb9a8df49bf18cc5d9051109", "9f75a6fe11922eb409ffbad4ecdeb405", "AM39", "AM47", "ASH36", "ASH39", "ASH49", "ASH50", "BL44", "BL52", "DA41", "DA58", "DA59", "EC37", "GOF32", "GOF35", "GOF36", "GOF44", "GOF53", "GOF99", "GSC40", "SAU41", "SAU43", "SAU46", "SAU49", "SAU56", "SOR46", "SOR52", "SOR60", "SOR61", "SOR75", "TAU45", "TL43", "TL45", "TL46", "UM34", "UM37", "UM42", "UM54", "UM62", "a84a5b49f0ca9144585058db6987c2a0", "cc11838649ff68a40b7d5d2b9fccd2bc", "d3e99cb18b8cbba4081486f57f510f75", "e3b5735d801fcbd49aa8d3975a5b0c31", "e3d67d86f73f7564eb0bf886ec848af6", "e59ac9e46f4ea804784e954c3b820e77", "f45dd53721b645b4ab45d334edb986af", "f8260229254a09746af6d9ff7a9b0b54" };
     /// <summary>相邻普通战术（truth 含 ca10 ta10 似形）：新适配器/放宽后的 FixedDamage 均不得让 v23 正文只读门新认领它们。</summary>
-    static readonly string[] AdjacentTacticsStayUnclaimed = { "GOF99", "BL58", "AM57", "UM38" };
+    // 会话514 最小原位适配：原首项 GOF99 现由 damage2b 新帧 trigger0_tactic_atom_mix 正当整卡认领（kinds=TacticDamageBulk.Damage/LineA.RemoveTrait，正例见 B562），不再属"未被认领的相邻战术"；原位换仍未收编的真卡 SOR31（B526 拒认环实测 gate=false 快照空），其余 BL58/AM57/UM38 不变，逐卡断言数仍 4。
+    static readonly string[] AdjacentTacticsStayUnclaimed = { "SOR31", "BL58", "AM57", "UM38" };
 
     // ══════════════════════════════════════════════════════════════════════════════════════════════════
     //  夹具 / 读数（同 B524 口径）
@@ -324,12 +327,12 @@ public static class B527_AtomRowComposerLineC_PaidDamage_Assert
         }
         R.Ok(tacPaid == 27 && tacOwned.Count == 0, "reg.paidTactics27.allNotMine.zeroNew", "paidTacticsWith600or605=" + tacPaid + " owned=" + tacOwned.Count + " [" + string.Join(",", tacOwned.ToArray()) + "]");
 
-        // v23 战术正文只读门：全池自然认领集合逐字等于会话511 合并世界的 20 卡（V23Baseline20）；付费帧/新适配器不改变该集合，线 C 付费卡不在其中。
+        // v23 战术正文只读门：全池自然认领集合逐字等于会话515 合并世界的 58 卡（V23Baseline58，含 buffothers3 新帧三张）；付费帧/新适配器不增加也不减少该集合，线 C 付费卡不在其中。
         var v23 = new List<string>();
         for (int i = 0; i < pool.Count; i++) { var c = pool[i]; if (c != null && RuleCore.StructuredAtomOwnsRowComposerTacticForTest(c)) v23.Add(c.Id); }
         v23.Sort(StringComparer.Ordinal);
-        var exp23 = new List<string>(V23Baseline50); exp23.Sort(StringComparer.Ordinal);
-        R.Ok(v23.Count == 50 && string.Join(",", v23.ToArray()) == string.Join(",", exp23.ToArray()), "reg.v23TacticBodyReadOnlyGate.s513merge50Cards.exactFifty", "n=" + v23.Count + " ids=" + string.Join(",", v23.ToArray()));
+        var exp23 = new List<string>(V23Baseline58); exp23.Sort(StringComparer.Ordinal);
+        R.Ok(v23.Count == 58 && string.Join(",", v23.ToArray()) == string.Join(",", exp23.ToArray()), "reg.v23TacticBodyReadOnlyGate.s515merge58Cards.exactFiftyEight", "n=" + v23.Count + " ids=" + string.Join(",", v23.ToArray()));
         foreach (var id in AdjacentTacticsStayUnclaimed)
         {
             var c = Get(pool, id); var ts = c != null ? RuleCore.StructuredAtomRowComposerSnapshotForTest(c) : null;

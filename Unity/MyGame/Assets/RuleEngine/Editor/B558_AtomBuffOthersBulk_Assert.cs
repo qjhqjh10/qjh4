@@ -215,7 +215,8 @@ public static class B558_AtomBuffOthersBulk_Assert
         }
         R.Ok(oldOk == 23 && oldBad.Count == 0, "DATA.old23.stillOriginalFrameAndKinds.notStolen", "ok=" + oldOk + "/23 bad=" + string.Join(";", oldBad.ToArray()));
         // 会话513 最小原位适配（三线合并世界实测）：全池 v23 认领 50 卡 = 本帧相关的 8 卡（原 7 张 LiveIds + 跨 owner 协同隐藏 cc118386…[BuffOthers2.AddStats/TacticUtility.ResetDuty]）+ 其余既有 owner 42 卡。
-        // （原断言写死单线时点 claims=30/oldStill=23/new=7；现按实测更新，仍逐 Id 钉死 8 张且 kinds/单快照/lane 逐格校验。）
+        // （原断言写死单线时点 claims=30/oldStill=23/new=7；s513 按实测更新为 50/42/8。）
+        // 会话514 最小原位适配（最终合并实测，damage2b 卡闸只收单 ability 整卡后）：全池自然认领 50→55；本帧贡献面逐字不变——仍恰 8 张 BuffOthers2.* 卡（7 张 LiveIds + 组合 cc118386…），combo==1、newIds 逐 Id 钉死、kinds/单快照/lane 逐格校验全部不动；仅其余既有/别帧 owner 的 oldStill 42→47（+SAU56、GOF99 为 TacticDamageBulk.Damage [GOF99 另带 LineA.RemoveTrait]；ASH36、7c45a641…、UM62 为 TacticCostChange.*/LineA.*，五张 kinds 均不含 BuffOthers2.；8901e35c… 多 ability 让路旧路且不在认领集）。
         const string ComboLeadById = "cc11838649ff68a40b7d5d2b9fccd2bc"; const string ComboLeadByKinds = "BuffOthers2.AddStats,TacticUtility.ResetDuty";
         var newIds = new List<string>(); var bad = new List<string>();
         int claims = 0, oldStill = 0, combo = 0;
@@ -239,7 +240,7 @@ public static class B558_AtomBuffOthersBulk_Assert
             else oldStill++;
         }
         newIds.Sort(StringComparer.Ordinal); var exp = new List<string>(LiveIds); exp.Add(ComboLeadById); exp.Sort(StringComparer.Ordinal);
-        R.Ok(claims == 50 && oldStill == 42 && newIds.Count == 8 && combo == 1 && string.Join("|", newIds) == string.Join("|", exp) && bad.Count == 0, "DATA.pool.v23Claims50AfterS513Merges.old42.plus7BuffOthers2PlusComboLeadByExample", "claims=" + claims + " oldFrame=" + oldStill + " new=" + newIds.Count + " combo=" + combo + " [" + string.Join(",", newIds) + "] bad=" + string.Join(";", bad.ToArray()));
+        R.Ok(claims == 58 && oldStill == 50 && newIds.Count == 8 && combo == 1 && string.Join("|", newIds) == string.Join("|", exp) && bad.Count == 0, "DATA.pool.v23Claims58AfterS515Merges.old50.plus7BuffOthers2PlusComboLeadByExample", "claims=" + claims + " oldFrame=" + oldStill + " new=" + newIds.Count + " combo=" + combo + " [" + string.Join(",", newIds) + "] bad=" + string.Join(";", bad.ToArray()));
 
         // ③ 旧结构化 owner 让路：live 池里 35 张已被旧 owner（traitbuff/timedstatbuff/statcostbuff 等）认领的卡不被本帧抢（真 truth DTO 过本帧 TryDecodeTruth 全部 false；零计数）。
         string[] legacyProbe = { "ASH42", "ASH37", "SW39", "SW50", "SW52", "TAU53", "GSC57", "TL63", "TL64", "UM31", "UM60", "f279c5cf1c3e16e4db6b9df4d941ad11", "684196db974ab254090f39ef6e89868c", "5b5425f6e2848b449807bd1643d0d936", "BL54", "GSC42", "GSC43", "UM41", "TL31", "TAU46", "TAU49", "a58e05916eb5e994daa0349cbe237001", "4d4b9170663891f488c0e96ee8e55ba1", "DA53", "GSC58", "TAU52", "TL33", "TAU39", "TAU41", "TAU50", "TL32", "TL39", "TL48", "SW55" };

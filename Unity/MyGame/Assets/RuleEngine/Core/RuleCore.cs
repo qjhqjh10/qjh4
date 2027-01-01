@@ -2314,7 +2314,7 @@ namespace RuleEngine
             //   疲劳那一支也是这么单独处理督军的，见 `MoveDeckTopToHand`）。
             GrantPrayEnchantmentFaith(ctx, ctx.Active, ctx.Players[ctx.Active].Warlord);
 
-            ResolveAtTurn(ctx, "turn_start"); RunEnvB466TurnStartPass(ctx); RunGenericB478TurnStartPlayerPass(ctx);   // 会话478 W5-R2：通用非环境附魔模板的 trigger31 TurnStartPlayer 派发（只认白名单已放回的模板；空表/未命中零行为）
+            ResolveAtTurn(ctx, "turn_start"); RunEnvB466TurnStartPass(ctx); RunGenericB478TurnStartPlayerPass(ctx); RunEnchantBuffTurnStartPlayerPass(ctx);   // 会话478 W5-R2：通用非环境附魔模板的 trigger31 TurnStartPlayer 派发（只认白名单已放回的模板；空表/未命中零行为）
             if (ctx.IsOver) return; ManaBuffProcess.AddPsychicReactor(ctx, ctx.Active); /* 🆕 2026-11-02（`B116_W41` · `ENG-07` `psyker`(620)/`reactor`(625)）：原版 `CardScript__OnTurnStart.c:177`/`:218` 那两跳 —— 只扫**行动方**（侧别守卫 `:101-103`）⇒ 造 `ManaBuff{psychicMana=1}`/`{plasmaMana=1}` 并交给 `Process`；🔴 原版 `BattleManager__ProcessManaBuff.c:27-49` **一次都不读**那两个 flag ⇒ 净效果恒零（死支照抄，18·0）。⛔ 别做成「回合开始 +N 灵能」。池内 0 张带这两个 trait ⇒ 零行为变化。判据/红线 → `Core/ManaBuffDeadBranch_B116W41.cs` 文件头 */ { var tq = new List<UnitState>(); for (int tp = 0; tp < ctx.Players.Length; tp++) { var tb = ctx.Players[tp].Board; for (int ts = 0; ts < BoardSpec.Size; ts++) { var tu = tb[ts]; if (tu == null || !tu.IsAlive) continue; if ((tu.Has("transient") || (tu.Card != null && tu.Card.CardTraitsKnown && tu.Card.HasDefaultTrait("transient", out _))) && !tu.HasRemovedTrait("transient")) tq.Add(tu); } } for (int ti = 0; ti < tq.Count; ti++) { int to, tsl; if (!FindUnit(ctx, tq[ti], out to, out tsl)) continue; ctx.Log($"{tq[ti].Name} 带 `transient`（短暂的）⇒ 回合开始被摧毁（原版 `CardScript__OnTurnStart.c:257` → `BattleManager.DestroyUnit(…, priority 1, deathType = ability(20))`）"); tq[ti].Health = 0; CleanupDeaths(ctx, to, tsl, actingCard: tq[ti], deathType: UnitDeathType.Ability, actionTarget: tq[ti]); } if (ctx.IsOver) return; }      // 触发段能打死督军（`your troops take 1 damage` 那类） ｜ 🆕 2026-11-01（`B115_S7` · ENG-07 `transient`(455)）：**原版 `CardScript__OnTurnStart.c:257` 的那一跳** —— 状态闸 `cardState ∈ {2,0xf,3,0x11}`（= 在场，`p.Board` 天然满足）∧ `HasCurrentTrait(0x1c7)` ⇒ `DestroyUnit(this, this, priority 1, deathType = ability(20))`；**原版没有侧别守卫**（`:257` 只查状态，不像 `:106/:113/:120/:125` 那样查 `param_2 == isPlayer`）⇒ **双方都扫**。位置 = `ResolveAtTurn("turn_start")`（原版 `:137+` 触发段）**之后**、`BroadcastActivateMinions/TurnStarted`（原版 `_NextTurn:384/:385`）**之前**，与原版 `:137 → :257 → :263(Landing)` 同序。⚠️ 已知近似：原版 transient 那一跳在**逐卡** `OnTurnStart` 里、排在 talent(`:160`)/psyker(`:175`) **之后**；我们这两段在更后面（既有结构），暂不可观测（池内 0 张）。⚠️ `keywords` 列的真值需在 `CardDef.Prefixes` 登记 `transient`（不在本笔白名单）——今天走 `cardTraits` 列（`HasDefaultTrait` 的 `TraitKeyOf` 回退到小写净名）即可达
             // 🆕 2026-10-26（`E11RC` · 账行 818 `CardScript.OnTurnStarted`）：原版
             //   `_NextTurn_d__395__MoveNext.c:385` 的 `BroadcastTurnStarted`（trigger 160）排在
@@ -10879,7 +10879,7 @@ namespace RuleEngine
             var ids = new List<int>();
             for (int k = recs.Count - 1; k >= 0; k--)
                 if (recs[k] != null && ReferenceEquals(recs[k].Uses, uses))
-                { ids.Add(recs[k].RecordId); recs.RemoveAt(k); }
+                { ids.Add(recs[k].RecordId); recs.RemoveAt(k); } HandBuffCostRemoveModsForRecords(ctx, ids);   // 🆕 会话515 handbufffix（R1）：记录核销 ⇒ 同步撤掉本原语限次手牌减费钉出的 CostMod（原版 RemoveHandEffectAt→RemoveEffect 使剩余手牌回原价）；行内追加零行漂移
             // ---- ② 再从**每一份牌身上**摘掉那几条（按记录号认；`Uses` 引用那条是兜底，
             //        防「记录先被别处摘了、牌身上还留着」）----
             int n = 0;
@@ -10971,7 +10971,7 @@ namespace RuleEngine
                     if (inst == null || inst.HandEffects.Count == 0) continue;
                     n += inst.HandEffects.RemoveAll(
                         e => e != null && !e.Permanent && (deadIds.Contains(e.RecordId) || HandEffectExpired(ctx, pl, e, endOfTurn)));   // 🔴 2026-10-29（`B95_WRC` · 账 L847 ③）：同上 —— `Permanent` 的那条**永不到期**（原版 `RemoveEffect.c` 第一句）。⚠️ 生产点未接 ⇒ 今天恒 false、零行为变化
-                }
+                } HandBuffCostRemoveModsForRecords(ctx, deadIds);   // 🆕 会话515 handbufffix（R1）：到期的记录同样撤掉本原语限次手牌减费钉出的 CostMod（原版 UpdateCardEffects.c:330-332→RemoveHandEffectAt→RemoveEffect）；行内追加零行漂移
             }
             if (n > 0 || dropped > 0)
                 ctx.Log($"（手牌效果到期：记录表上摘掉 **{dropped}** 条（原版 `PlayerHand.UpdateCardEffects` "
