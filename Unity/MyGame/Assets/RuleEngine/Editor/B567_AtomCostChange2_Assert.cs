@@ -58,20 +58,21 @@ public static class B567_AtomCostChange2_Assert
     static readonly string[] NewClaimIds = { CBC, CONV, HK, SAU58 };
     static readonly string[] NewClaimKinds = { K_CREATE + "/" + K_HB, K_DRAWEXP + "/" + K_PREV, K_DRAWEXP + "/" + K_COST, K_COST + "/" + K_DRAWEXP };
     // 会话516 范围更新（76 卡合并世界）：除本帧自有 4 张外，其余 14 张为同波他线正当认领（costchange2 之外的 buffothers3b/draw_next/damage_next/eventctx），逐 id+kinds 钉死；全池 58+4+14=76。
+    // 会话517 Wave2 最小原位适配（P-DRAW/P-DMG/P-SELF 三试点合并实测）：仍 76 = 基线58 + 本帧自有新 4 + 他线 14；他线 PeerClaimKinds 中 6 项 kinds 换主——ASH53/SOR58/dcbd2852…/c4ff2790… LineA.DrawExpanded→Draw（P-DRAW）；GOF30 TacticDamageBulk.Damage/TacticDamageNext.StunDormant→Damage/Stun、GSC59 TacticDamageNext.HandScaledDamage→Damage（P-DMG）；本帧自有 4 项与其余 8 项逐字不变（peerOk 仍 14）。
     static readonly System.Collections.Generic.Dictionary<string, string> PeerClaimKinds = new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal)
     {
         { "508002f5d7ee54f4686aefa2e6adce41", "BuffOthers3.AddStats/BuffOthers3.AddTrait" },
         { "8425b809e9e64e24f9035f709f5aaee4", "BuffOthers3.AddStats/BuffOthers3.AddTrait/BuffOthers3.AddStats" },
         { "9f4e1b7ea9f00da458c6a859a4e958c8", "BuffOthers3.AddStats/BuffOthers3.AddTrait" },
-        { "ASH53", "LineA.DrawExpanded" },
+        { "ASH53", "Draw" },
         { "EC40", "LineA.FixedDamage/EventCtx.FollowUpSchedule" },
-        { "GOF30", "TacticDamageBulk.Damage/TacticDamageNext.StunDormant" },
-        { "GSC59", "TacticDamageNext.HandScaledDamage" },
-        { "SOR58", "LineA.DrawExpanded" },
+        { "GOF30", "Damage/Stun" },
+        { "GSC59", "Damage" },
+        { "SOR58", "Draw" },
         { "UM39", "EventCtx.FollowUpSchedule" },
         { "b14d1db2b0730d649b3bec35af100363", "BuffOthers3.AddTrait" },
-        { "c4ff279078605aa42942c8dd16b77147", "LineA.DrawExpanded" },
-        { "dcbd28525888ce54aaa93a47ba4de1e6", "LineA.DrawExpanded" },
+        { "c4ff279078605aa42942c8dd16b77147", "Draw" },
+        { "dcbd28525888ce54aaa93a47ba4de1e6", "Draw" },
         { "e874c2bd84895e64694daa44bd5fd5c2", "BuffOthers3.AddStats" },
         { "ef596edae1828bd46bfc4348535a3acc", "BuffOthers3.AddTrait/BuffOthers3.AddStats" },
     };

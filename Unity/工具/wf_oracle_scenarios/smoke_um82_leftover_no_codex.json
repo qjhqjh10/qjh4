@@ -1,0 +1,135 @@
+{
+ "id": "smoke_um82_leftover_no_codex",
+ "title": "冒烟（已知 s481 卡）：UM82 Sergeant Gadriel 在法力有余量时不触发 Codex",
+ "question": "SMOKE",
+ "purpose": "用会话481已实测过的 UM82_B_leftover 复现读数，验证固化工具链（启动/构场/battle.act 出牌/停帧/canonical）能重放旧 L0a 结论：付7后法力余1 ⇒ 敌方督军不掉血；不是新结论，不外推。",
+ "cards": [
+  {
+   "id": "UM82",
+   "name": "Sergeant Gadriel",
+   "role": "cast",
+   "note": "Ultramarines Infantry cost7 atk7 rng6 hp7；keywords Flying, Codex；gof truth abilities[0] trigger145 ca260"
+  }
+ ],
+ "truth_rows": [
+  {
+   "card": "UM82",
+   "ability_index": 0,
+   "logic_index": 0,
+   "trigger": 145,
+   "trigger_name": "Codex(付费触发)",
+   "chosen_ability": 260,
+   "source": "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json cards[id=UM82].abilities[0].logic[0]（chosenAbility=260 trigger145）; d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_engine.json UM82.triggerAbilityIndices=[{ab:0,lg:0,trigger:145,triggerValue:0,ca:260}]",
+   "anchor_note": "s481 FINDINGS.md 一：UM82_A_exact 7/7→余0 触发；B_leftover 8/8→余1 不触发；C_inplay 已进场后别的牌花光最后1点才触发"
+  }
+ ],
+ "anchors": [
+  "_tmp_view/s481_dyn/oracle/tools/trial_um82.py（原脚本，本工具固化其 exact/leftover 流程）",
+  "_tmp_view/s481_dyn/oracle/FINDINGS.md §一",
+  "_tmp_view/s481_dyn/oracle/results/UM82_B_leftover.json（旧读数：基线 35/30，付后余1，敌督军保持30）"
+ ],
+ "randomness": {
+  "stochastic": false,
+  "seed_controllable": false,
+  "notes": "本场景走「有余量不触发」确定性分支（条件缺一负例）；不走随机伤害分支。若实测误触发（敌督军掉血）说明闸口/余量判据不符或工具走样。"
+ },
+ "confounders": [
+  "原版练习局起手随机、起点可能 turn1 35/30 或 turn2 33/29：以本次 capture B 为准；期望表给 s481 实测起点下的绝对读数，并给相对判据（敌督军 hp 与 B 相同）",
+  "UM82 为 Ultramarines 卡，由测试剧本 op battle.add_hand 加入 Saim-Hann 练习局手牌（s481 同法）"
+ ],
+ "observable_fields": [
+  "flow.turn/active_side/stage",
+  "players.own.resources.mana_total/mana_unused（7/7→余1）",
+  "players.foe.warlord.hp（保持B值，s481 起点30）",
+  "players.own.warlord.hp（保持35）",
+  "players.own.hand.raw_multiset（UM82 离手）",
+  "board.own[] raw=UM82 / hp / max_hp / attack_melee / keywords(codex,flying 等)",
+  "board.foe[] 无变化"
+ ],
+ "defaults": {
+  "repeat": 1,
+  "timeout_s": 260,
+  "settle_ms": 600
+ },
+ "steps": [
+  {
+   "do": "ensure_battle"
+  },
+  {
+   "do": "add_hand",
+   "ids": [
+    "UM82"
+   ]
+  },
+  {
+   "do": "ensure_mana",
+   "need": 8
+  },
+  {
+   "do": "capture",
+   "label": "B",
+   "role": "baseline",
+   "stable_ms": 1500
+  },
+  {
+   "do": "play_card",
+   "raw": "UM82",
+   "via": "act"
+  },
+  {
+   "do": "capture",
+   "label": "after_play",
+   "role": "checkpoint",
+   "stable_ms": 1500
+  },
+  {
+   "do": "sleep",
+   "ms": 5000
+  },
+  {
+   "do": "capture",
+   "label": "S_end",
+   "role": "end",
+   "stable_ms": 1500
+  }
+ ],
+ "expected_readings": {
+  "B(s481实测)": {
+   "turn": 1,
+   "hero_hp": [
+    35,
+    30
+   ],
+   "mana": [
+    8,
+    8
+   ],
+   "hand_has_UM82": true,
+   "board_own": [],
+   "board_foe": []
+  },
+  "S_end(s481实测)": {
+   "mana_unused": 1,
+   "mana_total": 8,
+   "hero_hp_foe": 30,
+   "hero_hp_own": 35,
+   "board_own_UM82": {
+    "hp": 7,
+    "attack_melee": 7,
+    "attack_ranged": 6
+   },
+   "foe_board_unchanged": true,
+   "note": "s481 观察 ≥7s 敌方督军保持30；本工具 after_play 后 sleep 5s 再取 S_end"
+  },
+  "verdict_rule": "mana_unused==1 且 board.own 新增 UM82(hp7) 且 foe 督军 hp 与 B 相同、无任何敌方掉血 ⇒ 与 s481 一致（冒烟通过，仅此场景）"
+ },
+ "how_to_read": [
+  "先看 summary.json.status=completed 且 B/S_end 均 stable=true",
+  "diff B vs S_end：应见 mana_unused 8→1、hand raw_multiset 少 UM82、board.own 新增 UM82(7/7/6)；foe.warlord.hp 与 board.foe 全部 SAME",
+  "after_play 与 S_end 的 foe 督军 hp 相同 ⇒ 5s 内无迟到触发",
+  "若 play_card 报 no_legal_action / visible_change=false：先看 raw_events.jsonl 与 state.actions（s481 同类卡需走 battle.act；本工具已默认）"
+ ],
+ "command": "python -I -X utf8 tools/wf_oracle_run.py --scenario scenarios/smoke_um82_leftover_no_codex.json --out runs/smoke_um82_leftover_no_codex",
+ "read_command": "python -I -X utf8 tools/wf_battle_diff.py --a runs/smoke_um82_leftover_no_codex/snapshots/B.canonical.json --b runs/smoke_um82_leftover_no_codex/snapshots/S_end.canonical.json --show-same --show-gap",
+ "schema": "wf-oracle-scenario/1"
+}

@@ -91,33 +91,37 @@ namespace RuleEngine
         }
 
         // ── 独立计数 ───────────────────────────────────────────────────────────────────────────────────────────
-        static int _atomFollowUp410Runs, _atomFollowUp410Steps, _atomFollowUp410Scheduled, _atomFollowUp410Dequeued, _atomFollowUp410GatePass, _atomFollowUp410GateReject, _atomFollowUp410GateUnsupported, _atomFollowUp410FollowHits, _atomFollowUp410DriftRejects;
+        // M1-02：帧级计数/去重全部落在内核台账通道（Id=AtomExecChannels.EventCtxFollowUp410；令牌按历史口径借内核 atomv23 序号）；
+        //   以下只是只读兼容投影。_atomFollowUp410TicketSeq 是票据编号分配器（不是计数），仍随本帧 Reset 归零。
+        static AtomExecChannel AtomFollowUp410Ledger { get { return AtomExecLedger.Channel(AtomExecChannels.EventCtxFollowUp410); } }
+        internal const string AtomFollowUp410ExtraScheduled = "scheduled";
+        internal const string AtomFollowUp410ExtraDequeued = "dequeued";
+        internal const string AtomFollowUp410ExtraGatePass = "gatePass";
+        internal const string AtomFollowUp410ExtraGateReject = "gateReject";
+        internal const string AtomFollowUp410ExtraGateUnsupported = "gateUnsupported";
+        internal const string AtomFollowUp410ExtraFollowHits = "followHits";
         static long _atomFollowUp410TicketSeq;
-        static readonly HashSet<string> _atomFollowUp410DriftNoted = new HashSet<string>(StringComparer.Ordinal);
 
-        public static int AtomFollowUp410RunsForTest { get { return _atomFollowUp410Runs; } }
-        public static int AtomFollowUp410StepsForTest { get { return _atomFollowUp410Steps; } }
-        public static int AtomFollowUp410ScheduledForTest { get { return _atomFollowUp410Scheduled; } }
-        public static int AtomFollowUp410DequeuedForTest { get { return _atomFollowUp410Dequeued; } }
-        public static int AtomFollowUp410GatePassForTest { get { return _atomFollowUp410GatePass; } }
-        public static int AtomFollowUp410GateRejectForTest { get { return _atomFollowUp410GateReject; } }
-        public static int AtomFollowUp410GateUnsupportedForTest { get { return _atomFollowUp410GateUnsupported; } }
-        public static int AtomFollowUp410FollowHitsForTest { get { return _atomFollowUp410FollowHits; } }
-        public static int AtomFollowUp410DriftForTest { get { return _atomFollowUp410DriftRejects; } }
+        public static int AtomFollowUp410RunsForTest { get { return AtomFollowUp410Ledger.Runs; } }
+        public static int AtomFollowUp410StepsForTest { get { return AtomFollowUp410Ledger.Steps; } }
+        public static int AtomFollowUp410ScheduledForTest { get { return AtomFollowUp410Ledger.Extra(AtomFollowUp410ExtraScheduled); } }
+        public static int AtomFollowUp410DequeuedForTest { get { return AtomFollowUp410Ledger.Extra(AtomFollowUp410ExtraDequeued); } }
+        public static int AtomFollowUp410GatePassForTest { get { return AtomFollowUp410Ledger.Extra(AtomFollowUp410ExtraGatePass); } }
+        public static int AtomFollowUp410GateRejectForTest { get { return AtomFollowUp410Ledger.Extra(AtomFollowUp410ExtraGateReject); } }
+        public static int AtomFollowUp410GateUnsupportedForTest { get { return AtomFollowUp410Ledger.Extra(AtomFollowUp410ExtraGateUnsupported); } }
+        public static int AtomFollowUp410FollowHitsForTest { get { return AtomFollowUp410Ledger.Extra(AtomFollowUp410ExtraFollowHits); } }
+        public static int AtomFollowUp410DriftForTest { get { return AtomFollowUp410Ledger.Drift; } }
 
         internal static void ResetAtomFollowUp410Counters()
         {
-            _atomFollowUp410Runs = 0; _atomFollowUp410Steps = 0; _atomFollowUp410Scheduled = 0; _atomFollowUp410Dequeued = 0; _atomFollowUp410GatePass = 0; _atomFollowUp410GateReject = 0; _atomFollowUp410GateUnsupported = 0; _atomFollowUp410FollowHits = 0; _atomFollowUp410DriftRejects = 0;
+            AtomFollowUp410Ledger.Reset();
             _atomFollowUp410TicketSeq = 0;
-            _atomFollowUp410DriftNoted.Clear();
         }
         public static void ResetAtomFollowUp410ForTest() { ResetAtomFollowUp410Counters(); }
 
         static void AtomFollowUp410NoteDrift(string cardId, string why)
         {
-            string key = (cardId ?? "?") + "|" + (why ?? "?");
-            if (!_atomFollowUp410DriftNoted.Add(key)) return;
-            _atomFollowUp410DriftRejects++;
+            if (!AtomFollowUp410Ledger.NoteDrift(cardId, why)) return;
             UnityEngine.Debug.LogWarning("[B571FUP410] " + AtomFollowUp410FrameKey + "「" + (cardId ?? "?") + "」运行期投影漂移（" + why + "）⇒ 整卡回落旧路（⛔ 不半执行、不计 runs/steps、不排票据）。");
         }
 
@@ -291,7 +295,7 @@ namespace RuleEngine
                     ctx.Log(by + "：ca320 followAfterResolution ⇒ 票据入队失败（EnqueueAbility=false）⇒ 不排程、不重试；目标=" + (t.Name ?? "?") + "#" + t.InstanceId);
                     return 0;
                 }
-                _atomFollowUp410Scheduled++;
+                AtomFollowUp410Ledger.AddExtra(AtomFollowUp410ExtraScheduled, 1);
                 ctx.Log(by + "：ca320 followAfterResolution（EventCtx.FollowUpSchedule · 调度卡=「" + (ec.Card.Name ?? ec.Card.Id ?? "?") + "」· 入队目标=「" + (t.Name ?? "?") + "」#inst" + t.InstanceId + " seat=" + seat + " · priority=" + payload.Priority + " ⇒ 道 " + lane + "）⇒ 票据 #" + tk.Seq + " 入队（label=" + label + "）：只排程、⛔ 非立即结算，待前段动作结算完成/出队后由泵点发 trigger410；休眠 damage 残块 " + payload.DormantDamageMin + ".." + payload.DormantDamageMax + " 只入闸不施加");
                 return 1;
             }
@@ -301,7 +305,7 @@ namespace RuleEngine
         internal static void AtomFollowUp410ResolveTicket(BattleContext ctx, AtomFollowUp410Ticket tk)
         {
             if (ctx == null || tk == null || tk.Card == null) return;
-            _atomFollowUp410Dequeued++;
+            AtomFollowUp410Ledger.AddExtra(AtomFollowUp410ExtraDequeued, 1);
             string cid = tk.Card.Id ?? "?";
             string byRoot = AtomFollowUp410LogRoot + "·" + cid;
             string byF = byRoot + "·followup410";
@@ -309,7 +313,7 @@ namespace RuleEngine
             var tc = CardAbilitiesTruth.Find(cid);
             if (tc == null || tc.abilities == null || tc.abilities.Length <= tk.AbilityIndex || tc.abilities[tk.AbilityIndex] == null)
             {
-                _atomFollowUp410GateUnsupported++;
+                AtomFollowUp410Ledger.AddExtra(AtomFollowUp410ExtraGateUnsupported, 1);
                 ctx.Log(byF + "：truth/ability[" + tk.AbilityIndex + "] 缺失 ⇒ 410 不结算（保守：不治疗、不改状态）");
                 return;
             }
@@ -331,19 +335,19 @@ namespace RuleEngine
             try { g = TruthAbilityGate.Evaluate(ctx, carrier, ab1, trig); }
             catch (Exception e)
             {
-                _atomFollowUp410GateUnsupported++;
+                AtomFollowUp410Ledger.AddExtra(AtomFollowUp410ExtraGateUnsupported, 1);
                 ctx.Log(byF + "：TruthAbilityGate.Evaluate 抛 " + e.GetType().Name + "：" + e.Message + " ⇒ 410 不结算（保守：不治疗）");
                 return;
             }
             if (g == null || g.Verdict == GateVerdict.Unsupported)
             {
-                _atomFollowUp410GateUnsupported++;
+                AtomFollowUp410Ledger.AddExtra(AtomFollowUp410ExtraGateUnsupported, 1);
                 ctx.Log(byF + "：CanTriggerAbility(410) 判不了（Unsupported）：" + (g != null ? g.Reason : "gate null") + " ⇒ 保守不结算（⛔ 不把判不了当通过；已认领封闭形不应到达此支）");
                 return;
             }
             if (g.Verdict == GateVerdict.Reject)
             {
-                _atomFollowUp410GateReject++;
+                AtomFollowUp410Ledger.AddExtra(AtomFollowUp410ExtraGateReject, 1);
                 ctx.Log(byF + "：CanTriggerAbility(410) 拒绝（" + (g.Reason ?? "criteria 不满足") + "）⇒ 本条 trigger410 不触发：整条 410 ability 不结算（原版 RawCardScript.TriggerAbilities → CanTriggerAbility=false ⇒ 不触发、不治疗、不发触发信号）；目标「" + (tk.Target != null ? tk.Target.Name : "null") + "」health=" + (tk.Target != null ? tk.Target.Health : -999) + " alive=" + (tk.Target != null && tk.Target.IsAlive) + " 走原死亡流程");
                 return;
             }
@@ -352,7 +356,7 @@ namespace RuleEngine
             List<AtomRowComposerRowPlan> rows; string dw;
             if (!AtomComposerDecodeRowList(tk.Card, tc, tk.AbilityIndex, cid, display, out rows, out dw) || rows == null || rows.Count == 0)
             {
-                _atomFollowUp410GateUnsupported++;
+                AtomFollowUp410Ledger.AddExtra(AtomFollowUp410ExtraGateUnsupported, 1);
                 ctx.Log(byF + "：闸已通过但 410 行列表解码失败（" + (dw ?? "?") + "）⇒ 整 ability 不执行（⛔ 不半执行）");
                 return;
             }
@@ -361,7 +365,7 @@ namespace RuleEngine
             for (int k = 0; k < rows.Count; k++)
             {
                 var st = rows[k];
-                if (st == null || st.TargetAdapter == null || st.Handler == null) { _atomFollowUp410GateUnsupported++; ctx.Log(byF + "：410 行[" + k + "] 绑定不完整 ⇒ 整 ability 不执行"); return; }
+                if (st == null || st.TargetAdapter == null || st.Handler == null) { AtomFollowUp410Ledger.AddExtra(AtomFollowUp410ExtraGateUnsupported, 1); ctx.Log(byF + "：410 行[" + k + "] 绑定不完整 ⇒ 整 ability 不执行"); return; }
                 var rc = new AtomRowTargetResolveContext
                 {
                     Ctx = ctx, Owner = tk.Owner, Card = tk.Card, Plan = null, Step = st, StepIndex = k, Chosen = tk.Target, Binding = null,
@@ -371,22 +375,21 @@ namespace RuleEngine
                 try { res = st.TargetAdapter.Resolve(rc); } catch { res = null; }
                 if (res == null || !st.TargetAdapter.AcceptsTargetStatus(res.Status))
                 {
-                    _atomFollowUp410GateUnsupported++;
+                    AtomFollowUp410Ledger.AddExtra(AtomFollowUp410ExtraGateUnsupported, 1);
                     ctx.Log(byF + "：410 行[" + k + "]（" + st.Kind + "）目标预解状态=" + (res == null ? "null" : res.Status.ToString()) + " ⇒ 整 ability 不执行（⛔ 不半执行、不掷骰）");
                     return;
                 }
                 table[k] = res.Targets ?? new List<UnitState>();
             }
-            _atomFollowUp410GatePass++;
+            AtomFollowUp410Ledger.AddExtra(AtomFollowUp410ExtraGatePass, 1);
             ctx.Log(byF + "：CanTriggerAbility(410) 通过（载体在墓地/在场 ctx50 ✓；" + (g.FieldsRead != null && g.FieldsRead.Length > 0 ? "读闸字段 " + string.Join(",", g.FieldsRead) : "无附加条件闸") + "）⇒ 执行 410 ability[" + tk.AbilityIndex + "] 共 " + rows.Count + " 行（this=acting=「" + (tk.Card.Name ?? cid) + "」，target=「" + (tk.Target != null ? tk.Target.Name : "null") + "」）");
             string sourceName = string.IsNullOrEmpty(tk.Card.Name) ? cid : tk.Card.Name;
-            string castToken = "atomv23:" + cid + "#" + (++_atomRowComposerCastSeq);
+            string castToken = AtomExecLedger.NextToken(AtomExecChannels.Kernel, cid);   // 历史口径：借内核 atomv23 序号
             int totalHits = 0;
             for (int k = 0; k < rows.Count; k++)
             {
                 var st = rows[k];
-                _atomRowComposerSteps++;
-                _atomFollowUp410Steps++;
+                AtomFollowUp410Ledger.Steps++;
                 string by = byRoot + "·f" + k;
                 var ec = new AtomRowExecuteContext
                 {
@@ -394,10 +397,11 @@ namespace RuleEngine
                     SourceName = sourceName, CastToken = castToken, Frame = null, Binding = null,
                 };
                 int h = st.Handler.ExecuteRow(ec);
-                if (h > 0) _atomFollowUp410FollowHits += h;
+                AtomExecKernel.NoteDirectStep(AtomExecAtomKindOf(st), h);   // 内核 steps/hits 及逐原子统计（不增内核 runs/declined，沿用旧口径）
+                if (h > 0) AtomFollowUp410Ledger.AddExtra(AtomFollowUp410ExtraFollowHits, h);
                 totalHits += h;
             }
-            _atomRowComposerHits += totalHits;
+            AtomExecKernel.Hits += totalHits;
             ctx.Log(byF + "：trigger410 出队结算完成 " + rows.Count + " 步（fired=" + totalHits + "；" + AtomRowComposerCountersText() + "）");
         }
 
@@ -523,7 +527,7 @@ namespace RuleEngine
             internal override bool Dispatch(AtomRowExecutionRequest req, AtomRowComposerPlan plan, List<UnitState>[] resolved, out int fired)
             {
                 bool ok = AtomComposerDispatchRows(req, plan, resolved, out fired);
-                if (ok) _atomFollowUp410Runs++;
+                if (ok) AtomFollowUp410Ledger.Runs++;
                 return ok;
             }
 

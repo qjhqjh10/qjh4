@@ -21,7 +21,9 @@ namespace RuleEngine
         /// <summary>内置入口帧注册（仅由内核初始化调用）。</summary>
         internal static void AtomComposerRegisterBuiltinFrames()
         {
-            AtomComposerRegisterEntryFrame(AtomTrigger0TacticFrame.Instance);
+            // M1-04：登记键仍为 trigger0_tactic / Order0（键集与顺序逐字不变），实现升级为唯一通用正文执行体 AtomThisCardPlayedFrame。
+            // AtomTrigger0TacticFrame 留作只读兼容（旧 ForTest 直调与旧窄形路径委托）。
+            AtomComposerRegisterEntryFrame(AtomThisCardPlayedFrame.Instance);
         }
 
         /// <summary>criteria 严格缺席：TruthCriteriaAbsent（36 格 + 两引用表）之外，BoardCriteria 自有标量与非嵌套 countCriteria 也必须全 0/缺席。⛔ 不能只用 TruthCriteriaAbsent：它按 36 格口径会忽略 playerTurn/countOptions/triggerIf/referenceValue。</summary>
@@ -248,6 +250,12 @@ namespace RuleEngine
             internal static string RuntimeProjectionCoreForBuffOthers3(CardDef card, CardAbilitiesTruth.CardDto tc, AtomRowComposerPlan plan)
             {
                 return RuntimeProjectionCore(card, tc, plan, true);
+            }
+
+            /// <summary>M1-04：唯一通用正文帧复用同一套只读运行期投影审计（口径同内置窄形 core(false)；逐行 handler/适配器钩子照常生效）。</summary>
+            internal static string RuntimeProjectionCoreForUnified(CardDef card, CardAbilitiesTruth.CardDto tc, AtomRowComposerPlan plan)
+            {
+                return RuntimeProjectionCore(card, tc, plan, false);
             }
 
             static string RuntimeProjectionCore(CardDef card, CardAbilitiesTruth.CardDto tc, AtomRowComposerPlan plan, bool allowBuffOthers3AiMeta)

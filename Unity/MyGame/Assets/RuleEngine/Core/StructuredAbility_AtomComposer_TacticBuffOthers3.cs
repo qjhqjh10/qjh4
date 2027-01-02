@@ -62,33 +62,32 @@ namespace RuleEngine
         internal const string BuffOthers3ShapeTa120Flagged = "buffothers3_ta120_flagged_direct";
 
         // ── 独立计数（只经本文件读写）──────────────────────────────────────────────────────────────────────
-        static int _buffOthers3Runs, _buffOthers3Steps, _buffOthers3Hits, _buffOthers3Declined, _buffOthers3DriftRejects, _buffOthers3StatHits, _buffOthers3TraitHits, _buffOthers3CastSeq;
-        static readonly HashSet<string> _buffOthers3DriftNoted = new HashSet<string>(StringComparer.Ordinal);
+        // M1-02：计数/令牌/去重全部落在内核台账通道（Id=AtomExecChannels.BuffOthers3；历史令牌前缀 atombob3 由描述符声明）；旧名只是只读兼容投影。
+        static AtomExecChannel BuffOthers3Ledger { get { return AtomExecLedger.Channel(AtomExecChannels.BuffOthers3); } }
+        internal const string BuffOthers3ExtraStatHits = "statHits";
+        internal const string BuffOthers3ExtraTraitHits = "traitHits";
 
-        public static int StructuredBuffOthers3RunsForTest { get { return _buffOthers3Runs; } }
-        public static int StructuredBuffOthers3StepsForTest { get { return _buffOthers3Steps; } }
-        public static int StructuredBuffOthers3HitsForTest { get { return _buffOthers3Hits; } }
-        public static int StructuredBuffOthers3DeclinedForTest { get { return _buffOthers3Declined; } }
-        public static int StructuredBuffOthers3DriftRejectsForTest { get { return _buffOthers3DriftRejects; } }
-        public static int StructuredBuffOthers3StatHitsForTest { get { return _buffOthers3StatHits; } }
-        public static int StructuredBuffOthers3TraitHitsForTest { get { return _buffOthers3TraitHits; } }
+        public static int StructuredBuffOthers3RunsForTest { get { return BuffOthers3Ledger.Runs; } }
+        public static int StructuredBuffOthers3StepsForTest { get { return BuffOthers3Ledger.Steps; } }
+        public static int StructuredBuffOthers3HitsForTest { get { return BuffOthers3Ledger.Hits; } }
+        public static int StructuredBuffOthers3DeclinedForTest { get { return BuffOthers3Ledger.Declined; } }
+        public static int StructuredBuffOthers3DriftRejectsForTest { get { return BuffOthers3Ledger.Drift; } }
+        public static int StructuredBuffOthers3StatHitsForTest { get { return BuffOthers3Ledger.Extra(BuffOthers3ExtraStatHits); } }
+        public static int StructuredBuffOthers3TraitHitsForTest { get { return BuffOthers3Ledger.Extra(BuffOthers3ExtraTraitHits); } }
         public static void ResetStructuredBuffOthers3ForTest() { ResetBuffOthers3Counters(); }
         internal static void ResetBuffOthers3Counters()
         {
-            _buffOthers3Runs = 0; _buffOthers3Steps = 0; _buffOthers3Hits = 0; _buffOthers3Declined = 0; _buffOthers3DriftRejects = 0;
-            _buffOthers3StatHits = 0; _buffOthers3TraitHits = 0; _buffOthers3CastSeq = 0;
-            _buffOthers3DriftNoted.Clear();
+            BuffOthers3Ledger.Reset();
         }
         static string BuffOthers3CountersText()
         {
-            return "runs=" + _buffOthers3Runs + " steps=" + _buffOthers3Steps + " hits=" + _buffOthers3Hits + " declined=" + _buffOthers3Declined
-                + " drift=" + _buffOthers3DriftRejects + " statHits=" + _buffOthers3StatHits + " traitHits=" + _buffOthers3TraitHits;
+            var ch = BuffOthers3Ledger;
+            return "runs=" + ch.Runs + " steps=" + ch.Steps + " hits=" + ch.Hits + " declined=" + ch.Declined
+                + " drift=" + ch.Drift + " statHits=" + ch.Extra(BuffOthers3ExtraStatHits) + " traitHits=" + ch.Extra(BuffOthers3ExtraTraitHits);
         }
         static void BuffOthers3NoteDrift(string cardId, string why)
         {
-            string key = (cardId ?? "?") + "|" + (why ?? "?");
-            if (!_buffOthers3DriftNoted.Add(key)) return;
-            _buffOthers3DriftRejects++;
+            if (!BuffOthers3Ledger.NoteDrift(cardId, why)) return;
             UnityEngine.Debug.LogWarning("[B566BUFFO3] " + BuffOthers3FrameKey + "「" + (cardId ?? "?") + "」运行期投影漂移（" + why + "）⇒ 整卡回落旧路（⛔ 不半执行、不计 runs/steps/hits）。");
         }
 
@@ -415,7 +414,7 @@ namespace RuleEngine
                     int tb0 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
                     bool ok = timed ? TsbApplyAddStats(ctx, t, timedRow, ec.Owner, ec.CastToken, by) : ScbApplyAddStats(ctx, t, p.StatRow, scale, by);
                     int tb1 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
-                    if (ok) { _buffOthers3StatHits++; stepHits++; }
+                    if (ok) { BuffOthers3Ledger.AddExtra(BuffOthers3ExtraStatHits, 1); stepHits++; }
                     ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca30 buffOthers(trigger0·BuffOthers3) " + expiryLabel + " addStats(1) raw melee+" + p.Melee + " ranged+" + p.Ranged + " armour+" + p.Armour + " health+" + p.Health
                         + " fm=" + p.FurtherMultiplier + " effective×" + scale + " ⇒ " + (ok ? "已施加" : "未施加（已死/残骸/无可变属性等）") + " atk " + atk0 + "→" + t.Attack + " rng " + rng0 + "→" + t.RangedAttack + " arm " + arm0 + "→" + t.Armor
                         + " hp " + hp0 + "/" + mhp0 + "→" + t.Health + "/" + t.MaxHealth + (timed ? " TempBuffs " + tb0 + "→" + tb1 + " src=" + ec.CastToken : " 永久无 TempBuff")
@@ -495,7 +494,7 @@ namespace RuleEngine
                     // 会话516：显式传本帧规范键（含扩展映射 sentry/sniper/fast）；原语据此取键，旧调用不传 ⇒ 逐字走 TbTraitKeyOfNumber。bt3 休眠 doNotStack 不进本行/不参与合并。
                     bool ok = TbApplyTrait(ctx, t, p.TraitRow, ec.Owner, ec.SourceName, by, keyword);
                     int kv1 = t.KwValue(keyword), tb1 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
-                    if (ok) { _buffOthers3TraitHits++; stepHits++; }
+                    if (ok) { BuffOthers3Ledger.AddExtra(BuffOthers3ExtraTraitHits, 1); stepHits++; }
                     ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca30 buffOthers addTrait(3) " + keyword + "(" + p.TraitNumber + ") traitValue=" + p.TraitValue + "（写入层数 " + writeVal + "）fm=" + p.FurtherMultiplier + "(恒等×1) " + expiryLabel
                         + " ⇒ " + (ok ? "已施加" : "未施加（已死/残骸/拒收等）") + " KwValue " + kv0 + "→" + kv1 + (timed ? " 限时TempBuff " + tb0 + "→" + tb1 + " timingBits=" + timingBits : " 永久无 TempBuff")
                         + "（唯一原语 TbApplyTrait；休眠残键只入日志、⛔不施加[attr m=" + p.DormantMelee + " r=" + p.DormantRanged + " a=" + p.DormantArmour + " h=" + p.DormantHealth + " damage=" + p.DormantDamage + " heal=" + p.DormantHeal + "；" + dormant + "]）");
@@ -670,28 +669,29 @@ namespace RuleEngine
                 if (req == null || req.Ctx == null || plan == null || plan.Steps == null) return false;
                 var ctx = req.Ctx;
                 int n = plan.Steps.Count;
-                _buffOthers3Runs++;
+                var run = AtomExecLedger.BeginRun(AtomExecChannels.BuffOthers3, plan.CardId);
                 string sourceName = string.IsNullOrEmpty(req.Card != null ? req.Card.Name : null) ? plan.CardId : req.Card.Name;
                 string byRoot = BuffOthers3LogRoot + "·" + plan.CardId;
-                string castToken = "atombob3:" + plan.CardId + "#" + (++_buffOthers3CastSeq);
+                string castToken = run.CastToken;
                 int totalHits = 0;
                 for (int i = 0; i < n; i++)
                 {
                     var st = plan.Steps[i];
                     if (st == null || st.Handler == null) return false;
                     var targets = resolved != null && i < resolved.Length && resolved[i] != null ? resolved[i] : new List<UnitState>();
-                    _buffOthers3Steps++;
+                    string atomKind = run.Step(AtomExecAtomKindOf(st));
                     string by = byRoot + "·step" + i;
                     var ec = new AtomRowExecuteContext
                     {
                         Ctx = ctx, Owner = req.Owner, Card = req.Card, Plan = plan, Step = st, StepIndex = i, Targets = targets, By = by, ByRoot = byRoot,
                         SourceName = sourceName, CastToken = castToken, Frame = plan.Frame, Binding = plan.Binding,
                     };
-                    totalHits += st.Handler.ExecuteRow(ec);
+                    int stepHits = st.Handler.ExecuteRow(ec);
+                    run.StepDone(atomKind, stepHits);
+                    totalHits += stepHits;
                 }
                 fired = totalHits;
-                _buffOthers3Hits += totalHits;
-                if (totalHits == 0) _buffOthers3Declined++;
+                run.Finish(totalHits);
                 ctx.Log(byRoot + "·tactic：" + BuffOthers3FrameKey + " 普通战术 trigger0 buffOthers 扩面第二波结算完成 " + n + " 步（逐行唯一原语；fired=" + fired + "）；计数[" + BuffOthers3CountersText() + "]");
                 return true;
             }

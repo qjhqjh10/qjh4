@@ -167,6 +167,7 @@ namespace RuleEngine
             internal List<AtomRowComposerRowPlan> Steps;   // truth 行序
             internal CardAbilitiesTruth.CardDto Truth;
             internal int RootFriendly, RootEnemy;   // 会话516 · 主动能力帧：truth 根闸候选侧旗（friendlyUnits/enemyUnits；其余帧默认 0，零行为变化）
+            internal bool UnifiedGenericPath;       // M1-04：true=由唯一正文帧通用接管路径（新通用原子）产出；运行期投影走逐行原子钩子的通用审计，而非旧窄形核心审计
         }
 
         // ── 钩子上下文 ─────────────────────────────────────────────────────────────────────────────────────
@@ -353,71 +354,119 @@ namespace RuleEngine
         static readonly List<AtomRowTargetAdapter> _atomRowTargetAdapterOrder = new List<AtomRowTargetAdapter>();
         static readonly Dictionary<string, AtomRowEntryFrame> _atomRowEntryFramesByKey = new Dictionary<string, AtomRowEntryFrame>(StringComparer.Ordinal);
         static readonly List<AtomRowEntryFrame> _atomRowEntryFrameOrder = new List<AtomRowEntryFrame>();
+        // M1-04：登记来源（Boot 时由哪个描述符模块登记）——唯一通用正文帧据此判断全局原子是否具备「通用正文」资格；Boot 后只读。
+        static readonly Dictionary<AtomRowHandler, AtomRegistryModuleDescriptor> _atomRowHandlerOrigin = new Dictionary<AtomRowHandler, AtomRegistryModuleDescriptor>();
+        static readonly Dictionary<AtomRowTargetAdapter, AtomRegistryModuleDescriptor> _atomRowTargetAdapterOrigin = new Dictionary<AtomRowTargetAdapter, AtomRegistryModuleDescriptor>();
+        static AtomRegistryModuleDescriptor _atomRegistryBootDescriptor;
         static readonly object _atomComposerKernelLock = new object();
         static bool _atomComposerKernelReady;
 
-        /// <summary>内核懒初始化（幂等；线程安全）。先置位再注册内置+调用三槽，槽内注册/API 重入直接返回。</summary>
+        /// <summary>内核懒初始化（幂等；线程安全）。M1-01：不再写死注册清单——按只读描述符表 AtomRegistryManifestEntries（Order 升序=声明序）逐个调用注册委托，
+        /// 全部成功后封表（AtomRegistryIsSealed）。Boot 内重复键 ⇒ 抛 InvalidOperationException（启动失败）；失败后内核保持未就绪并对后续调用重抛同一故障。</summary>
         internal static void AtomComposerEnsureKernel()
         {
             if (_atomComposerKernelReady) return;
             lock (_atomComposerKernelLock)
             {
                 if (_atomComposerKernelReady) return;
+                if (_atomComposerBootFault != null) throw new InvalidOperationException(_atomComposerBootFault);
                 _atomComposerKernelReady = true;
-                // 内置固定顺序：目标 ta30_chosen → 原子 Heal, AddStats, AddTrait → 入口帧 trigger0_tactic。
-                AtomComposerRegisterBuiltinTargets();
-                AtomComposerRegisterBuiltinAtoms();
-                AtomComposerRegisterBuiltinFrames();
-                // 三个并行槽（初始为空实现；行为零变化）。
-                RegisterRowComposerLineA();
-                RegisterRowComposerLineB();
-                RegisterRowComposerTacticSelfBuff();   // 会话512 buffself：普通战术 trigger0 ca40 buffSelf 自增益帧（Order=-10；行原子先于线 C 同名 ca40 注册）
-                RegisterRowComposerBuffOthersBulk();   // 会话513 buffothers2：普通战术 trigger0 ca30 buffOthers 扩面帧（Order=5，TacticSelfBuff 后、LineC 前）
-                RegisterRowComposerBuffOthers3();   // 会话515 buffothers3：普通战术 trigger0 ca30 buffOthers 扩面第二波（Order=6，BuffOthers2 之后；只注册帧，私有适配器/行原子不入全局表）
-                RegisterRowComposerLineC();
-                RegisterRowComposerTacticUtilityBulk();   // 会话513 healmana：实用原子批量帧 trigger0_tactic_utility_bulk（Order=100，注册末位）
-                RegisterRowComposerTacticCostChange();   // 会话514 costchange：普通战术 trigger0 改费原子族 trigger0_tactic_costchange_bulk（Order=-20；只认含 TacticCostChange.* 新 kind 的整卡）
-                RegisterRowComposerTacticAtomMix();   // 会话514 damage2b：晚位多原子混排帧 trigger0_tactic_atom_mix（Order=120，严格晚于全部既有战术正文帧）
-                RegisterRowComposerTacticDrawNext();   // 会话516 draw_next：普通战术 trigger0 纯抽牌正文兜底帧 trigger0_tactic_draw_next（Order=110，早于 AtomMix=120 以保留旧末帧诊断；只追加注册）
-                RegisterRowComposerTacticDamageNext();   // 会话516 damage_next：伤害族下一波 trigger0_tactic_damage_next（Order=130，严格晚于全部既有战术正文帧；vo80 HandScaled + ca130 StunDormant）
-                RegisterRowComposerActiveAbility();   // 会话516 actduty：主动能力帧 ActiveAbilityFrame（trigger400_active_duty_fixed_stun；ParticipatesInTacticBodyCompile=false ⇒ 不进战术正文编译/只读门/快照）
-                RegisterRowComposerEventCtxFollowUp410();   // 会话516 eventctx_exec：事件上下文泵首切 trigger410 follow-up（ca320 调度原子 + frame trigger0_tactic_followup410，Order=130 末位）
+                _atomComposerBooting = true;
+                _atomRegistryBootModuleId = null;
+                _atomRegistryMembers.Clear();
+                try
+                {
+                    var manifest = _atomRegistryManifest;
+                    for (int i = 0; i < manifest.Length; i++)
+                    {
+                        var d = manifest[i];
+                        if (d == null) throw new InvalidOperationException("原子注册表启动失败：manifest[" + i + "] 为 null");
+                        if (d.Register == null) throw new InvalidOperationException("原子注册表启动失败：模块 " + d.Id + " 缺注册委托");
+                        _atomRegistryBootModuleId = d.Id;
+                        _atomRegistryBootDescriptor = d;
+                        d.Register();
+                    }
+                    _atomRegistryBootModuleId = null;
+                    _atomRegistryBootDescriptor = null;
+                    _atomComposerRegistrySealed = true;
+                }
+                catch (Exception ex)
+                {
+                    _atomRegistryBootModuleId = null;
+                    _atomRegistryBootDescriptor = null;
+                    _atomComposerRegistrySealed = false;
+                    _atomComposerBootFault = ex.Message;
+                    _atomComposerKernelReady = false;
+                    throw;
+                }
+                finally
+                {
+                    _atomComposerBooting = false;
+                }
             }
         }
 
-        /// <summary>注册原子 handler（键 Kind）。重复键/空对象忽略返回 false。仅由内置注册或并行槽/扩展模块在初始化/运行期调用。</summary>
+        static string _atomComposerBootFault;
+
+        /// <summary>注册原子 handler（键 Kind）。空对象/空键返回 false。Boot 期间重复键 ⇒ 抛 InvalidOperationException（启动失败）；封表后调用 ⇒ 抛（不再允许运行期扩表）。</summary>
         internal static bool AtomComposerRegisterHandler(AtomRowHandler handler)
         {
             if (handler == null || string.IsNullOrEmpty(handler.Kind)) return false;
             AtomComposerEnsureKernel();
-            if (_atomRowHandlersByKind.ContainsKey(handler.Kind)) return false;
-            _atomRowHandlersByKind.Add(handler.Kind, handler);
-            _atomRowHandlerOrder.Add(handler);
-            return true;
+            var dry = _atomRegistryDryRun;
+            if (dry != null) return dry.Add("handler", handler.Kind);
+            if (_atomComposerRegistrySealed) throw new InvalidOperationException("原子注册表已封表：拒绝运行期登记 handler「" + handler.Kind + "」（只经 Core/StructuredAbility_AtomRegistryManifest.cs 描述符登记）");
+            if (!_atomRowHandlersByKind.ContainsKey(handler.Kind))
+            {
+                _atomRowHandlersByKind.Add(handler.Kind, handler);
+                _atomRowHandlerOrder.Add(handler);
+                _atomRowHandlerOrigin[handler] = _atomRegistryBootDescriptor;
+                AtomRegistryNoteBootMember("handler", handler.Kind, _atomRowHandlerOrder.Count - 1);
+                return true;
+            }
+            if (_atomComposerBooting) AtomRegistryBootDuplicate("handler", handler.Kind);
+            return false;
         }
 
-        /// <summary>注册目标适配器（键 Shape）。重复键/空对象忽略返回 false。</summary>
+        /// <summary>注册目标适配器（键 Shape）。空对象/空键返回 false；Boot 重复键 ⇒ 抛；封表后调用 ⇒ 抛。</summary>
         internal static bool AtomComposerRegisterTargetAdapter(AtomRowTargetAdapter adapter)
         {
             if (adapter == null || string.IsNullOrEmpty(adapter.Shape)) return false;
             AtomComposerEnsureKernel();
-            if (_atomRowTargetAdaptersByShape.ContainsKey(adapter.Shape)) return false;
-            _atomRowTargetAdaptersByShape.Add(adapter.Shape, adapter);
-            _atomRowTargetAdapterOrder.Add(adapter);
-            return true;
+            var dry = _atomRegistryDryRun;
+            if (dry != null) return dry.Add("adapter", adapter.Shape);
+            if (_atomComposerRegistrySealed) throw new InvalidOperationException("原子注册表已封表：拒绝运行期登记目标适配器「" + adapter.Shape + "」（只经 Core/StructuredAbility_AtomRegistryManifest.cs 描述符登记）");
+            if (!_atomRowTargetAdaptersByShape.ContainsKey(adapter.Shape))
+            {
+                _atomRowTargetAdaptersByShape.Add(adapter.Shape, adapter);
+                _atomRowTargetAdapterOrder.Add(adapter);
+                _atomRowTargetAdapterOrigin[adapter] = _atomRegistryBootDescriptor;
+                AtomRegistryNoteBootMember("adapter", adapter.Shape, _atomRowTargetAdapterOrder.Count - 1);
+                return true;
+            }
+            if (_atomComposerBooting) AtomRegistryBootDuplicate("adapter", adapter.Shape);
+            return false;
         }
 
-        /// <summary>注册入口帧（键 FrameKey；按 Order 升序稳定插入，同 Order 按注册先后）。重复键/空对象忽略返回 false。</summary>
+        /// <summary>注册入口帧（键 FrameKey；按 Order 升序稳定插入，同 Order 按注册先后）。空对象/空键返回 false；Boot 重复键 ⇒ 抛；封表后调用 ⇒ 抛。</summary>
         internal static bool AtomComposerRegisterEntryFrame(AtomRowEntryFrame frame)
         {
             if (frame == null || string.IsNullOrEmpty(frame.FrameKey)) return false;
             AtomComposerEnsureKernel();
-            if (_atomRowEntryFramesByKey.ContainsKey(frame.FrameKey)) return false;
-            _atomRowEntryFramesByKey.Add(frame.FrameKey, frame);
-            int at = _atomRowEntryFrameOrder.Count;
-            while (at > 0 && _atomRowEntryFrameOrder[at - 1].Order > frame.Order) at--;
-            _atomRowEntryFrameOrder.Insert(at, frame);
-            return true;
+            var dry = _atomRegistryDryRun;
+            if (dry != null) return dry.Add("frame", frame.FrameKey);
+            if (_atomComposerRegistrySealed) throw new InvalidOperationException("原子注册表已封表：拒绝运行期登记入口帧「" + frame.FrameKey + "」（只经 Core/StructuredAbility_AtomRegistryManifest.cs 描述符登记）");
+            if (!_atomRowEntryFramesByKey.ContainsKey(frame.FrameKey))
+            {
+                _atomRowEntryFramesByKey.Add(frame.FrameKey, frame);
+                int at = _atomRowEntryFrameOrder.Count;
+                while (at > 0 && _atomRowEntryFrameOrder[at - 1].Order > frame.Order) at--;
+                _atomRowEntryFrameOrder.Insert(at, frame);
+                AtomRegistryNoteBootMember("frame", frame.FrameKey, at);
+                return true;
+            }
+            if (_atomComposerBooting) AtomRegistryBootDuplicate("frame", frame.FrameKey);
+            return false;
         }
 
         static string AtomComposerRegisteredKindList()
@@ -439,7 +488,21 @@ namespace RuleEngine
         /// 失败 why=原因（非成员）。纯读无副作用。</summary>
         internal static bool AtomComposerDecodeRowList(CardDef card, CardAbilitiesTruth.CardDto tc, int abilityIndex, string payloadCardId, string displayName, out List<AtomRowComposerRowPlan> steps, out string why)
         {
-            steps = new List<AtomRowComposerRowPlan>(); why = null;
+            bool ignoredUnifiedOnly;
+            return AtomComposerDecodeRowListCore(card, tc, abilityIndex, payloadCardId, displayName, false, out steps, out why, out ignoredUnifiedOnly);
+        }
+
+        /// <summary>M1-04：唯一通用正文帧（ThisCardPlayed）的通用接管路径解码：同一全局表、同一三态分派。目标适配器全表可用（纯形状识别/目标解算，新原子可复用既有 ta20_ca40_self 等选择器）；
+        /// 原子 handler 只询问来源模块声明 UnifiedBodyAtoms 的（内核原生核心 Heal/AddStats/AddTrait 与之后新增的通用原子；旧分族专用原子不参与，避免借旧原子意外扩面）。
+        /// usedUnifiedOnlyAtom=true 表示至少一行由「新通用原子」（UnifiedBodyAtoms 且非核心）命中——通用接管据此启动。纯读无副作用。</summary>
+        internal static bool AtomComposerDecodeRowListUnified(CardDef card, CardAbilitiesTruth.CardDto tc, int abilityIndex, string payloadCardId, string displayName, out List<AtomRowComposerRowPlan> steps, out string why, out bool usedUnifiedOnlyAtom)
+        {
+            return AtomComposerDecodeRowListCore(card, tc, abilityIndex, payloadCardId, displayName, true, out steps, out why, out usedUnifiedOnlyAtom);
+        }
+
+        static bool AtomComposerDecodeRowListCore(CardDef card, CardAbilitiesTruth.CardDto tc, int abilityIndex, string payloadCardId, string displayName, bool unifiedFilter, out List<AtomRowComposerRowPlan> steps, out string why, out bool usedUnifiedOnlyAtom)
+        {
+            steps = new List<AtomRowComposerRowPlan>(); why = null; usedUnifiedOnlyAtom = false;
             var ab = tc != null && tc.abilities != null && abilityIndex >= 0 && abilityIndex < tc.abilities.Length ? tc.abilities[abilityIndex] : null;
             if (ab == null || ab.logic == null) { why = "ability[" + abilityIndex + "] 结构异常"; return false; }
             var lgs = ab.logic;
@@ -448,7 +511,7 @@ namespace RuleEngine
                 var lg = lgs[li];
                 if (lg == null) { why = "logic[" + li + "] 为 null"; return false; }
                 var row = new AtomRowComposerRowPlan { AbilityIndex = abilityIndex, LogicIndex = li, Ca = lg.chosenAbility, Logic = lg, Modifiers = AtomRowModifiers.FromLogic(lg) };
-                // ① 目标规格：内置 ta30_chosen 最先；线 B/线 A 的适配器按注册先后排在其后。
+                // ① 目标规格：内置 ta30_chosen 最先；线 B/线 A 的适配器按注册先后排在其后。统一通用路径只问符合资格的适配器。
                 AtomRowTargetSpec spec = null; AtomRowTargetAdapter specAdapter = null;
                 for (int a = 0; a < _atomRowTargetAdapterOrder.Count; a++)
                 {
@@ -460,7 +523,7 @@ namespace RuleEngine
                 }
                 if (spec == null) { why = "logic[" + li + "] targetCriteria 非已注册目标形状（ta=" + (lg.targetCriteria != null ? lg.targetCriteria.targetsAffected : -1) + "；已注册适配器=" + AtomComposerRegisteredShapeList() + "）"; return false; }
                 row.Target = spec; row.TargetAdapter = specAdapter;
-                // ② 原子调用：三态分派（⛔ 内核不认识任何具体 Kind；新增原子只在各自模块注册 handler）。
+                // ② 原子调用：三态分派（⛔ 内核不认识任何具体 Kind；新增原子只在各自模块注册 handler）。统一通用路径只问符合资格的原子。
                 var dc = new AtomRowDecodeContext
                 {
                     Card = card, Truth = tc, Ability = ab, AbilityIndex = abilityIndex, LogicIndex = li,
@@ -470,6 +533,7 @@ namespace RuleEngine
                 for (int h = 0; h < _atomRowHandlerOrder.Count; h++)
                 {
                     var handler = _atomRowHandlerOrder[h];
+                    if (unifiedFilter && !AtomRegistryHandlerUnifiedEligible(handler)) continue;
                     string hw;
                     AtomRowDecodeOutcome oc = handler.TryDecodeRow(dc, row, out hw);
                     if (oc == AtomRowDecodeOutcome.NotMine) continue;
@@ -482,6 +546,7 @@ namespace RuleEngine
                     return false;
                 }
                 if (row.Payload == null) { why = "logic[" + li + "] 原子 handler " + chosenHandler.Kind + " 接受但未产出载荷"; return false; }
+                if (unifiedFilter && AtomRegistryHandlerUnifiedNew(chosenHandler)) usedUnifiedOnlyAtom = true;
                 row.Handler = chosenHandler; row.Kind = chosenHandler.Kind;
                 steps.Add(row);
             }
@@ -635,18 +700,19 @@ namespace RuleEngine
             if (req == null || req.Ctx == null || plan == null || plan.Steps == null) return false;
             var ctx = req.Ctx;
             int n = plan.Steps.Count;
-            _atomRowComposerRuns++;
+            // M1-02：唯一执行上下文——runs+1 与 castToken 由内核台账统一分配（通道 kernel.v23，历史前缀 atomv23 逐字不变）。
+            var run = AtomExecLedger.BeginRun(AtomExecChannels.Kernel, plan.CardId);
             string sourceName = string.IsNullOrEmpty(req.Card != null ? req.Card.Name : null) ? plan.CardId : req.Card.Name;
             string byRoot = "原子引擎[" + AtomRowComposerName + "]·" + plan.CardId;
             // 每次施放一个新来源令牌（同 v7/v21 口径：仅作 TsbApplyAddStats 的 Src 标签；不新造到期器/存储）。
-            string castToken = "atomv23:" + plan.CardId + "#" + (++_atomRowComposerCastSeq);
+            string castToken = run.CastToken;
             int totalHits = 0;
             for (int i = 0; i < n; i++)
             {
                 var st = plan.Steps[i];
                 if (st == null || st.Handler == null) return false;   // 编译期已绑定；到不了
                 var targets = resolved != null && i < resolved.Length && resolved[i] != null ? resolved[i] : new List<UnitState>();
-                _atomRowComposerSteps++;
+                string atomKind = run.Step(AtomExecAtomKindOf(st));
                 string by = byRoot + "·step" + i;
                 var ec = new AtomRowExecuteContext
                 {
@@ -654,71 +720,64 @@ namespace RuleEngine
                     SourceName = sourceName, CastToken = castToken, Frame = plan.Frame, Binding = plan.Binding,
                 };
                 int stepHits = st.Handler.ExecuteRow(ec);
+                run.StepDone(atomKind, stepHits);
                 totalHits += stepHits;
             }
             fired = totalHits;
-            _atomRowComposerHits += totalHits;
-            if (totalHits == 0) _atomRowComposerDeclined++;
+            run.Finish(totalHits);
             ctx.Log(byRoot + "·tactic：v23 通用行序列组合结算完成 " + n + " 步（按 truth 行序逐行调用原子；fired=" + fired + " " + AtomRowComposerCountersText() + "）；计数[" + AtomRowComposerCountersText() + "]");
             return true;
         }
 
-        // ── 独立计数（原 V23 字段/口径/Reset 原样；handler 与调度器同属 RuleCore partial 直接读写）────────────────────────
-        static int _atomRowComposerRuns;
-        static int _atomRowComposerSteps;
-        static int _atomRowComposerHits;
-        static int _atomRowComposerDeclined;
-        static int _atomRowComposerDriftRejects;
-        static int _atomRowComposerHealCalls;
-        static int _atomRowComposerHealActual;
-        static int _atomRowComposerStatHits;
-        static int _atomRowComposerTraitHits;
-        static int _atomRowComposerCastSeq;
-        static readonly HashSet<string> _atomRowComposerDriftNoted = new HashSet<string>(StringComparer.Ordinal);
+        // ── 内核计数 = 台账通道 kernel.v23 的只读兼容投影（M1-02：不再有静态计数字段；旧 9 个 ForTest 名字/口径/Reset 原样）──────────
+        //   扩展槽：healCalls / healActual / statHits / traitHits（BuiltinAtoms 逐步累加，见 StructuredAbility_AtomComposer_BuiltinAtoms.cs）。
+        internal const string AtomExecKernelExtraHealCalls = "healCalls";
+        internal const string AtomExecKernelExtraHealActual = "healActual";
+        internal const string AtomExecKernelExtraStatHits = "statHits";
+        internal const string AtomExecKernelExtraTraitHits = "traitHits";
 
-        public static int StructuredAtomRowComposerRunsForTest { get { return _atomRowComposerRuns; } }
-        public static int StructuredAtomRowComposerStepsForTest { get { return _atomRowComposerSteps; } }
-        public static int StructuredAtomRowComposerHitsForTest { get { return _atomRowComposerHits; } }
-        public static int StructuredAtomRowComposerDeclinedForTest { get { return _atomRowComposerDeclined; } }
-        public static int StructuredAtomRowComposerDriftForTest { get { return _atomRowComposerDriftRejects; } }
-        public static int StructuredAtomRowComposerHealsForTest { get { return _atomRowComposerHealCalls; } }
-        public static int StructuredAtomRowComposerHealActualForTest { get { return _atomRowComposerHealActual; } }
-        public static int StructuredAtomRowComposerStatHitsForTest { get { return _atomRowComposerStatHits; } }
-        public static int StructuredAtomRowComposerTraitHitsForTest { get { return _atomRowComposerTraitHits; } }
+        internal static AtomExecChannel AtomExecKernel { get { return AtomExecLedger.Kernel; } }
+
+        /// <summary>一步的原子名：优先 row.Kind（编译期绑定 handler 时写入），否则 handler.Kind；都没写时用 "?"。</summary>
+        internal static string AtomExecAtomKindOf(AtomRowComposerRowPlan st)
+        {
+            if (st == null) return "?";
+            if (!string.IsNullOrEmpty(st.Kind)) return st.Kind;
+            if (st.Handler != null && !string.IsNullOrEmpty(st.Handler.Kind)) return st.Handler.Kind;
+            return "?";
+        }
+
+        public static int StructuredAtomRowComposerRunsForTest { get { return AtomExecKernel.Runs; } }
+        public static int StructuredAtomRowComposerStepsForTest { get { return AtomExecKernel.Steps; } }
+        public static int StructuredAtomRowComposerHitsForTest { get { return AtomExecKernel.Hits; } }
+        public static int StructuredAtomRowComposerDeclinedForTest { get { return AtomExecKernel.Declined; } }
+        public static int StructuredAtomRowComposerDriftForTest { get { return AtomExecKernel.Drift; } }
+        public static int StructuredAtomRowComposerHealsForTest { get { return AtomExecKernel.Extra(AtomExecKernelExtraHealCalls); } }
+        public static int StructuredAtomRowComposerHealActualForTest { get { return AtomExecKernel.Extra(AtomExecKernelExtraHealActual); } }
+        public static int StructuredAtomRowComposerStatHitsForTest { get { return AtomExecKernel.Extra(AtomExecKernelExtraStatHits); } }
+        public static int StructuredAtomRowComposerTraitHitsForTest { get { return AtomExecKernel.Extra(AtomExecKernelExtraTraitHits); } }
         public static void ResetStructuredAtomRowComposerForTest()
         {
-            _atomRowComposerRuns = 0; _atomRowComposerSteps = 0; _atomRowComposerHits = 0; _atomRowComposerDeclined = 0; _atomRowComposerDriftRejects = 0;
-            _atomRowComposerHealCalls = 0; _atomRowComposerHealActual = 0; _atomRowComposerStatHits = 0; _atomRowComposerTraitHits = 0; _atomRowComposerCastSeq = 0;
-            _atomRowComposerDriftNoted.Clear();
-            ResetLineAManaBuffCounters();   // 🆕 会话509：本原子独立计数随内核 Reset 一并归零（旧 9 字段口径逐字不变）
-            ResetLineACreateFixedCounters();   // 🆕 会话510：LineA.CreateFixed 独立计数随内核 Reset 一并归零（旧 9 字段口径逐字不变）
-            ResetLineARecallCounters();   // 🆕 会话511：LineA.Recall 独立计数随内核 Reset 一并归零（旧 9 字段口径逐字不变）
-            ResetLineAAutoPlayCounters();   // 🆕 会话511：LineA.AutoPlayFromHand 独立计数随内核 Reset 一并归零（旧 9 字段口径逐字不变）
-            ResetLineAReanimateCounters();   // 🆕 会话511：LineA.Reanimate 独立计数随内核 Reset 一并归零（旧 9 字段口径逐字不变）
-            ResetTacticSelfBuffCounters();   // 会话512 buffself：TacticSelfBuff 独立计数随内核 Reset 一并归零
-            ResetLineASummonVariantCounters();   // 会话512 summonbuff：LineA.SummonFixed/LineA.VfxOnly 独立计数随内核 Reset 一并归零
-            ResetLineADrawExpandedCounters();   // 会话512 draw2：LineA.DrawExpanded 独立计数随内核 Reset 一并归零
-            ResetTacticUtilityBulkCounters();   // 会话513 healmana：TacticUtility 独立计数随内核 Reset 一并归零
-            ResetTacticDamageBulkCounters();   // 会话513 damage2：TacticDamageBulk 独立计数随内核 Reset 一并归零
-            ResetBuffOthersBulkCounters();   // 会话513 buffothers2：BuffOthers2 独立计数随内核 Reset 一并归零
-            ResetBuffOthers3Counters();   // 会话515 buffothers3：BuffOthers3 独立计数随内核 Reset 一并归零
-            ResetTacticAtomMixCounters();   // 会话514 damage2b：TacticAtomMix 独立计数随内核 Reset 一并归零
-            ResetTacticCostChangeCounters();   // 会话514 costchange：TacticCostChange 独立计数随内核 Reset 一并归零
-            ResetTacticDrawNextCounters();   // 会话516 draw_next：TacticDrawNext 独立计数随内核 Reset 一并归零
-            ResetTacticDamageNextCounters();   // 会话516 damage_next：TacticDamageNext 独立计数随内核 Reset 一并归零
-            ResetAtomFollowUp410Counters();   // 会话516 eventctx_exec：follow-up410 票据泵独立计数随内核 Reset 一并归零
+            // 内核自有通道（kernel.v23：runs/steps/hits/declined/drift/castSeq + 扩展槽 + 去重集 + 逐原子表）归零。
+            AtomExecLedger.Reset(AtomExecChannels.Kernel);
+            // M1-01：不再写死 17 项归零——遍历只读描述符表，调用每个模块的重置委托（Reset=null 的模块不持有需归零的计数）。
+            var manifest = _atomRegistryManifest;
+            for (int i = 0; i < manifest.Length; i++)
+            {
+                var d = manifest[i];
+                if (d != null && d.Reset != null) d.Reset();
+            }
         }
         static string AtomRowComposerCountersText()
         {
-            return "runs=" + _atomRowComposerRuns + " steps=" + _atomRowComposerSteps + " hits=" + _atomRowComposerHits + " declined=" + _atomRowComposerDeclined + " drift=" + _atomRowComposerDriftRejects
-                + " heals=" + _atomRowComposerHealCalls + " healActual=" + _atomRowComposerHealActual + " statHits=" + _atomRowComposerStatHits + " traitHits=" + _atomRowComposerTraitHits;
+            var ch = AtomExecKernel;
+            return "runs=" + ch.Runs + " steps=" + ch.Steps + " hits=" + ch.Hits + " declined=" + ch.Declined + " drift=" + ch.Drift
+                + " heals=" + ch.Extra(AtomExecKernelExtraHealCalls) + " healActual=" + ch.Extra(AtomExecKernelExtraHealActual) + " statHits=" + ch.Extra(AtomExecKernelExtraStatHits) + " traitHits=" + ch.Extra(AtomExecKernelExtraTraitHits);
         }
         /// <summary>整卡拒认记账：同卡同因只记一次 Drift（重复编译失败不重复累加），并只出一次 Warning。</summary>
         static void AtomRowComposerNoteDrift(string cardId, string why)
         {
-            string key = (cardId ?? "?") + "|" + (why ?? "?");
-            if (!_atomRowComposerDriftNoted.Add(key)) return;
-            _atomRowComposerDriftRejects++;
+            if (!AtomExecKernel.NoteDrift(cardId, why)) return;
             UnityEngine.Debug.LogWarning("[B520ATOMROWC] 原子引擎 v23 " + AtomLaneRowComposer + " 「" + (cardId ?? "?") + "」拒认（" + why + "）⇒ 整卡回落旧路（⛔ 不半执行、不计 runs/steps、不掷随机、不改状态）。");
         }
 

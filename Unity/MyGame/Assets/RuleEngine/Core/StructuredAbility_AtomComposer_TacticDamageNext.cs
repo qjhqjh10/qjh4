@@ -63,37 +63,38 @@ namespace RuleEngine
         }
 
         // ── 独立计数（只经本文件读写；不触碰内核/旧 lane/damage2 帧计数）──────────────────────────────────────────
-        static int _tacticDamageNextRuns, _tacticDamageNextSteps, _tacticDamageNextHits, _tacticDamageNextDeclined, _tacticDamageNextDriftRejects, _tacticDamageNextCastSeq, _tacticDamageNextHandScaledRows, _tacticDamageNextStunRows, _tacticDamageNextHurtCalls, _tacticDamageNextStunCalls;
-        static readonly HashSet<string> _tacticDamageNextDriftNoted = new HashSet<string>(StringComparer.Ordinal);
+        // M1-02：计数/令牌/去重全部落在内核台账通道（Id=AtomExecChannels.TacticDamageNext；历史令牌前缀 atomtdn 由描述符声明）；旧名只是只读兼容投影。
+        static AtomExecChannel TacticDamageNextLedger { get { return AtomExecLedger.Channel(AtomExecChannels.TacticDamageNext); } }
+        internal const string TacticDamageNextExtraHandScaledRows = "handScaledRows";
+        internal const string TacticDamageNextExtraStunRows = "stunRows";
+        internal const string TacticDamageNextExtraHurtCalls = "hurtCalls";
+        internal const string TacticDamageNextExtraStunCalls = "stunCalls";
 
-        public static int StructuredTacticDamageNextRunsForTest { get { return _tacticDamageNextRuns; } }
-        public static int StructuredTacticDamageNextStepsForTest { get { return _tacticDamageNextSteps; } }
-        public static int StructuredTacticDamageNextHitsForTest { get { return _tacticDamageNextHits; } }
-        public static int StructuredTacticDamageNextDeclinedForTest { get { return _tacticDamageNextDeclined; } }
-        public static int StructuredTacticDamageNextDriftRejectsForTest { get { return _tacticDamageNextDriftRejects; } }
-        public static int StructuredTacticDamageNextHandScaledRowsForTest { get { return _tacticDamageNextHandScaledRows; } }
-        public static int StructuredTacticDamageNextStunRowsForTest { get { return _tacticDamageNextStunRows; } }
-        public static int StructuredTacticDamageNextHurtCallsForTest { get { return _tacticDamageNextHurtCalls; } }
-        public static int StructuredTacticDamageNextStunCallsForTest { get { return _tacticDamageNextStunCalls; } }
+        public static int StructuredTacticDamageNextRunsForTest { get { return TacticDamageNextLedger.Runs; } }
+        public static int StructuredTacticDamageNextStepsForTest { get { return TacticDamageNextLedger.Steps; } }
+        public static int StructuredTacticDamageNextHitsForTest { get { return TacticDamageNextLedger.Hits; } }
+        public static int StructuredTacticDamageNextDeclinedForTest { get { return TacticDamageNextLedger.Declined; } }
+        public static int StructuredTacticDamageNextDriftRejectsForTest { get { return TacticDamageNextLedger.Drift; } }
+        public static int StructuredTacticDamageNextHandScaledRowsForTest { get { return TacticDamageNextLedger.Extra(TacticDamageNextExtraHandScaledRows); } }
+        public static int StructuredTacticDamageNextStunRowsForTest { get { return TacticDamageNextLedger.Extra(TacticDamageNextExtraStunRows); } }
+        public static int StructuredTacticDamageNextHurtCallsForTest { get { return TacticDamageNextLedger.Extra(TacticDamageNextExtraHurtCalls); } }
+        public static int StructuredTacticDamageNextStunCallsForTest { get { return TacticDamageNextLedger.Extra(TacticDamageNextExtraStunCalls); } }
         public static void ResetStructuredTacticDamageNextForTest() { ResetTacticDamageNextCounters(); }
 
         internal static void ResetTacticDamageNextCounters()
         {
-            _tacticDamageNextRuns = _tacticDamageNextSteps = _tacticDamageNextHits = _tacticDamageNextDeclined = _tacticDamageNextDriftRejects = _tacticDamageNextCastSeq = 0;
-            _tacticDamageNextHandScaledRows = _tacticDamageNextStunRows = _tacticDamageNextHurtCalls = _tacticDamageNextStunCalls = 0;
-            _tacticDamageNextDriftNoted.Clear();
+            TacticDamageNextLedger.Reset();
         }
         static void TacticDamageNextNoteDrift(string cardId, string why)
         {
-            string key = (cardId ?? "?") + "|" + (why ?? "?");
-            if (!_tacticDamageNextDriftNoted.Add(key)) return;
-            _tacticDamageNextDriftRejects++;
+            if (!TacticDamageNextLedger.NoteDrift(cardId, why)) return;
             UnityEngine.Debug.LogWarning("[B569DMGN] 原子引擎 " + TacticDamageNextFrameKey + " 「" + (cardId ?? "?") + "」拒认（" + why + "）⇒ 整卡回落旧路（⛔ 不半执行、不计 runs/steps、不改状态）。");
         }
         static string TacticDamageNextCountersText()
         {
-            return "runs=" + _tacticDamageNextRuns + " steps=" + _tacticDamageNextSteps + " hits=" + _tacticDamageNextHits + " declined=" + _tacticDamageNextDeclined + " drift=" + _tacticDamageNextDriftRejects
-                + " handScaledRows=" + _tacticDamageNextHandScaledRows + " stunRows=" + _tacticDamageNextStunRows + " hurtCalls=" + _tacticDamageNextHurtCalls + " stunCalls=" + _tacticDamageNextStunCalls;
+            var ch = TacticDamageNextLedger;
+            return "runs=" + ch.Runs + " steps=" + ch.Steps + " hits=" + ch.Hits + " declined=" + ch.Declined + " drift=" + ch.Drift
+                + " handScaledRows=" + ch.Extra(TacticDamageNextExtraHandScaledRows) + " stunRows=" + ch.Extra(TacticDamageNextExtraStunRows) + " hurtCalls=" + ch.Extra(TacticDamageNextExtraHurtCalls) + " stunCalls=" + ch.Extra(TacticDamageNextExtraStunCalls);
         }
 
         /// <summary>内核接线（仅由 AtomComposerEnsureKernel 在 RegisterRowComposerTacticAtomMix 之后调用一次）：只注册本帧（Order=130，战术正文帧链末位之后）。</summary>
@@ -231,7 +232,7 @@ namespace RuleEngine
             {
                 var p = (TacticDamageNextHandScaledPayload)ec.Step.Payload;
                 var ctx = ec.Ctx; var targets = ec.Targets; string by = ec.By;
-                _tacticDamageNextHandScaledRows++;
+                TacticDamageNextLedger.AddExtra(TacticDamageNextExtraHandScaledRows, 1);
                 CardDef.ConditionSpec ms; string gap = null; int? cnt = null;
                 if (ec.Card != null && ec.Card.TryGetCondition(0, ec.Step.LogicIndex, "mult", out ms) && ms != null && ms.MultiplierSet != null && !ms.Exclude)
                     cnt = CountEval.CountTargets(ctx, ec.Owner, ms.MultiplierSet, ms.Condition, null, out gap);
@@ -255,7 +256,7 @@ namespace RuleEngine
                         continue;
                     }
                     int hp0 = t.Health, mhp0 = t.MaxHealth;
-                    _tacticDamageNextHurtCalls++;
+                    TacticDamageNextLedger.AddExtra(TacticDamageNextExtraHurtCalls, 1);
                     Hurt(ctx, t, amount, by + "·伤害", actingCard: null, deathType: DeathTypeOfSource(ctx, p.DamageType), kind: DamageKind.Spell);
                     stepHits++;
                     ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca10 vo80 动态伤害 " + amount + " 点 Normal（min" + p.Min + "+max" + p.Max + "×敌方手牌" + cnt.Value + "）⇒ 唯一原语 Hurt(actingCard=null, kind=Spell) HP " + hp0 + "/" + mhp0 + "→" + t.Health + "/" + t.MaxHealth + (t.IsAlive ? "" : " ☠") + "（存活 " + (t.IsAlive ? 1 : 0) + "）");
@@ -285,14 +286,14 @@ namespace RuleEngine
             {
                 var p = (TacticDamageNextStunPayload)ec.Step.Payload;
                 var ctx = ec.Ctx; var targets = ec.Targets; string by = ec.By; string source = ec.SourceName;
-                _tacticDamageNextStunRows++;
+                TacticDamageNextLedger.AddExtra(TacticDamageNextExtraStunRows, 1);
                 int stepHits = 0;
                 for (int k = 0; k < targets.Count; k++)
                 {
                     var t = targets[k];
                     if (t == null) continue;
                     bool already = t.Has(KeywordTable.Stun);
-                    _tacticDamageNextStunCalls++;
+                    TacticDamageNextLedger.AddExtra(TacticDamageNextExtraStunCalls, 1);
                     bool ok = CtlStunOne(ctx, t, by, source);
                     if (ok) stepHits++;
                     ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca130 Stun（TacticDamageNext.StunDormant · " + (ec.Step.TargetShape ?? "?") + " · fm=" + p.FurtherMultiplier + " · 休眠残块只入闸不施加 damage=" + p.DormantFixedDamage + " buff=" + p.DormantStunBuff + "）⇒ 唯一原语 CtlStunOne " + (ok ? "返回真：已施加/重施加" : "返回假（非单位/不在场/unstunnable 免疫等）") + "（施加前已眩晕 " + (already ? 1 : 0) + "）");
@@ -446,9 +447,11 @@ namespace RuleEngine
                 if (card.SpellType != 0) { why = "runtime SpellType=" + card.SpellType + "≠0（只收普通战术 spellType0； Defence210/Other90/260 等另族不归本帧）"; return false; }
                 string gw = TacticDamageNextCardGateWhy(tc);
                 if (gw != null) { why = gw; return false; }
-                string lw = TacticAtomMixLegacyOwnerWhy(card);
+                // M1-03：集中守卫（第一道=原 TacticAtomMixLegacyOwnerWhy 同表同串；第二道=StructuredDamageHeal 旧文案）。
+                string lw = AtomLegacyOwnerGuard.Why(AtomLegacyOwnerScope.TacticAtomMix, card);
                 if (lw != null) { why = lw; return false; }
-                if (StructuredDamageHealOwnsTacticCard(card)) { why = "旧结构化 DamageHeal 战术 owner 优先（让回旧 lane）"; return false; }
+                string dh = AtomLegacyOwnerGuard.Why(AtomLegacyOwnerScope.DamageHealYield, card);
+                if (dh != null) { why = dh; return false; }
                 var ab = tc.abilities[0];
                 var lgs = ab.logic;
                 var steps = new List<AtomRowComposerRowPlan>(lgs.Length);
@@ -508,28 +511,29 @@ namespace RuleEngine
                 if (req == null || req.Ctx == null || plan == null || plan.Steps == null) return false;
                 var ctx = req.Ctx;
                 int n = plan.Steps.Count;
-                _tacticDamageNextRuns++;
+                var run = AtomExecLedger.BeginRun(AtomExecChannels.TacticDamageNext, plan.CardId);
                 string sourceName = string.IsNullOrEmpty(req.Card != null ? req.Card.Name : null) ? plan.CardId : req.Card.Name;
                 string byRoot = TacticDamageNextLogRoot + "·" + plan.CardId;
-                string castToken = "atomtdn:" + plan.CardId + "#" + (++_tacticDamageNextCastSeq);
+                string castToken = run.CastToken;
                 int totalHits = 0;
                 for (int i = 0; i < n; i++)
                 {
                     var st = plan.Steps[i];
                     if (st == null || st.Handler == null) return false;
                     var targets = resolved != null && i < resolved.Length && resolved[i] != null ? resolved[i] : new List<UnitState>();
-                    _tacticDamageNextSteps++;
+                    string atomKind = run.Step(AtomExecAtomKindOf(st));
                     string by = byRoot + "·step" + i;
                     var ec = new AtomRowExecuteContext
                     {
                         Ctx = ctx, Owner = req.Owner, Card = req.Card, Plan = plan, Step = st, StepIndex = i, Targets = targets, By = by, ByRoot = byRoot,
                         SourceName = sourceName, CastToken = castToken, Frame = plan.Frame, Binding = plan.Binding,
                     };
-                    totalHits += st.Handler.ExecuteRow(ec);
+                    int stepHits = st.Handler.ExecuteRow(ec);
+                    run.StepDone(atomKind, stepHits);
+                    totalHits += stepHits;
                 }
                 fired = totalHits;
-                _tacticDamageNextHits += totalHits;
-                if (totalHits == 0) _tacticDamageNextDeclined++;
+                run.Finish(totalHits);
                 ctx.Log(byRoot + "·tactic：" + TacticDamageNextFrameKey + " 普通战术 trigger0 整卡闭合结算完成 " + n + " 步（逐行委托既有唯一原语；fired=" + fired + "）；计数[" + TacticDamageNextCountersText() + "]");
                 return true;
             }

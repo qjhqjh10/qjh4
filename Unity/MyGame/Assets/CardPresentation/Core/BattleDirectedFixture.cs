@@ -366,6 +366,19 @@ public static partial class BattleDirectedFixture
             case "ATOM_S516_B_UM62": yield return RunS516BUm62(drv); break;
             case "ATOM_S516_B_GOF53_LIMITED": yield return RunS516BGof53Limited(drv); break;
             case "ATOM_S516_B_SOR61_LIMITED": yield return RunS516BSor61Limited(drv); break;
+            // 会话517 · Wave2 · L2-W2 · Draw / Damage+Stun / CardEffect-self 三试点 Player L2 定向夹具（只追加；实现在 BattleDirectedFixture_S517.cs）
+            case "ATOM_S517_DRAW_ASH53": yield return RunS517DrawAsh53(drv); break;
+            case "ATOM_S517_DRAW_DCBD": yield return RunS517DrawDcbd(drv); break;
+            case "ATOM_S517_DRAW_SOR58": yield return RunS517DrawSor58(drv); break;
+            case "ATOM_S517_DRAW_SOR58_NOCAND": yield return RunS517DrawSor58NoCand(drv); break;
+            case "ATOM_S517_DRAW_C4FF": yield return RunS517DrawC4ff(drv); break;
+            case "ATOM_S517_DMG_GSC59": yield return RunS517DmgGsc59(drv); break;
+            case "ATOM_S517_DMG_GOF30": yield return RunS517DmgGof30(drv); break;
+            case "ATOM_S517_SELF_BT1_HEALTH3": yield return RunS517SelfHealth3(drv); break;
+            case "ATOM_S517_SELF_BT3_STEALTH": yield return RunS517SelfStealth(drv); break;
+            case "ATOM_S517_SELF_BT3_VANGUARD": yield return RunS517SelfVanguard(drv); break;
+            case "ATOM_S517_SELF_BT1_EOT_MELEE2": yield return RunS517SelfEotMelee2(drv); break;
+            case "ATOM_S517_SELF_BT1_PTS_RANGE2": yield return RunS517SelfPtsRange2(drv); break;
             default: E("unknown fixture=\"" + raw + "\" ⇒ 什么都不做 (TEST-ONLY)"); yield break;
         }
         L("END fixture=" + fx + " turn=" + ctx.Turn + " active=" + ctx.Active + " over=" + ctx.IsOver + " winner=" + ctx.Winner);

@@ -1,0 +1,192 @@
+{
+ "id": "r5_am53_artillery_strike",
+ "title": "R5 随机/域序：AM53 Artillery Strike — maxTargets=2 随机裁剪（有放回？）+ 3-5 伤害区间是每目标各掷还是同值打全部",
+ "question": "R5",
+ "purpose": "单行 ca10：dmg 3-5(vo90,type5) 打 ta10 maxTargets=2 的随机敌人。重复 N=24 个全新进程试次，记录每次 B→S_end 的敌方受伤对象集合与各自伤害量：① 两名中选是否总是不同对象（无放回裁剪）还是可能重复命中同一对象（有放回/多次抽取）② 两个中选受伤量是否总和为同一掷骰值（同值打全部）还是各自独立；③ 支持集里出现的对象对与伤害值频数。不能控种子，只做支持集/频数描述。",
+ "cards": [
+  {
+   "id": "AM53",
+   "name": "Artillery Strike",
+   "role": "cast",
+   "note": "AstraMilitarum Spell cost4 targeted=0；单行 ca10 dmg min3 max5 vo90 type5，ta10 maxTargets=2 enemyUnits includeHero includeMinions includeRemnants"
+  },
+  {
+   "id": "BL26",
+   "name": "Obliterator",
+   "role": "enemy_target_tank_A",
+   "note": "BlackLegion Infantry 8/6/8 hp8 armour0 关键词[] 无 ability（白板）；受3-5后hp 5/4/3 存活可读精确伤害"
+  },
+  {
+   "id": "TAU30",
+   "name": "Sky Ray Gunship",
+   "role": "enemy_target_tank_B",
+   "note": "TauEmpire Vehicle hp8 armour0；仅 Long Range（进攻向）；无 ability；受3-5存活"
+  },
+  {
+   "id": "AM33",
+   "name": "Basilisk",
+   "role": "enemy_target_tank_C",
+   "note": "AstraMilitarum Vehicle hp8 armour0；Long Range/Blast 3（进攻向）；无 ability；受3-5存活"
+  }
+ ],
+ "truth_rows": [
+  {
+   "card": "AM53",
+   "ability_index": 0,
+   "logic_index": 0,
+   "trigger": 0,
+   "chosen_ability": 10,
+   "source": "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json cards[id=AM53].abilities[0].logic[0]",
+   "raw_fields": {
+    "chosenAbility": 10,
+    "targetCriteria": {
+     "targetsAffected": 10,
+     "enemyUnits": 1,
+     "includeHero": 1,
+     "includeMinions": 1,
+     "includeRemnants": 1,
+     "conditionsFilter": 220,
+     "excludeCondition": 1,
+     "maxTargets": 2
+    },
+    "damage": {
+     "minDamage": 3,
+     "maxDamage": 5,
+     "damageType": 5,
+     "valueOptions": 90
+    }
+   },
+   "note": "cards_engine: abilityDamage=[{ab0,lg0,min3,max5,opt90,type5}]；unitConditions role=target cond220 dealtKillDmg ex1；targetsAffected=10 无 traitsFilter/keywordFilter → 全部敌人（含督军、随从、残骸）中随机至多2？/恰2？由实读判定"
+  },
+  {
+   "card": "AM53",
+   "source": "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_engine.json AM53.triggerAbilityIndices / abilityTargetCriteria / abilityDamage / abilityMultipliers(fm[0]) / unitConditions",
+   "note": "候选池始终含敌方督军（includeHero=1）；若自然盘面已有敌方单位也进池 → 按 B 的候选池分组统计"
+  }
+ ],
+ "anchors": [
+  "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json cards[id=AM53].abilities[0].logic[0]",
+  "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_engine.json AM53.*",
+  "d:/2/tools/decomp_full/AbilityLogic__GetTargets.c（Ghidra 行1258 附近调用 BattleManager__GetRandomInt，随后行1266 List__RemoveAt——静态提示随机裁剪很可能是「抽出后移除」的无放回；需本场景读数坐实）",
+  "d:/2/tools/decomp_full/AbilityLogic__PlayAbility.c（ca10 取值 GetValueFromCriteria/damage vo90 随机区间；对目标表一次 DealMultiDamage）",
+  "_tmp_view/s517_agents/O_ops/ops_canonical.tsv ca10 行：对目标表一次DealMultiDamage(同值打全部目标)",
+  "_tmp_view/s517_agents/R_oracle/对拍合同.md §2.3 随机口径"
+ ],
+ "randomness": {
+  "stochastic": true,
+  "kind": "random_target_cull + random_damage_range",
+  "seed_controllable": false,
+  "default_repeat": 24,
+  "notes": "原版 EnvOracle/AgentBridge 全部 op 无 seed 读写（observable_fields.tsv rng.seed=n）⇒ 每次全新进程起点由原版时钟随机决定，本工具不能固定种子；N=24 只够探支持集/频数描述，不够声称分布相等（p≈0.5 半宽0.1 约需96/端）。单次结果不同不判错。"
+ },
+ "confounders": [
+  "原版练习局起点随机：有时 turn1 敌方空场，有时 turn2 敌方已有自然单位/已受伤 → 随机候选池大小与成员每次可能不同；工具按每次 B 的池分组输出支持集/频数，跨池不合并比例",
+  "敌方督军也在候选池（includeHero=1）：它的基础 hp 随起点不同（如30/29/33），读数看 B→S 差值而非绝对值",
+  "伤害类型 type5 与护甲/减伤的交互未知：我方加入的三只 hp8 均 armour0、无减伤关键词；若自然敌方单位有护甲/护卫等可能改变读数，优先读干净池试次",
+  "excludeCondition=1 cond220(dealtKillDmg) 仅排除已造成击杀的（预检）；本场景一次性结算，不影响候选池初始大小",
+  "若两目标都存活，伤害量直接=hp下降值；若某目标被击杀（自然低血单位），只能读到下界，按退出/死亡归类"
+ ],
+ "observable_fields": [
+  "players.foe.warlord.hp 差分（是否被击中及伤害3/4/5）",
+  "board.foe[] 每个 raw 的 hp 多重集 from→to；我们三只 BL26/TAU30/AM33（实例 vars.units_added[0..2]）均可读精确伤害",
+  "board.own.* 与双方 mana（出牌方付4费：mana_unused −4；敌方不应变化）",
+  "每试次 B 的候选池（foe warlord hp + foe 全部单位 raw/hp）"
+ ],
+ "defaults": {
+  "repeat": 24,
+  "timeout_s": 260,
+  "settle_ms": 700
+ },
+ "steps": [
+  {
+   "do": "ensure_battle"
+  },
+  {
+   "do": "add_unit",
+   "id": "BL26",
+   "player": false,
+   "wait_ms": 1100
+  },
+  {
+   "do": "add_unit",
+   "id": "TAU30",
+   "player": false,
+   "wait_ms": 1100
+  },
+  {
+   "do": "add_unit",
+   "id": "AM33",
+   "player": false,
+   "wait_ms": 1100
+  },
+  {
+   "do": "add_hand",
+   "ids": [
+    "AM53"
+   ]
+  },
+  {
+   "do": "ensure_mana",
+   "need": 4
+  },
+  {
+   "do": "capture",
+   "label": "B",
+   "role": "baseline",
+   "stable_ms": 1600
+  },
+  {
+   "do": "play_card",
+   "raw": "AM53",
+   "via": "act"
+  },
+  {
+   "do": "capture",
+   "label": "S_end",
+   "role": "end",
+   "stable_ms": 2800
+  }
+ ],
+ "expected_readings": {
+  "B": {
+   "board_foe_ours": {
+    "BL26": "hp8 armour0",
+    "TAU30": "hp8 armour0",
+    "AM33": "hp8 armour0"
+   },
+   "natural_extra": "可能有，按实测记"
+  },
+  "S_end_each_trial": {
+   "picked_targets": "恰好 0、1 或 2 个敌方对象 hp 下降；命中量 ∈ {3,4,5}（若两目标均受伤且量相等 → 同一掷骰值打全部；若量可不等 → 每目标各掷）",
+   "sum_rule_not_assumed": "总伤害不是固定量：命中数×伤害值，按读数记"
+  },
+  "question_1_without_replacement": {
+   "signature": "每个试次受损对象集合大小恒为2（池≥2时）且不出现同一对象单次掉 6–10（即被选中两次）；支持集是候选池的二元子集",
+   "frequency_hint": "若均匀无放回，固定池4对象(督军+3只)时6种对象对各约 N/6；N=24 每对期望4次，可能有个别对未出现，只能报「已见支持集」"
+  },
+  "question_1_with_replacement_or_dup": {
+   "signature": "出现同一对象单次掉 2×D（如6、8、10）或只伤1个对象且伤害为2D、或受损对象数恒<2",
+   "note": "命中量若看到6/8/10 立刻说明可重复命中同一目标（有放回/两次抽取）"
+  },
+  "question_2_shared_roll": {
+   "signature": "两目标受伤且量总相等（如都4）",
+   "note": "支持 {（同值D,D)}；但若两次独立掷骰也可能碰巧相等（概率1/3），需看是否出现不等对"
+  },
+  "question_2_independent_rolls": {
+   "signature": "两目标受伤且量不等（如3与5）出现"
+  },
+  "command_note": "默认 repeat=24；可 --repeat 30 或分次 --resume 续跑；可先 --repeat 4 冒烟看流程"
+ },
+ "how_to_read": [
+  "先跑 1 次试跑：summary.status=completed，B/S_end stable；若 play_card 报 no_legal_action 或 foe 无变化看 raw_events",
+  "全量：python -I -X utf8 tools/wf_oracle_run.py --scenario scenarios/r5_am53_artillery_strike.json --out runs/r5_am53_artillery_strike（默认24进程；每个约1.5-2分钟）",
+  "汇总：python -I -X utf8 tools/wf_battle_diff.py --mode random --runs-a runs/r5_am53_artillery_strike [--json]",
+  "读输出：按 pool 分组；每个 outcome 行形如 foe: hero_hp 30→26(-4); BL26 [8]→[8] ... → 列出「受伤对象对 + 各自伤害」",
+  "Q1 无放回判据：所有 outcome 中受伤对象数≤2且无单对象一次掉>5；同对象掉6-10出现即有重复命中",
+  "Q2 同值/独立：看同一 outcome 内两对象伤害值是否恒相等；若样本里从未出现不等且N≥24，写「未检出不等（符合同值打全部）」，不写已证明；若出现不等即独立掷骰",
+  "只用支持集/频数描述；不要因单次目标不同判产品错"
+ ],
+ "command": "python -I -X utf8 tools/wf_oracle_run.py --scenario scenarios/r5_am53_artillery_strike.json --out runs/r5_am53_artillery_strike",
+ "read_command": "python -I -X utf8 tools/wf_battle_diff.py --mode random --runs-a runs/r5_am53_artillery_strike",
+ "schema": "wf-oracle-scenario/1"
+}

@@ -72,34 +72,33 @@ namespace RuleEngine
         }
 
         // ── 独立计数（只经本文件读写）────────────────────────────────────────────────────────────────────────────────
-        static int _tacticSelfBuffRuns, _tacticSelfBuffSteps, _tacticSelfBuffHits, _tacticSelfBuffDeclined, _tacticSelfBuffDriftRejects, _tacticSelfBuffStatHits, _tacticSelfBuffTraitHits, _tacticSelfBuffCastSeq;
-        static readonly HashSet<string> _tacticSelfBuffDriftNoted = new HashSet<string>(StringComparer.Ordinal);
+        // M1-02：计数/令牌/去重全部落在内核台账通道（Id=AtomExecChannels.TacticSelfBuff；历史令牌前缀 atomtsb 由描述符声明）；旧名只是只读兼容投影。
+        static AtomExecChannel TacticSelfBuffLedger { get { return AtomExecLedger.Channel(AtomExecChannels.TacticSelfBuff); } }
+        internal const string TacticSelfBuffExtraStatHits = "statHits";
+        internal const string TacticSelfBuffExtraTraitHits = "traitHits";
 
-        public static int StructuredTacticSelfBuffRunsForTest { get { return _tacticSelfBuffRuns; } }
-        public static int StructuredTacticSelfBuffStepsForTest { get { return _tacticSelfBuffSteps; } }
-        public static int StructuredTacticSelfBuffHitsForTest { get { return _tacticSelfBuffHits; } }
-        public static int StructuredTacticSelfBuffDeclinedForTest { get { return _tacticSelfBuffDeclined; } }
-        public static int StructuredTacticSelfBuffDriftRejectsForTest { get { return _tacticSelfBuffDriftRejects; } }
-        public static int StructuredTacticSelfBuffStatHitsForTest { get { return _tacticSelfBuffStatHits; } }
-        public static int StructuredTacticSelfBuffTraitHitsForTest { get { return _tacticSelfBuffTraitHits; } }
+        public static int StructuredTacticSelfBuffRunsForTest { get { return TacticSelfBuffLedger.Runs; } }
+        public static int StructuredTacticSelfBuffStepsForTest { get { return TacticSelfBuffLedger.Steps; } }
+        public static int StructuredTacticSelfBuffHitsForTest { get { return TacticSelfBuffLedger.Hits; } }
+        public static int StructuredTacticSelfBuffDeclinedForTest { get { return TacticSelfBuffLedger.Declined; } }
+        public static int StructuredTacticSelfBuffDriftRejectsForTest { get { return TacticSelfBuffLedger.Drift; } }
+        public static int StructuredTacticSelfBuffStatHitsForTest { get { return TacticSelfBuffLedger.Extra(TacticSelfBuffExtraStatHits); } }
+        public static int StructuredTacticSelfBuffTraitHitsForTest { get { return TacticSelfBuffLedger.Extra(TacticSelfBuffExtraTraitHits); } }
 
         public static void ResetStructuredTacticSelfBuffForTest() { ResetTacticSelfBuffCounters(); }
         internal static void ResetTacticSelfBuffCounters()
         {
-            _tacticSelfBuffRuns = 0; _tacticSelfBuffSteps = 0; _tacticSelfBuffHits = 0; _tacticSelfBuffDeclined = 0; _tacticSelfBuffDriftRejects = 0;
-            _tacticSelfBuffStatHits = 0; _tacticSelfBuffTraitHits = 0; _tacticSelfBuffCastSeq = 0;
-            _tacticSelfBuffDriftNoted.Clear();
+            TacticSelfBuffLedger.Reset();
         }
         static string TacticSelfBuffCountersText()
         {
-            return "runs=" + _tacticSelfBuffRuns + " steps=" + _tacticSelfBuffSteps + " hits=" + _tacticSelfBuffHits + " declined=" + _tacticSelfBuffDeclined
-                + " drift=" + _tacticSelfBuffDriftRejects + " statHits=" + _tacticSelfBuffStatHits + " traitHits=" + _tacticSelfBuffTraitHits;
+            var ch = TacticSelfBuffLedger;
+            return "runs=" + ch.Runs + " steps=" + ch.Steps + " hits=" + ch.Hits + " declined=" + ch.Declined
+                + " drift=" + ch.Drift + " statHits=" + ch.Extra(TacticSelfBuffExtraStatHits) + " traitHits=" + ch.Extra(TacticSelfBuffExtraTraitHits);
         }
         static void TacticSelfBuffNoteDrift(string cardId, string why)
         {
-            string key = (cardId ?? "?") + "|" + (why ?? "?");
-            if (!_tacticSelfBuffDriftNoted.Add(key)) return;
-            _tacticSelfBuffDriftRejects++;
+            if (!TacticSelfBuffLedger.NoteDrift(cardId, why)) return;
             UnityEngine.Debug.LogWarning("[B556SELFBUFF] " + TacticSelfBuffFrameKey + "「" + (cardId ?? "?") + "」运行期投影漂移（" + why + "）⇒ 整卡回落旧路（⛔ 不半执行、不计 runs/steps/hits）。");
         }
 
@@ -293,7 +292,7 @@ namespace RuleEngine
                     // 唯一原语：永久 ScbApplyAddStats(fold:1) / 限时 TsbApplyAddStats(owner, 本帧 castToken)；⛔ 不另写加减算式。
                     bool ok = timed ? TsbApplyAddStats(ctx, t, p.TimedRow, ec.Owner, ec.CastToken, by) : ScbApplyAddStats(ctx, t, p.StatRow, 1, by);
                     int tb1 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
-                    if (ok) { _tacticSelfBuffStatHits++; stepHits++; }
+                    if (ok) { TacticSelfBuffLedger.AddExtra(TacticSelfBuffExtraStatHits, 1); stepHits++; }
                     ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca40 buffSelf(trigger0) " + expiryLabel + " addStats(1) melee+" + p.Melee + " ranged+" + p.Ranged + " armour+" + p.Armour + " health+" + p.Health
                         + (p.DoNotStack != 0 ? " doNotStack=1(独立记录，全长施加)" : "") + " ⇒ " + (ok ? "已施加" : "未施加（已死/残骸/无可变属性等）") + " atk " + atk0 + "→" + t.Attack + " rng " + rng0 + "→" + t.RangedAttack + " arm " + arm0 + "→" + t.Armor
                         + " hp " + hp0 + "/" + mhp0 + "→" + t.Health + "/" + t.MaxHealth + (timed ? " TempBuffs " + tb0 + "→" + tb1 + " src=" + ec.CastToken : " 永久无 TempBuff")
@@ -377,7 +376,7 @@ namespace RuleEngine
                     // 唯一原语：TbApplyTrait（永久/限时到期机、记录合并、拒收全在原语内）。
                     bool ok = TbApplyTrait(ctx, t, p.TraitRow, ec.Owner, ec.SourceName, by);
                     int kv1 = t.KwValue(keyword), tb1 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
-                    if (ok) { _tacticSelfBuffTraitHits++; stepHits++; }
+                    if (ok) { TacticSelfBuffLedger.AddExtra(TacticSelfBuffExtraTraitHits, 1); stepHits++; }
                     ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca40 buffSelf(trigger0) addTrait(3) " + keyword + "(" + p.TraitNumber + ") traitValue=" + p.TraitValue + "（写入层数 " + writeVal + "）" + expiryLabel
                         + " ⇒ " + (ok ? "已施加" : "未施加（已死/残骸/拒收等）") + " KwValue " + kv0 + "→" + kv1 + (timed ? " 限时TempBuff " + tb0 + "→" + tb1 + " timingBits=" + timingBits : " 永久无 TempBuff")
                         + "（唯一原语 TbApplyTrait；ta20_ca40_self=载体；effectName=" + (string.IsNullOrEmpty(p.EffectName) ? "<空>" : p.EffectName) + " 仅表现标签不参与规则；休眠残键只入闸/投影、⛔不施加[dormant attr m=" + p.DormantMelee + " r=" + p.DormantRanged + " a=" + p.DormantArmour + " h=" + p.DormantHealth + " damage=" + p.DormantDamage + " summon=" + p.DormantSummonCount + "]）");
@@ -459,28 +458,29 @@ namespace RuleEngine
                 if (req == null || req.Ctx == null || plan == null || plan.Steps == null) return false;
                 var ctx = req.Ctx;
                 int n = plan.Steps.Count;
-                _tacticSelfBuffRuns++;
+                var run = AtomExecLedger.BeginRun(AtomExecChannels.TacticSelfBuff, plan.CardId);
                 string sourceName = string.IsNullOrEmpty(req.Card != null ? req.Card.Name : null) ? plan.CardId : req.Card.Name;
                 string byRoot = TacticSelfBuffLogRoot + "·" + plan.CardId;
-                string castToken = "atomtsb:" + plan.CardId + "#" + (++_tacticSelfBuffCastSeq);
+                string castToken = run.CastToken;
                 int totalHits = 0;
                 for (int i = 0; i < n; i++)
                 {
                     var st = plan.Steps[i];
                     if (st == null || st.Handler == null) return false;
                     var targets = resolved != null && i < resolved.Length && resolved[i] != null ? resolved[i] : new List<UnitState>();
-                    _tacticSelfBuffSteps++;
+                    string atomKind = run.Step(AtomExecAtomKindOf(st));
                     string by = byRoot + "·step" + i;
                     var ec = new AtomRowExecuteContext
                     {
                         Ctx = ctx, Owner = req.Owner, Card = req.Card, Plan = plan, Step = st, StepIndex = i, Targets = targets, By = by, ByRoot = byRoot,
                         SourceName = sourceName, CastToken = castToken, Frame = plan.Frame, Binding = plan.Binding,
                     };
-                    totalHits += st.Handler.ExecuteRow(ec);
+                    int stepHits = st.Handler.ExecuteRow(ec);
+                    run.StepDone(atomKind, stepHits);
+                    totalHits += stepHits;
                 }
                 fired = totalHits;
-                _tacticSelfBuffHits += totalHits;
-                if (totalHits == 0) _tacticSelfBuffDeclined++;
+                run.Finish(totalHits);
                 ctx.Log(byRoot + "·tactic：" + TacticSelfBuffFrameKey + " 普通战术 trigger0 自增益结算完成 " + n + " 步（逐行唯一原语；fired=" + fired + "）；计数[" + TacticSelfBuffCountersText() + "]");
                 return true;
             }

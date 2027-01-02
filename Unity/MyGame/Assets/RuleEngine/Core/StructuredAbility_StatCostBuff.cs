@@ -79,17 +79,7 @@ namespace RuleEngine
 {
     public static partial class RuleCore
     {
-        /// <summary>B03 波 1 一行：truth 形状审计快照 + 所属通道（Keyword=null ⇒ 战术正文路）。</summary>
-        sealed class StructuredStatCostBuffRow
-        {
-            public string CardId;
-            public int TriggerNumber;
-            public string Keyword;
-            public int Ca;
-            public int Pa;
-            public int Melee, Ranged, Armour, Health;
-            public int Ta, FriendlyUnits, EnemyUnits, IncludeHero, IncludeMinions, IncludeSelf, KeywordFilter, TraitsFilter;
-        }
+        // [M1-06 原语迁出] StructuredStatCostBuffRow → Core/RuleCore.Primitives_AddStats.cs（原语入参值对象，同 partial 类整段搬迁）
 
         sealed class StructuredStatCostBuffPlan
         {
@@ -362,49 +352,7 @@ namespace RuleEngine
             return ResolveStructuredDamageHealWave3Targets(ctx, owner, carrier, chosen, fake);
         }
 
-        // ==========================================================================================
-        //  落状态：原版 CardScript.AddEffect 的 buffType 1 数值臂（永久 / 固定值 / 无 extrinsic）
-        // ==========================================================================================
-        /// <summary>
-        /// 把一个 addStats 生效到目标（原型：PlayAbility ca30/ca40 → AdjustCardEffect → BattleManager.AddEffect → CardScript.AddEffect case 1）。
-        /// 数值已按 NewBuffStat(vo=0) 折好 = truth *Change × fold（本波 fold=1）。
-        /// </summary>
-        static bool ScbApplyAddStats(BattleContext ctx, UnitState target, StructuredStatCostBuffRow w, int fold, string by)
-        {
-            if (target == null || target.Card == null || !target.IsAlive) return false;
-            int m = w.Melee * fold, r = w.Ranged * fold, a = w.Armour * fold, h = w.Health * fold;
-            if (m == 0 && r == 0 && a == 0 && h == 0) return false;
-            // AddEffect.c:159-170：残骸只能收「带 healthChange 的 addStats」；只有攻/远/甲的整条拒绝。
-            if (target.IsRemnant && h == 0)
-            {
-                ctx.Log(by + "：'" + target.Name + "' 是残骸 —— 原版 CardScript__AddEffect.c:159-170 只收带 healthChange 的 addStats，本行整条不生效");
-                return false;
-            }
-            bool any = false, atkChanged = false;
-            // ① 攻击/远程/生命上限：AddStatMod（同既有 ApplyOneGain 的永久 addStats 落点）。属性名同 UnitState 投影："attack"/"ranged"/"health"。
-            if (m != 0) { target.AddStatMod("attack", m, null, extrinsic: false, buffType: 1); any = true; atkChanged = true; }
-            if (r != 0) { target.AddStatMod("ranged", r, null, extrinsic: false, buffType: 1); any = true; atkChanged = true; }
-            // ② 当前生命：原版 case1 `healthChange != 0`：正数 currentHealth += Δ（不向上夹）；非正夹到 processed 上限（新修饰入账后）。
-            if (h != 0)
-            {
-                if (h >= 1) target.Health += h;
-                target.AddStatMod("health", h, null, extrinsic: false, buffType: 1);
-                any = true;
-            }
-            if (h < 0) target.ClampHealthToMax();
-            // ③ 护甲：原版 AddArmour（+n，结果 <0 夹 0）。走既有 AddKeyword/RemoveKeyword(armour)，UnitState 内同步 Armor 字段。
-            if (a != 0)
-            {
-                int before = target.Armor;
-                int after = Math.Max(0, before + a);
-                int delta = after - before;
-                if (delta > 0) { target.AddKeyword(KeywordTable.Armour, delta); any = true; }
-                else if (delta < 0) { target.RemoveKeyword(KeywordTable.Armour, -delta); any = true; }
-            }
-            // ④ UpdateFigures → UpdateAttackText：攻/远变化后按当前数值重挑攻击型（既有 ApplyOneGain 同一跳）。
-            if (atkChanged) RecomputeCurrentAttackTypeOf(ctx, target);
-            return any;
-        }
+        // [M1-06 原语迁出] ScbApplyAddStats → Core/RuleCore.Primitives_AddStats.cs（同 partial 类整段搬迁，调用点零改动）
 
         /// <summary>波 1 普通 ability 行执行体：一次解析目标 → 逐目标落 addStats（全同步；无队列动作、无 RNG）。</summary>
         static int RunStructuredStatCostBuffRow(BattleContext ctx, int owner, UnitState carrier, StructuredStatCostBuffPlan plan, UnitState chosen, string by)

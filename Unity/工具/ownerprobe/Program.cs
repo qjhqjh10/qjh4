@@ -87,7 +87,6 @@ namespace OwnerProbeHost
             { "B552_AtomReanimateUnit_Assert", new Baseline { Pass = 39, Fail = 0, Gap = 0, Src = "Unity s512 main (2027-01-01): [B552REANIMUNIT] PASS=39 FAIL=0 GAP=0 TOTAL=39" } },
             { "B553_AtomSummonVariant_Assert", new Baseline { Pass = 150, Fail = 0, Gap = 0, Src = "Unity s512 main (2027-01-01): [B553SUMMONVAR] PASS=150 FAIL=0 GAP=0 TOTAL=150" } },
             { "B554_ChoiceS0OfferedModel_Assert", new Baseline { Pass = 274, Fail = 0, Gap = 0, Src = "Unity s512 main (2027-01-01): [B554S0] PASS=274 FAIL=0 GAP=0 TOTAL=274" } },
-            { "B556_AtomTacticSelfBuff_Assert", new Baseline { Pass = 144, Fail = 0, Gap = 0, Src = "Unity s512 main (2027-01-01): [B556SELFBUFF] PASS=144 FAIL=0 GAP=0 TOTAL=144" } },
             { "B557_AtomDrawExpanded_Assert", new Baseline { Pass = 198, Fail = 0, Gap = 0, Src = "Unity s512 main (2027-01-01): [B557DRAWX] PASS=198 FAIL=0 GAP=0 TOTAL=198" } },
             // ── 会话513 新增断言（Unity Editor 权威实跑值，待权威后如需以一致为准）──
             { "B558_AtomBuffOthersBulk_Assert", new Baseline { Pass = 126, Fail = 0, Gap = 0, Src = "Unity s513 main (2027-01-01): [B558BUFFO2] PASS=126 FAIL=0 GAP=0 TOTAL=126" } },
@@ -100,9 +99,12 @@ namespace OwnerProbeHost
             { "B566_AtomBuffOthers3_Assert", new Baseline { Pass = 122, Fail = 0, Gap = 0, Src = "Unity s515 main (2027-01-02): [B566BUFFO3] PASS=122 FAIL=0 GAP=0 TOTAL=122" } },
             { "B567_AtomCostChange2_Assert", new Baseline { Pass = 73, Fail = 0, Gap = 0, Src = "Unity s516 main (2027-01-02): [B567CC2] PASS=73 FAIL=0 GAP=0 TOTAL=73" } },
             { "B568_AtomBuffOthers3B_Assert", new Baseline { Pass = 117, Fail = 0, Gap = 0, Src = "Unity s516 main (2027-01-02): [B568BO3B] PASS=117 FAIL=0 GAP=0 TOTAL=117" } },
-            { "B569_AtomDamageNext_Assert", new Baseline { Pass = 116, Fail = 0, Gap = 0, Src = "Unity s516 main (2027-01-02): [B569DMGN] PASS=116 FAIL=0 GAP=0 TOTAL=116" } },
-            { "B570_AtomDrawNext_Assert", new Baseline { Pass = 142, Fail = 0, Gap = 0, Src = "Unity s516 main (2027-01-02): [B570DRAWN] PASS=142 FAIL=0 GAP=0 TOTAL=142" } },
             { "B572_AtomActiveDuty_Assert", new Baseline { Pass = 137, Fail = 0, Gap = 0, Src = "Unity s516 main (2027-01-02): [B572ACTDUTY] TOTAL pass=137 fail=0 gap=0 (记录行渲染为 PASS=137)" } },
+            { "B573_AtomRegistryManifest_Assert", new Baseline { Pass = 100, Fail = 0, Gap = 0, Src = "Unity s517 main (2027-01-02): [B573REG] PASS=100 FAIL=0 GAP=0 TOTAL=100 (unity_rc=0)" } },
+            { "B575_AtomUnifiedBody_Assert", new Baseline { Pass = 43, Fail = 0, Gap = 0, Src = "Unity s517 main (2027-01-02): [B575UNIFIED] PASS=43 FAIL=0 GAP=0 TOTAL=43 (unity_rc=0)" } },
+            { "B576_AtomDraw_Assert", new Baseline { Pass = 130, Fail = 0, Gap = 0, Src = "Unity s517 main (2027-01-02) wave2 merged: [B576DRAW] PASS=130 FAIL=0 GAP=0 TOTAL=130 (unity_rc=0)" } },
+            { "B577_AtomEffectSelf_Assert", new Baseline { Pass = 119, Fail = 0, Gap = 0, Src = "Unity s517 main (2027-01-02) wave2 merged: [[B577SELF]] PASS=119 FAIL=0 GAP=0 TOTAL=119 (unity_rc=0)" } },
+            { "B578_AtomDamageStun_Assert", new Baseline { Pass = 158, Fail = 0, Gap = 0, Src = "Unity s517 main (2027-01-02) wave2 merged: [[B578DMGSTUN]] PASS=158 FAIL=0 GAP=0 TOTAL=158 (unity_rc=0)" } },
             { "B571_AtomFollowUp410_Assert", new Baseline { Pass = 129, Fail = 0, Gap = 0, Src = "Unity s516 main (2027-01-02): [B571FUP410] PASS=129 FAIL=0 GAP=0 TOTAL=129" } },
             // B543_ChoiceS0_Assert 不登记单一基线：ownerprobe net8 走 RAW oracle 分支 133 条，Unity Editor 无 cards_raw.json 走 ENGINE/SIDE/TRUTH 核对分支 109 条（均 fail=0 gap=0）；两端条数不同，登记任一会让另一端 baseline-mismatch，故保留 baseline=none（详见交接511）。
             { "B482_Rally97_Assert", new Baseline { Pass = 101, Fail = 0, Gap = 0, Src = "Unity s483 final: [B482RALLY97] TOTAL pass=101 fail=0 gap=0 (expectedDrift=68)" } },

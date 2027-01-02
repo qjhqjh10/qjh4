@@ -86,32 +86,32 @@ namespace RuleEngine
         internal const int ActiveAtomTraitDuty = 1220;
 
         // ── 独立计数（⛔ 不读写 _atomRowComposer* 九计数 / 旧 _atomKit / 旧 ActiveDamage 计数）──────────────────────
-        static int _activeAtomAttempts, _activeAtomExecs, _activeAtomSteps, _activeAtomHits, _activeAtomDeclines, _activeAtomDriftRejects, _activeAtomCastSeq;
-        static readonly HashSet<string> _activeAtomDriftNoted = new HashSet<string>(StringComparer.Ordinal);
+        // M1-02：计数/令牌/去重全部落在内核台账通道（Id=AtomExecChannels.ActiveAbility；历史令牌前缀 atomact 由描述符声明）；旧名只是只读兼容投影。
+        //   ⚠ 与旧行为一致：内核 ResetStructuredAtomRowComposerForTest 不归零本通道（描述符 Reset=null）；只有 ResetActiveAtomForTest 清本通道。
+        static AtomExecChannel ActiveAtomLedger { get { return AtomExecLedger.Channel(AtomExecChannels.ActiveAbility); } }
+        internal const string ActiveAtomExtraAttempts = "attempts";
 
-        public static int ActiveAtomAttemptsForTest { get { return _activeAtomAttempts; } }
-        public static int ActiveAtomExecutionsForTest { get { return _activeAtomExecs; } }
-        public static int ActiveAtomStepsForTest { get { return _activeAtomSteps; } }
-        public static int ActiveAtomHitsForTest { get { return _activeAtomHits; } }
-        public static int ActiveAtomDeclinesForTest { get { return _activeAtomDeclines; } }
-        public static int ActiveAtomDriftRejectsForTest { get { return _activeAtomDriftRejects; } }
+        public static int ActiveAtomAttemptsForTest { get { return ActiveAtomLedger.Extra(ActiveAtomExtraAttempts); } }
+        public static int ActiveAtomExecutionsForTest { get { return ActiveAtomLedger.Runs; } }
+        public static int ActiveAtomStepsForTest { get { return ActiveAtomLedger.Steps; } }
+        public static int ActiveAtomHitsForTest { get { return ActiveAtomLedger.Hits; } }
+        public static int ActiveAtomDeclinesForTest { get { return ActiveAtomLedger.Declined; } }
+        public static int ActiveAtomDriftRejectsForTest { get { return ActiveAtomLedger.Drift; } }
         public static string ActiveAtomFrameKeyForTest { get { return ActiveAtomFrameKey; } }
         public static void ResetActiveAtomForTest()
         {
-            _activeAtomAttempts = 0; _activeAtomExecs = 0; _activeAtomSteps = 0; _activeAtomHits = 0; _activeAtomDeclines = 0; _activeAtomDriftRejects = 0; _activeAtomCastSeq = 0;
-            _activeAtomDriftNoted.Clear();
+            ActiveAtomLedger.Reset();
         }
         static string ActiveAtomCountersText()
         {
-            return "attempts=" + _activeAtomAttempts + " execs=" + _activeAtomExecs + " steps=" + _activeAtomSteps + " hits=" + _activeAtomHits
-                + " declines=" + _activeAtomDeclines + " drift=" + _activeAtomDriftRejects;
+            var ch = ActiveAtomLedger;
+            return "attempts=" + ch.Extra(ActiveAtomExtraAttempts) + " execs=" + ch.Runs + " steps=" + ch.Steps + " hits=" + ch.Hits
+                + " declines=" + ch.Declined + " drift=" + ch.Drift;
         }
         /// <summary>运行期投影漂移：同卡同因只记一次（自有 Drift++），出声一次；整卡退出回落旧路，不半执行。</summary>
         static void ActiveAtomNoteDrift(string cardId, string why)
         {
-            string key = (cardId ?? "?") + "|" + (why ?? "?");
-            if (!_activeAtomDriftNoted.Add(key)) return;
-            _activeAtomDriftRejects++;
+            if (!ActiveAtomLedger.NoteDrift(cardId, why)) return;
             UnityEngine.Debug.LogWarning("[B572ACTDUTY] 原子引擎[" + ActiveAtomFrameKey + "] 「" + (cardId ?? "?") + "」运行期投影拒认（" + why
                 + "）⇒ 整卡回落旧路（⛔ 不半执行、不计 attempts/execs/steps、不掷随机、不改状态）。");
         }
@@ -471,17 +471,17 @@ namespace RuleEngine
                 if (req == null || req.Ctx == null || plan == null || plan.Steps == null) return false;
                 var ctx = req.Ctx;
                 int n = plan.Steps.Count;
-                _activeAtomExecs++;
+                var run = AtomExecLedger.BeginRun(AtomExecChannels.ActiveAbility, plan.CardId);
                 string sourceName = string.IsNullOrEmpty(req.Card != null ? req.Card.Name : null) ? plan.CardId : req.Card.Name;
                 string byRoot = ActiveAtomLogRoot + "·" + plan.CardId;
-                string castToken = "atomact:" + plan.CardId + "#" + (++_activeAtomCastSeq);
+                string castToken = run.CastToken;
                 int totalHits = 0;
                 for (int i = 0; i < n; i++)
                 {
                     var st = plan.Steps[i];
                     if (st == null || st.Handler == null) return false;
                     var targets = resolved != null && i < resolved.Length && resolved[i] != null ? resolved[i] : new List<UnitState>();
-                    _activeAtomSteps++;
+                    string atomKind = run.Step(AtomExecAtomKindOf(st));
                     string by = byRoot + "·step" + i;
                     var ec = new AtomRowExecuteContext
                     {
@@ -490,10 +490,11 @@ namespace RuleEngine
                     };
                     int stepHits = st.Handler.ExecuteRow(ec);
                     totalHits += stepHits;
-                    _activeAtomHits += stepHits;         // 逐步累计，使 step 日志里的计数与本步实际一致
+                    run.StepDone(atomKind, stepHits);
+                    run.AccumulateHits(stepHits);         // 逐步累计，使 step 日志里的计数与本步实际一致
                 }
                 fired = totalHits;
-                if (totalHits == 0) _activeAtomDeclines++;
+                run.Finish(totalHits);
                 ctx.Log(byRoot + "：主动能力帧 " + ActiveAtomFrameKey + "（duty · truth trigger 400 ThisUnitAbilityUsed · 按 truth 行序整卡结算）完成 " + n + " 步（fired=" + fired + "）；计数[" + ActiveAtomCountersText() + "]");
                 return true;
             }
@@ -643,7 +644,7 @@ namespace RuleEngine
             if (ctx == null || card == null || carrier == null || plan == null) return false;
             var frame = plan.Frame as ActiveAbilityFrame;
             if (frame == null) return false;
-            _activeAtomAttempts++;
+            ActiveAtomLedger.AddExtra(ActiveAtomExtraAttempts, 1);
             var req = new AtomRowExecutionRequest { Ctx = ctx, Owner = owner, Card = card, Carrier = carrier, Chosen = chosen };
             if (!frame.PreExecutionGuard(req, plan)) return false;
             List<UnitState>[] resolved;

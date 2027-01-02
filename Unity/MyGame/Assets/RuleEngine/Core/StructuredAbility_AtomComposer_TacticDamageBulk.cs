@@ -54,24 +54,23 @@ namespace RuleEngine
         }
 
         // ── 独立计数（只经本文件读写；不触碰内置 v23 九计数/旧 _atomKit/v21）────────────────────────────────────
-        static int _tacticDamageBulkRuns, _tacticDamageBulkSteps, _tacticDamageBulkHits, _tacticDamageBulkDeclined, _tacticDamageBulkDriftRejects, _tacticDamageBulkRolls, _tacticDamageBulkCastSeq;
-        static readonly HashSet<string> _tacticDamageBulkDriftNoted = new HashSet<string>(StringComparer.Ordinal);
+        // M1-02：计数/令牌/去重全部落在内核台账通道（Id=AtomExecChannels.TacticDamageBulk；历史令牌前缀 atomtdb 由描述符声明）；旧名只是只读兼容投影。
+        static AtomExecChannel TacticDamageBulkLedger { get { return AtomExecLedger.Channel(AtomExecChannels.TacticDamageBulk); } }
+        internal const string TacticDamageBulkExtraRolls = "rolls";
 
         internal static void ResetTacticDamageBulkCounters()
         {
-            _tacticDamageBulkRuns = _tacticDamageBulkSteps = _tacticDamageBulkHits = _tacticDamageBulkDeclined = _tacticDamageBulkDriftRejects = _tacticDamageBulkRolls = _tacticDamageBulkCastSeq = 0;
-            _tacticDamageBulkDriftNoted.Clear();
+            TacticDamageBulkLedger.Reset();
         }
         static void TacticDamageBulkNoteDrift(string cardId, string why)
         {
-            string key = (cardId ?? "?") + "|" + (why ?? "?");
-            if (!_tacticDamageBulkDriftNoted.Add(key)) return;
-            _tacticDamageBulkDriftRejects++;
+            if (!TacticDamageBulkLedger.NoteDrift(cardId, why)) return;
             UnityEngine.Debug.LogWarning("[B559DMGBULK] 原子引擎 " + TacticDamageBulkFrameKey + " 「" + (cardId ?? "?") + "」拒认（" + why + "）⇒ 整段回落旧路（⛔ 不半执行、不计 runs/steps、不掷随机、不改状态）。");
         }
         static string TacticDamageBulkCountersText()
         {
-            return "runs=" + _tacticDamageBulkRuns + " steps=" + _tacticDamageBulkSteps + " hits=" + _tacticDamageBulkHits + " declined=" + _tacticDamageBulkDeclined + " drift=" + _tacticDamageBulkDriftRejects + " rolls=" + _tacticDamageBulkRolls;
+            var ch = TacticDamageBulkLedger;
+            return "runs=" + ch.Runs + " steps=" + ch.Steps + " hits=" + ch.Hits + " declined=" + ch.Declined + " drift=" + ch.Drift + " rolls=" + ch.Extra(TacticDamageBulkExtraRolls);
         }
 
         // ── 真值形状（纯读，无状态无 RNG）────────────────────────────────────────────────────────────────────
@@ -115,11 +114,8 @@ namespace RuleEngine
         /// v9 多行战术伤害四卡以整卡 canon 快照登记（无 id 表）⇒ 此处按它的四个已落账卡号做旧 owner 优先排除，保证旧 lane 的 truth 漂移回落不被本帧截胡。</summary>
         internal static bool TacticDamageBulkLegacyAtomOwner(CardDef card)
         {
-            if (card == null || string.IsNullOrEmpty(card.Id)) return false;
-            if (AtomFixedDamageCanonOf(card.Id) != null) return true;
-            string id = card.Id;
-            return string.Equals(id, "SOR43", StringComparison.Ordinal) || string.Equals(id, "DA47", StringComparison.Ordinal)
-                || string.Equals(id, "TAU55", StringComparison.Ordinal) || string.Equals(id, "SW54", StringComparison.Ordinal);
+            // M1-03：反向让路判据已集中到 Core/StructuredAbility_AtomLegacyOwnerGuard.cs（Scope.TacticDamageBulkAtom：v11 事实表 + v9 四卡原序）；此处留旧名作同义转发。
+            return AtomLegacyOwnerGuard.IsClaimed(AtomLegacyOwnerScope.TacticDamageBulkAtom, card);
         }
 
         /// <summary>ca10 doDamage 行载荷解码（handler 级）。只收固定 Normal 与随机区间 type5/vo90；同行休眠残键只记录不施加。</summary>
@@ -429,7 +425,7 @@ namespace RuleEngine
                     stepHits++;
                     ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca10 doDamage " + (p.Range ? ("随机区间[" + p.Amount + "," + p.MaxAmount + "] 掷出 " + amount) : ("固定 " + p.Amount + " 点")) + " Normal（vo" + p.ValueOptions + "/type" + p.DamageType + (p.Range ? " 每目标独立掷" : " 不掷骰") + (wasRemnant ? " · 残骸" : "") + "）⇒ 唯一原语 Hurt(actingCard=null, kind=Spell) HP " + hp0 + "/" + mhp0 + "→" + t.Health + "/" + t.MaxHealth + (t.IsAlive ? "" : " ☠") + "（存活 " + (t.IsAlive ? 1 : 0) + "）");
                 }
-                _tacticDamageBulkRolls += rolled;
+                TacticDamageBulkLedger.AddExtra(TacticDamageBulkExtraRolls, rolled);
                 ctx.Log(by + "：ca10 doDamage（TacticDamageBulk · " + (ec.Step.TargetShape ?? "?") + " · " + (p.Range ? ("随机区间 vo90/type5 [" + p.Amount + "," + p.MaxAmount + "]") : ("固定 Normal vo0/type0 " + p.Amount)) + " · 兄弟休眠残键只入闸不施加 buff=" + p.DormantBuff + " summon=" + p.DormantSummon + " heal=" + p.DormantHeal + "）⇒ 目标 " + targets.Count + " 个 · 命中(调用 Hurt) " + stepHits + " · 已死跳过 " + deadSkipped + " · 掷骰 " + rolled + " 次；计数[" + TacticDamageBulkCountersText() + "]");
                 return stepHits;
             }
@@ -458,9 +454,9 @@ namespace RuleEngine
                 string gw = TacticDamageBulkCardGateWhy(tc);
                 if (gw != null) { why = gw; return false; }
                 // 旧 owner 优先（调度顺序：v23/本帧 → 线 C 付费战术帧 → 旧结构化 DamageHeal → 旧正文）：旧 lane 已认领的卡逐字让回，⛔ 不抢旧 owner（纯只读事实闸）。
-                if (StructuredDamageHealOwnsTacticCard(card)) { why = "旧结构化 DamageHeal 战术 owner 优先（让回旧 lane）"; return false; }
-                if (LineCPaidTacticFrameOwnsForTest(card)) { why = "旧线 C 付费战术帧 owner 优先（让回旧 lane）"; return false; }
-                if (TacticDamageBulkLegacyAtomOwner(card)) { why = "旧通用原子 lane（v9 多行战术伤害 / v11 定值伤害事实表）owner 优先（让回旧 lane，truth 漂移时也不接手）"; return false; }
+                // M1-03：原三条 if 链收进集中守卫（Scope.TacticDamageBulk：DamageHeal → 线 C 付费战术帧 → 旧通用原子 lane v9/v11；同序同串）。
+                string lw = AtomLegacyOwnerGuard.Why(AtomLegacyOwnerScope.TacticDamageBulk, card);
+                if (lw != null) { why = lw; return false; }
                 var ab = tc.abilities[0];
                 var lgs = ab.logic;
                 var steps = new List<AtomRowComposerRowPlan>(lgs.Length);
@@ -543,28 +539,29 @@ namespace RuleEngine
                 if (req == null || req.Ctx == null || plan == null || plan.Steps == null) return false;
                 var ctx = req.Ctx;
                 int n = plan.Steps.Count;
-                _tacticDamageBulkRuns++;
+                var run = AtomExecLedger.BeginRun(AtomExecChannels.TacticDamageBulk, plan.CardId);
                 string sourceName = string.IsNullOrEmpty(req.Card != null ? req.Card.Name : null) ? plan.CardId : req.Card.Name;
                 string byRoot = TacticDamageBulkLogRoot + "·" + plan.CardId;
-                string castToken = "atomtdb:" + plan.CardId + "#" + (++_tacticDamageBulkCastSeq);
+                string castToken = run.CastToken;
                 int totalHits = 0;
                 for (int i = 0; i < n; i++)
                 {
                     var st = plan.Steps[i];
                     if (st == null || st.Handler == null) return false;
                     var targets = resolved != null && i < resolved.Length && resolved[i] != null ? resolved[i] : new List<UnitState>();
-                    _tacticDamageBulkSteps++;
+                    string atomKind = run.Step(AtomExecAtomKindOf(st));
                     string by = byRoot + "·step" + i;
                     var ec = new AtomRowExecuteContext
                     {
                         Ctx = ctx, Owner = req.Owner, Card = req.Card, Plan = plan, Step = st, StepIndex = i, Targets = targets, By = by, ByRoot = byRoot,
                         SourceName = sourceName, CastToken = castToken, Frame = plan.Frame, Binding = plan.Binding,
                     };
-                    totalHits += st.Handler.ExecuteRow(ec);
+                    int stepHits = st.Handler.ExecuteRow(ec);
+                    run.StepDone(atomKind, stepHits);
+                    totalHits += stepHits;
                 }
                 fired = totalHits;
-                _tacticDamageBulkHits += totalHits;
-                if (totalHits == 0) _tacticDamageBulkDeclined++;
+                run.Finish(totalHits);
                 ctx.Log(byRoot + "·tactic：" + TacticDamageBulkFrameKey + " 普通战术 trigger0 正文 ca10 doDamage 结算完成 " + n + " 步（唯一原语 Hurt；fired=" + fired + "）；计数[" + TacticDamageBulkCountersText() + "]");
                 return true;
             }
@@ -573,12 +570,12 @@ namespace RuleEngine
         // ════════════════════════════════════════════════════════════════════════════════════════════════
         //  ForTest（只读诊断；与生产同一份帧/解码/调度/原语）
         // ════════════════════════════════════════════════════════════════════════════════════════════════
-        public static int StructuredTacticDamageBulkRunsForTest { get { return _tacticDamageBulkRuns; } }
-        public static int StructuredTacticDamageBulkStepsForTest { get { return _tacticDamageBulkSteps; } }
-        public static int StructuredTacticDamageBulkHitsForTest { get { return _tacticDamageBulkHits; } }
-        public static int StructuredTacticDamageBulkDeclinedForTest { get { return _tacticDamageBulkDeclined; } }
-        public static int StructuredTacticDamageBulkDriftRejectsForTest { get { return _tacticDamageBulkDriftRejects; } }
-        public static int StructuredTacticDamageBulkRollsForTest { get { return _tacticDamageBulkRolls; } }
+        public static int StructuredTacticDamageBulkRunsForTest { get { return TacticDamageBulkLedger.Runs; } }
+        public static int StructuredTacticDamageBulkStepsForTest { get { return TacticDamageBulkLedger.Steps; } }
+        public static int StructuredTacticDamageBulkHitsForTest { get { return TacticDamageBulkLedger.Hits; } }
+        public static int StructuredTacticDamageBulkDeclinedForTest { get { return TacticDamageBulkLedger.Declined; } }
+        public static int StructuredTacticDamageBulkDriftRejectsForTest { get { return TacticDamageBulkLedger.Drift; } }
+        public static int StructuredTacticDamageBulkRollsForTest { get { return TacticDamageBulkLedger.Extra(TacticDamageBulkExtraRolls); } }
         public static void ResetStructuredTacticDamageBulkForTest() { ResetTacticDamageBulkCounters(); }
 
         public sealed class TacticDamageBulkSnapshot

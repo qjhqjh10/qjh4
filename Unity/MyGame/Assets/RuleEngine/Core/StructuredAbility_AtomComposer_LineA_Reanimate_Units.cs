@@ -241,7 +241,7 @@ namespace RuleEngine
             var ec = new AtomRowExecuteContext
             {
                 Ctx = ctx, Owner = owner, Card = carrier.Card, Plan = rowPlan, Step = st, StepIndex = 0, Targets = targets, By = byRoot + "·step0", ByRoot = byRoot,
-                SourceName = string.IsNullOrEmpty(carrier.Card.Name) ? plan.Card.Id : carrier.Card.Name, CastToken = "atomv24unit:" + plan.Card.Id + "#" + (++_atomRowComposerCastSeq), Frame = null, Binding = binding,
+                SourceName = string.IsNullOrEmpty(carrier.Card.Name) ? plan.Card.Id : carrier.Card.Name, CastToken = "atomv24unit:" + plan.Card.Id + "#" + AtomExecLedger.NextSeq(AtomExecChannels.Kernel), Frame = null, Binding = binding,
             };
             return st.Handler.ExecuteRow(ec);
         }

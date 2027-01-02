@@ -54,34 +54,33 @@ namespace RuleEngine
         }
 
         // ── 独立计数（只经本文件读写；不触碰内置九计数/旧 _atomKit/v21/v22）────────────────────────────────────
-        static int _tacticUtilityRuns, _tacticUtilitySteps, _tacticUtilityHits, _tacticUtilityDeclined, _tacticUtilityDriftRejects, _tacticUtilityResetHits, _tacticUtilityHandBuffHits, _tacticUtilityCastSeq;
-        static readonly HashSet<string> _tacticUtilityDriftNoted = new HashSet<string>(StringComparer.Ordinal);
+        // M1-02：计数/令牌/去重全部落在内核台账通道（Id=AtomExecChannels.TacticUtilityBulk；历史令牌前缀 atomtub 由描述符声明）；旧名只是只读兼容投影。
+        static AtomExecChannel TacticUtilityLedger { get { return AtomExecLedger.Channel(AtomExecChannels.TacticUtilityBulk); } }
+        internal const string TacticUtilityExtraResetDutyHits = "resetDutyHits";
+        internal const string TacticUtilityExtraHandBuffHits = "handBuffHits";
 
-        public static int StructuredTacticUtilityRunsForTest { get { return _tacticUtilityRuns; } }
-        public static int StructuredTacticUtilityStepsForTest { get { return _tacticUtilitySteps; } }
-        public static int StructuredTacticUtilityHitsForTest { get { return _tacticUtilityHits; } }
-        public static int StructuredTacticUtilityDeclinedForTest { get { return _tacticUtilityDeclined; } }
-        public static int StructuredTacticUtilityDriftRejectsForTest { get { return _tacticUtilityDriftRejects; } }
-        public static int StructuredTacticUtilityResetHitsForTest { get { return _tacticUtilityResetHits; } }
-        public static int StructuredTacticUtilityHandBuffHitsForTest { get { return _tacticUtilityHandBuffHits; } }
+        public static int StructuredTacticUtilityRunsForTest { get { return TacticUtilityLedger.Runs; } }
+        public static int StructuredTacticUtilityStepsForTest { get { return TacticUtilityLedger.Steps; } }
+        public static int StructuredTacticUtilityHitsForTest { get { return TacticUtilityLedger.Hits; } }
+        public static int StructuredTacticUtilityDeclinedForTest { get { return TacticUtilityLedger.Declined; } }
+        public static int StructuredTacticUtilityDriftRejectsForTest { get { return TacticUtilityLedger.Drift; } }
+        public static int StructuredTacticUtilityResetHitsForTest { get { return TacticUtilityLedger.Extra(TacticUtilityExtraResetDutyHits); } }
+        public static int StructuredTacticUtilityHandBuffHitsForTest { get { return TacticUtilityLedger.Extra(TacticUtilityExtraHandBuffHits); } }
 
         public static void ResetStructuredTacticUtilityForTest() { ResetTacticUtilityBulkCounters(); }
         internal static void ResetTacticUtilityBulkCounters()
         {
-            _tacticUtilityRuns = 0; _tacticUtilitySteps = 0; _tacticUtilityHits = 0; _tacticUtilityDeclined = 0; _tacticUtilityDriftRejects = 0;
-            _tacticUtilityResetHits = 0; _tacticUtilityHandBuffHits = 0; _tacticUtilityCastSeq = 0;
-            _tacticUtilityDriftNoted.Clear();
+            TacticUtilityLedger.Reset();
         }
         static string TacticUtilityCountersText()
         {
-            return "runs=" + _tacticUtilityRuns + " steps=" + _tacticUtilitySteps + " hits=" + _tacticUtilityHits + " declined=" + _tacticUtilityDeclined
-                + " drift=" + _tacticUtilityDriftRejects + " resetDutyHits=" + _tacticUtilityResetHits + " handBuffHits=" + _tacticUtilityHandBuffHits;
+            var ch = TacticUtilityLedger;
+            return "runs=" + ch.Runs + " steps=" + ch.Steps + " hits=" + ch.Hits + " declined=" + ch.Declined
+                + " drift=" + ch.Drift + " resetDutyHits=" + ch.Extra(TacticUtilityExtraResetDutyHits) + " handBuffHits=" + ch.Extra(TacticUtilityExtraHandBuffHits);
         }
         static void TacticUtilityNoteDrift(string cardId, string why)
         {
-            string key = (cardId ?? "?") + "|" + (why ?? "?");
-            if (!_tacticUtilityDriftNoted.Add(key)) return;
-            _tacticUtilityDriftRejects++;
+            if (!TacticUtilityLedger.NoteDrift(cardId, why)) return;
             UnityEngine.Debug.LogWarning("[B560UTILITY] " + TacticUtilityBulkFrameKey + "「" + (cardId ?? "?") + "」运行期投影漂移（" + why + "）⇒ 整卡回落旧路（⛔ 不半执行、不计 runs/steps/hits）。");
         }
 
@@ -206,7 +205,7 @@ namespace RuleEngine
                     bool wasUsed = t.ActiveAbilityUsed;
                     // 唯一原语：RuleCore.AddResetDuty —— 原版 AddResetDuty 组 BattleAction(0x57) 入自动队列；ResolveResetDuty 才无条件清 +0x4c。
                     bool queued = AddResetDuty(ctx, t, priority);
-                    if (queued) { _tacticUtilityResetHits++; hits++; }
+                    if (queued) { TacticUtilityLedger.AddExtra(TacticUtilityExtraResetDutyHits, 1); hits++; }
                     ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca475 resetDuty（" + (ec.Step.TargetShape ?? "?") + " · priority=Instant）⇒ 唯一原语 AddResetDuty " + (queued ? "已受理" : "受理失败") + "（原版组 BattleAction(0x57) 入队列；出队 ResolveResetDuty 无条件写 +0x4c=0 = ActiveAbilityUsed + UpdateFigures 表现刷新；wasUsed=" + (wasUsed ? 1 : 0) + "；不清 DutyUsed/Exhausted/AttacksThisTurn/SummonSickness）");
                 }
                 ctx.Log(by + "：ca475 resetDuty（TacticUtility.ResetDuty · 同行休眠残键只入闸/诊断、⛔不施加[dormantBuff=" + p.DormantBuff + " damage=" + p.DormantDamage + " heal=" + p.DormantHeal + " handBuff=" + p.DormantHandBuff + " manaBuff=" + p.DormantManaBuff + "]）⇒ 目标 " + targets.Count + " 个 · 入队 " + hits + "；计数[" + TacticUtilityCountersText() + "]");
@@ -314,7 +313,7 @@ namespace RuleEngine
                     Ta = 0, Pa = 0, Fm = 0, Mult = 0,
                 };
                 int applied = RunHandBuffRowOfEnchantment(ctx, ec.Owner, null, ec.Card, spec, by);
-                _tacticUtilityHandBuffHits += applied;
+                TacticUtilityLedger.AddExtra(TacticUtilityExtraHandBuffHits, applied);
                 ctx.Log(by + "：ca50 buffHand（TacticUtility.HandBuffCost · cardEffect buffType=2 changeCost=" + p.CostChange + " 固定 · untilEndOfTurn=" + p.UntilEndOfTurn + "（永久手牌减费）· playersAffected=" + p.HandPlayersAffected + " · limitedUses/numberOfUses=" + p.LimitedUses + "/" + p.NumberOfUses
                     + " · targetCriteria ta50 friendly minions keywordFilter=" + p.HandKeywordFilter + " · 同行休眠 summon 残键 " + p.DormantSummonCount + " 个只入闸/⛔不召唤）⇒ 唯一原语 RunHandBuffRowOfEnchantment（B115_W20）落到手牌 " + applied + " 张；施放方 seat=" + ec.Owner + "；计数[" + TacticUtilityCountersText() + "]");
                 return applied;
@@ -566,28 +565,29 @@ namespace RuleEngine
                 if (req == null || req.Ctx == null || plan == null || plan.Steps == null) return false;
                 var ctx = req.Ctx;
                 int n = plan.Steps.Count;
-                _tacticUtilityRuns++;
+                var run = AtomExecLedger.BeginRun(AtomExecChannels.TacticUtilityBulk, plan.CardId);
                 string sourceName = string.IsNullOrEmpty(req.Card != null ? req.Card.Name : null) ? plan.CardId : req.Card.Name;
                 string byRoot = TacticUtilityLogRoot + "·" + plan.CardId;
-                string castToken = "atomtub:" + plan.CardId + "#" + (++_tacticUtilityCastSeq);
+                string castToken = run.CastToken;
                 int totalHits = 0;
                 for (int i = 0; i < n; i++)
                 {
                     var st = plan.Steps[i];
                     if (st == null || st.Handler == null) return false;
                     var targets = resolved != null && i < resolved.Length && resolved[i] != null ? resolved[i] : new List<UnitState>();
-                    _tacticUtilitySteps++;
+                    string atomKind = run.Step(AtomExecAtomKindOf(st));
                     string by = byRoot + "·step" + i;
                     var ec = new AtomRowExecuteContext
                     {
                         Ctx = ctx, Owner = req.Owner, Card = req.Card, Plan = plan, Step = st, StepIndex = i, Targets = targets, By = by, ByRoot = byRoot,
                         SourceName = sourceName, CastToken = castToken, Frame = plan.Frame, Binding = plan.Binding,
                     };
-                    totalHits += st.Handler.ExecuteRow(ec);
+                    int stepHits = st.Handler.ExecuteRow(ec);
+                    run.StepDone(atomKind, stepHits);
+                    totalHits += stepHits;
                 }
                 fired = totalHits;
-                _tacticUtilityHits += totalHits;
-                if (totalHits == 0) _tacticUtilityDeclined++;
+                run.Finish(totalHits);
                 ctx.Log(byRoot + "·tactic：" + TacticUtilityBulkFrameKey + " 普通战术 trigger0 实用原子结算完成 " + n + " 步（按 truth 行序逐行调用既有唯一原语；fired=" + fired + "）；计数[" + TacticUtilityCountersText() + "]");
                 return true;
             }

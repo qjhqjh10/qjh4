@@ -50,31 +50,29 @@ namespace RuleEngine
         // （不另立平行 payload 类型；行绑定 handler = LineADrawExpandedHandler.Instance。）
 
         // ── 独立计数（只经本文件读写；不触碰内置 v23 九计数 / 旧 _atomKit / v21 / 旧原子计数）──────────────────────
-        static int _tacticDrawNextRuns, _tacticDrawNextSteps, _tacticDrawNextHits, _tacticDrawNextDeclined, _tacticDrawNextDriftRejects, _tacticDrawNextCastSeq;
-        static readonly HashSet<string> _tacticDrawNextDriftNoted = new HashSet<string>(StringComparer.Ordinal);
+        // M1-02：计数/令牌/去重全部落在内核台账通道（Id=AtomExecChannels.TacticDrawNext）；旧名只是只读兼容投影。
+        static AtomExecChannel TacticDrawNextLedger { get { return AtomExecLedger.Channel(AtomExecChannels.TacticDrawNext); } }
 
-        public static int StructuredTacticDrawNextRunsForTest { get { return _tacticDrawNextRuns; } }
-        public static int StructuredTacticDrawNextStepsForTest { get { return _tacticDrawNextSteps; } }
-        public static int StructuredTacticDrawNextHitsForTest { get { return _tacticDrawNextHits; } }
-        public static int StructuredTacticDrawNextDeclinedForTest { get { return _tacticDrawNextDeclined; } }
-        public static int StructuredTacticDrawNextDriftRejectsForTest { get { return _tacticDrawNextDriftRejects; } }
+        public static int StructuredTacticDrawNextRunsForTest { get { return TacticDrawNextLedger.Runs; } }
+        public static int StructuredTacticDrawNextStepsForTest { get { return TacticDrawNextLedger.Steps; } }
+        public static int StructuredTacticDrawNextHitsForTest { get { return TacticDrawNextLedger.Hits; } }
+        public static int StructuredTacticDrawNextDeclinedForTest { get { return TacticDrawNextLedger.Declined; } }
+        public static int StructuredTacticDrawNextDriftRejectsForTest { get { return TacticDrawNextLedger.Drift; } }
         public static bool StructuredTacticDrawNextFrameRegisteredForTest { get { AtomComposerEnsureKernel(); return _atomRowEntryFramesByKey.ContainsKey(TacticDrawNextFrameKey); } }
 
         public static void ResetStructuredTacticDrawNextForTest() { ResetTacticDrawNextCounters(); }
         internal static void ResetTacticDrawNextCounters()
         {
-            _tacticDrawNextRuns = 0; _tacticDrawNextSteps = 0; _tacticDrawNextHits = 0; _tacticDrawNextDeclined = 0; _tacticDrawNextDriftRejects = 0; _tacticDrawNextCastSeq = 0;
-            _tacticDrawNextDriftNoted.Clear();
+            TacticDrawNextLedger.Reset();
         }
         static string TacticDrawNextCountersText()
         {
-            return "runs=" + _tacticDrawNextRuns + " steps=" + _tacticDrawNextSteps + " hits=" + _tacticDrawNextHits + " declined=" + _tacticDrawNextDeclined + " drift=" + _tacticDrawNextDriftRejects;
+            var ch = TacticDrawNextLedger;
+            return "runs=" + ch.Runs + " steps=" + ch.Steps + " hits=" + ch.Hits + " declined=" + ch.Declined + " drift=" + ch.Drift;
         }
         static void TacticDrawNextNoteDrift(string cardId, string why)
         {
-            string key = (cardId ?? "?") + "|" + (why ?? "?");
-            if (!_tacticDrawNextDriftNoted.Add(key)) return;
-            _tacticDrawNextDriftRejects++;
+            if (!TacticDrawNextLedger.NoteDrift(cardId, why)) return;
             UnityEngine.Debug.LogWarning("[B570DRAWN] " + TacticDrawNextFrameKey + "「" + (cardId ?? "?") + "」运行期投影漂移（" + why + "）⇒ 整卡回落旧路（⛔ 不半执行、不计 runs/steps/hits）。");
         }
 
@@ -215,7 +213,9 @@ namespace RuleEngine
                 string gw = TacticDamageBulkCardGateWhy(tc);
                 if (gw != null) { why = gw; return false; }
                 // 旧 owner 优先：旧结构化 DrawDeck 波1（B06）已认领的纯抽牌战术（UM36 Hero's Respite：trigger0 单行 ca0 pa10 fm2）逐字让回旧 lane，⛔ 不抢旧 owner。
-                if (StructuredDrawDeckOwnsTacticCard(card)) { why = "旧结构化 DrawDeck owner 优先（让回旧 lane：UM36 等旧白名单卡）"; return false; }
+                // M1-03：UM36 等旧 DrawDeck 卡让路收进集中守卫（Scope.DrawNextYield；同条件同串）。
+                string lw = AtomLegacyOwnerGuard.Why(AtomLegacyOwnerScope.DrawNextYield, card);
+                if (lw != null) { why = lw; return false; }
                 var ab = tc.abilities[0];
                 var lgs = ab.logic;
                 if (lgs.Length < 1) { why = "ability[0].logic 为空"; return false; }
@@ -283,28 +283,29 @@ namespace RuleEngine
                 if (req == null || req.Ctx == null || plan == null || plan.Steps == null) return false;
                 var ctx = req.Ctx;
                 int n = plan.Steps.Count;
-                _tacticDrawNextRuns++;
+                var run = AtomExecLedger.BeginRun(AtomExecChannels.TacticDrawNext, plan.CardId);
                 string sourceName = string.IsNullOrEmpty(req.Card != null ? req.Card.Name : null) ? plan.CardId : req.Card.Name;
                 string byRoot = TacticDrawNextLogRoot + "·" + plan.CardId;
-                string castToken = "atomdrn:" + plan.CardId + "#" + (++_tacticDrawNextCastSeq);
+                string castToken = run.CastToken;
                 int totalHits = 0;
                 for (int i = 0; i < n; i++)
                 {
                     var st = plan.Steps[i];
                     if (st == null || st.Handler == null) return false;
                     var targets = resolved != null && i < resolved.Length && resolved[i] != null ? resolved[i] : new List<UnitState>();
-                    _tacticDrawNextSteps++;
+                    string atomKind = run.Step(AtomExecAtomKindOf(st));
                     string by = byRoot + "·step" + i;
                     var ec = new AtomRowExecuteContext
                     {
                         Ctx = ctx, Owner = req.Owner, Card = req.Card, Plan = plan, Step = st, StepIndex = i, Targets = targets, By = by, ByRoot = byRoot,
                         SourceName = sourceName, CastToken = castToken, Frame = plan.Frame, Binding = plan.Binding,
                     };
-                    totalHits += st.Handler.ExecuteRow(ec);
+                    int stepHits = st.Handler.ExecuteRow(ec);
+                    run.StepDone(atomKind, stepHits);
+                    totalHits += stepHits;
                 }
                 fired = totalHits;
-                _tacticDrawNextHits += totalHits;
-                if (totalHits == 0) _tacticDrawNextDeclined++;
+                run.Finish(totalHits);
                 ctx.Log(byRoot + "·tactic：" + TacticDrawNextFrameKey + " 普通战术 trigger0 纯抽牌正文结算完成 " + n + " 步（复用既有唯一抽牌原子 LineA.DrawExpanded：顶抽→RuleCore.Draw；ta65→Dd2DrawSpecificInstance；fired=" + fired + "）；计数[" + TacticDrawNextCountersText() + "]");
                 return true;
             }

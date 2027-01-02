@@ -1,0 +1,204 @@
+{
+ "id": "r2_ec40_2_lethal_hp2",
+ "title": "R2 死亡批边界（兄弟 ability）：EC40 Embrace the Pain — 精确致死（hp2 受2伤→恰好0）",
+ "question": "R2",
+ "purpose": "同一张牌先造成 2 点伤害（ability0 行0），再经 ca320 排票在 trigger410 ability1 治疗5点。问题是：造成致命伤后，系统在进入后续 ability/票据之前有没有把将死单位结算掉（FlushDeaths/CleanupDeaths）。核心致命边界。",
+ "cards": [
+  {
+   "id": "EC40",
+   "name": "Embrace the Pain",
+   "role": "cast",
+   "note": "EmperorsChildren Spell cost2 targeted=1；abilities[0] trigger0: ca10 dmg2 → ca320；abilities[1] trigger410: ca20 heal5"
+  },
+  {
+   "id": "UM6",
+   "name": "Primaris Intercessor",
+   "role": "target_dummy",
+   "note": "白板 2/2/3 且无受伤/死亡触发；用测试 op 预伤成 hp2 / hp1 对照"
+  }
+ ],
+ "truth_rows": [
+  {
+   "card": "EC40",
+   "ability_index": 0,
+   "logic_index": 0,
+   "trigger": 0,
+   "chosen_ability": 10,
+   "source": "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json cards[id=EC40].abilities[0].logic[0]",
+   "raw_fields": {
+    "chosenAbility": 10,
+    "targetCriteria": {
+     "targetsAffected": 30
+    },
+    "damage": {
+     "minDamage": 2,
+     "maxDamage": 2,
+     "damageType": 0,
+     "valueOptions": 0
+    }
+   },
+   "note": "ca10 固定2点伤害打到玩家选定目标（ta30 chosen；本卡 targeted=1）"
+  },
+  {
+   "card": "EC40",
+   "ability_index": 0,
+   "logic_index": 1,
+   "trigger": 0,
+   "chosen_ability": 320,
+   "source": "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json cards[id=EC40].abilities[0].logic[1]",
+   "raw_fields": {
+    "chosenAbility": 320,
+    "targetCriteria": {
+     "targetsAffected": 20,
+     "friendlyUnits": 1,
+     "enemyUnits": 1,
+     "includeHero": 1,
+     "includeMinions": 1,
+     "conditionsFilter": 220,
+     "excludeCondition": 1
+    }
+   },
+   "note": "ca320 只排 followAfterResolution 票据；条件220 枚举名 dealtKillDmg（O 线口径：排除刚造成击杀的目标）→ 条件是否成立取决于伤害后目标是否已被判死"
+  },
+  {
+   "card": "EC40",
+   "ability_index": 1,
+   "logic_index": 0,
+   "trigger": 410,
+   "chosen_ability": 20,
+   "source": "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json cards[id=EC40].abilities[1].logic[0]",
+   "raw_fields": {
+    "chosenAbility": 20,
+    "targetCriteria": {
+     "targetsAffected": 30
+    },
+    "heal": {
+     "minValue": 5,
+     "maxValue": 5,
+     "valueOptions": 0
+    }
+   },
+   "note": "trigger410 后续 ability：ca20 治疗5点给选定目标（cards_engine: heal{min=5,max=5}，abilityLevelCriteria ab1/trigger410 带 conditionsFilter220 excludeCondition1）"
+  }
+ ],
+ "anchors": [
+  "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json cards[id=EC40].abilities[0..1]",
+  "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_engine.json EC40.triggerAbilityIndices / abilityHeal / abilityLevelCriteria",
+  "d:/2/tools/decomp_full/BattleManager__ResolveAction.c、BattleManager__ResolveActionFromQueue.c、BattleManager__DealMultiDamage.c、BattleManager__HealOneCharacter.c（死亡清理/票据出队锚点；ResolveAction 内 CardScript__IsInPlayOrDying 出现 11 次——静态线索，结论以本实读为准）",
+  "_tmp_view/s517_agents/I_spec/open_questions.md Q3（FlushDeaths 边界）"
+ ],
+ "setup": {
+  "predamage": 1,
+  "expected_B_target_hp": 2
+ },
+ "randomness": {
+  "stochastic": false,
+  "seed_controllable": false,
+  "notes": "伤害固定2、治疗固定5、单一选定目标，无随机。"
+ },
+ "confounders": [
+  "原版练习局起手/盘面随机：以每次 capture B 为准；目标用 add_unit 记下的实例号 ${units_added[0]}，不靠 raw 名猜",
+  "预伤用探针测试 op battle.damage（🔶 NewArmyProbe.DealAbilityDamage→BattleManager.DealMultiDamage，非致死 1~2 点）把同一只 UM6 调到 hp2/hp1；它可能留下伤害历史，但 UM6 是白板无受伤触发；B 在预伤之后采集",
+  "410 票据兑现与动画/队列有关：S_end 停帧要求签名连续 2500ms 不变；若 heal 迟到 >2.5s 会被误判为未治——可看 raw_events/重跑加大 stable_ms（本场景体检点：hp3 对照必须看到 3 或 >1 的治疗后值）",
+  "Heal 是否封顶最大生命未预设：hp3 对照读数写「存活且 hp>1（3=封顶 / 6=不封顶）」；关键是 410 治疗确实发生"
+ ],
+ "observable_fields": [
+  "board.foe[UM6].hp / presence（目标最终是否仍在场、hp 值）",
+  "board.foe[UM6].max_hp/armour/attack_*",
+  "players.foe.warlord.hp（不应被选为目标，保持B）",
+  "players.own.resources.mana_unused/mana_total",
+  "players.own.hand.raw_multiset",
+  "players.own.cemetery.ids_multiset / players.foe.cemetery(原版 GAP)"
+ ],
+ "defaults": {
+  "repeat": 1,
+  "timeout_s": 260,
+  "settle_ms": 600
+ },
+ "steps": [
+  {
+   "do": "ensure_battle"
+  },
+  {
+   "do": "add_unit",
+   "id": "UM6",
+   "player": false
+  },
+  {
+   "do": "call",
+   "op": "battle.damage",
+   "args": {
+    "id": "${units_added[0]}",
+    "amount": 1
+   },
+   "required": true,
+   "wait_ms": 1200
+  },
+  {
+   "do": "add_hand",
+   "ids": [
+    "EC40"
+   ]
+  },
+  {
+   "do": "ensure_mana",
+   "need": 2
+  },
+  {
+   "do": "capture",
+   "label": "B",
+   "role": "baseline",
+   "stable_ms": 1800
+  },
+  {
+   "do": "play_card",
+   "raw": "EC40",
+   "target": "${units_added[0]}",
+   "via": "act"
+  },
+  {
+   "do": "capture",
+   "label": "S_end",
+   "role": "end",
+   "stable_ms": 2800
+  }
+ ],
+ "expected_readings": {
+  "purpose": "核心：目标 hp2 被 2 点伤害打到恰好 0。若死亡批在兄弟 ability/410 之前已清 → 目标离场，410 的治疗5（条件排除 dealtKillDmg）不救；若未清 → 410 仍能对它 Heal 5，可能把它从 0 拉回存活。",
+  "B": {
+   "board_foe_UM6": {
+    "hp": 2,
+    "max_hp": 3,
+    "present": true
+   }
+  },
+  "S_end_A_death_flushed_before_410": {
+   "board_foe_UM6": {
+    "present": false,
+    "meaning": "目标已离场：致死伤在 410 出票/治疗前已被结算，将死单位不再可被治疗/复活"
+   }
+  },
+  "S_end_B_pending_dead_healed": {
+   "board_foe_UM6": {
+    "present": true,
+    "hp_possible": [
+     ">0（如3或5等）"
+    ],
+    "meaning": "目标仍在场且 hp>0：410 时将死单位仍是可治疗对象 → FlushDeaths 没有发生在兄弟 ability 之间（或治疗先于死亡结算）"
+   }
+  },
+  "S_end_INVALID": {
+   "board_foe_UM6_hp_unchanged_2": "伤害没生效；查 play_card target/动作表日志"
+  },
+  "verdict_rule": "必须在 hp3 对照已见治疗后值的前提下解读；本场景若目标消失只证明「到 410 为止已死」，具体清算点在行间/ability 间/出票前需结合 SAU56 行间场景"
+ },
+ "how_to_read": [
+  "先看 B.canonical.json：board.foe[UM6].hp == 2（预伤生效，否则试验无效）",
+  "再看 S_end.canonical.json 的 board.foe 是否还有 UM6 及 hp；对照 expected_readings",
+  "三种情形：目标消失=死亡已结算（410 没把它救回）；目标仍在且 hp>0=将死单位在 410 时被治疗/复活（死亡批未在兄弟 ability 前清）；目标仍在 hp 未变=伤害未生效或未致死，查 B",
+  "hp3 对照若目标仍存活但 hp=1（没回到>1），说明 410 治疗链没跑/太迟：此时 hp2/hp1 的「死亡」不能归因于 FlushDeaths，属测读无效"
+ ],
+ "command": "python -I -X utf8 tools/wf_oracle_run.py --scenario scenarios/r2_ec40_2_lethal_hp2.json --out runs/r2_ec40_2_lethal_hp2",
+ "read_command": "python -I -X utf8 tools/wf_battle_diff.py --a runs/r2_ec40_2_lethal_hp2/snapshots/B.canonical.json --b runs/r2_ec40_2_lethal_hp2/snapshots/S_end.canonical.json --show-same --show-gap",
+ "schema": "wf-oracle-scenario/1"
+}

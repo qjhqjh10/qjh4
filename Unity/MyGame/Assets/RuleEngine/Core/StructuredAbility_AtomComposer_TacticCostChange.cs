@@ -65,33 +65,31 @@ namespace RuleEngine
         }
 
         // ── 独立计数（只经本文件读写；不触碰内置九计数/旧 _atomKit/v21/v22/TacticUtility 计数）─────────────────────
-        static int _tacticCostChangeRuns, _tacticCostChangeSteps, _tacticCostChangeHits, _tacticCostChangeDeclined, _tacticCostChangeDriftRejects, _tacticCostChangeCardsPinned, _tacticCostChangeCastSeq;
-        static readonly HashSet<string> _tacticCostChangeDriftNoted = new HashSet<string>(StringComparer.Ordinal);
+        // M1-02：计数/令牌/去重全部落在内核台账通道（Id=AtomExecChannels.TacticCostChange；历史令牌前缀 atomcc 由描述符声明）；旧名只是只读兼容投影。
+        static AtomExecChannel TacticCostChangeLedger { get { return AtomExecLedger.Channel(AtomExecChannels.TacticCostChange); } }
+        internal const string TacticCostChangeExtraCardsPinned = "cardsPinned";
 
-        public static int StructuredTacticCostChangeRunsForTest { get { return _tacticCostChangeRuns; } }
-        public static int StructuredTacticCostChangeStepsForTest { get { return _tacticCostChangeSteps; } }
-        public static int StructuredTacticCostChangeHitsForTest { get { return _tacticCostChangeHits; } }
-        public static int StructuredTacticCostChangeDeclinedForTest { get { return _tacticCostChangeDeclined; } }
-        public static int StructuredTacticCostChangeDriftRejectsForTest { get { return _tacticCostChangeDriftRejects; } }
-        public static int StructuredTacticCostChangeCardsPinnedForTest { get { return _tacticCostChangeCardsPinned; } }
+        public static int StructuredTacticCostChangeRunsForTest { get { return TacticCostChangeLedger.Runs; } }
+        public static int StructuredTacticCostChangeStepsForTest { get { return TacticCostChangeLedger.Steps; } }
+        public static int StructuredTacticCostChangeHitsForTest { get { return TacticCostChangeLedger.Hits; } }
+        public static int StructuredTacticCostChangeDeclinedForTest { get { return TacticCostChangeLedger.Declined; } }
+        public static int StructuredTacticCostChangeDriftRejectsForTest { get { return TacticCostChangeLedger.Drift; } }
+        public static int StructuredTacticCostChangeCardsPinnedForTest { get { return TacticCostChangeLedger.Extra(TacticCostChangeExtraCardsPinned); } }
         public static void ResetStructuredTacticCostChangeForTest() { ResetTacticCostChangeCounters(); }
         internal static void ResetTacticCostChangeCounters()
         {
-            _tacticCostChangeRuns = 0; _tacticCostChangeSteps = 0; _tacticCostChangeHits = 0; _tacticCostChangeDeclined = 0; _tacticCostChangeDriftRejects = 0;
-            _tacticCostChangeCardsPinned = 0; _tacticCostChangeCastSeq = 0;
-            _tacticCostChangeDriftNoted.Clear();
+            TacticCostChangeLedger.Reset();
             ResetTacticCostChange2Counters();   // 会话516 costchange2：第二波独立计数/运行期上一跳表随本族 Reset 一并归零
         }
         static string TacticCostChangeCountersText()
         {
-            return "runs=" + _tacticCostChangeRuns + " steps=" + _tacticCostChangeSteps + " hits=" + _tacticCostChangeHits + " declined=" + _tacticCostChangeDeclined
-                + " drift=" + _tacticCostChangeDriftRejects + " cardsPinned=" + _tacticCostChangeCardsPinned;
+            var ch = TacticCostChangeLedger;
+            return "runs=" + ch.Runs + " steps=" + ch.Steps + " hits=" + ch.Hits + " declined=" + ch.Declined
+                + " drift=" + ch.Drift + " cardsPinned=" + ch.Extra(TacticCostChangeExtraCardsPinned);
         }
         static void TacticCostChangeNoteDrift(string cardId, string why)
         {
-            string key = (cardId ?? "?") + "|" + (why ?? "?");
-            if (!_tacticCostChangeDriftNoted.Add(key)) return;
-            _tacticCostChangeDriftRejects++;
+            if (!TacticCostChangeLedger.NoteDrift(cardId, why)) return;
             UnityEngine.Debug.LogWarning("[B561COSTCHG] " + TacticCostChangeFrameKey + "「" + (cardId ?? "?") + "」运行期投影漂移（" + why + "）⇒ 整卡回落旧路（⛔ 不半执行、不计 runs/steps/hits）。");
         }
 
@@ -106,21 +104,8 @@ namespace RuleEngine
         /// <summary>旧 owner 让路（只调用旧 owner 自己的既有只读归属谓词；⛔ 不复制它们的表、不按卡号）：任一为真 ⇒ 本帧 NotMine 零计数零 Drift。</summary>
         internal static string CostChangeLegacyOwnerWhy(CardDef card)
         {
-            if (card == null) return null;
-            if (AtomCostReduceIsFactCard(card)) return "旧 v18 事实表 atom_cost_change_reduce(GOF37/TL41)";
-            if (AtomHealBuffIsFactCard(card)) return "旧 v21 事实表";
-            if (StructuredCostBuffOwnsTacticCard(card)) return "旧 owner structured_costbuff_wave1(UM74/…)";
-            if (StructuredManaHandBuffOwnsTacticCard(card)) return "旧 owner structured_manahandbuff_wave1(AM40/GSC54/SAU60/TL54/UM53)";
-            if (StructuredGsc45OwnsTactic(card)) return "旧 owner structured_gsc45";
-            if (StructuredDamageHealOwnsTacticCard(card)) return "旧 owner structured_damageheal";
-            if (StructuredDamageHealWave3OwnsTacticCard(card)) return "旧 owner structured_damageheal_wave3";
-            if (StructuredControlOwnsTacticCard(card)) return "旧 owner structured_control_wave1";
-            if (StructuredTraitBuffOwnsTacticCard(card)) return "旧 owner structured_traitbuff_wave1";
-            if (StructuredTimedStatBuffOwnsTacticCard(card)) return "旧 owner structured_timedstatbuff_wave1";
-            if (StructuredStatCostBuffOwnsTacticCard(card)) return "旧 owner structured_statcostbuff_wave1";
-            if (StructuredDrawDeckOwnsTacticCard(card)) return "旧 owner structured_drawdeck";
-            if (StructuredSpecialBuffOwnsTacticCard(card)) return "旧 owner structured_specialbuff(W5)";
-            return null;
+            // M1-03：规则表已集中到 Core/StructuredAbility_AtomLegacyOwnerGuard.cs（Scope.CostChange，v18/v21 事实表 + 11 条旧 owner，原序原串）；此处留旧名作同义转发。
+            return AtomLegacyOwnerGuard.Why(AtomLegacyOwnerScope.CostChange, card);
         }
 
         // ════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -303,7 +288,7 @@ namespace RuleEngine
                         }
                         if (CostChangePinCard(ctx, handOwner, inst, p.Delta, p.UntilEndOfTurn != 0, ec.By, ec.Card))
                         {
-                            hits++; _tacticCostChangeCardsPinned++;
+                            hits++; TacticCostChangeLedger.AddExtra(TacticCostChangeExtraCardsPinned, 1);
                             ctx.Log(by + "：「" + (inst.Card != null ? inst.Card.Name : "?") + "」#"+ inst.Id + " ca30 changeCost（ta30_chosen 回手后续 · 唯一落点 ctx.CostMods 按份钉该实例）⇒ 费用 " + p.Delta + (p.UntilEndOfTurn != 0 ? "（untilEndOfTurn）" : "（永久）") + " · 现价 " + CostOf(ctx, handOwner, inst) + " / 印价 " + (inst.Card != null ? inst.Card.Cost : -1));
                         }
                     }
@@ -325,7 +310,7 @@ namespace RuleEngine
                     int handOwner = ec.Owner;
                     if (CostChangePinCard(ctx, handOwner, inst, p.Delta, p.UntilEndOfTurn != 0, ec.By, ec.Card))
                     {
-                        hits++; _tacticCostChangeCardsPinned++;
+                        hits++; TacticCostChangeLedger.AddExtra(TacticCostChangeExtraCardsPinned, 1);
                         ctx.Log(by + "：「" + (inst.Card != null ? inst.Card.Name : "?") + "」#"+ inst.Id + " ca30 changeCost（ta" + p.Ta + " 牌区域 · ctx.CostMods 按份钉该实例）⇒ 费用 " + p.Delta + (p.UntilEndOfTurn != 0 ? "（untilEndOfTurn）" : "（永久）") + " · 现价 " + CostOf(ctx, handOwner, inst) + " / 印价 " + (inst.Card != null ? inst.Card.Cost : -1));
                     }
                 }
@@ -651,10 +636,10 @@ namespace RuleEngine
                 if (req == null || req.Ctx == null || plan == null || plan.Steps == null) return false;
                 var ctx = req.Ctx;
                 int n = plan.Steps.Count;
-                _tacticCostChangeRuns++;
+                var run = AtomExecLedger.BeginRun(AtomExecChannels.TacticCostChange, plan.CardId);
                 string sourceName = string.IsNullOrEmpty(req.Card != null ? req.Card.Name : null) ? plan.CardId : req.Card.Name;
                 string byRoot = TacticCostChangeLogRoot + "·" + plan.CardId;
-                string castToken = "atomcc:" + plan.CardId + "#" + (++_tacticCostChangeCastSeq);
+                string castToken = run.CastToken;
                 int totalHits = 0;
                 // 会话516 costchange2：上一跳目标表作用域（栈式保存/还原；只在本帧 Dispatch 内可见，不写 ctx.PreviousAbilityTargets）
                 var prevScopeSave = TacticCostChange2PrevScopeEnter();
@@ -665,7 +650,7 @@ namespace RuleEngine
                         var st = plan.Steps[i];
                         if (st == null || st.Handler == null) return false;
                         var targets = resolved != null && i < resolved.Length && resolved[i] != null ? resolved[i] : new List<UnitState>();
-                        _tacticCostChangeSteps++;
+                        string atomKind = run.Step(AtomExecAtomKindOf(st));
                         string by = byRoot + "·step" + i;
                         var ec = new AtomRowExecuteContext
                         {
@@ -677,14 +662,14 @@ namespace RuleEngine
                         bool isProducer = TacticCostChange2TryPredictPreviousTargets(ctx, req.Owner, st, out predicted);
                         if (TacticCostChange2IsRelaxedDrawStep(plan, st)) _tcc2RelaxedDrawDecodes++;   // 会话516：C2 私有封闭放宽绑定的 ca0 行（仅执行期计数）
                         int stepHits = st.Handler.ExecuteRow(ec);
+                        run.StepDone(atomKind, stepHits);
                         if (isProducer) TacticCostChange2PrevPublish(predicted);
                         totalHits += stepHits;
                     }
                 }
                 finally { TacticCostChange2PrevScopeExit(prevScopeSave); }
                 fired = totalHits;
-                _tacticCostChangeHits += totalHits;
-                if (totalHits == 0) _tacticCostChangeDeclined++;
+                run.Finish(totalHits);
                 ctx.Log(byRoot + "·tactic：" + TacticCostChangeFrameKey + " 普通战术 trigger0 改费结算完成 " + n + " 步（按 truth 行序逐行调用既有原子；fired=" + fired + "）；计数[" + TacticCostChangeCountersText() + "]");
                 return true;
             }

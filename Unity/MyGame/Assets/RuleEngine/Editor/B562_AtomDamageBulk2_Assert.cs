@@ -90,21 +90,22 @@ public static class B562_AtomDamageBulk2_Assert
         "GOF36=>BuffOthers3.AddTrait,BuffOthers3.AddTrait",
     };
     // 会话516 最小原位适配：合并 4 条新线后全池自然认领 58→76；新增恰 18 张他线卡（含 eventctx EC40/UM39），逐 id + truth 行序 kinds 钉死（实测）：
+    // 会话517 Wave2 最小原位适配（三试点合并实测）：全池自然认领仍 76；Peer516Delta18 中 6 项 kinds 换主——ASH53/SOR58/dcbd2852…/c4ff2790… =>Draw（P-DRAW）；GSC59=>Damage、GOF30=>Damage,Stun（P-DMG）；Old50/New3/Peer3/PeerBuffOthers3 逐字不变。
     static readonly string[] Peer516Delta18 = {
         "3e99603a7b7b2c54c8f1ad40250ee2ae=>LineA.DrawExpanded,TacticCostChange.PrevFilteredCost",
         "508002f5d7ee54f4686aefa2e6adce41=>BuffOthers3.AddStats,BuffOthers3.AddTrait",
         "8425b809e9e64e24f9035f709f5aaee4=>BuffOthers3.AddStats,BuffOthers3.AddTrait,BuffOthers3.AddStats",
         "9f4e1b7ea9f00da458c6a859a4e958c8=>BuffOthers3.AddStats,BuffOthers3.AddTrait",
-        "ASH53=>LineA.DrawExpanded",
-        "GOF30=>TacticDamageBulk.Damage,TacticDamageNext.StunDormant",
-        "GSC59=>TacticDamageNext.HandScaledDamage",
+        "ASH53=>Draw",
+        "GOF30=>Damage,Stun",
+        "GSC59=>Damage",
         "SAU58=>TacticCostChange.BuffEffectCost,LineA.DrawExpanded",
-        "SOR58=>LineA.DrawExpanded",
+        "SOR58=>Draw",
         "b14d1db2b0730d649b3bec35af100363=>BuffOthers3.AddTrait",
         "b3dce3f10cc118541910156ec8da1d9b=>LineA.DrawExpanded,TacticCostChange.BuffEffectCost",
-        "c4ff279078605aa42942c8dd16b77147=>LineA.DrawExpanded",
+        "c4ff279078605aa42942c8dd16b77147=>Draw",
         "cbc9d98e39cc7fb4fa6f94c7e69bda18=>LineA.CreateFixed,TacticCostChange.HandBuffCost",
-        "dcbd28525888ce54aaa93a47ba4de1e6=>LineA.DrawExpanded",
+        "dcbd28525888ce54aaa93a47ba4de1e6=>Draw",
         "e874c2bd84895e64694daa44bd5fd5c2=>BuffOthers3.AddStats",
         "ef596edae1828bd46bfc4348535a3acc=>BuffOthers3.AddTrait,BuffOthers3.AddStats",
         "EC40=>LineA.FixedDamage,EventCtx.FollowUpSchedule",

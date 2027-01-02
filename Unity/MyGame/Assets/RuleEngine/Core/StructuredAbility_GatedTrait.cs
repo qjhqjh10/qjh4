@@ -194,59 +194,7 @@ namespace RuleEngine
             }
         }
 
-        // ── truth DTO → 规范串（与 snapshot.py 同算法；只读反射 public 字段）──────────────────────────
-        static string GtCanonValue(object v)
-        {
-            if (v == null) return null;
-            string s = v as string;
-            if (s != null) return s.Length == 0 ? null : "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
-            if (v is bool) return ((bool)v) ? "true" : null;
-            if (v is int) { int x = (int)v; return x == 0 ? null : x.ToString(CultureInfo.InvariantCulture); }
-            if (v is long) { long x = (long)v; return x == 0L ? null : x.ToString(CultureInfo.InvariantCulture); }
-            if (v is uint) { uint x = (uint)v; return x == 0u ? null : x.ToString(CultureInfo.InvariantCulture); }
-            if (v is short) { short x = (short)v; return x == 0 ? null : x.ToString(CultureInfo.InvariantCulture); }
-            if (v is float) { float x = (float)v; return x == 0f ? null : x.ToString("R", CultureInfo.InvariantCulture); }
-            if (v is double) { double x = (double)v; return x == 0d ? null : x.ToString("R", CultureInfo.InvariantCulture); }
-            var arr = v as IEnumerable;
-            if (arr != null)
-            {
-                var items = new List<string>();
-                foreach (var it in arr) { string c = GtCanonValue(it); if (c != null) items.Add(c); }
-                return items.Count == 0 ? null : "[" + string.Join(",", items.ToArray()) + "]";
-            }
-            var fs = v.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance);
-            Array.Sort(fs, (a, b) => string.CompareOrdinal(a.Name, b.Name));
-            var parts = new List<string>();
-            for (int i = 0; i < fs.Length; i++)
-            {
-                string c = GtCanonValue(fs[i].GetValue(v));
-                if (c != null) parts.Add(fs[i].Name + "=" + c);
-            }
-            parts.Sort(StringComparer.Ordinal);   // 字段已按名排序；这里保证即使反射返回顺序不同也逐字节确定
-            return parts.Count == 0 ? null : string.Join(";", parts.ToArray());
-        }
-
-        /// <summary>ability 头（不含 logic 数组）的规范串；logic 缺失时返回 null。</summary>
-        internal static string GtCanonAbility(CardAbilitiesTruth.AbilityDto ab)
-        {
-            if (ab == null) return null;
-            var parts = new List<string>();
-            var fs = typeof(CardAbilitiesTruth.AbilityDto).GetFields(BindingFlags.Public | BindingFlags.Instance);
-            Array.Sort(fs, (a, b) => string.CompareOrdinal(a.Name, b.Name));
-            for (int i = 0; i < fs.Length; i++)
-            {
-                if (fs[i].Name == "logic") continue;
-                string c = GtCanonValue(fs[i].GetValue(ab));
-                if (c != null) parts.Add(fs[i].Name + "=" + c);
-            }
-            parts.Sort(StringComparer.Ordinal);
-            return parts.Count == 0 ? null : string.Join(";", parts.ToArray());
-        }
-
-        internal static string GtCanonLogic(CardAbilitiesTruth.LogicDto lg)
-        {
-            return lg == null ? null : GtCanonValue(lg);
-        }
+        // [M1-06b helper 迁出] GtCanonValue/GtCanonAbility/GtCanonLogic → Core/RuleCore.Primitives_Canon.cs（同 partial 类整段搬迁，调用点零改动）
 
         static readonly HashSet<string> _structuredGatedTraitDriftNoted = new HashSet<string>(StringComparer.Ordinal);
 
@@ -328,16 +276,7 @@ namespace RuleEngine
         public static string StructuredGatedTraitGateCanonForTest(CardAbilitiesTruth.AbilityDto ab) { return GtCanonAbility(ab); }
         public static string StructuredGatedTraitLogicCanonForTest(CardAbilitiesTruth.LogicDto lg) { return GtCanonLogic(lg); }
 
-        /// <summary>载体所在座位/格；不在棋盘但 OwnerSeat 已知 ⇒ (OwnerSeat,-1)（供 IsRightContext 的待死档）。</summary>
-        static bool GtResolveSeat(BattleContext ctx, UnitState carrier, out int owner, out int slot)
-        {
-            owner = -1; slot = -1;
-            if (carrier == null) return false;
-            int o, s;
-            if (FindUnit(ctx, carrier, out o, out s)) { owner = o; slot = s; return true; }
-            if (carrier.OwnerSeat >= 0) { owner = carrier.OwnerSeat; slot = -1; return true; }
-            return false;
-        }
+        // [M1-06b helper 迁出] GtResolveSeat → Core/RuleCore.Primitives_Canon.cs（同 partial 类整段搬迁，调用点零改动）
 
         static TruthAbilityTriggerContext GtBuildContext(BattleContext ctx, UnitState carrier, StructuredGatedTraitPlan plan, UnitState chosen, int owner, int slot)
         {

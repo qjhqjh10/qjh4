@@ -1,0 +1,194 @@
+{
+ "id": "r2_sau56_methodical_destruction",
+ "title": "R2 死亡批边界（同一 ability 行间）：SAU56 Methodical Destruction 先摧毁选定敌兵，行1 再对“其相邻单位”造成 2-3 伤害",
+ "question": "R2",
+ "purpose": "同一 ability(ab0, trigger0) 两行：行0 ca110 destroy 选定敌方 troop；行1 ca10 对 ta110（相邻单位）造成 2-3 伤害。若行间已清死且行1 依赖被毁目标的位置/在场，行1 可能找不到相邻者；若行1 仍按被毁目标的原槽位取相邻，则两侧邻居照吃伤害。用我方加入的三只白板 UM6 中「中间那只」被指定摧毁，读左右邻居 hp 是否下降来判行间可见性。",
+ "cards": [
+  {
+   "id": "SAU56",
+   "name": "Methodical Destruction",
+   "role": "cast",
+   "note": "Sautekh Spell cost7 targeted=1；ab0: ca110 destroy(ta30 chosen) → ca10 dmg 2-3 type5 vo90 (ta110 enemyUnits includeHero includeMinions includeRemnants)"
+  },
+  {
+   "id": "UM6",
+   "name": "Primaris Intercessor",
+   "role": "enemy_dummy_x3",
+   "note": "白板 2/2/3；无受伤/死亡触发，hp3：受2→hp1 存活；受3→刚好死亡离场；未受→仍3。三只同 raw，用 vars.units_added[0/1/2] 追踪实例：指定第2只(索引1)为销毁目标"
+  }
+ ],
+ "truth_rows": [
+  {
+   "card": "SAU56",
+   "ability_index": 0,
+   "logic_index": 0,
+   "trigger": 0,
+   "chosen_ability": 110,
+   "source": "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json cards[id=SAU56].abilities[0].logic[0]",
+   "raw_fields": {
+    "chosenAbility": 110,
+    "targetCriteria": {
+     "targetsAffected": 30
+    }
+   },
+   "note": "ca110 destroy：对玩家选定的敌方 troop（ta30 chosen）调 DestroyUnit（Destroy 原子；是否与 Hurt 同一挂起表/何时清 即 R2 要读的）"
+  },
+  {
+   "card": "SAU56",
+   "ability_index": 0,
+   "logic_index": 1,
+   "trigger": 0,
+   "chosen_ability": 10,
+   "source": "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json cards[id=SAU56].abilities[0].logic[1]",
+   "raw_fields": {
+    "chosenAbility": 10,
+    "targetCriteria": {
+     "targetsAffected": 110,
+     "enemyUnits": 1,
+     "includeHero": 1,
+     "includeMinions": 1,
+     "includeRemnants": 1
+    },
+    "damage": {
+     "minDamage": 2,
+     "maxDamage": 3,
+     "damageType": 5,
+     "valueOptions": 90
+    }
+   },
+   "note": "紧接的下一行 ca10：ta110=相邻（对照 SOR43/Particle Whip/Master of the Fleet 同 ta110 描述为 adjacent units）；伤害 2-3 随机区间 vo90（单次值打全部目标，O_ops ca10）；无 buff 字段"
+  }
+ ],
+ "anchors": [
+  "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json cards[id=SAU56].abilities[0].logic[0..1]",
+  "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_engine.json SAU56.triggerAbilityIndices / abilityTargetCriteria(ta30, ta110) / abilityDamage(min2 max3 opt90 type5)",
+  "d:/2/tools/decomp_full/AbilityLogic__PlayAbility.c（ca110 DestroyUnit 分支约行1097；后续行在同一逻辑内顺序执行）",
+  "_tmp_view/s517_agents/O_ops/ops_canonical.tsv ca110、ca10 行",
+  "_tmp_view/s517_agents/I_spec/open_questions.md Q3"
+ ],
+ "randomness": {
+  "stochastic": true,
+  "kind": "damage_range_2_or_3",
+  "seed_controllable": false,
+  "notes": "行1 伤害值 2-3 随机（vo90）。二值事件（邻居是否受伤）与具体2/3无关；一次试次即可判「邻居是否被行1看到」，若想同时采样 2 与 3 可用 --repeat 3~6。不控种子。"
+ },
+ "confounders": [
+  "相邻 ta110 依赖棋盘槽位：原版 state 不给槽位，三只单位用 add_unit 顺序加入（默认 pos），是否真的排成相邻由 r2_control_master_of_the_fleet 阳性对照判定；对照失败则本场景「邻居无伤」不可归因于死亡清除",
+  "原版起点可能已有自然敌方单位夹在我方三只之间：本次 B 记录 foe 全列表；若自然单位存在，邻居身份/结果按 raw_events 的实例号与实际 hp 差分读，严格结论优先取 B 中 foe 只有这三只的试次",
+  "行1 的伤害值 2/3 随机且可能只对存活目标应用；无护甲/无减伤词条（UM6 白板）",
+  "若行0 的 destroy 是立即移除而非挂起，行1 仍可能通过保留的目标引用算相邻：这同样属「行间/同行后续行仍用到被毁目标的位置」，按读数如实记，不预设内部机制名"
+ ],
+ "observable_fields": [
+  "board.foe[]（三个 UM6 实例的存活与 hp 多重集；raw_events 可逐实例对）",
+  "目标实例 units_added[1] 是否从 state.units_enemy 消失",
+  "邻居实例 units_added[0] / units_added[2] 的 hp（3 不变 / 1=受2 / 消失=受3）",
+  "players.foe.warlord.hp（非相邻目标不应受影响）",
+  "players.own.resources / hand（SAU56 离手付7）"
+ ],
+ "defaults": {
+  "repeat": 1,
+  "timeout_s": 280,
+  "settle_ms": 600
+ },
+ "steps": [
+  {
+   "do": "ensure_battle"
+  },
+  {
+   "do": "add_unit",
+   "id": "UM6",
+   "player": false,
+   "wait_ms": 1100
+  },
+  {
+   "do": "add_unit",
+   "id": "UM6",
+   "player": false,
+   "wait_ms": 1100
+  },
+  {
+   "do": "add_unit",
+   "id": "UM6",
+   "player": false,
+   "wait_ms": 1100
+  },
+  {
+   "do": "add_hand",
+   "ids": [
+    "SAU56"
+   ]
+  },
+  {
+   "do": "ensure_mana",
+   "need": 7
+  },
+  {
+   "do": "capture",
+   "label": "B",
+   "role": "baseline",
+   "stable_ms": 1800
+  },
+  {
+   "do": "play_card",
+   "raw": "SAU56",
+   "target": "${units_added[1]}",
+   "via": "act"
+  },
+  {
+   "do": "capture",
+   "label": "S_end",
+   "role": "end",
+   "stable_ms": 2800
+  }
+ ],
+ "expected_readings": {
+  "B": {
+   "board_foe_UM6_count": "≥3（我方加入3 + 自然可能有的）",
+   "our_ids": "${units_added[0]} ${units_added[1]} ${units_added[2]} 均 hp3 present"
+  },
+  "S_end_A_row1_still_sees_adjacency_after_destroy": {
+   "target(units_added[1])": "absent",
+   "neighbors(units_added[0], units_added[2])": "两者都变为 hp=1（各受2）或两者都 absent（各受3）；同一次施放两侧同值（ca10 单值打全部目标）",
+   "meaning": "行0 摧毁后，行1 仍取到「被毁目标周边」的相邻单位并造成伤害 ⇒ 行间未因死亡清除丢失位置/相邻参照"
+  },
+  "S_end_B_row1_sees_no_adjacency": {
+   "target": "absent",
+   "neighbors": "两者仍 present hp=3 未变（整组 foe 除目标外无 hp 变化）",
+   "meaning": "行0 摧毁后行1 没有作用到相邻单位 ⇒ 到行1 时目标已被清出场（或相邻解析随目标消失）——行间/紧邻后续行已见死亡结果；需结合对照确认相邻本可被找到"
+  },
+  "S_end_C_partial": {
+   "neighbors": "只有一侧受伤或值不同",
+   "meaning": "相邻集合只含一侧/位置边界；记录实际，不外推"
+  },
+  "S_end_INVALID": {
+   "target_still_present": "销毁没发生：查目标是否合法 troop、动作表选中 target_id 是否 ${units_added[1]}"
+  }
+ },
+ "discrimination_table": [
+  {
+   "observation": "目标消失；两个邻居 hp 3→1 或消失",
+   "verdict": "行1 在行0 摧毁后仍按目标原位置作用到相邻 ⇒ 行间未清到令相邻解析失败（后续行看见的是仍在场的摧毁目标位置）"
+  },
+  {
+   "observation": "目标消失；两个邻居仍 hp3",
+   "verdict": "行1 未见相邻/未造成伤害 ⇒ 到行1 时摧毁已生效且目标不再提供相邻（在对照阳性前提下）"
+  },
+  {
+   "observation": "仅一侧邻居受伤、另一侧未伤",
+   "verdict": "相邻范围只覆盖一侧（槽位边界/插入位置）：记录实际槽位布局，不当作死亡批证据"
+  },
+  {
+   "observation": "目标仍在场",
+   "verdict": "销毁未执行/选错目标：实验无效"
+  }
+ ],
+ "how_to_read": [
+  "先看 B.canonical.json：foe 是否恰为三只我们加的 UM6（→ 最干净）；raw_events.jsonl 的 add_unit 记录给实例号",
+  "S_end：看 foe 多重集 hp 与哪个实例消失（state.units_enemy id 列表 vs vars.units_added）",
+  "必须配跑 r2_control_master_of_the_fleet：若对照里相邻伤害出现，则本场景邻居无伤才能归因于行0销毁；若对照也没伤，先判「add_unit 顺序≠相邻」的夹具问题",
+  "随机值 2/3：若看到受伤，记录是2还是3；可 --repeat 3 看两值是否都出现"
+ ],
+ "command": "python -I -X utf8 tools/wf_oracle_run.py --scenario scenarios/r2_sau56_methodical_destruction.json --out runs/r2_sau56_methodical_destruction",
+ "read_command": "python -I -X utf8 tools/wf_battle_diff.py --a runs/r2_sau56_methodical_destruction/snapshots/B.canonical.json --b runs/r2_sau56_methodical_destruction/snapshots/S_end.canonical.json --show-same --show-gap",
+ "schema": "wf-oracle-scenario/1"
+}

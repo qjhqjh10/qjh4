@@ -97,7 +97,7 @@
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B551_AtomCarrierScopeAdapter_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B552_AtomReanimateUnit_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B554_ChoiceS0OfferedModel_Assert.cs" />
-    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B556_AtomTacticSelfBuff_Assert.cs" />
+    <!-- 会话517 Wave2 ADAPT-W2：B556_AtomTacticSelfBuff_Assert 随被测帧 trigger0_tactic_selfbuff（P-SELF M2-02 退役）一并退出编译；.cs 文件保留，替代断言 = B577_AtomEffectSelf_Assert -->
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B553_AtomSummonVariant_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B557_AtomDrawExpanded_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B561_AtomCostChange_Assert.cs" />
@@ -110,10 +110,20 @@
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B566_AtomBuffOthers3_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B567_AtomCostChange2_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B568_AtomBuffOthers3B_Assert.cs" />
-    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B569_AtomDamageNext_Assert.cs" />
-    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B570_AtomDrawNext_Assert.cs" />
+    <!-- 会话517 Wave2 ADAPT-W2：B569_AtomDamageNext_Assert 随被测帧 trigger0_tactic_damage_next（P-DMG M2-03 退役）退出编译；.cs 保留，替代断言 = B578_AtomDamageStun_Assert -->
+    <!-- 会话517 Wave2 ADAPT-W2：B570_AtomDrawNext_Assert 随被测帧 trigger0_tactic_draw_next（P-DRAW M2-01 退役）退出编译；.cs 保留，替代断言 = B576_AtomDraw_Assert -->
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B571_AtomFollowUp410_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B572_AtomActiveDuty_Assert.cs" />
+    <!-- 会话517 Wave1 线 K：M1-01 manifest / M1-02 统一台账 / M1-03 LegacyOwnerGuard -->
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B573_AtomRegistryManifest_Assert.cs" />
+    <!-- 会话517 M1-04 线 K：唯一普通正文帧 AtomThisCardPlayedFrame（trigger0_tactic） -->
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B575_AtomUnifiedBody_Assert.cs" />
+    <!-- 会话517 Wave2 P-DRAW M2-01：生产级通用原子 Draw + 退役 TacticDrawNext 帧 -->
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B576_AtomDraw_Assert.cs" />
+    <!-- 会话517 Wave2 P-DMG M2-03：Damage/Stun 通用原子 + 退役 TacticDamageNext 帧 -->
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B578_AtomDamageStun_Assert.cs" />
+    <!-- 会话517 Wave2 P-SELF M2-02：CardEffect 自身通道原子 + 退役 TacticSelfBuff 帧 -->
+    <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B577_AtomEffectSelf_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B513_AtomCostReduce_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B514_AtomControl_Assert.cs" />
     <Compile Include="../../MyGame/Assets/RuleEngine/Editor/B482_Gsc45_Assert.cs" />

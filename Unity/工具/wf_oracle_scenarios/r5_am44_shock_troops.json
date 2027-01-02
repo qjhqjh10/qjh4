@@ -1,0 +1,199 @@
+{
+ "id": "r5_am44_shock_troops",
+ "title": "R5 随机多段（ca12 dmgMultiRandom）：AM44 Shock Troops — 每阶段随机 1 个敌人各 1 点，阶段数 = 己方在场单位数（含督军？）；同段可重复命中同一目标？",
+ "question": "R5",
+ "purpose": "ca12 随机多段：段数 local_178 = multiplier 命中数（friendlyUnits includeHero includeMinions）× fm1；每段重新在全部敌人(含督军)中随机 1 个目标各 1 点，可重复落同一对象并叠伤。我们加 3 只己方白板 UM6，使己方在场单位=督军+3=4（若 includeHero 计入）或3；敌方=督军+bl26+tau30（hp高全存活）。一次施放读敌方各对象 hp 下降分配 → 检验：总伤害=段数？是否出现同一对象被多段叠伤（有放回）？分布支持集与频数。不控种子。",
+ "cards": [
+  {
+   "id": "AM44",
+   "name": "Shock Troops",
+   "role": "cast",
+   "note": "AstraMilitarum Spell cost2 targeted=0；单行 ca12 dmgMultiRandom dmg1 ta10 maxTargets1 enemyUnits includeHero includeMinions includeRemnants；fm=[1]；multiplierSet friendlyUnits=1 includeHero=1 includeMinions=1"
+  },
+  {
+   "id": "UM6",
+   "name": "Primaris Intercessor",
+   "role": "own_count_unit_x3",
+   "note": "白板 2/2/3 ×3 经 add_unit 入我方场，只为把 multiplier 计数抬高；它们不攻击"
+  },
+  {
+   "id": "BL26",
+   "name": "Obliterator",
+   "role": "enemy_target_tank_A",
+   "note": "hp8 armour0 无 ability"
+  },
+  {
+   "id": "TAU30",
+   "name": "Sky Ray Gunship",
+   "role": "enemy_target_tank_B",
+   "note": "hp8 armour0；受最多4段仍存活(hp≥4)"
+  }
+ ],
+ "truth_rows": [
+  {
+   "card": "AM44",
+   "ability_index": 0,
+   "logic_index": 0,
+   "trigger": 0,
+   "chosen_ability": 12,
+   "source": "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json cards[id=AM44].abilities[0].logic[0]",
+   "raw_fields": {
+    "chosenAbility": 12,
+    "targetCriteria": {
+     "targetsAffected": 10,
+     "enemyUnits": 1,
+     "includeHero": 1,
+     "includeMinions": 1,
+     "includeRemnants": 1,
+     "conditionsFilter": 220,
+     "excludeCondition": 1,
+     "maxTargets": 1
+    },
+    "damage": {
+     "minDamage": 1,
+     "maxDamage": 1,
+     "damageType": 0,
+     "valueOptions": 0
+    }
+   },
+   "note": "ca12 doDamageMultiRandom：每段随机1敌各1点"
+  },
+  {
+   "card": "AM44",
+   "source": "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_engine.json AM44.unitConditions=[{ab:0,lg:0,role:'target',cond:220,ex:1},{ab:0,lg:0,role:'mult',multiplierSet:{targetsAffected:10,friendlyUnits:1,includeHero:1,includeMinions:1}}]; abilityMultipliers=[{trigger:0,fm:[1]}]",
+   "note": "明确写 includeHero=1 includeMinions=1 friendlyUnits=1 → 我方场上督军+随从都计数；cards_truth 精简 SO 未带 multiplierSet，此参数出自 cards_engine 解码全量 raw"
+  },
+  {
+   "card": "AM44",
+   "source": "_tmp_view/s517_agents/O_ops/ops_canonical.tsv ca12 行",
+   "note": "段数=local_178×正furtherMultiplier(无multiplier时基准1)；每段重取候选池随机目标并RecordPendingDamage，可重复落到同一目标叠伤；最后一次性DealMultiDamageVariable"
+  }
+ ],
+ "anchors": [
+  "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json cards[id=AM44].abilities[0].logic[0]",
+  "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_engine.json AM44.unitConditions(multiplierSet) / abilityMultipliers / triggerAbilityIndices",
+  "d:/2/tools/decomp_full/AbilityLogic__PlayAbility.c（chosenAbility 12 / 0xc 分支；对应 DealMultiDamageVariable）",
+  "d:/2/tools/decomp_full/BattleManager__DealMultiDamageVariable.c",
+  "_tmp_view/s517_agents/O_ops/ops_canonical.tsv ca12 行"
+ ],
+ "randomness": {
+  "stochastic": true,
+  "kind": "random_multisegment_with_replacement",
+  "seed_controllable": false,
+  "default_repeat": 24,
+  "notes": "原版无 seed op/游标；每段独立随机选靶（O 线：可重复落同目标）。N=24 探支持集/频数；段数少(3-4)的多项分布支持集较大（如4段3目标有15种组成），24 次只能看到部分支持集，不得宣称分布相等。可 --repeat 30 或分多次 --resume。"
+ },
+ "confounders": [
+  "原版练习局起点随机：自然敌方单位会扩大候选池；自然己方单位会抬高 multiplier 段数（极少见，turn1 己方空场）——一律以 B 的双方在场清单与实测总伤害判实际段数",
+  "若原版 multiplier 实际不计督军（与解码 includeHero=1 不符）则段数=3 而非4：总伤害和会直接告诉我们是几段（3或4）",
+  "敌方三只目标 hp 足够高（8/8/督军≥29）不会死；我方 UM6 不受伤（卡只打敌方）",
+  "伤害 type0 普伤、各目标 armour0 无减伤关键词；每段1点不会触发护甲吸收歧义",
+  "自然敌方若有受伤触发类关键词单位可能放大读数；优先干净池试次"
+ ],
+ "observable_fields": [
+  "players.foe.warlord.hp 差分（被几段命中）",
+  "board.foe[BL26].hp 8→(8-hits)",
+  "board.foe[TAU30].hp 8→(8-hits)",
+  "board.own[] 基线含督军+3×UM6（+自然若有），S_end 我方 hp 不变",
+  "players.own.resources mana_unused −2；players.foe.resources 不变"
+ ],
+ "defaults": {
+  "repeat": 24,
+  "timeout_s": 260,
+  "settle_ms": 700
+ },
+ "steps": [
+  {
+   "do": "ensure_battle"
+  },
+  {
+   "do": "add_unit",
+   "id": "UM6",
+   "player": true,
+   "wait_ms": 1000
+  },
+  {
+   "do": "add_unit",
+   "id": "UM6",
+   "player": true,
+   "wait_ms": 1000
+  },
+  {
+   "do": "add_unit",
+   "id": "UM6",
+   "player": true,
+   "wait_ms": 1000
+  },
+  {
+   "do": "add_unit",
+   "id": "BL26",
+   "player": false,
+   "wait_ms": 1100
+  },
+  {
+   "do": "add_unit",
+   "id": "TAU30",
+   "player": false,
+   "wait_ms": 1100
+  },
+  {
+   "do": "add_hand",
+   "ids": [
+    "AM44"
+   ]
+  },
+  {
+   "do": "ensure_mana",
+   "need": 2
+  },
+  {
+   "do": "capture",
+   "label": "B",
+   "role": "baseline",
+   "stable_ms": 1600
+  },
+  {
+   "do": "play_card",
+   "raw": "AM44",
+   "via": "act"
+  },
+  {
+   "do": "capture",
+   "label": "S_end",
+   "role": "end",
+   "stable_ms": 2800
+  }
+ ],
+ "expected_readings": {
+  "B": {
+   "board_own": "督军(ASH1? 以实测) + UM6×3(hp3)",
+   "board_foe": "BL26 hp8 + TAU30 hp8 (+自然若有)"
+  },
+  "S_end_each_trial": {
+   "hits": "每个敌方对象所受段数 = B.hp − S_end.hp（每段1点，整数≥0）；总段数 = 所有敌方对象 (B.hp−S_end.hp) 之和（我方督军/单位不应掉血）",
+   "expected_total_if_hero_counted": 4,
+   "expected_total_if_hero_excluded": 3,
+   "note": "以实测总和为准；若自然敌方单位受伤也计入总和"
+  },
+  "multi_segment_same_target": {
+   "signature": "某个对象一次施放掉 ≥2 hp（如3）→ 多段可重复命中同一目标（有放回/每次重取）",
+   "counter_signature": "若 N≥24 从未有任一对象掉≥2 且总段数>敌人数？不可能；总4段分配到3目标必有重复 → 出现叠伤即证实可重复"
+  },
+  "support_examples_pool3_segments4": {
+   "compositions": "把4段分给敌督军/BL26/TAU30，非负整数和为4：共 C(6,2)=15 种（如 (4,0,0),(3,1,0),(2,2,0),(2,1,1)…）；若均匀独立每次3选1，每种具体有序序列等概率；(2,1,1)型概率最高，也可能单目标吃4",
+   "expected_total": "不论分配，总伤害恒=段数（4 或3）——这是确定性总量，必须逐次相等"
+  },
+  "verdict_rule": "① 每试次总伤害是否恒为同一整数（4 或3）且 → 段数确定、=己方在场单位计数；② 只要出现同目标单次掉≥2 → ca12 可重复命中；③ 记录支持集（各分配向量）与频数，不因两次分配不同判错"
+ },
+ "how_to_read": [
+  "单个试跑确认 play_card 走 battle.act 成功、foe hp 总和下降",
+  "全量：python -I -X utf8 tools/wf_oracle_run.py --scenario scenarios/r5_am44_shock_troops.json --out runs/r5_am44_shock_troops（默认24进程）",
+  "汇总：python -I -X utf8 tools/wf_battle_diff.py --mode random --runs-a runs/r5_am44_shock_troops",
+  "读每个 outcome：我方(own)应无变化；foe: hero_hp 等下 delta 绝对值之和 = 总段数；某 raw 的 from→to 差≥2 即叠伤",
+  "按 pool 分组：干净池=foe 仅 hero+BL26+TAU30；自然多单位池单列，不混算频数",
+  "写结论：总段数实测（4 ⇒ includeHero 生效；3 ⇒ 不计督军）+ 是否观察到重复叠伤 + 支持集列表/N；不外推具体概率等于均匀"
+ ],
+ "command": "python -I -X utf8 tools/wf_oracle_run.py --scenario scenarios/r5_am44_shock_troops.json --out runs/r5_am44_shock_troops",
+ "read_command": "python -I -X utf8 tools/wf_battle_diff.py --mode random --runs-a runs/r5_am44_shock_troops",
+ "schema": "wf-oracle-scenario/1"
+}

@@ -57,31 +57,29 @@ namespace RuleEngine
         internal const string TacticAtomMixShapeTa30EnemyUnitFiltered = "ta30_enemy_unit_filtered_chosen";
 
         // ── 独立计数（只经本文件读写；不触碰内核/旧 lane 计数）────────────────────────────────────────────────────
-        static int _tacticAtomMixRuns, _tacticAtomMixSteps, _tacticAtomMixHits, _tacticAtomMixDeclined, _tacticAtomMixDriftRejects, _tacticAtomMixCastSeq;
-        static readonly HashSet<string> _tacticAtomMixDriftNoted = new HashSet<string>(StringComparer.Ordinal);
+        // M1-02：计数/令牌/去重全部落在内核台账通道（Id=AtomExecChannels.TacticAtomMix；历史令牌前缀 atommix 由描述符声明）；旧名只是只读兼容投影。
+        static AtomExecChannel TacticAtomMixLedger { get { return AtomExecLedger.Channel(AtomExecChannels.TacticAtomMix); } }
 
-        public static int StructuredTacticAtomMixRunsForTest { get { return _tacticAtomMixRuns; } }
-        public static int StructuredTacticAtomMixStepsForTest { get { return _tacticAtomMixSteps; } }
-        public static int StructuredTacticAtomMixHitsForTest { get { return _tacticAtomMixHits; } }
-        public static int StructuredTacticAtomMixDeclinedForTest { get { return _tacticAtomMixDeclined; } }
-        public static int StructuredTacticAtomMixDriftRejectsForTest { get { return _tacticAtomMixDriftRejects; } }
+        public static int StructuredTacticAtomMixRunsForTest { get { return TacticAtomMixLedger.Runs; } }
+        public static int StructuredTacticAtomMixStepsForTest { get { return TacticAtomMixLedger.Steps; } }
+        public static int StructuredTacticAtomMixHitsForTest { get { return TacticAtomMixLedger.Hits; } }
+        public static int StructuredTacticAtomMixDeclinedForTest { get { return TacticAtomMixLedger.Declined; } }
+        public static int StructuredTacticAtomMixDriftRejectsForTest { get { return TacticAtomMixLedger.Drift; } }
         public static void ResetStructuredTacticAtomMixForTest() { ResetTacticAtomMixCounters(); }
 
         internal static void ResetTacticAtomMixCounters()
         {
-            _tacticAtomMixRuns = _tacticAtomMixSteps = _tacticAtomMixHits = _tacticAtomMixDeclined = _tacticAtomMixDriftRejects = _tacticAtomMixCastSeq = 0;
-            _tacticAtomMixDriftNoted.Clear();
+            TacticAtomMixLedger.Reset();
         }
         static void TacticAtomMixNoteDrift(string cardId, string why)
         {
-            string key = (cardId ?? "?") + "|" + (why ?? "?");
-            if (!_tacticAtomMixDriftNoted.Add(key)) return;
-            _tacticAtomMixDriftRejects++;
+            if (!TacticAtomMixLedger.NoteDrift(cardId, why)) return;
             UnityEngine.Debug.LogWarning("[B562MIX] 原子引擎 " + TacticAtomMixFrameKey + " 「" + (cardId ?? "?") + "」拒认（" + why + "）⇒ 整卡回落旧路（⛔ 不半执行、不计 runs/steps、不掷随机、不改状态）。");
         }
         static string TacticAtomMixCountersText()
         {
-            return "runs=" + _tacticAtomMixRuns + " steps=" + _tacticAtomMixSteps + " hits=" + _tacticAtomMixHits + " declined=" + _tacticAtomMixDeclined + " drift=" + _tacticAtomMixDriftRejects;
+            var ch = TacticAtomMixLedger;
+            return "runs=" + ch.Runs + " steps=" + ch.Steps + " hits=" + ch.Hits + " declined=" + ch.Declined + " drift=" + ch.Drift;
         }
 
         /// <summary>内核接线（仅由 AtomComposerEnsureKernel 在 RegisterRowComposerTacticUtilityBulk 之后调用一次）：只注册本帧（Order=120，战术正文帧链末位）。</summary>
@@ -93,13 +91,8 @@ namespace RuleEngine
         // ── 旧 owner 让路（只调用各自既有只读归属谓词；任一为真 ⇒ 本帧 NotMine 零计数零 Drift）─────────────────────────
         internal static string TacticAtomMixLegacyOwnerWhy(CardDef card)
         {
-            if (card == null) return null;
-            string bw = BuffOthersBulkLegacyOwnerWhy(card);
-            if (bw != null) return "让路 " + bw + "（已落账旧结构化战术 owner 优先）";
-            if (LineCPaidTacticFrameOwnsForTest(card)) return "让路 旧线 C 付费战术帧 owner 优先（让回旧 lane）";
-            if (LineCPaidFrameOwnsForTest(card)) return "让路 旧线 C 付费触发帧 owner 优先（让回旧 lane）";
-            if (TacticDamageBulkLegacyAtomOwner(card)) return "让路 旧通用原子 lane（v9 多行战术伤害 / v11 定值伤害事实表）owner 优先（让回旧 lane，truth 漂移时也不接手）";
-            return null;
+            // M1-03：规则表已集中到 Core/StructuredAbility_AtomLegacyOwnerGuard.cs（Scope.TacticAtomMix：BuffOthersBulk 包装 + 线 C 两帧 + 旧通用原子 lane）；此处留旧名作同义转发。
+            return AtomLegacyOwnerGuard.Why(AtomLegacyOwnerScope.TacticAtomMix, card);
         }
 
         // ── 真值形状（纯读，无状态无 RNG）────────────────────────────────────────────────────────────────────
@@ -336,7 +329,7 @@ namespace RuleEngine
                 if (card.SpellType != 0) { why = "runtime SpellType=" + card.SpellType + "≠0（只收普通战术 spellType0； Defence210/Poison230/Other90/260/265 另族不归本帧）"; return false; }
                 string gw = TacticAtomMixCardGateWhy(tc);
                 if (gw != null) { why = gw; return false; }
-                string lw = TacticAtomMixLegacyOwnerWhy(card);
+                string lw = AtomLegacyOwnerGuard.Why(AtomLegacyOwnerScope.TacticAtomMix, card);   // M1-03：集中守卫（原 TacticAtomMixLegacyOwnerWhy 同表同串）
                 if (lw != null) { why = lw; return false; }
                 var ab = tc.abilities[0];
                 var lgs = ab.logic;
@@ -388,28 +381,29 @@ namespace RuleEngine
                 if (req == null || req.Ctx == null || plan == null || plan.Steps == null) return false;
                 var ctx = req.Ctx;
                 int n = plan.Steps.Count;
-                _tacticAtomMixRuns++;
+                var run = AtomExecLedger.BeginRun(AtomExecChannels.TacticAtomMix, plan.CardId);
                 string sourceName = string.IsNullOrEmpty(req.Card != null ? req.Card.Name : null) ? plan.CardId : req.Card.Name;
                 string byRoot = TacticAtomMixLogRoot + "·" + plan.CardId;
-                string castToken = "atommix:" + plan.CardId + "#" + (++_tacticAtomMixCastSeq);
+                string castToken = run.CastToken;
                 int totalHits = 0;
                 for (int i = 0; i < n; i++)
                 {
                     var st = plan.Steps[i];
                     if (st == null || st.Handler == null) return false;
                     var targets = resolved != null && i < resolved.Length && resolved[i] != null ? resolved[i] : new List<UnitState>();
-                    _tacticAtomMixSteps++;
+                    string atomKind = run.Step(AtomExecAtomKindOf(st));
                     string by = byRoot + "·step" + i;
                     var ec = new AtomRowExecuteContext
                     {
                         Ctx = ctx, Owner = req.Owner, Card = req.Card, Plan = plan, Step = st, StepIndex = i, Targets = targets, By = by, ByRoot = byRoot,
                         SourceName = sourceName, CastToken = castToken, Frame = plan.Frame, Binding = plan.Binding,
                     };
-                    totalHits += st.Handler.ExecuteRow(ec);
+                    int stepHits = st.Handler.ExecuteRow(ec);
+                    run.StepDone(atomKind, stepHits);
+                    totalHits += stepHits;
                 }
                 fired = totalHits;
-                _tacticAtomMixHits += totalHits;
-                if (totalHits == 0) _tacticAtomMixDeclined++;
+                run.Finish(totalHits);
                 ctx.Log(byRoot + "·tactic：" + TacticAtomMixFrameKey + " 普通战术 trigger0 正文多原子混排结算完成 " + n + " 步（truth 行序；逐行既有 handler 入口；fired=" + fired + "）；计数[" + TacticAtomMixCountersText() + "]");
                 return true;
             }

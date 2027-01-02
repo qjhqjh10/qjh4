@@ -74,33 +74,32 @@ namespace RuleEngine
         }
 
         // ── 独立计数（只经本文件读写）──────────────────────────────────────────────────────────────────────
-        static int _buffOthersBulkRuns, _buffOthersBulkSteps, _buffOthersBulkHits, _buffOthersBulkDeclined, _buffOthersBulkDriftRejects, _buffOthersBulkStatHits, _buffOthersBulkTraitHits, _buffOthersBulkCastSeq;
-        static readonly HashSet<string> _buffOthersBulkDriftNoted = new HashSet<string>(StringComparer.Ordinal);
+        // M1-02：计数/令牌/去重全部落在内核台账通道（Id=AtomExecChannels.BuffOthersBulk；历史令牌前缀 atombob 由描述符声明）；旧名只是只读兼容投影。
+        static AtomExecChannel BuffOthersBulkLedger { get { return AtomExecLedger.Channel(AtomExecChannels.BuffOthersBulk); } }
+        internal const string BuffOthersBulkExtraStatHits = "statHits";
+        internal const string BuffOthersBulkExtraTraitHits = "traitHits";
 
-        public static int StructuredBuffOthersBulkRunsForTest { get { return _buffOthersBulkRuns; } }
-        public static int StructuredBuffOthersBulkStepsForTest { get { return _buffOthersBulkSteps; } }
-        public static int StructuredBuffOthersBulkHitsForTest { get { return _buffOthersBulkHits; } }
-        public static int StructuredBuffOthersBulkDeclinedForTest { get { return _buffOthersBulkDeclined; } }
-        public static int StructuredBuffOthersBulkDriftRejectsForTest { get { return _buffOthersBulkDriftRejects; } }
-        public static int StructuredBuffOthersBulkStatHitsForTest { get { return _buffOthersBulkStatHits; } }
-        public static int StructuredBuffOthersBulkTraitHitsForTest { get { return _buffOthersBulkTraitHits; } }
+        public static int StructuredBuffOthersBulkRunsForTest { get { return BuffOthersBulkLedger.Runs; } }
+        public static int StructuredBuffOthersBulkStepsForTest { get { return BuffOthersBulkLedger.Steps; } }
+        public static int StructuredBuffOthersBulkHitsForTest { get { return BuffOthersBulkLedger.Hits; } }
+        public static int StructuredBuffOthersBulkDeclinedForTest { get { return BuffOthersBulkLedger.Declined; } }
+        public static int StructuredBuffOthersBulkDriftRejectsForTest { get { return BuffOthersBulkLedger.Drift; } }
+        public static int StructuredBuffOthersBulkStatHitsForTest { get { return BuffOthersBulkLedger.Extra(BuffOthersBulkExtraStatHits); } }
+        public static int StructuredBuffOthersBulkTraitHitsForTest { get { return BuffOthersBulkLedger.Extra(BuffOthersBulkExtraTraitHits); } }
         public static void ResetStructuredBuffOthersBulkForTest() { ResetBuffOthersBulkCounters(); }
         internal static void ResetBuffOthersBulkCounters()
         {
-            _buffOthersBulkRuns = 0; _buffOthersBulkSteps = 0; _buffOthersBulkHits = 0; _buffOthersBulkDeclined = 0; _buffOthersBulkDriftRejects = 0;
-            _buffOthersBulkStatHits = 0; _buffOthersBulkTraitHits = 0; _buffOthersBulkCastSeq = 0;
-            _buffOthersBulkDriftNoted.Clear();
+            BuffOthersBulkLedger.Reset();
         }
         static string BuffOthersBulkCountersText()
         {
-            return "runs=" + _buffOthersBulkRuns + " steps=" + _buffOthersBulkSteps + " hits=" + _buffOthersBulkHits + " declined=" + _buffOthersBulkDeclined
-                + " drift=" + _buffOthersBulkDriftRejects + " statHits=" + _buffOthersBulkStatHits + " traitHits=" + _buffOthersBulkTraitHits;
+            var ch = BuffOthersBulkLedger;
+            return "runs=" + ch.Runs + " steps=" + ch.Steps + " hits=" + ch.Hits + " declined=" + ch.Declined
+                + " drift=" + ch.Drift + " statHits=" + ch.Extra(BuffOthersBulkExtraStatHits) + " traitHits=" + ch.Extra(BuffOthersBulkExtraTraitHits);
         }
         static void BuffOthersBulkNoteDrift(string cardId, string why)
         {
-            string key = (cardId ?? "?") + "|" + (why ?? "?");
-            if (!_buffOthersBulkDriftNoted.Add(key)) return;
-            _buffOthersBulkDriftRejects++;
+            if (!BuffOthersBulkLedger.NoteDrift(cardId, why)) return;
             UnityEngine.Debug.LogWarning("[B558BUFFO2] " + BuffOthersBulkFrameKey + "「" + (cardId ?? "?") + "」运行期投影漂移（" + why + "）⇒ 整卡回落旧路（⛔ 不半执行、不计 runs/steps/hits）。");
         }
 
@@ -117,19 +116,8 @@ namespace RuleEngine
         /// 只调用旧 owner 自己的既有只读归属谓词（⛔ 不复制它们的表、不按卡号）；任一为真 ⇒ 本帧 NotMine 零计数零 Drift。</summary>
         internal static string BuffOthersBulkLegacyOwnerWhy(CardDef card)
         {
-            if (card == null) return null;
-            if (StructuredTraitBuffOwnsTacticCard(card)) return "旧 owner structured_traitbuff_wave1(B04W2)";
-            if (StructuredTimedStatBuffOwnsTacticCard(card)) return "旧 owner structured_timedstatbuff_wave1";
-            if (StructuredStatCostBuffOwnsTacticCard(card)) return "旧 owner structured_statcostbuff_wave1";
-            if (StructuredCostBuffOwnsTacticCard(card)) return "旧 owner structured_costbuff_wave1";
-            if (StructuredControlOwnsTacticCard(card)) return "旧 owner structured_control_wave1";
-            if (StructuredDamageHealOwnsTacticCard(card)) return "旧 owner structured_damageheal";
-            if (StructuredDamageHealWave3OwnsTacticCard(card)) return "旧 owner structured_damageheal_wave3";
-            if (StructuredDrawDeckOwnsTacticCard(card)) return "旧 owner structured_drawdeck";
-            if (StructuredManaHandBuffOwnsTacticCard(card)) return "旧 owner structured_manahandbuff";
-            if (StructuredSpecialBuffOwnsTacticCard(card)) return "旧 owner structured_specialbuff(W5)";
-            if (StructuredGsc45OwnsTactic(card)) return "旧 owner structured_gsc45";
-            return null;
+            // M1-03：规则表已集中到 Core/StructuredAbility_AtomLegacyOwnerGuard.cs（Scope.BuffOthersBulk，11 条原序原串）；此处留旧名作同义转发。
+            return AtomLegacyOwnerGuard.Why(AtomLegacyOwnerScope.BuffOthersBulk, card);
         }
 
         // ── 真值形状（纯读）────────────────────────────────────────────────────────────────────────────────────
@@ -317,7 +305,7 @@ namespace RuleEngine
                     // 唯一原语：永久 ScbApplyAddStats(fold:1) / 限时 TsbApplyAddStats(owner, 本帧 castToken)。fm∈{0,1} ⇒ 有效倍率恒 1。
                     bool ok = timed ? TsbApplyAddStats(ctx, t, p.TimedRow, ec.Owner, ec.CastToken, by) : ScbApplyAddStats(ctx, t, p.StatRow, 1, by);
                     int tb1 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
-                    if (ok) { _buffOthersBulkStatHits++; stepHits++; }
+                    if (ok) { BuffOthersBulkLedger.AddExtra(BuffOthersBulkExtraStatHits, 1); stepHits++; }
                     ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca30 buffOthers(trigger0·BuffOthers2) " + expiryLabel + " addStats(1) melee+" + p.Melee + " ranged+" + p.Ranged + " armour+" + p.Armour + " health+" + p.Health
                         + " fm=" + p.FurtherMultiplier + "(恒等×1 fold=1)" + (p.DoNotStack != 0 ? " doNotStack=1(独立记录，全额施加)" : "") + " ⇒ " + (ok ? "已施加" : "未施加（已死/残骸/无可变属性等）") + " atk " + atk0 + "→" + t.Attack + " rng " + rng0 + "→" + t.RangedAttack + " arm " + arm0 + "→" + t.Armor
                         + " hp " + hp0 + "/" + mhp0 + "→" + t.Health + "/" + t.MaxHealth + (timed ? " TempBuffs " + tb0 + "→" + tb1 + " src=" + ec.CastToken : " 永久无 TempBuff")
@@ -397,7 +385,7 @@ namespace RuleEngine
                     // 唯一原语：TbApplyTrait（永久/限时到期机、记录合并、拒收全在原语内）。fm∈{0,1} ⇒ 恒等 ×1，不缩放 traitValue。
                     bool ok = TbApplyTrait(ctx, t, p.TraitRow, ec.Owner, ec.SourceName, by);
                     int kv1 = t.KwValue(keyword), tb1 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
-                    if (ok) { _buffOthersBulkTraitHits++; stepHits++; }
+                    if (ok) { BuffOthersBulkLedger.AddExtra(BuffOthersBulkExtraTraitHits, 1); stepHits++; }
                     ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca30 buffOthers addTrait(3) " + keyword + "(" + p.TraitNumber + ") traitValue=" + p.TraitValue + "（写入层数 " + writeVal + "）fm=" + p.FurtherMultiplier + "(恒等×1) " + expiryLabel
                         + " ⇒ " + (ok ? "已施加" : "未施加（已死/残骸/拒收等）") + " KwValue " + kv0 + "→" + kv1 + (timed ? " 限时TempBuff " + tb0 + "→" + tb1 + " timingBits=" + timingBits : " 永久无 TempBuff")
                         + "（唯一原语 TbApplyTrait；effectName=" + (string.IsNullOrEmpty(p.EffectName) ? "<空>" : p.EffectName) + " 仅表现标签不参与规则；休眠残键只入闸/日志、⛔不施加[dormant attr m=" + p.DormantMelee + " r=" + p.DormantRanged + " a=" + p.DormantArmour + " h=" + p.DormantHealth + " damage=" + p.DormantDamage + " heal=" + p.DormantHeal + "]）");
@@ -570,28 +558,29 @@ namespace RuleEngine
                 if (req == null || req.Ctx == null || plan == null || plan.Steps == null) return false;
                 var ctx = req.Ctx;
                 int n = plan.Steps.Count;
-                _buffOthersBulkRuns++;
+                var run = AtomExecLedger.BeginRun(AtomExecChannels.BuffOthersBulk, plan.CardId);
                 string sourceName = string.IsNullOrEmpty(req.Card != null ? req.Card.Name : null) ? plan.CardId : req.Card.Name;
                 string byRoot = BuffOthersBulkLogRoot + "·" + plan.CardId;
-                string castToken = "atombob:" + plan.CardId + "#" + (++_buffOthersBulkCastSeq);
+                string castToken = run.CastToken;
                 int totalHits = 0;
                 for (int i = 0; i < n; i++)
                 {
                     var st = plan.Steps[i];
                     if (st == null || st.Handler == null) return false;
                     var targets = resolved != null && i < resolved.Length && resolved[i] != null ? resolved[i] : new List<UnitState>();
-                    _buffOthersBulkSteps++;
+                    string atomKind = run.Step(AtomExecAtomKindOf(st));
                     string by = byRoot + "·step" + i;
                     var ec = new AtomRowExecuteContext
                     {
                         Ctx = ctx, Owner = req.Owner, Card = req.Card, Plan = plan, Step = st, StepIndex = i, Targets = targets, By = by, ByRoot = byRoot,
                         SourceName = sourceName, CastToken = castToken, Frame = plan.Frame, Binding = plan.Binding,
                     };
-                    totalHits += st.Handler.ExecuteRow(ec);
+                    int stepHits = st.Handler.ExecuteRow(ec);
+                    run.StepDone(atomKind, stepHits);
+                    totalHits += stepHits;
                 }
                 fired = totalHits;
-                _buffOthersBulkHits += totalHits;
-                if (totalHits == 0) _buffOthersBulkDeclined++;
+                run.Finish(totalHits);
                 ctx.Log(byRoot + "·tactic：" + BuffOthersBulkFrameKey + " 普通战术 trigger0 buffOthers 扩面结算完成 " + n + " 步（逐行唯一原语；fired=" + fired + "）；计数[" + BuffOthersBulkCountersText() + "]");
                 return true;
             }

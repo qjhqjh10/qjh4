@@ -363,33 +363,6 @@ namespace RuleEngine
             return n;
         }
 
-        /// <summary>
-        /// 原版 `BattleManager__AddDrawSpecificCard.c` + `_ResolveDrawCard_d__432__MoveNext.c:183-200/271-295` + `BattleManager__DrawCardFromDeck.c:20-62`：
-        ///   · 目标在牌库（含顶牌）⇒ 抽的就是目标；目标为空/不在牌库（理论到不了）⇒ 抽牌库顶；
-        ///   · 入队时对目标置 `cardState 16 (inDeckDrawing)`；离库清；离库后的手牌上限/满手进墓地/抽到广播/draw trap 记账/本回合抽到记账全部复用
-        ///     `RuleCore.Draw` 的同一批内部原语（`AddCardToHandWithinLimit` / `DrawReferentScope` / `BeginAction` / `DrawCore`），⛔ 不另写第二套抽牌规则。
-        ///   · 牌库空 ⇒ 与 `RuleCore.Draw`/原版 `_ResolveDrawCard` 牌库空支一致走疲劳（本表候选来自牌库：空库时候选必为 0，根本不会调到这里）。
-        /// </summary>
-        static bool Dd2DrawSpecificInstance(BattleContext ctx, int side, CardInstance specific, string by)
-        {
-            var ps = ctx.Players[side];
-            if (ps == null) return false;
-            if (ps.Deck == null || ps.Deck.Count == 0) { Draw(ctx, side); return true; }   // 原版空库 → ResolveFatigue；RuleCore.Draw 等价
-            CardInstance inst = (specific != null && ps.Deck.Contains(specific)) ? specific : ps.Deck[ps.Deck.Count - 1];
-            if (inst == null) return false;
-            // 原版 AddDrawSpecificCard.c:32 对目标 SetAsDeckDrawing（cardState 16）；我们同一张旁表 `DeckDrawingInstanceIds`。
-            ctx.DeckDrawingInstanceIds.Add(inst.Id);
-            ps.Deck.Remove(inst);                               // 原版 case 5 RemoveCardFromDeck（按引用 Remove，其余牌相对序不变、不洗牌）
-            bool landed = AddCardToHandWithinLimit(ctx, side, inst);   // 原版 _AddDrawnCardToHand：Count < Max 才进手，否则刚抽的这张 SendToCemetery
-            ClearDeckDrawingMark(ctx, inst);
-            if (!landed) ctx.Emit(EvtKind.Draw, side, -1, inst.Card.Name, effect: "handFull", instanceId: inst.Id);
-            using (DrawReferentScope.Seed(ctx, inst))
-            using (BeginAction(ctx))
-            {
-                DrawCore(ctx, side, inst, true);                 // asDraw=true：广播 Draw / EvtKind.Draw（非换牌期）/ DrawnThisTurn=true，与 RuleCore.Draw 逐句相同
-            }
-            ctx.Log(by + "：定向抽到「" + inst.Card.Name + "」" + (landed ? "进手牌" : "手牌已满 ⇒ 进墓地") + "（specific=" + (specific != null && ReferenceEquals(inst, specific)) + "）");
-            return true;
-        }
+        // [M1-06b helper 迁出] Dd2DrawSpecificInstance → Core/RuleCore.Primitives_TutorDraw.cs（同 partial 类整段搬迁，调用点零改动）
     }
 }

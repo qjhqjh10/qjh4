@@ -386,12 +386,12 @@ namespace RuleEngine
                 {
                     var t = targets[k];
                     if (t == null) continue;
-                    _atomRowComposerHealCalls++;
+                    AtomExecKernel.AddExtra(AtomExecKernelExtraHealCalls, 1);
                     int before = t.Health;
                     int actual = HealUnit(ctx, t, amount, false);
                     declared += amount;
                     stepActual += actual;
-                    if (actual > 0) { _atomRowComposerHealActual += actual; stepHits++; }
+                    if (actual > 0) { AtomExecKernel.AddExtra(AtomExecKernelExtraHealActual, actual); stepHits++; }
                     ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca20 doHeal 固定 " + amount + "（ta30_chosen 点定目标）⇒ HealUnit 声明 " + amount + " 实际治疗=" + actual + "（Health " + before + "/" + t.MaxHealth + "→" + t.Health + "/" + t.MaxHealth + (t.IsRemnant ? "（残骸）" : "") + "）");
                 }
                 ctx.Log(by + "：ca20 doHeal 固定治疗 " + amount + " · ta30_chosen 点定 chosen · ca20 只读 healCriteria（vo0 固定不掷骰）⇒ 目标 " + targets.Count + " 个 · 成功回血 " + stepHits + " · 声明总量 " + declared + " · 实际治疗=" + stepActual + "（休眠残键只入闸/投影、⛔不施放）；计数[" + AtomRowComposerCountersText() + "]");
@@ -463,6 +463,11 @@ namespace RuleEngine
             /// <summary>整卡投影钩：内置 AddStats 兼管 abilityBuffs 旁表审计（含其它行的休眠残键；与原 V23 投影 ⑤ 逐字一致）。</summary>
             internal override string RuntimeCardProjectionWhy(AtomRowCardProjectionContext pc)
             {
+                // 会话517 Wave2 · P-SELF · M2-02 最小共享扩展（理由见 P-SELF/报告.md §共享扩展）：本钩子的 abilityBuffs 旁表审计是旧 v23/v13 口径
+                // （把非内置原子的 buff 行当「休眠残键」要求 runtime 行无 effectName/文本）。当 M1-04 通用接管路径的 plan 含全局 CardEffect 原子的活性 bt1/bt3 步时
+                // 该旧假设不适用（effectName 是表现标签、新原子自己持有整卡投影钩 RuntimeCardProjectionWhy 逐格核对机械列）。
+                // 仅此条件让路：旧窄形路径 / 其它新原子的通用 plan 逐字仍走原审计。
+                if (pc != null && pc.Plan != null && pc.Plan.UnifiedGenericPath && AtomCardEffectPlanHasEffectStep(pc.Plan)) return null;
                 if (pc == null || pc.Card == null || pc.Truth == null || pc.Truth.abilities == null) return "内部 truth/steps 为空";
                 return AtomBuiltinRuntimeBuffsTableWhy(pc.Card, pc.Truth);
             }
@@ -490,7 +495,7 @@ namespace RuleEngine
                     // 永久：既有唯一原语 ScbApplyAddStats(…, fold) 直接把四项 ×fold（fold 恒 ≥1：>0 为 fm 原值，否则 1）。限时：唯一原语 TsbApplyAddStats 无 fold 形参 ⇒ 传同倍率缩放后的行副本。
                     bool ok = timed ? TsbApplyAddStats(ctx, t, timedRow, ec.Owner, ec.CastToken, by) : ScbApplyAddStats(ctx, t, payload.StatRow, scale, by);
                     int tb1 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
-                    if (ok) { _atomRowComposerStatHits++; stepHits++; }
+                    if (ok) { AtomExecKernel.AddExtra(AtomExecKernelExtraStatHits, 1); stepHits++; }
                     ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca30 buffOthers " + expiryLabel + " addStats melee+" + effMelee + " ranged+" + effRanged + " armour+" + effArmour + " health+" + effHealth + scaleNote + " ⇒ " + (ok ? "已施加" : "未施加（已死/残骸/无可变属性等）") + " atk " + atk0 + "→" + t.Attack + " rng " + rng0 + "→" + t.RangedAttack + " arm " + arm0 + "→" + t.Armor + " hp " + hp0 + "/" + mhp0 + "→" + t.Health + "/" + t.MaxHealth + (timed ? " TempBuffs " + tb0 + "→" + tb1 + " src=" + ec.CastToken : " 永久无 TempBuff") + "（唯一原语 " + (timed ? "TsbApplyAddStats" : "ScbApplyAddStats") + "）");
                 }
                 ctx.Log(by + "：ca30 buffOthers " + expiryLabel + " addStats（ta30_chosen · 固定值 fold=" + scale + scaleNote + " · 休眠残键只入闸/投影、⛔不施放）⇒ 目标 " + targets.Count + " 个 · 成功 " + stepHits + "；计数[" + AtomRowComposerCountersText() + "]");
@@ -568,7 +573,7 @@ namespace RuleEngine
                     int kv0 = t.KwValue(keyword), tb0 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
                     bool ok = TbApplyTrait(ctx, t, payload.TraitRow, ec.Owner, ec.SourceName, by);
                     int kv1 = t.KwValue(keyword), tb1 = t.TempBuffs != null ? t.TempBuffs.Count : -1;
-                    if (ok) { _atomRowComposerTraitHits++; stepHits++; }
+                    if (ok) { AtomExecKernel.AddExtra(AtomExecKernelExtraTraitHits, 1); stepHits++; }
                     ctx.Log(by + "：「" + (t.Name ?? "?") + "」 ca30 buffOthers addTrait(3) " + keyword + "(" + payload.TraitNumber + ") traitValue=" + payload.TraitValue + "（写入层数 " + writeVal + "）" + expiryLabel + " ⇒ " + (ok ? "已施加" : "未施加（已死/残骸/拒收等）") + " KwValue " + kv0 + "→" + kv1 + (timed ? " 限时TempBuff " + tb0 + "→" + tb1 + " timingBits=" + timingBits : " 永久无 TempBuff") + "（唯一原语 TbApplyTrait）");
                 }
                 ctx.Log(by + "：ca30 buffOthers " + expiryLabel + " addTrait(3) " + keyword + "(" + payload.TraitNumber + ") traitValue=" + payload.TraitValue + "（写入层数 " + writeVal + " · ta30_chosen · 休眠属性残键只入闸/投影、⛔不施加）⇒ 目标 " + targets.Count + " 个 · 成功 " + stepHits + "；计数[" + AtomRowComposerCountersText() + "]");

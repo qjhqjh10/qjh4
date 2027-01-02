@@ -1,0 +1,264 @@
+{
+ "id": "r1_greatest_warboss",
+ "title": "R1 整卡预解 vs 逐行取目标：Greatest Warboss 先部署 Grot，再在后续行给“你的部队”+1 近战——新格罗特吃不吃？",
+ "question": "R1",
+ "purpose": "同一张牌的后续效果若在整卡开始时就把目标解齐（整卡预解），刚被前行召唤出的 Grot 不在预解集里 → Grot 的攻击不加；若每一行/每个后续 ability 执行时才 GetTargets（逐行惰性解），Grot 已在场 → 应和原有 UM6 一起 +1 近战。用真实卡 + 真实多行 truth 直接读终态面板有效攻击。",
+ "cards": [
+  {
+   "id": "3ebb159036778d14ebd1c48451aa6ca0",
+   "name": "Greatest Warboss",
+   "role": "cast",
+   "note": "Goff Spell cost2 Ephemeral；truth 3 行：ca70 summon GOF1 → ca320 排后续 → trigger410 ca30 buffOthers(buffType1 meleeAttackChange1, 目标 ta10 friendlyUnits includeMinions)"
+  },
+  {
+   "id": "GOF1",
+   "name": "Grot",
+   "role": "summoned_token",
+   "note": "Goff Infantry token cost1 atk1 rng1 hp2；keyword Tide 2；无任何 ability 行（白板）"
+  },
+  {
+   "id": "UM6",
+   "name": "Primaris Intercessor",
+   "role": "existing_friendly_control",
+   "note": "Ultramarines Infantry cost2 atk2 rng2 hp3；无色/无关键词/无 ability（cards_engine triggerAbilityIndices=[]）→ 既有友军阳性对照：它们应 +1 近战"
+  }
+ ],
+ "truth_rows": [
+  {
+   "card": "3ebb159036778d14ebd1c48451aa6ca0",
+   "ability_index": 0,
+   "logic_index": 0,
+   "trigger": 0,
+   "chosen_ability": 70,
+   "source": "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json cards[id=3ebb...].abilities[0].logic[0]",
+   "raw_fields": {
+    "chosenAbility": 70,
+    "targetCriteria": {
+     "friendlyUnits": 1,
+     "includeMinions": 1
+    },
+    "summon": {
+     "unitsToSummon": [
+      "GOF1"
+     ],
+     "summonAllTargets": 1
+    }
+   },
+   "note": "ca70 summon：真实部署一只 GOF1 到我方场；同行残留 damage/buff 块按 O 线 ca70 口径休眠"
+  },
+  {
+   "card": "3ebb159036778d14ebd1c48451aa6ca0",
+   "ability_index": 0,
+   "logic_index": 1,
+   "trigger": 0,
+   "chosen_ability": 320,
+   "source": "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json cards[id=3ebb...].abilities[0].logic[1]",
+   "raw_fields": {
+    "chosenAbility": 320,
+    "targetCriteria": {
+     "targetsAffected": 20,
+     "friendlyUnits": 1,
+     "includeMinions": 1
+    }
+   },
+   "note": "ca320 followAfterResolution：只排后续票据；真效果在 trigger410 ability1"
+  },
+  {
+   "card": "3ebb159036778d14ebd1c48451aa6ca0",
+   "ability_index": 1,
+   "logic_index": 0,
+   "trigger": 410,
+   "chosen_ability": 30,
+   "source": "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json cards[id=3ebb...].abilities[1].logic[0]",
+   "raw_fields": {
+    "chosenAbility": 30,
+    "targetCriteria": {
+     "targetsAffected": 10,
+     "friendlyUnits": 1,
+     "includeMinions": 1
+    },
+    "buff": {
+     "buffType": 1,
+     "meleeAttackChange": 1
+    }
+   },
+   "note": "ca30 buffOthers bt1：全部友方 minion（includeMinions=1，includeHero 未置，无 maxTargets/无 keywordFilter）近战攻击 +1；不是只对既有单位；只加 melee 不加 ranged"
+  },
+  {
+   "card": "GOF1",
+   "note": "白板 token：atk 1 / ranged 1 / hp 2（cards_engine.json GOF1）；因此近战 1→2 当且仅当吃了 +1"
+  },
+  {
+   "card": "UM6",
+   "note": "白板 2/2/3：近战 2→3 当且仅当 buff 链真的跑了"
+  }
+ ],
+ "anchors": [
+  "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_truth.json（RawCardScript SO 真值，cards[].id==3ebb159036778d14ebd1c48451aa6ca0）",
+  "d:/4/Unity/MyGame/Assets/RuleEngine/Resources/cards_engine.json（解码视图：abilityTargets ab1=[10]; abilityBuffs ab1 lg0 buffType1 meleeAttackChange1; triggerAbilityIndices 见 truth_rows）",
+  "d:/2/tools/decomp_full/AbilityLogic__PlayAbility.c（Ghidra 伪代码中 AbilityLogic__GetTargets 在函数内多处出现：行185/262/483/1524，1524 处位于 0<local_178 的 do 循环内；提示可能逐行/循环内取目标——仅静态线索，结论以本场景实读为准）",
+  "_tmp_view/s517_agents/I_spec/open_questions.md Q1（目标预解：整卡先解 vs 逐行解）"
+ ],
+ "randomness": {
+  "stochastic": false,
+  "seed_controllable": false,
+  "notes": "召唤与增益目标都是确定集合（ta10 无 maxTargets = 全部匹配，对照 GOF97 Mob ta10→全体敌人、TAU73 ta10→全部己方 Infantry）；无随机分支。"
+ },
+ "confounders": [
+  "若原版对 trigger410 后续 ability 的目标是在施放瞬间快照而非票据兑现时取：Grot 不加也已说明「新单位不入后行集合」，但无法区分是整卡预解还是跨 ability 继承快照——结论写成「整卡链预解/新单位排除」",
+  "若 Grot 没加而 UM6 也没加：说明 410 增益链未跑或测读无效（不是 R1 证据），先查 raw_events/capture 的标志（Grot 是否真的入场、是否 Ephemeral 被收走）",
+  "攻击主读数用 canonical board.own[GOF1].attack_melee（原版 battle.card 的 CurrentMeleeAttack 回包）；同时记录 attack_melee_base（state.units_*.atk_melee = currentBase*）与 attack_ranged 做交叉——限时/光环对该回包的敏感性见 R 合同 §二.5；本卡 bt1 为永久加值，truth buff 块未置任何时限旗",
+  "原版练习局起手自带若干手牌（Saim-Hann 预组），不含本卡；add_hand 用完整 raw uniqueId（hash）加入。若自然盘面已有友军会一并被 buff，以 B 与 S_end 差分为准",
+  "add_unit 是真实入场（AddSummonUnit）：UM6 白板无部署效果；其入场回合带召唤失调，不影响面板攻击读数"
+ ],
+ "observable_fields": [
+  "board.own[GOF1].raw/hp/max_hp/attack_melee/attack_ranged/attack_melee_base/attack_ranged_base/keywords",
+  "board.own[UM6].attack_melee/attack_ranged/hp（两只 UM6 多重集）",
+  "players.own.warlord.attack_melee/attack_ranged（不应 +1：includeHero 未置）",
+  "players.own.resources.mana_unused/mana_total（付2费）",
+  "players.own.hand.raw_multiset（Greatest Warboss 离手）",
+  "players.foe.*（应全部不变）"
+ ],
+ "defaults": {
+  "repeat": 1,
+  "timeout_s": 260,
+  "settle_ms": 600
+ },
+ "steps": [
+  {
+   "do": "ensure_battle"
+  },
+  {
+   "do": "add_unit",
+   "id": "UM6",
+   "player": true
+  },
+  {
+   "do": "add_unit",
+   "id": "UM6",
+   "player": true
+  },
+  {
+   "do": "add_hand",
+   "ids": [
+    "3ebb159036778d14ebd1c48451aa6ca0"
+   ]
+  },
+  {
+   "do": "ensure_mana",
+   "need": 2
+  },
+  {
+   "do": "capture",
+   "label": "B",
+   "role": "baseline",
+   "stable_ms": 1500
+  },
+  {
+   "do": "play_card",
+   "raw": "3ebb159036778d14ebd1c48451aa6ca0",
+   "via": "act"
+  },
+  {
+   "do": "capture",
+   "label": "S_end",
+   "role": "end",
+   "stable_ms": 2500
+  }
+ ],
+ "expected_readings": {
+  "B": {
+   "board_own_UM6_x2": {
+    "attack_melee": [
+     2,
+     2
+    ],
+    "attack_ranged": [
+     2,
+     2
+    ],
+    "hp": [
+     3,
+     3
+    ]
+   },
+   "board_own_GOF1": "absent",
+   "note": "attack_* 取 battle.card CurrentMeleeAttack/CurrentRangeAttack 主读数；若只读到 base 请看 raw"
+  },
+  "S_end_A_lazy_per_row": {
+   "UM6_x2": {
+    "attack_melee": [
+     3,
+     3
+    ],
+    "attack_ranged": [
+     2,
+     2
+    ]
+   },
+   "GOF1": {
+    "present": true,
+    "hp": 2,
+    "max_hp": 2,
+    "attack_melee": 2,
+    "attack_ranged": 1
+   },
+   "meaning": "410 行在兑现时才取目标/新 Grot 也进了「你的部队」增益 ⇒ 逐行（逐 ability 触发时）惰性解；反对整卡预解"
+  },
+  "S_end_B_preresolved": {
+   "UM6_x2": {
+    "attack_melee": [
+     3,
+     3
+    ],
+    "attack_ranged": [
+     2,
+     2
+    ]
+   },
+   "GOF1": {
+    "present": true,
+    "hp": 2,
+    "attack_melee": 1,
+    "attack_ranged": 1
+   },
+   "meaning": "既有单位吃到 +1、新 Grot 没吃到 ⇒ 后行/后续 ability 的目标集合不含前行新召唤物（整卡预解，或新单位被排除）"
+  },
+  "S_end_INVALID": {
+   "UM6_x2": {
+    "attack_melee": [
+     2,
+     2
+    ]
+   },
+   "GOF1_absent_or_unbuffed": "若 UM6 也未 +1：增益链未生效/测读失败，不作 R1 结论；查 Grot 是否入场、attack_melee 与 attack_melee_base 是否分歧"
+  }
+ },
+ "discrimination_table": [
+  {
+   "observation": "UM6×2 近战=3,3；GOF1 近战=2",
+   "verdict": "逐行惰性解（后行/410 兑现时重取目标，含前行新召唤的 GOF1）"
+  },
+  {
+   "observation": "UM6×2 近战=3,3；GOF1 近战=1",
+   "verdict": "整卡链预解（或至少 410 的后行目标/受益集合不含前行新召唤物）"
+  },
+  {
+   "observation": "UM6×2 近战=2,2（无人加攻）",
+   "verdict": "增益链没跑：实验无效，不是 R1 证据；检查 410 是否触发、Grot 是否在场、是否被 Ephemeral 规则影响"
+  },
+  {
+   "observation": "GOF1 ranged 变成 2 或 UM6 ranged 变成 3",
+   "verdict": "与 truth buff{only melee} 不符：先查读数来源是否误用/串位（本工具以 card.CurrentMeleeAttack 为主读数，与 ranged 分开）"
+  }
+ ],
+ "how_to_read": [
+  "运行看 summary.json：status=completed、S_end.stable=true",
+  "diff B→S_end（--show-same --show-gap）：读 board.own[GOF1] 与 board.own[UM6] 的 attack_melee 行",
+  "按 discrimination_table 对号入座；同时看 attack_melee_base（state currentBase*）是否不变——若主读数变了而 base 没变，说明增益只被 CurrentMeleeAttack 投影看到，结论照读并在报告注明两口径",
+  "attack_ranged 应保持原值（UM6=2, GOF1=1），作为读数未串位的内控"
+ ],
+ "command": "python -I -X utf8 tools/wf_oracle_run.py --scenario scenarios/r1_greatest_warboss.json --out runs/r1_greatest_warboss",
+ "read_command": "python -I -X utf8 tools/wf_battle_diff.py --a runs/r1_greatest_warboss/snapshots/B.canonical.json --b runs/r1_greatest_warboss/snapshots/S_end.canonical.json --show-same --show-gap",
+ "schema": "wf-oracle-scenario/1"
+}

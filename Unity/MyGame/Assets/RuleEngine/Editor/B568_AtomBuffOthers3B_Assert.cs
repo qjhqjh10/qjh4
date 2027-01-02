@@ -293,19 +293,20 @@ public static class B568_AtomBuffOthers3B_Assert
         HardReset(); var oldExp = new Dictionary<string, string>(StringComparer.Ordinal); for (int i = 0; i < Old58.Length; i++) { int p = Old58[i].IndexOf('|'); oldExp[Old58[i].Substring(0, p)] = Old58[i].Substring(p + 1); }
         var newExp = new Dictionary<string, string>(StringComparer.Ordinal); for (int i = 0; i < NewIds.Length; i++) { if (NewIds[i] == IdMasterOfArms) continue; newExp[NewIds[i]] = NewKinds[i]; }
         // 会话516 范围更新（76 卡合并世界）：全池 76 = Old58 逐字 + 本帧新 6 + 其余 12 张他线正当认领（costchange2/draw_next/damage_next/eventctx），逐 id+kinds 钉死。
+        // 会话517 Wave2 最小原位适配（P-DRAW/P-DMG/P-SELF 三试点合并实测）：仍 76 = Old58 逐字 + 本帧新 6 + 他线 peer12；peer 中 6 项 kinds 换主——ASH53/SOR58/dcbd2852…/c4ff2790… LineA.DrawExpanded→Draw（P-DRAW）；GOF30 TacticDamageBulk.Damage,TacticDamageNext.StunDormant→Damage,Stun、GSC59 TacticDamageNext.HandScaledDamage→Damage（P-DMG）；其余 peer6 项与 old58/new6 逐字不变（peerOk 仍 12）。
         var peerExp = new Dictionary<string, string>(StringComparer.Ordinal);
         peerExp["3e99603a7b7b2c54c8f1ad40250ee2ae"] = "LineA.DrawExpanded,TacticCostChange.PrevFilteredCost";
-        peerExp["ASH53"] = "LineA.DrawExpanded";
+        peerExp["ASH53"] = "Draw";
         peerExp["EC40"] = "LineA.FixedDamage,EventCtx.FollowUpSchedule";
-        peerExp["GOF30"] = "TacticDamageBulk.Damage,TacticDamageNext.StunDormant";
-        peerExp["GSC59"] = "TacticDamageNext.HandScaledDamage";
+        peerExp["GOF30"] = "Damage,Stun";
+        peerExp["GSC59"] = "Damage";
         peerExp["SAU58"] = "TacticCostChange.BuffEffectCost,LineA.DrawExpanded";
-        peerExp["SOR58"] = "LineA.DrawExpanded";
+        peerExp["SOR58"] = "Draw";
         peerExp["UM39"] = "EventCtx.FollowUpSchedule";
         peerExp["b3dce3f10cc118541910156ec8da1d9b"] = "LineA.DrawExpanded,TacticCostChange.BuffEffectCost";
-        peerExp["c4ff279078605aa42942c8dd16b77147"] = "LineA.DrawExpanded";
+        peerExp["c4ff279078605aa42942c8dd16b77147"] = "Draw";
         peerExp["cbc9d98e39cc7fb4fa6f94c7e69bda18"] = "LineA.CreateFixed,TacticCostChange.HandBuffCost";
-        peerExp["dcbd28525888ce54aaa93a47ba4de1e6"] = "LineA.DrawExpanded";
+        peerExp["dcbd28525888ce54aaa93a47ba4de1e6"] = "Draw";
         int peerOk = 0;
         int claims = 0, oldOk = 0, newOk = 0, badCount = 0; var bad = new List<string>(); var newSeen = new List<string>();
         for (int i = 0; i < pool.Count; i++)
